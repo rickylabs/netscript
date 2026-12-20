@@ -15,7 +15,7 @@ Deno.test('netscript ui:add installs secret-field, key-value-editor, and chips-i
         name: '@netscript/secret-kv-lock-test',
         version: '0.0.0',
         imports: {
-          preact: 'npm:preact@^10.29.8',
+          preact: 'npm:preact@^11.2.0',
           '@preact/signals': 'npm:@preact/signals@2.11.4',
         },
         compilerOptions: {

@@ -2,10 +2,11 @@
  * @component Button
  * @layer 2
  * @depends theme-seed
- * @description Generic action primitive for forms and navigation.
+ * @description Button or link for an action, in six variants and four heights, with a loading
+ * state.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -23,18 +24,20 @@ interface SharedButtonProps {
   iconPosition?: 'left' | 'right';
 }
 
-interface FreshAnchorNavigationAttributes extends JSX.AnchorHTMLAttributes<HTMLAnchorElement> {
+type LinkAttributes = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'role'>;
+
+type FreshAnchorNavigationAttributes = LinkAttributes & {
   'f-client-nav'?: boolean;
-}
+};
 
 /**
  * Visual variants for the shared button primitive.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
 /**
  * Size variants for the shared button primitive.
  */
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon';
 /**
  * Native button `type` values supported by the shared primitive.
  */
@@ -43,7 +46,7 @@ export type ButtonElementType = 'button' | 'submit' | 'reset';
 type ButtonAsButtonProps =
   & SharedButtonProps
   & Omit<
-    JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    ButtonHTMLAttributes<HTMLButtonElement>,
     'children' | 'class' | 'type'
   >
   & {
@@ -54,10 +57,7 @@ type ButtonAsButtonProps =
 
 type ButtonAsLinkProps =
   & SharedButtonProps
-  & Omit<
-    JSX.AnchorHTMLAttributes<HTMLAnchorElement>,
-    'children' | 'class' | 'href' | 'type'
-  >
+  & Omit<LinkAttributes, 'children' | 'class' | 'type'>
   & {
     type: 'link';
     href: string;
@@ -133,6 +133,8 @@ export function Button(props: ButtonProps): VNode {
     </>
   );
 
+  // A spread can supply lowercase onclick. Preact 11 registers both spellings
+  // independently, so forward only one handler after applying the state guard.
   if (props.type === 'link') {
     const {
       type: _type,
@@ -147,8 +149,12 @@ export function Button(props: ButtonProps): VNode {
       clientNav = true,
       href,
       onClick: onLinkClick,
+      onclick: nativeClick,
       ...linkProps
-    } = props;
+    }: typeof props & { onclick?: typeof props.onClick } = props;
+    // An unavailable link has no `href`, so only a caller handler needs the guard. Without one the
+    // link carries no handler, and a page that renders on the server can show it.
+    const linkClick = onLinkClick ?? nativeClick;
     const freshLinkProps: FreshAnchorNavigationAttributes = {
       ...linkProps,
       'f-client-nav': clientNav,
@@ -166,7 +172,7 @@ export function Button(props: ButtonProps): VNode {
         data-scope={props['data-scope'] ?? 'button'}
         aria-disabled={disabled || loading ? 'true' : linkProps['aria-disabled']}
         aria-busy={loading ? 'true' : undefined}
-        onClick={disabled || loading ? preventActivation : onLinkClick}
+        onClick={linkClick && (disabled || loading) ? preventActivation : linkClick}
       >
         {content}
       </a>
@@ -186,8 +192,9 @@ export function Button(props: ButtonProps): VNode {
     iconPosition: _iconPosition,
     clientNav: _clientNav,
     onClick,
+    onclick: nativeClick,
     ...buttonProps
-  } = props;
+  }: typeof props & { onclick?: typeof props.onClick } = props;
   // A busy button stays focusable: native `disabled` would drop focus to <body>. It keeps its
   // `type` so it stays the form's default button: implicit submission (Enter in a text field) fires
   // a click at it, and the canceled click blocks that submission and every repeat activation.
@@ -200,7 +207,7 @@ export function Button(props: ButtonProps): VNode {
       disabled={disabled}
       aria-disabled={busy ? 'true' : buttonProps['aria-disabled']}
       aria-busy={loading ? 'true' : undefined}
-      onClick={busy ? preventActivation : onClick}
+      onClick={disabled ? undefined : busy ? preventActivation : onClick ?? nativeClick}
       class={classes}
       data-variant={variant}
       data-size={props['data-size'] ?? size}

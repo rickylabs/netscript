@@ -1,5 +1,6 @@
-import type { JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../lib/cn.ts';
 import type { Renderable } from '../lib/public-types.ts';
 
@@ -19,7 +20,7 @@ const FOCUSABLE_SELECTOR = [
  * Props for the registry sidebar toggle island.
  */
 export interface SidebarToggleProps
-  extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'class' | 'children'> {
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'children'> {
   class?: string;
   sidebarSelector?: string;
   backdropSelector?: string;
@@ -206,8 +207,11 @@ export default function SidebarToggle({
       aria-expanded={open}
       onClick={toggle}
     >
-      <span aria-hidden='true' style={{ fontSize: '1.1rem', lineHeight: 1 }}>
-        {open ? closeIcon ?? '✕' : openIcon ?? '☰'}
+      <span
+        aria-hidden='true'
+        style={{ display: 'inline-flex', fontSize: '1.1rem', lineHeight: 1 }}
+      >
+        {open ? closeIcon ?? <Icon name='x' /> : openIcon ?? <Icon name='menu' />}
       </span>
     </button>
   );

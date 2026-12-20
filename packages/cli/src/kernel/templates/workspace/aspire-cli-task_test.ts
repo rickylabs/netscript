@@ -6,7 +6,7 @@ import { regenerateAspireHelpers } from '../../adapters/service/workspace-mutato
 import { DenoFileSystem } from '../../adapters/runtime/file-system/deno-file-system.ts';
 import { Scaffolder } from '../../adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../../adapters/scaffold/template-adapter.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
 import { NETSCRIPT_ASPIRE_CLI_ENV } from '../../constants/scaffold/scaffold-aspire.ts';
 import { generateDenoJson } from './deno-json.ts';
 
@@ -69,7 +69,7 @@ exit 7
             join(root, 'deno.json'),
             JSON.stringify({
               tasks: { [mode]: task },
-              catalog: SCAFFOLD_WORKSPACE_CATALOG,
+              catalog: sourceWorkspace.catalog,
               imports: { '@netscript/config': new URL('packages/config/mod.ts', repoRoot).href },
             }),
           );

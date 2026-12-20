@@ -1,6 +1,7 @@
+import { isNitroEntry } from '../../../constants/deploy.ts';
 import { outputText } from '../../../presentation/output/default-output.ts';
 /** Run deno compile for one or more single-binary targets (OS-generic). */
-import { join } from '@std/path';
+import { dirname, join, resolve } from '@std/path';
 import {
   DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
   DEFAULT_COMPILE_TIMEOUT_MS,
@@ -59,6 +60,16 @@ export interface CompileOptions {
   cachedOnly?: boolean;
   /** Fail instead of falling back to direct unbundled `deno compile` if bundling fails or is skipped for safety. */
   requireBundle?: boolean;
+  /** An isolated single-service tree with a verified lock and pre-resolved includes. */
+  service?: {
+    readonly runtimeConfig: string;
+    readonly bundle: boolean;
+    readonly declaredWorkers: boolean;
+    readonly workerBundles: ReadonlyMap<string, string>;
+    readonly unstableNet: boolean;
+    readonly env: Record<string, string>;
+    readonly profile: ReturnType<typeof resolveV8Profile>;
+  };
 }
 
 /**
@@ -84,7 +95,7 @@ export async function compileTarget(
     `${target.name}${binaryExtensionForTarget(arch)}`,
   );
   const entrypointPath = join(options.projectRoot, target.entrypoint);
-  const v8Profile = resolveV8Profile(target, {
+  const v8Profile = options.service?.profile ?? resolveV8Profile(target, {
     targetTriple: arch,
     profile: options.profile,
     containerMemoryMb: options.containerMemoryMb,
@@ -92,7 +103,10 @@ export async function compileTarget(
   });
   const timeoutMs = options.timeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS;
   const compileConfigFilename = `.compile-${target.name}.json`;
-  const compileConfigPath = join(options.projectRoot, compileConfigFilename);
+  const nitro = target.type === 'app' && isNitroEntry(target.entrypoint);
+  const compileRoot = nitro ? dirname(dirname(entrypointPath)) : options.projectRoot;
+  const compileConfigPath = join(compileRoot, compileConfigFilename);
+  let ownsConfig = !nitro;
   let compileEntrypoint = entrypointPath;
   let bundlePath: string | undefined;
   let wasmEngines: string[] = [];
@@ -105,7 +119,7 @@ export async function compileTarget(
     }
     // Clean up temp compile config (written by bundleTarget or Step 2)
     try {
-      await Deno.remove(compileConfigPath);
+      if (ownsConfig) await Deno.remove(compileConfigPath);
     } catch { /* ignore if not present */ }
   };
 
@@ -126,7 +140,9 @@ export async function compileTarget(
 
   try {
     // ── Step 1: Bundle (tree-shake npm packages) ────────────────────────────
-    const bundleResult = await bundleTarget(target, options);
+    const bundleResult = options.service?.bundle === false
+      ? { skip: 'explicit --no-bundle', prebuilt: false }
+      : await bundleTarget(target, options);
 
     if ('bundlePath' in bundleResult) {
       compileEntrypoint = bundleResult.bundlePath;
@@ -181,18 +197,40 @@ export async function compileTarget(
     // from embedding the entire node_modules directory (~280 MB) — instead only
     // modules reachable from the bundle entrypoint are included (~85 MB).
     // ── Ensure compile config exists ────────────────────────────────────────
-    // bundleTarget() skips pre-built .js entrypoints (e.g. Fresh compiled-entry.js)
+    // bundleTarget() skips pre-built .js and .mjs entrypoints
     // without writing the temp compile config. Write it now so deno compile uses
     // a filtered workspace (no other apps) instead of the root deno.json which
     // pulls all workspace members into the resolution graph.
     const isPrebuiltApp = target.type === 'app' &&
-      target.entrypoint.endsWith('.js');
+      /\.m?js$/.test(target.entrypoint);
     const configAlreadyExists = await Deno.stat(compileConfigPath).then(
       () => true,
       () => false,
     );
 
-    if (isPrebuiltApp || !configAlreadyExists) {
+    if (nitro) {
+      // The emitted graph owns all dependencies. Never inherit the development workspace or imports.
+      try {
+        await Deno.writeTextFile(compileConfigPath, JSON.stringify({ nodeModulesDir: 'manual' }), {
+          createNew: true,
+        });
+        ownsConfig = true;
+      } catch (error) {
+        return {
+          name: target.name,
+          success: false,
+          outputPath,
+          sizeBytes: 0,
+          durationMs: performance.now() - startTime,
+          error: `Cannot create ${compileConfigPath}: ${
+            error instanceof Error ? error.message : error
+          }`,
+          profile: v8Profile.profile,
+          v8Flags: v8Profile.flagsArray,
+          bundled: false,
+        };
+      }
+    } else if (!options.service && (isPrebuiltApp || !configAlreadyExists)) {
       try {
         const configContent = options.compileConfigContent ??
           (isPrebuiltApp
@@ -217,16 +255,21 @@ export async function compileTarget(
       () => true,
       () => false,
     );
-    const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
+    const configFlag = options.service
+      ? (bundlePath ? options.service.runtimeConfig : 'deno.json')
+      : (compileConfigExists ? compileConfigFilename : 'deno.json');
 
     let resolvedIncludes: string[];
     try {
-      resolvedIncludes = await resolveTargetWorkerIncludes(
-        options.projectRoot,
-        target,
-        configFlag,
-        { cachedOnly: options.cachedOnly },
-      );
+      // Nitro and single-service staging already trace nested dependencies and worker chunks.
+      resolvedIncludes = nitro || options.service
+        ? [...(target.include ?? [])]
+        : await resolveTargetWorkerIncludes(
+          options.projectRoot,
+          target,
+          configFlag,
+          { cachedOnly: options.cachedOnly },
+        );
     } catch (error) {
       return {
         name: target.name,
@@ -249,27 +292,35 @@ export async function compileTarget(
       'compile',
       `--config=${configFlag}`,
       `--target=${arch}`,
-      `--output=${outputPath}`,
+      `--output=${nitro ? resolve(options.projectRoot, outputPath) : outputPath}`,
       // --quiet suppresses the large VFS tree output that can hang the process
       '--quiet',
       // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
-      '--minimum-dependency-age=0',
-      ...(options.cachedOnly ? ['--cached-only'] : []),
+      ...(nitro ? ['--frozen'] : options.service
+        ? [
+          '--frozen',
+          '--exclude-unused-npm',
+          '--no-prompt',
+          ...(options.service.unstableNet ? ['--unstable-net'] : []),
+        ]
+        : ['--minimum-dependency-age=0']),
+      ...(nitro || options.cachedOnly ? ['--cached-only'] : []),
       // Bake V8 memory + threading flags into the binary
       formatV8CompileArg(v8Profile),
       // Enable raw import attributes (e.g. scalar.min.js used by some packages)
       '--unstable-raw-imports',
+      ...(nitro ? ['--unstable-no-legacy-abort'] : []),
       // Skip the workspace lockfile — using deno.lock embeds ALL workspace npm
       // packages (~280 MB) instead of only those reachable from the entrypoint (~85 MB)
-      '--no-lock',
+      ...(nitro || options.service ? [] : ['--no-lock']),
       // Skip type-checking for bundles (plain JS) and app-type services
       // (Fresh/Vite use DOM types that fail strict deno compile checking)
-      ...(bundlePath || target.type === 'app' ? ['--no-check'] : []),
+      ...(!nitro && (options.service || bundlePath || target.type === 'app') ? ['--no-check'] : []),
       ...includeFlags,
-      ...installationSecretPermissions(
+      ...(options.service ? target.permissions : installationSecretPermissions(
         target.permissions,
         target.type === 'app' ? undefined : PACKAGED_INSTALLATION_SECRET_FILE,
-      ),
+      )),
       compileEntrypoint,
     ];
 
@@ -283,7 +334,8 @@ export async function compileTarget(
     try {
       const cmd = new Deno.Command('deno', {
         args,
-        cwd: options.projectRoot,
+        ...(options.service && { clearEnv: true, env: options.service.env }),
+        cwd: compileRoot,
         stdin: 'null',
         stdout: options.verbose ? 'inherit' : 'piped',
         stderr: 'piped',

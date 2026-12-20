@@ -63,10 +63,13 @@ Deno.test('generateDenoJson emits the expected root workspace shape in JSR mode'
     '**/.git',
     'aspire/.aspire',
     '**/.generated',
+    '**/.fresh/**',
+    '**/.nitro/**',
+    '**/.output/**',
   ]);
   assertEquals(
     result.tasks.dev,
-    'deno task deps:closure && deno task deps:verify && deno run --allow-all apps/dashboard/main.ts',
+    'deno task --cwd apps/dashboard dev',
   );
   assertEquals(
     result.tasks['deps:closure'],
@@ -279,7 +282,7 @@ Deno.test('generateDenoJson keeps the same root-only shape in local mode', () =>
   assertEquals(result.workspace, ['./contracts', './plugins', './aspire']);
   assertEquals(
     result.tasks.dev,
-    'deno task deps:closure && deno task deps:verify && deno run --allow-all apps/dashboard/main.ts',
+    'deno task --cwd apps/dashboard dev',
   );
   assertEquals(result.imports, {
     '@netscript/mcp': '../../packages/mcp/mod.ts',
@@ -337,9 +340,9 @@ Deno.test('generateDenoJson expands copied workspace packages in stable order', 
   assertEquals(result.workspace.slice(3, 8), [
     './packages/ai',
     './packages/aspire',
+    './packages/charts',
     './packages/cli',
     './packages/config',
-    './packages/cron',
   ]);
   assertEquals(
     result.workspace[result.workspace.length - 1],
@@ -456,6 +459,10 @@ Deno.test('generateReadme — TS AppHost with service + postgres', () => {
   assertStringIncludes(md, '--clear-cache');
   assertStringIncludes(md, '~/.aspire/deployments');
   assertStringIncludes(md, '`users.health.check` via `/api/rpc`');
+  assertStringIncludes(
+    md,
+    '`NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build`',
+  );
   assert(
     !md.includes('dotnet run'),
     'TS AppHost README should not mention dotnet run',
@@ -474,6 +481,7 @@ Deno.test('generateReadme — no aspire points at app dev task', () => {
     dbEngine: 'none',
   });
   assertStringIncludes(md, 'deno task --cwd apps/dashboard dev');
+  assert(!md.includes('NETSCRIPT_UNIFIED_SERVICES'));
   assert(
     !md.includes('aspire run'),
     'no-aspire README must not mention aspire run',
@@ -509,6 +517,16 @@ Deno.test('generateReadme — no aspire postgres asks for self-provisioning', ()
     !md.includes('appsettings.json'),
     'no-aspire README must not mention appsettings.json',
   );
+});
+
+Deno.test('generateReadme — no aspire sqlite names its connection variable', () => {
+  const md = generateReadme({
+    name: 'no-aspire-app',
+    appName: 'dashboard',
+    noAspire: true,
+    dbEngine: 'sqlite',
+  });
+  assertStringIncludes(md, '`SQLITE_URI` or `DATABASE_URL`');
 });
 
 Deno.test('generateReadme — sqlite gets non-persistent note', () => {

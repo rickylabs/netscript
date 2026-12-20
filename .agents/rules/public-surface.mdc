@@ -20,5 +20,7 @@ alwaysApply: false
   `docs/architecture/doctrine/05-folder-structure.md`.
 - Choose API shapes from `docs/architecture/doctrine/02-public-surface.md`; apply the composition
   and extension boundaries in `docs/architecture/doctrine/07-composition-and-extension.md`.
+- Write README text, JSDoc, CLI output and error messages by the rules in
+  `docs/architecture/doctrine/12-public-writing.md`. Check a README with `deno task docs:copy <file>`.
 - Do not re-export upstream packages or test fakes from the root surface; use documented subpaths
   such as `./testing` when callers should import them.

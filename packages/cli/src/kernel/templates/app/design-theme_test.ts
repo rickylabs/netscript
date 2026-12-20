@@ -61,6 +61,7 @@ for (
 ) {
   Deno.test(`${scenario.surface} design preset query ${scenario.name} never links missing CSS`, async () => {
     const root = await Deno.makeTempDir({ prefix: 'netscript-design-preview-' });
+    const previousNodeEnv = Deno.env.get('NODE_ENV');
     let server: ViteDevServer | undefined;
     try {
       for (
@@ -129,6 +130,85 @@ for (
         assertEquals(response.status, 200);
         assertStringIncludes(await response.text(), `--preview: ${scenario.id}`);
       }
+    } finally {
+      await server?.close();
+      if (previousNodeEnv === undefined) {
+        Deno.env.delete('NODE_ENV');
+      } else {
+        Deno.env.set('NODE_ENV', previousNodeEnv);
+      }
+      await Deno.remove(root, { recursive: true });
+    }
+  });
+}
+
+for (const surface of ['authoring', 'shipped'] as const) {
+  Deno.test(`${surface} appTheme and designTheme load custom fontImports from theme-preset.json`, async () => {
+    const root = await Deno.makeTempDir({ prefix: 'netscript-custom-fonts-' });
+    let server: ViteDevServer | undefined;
+    try {
+      for (
+        const [path, key] of [
+          ['lib/theme.ts', TEMPLATE_KEYS.appTheme],
+          [DESIGN_THEME, TEMPLATE_KEYS.appRoutesDesignSharedTheme],
+        ] as const
+      ) {
+        const target = join(root, path);
+        await Deno.mkdir(dirname(target), { recursive: true });
+        await Deno.writeTextFile(
+          target,
+          surface === 'shipped'
+            ? await readTemplateAsset(key)
+            : await Deno.readTextFile(new URL(`${path}.template`, TEMPLATES)),
+        );
+      }
+      const customImports = [
+        'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap',
+        'https://fonts.googleapis.com/css2?family=Newsreader:wght@700;800&display=swap',
+      ];
+      await Deno.mkdir(join(root, 'assets'));
+      await Deno.mkdir(join(root, 'static/presets'), { recursive: true });
+      await Deno.writeTextFile(
+        join(root, 'static/presets/studio-utility.css'),
+        ':root { --preview: studio-utility; }',
+      );
+      for (
+        const [name, value] of Object.entries({
+          'tokens.json': { presets: PRESETS },
+          'theme-preset.json': { ...PRESETS['ns-one'], fontImports: customImports },
+          'fonts.json': {
+            imports: { 'ns-one': ['/ns-one-font.css'], 'studio-utility': ['/utility-font.css'] },
+          },
+        })
+      ) {
+        await Deno.writeTextFile(join(root, 'assets', name), JSON.stringify(value));
+      }
+      server = await createServer({
+        root,
+        configFile: false,
+        publicDir: 'static',
+        cacheDir: join(root, '.vite'),
+        appType: 'custom',
+        logLevel: 'silent',
+        resolve: { alias: { '@app': root } },
+        server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+        optimizeDeps: { noDiscovery: true },
+      });
+      await server.listen();
+      const libTheme = await server.ssrLoadModule('/lib/theme.ts');
+      const designModule = await server.ssrLoadModule(`/${DESIGN_THEME}`);
+      assertEquals(libTheme.appTheme().fontImports, customImports);
+      // Configured preset on /design uses the app's custom fontImports.
+      assertEquals(
+        designModule.designTheme(new URL('http://app.test/design/tokens')).fontImports,
+        customImports,
+      );
+      // Previewing another preset still loads that preview preset's fonts from fonts.json.
+      assertEquals(
+        designModule.designTheme(new URL('http://app.test/design/tokens?preset=studio-utility'))
+          .fontImports,
+        ['/utility-font.css'],
+      );
     } finally {
       await server?.close();
       await Deno.remove(root, { recursive: true });

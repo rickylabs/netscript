@@ -1,5 +1,5 @@
 import { discoverWorkspaceMembers } from './publish-workspace.ts';
-import { readRegistryVersions } from './canary.ts';
+import { readRegistryVersions } from './registry-versions.ts';
 
 export type PublishOutcomeKind = 'none' | 'partial' | 'complete';
 export interface PublishOutcome {

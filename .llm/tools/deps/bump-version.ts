@@ -11,7 +11,7 @@ export interface BumpResult {
   readonly files: readonly string[];
 }
 
-export type VersionBumpMode = 'stable' | 'canary';
+export type VersionBumpMode = 'stable' | 'canary' | 'preview';
 
 interface Args {
   readonly json: boolean;
@@ -46,6 +46,7 @@ export const MAINTAINED_REFERENCE_LOCK_FILES: readonly string[] = [
   'deno.lock',
   'resources/examples/expo-streams/deno.lock',
   'packages/cli/e2e/fixtures/desktop-native/deno.lock',
+  'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock',
 ];
 
 const RELEASE_SCAN_EXCLUSIONS: RegExp[] = [
@@ -83,6 +84,9 @@ export async function coordinateVersionBump(
 /** Return version-bearing release files that still contain the old version. */
 export async function findVersionResidue(root: string, oldVersion: string): Promise<string[]> {
   const residue = new Set<string>();
+  // Measured package versions identify the exact builds used for the published PG18 comparison.
+  const pg18Snapshots = ['docs/site/comparisons/_pg18.json', 'docs/content/_data/pg18.json']
+    .map((path) => join(root, path));
   for await (
     const entry of walk(root, {
       includeDirs: false,
@@ -94,6 +98,7 @@ export async function findVersionResidue(root: string, oldVersion: string): Prom
     if (!entry.path.endsWith('.json') && entry.name !== 'deno.lock' && !generatedTypeScript) {
       continue;
     }
+    if (pg18Snapshots.includes(normalize(entry.path))) continue;
     if (containsExactVersion(await Deno.readTextFile(entry.path), oldVersion)) {
       residue.add(normalize(entry.path));
     }
@@ -148,6 +153,14 @@ export function validateNewerVersion(
     sameCore(nextSemver, currentSemver) &&
     currentSemver.prerelease.length === 0 &&
     nextSemver.prerelease[0] === 'canary'
+  ) return;
+  if (
+    mode === 'preview' &&
+    sameCore(nextSemver, currentSemver) &&
+    currentSemver.prerelease.length === 0 &&
+    (nextSemver.prerelease[0] === 'alpha' ||
+      nextSemver.prerelease[0] === 'beta' ||
+      nextSemver.prerelease[0] === 'rc')
   ) return;
   throw new Error(`Release version ${next} must be newer than current version ${current}.`);
 }

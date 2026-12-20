@@ -2,18 +2,21 @@ import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
 import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
 import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
+import { getStyleSheets, type RegistryItem } from '../../../packages/fresh-ui/registry-v2.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
-import { builderCode } from './preset.ts';
+import { findCatalogFontByFamily } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { componentExample } from './examples.ts';
 import {
   type ComponentCatalog,
   type ComponentPage,
-  DEFAULT_ICON_LIBRARY,
   DEFAULT_SCREEN,
+  FINISHED_SCREEN,
   ICON_LIBRARIES,
   presetCatalog,
   type PresetChoice,
   presetGroup,
+  type PresetShape,
   type PresetSwatch,
   SCREENS,
 } from './catalog.ts';
@@ -22,14 +25,6 @@ import { implementationProps, record, typeText } from './read-props.ts';
 export const ROOT: string = fromFileUrl(new URL('../../../', import.meta.url));
 export const OUTPUT: string = join(ROOT, '.llm/tmp/fresh-ui-docs');
 const REGISTRY = 'packages/fresh-ui/registry';
-
-export interface RegistryItem {
-  name: string;
-  type: string;
-  description?: string;
-  dependencies?: string[];
-  files?: { path: string; type: string; target?: string }[];
-}
 
 export async function registryItems(): Promise<RegistryItem[]> {
   return JSON.parse(await Deno.readTextFile(join(ROOT, 'packages/fresh-ui/registry.json'))).items;
@@ -49,10 +44,19 @@ export async function inputHash(): Promise<string> {
     'docs/site/_plugins/escape-html.ts',
     'packages/fresh-ui/registry.json',
     'packages/fresh-ui/src/tokens/domain/token-presets.ts',
+    'packages/fresh-ui/src/registry/style-sheets.ts',
     'packages/cli/src/kernel/domain/ui/ui-preset.ts',
     'packages/mcp/src/domain/docs/doc-retrieval-contract.ts',
   ];
-  for (const root of [REGISTRY, 'packages/fresh-ui/src/contracts', 'tools/docs-site/fresh-ui']) {
+  for (
+    const root of [
+      REGISTRY,
+      'packages/charts/src',
+      'packages/fresh-ui/src/contracts',
+      'packages/fresh-ui/src/tokens/theme',
+      'tools/docs-site/fresh-ui',
+    ]
+  ) {
     for await (const file of sourceFiles(join(ROOT, root))) {
       paths.push(relative(ROOT, file).replaceAll('\\', '/'));
     }
@@ -109,11 +113,10 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
         [`${name}/`, `npm:${name}@${version}/`],
       ]),
     ),
-    preact: 'npm:preact@^10.29.8',
-    'preact/hooks': 'npm:preact@^10.29.8/hooks',
-    'preact/jsx-runtime': 'npm:preact@^10.29.8/jsx-runtime',
     '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.11.3',
     zod: `npm:zod@${root.catalog.zod}`,
+    '@netscript/charts/trend':
+      toFileUrl(join(ROOT, 'packages/charts/src/questions/trend.tsx')).href,
     '@netscript/fresh-ui/interactive':
       toFileUrl(join(ROOT, 'packages/fresh-ui/interactive.ts')).href,
     '@netscript/sdk/desktop': toFileUrl(join(ROOT, 'packages/sdk/src/desktop/mod.ts')).href,
@@ -191,6 +194,9 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
   return {
     bg: token('bg'),
     surface: token('surface'),
+    active: token('nav-active'),
+    cards: [1, 2, 3].map((card) => token(`kpi-bg-${card}`)),
+    line: token('kpi-border'),
     fg: token('fg'),
     muted: token('muted-fg'),
     border: token('border'),
@@ -198,13 +204,35 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
     primaryFg: token('primary-fg'),
     accent: token('accent'),
     chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
-    gray: [3, 6, 9, 12].map((step) => token(`gray-${step}`)),
+  };
+}
+
+/** Form of the figure cards for a thumbnail, from the roles that `StatsGrid` reads. */
+export function presetShape(values: Readonly<Record<string, string>>): PresetShape {
+  const token = tokenResolver(values);
+  const blur = token('shadow-blur');
+  return {
+    radius: token('radius-card'),
+    gap: token('kpi-gap'),
+    border: ['top', 'right', 'bottom', 'left'].map((side) => token(`kpi-border-${side}`)),
+    start: token('kpi-first-left'),
+    ...(parseFloat(blur) === 0 && parseFloat(token('shadow-x')) > 0
+      ? { offset: token('shadow-color') }
+      : {}),
   };
 }
 
 /** First family of a CSS font stack, without quotes. */
 export function fontFamily(stack: string): string {
   return stack.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+}
+
+/** The catalog id of the first family of a font stack. */
+function fontId(stack: string): string {
+  const family = fontFamily(stack);
+  const font = findCatalogFontByFamily(family);
+  if (!font) throw new Error(`No font "${family}" in the catalog`);
+  return font.id;
 }
 
 /** Glyphs that differ visibly between the built-in icon sets. */
@@ -240,15 +268,23 @@ export function iconSamples(): Record<string, string[]> {
 /** The earlier default shares the Studio theme mode, so it carries an explicit name. */
 const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 
-/** Builder choices for every shipped token preset, with resolved thumbnail colors. */
-export async function presetChoices(): Promise<PresetChoice[]> {
+/**
+ * Builder choices for every shipped token preset, with resolved thumbnail colors.
+ *
+ * @param closestSurfaces Finds the gray, tint and page that come closest to a theme. The generator
+ * passes it in, because it needs Color.js and the rights that Color.js asks for.
+ */
+export async function presetChoices(
+  closestSurfaces?: typeof import('./surface-samples.ts').closestSurfaces,
+): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
   return TOKEN_PRESETS.map((preset) => {
     const schemes = manifest.presets[preset.id].schemes;
     const token = tokenResolver(schemes.light);
     return {
       id: preset.id,
-      code: builderCode({ theme: preset.id, iconLibrary: DEFAULT_ICON_LIBRARY }),
+      style: preset.style,
+      code: formatThemeCode({ theme: preset.id, settings: {} }),
       language: preset.language,
       flavor: preset.flavor,
       accent: preset.accentMode,
@@ -258,13 +294,16 @@ export async function presetChoices(): Promise<PresetChoice[]> {
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
-      gray: preset.grayMode,
+      surfaces: closestSurfaces?.({ light: token, dark: tokenResolver(schemes.dark) }),
       radius: token('radius-control'),
       fonts: {
-        heading: fontFamily(token('font-heading')),
-        body: fontFamily(token('font-sans')),
+        body: fontId(token('font-sans')),
+        heading: fontId(token('font-heading')),
+        'label-font': fontId(token('font-label')),
+        'number-font': fontId(token('font-number')),
       },
       swatch: { light: presetSwatch(schemes.light), dark: presetSwatch(schemes.dark) },
+      shape: presetShape(schemes.light),
     };
   });
 }
@@ -359,17 +398,33 @@ export async function generate(): Promise<ComponentCatalog> {
       cssTokens: [...new Set([...css.matchAll(/var\((--ns-[\w-]+)/g)].map((m) => m[1]))].sort(),
     });
   }
+  // Only the chosen style contributes these files. The CLI appends each to its component.
+  const styleCssSources: Record<string, string[]> = {};
+  for (const item of items) {
+    const sheets = Object.values(getStyleSheets(item));
+    if (sheets.length) styleCssSources[item.name] = sheets.sort();
+  }
+  for (const { id, style } of TOKEN_PRESETS) {
+    if (style && !styleCssSources[style]) throw new Error(`Missing style for ${id}: ${style}`);
+  }
+  const optional = new Set(Object.values(styleCssSources).flat());
   const cssPaths = new Set(items.flatMap((item) =>
     (item.files ?? [])
-      .filter((file) => file.path.endsWith('.css') && !file.path.includes('/theme/'))
+      .filter(({ path }) =>
+        path.endsWith('.css') && !path.includes('/theme/') && !optional.has(path)
+      )
       .map((file) => file.path)
   ));
+  // The check of a finished build imports this file without the rights that Color.js asks for.
+  const { closestSurfaces, surfaceSamples } = await import('./surface-samples.ts');
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
+    styleCssSources,
     components,
-    presets: await presetChoices(),
+    presets: await presetChoices(closestSurfaces),
     icons: iconSamples(),
+    surfaces: surfaceSamples(),
   };
   await Deno.writeTextFile(join(OUTPUT, 'catalog.json'), JSON.stringify(catalog));
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));
@@ -404,7 +459,7 @@ ${notifSetup}    return <><div class="demo-example">${page.example}</div><p role
 };`,
     );
   }
-  // Component references load their own example; the builder loads only Northwind screens, so
+  // Component references load their own example; the builder loads only Acme screens, so
   // the component loader table stays out of the builder's initial requests.
   await Deno.writeTextFile(
     join(OUTPUT, 'components.ts'),
@@ -433,6 +488,18 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
   await Deno.writeTextFile(join(OUTPUT, 'preview.tsx'), entry);
   await run([
     'run',
+    '--config',
+    config,
+    '--import-map',
+    config,
+    '--allow-env',
+    '--allow-read',
+    `--allow-write=${OUTPUT}`,
+    fromFileUrl(new URL('./finished-screen.tsx', import.meta.url)),
+    join(OUTPUT, FINISHED_SCREEN),
+  ]);
+  await run([
+    'run',
     '--allow-read',
     '--allow-write',
     '--allow-run',
@@ -441,6 +508,8 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
     join(OUTPUT, 'preview.tsx'),
     '--file',
     fromFileUrl(new URL('./preview.tsx', import.meta.url)),
+    '--file',
+    fromFileUrl(new URL('./finished-screen.tsx', import.meta.url)),
     '--deno-arg',
     `--config=${config}`,
     '--deno-arg',

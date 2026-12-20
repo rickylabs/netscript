@@ -29,6 +29,10 @@ Deno.test('scaffold runtime npm imports match workspace, Fresh, and SDK catalogs
   ]);
   const scaffoldImports: Readonly<Record<string, string>> = SCAFFOLD_APP_IMPORTS;
 
+  assertEquals('FRESH_PLUGIN_VITE' in SCAFFOLD_APP_CATALOG, false);
+  assertEquals(scaffoldImports.fresh, undefined);
+  assertEquals(scaffoldImports['@fresh/plugin-vite'], undefined);
+  assertEquals(scaffoldImports.preact, 'npm:preact@' + root.catalog?.preact);
   for (const dependency of runtimeDependencies) {
     const version = root.catalog?.[dependency];
     assertEquals(typeof version, 'string', `${dependency} must exist in the root catalog`);
@@ -37,7 +41,7 @@ Deno.test('scaffold runtime npm imports match workspace, Fresh, and SDK catalogs
     if (runtimeCatalogDependencies.includes(dependency as never)) {
       assertEquals(
         fresh.imports?.[dependency],
-        expected,
+        'catalog:',
         `${dependency} in the Fresh manifest must match the root catalog`,
       );
     }

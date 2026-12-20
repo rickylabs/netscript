@@ -4,7 +4,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "ns-one language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "NS One: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -56,7 +56,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-utility language preset; fixed compact density (Compact Figma geometry).",
+    "description": "Studio Utility: theme with light and dark colors and compact density.",
     "tags": [
       "theme",
       "tokens",
@@ -108,7 +108,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-cloud language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Studio Cloud: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -160,7 +160,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-workshop language preset; fixed comfortable density (Chunky Figma geometry).",
+    "description": "Studio Workshop: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -212,7 +212,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-playful language preset; fixed comfortable density (Chunky Figma geometry).",
+    "description": "Studio Playful: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -264,7 +264,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-ledger language preset; fixed compact density (Dense Figma geometry).",
+    "description": "Studio Ledger: theme with light and dark colors and compact density.",
     "tags": [
       "theme",
       "tokens",
@@ -316,7 +316,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-atelier language preset; fixed comfortable density (Airy Figma geometry).",
+    "description": "Studio Atelier: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -368,7 +368,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "studio-signal language preset; fixed compact density (Dense Figma geometry).",
+    "description": "Studio Signal: theme with light and dark colors and compact density.",
     "tags": [
       "theme",
       "tokens",
@@ -420,7 +420,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "ledger language preset; fixed compact density (Dense Figma geometry).",
+    "description": "Ledger: theme with light and dark colors and compact density.",
     "tags": [
       "theme",
       "tokens",
@@ -472,7 +472,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "signal language preset; fixed compact density (Dense Figma geometry).",
+    "description": "Signal: theme with light and dark colors and compact density.",
     "tags": [
       "theme",
       "tokens",
@@ -524,7 +524,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "glass language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Glass: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -576,7 +576,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "macos-27 language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "macOS 27: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -628,7 +628,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "apple-classic language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Apple Classic: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -680,7 +680,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "fluent-2-web language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Fluent 2 Web: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -732,7 +732,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "tonal language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Tonal: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -775,7 +775,8 @@
         "language": "tonal",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-tonal"
       }
     }
   },
@@ -784,7 +785,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "bloom language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Bloom: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -827,7 +828,8 @@
         "language": "bloom",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-bloom"
       }
     }
   },
@@ -836,7 +838,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "cupertino language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Cupertino: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -879,7 +881,8 @@
         "language": "cupertino",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-cupertino"
       }
     }
   },
@@ -888,7 +891,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "liquid language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Liquid: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -931,7 +934,8 @@
         "language": "liquid",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-liquid"
       }
     }
   },
@@ -940,7 +944,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "fluent language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Fluent: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -983,7 +987,8 @@
         "language": "fluent",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-fluent"
       }
     }
   },
@@ -992,7 +997,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "brutal language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Brutal: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -1035,7 +1040,8 @@
         "language": "brutal",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-brutal"
       }
     }
   },
@@ -1044,7 +1050,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "filigrane language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Filigrane: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -1096,7 +1102,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "terminal language preset; fixed compact density (Compact Figma geometry).",
+    "description": "Terminal: theme with light and dark colors and compact density.",
     "tags": [
       "theme",
       "tokens",
@@ -1148,7 +1154,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "pixel language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Pixel: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",
@@ -1200,7 +1206,7 @@
     "kind": "theme",
     "author": "NetScript",
     "copyOwnership": "app-owned-after-copy",
-    "description": "tactile language preset; fixed comfortable density (Comfortable Figma geometry).",
+    "description": "Tactile: theme with light and dark colors and comfortable density.",
     "tags": [
       "theme",
       "tokens",

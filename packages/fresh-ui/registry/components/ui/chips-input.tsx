@@ -2,9 +2,10 @@
  * @component ChipsInput
  * @layer 2
  * @depends theme-seed
- * @description Wrapping native text input that commits chips on Enter, comma, or paste, with optional validation and Combobox suggestions.
+ * @description Text field for several values. Each one becomes a chip, checked by your own
+ * function, and suggestions are optional.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import {
   type ChipsInputInvalidBehavior,
@@ -24,7 +25,7 @@ import { cn } from '../../lib/cn.ts';
 /** Props for the {@link ChipsInput} component. */
 export interface ChipsInputProps extends
   Omit<
-    JSX.HTMLAttributes<HTMLDivElement>,
+    HTMLAttributes<HTMLDivElement>,
     'class' | 'id' | 'value' | 'defaultValue' | 'onChange'
   > {
   /** Optional base identifier for label, input, and error association. */

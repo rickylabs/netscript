@@ -1,0 +1,73 @@
+/** Native Deno entry; import only through the app's request-time workspace loader. */
+import { join } from 'node:path';
+import { createAssistant } from './chat.ts';
+import { createThreadStore } from './thread-store.ts';
+import { assistantProvider, providerConfigured } from './provider.ts';
+import type { AssistantVisitor, ChatPageData } from './contracts.ts';
+import { ordersReader, orderTools } from './orders.ts';
+import { requirePrivateChatStreams } from './stream-policy.ts';
+import { initializeStreamSecret } from './stream-secret.ts';
+
+/** A private name for the conversations of a person. It does not show who the person is. */
+async function conversationOwner(
+  root: string,
+  request: Request,
+  visitor: AssistantVisitor | undefined,
+): Promise<string | undefined> {
+  if (!visitor) return undefined;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor.subject));
+  await initializeStreamSecret(root);
+  await requirePrivateChatStreams(request.signal);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function chat(root: string, visitor: AssistantVisitor | undefined) {
+  await Deno.mkdir(join(root, '.netscript'), { recursive: true });
+  const kv = await Deno.openKv(join(root, '.netscript', 'assistant-chat.kv'));
+  const runtime = createAssistant({
+    store: createThreadStore(kv),
+    authenticate: (request) => conversationOwner(root, request, visitor),
+    configured: providerConfigured,
+    provider: assistantProvider,
+    tools: (signal) => orderTools(signal, ordersReader(visitor?.accessToken)),
+  });
+  return { kv, runtime };
+}
+
+/** Page data carries no auth credentials, provider keys, subjects or workspace paths. */
+export async function readAssistant(
+  root: string,
+  request: Request,
+  visitor: AssistantVisitor | undefined,
+): Promise<ChatPageData> {
+  if (!providerConfigured()) return { state: 'connect-provider' };
+  try {
+    const { kv, runtime } = await chat(root, visitor);
+    using _handle = kv;
+    return await runtime.page(request);
+  } catch {
+    return { state: 'unavailable' };
+  }
+}
+
+/** Keep filesystem, auth, service and provider failures out of browser error payloads. */
+export async function handleAssistant(
+  root: string,
+  request: Request,
+  visitor: AssistantVisitor | undefined,
+  action: 'threads' | 'session' | 'mcp',
+  id?: string,
+): Promise<Response> {
+  try {
+    const { kv, runtime } = await chat(root, visitor);
+    using _handle = kv;
+    return action === 'session'
+      ? await runtime.session(request, id ?? '')
+      : await runtime[action](request);
+  } catch {
+    return Response.json({
+      error:
+        'The assistant is unavailable. Check authentication, streams and provider setup, then try again.',
+    }, { status: 503, headers: { 'cache-control': 'no-store', 'vary': 'Cookie' } });
+  }
+}

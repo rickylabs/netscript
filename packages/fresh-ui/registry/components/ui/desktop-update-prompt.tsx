@@ -2,7 +2,8 @@
  * @component DesktopUpdatePrompt
  * @layer 2
  * @depends theme-seed
- * @description Exhaustive update-ready UX for automatic relaunch and manual installer paths.
+ * @description Says that an update is ready. It offers a restart, or the installer where the app
+ * cannot restart on its own.
  */
 
 import type { AutoUpdateReadyEvent } from '@netscript/sdk/auto-update';
@@ -37,7 +38,7 @@ export function DesktopUpdatePrompt({
   switch (event.applyMode) {
     case 'automatic':
       return (
-        <aside
+        <div
           aria-live='polite'
           class={classes('ns-desktop-update-prompt', className)}
           data-scope='update-prompt'
@@ -76,11 +77,11 @@ export function DesktopUpdatePrompt({
               Restart now
             </button>
           )}
-        </aside>
+        </div>
       );
     case 'manual':
       return (
-        <aside
+        <div
           aria-live='polite'
           class={classes('ns-desktop-update-prompt', className)}
           data-scope='update-prompt'
@@ -118,7 +119,7 @@ export function DesktopUpdatePrompt({
           >
             Open installer
           </a>
-        </aside>
+        </div>
       );
     default:
       return assertNever(event);

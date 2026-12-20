@@ -15,6 +15,11 @@ import { FileChildRestartHistory } from '../adapters/file-child-restart-history.
  * run even when work times out. Fatal health remains visible for one second before
  * this budget starts. Exit codes are 0 for a clean drain, 1 for failure and 2 for
  * any shutdown deadline. Set exitOnShutdown to false when a host owns termination.
+ * Generated Aspire hosts set NETSCRIPT_WATCH_MODE for children that run under deno --watch.
+ * There a stop signal ends the process with SIGKILL after cleanup, at the earliest one second
+ * after the signal. Without it, the Deno watcher would outlive Deno.exit and wait for a file
+ * change. The watcher sends the same signal before it reloads a changed file, and then replaces
+ * the running code within that second.
  *
  * @example
  * ```ts
@@ -81,6 +86,7 @@ export async function runChildHealthProcess(
   let latest: ChildHealthSnapshot | undefined;
   let terminal: ChildHealthSnapshot | undefined;
   let shutdownStarted: number | undefined;
+  let signalAt: number | undefined;
   let failureTimer: ReturnType<typeof setTimeout> | undefined;
   const server = Deno.serve(
     { port, hostname: options.hostname ?? '127.0.0.1' },
@@ -110,7 +116,12 @@ export async function runChildHealthProcess(
     controller.abort();
     healthReads.abort();
   };
-  for (const signal of signals) Deno.addSignalListener(signal, stop);
+  const onSignal = (): void => {
+    stop();
+    // After the abort listeners, so that their work does not use up the time for a reload.
+    signalAt ??= performance.now();
+  };
+  for (const signal of signals) Deno.addSignalListener(signal, onSignal);
   const failed = (cause: unknown): void => {
     if (terminal) return;
     console.error('Background child failed:', cause);
@@ -170,7 +181,7 @@ export async function runChildHealthProcess(
     console.error('Background child drain failed:', cause);
   } finally {
     clearTimeout(failureTimer);
-    for (const signal of signals) Deno.removeSignalListener(signal, stop);
+    for (const signal of signals) Deno.removeSignalListener(signal, onSignal);
     // Start every cleanup, even if another cleanup hangs or the work budget expired.
     const cleanups = [...(options.onShutdown ?? [])].reverse();
     cleanups.push(() => server.shutdown());
@@ -185,7 +196,17 @@ export async function runChildHealthProcess(
     timedOut = !await withinShutdownDeadline(cleanup, deadline) || timedOut;
   }
   const exitCode = timedOut ? 2 : terminal || cleanupFailed ? 1 : 0;
-  if (options.exitOnShutdown !== false) Deno.exit(exitCode);
+  if (options.exitOnShutdown !== false) {
+    if (signalAt !== undefined && runsUnderWatcher()) {
+      // A reload sends the same signal and ends this code during the wait. Code that still runs
+      // afterwards was asked to stop. The watcher survives Deno.exit, and any remaining listener
+      // would swallow a second SIGTERM.
+      const remaining = signalAt + WATCHER_RELOAD_MS - performance.now();
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+      Deno.kill(Deno.pid, 'SIGKILL');
+    }
+    Deno.exit(exitCode);
+  }
   if (terminal || cleanupFailed || timedOut) {
     throw new PluginError(
       timedOut
@@ -193,6 +214,16 @@ export async function runChildHealthProcess(
         : 'Background child failed (details redacted).',
     );
   }
+}
+
+/** The Deno watcher gives the running code 500 ms after the signal, then loads the changed files. */
+const WATCHER_RELOAD_MS = 1_000;
+
+/** Children without permission to read the variable keep the ordinary exit. */
+function runsUnderWatcher(): boolean {
+  const variable = 'NETSCRIPT_WATCH_MODE';
+  return Deno.permissions.querySync({ name: 'env', variable }).state === 'granted' &&
+    Deno.env.get(variable) === 'true';
 }
 
 function shutdownMilliseconds(value: number | undefined, fallback: number): number {

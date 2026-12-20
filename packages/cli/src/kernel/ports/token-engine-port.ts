@@ -33,7 +33,7 @@ export interface TokenEnginePort {
     css: string,
     options?: CheckTokensCssContrastOptions,
   ): Promise<CssTokenContrastReport>;
-  /** Rewrite only the brand knobs in `assets/tokens.css`, enforcing WCAG AA contrast. */
+  /** Rewrite only the brand settings in `assets/tokens.css`, enforcing WCAG AA contrast. */
   generateBrandTheme?(input: BrandThemeInput): Promise<BrandThemeResult>;
   /** Merge an upstream managed token block into `assets/tokens.css`, preserving app overrides. */
   mergeManagedTokens?(

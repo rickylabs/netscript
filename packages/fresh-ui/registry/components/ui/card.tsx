@@ -2,14 +2,14 @@
  * @component Card
  * @layer 2
  * @depends theme-seed
- * @description Elevated content surface for dashboard tiles, summaries, and grouped content.
+ * @description Surface with a title, content and a footer for actions.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
-interface CardSectionProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+interface CardSectionProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   class?: string;
   'data-part'?: string;
@@ -24,8 +24,7 @@ interface CardProps extends CardSectionProps {
   state?: 'rest' | 'hover' | 'focus' | 'selected';
 }
 
-interface CardTextProps
-  extends Omit<JSX.HTMLAttributes<HTMLParagraphElement>, 'class' | 'children'> {
+interface CardTextProps extends Omit<HTMLAttributes<HTMLParagraphElement>, 'class' | 'children'> {
   'data-scope'?: string;
   children: Renderable;
   class?: string;

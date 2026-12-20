@@ -7,6 +7,42 @@ export const BRAND_RADIUS_PRESETS = ['sharp', 'default', 'soft'] as const;
 /** Named corner-radius scale accepted by `netscript ui:theme --radius`. */
 export type BrandRadiusPreset = typeof BRAND_RADIUS_PRESETS[number];
 
+/** Named neutral gray families accepted by `generateBrandTheme` and `ui:theme --gray`. */
+export const THEME_GRAY_NAMES = [
+  'neutral',
+  'slate',
+  'zinc',
+  'stone',
+  'sand',
+  'mauve',
+  'olive',
+  'mist',
+  'rose',
+] as const;
+
+/** Named neutral gray family. */
+export type ThemeGrayName = typeof THEME_GRAY_NAMES[number];
+
+/** An own gray: `hue-0` to `hue-359`, as whole degrees without leading zeros. */
+export const THEME_GRAY_HUE: RegExp = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
+
+/** Whether a value names a gray family or an own hue from `hue-0` to `hue-359`. */
+export function isThemeGray(value: string): boolean {
+  return (THEME_GRAY_NAMES as readonly string[]).includes(value) || THEME_GRAY_HUE.test(value);
+}
+
+/** Supported tint strengths for neutral surfaces and borders. */
+export const THEME_TINT_LEVELS = ['low', 'medium', 'high'] as const;
+
+/** Tint strength accepted by `generateBrandTheme` and `ui:theme --tint`. */
+export type ThemeTintLevel = typeof THEME_TINT_LEVELS[number];
+
+/** How light the page and the cards on it can be. */
+export const THEME_GROUND_PRESETS = ['white', 'soft', 'tinted', 'paper', 'deep'] as const;
+
+/** How light the page and the cards are, for `generateBrandTheme` and `ui:theme --ground`. */
+export type ThemeGroundPreset = typeof THEME_GROUND_PRESETS[number];
+
 /** Delimiter opening the brand-knob override section in `assets/tokens.css`. */
 export const BRAND_THEME_START_MARKER = '/* netscript:brand-theme:start */';
 
@@ -87,7 +123,7 @@ export interface CheckTokensCssContrastOptions {
   readonly preset?: string;
 }
 
-/** Input accepted by `generateBrandTheme` to rewrite brand knobs in `assets/tokens.css`. */
+/** Input accepted by `generateBrandTheme` to rewrite the brand settings in `assets/tokens.css`. */
 export interface BrandThemeInput {
   /** Existing contents of the application's `assets/tokens.css`. */
   readonly existingCss: string;
@@ -98,10 +134,40 @@ export interface BrandThemeInput {
   readonly preset?: string;
   /** Brand primary color (any opaque CSS color accepted by Color.js, e.g. `#2563eb` or `oklch(...)`). */
   readonly primary?: string;
+  /** Optional brand color for the dark scheme. Without it, dark mode keeps `primary` if it shows. */
+  readonly primaryDark?: string;
+  /** Optional neutral gray family (`neutral`, `slate`, …, `rose`) or OKLCH hue (`hue-0` to `hue-359`). */
+  readonly gray?: string;
+  /** Optional tint strength (`low`, `medium`, or `high`). `medium` is the initial value. */
+  readonly tint?: ThemeTintLevel;
+  /** Optional: how light the page and the cards are (`white`, `soft`, `tinted`, `paper`, or `deep`). */
+  readonly ground?: ThemeGroundPreset;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
   readonly radius?: BrandRadiusPreset;
-  /** Optional sans-serif brand font family or CSS font stack. */
+  /** Optional sans-serif brand font family or CSS font stack (outside the catalog). */
   readonly font?: string;
+  /** Optional catalog font id for body copy (`--body`). Cannot be combined with `font`. */
+  readonly body?: string;
+  /** Optional catalog font id for headings (`--heading`). */
+  readonly heading?: string;
+  /** Optional catalog font id for labels and eyebrows (`--label-font`). */
+  readonly labelFont?: string;
+  /** Optional catalog font id for tabular data and numbers (`--number-font`). */
+  readonly numberFont?: string;
+}
+
+/** One role that took a shade other than the requested color to reach its contrast minimum. */
+export interface BrandColorAdjustment {
+  /** Color scheme (`light` or `dark`) of the corrected role. */
+  readonly scheme: CssTokenScheme;
+  /** Custom property name without `--ns-`, for example `ring` or `primary-text`. */
+  readonly role: string;
+  /** The color before the correction, in sRGB hex. */
+  readonly requested: string;
+  /** The closest shade that passes, in sRGB hex. */
+  readonly applied: string;
+  /** Contrast minimum that the requested color misses (`4.5` for text, `3` for other marks). */
+  readonly minimum: number;
 }
 
 /** Validated output produced by `generateBrandTheme` before writing `assets/tokens.css`. */
@@ -112,18 +178,39 @@ export interface BrandThemeResult {
   readonly changedTokens: readonly string[];
   /** Full Light and Dark WCAG AA contrast report over the resulting stylesheet. */
   readonly contrast: CssTokenContrastReport;
+  /** Roles that took the closest passing shade instead of the requested color. */
+  readonly adjustments: readonly BrandColorAdjustment[];
   /** Resolved Light-mode primary color in sRGB hex, when `--primary` was provided. */
   readonly lightPrimary?: string;
-  /** Resolved Dark-mode primary color in sRGB hex, when `--primary` was provided. */
+  /** Resolved Dark-mode primary color in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimary?: string;
   /** Resolved Light-mode primary foreground in sRGB hex, when `--primary` was provided. */
   readonly lightPrimaryFg?: string;
-  /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` was provided. */
+  /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimaryFg?: string;
+  /** Applied gray family or `hue-N`, when `--gray` was provided. */
+  readonly gray?: string;
+  /** Applied tint strength, when `--tint` was provided. */
+  readonly tint?: ThemeTintLevel;
+  /** Applied ground, when `--ground` was provided. */
+  readonly ground?: ThemeGroundPreset;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;
   /** Normalized sans-serif font stack, when `--font` was provided. */
   readonly font?: string;
+  /** Applied catalog font id for body copy, when `--body` was provided. */
+  readonly body?: string;
+  /** Applied catalog font id for headings, when `--heading` was provided. */
+  readonly heading?: string;
+  /** Applied catalog font id for labels and eyebrows, when `--label-font` was provided. */
+  readonly labelFont?: string;
+  /** Applied catalog font id for tabular data and numbers, when `--number-font` was provided. */
+  readonly numberFont?: string;
+  /**
+   * Google Fonts `css2` import URLs for the fonts still used by the theme after applying catalog
+   * font settings. Present only when at least one catalog font setting was provided.
+   */
+  readonly fontImports?: readonly string[];
 }
 
 /** Result of merging an upstream token stylesheet into an existing `assets/tokens.css`. */
@@ -154,6 +241,8 @@ export interface RebuiltTokensPreserveResult {
   readonly css?: string;
   /** Whether a brand block or managed app-owned trailing section was preserved. */
   readonly preserved: boolean;
+  /** The stylesheet addresses of the fonts that the preserved brand block chose from the catalog. */
+  readonly fontImports?: readonly string[];
   /** Actionable explanation when `ok` is false and `--force` is required to overwrite. */
   readonly reason?: string;
 }

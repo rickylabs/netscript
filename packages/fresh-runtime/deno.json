@@ -1,0 +1,60 @@
+{
+  "name": "@netscript/fresh-runtime",
+  "version": "0.0.12",
+  "description": "NetScript's Fresh 3 web runtime on Vite 8, Nitro v3, and Preact 11 for typed routing, middleware, and streaming SSR.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./types": "./src/entrypoints/types.ts",
+    "./errors": "./src/entrypoints/errors.ts",
+    "./vite": "./src/entrypoints/vite.ts",
+    "./runtime": "./src/entrypoints/runtime.ts",
+    "./signals": "./src/entrypoints/signals.ts",
+    "./events": "./src/entrypoints/events.ts",
+    "./serializable": "./src/entrypoints/serializable.ts",
+    "./nitro": "./src/entrypoints/nitro.ts",
+    "./internal/client": "./src/entrypoints/internal-client.ts",
+    "./internal/server": "./src/entrypoints/internal-server.ts"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv --frozen mod.ts src scripts tests",
+    "test": "deno test --allow-all --frozen tests",
+    "lint": "deno lint mod.ts src scripts tests",
+    "fmt:check": "deno fmt --check mod.ts src scripts tests",
+    "doc-lint": "deno doc --lint mod.ts src/entrypoints/*.ts",
+    "publish:dry-run": "deno publish --dry-run --allow-dirty"
+  },
+  "imports": {
+    "@prefresh/vite": "catalog:",
+    "magic-string": "catalog:",
+    "nitro": "catalog:",
+    "preact": "catalog:",
+    "preact-render-to-string": "catalog:",
+    "rolldown": "catalog:",
+    "rou3": "npm:rou3@^1.0.0",
+    "srvx": "catalog:",
+    "vite": "catalog:"
+  },
+  "publish": {
+    "include": [
+      "deno.json",
+      "README.md",
+      "docs/architecture.md",
+      "THIRD_PARTY_NOTICES.md",
+      "UPSTREAM.md",
+      "mod.ts",
+      "src/**/*.ts",
+      "src/vendor/devalue/*.js"
+    ],
+    "exclude": [
+      "tests/",
+      "scripts/",
+      "**/*_test.ts"
+    ]
+  },
+  "compilerOptions": {
+    "isolatedDeclarations": true,
+    "jsx": "precompile",
+    "jsxImportSource": "preact"
+  }
+}

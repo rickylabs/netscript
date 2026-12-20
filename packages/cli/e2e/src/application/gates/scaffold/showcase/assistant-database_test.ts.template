@@ -1,0 +1,1325 @@
+/**
+ * The assistant stores on a real database with concurrent writers and the sample data.
+ * Copied into a generated project's assistant service and run on a copy of the database.
+ */
+import { assert, assertEquals } from 'jsr:@std/assert@^1';
+import { db } from '@database';
+import { createPrismaActionStore } from './adapters/prisma-actions.ts';
+import { createPrismaNoteStore } from './adapters/prisma-notes.ts';
+import { createPrismaTaskStore } from './adapters/prisma-tasks.ts';
+import { createPrismaThreadStore } from './adapters/prisma-threads.ts';
+import { createPrismaTurnStore } from './adapters/prisma-turns.ts';
+import { createPrismaUsageStore } from './adapters/prisma-usage.ts';
+import { createActions } from './application/actions.ts';
+import { createNotes } from './application/notes.ts';
+import { createTasks } from './application/tasks.ts';
+import { createThreads } from './application/threads.ts';
+import { createTurns, type ModelCatalog } from './application/turns.ts';
+import { createUsage } from './application/usage.ts';
+import { nextTaskRun, resolveTaskNextRun } from './domain/schedule.ts';
+
+const database = await db.getClient();
+const threadStore = createPrismaThreadStore(database);
+const turnStore = createPrismaTurnStore(database);
+const actionStore = createPrismaActionStore(database);
+const noteStore = createPrismaNoteStore(database);
+const taskStore = createPrismaTaskStore(database);
+const usageStore = createPrismaUsageStore(database);
+
+const models: ModelCatalog = {
+  list: () => [{ id: 'local:test', name: 'Local test model', provider: 'local' }],
+  isAvailable: (id) => id === 'local:test',
+  defaultModel: () => ({ id: 'local:test', name: 'Local test model', provider: 'local' }),
+};
+
+const noopQueue = { enqueue: () => Promise.resolve() };
+const threads = createThreads(threadStore);
+const turns = createTurns({ store: turnStore, queue: noopQueue, models, dailyLimit: 200_000 });
+const actions = createActions(actionStore, models);
+const notes = createNotes(noteStore);
+const tasks = createTasks({
+  store: taskStore,
+  turns,
+  models,
+  dailyLimit: 200_000,
+});
+const usage = createUsage(usageStore, 200_000);
+
+/** Keep the Prisma connection open between tests. */
+function test(name: string, fn: () => Promise<void>) {
+  Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+}
+
+async function newPerson() {
+  const id = crypto.randomUUID();
+  const user = { id, name: id, email: `${id}@example.com` };
+  await database.authUser.create({ data: user });
+  return user;
+}
+
+async function newThread(userId: string) {
+  const id = crypto.randomUUID();
+  return await database.thread.create({
+    data: { id, userId, title: `Thread ${id.slice(0, 6)}`, busyTurnId: null },
+  });
+}
+
+function errorNames(results: PromiseSettledResult<unknown>[]): string[] {
+  return results.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason?.constructor?.name ?? 'unknown'] : []
+  );
+}
+
+function proposeOpts(now: Date, baseMs = now.getTime()) {
+  return {
+    expiresAt: new Date(baseMs + 7 * 86_400_000),
+    now,
+    defaultModel: 'local:test',
+    resolveNextRun: resolveTaskNextRun,
+  };
+}
+
+test('two messages at once in one thread: one succeeds and the other gets CONFLICT', async () => {
+  const person = await newPerson();
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const results = await Promise.allSettled([
+      turns.send(person.id, { threadId: thread.id, message: `First ${round}` }),
+      turns.send(person.id, { threadId: thread.id, message: `Second ${round}` }),
+    ]);
+    const ok = results.filter((r) => r.status === 'fulfilled');
+    const errs = errorNames(results);
+    assertEquals(ok.length, 1);
+    assertEquals(errs, ['AssistantConflictError']);
+    assertEquals(await database.turn.count({ where: { threadId: thread.id } }), 1);
+  }
+});
+
+test('two real claims of one turn at the same time: exactly one succeeds with attempt 1', async () => {
+  const person = await newPerson();
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const claimUntil = new Date('2026-03-10T10:00:30.000Z');
+
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const created = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: `Double claim ${round}`,
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date('2026-03-10T10:01:00.000Z'),
+      now: t0,
+    });
+    assert(created.ok);
+
+    const [a, b] = await Promise.all([
+      turnStore.claim(created.turn.id, t0, claimUntil),
+      turnStore.claim(created.turn.id, t0, claimUntil),
+    ]);
+    const winners = [a, b].filter((r) => r.claimed);
+    const losers = [a, b].filter((r) => !r.claimed);
+    assertEquals(winners.length, 1);
+    assertEquals(losers.length, 1);
+    if (winners[0] && winners[0].claimed) assertEquals(winners[0].attempt, 1);
+    if (losers[0] && !losers[0].claimed) assertEquals(losers[0].status, 'running');
+
+    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
+    assertEquals(turnRow.status, 'running');
+    assertEquals(turnRow.attempt, 1);
+  }
+});
+
+test('claim and expiry at once always leave turn and thread consistent', async () => {
+  const person = await newPerson();
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const expiredAt = new Date('2026-03-10T10:02:00.000Z');
+  const claimUntil = new Date('2026-03-10T10:02:30.000Z');
+
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const created = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Race claim vs expire',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date('2026-03-10T10:01:00.000Z'),
+      now: t0,
+    });
+    assert(created.ok);
+    const turnId = created.turn.id;
+
+    const [claimRes, expireRes] = await Promise.all([
+      turnStore.claim(turnId, expiredAt, claimUntil),
+      turnStore.expire(expiredAt),
+    ]);
+
+    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: turnId } });
+    const threadRow = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
+    if (claimRes.claimed) {
+      assertEquals(turnRow.status, 'running');
+      assertEquals(turnRow.attempt, 1);
+      assertEquals(threadRow.busyTurnId, turnId);
+    } else {
+      assert(expireRes.expired >= 1 || turnRow.status === 'failed');
+      assertEquals(turnRow.status, 'failed');
+      assertEquals(turnRow.errorReason, 'interrupted');
+      assertEquals(threadRow.busyTurnId, null);
+    }
+  }
+});
+
+test('finish after a lost claim is refused and leaves the turn failed', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const created = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Slow worker',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(created.ok);
+  const claim = await turnStore.claim(created.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+
+  // Claim expires after 30s without renewal.
+  const tExpired = new Date(t0.getTime() + 31_000);
+  const renewed = await turnStore.renew(
+    created.turn.id,
+    claim.attempt,
+    tExpired,
+    new Date(tExpired.getTime() + 30_000),
+  );
+  assertEquals(renewed, { active: false, stopped: true });
+
+  const expired = await turnStore.expire(tExpired);
+  assert(expired.expired >= 1);
+
+  const lateFinish = await turnStore.finish(
+    {
+      turnId: created.turn.id,
+      attempt: claim.attempt,
+      status: 'done',
+      parts: [{ type: 'text', text: 'Late answer' }],
+      errorReason: null,
+      tokensIn: 10,
+      tokensOut: 10,
+      durationMs: 31_000,
+    },
+    tExpired,
+  );
+  assertEquals(lateFinish.finished, false);
+
+  const row = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
+  const threadRow = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
+  assertEquals(row.status, 'failed');
+  assertEquals(row.errorReason, 'interrupted');
+  assertEquals(threadRow.busyTurnId, null);
+  assertEquals(await database.tokenUse.count({ where: { turnId: created.turn.id } }), 0);
+});
+
+test('stop and finish at once leave one terminal state, and repeating finish for the same attempt is idempotent', async () => {
+  const person = await newPerson();
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const created = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Race stop and finish',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(t0.getTime() + 60_000),
+      now: t0,
+    });
+    assert(created.ok);
+    const claim = await turnStore.claim(created.turn.id, t0, new Date(t0.getTime() + 30_000));
+    assert(claim.claimed);
+
+    const t1 = new Date(t0.getTime() + 5_000);
+    const [, finishRes] = await Promise.all([
+      turnStore.stop(person.id, created.turn.id, t1),
+      turnStore.finish(
+        {
+          turnId: created.turn.id,
+          attempt: claim.attempt,
+          status: 'done',
+          parts: [{ type: 'text', text: 'Finished text' }],
+          errorReason: null,
+          tokensIn: 20,
+          tokensOut: 15,
+          durationMs: 5000,
+        },
+        t1,
+      ),
+    ]);
+    assertEquals(finishRes.finished, true);
+
+    // Repeating finish for the SAME attempt answers finished: true and changes nothing.
+    const retryFinish = await turnStore.finish(
+      {
+        turnId: created.turn.id,
+        attempt: claim.attempt,
+        status: 'stopped',
+        parts: [],
+        errorReason: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        durationMs: 0,
+      },
+      t1,
+    );
+    assertEquals(retryFinish.finished, true);
+
+    // A different attempt always receives finished: false.
+    const wrongAttempt = await turnStore.finish(
+      {
+        turnId: created.turn.id,
+        attempt: claim.attempt + 1,
+        status: 'done',
+        parts: [],
+        errorReason: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        durationMs: 0,
+      },
+      t1,
+    );
+    assertEquals(wrongAttempt.finished, false);
+
+    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
+    const threadRow = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
+    assertEquals(turnRow.status, 'done');
+    assertEquals(turnRow.partsText, JSON.stringify([{ type: 'text', text: 'Finished text' }]));
+    assertEquals(threadRow.busyTurnId, null);
+    assertEquals(await database.tokenUse.count({ where: { turnId: created.turn.id } }), 1);
+  }
+});
+
+test('TokenUse survives thread removal for usage report and daily limit', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Heavy turn',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+  const fin = await turnStore.finish(
+    {
+      turnId: started.turn.id,
+      attempt: claim.attempt,
+      status: 'done',
+      parts: [{ type: 'text', text: 'Done' }],
+      errorReason: null,
+      tokensIn: 120_000,
+      tokensOut: 90_000,
+      durationMs: 1_000,
+    },
+    new Date(t0.getTime() + 1_000),
+  );
+  assertEquals(fin.finished, true);
+
+  // Delete the thread; TokenUse must remain intact.
+  const removed = await threadStore.remove(person.id, thread.id);
+  assertEquals(removed, { ok: true });
+  assertEquals(await database.turn.count({ where: { userId: person.id } }), 0);
+
+  const report = await createUsage(usageStore, 200_000, () => t0).get(person.id, 7);
+  assertEquals(report.today.used, 210_000);
+  assertEquals(report.today.remaining, 0);
+
+  // Daily limit still blocks a new turn on the same day.
+  const blocked = await turnStore.createTurn({
+    userId: person.id,
+    threadId: undefined,
+    title: 'Second thread',
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Should be blocked',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: new Date(t0.getTime() + 2_000),
+  });
+  assertEquals(blocked, { ok: false, reason: 'limit-exceeded' });
+});
+
+test('propose requires current note version under simultaneous edits', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Edit notes',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+
+  // Stale baseVersion is refused on both save_note update and delete_note.
+  const note = await notes.save(person.id, { title: 'Spec', body: 'v1' });
+  assert(note);
+  const v2 = await notes.save(person.id, { id: note.id, version: 1, title: 'Spec', body: 'v2' });
+  assertEquals(v2?.version, 2);
+
+  const staleSave = await actionStore.propose(
+    {
+      turnId: started.turn.id,
+      attempt: claim.attempt,
+      toolCallId: 'stale-save',
+      toolName: 'save_note',
+      title: 'Save note: Spec',
+      input: { noteId: note.id, baseVersion: 1, title: 'Spec', body: 'stale' },
+    },
+    proposeOpts(t0),
+  );
+  assertEquals(staleSave.ok, false);
+  if (!staleSave.ok) assertEquals(staleSave.reason, 'version-conflict');
+
+  const staleDelete = await actionStore.propose(
+    {
+      turnId: started.turn.id,
+      attempt: claim.attempt,
+      toolCallId: 'stale-delete',
+      toolName: 'delete_note',
+      title: 'Delete note',
+      input: { noteId: note.id, baseVersion: 1 },
+    },
+    proposeOpts(t0),
+  );
+  assertEquals(staleDelete.ok, false);
+  if (!staleDelete.ok) assertEquals(staleDelete.reason, 'version-conflict');
+
+  // Simultaneous note edit and propose: if propose succeeds, approving against v2 still conflicts.
+  for (let round = 0; round < 20; round++) {
+    const fresh = await notes.save(person.id, { title: `Race ${round}`, body: 'v1' });
+    assert(fresh);
+    const [saveRes, propRes] = await Promise.all([
+      noteStore.save(
+        person.id,
+        { id: fresh.id, version: 1, title: `Race ${round}`, body: 'manual v2' },
+        new Date(t0.getTime() + 1_000),
+      ),
+      actionStore.propose(
+        {
+          turnId: started.turn.id,
+          attempt: claim.attempt,
+          toolCallId: `race-v-${round}`,
+          toolName: 'save_note',
+          title: `Save note: Race ${round}`,
+          input: { noteId: fresh.id, baseVersion: 1, title: `Race ${round}`, body: 'ai v1' },
+        },
+        proposeOpts(t0),
+      ),
+    ]);
+    assertEquals(saveRes.ok, true);
+    if (propRes.ok) {
+      const dec = await actionStore.decide(person.id, propRes.action.id, 'approve', {
+        now: new Date(t0.getTime() + 2_000),
+        defaultModel: 'local:test',
+        isModelAvailable: () => true,
+        resolveNextRun: resolveTaskNextRun,
+      });
+      assertEquals(dec.ok, false);
+      if (!dec.ok) assertEquals(dec.reason, 'version-conflict');
+    } else {
+      assertEquals(propRes.reason, 'version-conflict');
+    }
+    const current = await notes.get(person.id, fresh.id);
+    assertEquals(current?.body, 'manual v2');
+  }
+});
+
+test('propose and expire serialize in both forced orders and under concurrency, and duplicate proposals return first', async () => {
+  const person = await newPerson();
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const tBefore = new Date(t0.getTime() + 29_000);
+  const tExpire = new Date(t0.getTime() + 30_000);
+
+  // Forced Order 1: an expiry transaction holds the lock on Turn before committing while propose
+  // is already in flight with now < claimExpiresAt. Propose must block on Turn, see failed, and refuse.
+  {
+    const thread = await newThread(person.id);
+    const started = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Forced expire before propose',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(t0.getTime() + 60_000),
+      now: t0,
+    });
+    assert(started.ok);
+    const claim = await turnStore.claim(started.turn.id, t0, tExpire);
+    assert(claim.claimed);
+
+    let markLocked!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+
+    const expiryTx = database.$transaction(async (tx) => {
+      await tx.thread.updateMany({
+        where: { id: thread.id, userId: person.id, busyTurnId: started.turn.id },
+        data: { updatedAt: tExpire },
+      });
+      await tx.turn.updateMany({
+        where: { id: started.turn.id, userId: person.id, status: 'running' },
+        data: { status: 'failed', errorReason: 'interrupted', finishedAt: tExpire },
+      });
+      await tx.thread.updateMany({
+        where: { id: thread.id, userId: person.id, busyTurnId: started.turn.id },
+        data: { busyTurnId: null, updatedAt: tExpire },
+      });
+      markLocked();
+      await new Promise((r) => setTimeout(r, 60));
+    });
+
+    await locked;
+    const [propRes] = await Promise.all([
+      actionStore.propose(
+        {
+          turnId: started.turn.id,
+          attempt: claim.attempt,
+          toolCallId: 'forced-after-expire',
+          toolName: 'save_note',
+          title: 'Save note: Blocked',
+          input: { title: 'Blocked', body: 'Must fail' },
+        },
+        proposeOpts(tBefore, t0.getTime()),
+      ),
+      expiryTx,
+    ]);
+    assertEquals(propRes.ok, false);
+    if (!propRes.ok) assertEquals(propRes.reason, 'invalid-claim');
+    assertEquals(await database.action.count({ where: { turnId: started.turn.id } }), 0);
+  }
+
+  // Forced Order 2: propose commits before expire runs -> action is saved, then expire ends the turn.
+  {
+    const thread = await newThread(person.id);
+    const started = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Forced propose before expire',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(t0.getTime() + 60_000),
+      now: t0,
+    });
+    assert(started.ok);
+    const claim = await turnStore.claim(started.turn.id, t0, tExpire);
+    assert(claim.claimed);
+
+    const propRes = await actionStore.propose(
+      {
+        turnId: started.turn.id,
+        attempt: claim.attempt,
+        toolCallId: 'forced-before-expire',
+        toolName: 'save_note',
+        title: 'Save note: Saved',
+        input: { title: 'Saved', body: 'Committed before expire' },
+      },
+      proposeOpts(tBefore, t0.getTime()),
+    );
+    assertEquals(propRes.ok, true);
+    const expRes = await turnStore.expire(tExpire);
+    assert(expRes.expired >= 1);
+    assertEquals(await database.action.count({ where: { turnId: started.turn.id } }), 1);
+    const turnRow = await database.turn.findUniqueOrThrow({ where: { id: started.turn.id } });
+    assertEquals(turnRow.status, 'failed');
+  }
+
+  // A. Simultaneous propose vs expire on the same turn.
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const started = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Race propose vs expire',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(t0.getTime() + 60_000),
+      now: t0,
+    });
+    assert(started.ok);
+    const claim = await turnStore.claim(started.turn.id, t0, tExpire);
+    assert(claim.claimed);
+
+    const [propRes, expRes] = await Promise.all([
+      actionStore.propose(
+        {
+          turnId: started.turn.id,
+          attempt: claim.attempt,
+          toolCallId: `exp-${round}`,
+          toolName: 'save_note',
+          title: 'Save note: Race',
+          input: { title: 'Race', body: 'Body' },
+        },
+        proposeOpts(tBefore, t0.getTime()),
+      ),
+      turnStore.expire(tExpire),
+    ]);
+
+    assert(expRes.expired >= 1);
+    const count = await database.action.count({ where: { turnId: started.turn.id } });
+    if (propRes.ok) {
+      assertEquals(count, 1);
+    } else {
+      assertEquals(propRes.reason, 'invalid-claim');
+      assertEquals(count, 0);
+    }
+
+    // Proposing after expiry is always refused.
+    const afterExpire = await actionStore.propose(
+      {
+        turnId: started.turn.id,
+        attempt: claim.attempt,
+        toolCallId: `after-exp-${round}`,
+        toolName: 'save_note',
+        title: 'Save note: Late',
+        input: { title: 'Late', body: 'No' },
+      },
+      proposeOpts(tExpire, t0.getTime()),
+    );
+    assertEquals(afterExpire.ok, false);
+    if (!afterExpire.ok) assertEquals(afterExpire.reason, 'invalid-claim');
+  }
+
+  // B. Simultaneous duplicate (turnId, toolCallId) proposals return the same first action,
+  // and a duplicate one-time task proposal returns the first action even after the time passes.
+  const thread = await newThread(person.id);
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Duplicate proposals',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 120_000));
+  assert(claim.claimed);
+
+  for (let round = 0; round < 20; round++) {
+    const callId = `dup-call-${round}`;
+    const proposeOne = () =>
+      actionStore.propose(
+        {
+          turnId: started.turn.id,
+          attempt: claim.attempt,
+          toolCallId: callId,
+          toolName: 'save_note',
+          title: `Save note: Dup ${round}`,
+          input: { title: `Dup ${round}`, body: 'Once' },
+        },
+        proposeOpts(t0),
+      );
+
+    const [a, b] = await Promise.all([proposeOne(), proposeOne()]);
+    assert(a.ok && b.ok);
+    assertEquals(a.action.id, b.action.id);
+    assertEquals(
+      await database.action.count({ where: { turnId: started.turn.id, toolCallId: callId } }),
+      1,
+    );
+  }
+
+  // Duplicate one-time plan_task arrives after its scheduled time (10:01) -> still returns first.
+  const onceInput = {
+    turnId: started.turn.id,
+    attempt: claim.attempt,
+    toolCallId: 'dup-once-past',
+    toolName: 'plan_task' as const,
+    title: 'Plan task: 10:01 check',
+    input: {
+      title: '10:01 check',
+      message: 'Check deploy',
+      schedule: { kind: 'once' as const, runDate: '2026-03-10', timeOfDay: '10:01', timezone: 'UTC' },
+    },
+  };
+  const firstOnce = await actionStore.propose(onceInput, proposeOpts(t0));
+  assert(firstOnce.ok);
+  const secondOnce = await actionStore.propose(
+    onceInput,
+    proposeOpts(new Date('2026-03-10T10:01:30.000Z'), t0.getTime()),
+  );
+  assert(secondOnce.ok);
+  assertEquals(secondOnce.action.id, firstOnce.action.id);
+});
+
+test('claim selects 30 newest turns and recentDecisions contains only decisions outside history', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const baseMs = new Date('2026-03-10T08:00:00.000Z').getTime();
+
+  // Create 35 completed turns; Turn 1 (outside 30-turn history) and Turn 35 (inside history)
+  // both propose actions that are approved after Turn 35.
+  let olderActionId = '';
+  let recentActionId = '';
+  for (let i = 1; i <= 35; i++) {
+    const ti = new Date(baseMs + i * 60_000);
+    const created = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: `Turn ${i}`,
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(ti.getTime() + 60_000),
+      now: ti,
+    });
+    assert(created.ok);
+    const claim = await turnStore.claim(created.turn.id, ti, new Date(ti.getTime() + 30_000));
+    assert(claim.claimed);
+    if (i === 1) {
+      const prop = await actionStore.propose(
+        {
+          turnId: created.turn.id,
+          attempt: claim.attempt,
+          toolCallId: 'old-action',
+          toolName: 'save_note',
+          title: 'Save note: Old proposal',
+          input: { title: 'Old proposal', body: 'Decided much later' },
+        },
+        proposeOpts(ti),
+      );
+      assert(prop.ok);
+      olderActionId = prop.action.id;
+    }
+    if (i === 35) {
+      const prop = await actionStore.propose(
+        {
+          turnId: created.turn.id,
+          attempt: claim.attempt,
+          toolCallId: 'recent-action',
+          toolName: 'save_note',
+          title: 'Save note: Recent proposal',
+          input: { title: 'Recent proposal', body: 'Already in history' },
+        },
+        proposeOpts(ti),
+      );
+      assert(prop.ok);
+      recentActionId = prop.action.id;
+    }
+    await turnStore.finish(
+      {
+        turnId: created.turn.id,
+        attempt: claim.attempt,
+        status: 'done',
+        parts: [{ type: 'text', text: `Reply ${i}` }],
+        errorReason: null,
+        tokensIn: 10,
+        tokensOut: 10,
+        durationMs: 100,
+      },
+      new Date(ti.getTime() + 1_000),
+    );
+  }
+
+  // Approve both Turn 1's action (outside history) and Turn 35's action (inside history) AFTER Turn 35.
+  const decideAt = new Date(baseMs + 35 * 60_000 + 30_000);
+  const decidedOld = await actionStore.decide(person.id, olderActionId, 'approve', {
+    now: decideAt,
+    defaultModel: 'local:test',
+    isModelAvailable: () => true,
+    resolveNextRun: resolveTaskNextRun,
+  });
+  const decidedRecent = await actionStore.decide(person.id, recentActionId, 'approve', {
+    now: decideAt,
+    defaultModel: 'local:test',
+    isModelAvailable: () => true,
+    resolveNextRun: resolveTaskNextRun,
+  });
+  assert(decidedOld.ok && decidedRecent.ok);
+
+  // Turn 36 claims history: gets newest 30 turns (Turn 6..Turn 35); Turn 35's action is in history,
+  // while recentDecisions contains ONLY Turn 1's decision (outside history).
+  const t36 = new Date(baseMs + 36 * 60_000);
+  const created36 = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Turn 36',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t36.getTime() + 60_000),
+    now: t36,
+  });
+  assert(created36.ok);
+  const claim36 = await turnStore.claim(created36.turn.id, t36, new Date(t36.getTime() + 30_000));
+  assert(claim36.claimed);
+  assertEquals(claim36.history.length, 30);
+  assertEquals(claim36.history[0]?.userMessage, 'Turn 6');
+  assertEquals(claim36.history[29]?.userMessage, 'Turn 35');
+  assertEquals(claim36.history[29]?.actions[0]?.id, recentActionId);
+  assertEquals(claim36.history[29]?.actions[0]?.status, 'done');
+  assertEquals(claim36.recentDecisions.length, 1);
+  assertEquals(claim36.recentDecisions[0]?.id, olderActionId);
+  assertEquals(claim36.recentDecisions[0]?.status, 'done');
+});
+
+test('two approvals at once apply the change once and return CONFLICT to the second', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Create a note',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+
+  const decideActions = createActions(actionStore, models, () => new Date(t0.getTime() + 5_000));
+
+  for (let round = 0; round < 20; round++) {
+    const uniqueTitle = `Race note ${round}-${crypto.randomUUID().slice(0, 6)}`;
+    const proposed = await actionStore.propose(
+      {
+        turnId: started.turn.id,
+        attempt: claim.attempt,
+        toolCallId: `call-${round}`,
+        toolName: 'save_note',
+        title: `Save note: ${uniqueTitle}`,
+        input: { title: uniqueTitle, body: 'Created once' },
+      },
+      proposeOpts(t0),
+    );
+    assert(proposed.ok);
+
+    const decide = () => decideActions.decide(person.id, proposed.action.id, 'approve');
+    const results = await Promise.allSettled([decide(), decide()]);
+    assertEquals(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assertEquals(errorNames(results), ['AssistantConflictError']);
+    assertEquals(
+      await database.note.count({ where: { userId: person.id, title: uniqueTitle } }),
+      1,
+    );
+  }
+});
+
+test('approval and refusal at once: exactly one wins, and refusal changes nothing', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Create a note',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+
+  const decideActions = createActions(actionStore, models, () => new Date(t0.getTime() + 5_000));
+
+  for (let round = 0; round < 20; round++) {
+    const title = `Approve vs refuse ${round}-${crypto.randomUUID().slice(0, 6)}`;
+    const proposed = await actionStore.propose(
+      {
+        turnId: started.turn.id,
+        attempt: claim.attempt,
+        toolCallId: `ar-${round}`,
+        toolName: 'save_note',
+        title: `Save note: ${title}`,
+        input: { title, body: 'Body' },
+      },
+      proposeOpts(t0),
+    );
+    assert(proposed.ok);
+
+    const [approveRes, refuseRes] = await Promise.allSettled([
+      decideActions.decide(person.id, proposed.action.id, 'approve'),
+      decideActions.decide(person.id, proposed.action.id, 'refuse'),
+    ]);
+    assertEquals(
+      [approveRes, refuseRes].filter((r) => r.status === 'fulfilled').length,
+      1,
+    );
+    const noteCount = await database.note.count({ where: { userId: person.id, title } });
+    if (refuseRes.status === 'fulfilled') {
+      assertEquals(noteCount, 0);
+      assertEquals(refuseRes.value.status, 'refused');
+    } else {
+      assertEquals(noteCount, 1);
+    }
+  }
+});
+
+test('approval of a note that changed meanwhile returns CONFLICT and preserves newer text', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const note = await notes.save(person.id, { title: 'Checklist', body: 'Version 1' });
+  assert(note);
+
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Update checklist',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+
+  const proposed = await actionStore.propose(
+    {
+      turnId: started.turn.id,
+      attempt: claim.attempt,
+      toolCallId: 'edit-v1',
+      toolName: 'save_note',
+      title: 'Save note: Checklist',
+      input: { noteId: note.id, baseVersion: 1, title: 'Checklist', body: 'Stale AI edit' },
+    },
+    proposeOpts(t0),
+  );
+  assert(proposed.ok);
+
+  // Person edits the note directly before approving the action.
+  const v2 = await notes.save(person.id, {
+    id: note.id,
+    version: 1,
+    title: 'Checklist',
+    body: 'Newer manual edit',
+  });
+  assertEquals(v2?.version, 2);
+
+  const decision = await actionStore.decide(person.id, proposed.action.id, 'approve', {
+    now: new Date(t0.getTime() + 5_000),
+    defaultModel: 'local:test',
+    isModelAvailable: () => true,
+    resolveNextRun: resolveTaskNextRun,
+  });
+  assertEquals(decision.ok, false);
+  if (!decision.ok) assertEquals(decision.reason, 'version-conflict');
+
+  const current = await notes.get(person.id, note.id);
+  assertEquals(current?.version, 2);
+  assertEquals(current?.body, 'Newer manual edit');
+});
+
+test('approving a one-time task proposal whose time has passed refuses and leaves proposal pending', async () => {
+  const person = await newPerson();
+  const thread = await newThread(person.id);
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+  const started = await turnStore.createTurn({
+    userId: person.id,
+    threadId: thread.id,
+    kind: 'user',
+    model: 'local:test',
+    userMessage: 'Remind me at 11:00',
+    dailyLimit: 200_000,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(t0.getTime() + 60_000),
+    now: t0,
+  });
+  assert(started.ok);
+  const claim = await turnStore.claim(started.turn.id, t0, new Date(t0.getTime() + 30_000));
+  assert(claim.claimed);
+
+  const proposed = await actionStore.propose(
+    {
+      turnId: started.turn.id,
+      attempt: claim.attempt,
+      toolCallId: 'once-11',
+      toolName: 'plan_task',
+      title: 'Plan task: 11:00 check',
+      input: {
+        title: '11:00 check',
+        message: 'Check deploy',
+        schedule: { kind: 'once', runDate: '2026-03-10', timeOfDay: '11:00', timezone: 'UTC' },
+      },
+    },
+    proposeOpts(t0),
+  );
+  assert(proposed.ok);
+
+  // Person approves at 12:00 (after 11:00). Approval fails with past-schedule and action stays open.
+  const decision = await actionStore.decide(person.id, proposed.action.id, 'approve', {
+    now: new Date('2026-03-10T12:00:00.000Z'),
+    defaultModel: 'local:test',
+    isModelAvailable: () => true,
+    resolveNextRun: resolveTaskNextRun,
+  });
+  assertEquals(decision.ok, false);
+  if (!decision.ok) assertEquals(decision.reason, 'past-schedule');
+
+  const actionRow = await database.action.findUniqueOrThrow({ where: { id: proposed.action.id } });
+  assertEquals(actionRow.status, 'pending');
+  assertEquals(actionRow.decidedAt, null);
+  assertEquals(await database.task.count({ where: { userId: person.id } }), 0);
+});
+
+test('two due claims at once start one turn, concurrent task update is not lost, busy threads wait', async () => {
+  const person = await newPerson();
+  const dueAt = new Date('2026-03-08T09:00:00.000Z');
+  const now = new Date('2026-03-10T10:00:00.000Z'); // 2 days after dueAt (missed days).
+
+  // A. Two concurrent claimDueTask calls start at most one turn and jump strictly past `now`.
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const task = await database.task.create({
+      data: {
+        id: crypto.randomUUID(),
+        userId: person.id,
+        threadId: thread.id,
+        title: `Due task ${round}`,
+        message: 'Run daily check',
+        model: 'local:test',
+        scheduleKind: 'daily',
+        timeOfDay: '09:00',
+        dayOfWeek: null,
+        runDate: null,
+        timezone: 'UTC',
+        paused: false,
+        nextRunAt: dueAt,
+      },
+    });
+
+    const opts = {
+      now,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(now.getTime() + 60_000),
+      dailyLimit: 200_000,
+      isModelAvailable: (id: string) => id === 'local:test',
+      nextRun: nextTaskRun,
+    };
+    const [a, b] = await Promise.all([
+      taskStore.claimDueTask(task.id, opts),
+      taskStore.claimDueTask(task.id, opts),
+    ]);
+    const startedCount = [a, b].filter((item) => item.status === 'started').length;
+    assertEquals(startedCount, 1);
+    assertEquals(await database.turn.count({ where: { taskId: task.id } }), 1);
+
+    const updatedTask = await database.task.findUniqueOrThrow({ where: { id: task.id } });
+    // Next run jumped strictly past `now` (2026-03-11 09:00Z), not catching up missed days one by one.
+    assertEquals(updatedTask.nextRunAt?.toISOString(), '2026-03-11T09:00:00.000Z');
+  }
+
+  // B. Concurrent task edit that ONLY changes the message (keeping paused: false, same nextRunAt)
+  // racing with startDue / claimDueTask never loses the message edit.
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const task = await database.task.create({
+      data: {
+        id: crypto.randomUUID(),
+        userId: person.id,
+        threadId: thread.id,
+        title: `Message-only race ${round}`,
+        message: 'Old message',
+        model: 'local:test',
+        scheduleKind: 'daily',
+        timeOfDay: '09:00',
+        dayOfWeek: null,
+        runDate: null,
+        timezone: 'UTC',
+        paused: false,
+        nextRunAt: dueAt,
+        updatedAt: new Date('2026-03-08T08:00:00.000Z'),
+      },
+    });
+
+    const [editRes, claimRes] = await Promise.all([
+      taskStore.update(person.id, {
+        taskId: task.id,
+        title: `Message-only race ${round}`,
+        message: 'New message only',
+        model: 'local:test',
+        threadId: thread.id,
+        schedule: { kind: 'daily', timeOfDay: '09:00', timezone: 'UTC' },
+        paused: false,
+        nextRunAt: dueAt,
+        now: new Date(now.getTime() + 500),
+      }),
+      taskStore.claimDueTask(task.id, {
+        now,
+        day: '2026-03-10',
+        claimExpiresAt: new Date(now.getTime() + 60_000),
+        dailyLimit: 200_000,
+        isModelAvailable: () => true,
+        nextRun: nextTaskRun,
+      }),
+    ]);
+
+    assertEquals(editRes.ok, true);
+    const finalTask = await database.task.findUniqueOrThrow({ where: { id: task.id } });
+    // The message-only update is never lost.
+    assertEquals(finalTask.message, 'New message only');
+    assertEquals(finalTask.paused, false);
+    if (claimRes.status === 'skipped') {
+      assertEquals(await database.turn.count({ where: { taskId: task.id } }), 0);
+    }
+  }
+
+  // C. Busy thread waits for the next minute without advancing nextRunAt.
+  const busyThread = await newThread(person.id);
+  const busyTask = await database.task.create({
+    data: {
+      id: crypto.randomUUID(),
+      userId: person.id,
+      threadId: busyThread.id,
+      title: 'Busy wait task',
+      message: 'Wait until free',
+      model: 'local:test',
+      scheduleKind: 'daily',
+      timeOfDay: '09:00',
+      dayOfWeek: null,
+      runDate: null,
+      timezone: 'UTC',
+      paused: false,
+      nextRunAt: dueAt,
+    },
+  });
+  await turns.send(person.id, { threadId: busyThread.id, message: 'Keep busy' });
+  const dueIds = await taskStore.listDueIds(now);
+  assert(dueIds.includes(busyTask.id));
+  const whileBusy = await taskStore.claimDueTask(busyTask.id, {
+    now,
+    day: '2026-03-10',
+    claimExpiresAt: new Date(now.getTime() + 60_000),
+    dailyLimit: 200_000,
+    isModelAvailable: () => true,
+    nextRun: nextTaskRun,
+  });
+  assertEquals(whileBusy, { status: 'busy' });
+  const stillDue = await database.task.findUniqueOrThrow({ where: { id: busyTask.id } });
+  assertEquals(stillDue.nextRunAt?.toISOString(), dueAt.toISOString());
+});
+
+test('removal of a thread while its turn ends never leaves orphans or deadlocks', async () => {
+  const person = await newPerson();
+  const t0 = new Date('2026-03-10T10:00:00.000Z');
+
+  for (let round = 0; round < 20; round++) {
+    const thread = await newThread(person.id);
+    const created = await turnStore.createTurn({
+      userId: person.id,
+      threadId: thread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Finish while removing',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(t0.getTime() + 60_000),
+      now: t0,
+    });
+    assert(created.ok);
+    const claim = await turnStore.claim(created.turn.id, t0, new Date(t0.getTime() + 30_000));
+    assert(claim.claimed);
+
+    const t1 = new Date(t0.getTime() + 2_000);
+    const [finishRes, removeRes] = await Promise.all([
+      turnStore.finish(
+        {
+          turnId: created.turn.id,
+          attempt: claim.attempt,
+          status: 'done',
+          parts: [{ type: 'text', text: 'Done' }],
+          errorReason: null,
+          tokensIn: 10,
+          tokensOut: 10,
+          durationMs: 2000,
+        },
+        t1,
+      ),
+      threadStore.remove(person.id, thread.id),
+    ]);
+
+    assertEquals(finishRes.finished, true);
+    if (removeRes.ok) {
+      // Thread and its turns were cleanly removed together, while TokenUse remains.
+      assertEquals(await database.thread.count({ where: { id: thread.id } }), 0);
+      assertEquals(await database.turn.count({ where: { threadId: thread.id } }), 0);
+      assertEquals(await database.tokenUse.count({ where: { turnId: created.turn.id } }), 1);
+    } else {
+      // Remove lost the race against the busy thread; turn finished cleanly and freed the thread.
+      assertEquals(removeRes.reason, 'busy');
+      const row = await database.thread.findUniqueOrThrow({ where: { id: thread.id } });
+      assertEquals(row.busyTurnId, null);
+      const turnRow = await database.turn.findUniqueOrThrow({ where: { id: created.turn.id } });
+      assertEquals(turnRow.status, 'done');
+    }
+  }
+});
+
+test('separation in every store and verification of seeded sample data', async () => {
+  const owner = await database.authUser.findUniqueOrThrow({
+    where: { email: 'owner@example.com' },
+  });
+  const sam = await database.authUser.findUniqueOrThrow({
+    where: { email: 'sam@example.com' },
+  });
+
+  // Verify seeded counts for owner@example.com.
+  const ownerThreads = await threads.list(owner.id, { limit: 50 });
+  const ownerNotes = await notes.list(owner.id, { limit: 50 });
+  const ownerTasks = await tasks.list(owner.id);
+  const ownerActions = await actions.listPending(owner.id);
+  const ownerUsage = await usage.get(owner.id, 30);
+
+  // The two 90-day comparison periods live in separate chats from the launch plans.
+  const digests = ownerThreads.data.filter(({ title }) => title.startsWith('Daily reports · '));
+  assertEquals(ownerThreads.data.length - digests.length, 8);
+  assertEquals(digests.length, 6);
+  const digestDays = new Set<string>();
+  for (const { id } of digests) {
+    const digest = await threads.get(owner.id, id);
+    assert(digest);
+    assertEquals(digest.turns.length, 30);
+    for (const turn of digest.turns) digestDays.add(turn.createdAt.slice(0, 10));
+  }
+  assertEquals(digestDays.size, 180);
+
+  assertEquals(ownerNotes.data.length, 10);
+  assertEquals(ownerTasks.length, 3);
+  assertEquals(ownerActions.length, 1);
+  assertEquals(ownerUsage.byDay.length, 30);
+  assertEquals(ownerUsage.byModel.length, 2);
+
+  // Thread search matches title, user messages, and answers.
+  const byTitle = await threads.list(owner.id, { search: 'Milestone dates', limit: 20 });
+  const byMessage = await threads.list(owner.id, { search: 'shell check', limit: 20 });
+  const byAnswer = await threads.list(owner.id, { search: 'staging.lantern.example', limit: 20 });
+  assertEquals(byTitle.data.length, 1);
+  assertEquals(byMessage.data.length, 1);
+  assertEquals(byAnswer.data.length, 1);
+  for (const search of ['Milestone dates', 'shell check', 'staging.lantern.example']) {
+    assertEquals((await threads.list(sam.id, { search, limit: 20 })).data, []);
+  }
+
+  // Removing a thread used by a task is refused with CONFLICT.
+  const taskThreadId = ownerTasks[0]!.threadId;
+  const removeUsed = await threadStore.remove(owner.id, taskThreadId);
+  assertEquals(removeUsed, { ok: false, reason: 'used-by-task' });
+
+  // Separation: owner cannot read or mutate Sam's threads, turns, actions, notes or tasks.
+  const samThreads = await threads.list(sam.id, { limit: 50 });
+  const samNotes = await notes.list(sam.id, { limit: 50 });
+  const samTasks = await tasks.list(sam.id);
+  const samActions = await actions.listPending(sam.id);
+  assert(samThreads.data.length >= 1);
+  assert(samNotes.data.length >= 1);
+  assert(samTasks.length >= 1);
+  assert(samActions.length >= 1);
+
+  const samThread = await threads.get(sam.id, samThreads.data[0]!.id);
+  assert(samThread && samThread.turns.length >= 1);
+  const samTurnId = samThread.turns[0]!.id;
+  const samNoteId = samNotes.data[0]!.id;
+  const samTaskId = samTasks[0]!.id;
+  const samActionId = samActions[0]!.id;
+  const ownerThreadDetail = await threads.get(owner.id, ownerThreads.data[0]!.id);
+  const ownerTurnId = ownerThreadDetail!.turns[0]!.id;
+
+  assertEquals((await turns.get(owner.id, ownerTurnId))?.id, ownerTurnId);
+  assertEquals(await turns.get(owner.id, samTurnId), null);
+  assertEquals(await threads.get(owner.id, samThread.id), null);
+  assertEquals(await threads.rename(owner.id, samThread.id, 'Hijack'), null);
+  assertEquals(await threadStore.remove(owner.id, samThread.id), { ok: false, reason: 'not-found' });
+  assertEquals(await turnStore.findForRetry(owner.id, samTurnId), null);
+  assertEquals(await turnStore.stop(owner.id, samTurnId, new Date()), null);
+  assertEquals(
+    await turnStore.createTurn({
+      userId: owner.id,
+      threadId: samThread.id,
+      kind: 'user',
+      model: 'local:test',
+      userMessage: 'Cross-user send',
+      dailyLimit: 200_000,
+      day: '2026-03-10',
+      claimExpiresAt: new Date(Date.now() + 60_000),
+      now: new Date(),
+    }),
+    { ok: false, reason: 'not-found' },
+  );
+  assertEquals(
+    await actionStore.decide(owner.id, samActionId, 'approve', {
+      now: new Date(),
+      defaultModel: 'local:test',
+      isModelAvailable: () => true,
+      resolveNextRun: resolveTaskNextRun,
+    }),
+    { ok: false, reason: 'not-found' },
+  );
+  assertEquals(await notes.get(owner.id, samNoteId), null);
+  assertEquals(
+    await noteStore.save(
+      owner.id,
+      { id: samNoteId, version: 1, title: 'Hijack', body: 'No' },
+      new Date(),
+    ),
+    { ok: false, reason: 'not-found' },
+  );
+  assertEquals(await notes.remove(owner.id, samNoteId), false);
+  // Turn-scoped internal tools for owner's turn can never see Sam's notes or tasks.
+  assertEquals(await notes.readForTurn(ownerTurnId, samNoteId), null);
+  const ownerTurnSearch = await notes.searchForTurn(ownerTurnId, 'Sam support queue', 10);
+  assertEquals(ownerTurnSearch, []);
+  const ownerTurnTasks = await tasks.listForTurn(ownerTurnId);
+  assertEquals(ownerTurnTasks?.some((t) => t.id === samTaskId), false);
+  assertEquals(await tasks.get(owner.id, samTaskId), null);
+  assertEquals(await tasks.remove(owner.id, samTaskId), false);
+});

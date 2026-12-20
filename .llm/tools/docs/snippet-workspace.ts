@@ -1,4 +1,4 @@
-import { join, toFileUrl } from '@std/path';
+import { dirname, join, relative, toFileUrl } from '@std/path';
 
 interface JsonObject {
   [key: string]: unknown;
@@ -10,9 +10,16 @@ interface WorkspaceMember {
   config: JsonObject;
 }
 
+// Router ownership stays local even when both owners use the same version.
+const SCOPED_MEMBER_IMPORTS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['packages/service/deno.json', ['rou3']],
+  ['packages/fresh-runtime/deno.json', ['rou3']],
+]);
+
 /** Resolved synthetic configuration inputs derived from the real workspace. */
 export interface WorkspaceSurface {
   imports: Record<string, string>;
+  scopes: Record<string, Record<string, string>>;
   catalog: Record<string, string>;
   memberCount: number;
   declaredConflictCount: number;
@@ -198,20 +205,23 @@ export async function resolveWorkspaceSurface(
     [rootPath, rootConfig],
     ...members.map((member) => [member.configPath, member.config] as const),
   ];
+  const scopes: WorkspaceSurface['scopes'] = {};
   for (const [configPath, config] of configs) {
+    const member = relative(repositoryRoot, configPath).replaceAll('\\', '/');
+    const scopedAliases = SCOPED_MEMBER_IMPORTS.get(member);
     for (
       const [alias, rawSpecifier] of Object.entries(
         stringRecord(config.imports, `${configPath}.imports`),
       )
     ) {
       if (alias.startsWith('@netscript/')) continue;
-      addImport(
-        imports,
-        origins,
-        alias,
-        resolveCatalogImport(alias, rawSpecifier, catalog, configPath),
-        configPath,
-      );
+      const specifier = resolveCatalogImport(alias, rawSpecifier, catalog, configPath);
+      if (scopedAliases?.includes(alias)) {
+        const scope = toFileUrl(dirname(configPath)).href + '/';
+        (scopes[scope] ??= {})[alias] = specifier;
+        continue;
+      }
+      addImport(imports, origins, alias, specifier, configPath);
     }
   }
 
@@ -251,6 +261,7 @@ export async function resolveWorkspaceSurface(
 
   return {
     imports,
+    scopes,
     catalog,
     memberCount: options.publishedOnly
       ? members.filter((member) => member.config.publish !== false).length

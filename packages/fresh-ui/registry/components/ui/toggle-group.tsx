@@ -2,9 +2,10 @@
  * @component ToggleGroup
  * @layer 2
  * @depends theme-seed toggle
- * @description Roving toolbar of single- or multiple-selection pressed buttons.
+ * @description Row of toggle buttons with a single or multiple choice. Arrow keys move between
+ * them.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 import { Toggle } from './toggle.tsx';
@@ -13,11 +14,13 @@ import { Toggle } from './toggle.tsx';
 export interface ToggleGroupItem {
   value: string;
   label: ComponentChildren;
+  /** Number of entries behind this choice, after the label. */
+  count?: ComponentChildren;
   disabled?: boolean;
 }
 
 /** Controlled selection can be supplied without changing focus navigation. */
-export interface ToggleGroupProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+export interface ToggleGroupProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   class?: string;
   label: string;
   items: readonly ToggleGroupItem[];
@@ -75,6 +78,11 @@ export function ToggleGroup({
       }}
     >
       {item.label}
+      {(item.count || item.count === 0) && (
+        <span class='ns-toggle-group__count' data-scope='toggle-group' data-part='count'>
+          {item.count}
+        </span>
+      )}
     </Toggle>
   ));
   return (

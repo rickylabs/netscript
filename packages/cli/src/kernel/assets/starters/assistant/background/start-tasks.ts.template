@@ -1,0 +1,27 @@
+// netscript-workers-resource: {"kind":"job","id":"start-tasks","enabled":true,"entrypoint":"workers/jobs/start-tasks.ts","topic":"default","maxRetries":3,"timeout":60000,"tags":["assistant","tasks"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import { assistant, type CallOptions } from '../services.ts';
+
+const payload = z.object({});
+
+export interface StartTasksPorts {
+  tasks: {
+    startDue(
+      input: undefined,
+      options: CallOptions,
+    ): Promise<{ started: number; skippedBusy: number }>;
+  };
+}
+
+/** Start turns for scheduled tasks whose due time has arrived. */
+export function createStartTasksJob(ports: StartTasksPorts = { tasks: assistant.tasks }) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const result = await ports.tasks.startDue(undefined, { context: { signal: job.signal } });
+    return createSuccessResult(result);
+  });
+}
+
+export const startTasksJob = createStartTasksJob();
+export default startTasksJob;

@@ -6,7 +6,7 @@
     {
       "name": "theme-ns-one",
       "author": "NetScript",
-      "description": "ns-one language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "NS One: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -77,7 +77,7 @@
     {
       "name": "theme-studio-utility",
       "author": "NetScript",
-      "description": "studio-utility language preset; fixed compact density (Compact Figma geometry).",
+      "description": "Studio Utility: theme with light and dark colors and compact density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -148,7 +148,7 @@
     {
       "name": "theme-studio-cloud",
       "author": "NetScript",
-      "description": "studio-cloud language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Studio Cloud: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -219,7 +219,7 @@
     {
       "name": "theme-studio-workshop",
       "author": "NetScript",
-      "description": "studio-workshop language preset; fixed comfortable density (Chunky Figma geometry).",
+      "description": "Studio Workshop: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -290,7 +290,7 @@
     {
       "name": "theme-studio-playful",
       "author": "NetScript",
-      "description": "studio-playful language preset; fixed comfortable density (Chunky Figma geometry).",
+      "description": "Studio Playful: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -361,7 +361,7 @@
     {
       "name": "theme-studio-ledger",
       "author": "NetScript",
-      "description": "studio-ledger language preset; fixed compact density (Dense Figma geometry).",
+      "description": "Studio Ledger: theme with light and dark colors and compact density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -432,7 +432,7 @@
     {
       "name": "theme-studio-atelier",
       "author": "NetScript",
-      "description": "studio-atelier language preset; fixed comfortable density (Airy Figma geometry).",
+      "description": "Studio Atelier: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -503,7 +503,7 @@
     {
       "name": "theme-studio-signal",
       "author": "NetScript",
-      "description": "studio-signal language preset; fixed compact density (Dense Figma geometry).",
+      "description": "Studio Signal: theme with light and dark colors and compact density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -574,7 +574,7 @@
     {
       "name": "theme-tonal",
       "author": "NetScript",
-      "description": "tonal language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Tonal: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -586,7 +586,8 @@
           "language": "tonal",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-tonal"
         },
         "netscript": {
           "kind": "theme",
@@ -645,7 +646,7 @@
     {
       "name": "theme-bloom",
       "author": "NetScript",
-      "description": "bloom language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Bloom: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -657,7 +658,8 @@
           "language": "bloom",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-bloom"
         },
         "netscript": {
           "kind": "theme",
@@ -716,7 +718,7 @@
     {
       "name": "theme-cupertino",
       "author": "NetScript",
-      "description": "cupertino language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Cupertino: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -728,7 +730,8 @@
           "language": "cupertino",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-cupertino"
         },
         "netscript": {
           "kind": "theme",
@@ -787,7 +790,7 @@
     {
       "name": "theme-liquid",
       "author": "NetScript",
-      "description": "liquid language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Liquid: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -799,7 +802,8 @@
           "language": "liquid",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-liquid"
         },
         "netscript": {
           "kind": "theme",
@@ -858,7 +862,7 @@
     {
       "name": "theme-fluent",
       "author": "NetScript",
-      "description": "fluent language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Fluent: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -870,7 +874,8 @@
           "language": "fluent",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-fluent"
         },
         "netscript": {
           "kind": "theme",
@@ -929,7 +934,7 @@
     {
       "name": "theme-brutal",
       "author": "NetScript",
-      "description": "brutal language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Brutal: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -941,7 +946,8 @@
           "language": "brutal",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-brutal"
         },
         "netscript": {
           "kind": "theme",
@@ -1000,7 +1006,7 @@
     {
       "name": "theme-filigrane",
       "author": "NetScript",
-      "description": "filigrane language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Filigrane: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -1071,7 +1077,7 @@
     {
       "name": "theme-terminal",
       "author": "NetScript",
-      "description": "terminal language preset; fixed compact density (Compact Figma geometry).",
+      "description": "Terminal: theme with light and dark colors and compact density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -1142,7 +1148,7 @@
     {
       "name": "theme-pixel",
       "author": "NetScript",
-      "description": "pixel language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Pixel: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -1213,7 +1219,7 @@
     {
       "name": "theme-tactile",
       "author": "NetScript",
-      "description": "tactile language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Tactile: theme with light and dark colors and comfortable density.",
       "registryDependencies": [
         "cn",
         "public-types"
@@ -1283,7 +1289,7 @@
     },
     {
       "name": "cn",
-      "description": "Shared class-name merge helper for copied registry components.",
+      "description": "Joins class names and drops empty values.",
       "author": "NetScript",
       "dependencies": [
         "npm:clsx@^2.1.1",
@@ -1311,7 +1317,7 @@
     },
     {
       "name": "public-types",
-      "description": "Shared renderable and component result types for copied registry components.",
+      "description": "Types for content and components, used by the copied files.",
       "author": "NetScript",
       "type": "registry:lib",
       "files": [
@@ -1335,7 +1341,7 @@
     },
     {
       "name": "control-props",
-      "description": "Control-prop narrowing helpers used by registry verification and form seams.",
+      "description": "Functions that read the shared props of form controls.",
       "author": "NetScript",
       "type": "registry:file",
       "files": [
@@ -1360,7 +1366,7 @@
     },
     {
       "name": "form-control-styles",
-      "description": "Shared input, select, and textarea control CSS blocks.",
+      "description": "Styles of text fields, selects and text areas.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1394,7 +1400,7 @@
     },
     {
       "name": "choice-styles",
-      "description": "Shared choice-control CSS blocks for checkbox and switch seams.",
+      "description": "Styles of checkboxes and switches.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1429,7 +1435,7 @@
     },
     {
       "name": "surface-styles",
-      "description": "Shared card and panel surface CSS blocks.",
+      "description": "Styles of cards and panels.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1463,7 +1469,7 @@
     },
     {
       "name": "sheet-styles",
-      "description": "Platform dialog sheet CSS blocks for package-owned sheet runtime.",
+      "description": "Styles for a sheet that opens from the right or the bottom.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1498,7 +1504,7 @@
     },
     {
       "name": "floating-styles",
-      "description": "Popover API and CSS anchor-positioning styles with fixed/inset fallback for package-owned floating runtimes.",
+      "description": "Position of menus, popovers and tooltips next to their button, with a fixed position for browsers without CSS anchor positioning.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1534,7 +1540,7 @@
     },
     {
       "name": "alert-styles",
-      "description": "Shared alert and inline-notice feedback CSS blocks.",
+      "description": "Styles of alerts and inline notices.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1568,7 +1574,7 @@
     },
     {
       "name": "theme-seed",
-      "description": "NS One theme: DTCG-generated token artifacts plus base element styles. Components consume only the semantic --ns-* vocabulary this theme provides.",
+      "description": "The theme NS One: its design tokens and the base styles of HTML elements. Every component reads these tokens.",
       "author": "NetScript",
       "registryDependencies": [
         "cn",
@@ -1645,7 +1651,7 @@
     },
     {
       "name": "theme-previews",
-      "description": "Opt-in stylesheets for development-only design preset previews.",
+      "description": "Styles of all themes, for a theme preview during development.",
       "type": "registry:lib",
       "files": [
         {
@@ -1783,7 +1789,7 @@
     },
     {
       "name": "layout-objects",
-      "description": "Theme-independent CSS layout objects — Shell, Stack, Cluster, Grid, Switcher, Cover, Sidebar, Section, Split, Toolbar, ScrollRegion, ContentRail, and the dashboard scaffold — consuming only semantic spacing and color tokens.",
+      "description": "CSS classes for page layouts: shell, stack, cluster, grid, switcher, cover, sidebar, section, split, toolbar, scroll region, content rail and dashboard. Their colors come from the theme.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1819,7 +1825,7 @@
     },
     {
       "name": "button",
-      "description": "Generic action primitive using semantic theme classes.",
+      "description": "Button or link for an action, in six variants and four heights, with a loading state.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -1859,11 +1865,14 @@
     },
     {
       "name": "icon-button",
-      "description": "Accessible icon-only action button built on the shared Button seam.",
+      "description": "Button that shows an icon only. Its label is read by screen readers.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
         "button"
+      ],
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "type": "registry:component",
       "files": [
@@ -1888,7 +1897,7 @@
     },
     {
       "name": "input",
-      "description": "Generic text input with token-driven error styling.",
+      "description": "Single-line text field with an error state.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -1916,7 +1925,7 @@
     },
     {
       "name": "textarea",
-      "description": "Generic multi-line text input with the shared field styling contract.",
+      "description": "Text field for several lines, with an error state.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -1955,8 +1964,11 @@
     },
     {
       "name": "checkbox",
-      "description": "CSS-first native checkbox seam with inline label and helper copy.",
+      "description": "Native checkbox with a label and a hint.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed",
         "choice-styles"
@@ -1995,7 +2007,7 @@
     },
     {
       "name": "switch",
-      "description": "CSS-first native switch seam for binary dashboard settings.",
+      "description": "Switch for a setting that is on or off, based on a native checkbox.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2035,7 +2047,7 @@
     },
     {
       "name": "label",
-      "description": "Accessible field label with required-state support.",
+      "description": "Label of a form field. It can mark the field as required or optional.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2073,7 +2085,7 @@
     },
     {
       "name": "select",
-      "description": "Native select wrapper with semantic token styling.",
+      "description": "Native select in the style of the theme.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2101,7 +2113,7 @@
     },
     {
       "name": "form-field",
-      "description": "Composed field wrapper for labels, help text, and errors.",
+      "description": "Label, control, hint and error of one field.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2136,11 +2148,14 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ]
     },
     {
       "name": "card",
-      "description": "Primary content surface with header/body/footer sub-seams for dashboard composition.",
+      "description": "Surface with a title, content and a footer for actions.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2180,7 +2195,7 @@
     },
     {
       "name": "panel",
-      "description": "Dense secondary surface for filters, rails, and grouped operational controls.",
+      "description": "Compact surface for filters and groups of settings.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2220,7 +2235,7 @@
     },
     {
       "name": "badge",
-      "description": "Compact semantic status seam for tags, counts, and entity state labels.",
+      "description": "Short status, tag or count.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2259,7 +2274,7 @@
     },
     {
       "name": "avatar",
-      "description": "Identity chip for a person or agent — initials or image with size, presence, and agent variants.",
+      "description": "Picture or initials of a person or an agent, with an optional presence dot.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2298,7 +2313,7 @@
     },
     {
       "name": "citation-chip",
-      "description": "Inline per-claim source marker [n] that pairs with a sources list — the grounded-agent citation UX.",
+      "description": "Button with a number inside an answer. It selects the source.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2337,14 +2352,14 @@
     },
     {
       "name": "code-block",
-      "description": "Syntax-highlighted code surface with native file tabs, diff rows and exact clipboard feedback.",
+      "description": "Code with colors, file tabs, changed lines and a copy button.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
       ],
       "dependencies": [
         "npm:highlight.js@^11",
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "type": "registry:component",
       "files": [
@@ -2380,8 +2395,11 @@
     },
     {
       "name": "model-selector",
-      "description": "Disclosure-backed model/provider picker for the prompt composer (native <details>).",
+      "description": "Menu to choose the model for a chat.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed"
       ],
@@ -2419,10 +2437,10 @@
     },
     {
       "name": "tool-call-card",
-      "description": "Inline MCP/tool invocation + result as a native <details> disclosure with status badge and IO panel.",
+      "description": "Call of a tool by an agent: name, state, input and result. It opens on a click.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -2463,7 +2481,7 @@
     },
     {
       "name": "chart-block",
-      "description": "Inline token-driven metric chart — horizontal bars or a vertical column chart with y-axis ticks and data-tone intents.",
+      "description": "Small bar chart with horizontal or vertical bars.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2502,7 +2520,7 @@
     },
     {
       "name": "donut",
-      "description": "Token-driven donut/pie chart — SVG arc segments with a center total and legend; segment colors from data-tone or a semantic-token cycle.",
+      "description": "Ring chart with the total in its center and a legend.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2541,7 +2559,7 @@
     },
     {
       "name": "prompt-input",
-      "description": "Chat composer: auto-grow textarea with a toolbar of research/grounding pills, model picker, attach/screenshot/voice, and send.",
+      "description": "Chat field that grows with the text. It supports attachments, tools and a model choice. The browser sends the form unless the app handles submission.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2581,7 +2599,7 @@
     },
     {
       "name": "message",
-      "description": "Chat message: author/time, inline-markup body (bold/code/[n] citations), tool-call + chart/code blocks, follow-up chips, and a typing indicator. Exports renderInline + TypingIndicator.",
+      "description": "Chat message with author, time, text, code, charts, tool calls and suggested replies. The app can add content and actions.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2625,7 +2643,7 @@
     },
     {
       "name": "markdown",
-      "description": "Sanitized GFM + math + syntax-highlighted renderer for streamed assistant output — direct unified/rehype-react rendering through the Preact JSX runtime with remark-gfm/remark-math/remarkCitations, rehype-katex/rehype-highlight, and a MANDATORY rehype-sanitize content pass.",
+      "description": "Shows Markdown from a model with tables, formulas and colored code. Unsafe HTML is removed.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2688,7 +2706,7 @@
     },
     {
       "name": "command-palette",
-      "description": "Modal ⌘K command palette — the L1 Dialog backdrop/overlay wrapping the L1 Combobox: grouped, searchable commands with icon/hash/kind sub-parts.",
+      "description": "Search and commands in groups, in a dialog or in the page. Your app opens it, for example with a shortcut.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2728,13 +2746,16 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "search",
-      "description": "Compact nav search affordance — a button styled as an input with a ⌘K hint that opens the command palette.",
+      "description": "Button that looks like a search field and shows a shortcut. Your app opens the command palette with it.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed"
       ],
@@ -2773,8 +2794,11 @@
     },
     {
       "name": "dropzone",
-      "description": "File-drop affordance — a dashed drop target (label/hint/icon) that wraps a native file input; drag-over via data-active.",
+      "description": "Area that takes files by drag and drop. A click opens the file dialog.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed"
       ],
@@ -2812,7 +2836,7 @@
     },
     {
       "name": "separator",
-      "description": "Lightweight divider seam for cards, forms, panels, and toolbars.",
+      "description": "Line between two parts of a card, a form or a toolbar.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2851,7 +2875,7 @@
     },
     {
       "name": "alert",
-      "description": "Persistent section-level feedback banner for success, warning, info, and error states.",
+      "description": "Message for a part of a page, in six tones from neutral to destructive. It stays on the page, and a close button is optional.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2889,12 +2913,12 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "inline-notice",
-      "description": "Compact contextual feedback seam for inline guidance inside forms and panels.",
+      "description": "Short message inside a form or a panel.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2930,11 +2954,14 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ]
     },
     {
       "name": "spinner",
-      "description": "Small loading indicator for async actions and deferred regions.",
+      "description": "Small sign that something is loading.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2973,7 +3000,7 @@
     },
     {
       "name": "progress",
-      "description": "Determinate or indeterminate progress seam for jobs, uploads, and background work.",
+      "description": "Progress bar with a value, or a moving bar when the value is unknown.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3012,7 +3039,7 @@
     },
     {
       "name": "skeleton",
-      "description": "Generic dashboard loading scaffold for table, stats, detail, and form surfaces.",
+      "description": "Gray shapes in the place of a table, figures, a record or a form while it loads.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3052,7 +3079,7 @@
     },
     {
       "name": "breadcrumb",
-      "description": "Accessible breadcrumb block for dashboard drill-down navigation.",
+      "description": "Links to the pages above the current one.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3081,7 +3108,7 @@
     },
     {
       "name": "sidebar-shell",
-      "description": "Responsive dashboard/chat/docs shell with server-rendered navigation, an off-canvas mobile drawer and app-owned slots.",
+      "description": "Frame of an app with sidebar, top bar and content. On a phone the sidebar opens over the page.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3113,7 +3140,7 @@
     },
     {
       "name": "page-header",
-      "description": "Composed page-intro block with shared badge, action, and status-row layout seams.",
+      "description": "Title of a page with description, breadcrumb, badges, actions and tabs.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3153,11 +3180,15 @@
     },
     {
       "name": "filter-form",
-      "description": "Card-backed filter block for search, faceting, and action rails above directory tables.",
+      "description": "Filters of a list as a form: in a row above it, in a column beside it, and as a sheet on a phone.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
-        "card"
+        "card",
+        "cn",
+        "badge",
+        "button",
+        "icon-button"
       ],
       "type": "registry:block",
       "files": [
@@ -3189,12 +3220,18 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ]
     },
     {
       "name": "stats-grid",
-      "description": "Responsive summary-metric grid for dashboard overview and route-level status cards.",
+      "description": "Key figures in a grid of cards, each with an optional change and its meaning.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed",
         "layout-objects",
@@ -3234,7 +3271,7 @@
     },
     {
       "name": "detail-layout",
-      "description": "Two-column detail block for record pages with a primary flow and supporting side rail.",
+      "description": "Page of one record: the main content with a narrow column beside it, or below it on a small screen.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3274,7 +3311,7 @@
     },
     {
       "name": "data-table",
-      "description": "Composed table/list block with a shared header, row body, and footer seam.",
+      "description": "Card around a table, with a header, rows and a footer. Filters, selection and paging come from your app.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3314,7 +3351,7 @@
     },
     {
       "name": "responsive-table",
-      "description": "Semantic table block that collapses dense operational rows into labeled mobile cells.",
+      "description": "HTML table whose rows become cards with labels when there is little room.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3355,7 +3392,7 @@
     },
     {
       "name": "pagination",
-      "description": "Shared pagination meta/actions block for directory and activity lists.",
+      "description": "Links to the pages of a list, with the number of entries.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3393,12 +3430,12 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "empty-state",
-      "description": "Shared empty-state callout block for list rails, table gaps, and detail sidebars.",
+      "description": "Title and content for a list or a page that has nothing to show.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3438,7 +3475,7 @@
     },
     {
       "name": "section-divider",
-      "description": "Editorial section label + rule block for detail and form pages.",
+      "description": "Title of a section with a line beside it.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3477,7 +3514,7 @@
     },
     {
       "name": "theme-toggle",
-      "description": "Small, generic Fresh island for dark/light theme switching.",
+      "description": "Button that switches between light and dark.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3515,8 +3552,11 @@
     },
     {
       "name": "sidebar-toggle",
-      "description": "Responsive mobile drawer toggle island for sidebar-shell consumers.",
+      "description": "Button that opens the sidebar of SidebarShell on a phone.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed",
         "layout-objects",
@@ -3546,7 +3586,7 @@
     },
     {
       "name": "toast-support",
-      "description": "Query-string helpers for redirect-flash toasts.",
+      "description": "Functions that put a toast into the address of a redirect and read it on the next page.",
       "author": "NetScript",
       "type": "registry:file",
       "files": [
@@ -3569,8 +3609,11 @@
     },
     {
       "name": "toast",
-      "description": "Global notification island for redirect-flash feedback.",
+      "description": "Message that disappears after a few seconds, also after a redirect.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed",
         "toast-support"
@@ -3609,7 +3652,7 @@
     },
     {
       "name": "chat-render",
-      "description": "Curated generative-UI block parser: projects fenced chart/donut/table/stats/line markdown into a typed RenderPart[] tree with a reload-fidelity inverse projection.",
+      "description": "Splits the answer of a model into text, charts, tables and figures, and back into Markdown.",
       "author": "NetScript",
       "registryDependencies": [
         "chart-block",
@@ -3641,7 +3684,7 @@
     },
     {
       "name": "desktop-tray-menu",
-      "description": "Declarative tray and application-menu preview that emits stable action IDs.",
+      "description": "Preview of a tray menu or an application menu. Each entry reports its own ID.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3682,7 +3725,7 @@
     },
     {
       "name": "desktop-dialog",
-      "description": "Side-effect-free alert, confirm, and prompt intents for a desktop controller.",
+      "description": "Message, confirmation or question as a native dialog of the desktop app, or as a dialog in the page.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3721,7 +3764,7 @@
     },
     {
       "name": "desktop-notification",
-      "description": "Side-effect-free native notification preview and explicit host request control.",
+      "description": "Preview of a desktop notification. An optional button asks the desktop app to send it.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3760,8 +3803,11 @@
     },
     {
       "name": "desktop-window-chrome",
-      "description": "Accessible title-bar actions limited to documented Deno Desktop window operations.",
+      "description": "Title bar of a desktop window with its buttons.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "theme-seed",
         "cn"
@@ -3801,13 +3847,13 @@
     },
     {
       "name": "desktop-update-prompt",
-      "description": "Exhaustive update-ready UX for automatic restart and Windows manual installer paths.",
+      "description": "Says that an update is ready. It offers a restart, or the installer where the app cannot restart on its own.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.11/auto-update"
+        "jsr:@netscript/sdk@0.0.12/auto-update"
       ],
       "type": "registry:component",
       "files": [
@@ -3843,14 +3889,14 @@
     },
     {
       "name": "desktop-only",
-      "description": "Hydration-safe content gate that no-ops without the NetScript Deno Desktop RPC binding.",
+      "description": "Shows its content only inside the desktop app. Elsewhere, and until the page is ready, it shows other content that you choose.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.11/desktop",
-        "npm:preact@^10.29.8"
+        "jsr:@netscript/sdk@0.0.12/desktop",
+        "npm:preact@^11.2.0"
       ],
       "type": "registry:component",
       "files": [
@@ -3875,10 +3921,10 @@
     },
     {
       "name": "mcp-ui-widget",
-      "description": "Themed sandboxed MCP ui:// widget frame — an allow-scripts-only iframe keyed on the active theme so theme changes force a full remount.",
+      "description": "Shows an MCP ui:// page in a sandboxed frame. By default the frame reloads when the theme changes. With a sandbox proxy and resource HTML, it uses McpAppFrame.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3918,7 +3964,7 @@
     },
     {
       "name": "render-ui",
-      "description": "Safe recursive render_ui payload renderer with depth and block-vocabulary guards for Fresh UI generative surfaces.",
+      "description": "Draws an interface that a model describes as data. It accepts a fixed list of blocks and limits their depth.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3929,8 +3975,8 @@
         "card"
       ],
       "dependencies": [
-        "jsr:@netscript/ai@0.0.11",
-        "npm:preact@^10.29.8"
+        "jsr:@netscript/ai@0.0.12",
+        "npm:preact@^11.2.0"
       ],
       "type": "registry:lib",
       "files": [
@@ -3955,10 +4001,608 @@
       }
     },
     {
+      "name": "style-cupertino",
+      "type": "registry:style",
+      "title": "Cupertino",
+      "description": "A floating sidebar, tinted search and grouped controls for dashboards.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/cupertino/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "card": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/cupertino/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-tonal",
+      "type": "registry:style",
+      "title": "Tonal",
+      "description": "A navigation rail, connected filters and rounded groups of table rows.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/action-bar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/progress.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/tonal/action-bar.css",
+          "alert": "packages/fresh-ui/registry/styles/tonal/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "card": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "progress": "packages/fresh-ui/registry/styles/tonal/progress.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/tonal/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/tonal/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-fluent",
+      "type": "registry:style",
+      "title": "Fluent",
+      "description": "Translucent navigation, selection marks and settings rows with the controls on the right.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/item.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/fluent/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/fluent/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/fluent/badge.css",
+          "button": "packages/fresh-ui/registry/styles/fluent/button.css",
+          "card": "packages/fresh-ui/registry/styles/fluent/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/fluent/choice-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/fluent/form-field.css",
+          "item": "packages/fresh-ui/registry/styles/fluent/item.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/fluent/page-header.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/fluent/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/fluent/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/fluent/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/fluent/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-liquid",
+      "type": "registry:style",
+      "title": "Liquid",
+      "description": "Translucent navigation, grouped fields, a wide revenue chart and a floating selection bar.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/action-bar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/liquid/action-bar.css",
+          "alert": "packages/fresh-ui/registry/styles/liquid/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/liquid/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/liquid/badge.css",
+          "button": "packages/fresh-ui/registry/styles/liquid/button.css",
+          "card": "packages/fresh-ui/registry/styles/liquid/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/liquid/choice-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/liquid/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/liquid/page-header.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/liquid/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/liquid/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/liquid/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/liquid/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-bloom",
+      "type": "registry:style",
+      "title": "Bloom",
+      "description": "Pastel cards, large figures, round controls and a floating bar for the selected rows.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/action-bar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/bloom/action-bar.css",
+          "alert": "packages/fresh-ui/registry/styles/bloom/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/bloom/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/bloom/badge.css",
+          "button": "packages/fresh-ui/registry/styles/bloom/button.css",
+          "card": "packages/fresh-ui/registry/styles/bloom/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/bloom/choice-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/bloom/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/bloom/page-header.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/bloom/responsive-table.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/bloom/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/bloom/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-brutal",
+      "type": "registry:style",
+      "title": "Brutal",
+      "description": "Colour blocks with black outlines, hard shadows, joined filters and a yellow selection.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/alert-dialog.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/calendar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/empty-state.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/inline-notice.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/item.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/menu-items.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/pagination.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/progress.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/slider.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/stepper.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/brutal/alert.css",
+          "alert-dialog": "packages/fresh-ui/registry/styles/brutal/alert-dialog.css",
+          "avatar": "packages/fresh-ui/registry/styles/brutal/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/brutal/badge.css",
+          "button": "packages/fresh-ui/registry/styles/brutal/button.css",
+          "calendar": "packages/fresh-ui/registry/styles/brutal/calendar.css",
+          "card": "packages/fresh-ui/registry/styles/brutal/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/brutal/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/brutal/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/brutal/choice-styles.css",
+          "empty-state": "packages/fresh-ui/registry/styles/brutal/empty-state.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "inline-notice": "packages/fresh-ui/registry/styles/brutal/inline-notice.css",
+          "item": "packages/fresh-ui/registry/styles/brutal/item.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
+          "menu-items": "packages/fresh-ui/registry/styles/brutal/menu-items.css",
+          "page-header": "packages/fresh-ui/registry/styles/brutal/page-header.css",
+          "pagination": "packages/fresh-ui/registry/styles/brutal/pagination.css",
+          "progress": "packages/fresh-ui/registry/styles/brutal/progress.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/brutal/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/brutal/search.css",
+          "slider": "packages/fresh-ui/registry/styles/brutal/slider.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/brutal/stats-grid.css",
+          "stepper": "packages/fresh-ui/registry/styles/brutal/stepper.css",
+          "switch": "packages/fresh-ui/registry/styles/brutal/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/brutal/toggle-group.css"
+        }
+      }
+    },
+    {
       "name": "style-utility",
       "type": "registry:style",
       "title": "Utility",
-      "description": "Utility component sources over the shared Fresh UI contract.",
+      "description": "Component files in the style Utility.",
       "meta": {
         "components": {
           "cn": "cn",
@@ -4075,6 +4719,7 @@
           "anchor-nav": "anchor-nav",
           "ruled-grid": "ruled-grid",
           "hero": "hero",
+          "action-bar": "action-bar",
           "notification-styles": "notification-styles",
           "notification-actions": "notification-actions",
           "notification-bell": "notification-bell",
@@ -4090,7 +4735,11 @@
           "notification-tabs": "notification-tabs",
           "notification-toast": "notification-toast",
           "push-device-list": "push-device-list",
-          "push-permission-banner": "push-permission-banner"
+          "push-permission-banner": "push-permission-banner",
+          "product-card": "product-card",
+          "price": "price",
+          "quantity": "quantity",
+          "facts": "facts"
         },
         "netscriptStyleExtensions": []
       }
@@ -4098,7 +4747,7 @@
     {
       "name": "button-group",
       "type": "registry:component",
-      "description": "Joined native actions with optional separators and text.",
+      "description": "Buttons joined in a row or a column, with optional separators and text.",
       "author": "NetScript",
       "files": [
         {
@@ -4139,7 +4788,7 @@
     {
       "name": "toggle",
       "type": "registry:component",
-      "description": "Native pressed button with controlled or local selection.",
+      "description": "Button that stays pressed, for a setting such as bold text.",
       "author": "NetScript",
       "files": [
         {
@@ -4179,7 +4828,7 @@
     {
       "name": "toggle-group",
       "type": "registry:component",
-      "description": "Single/multiple pressed-button toolbar with roving arrow navigation.",
+      "description": "Row of toggle buttons with a single or multiple choice. Arrow keys move between them.",
       "author": "NetScript",
       "files": [
         {
@@ -4220,7 +4869,7 @@
     {
       "name": "theme-ledger",
       "author": "NetScript",
-      "description": "ledger language preset; fixed compact density (Dense Figma geometry).",
+      "description": "Ledger: theme with light and dark colors and compact density.",
       "type": "registry:theme",
       "registryDependencies": [
         "cn",
@@ -4291,7 +4940,7 @@
     {
       "name": "theme-signal",
       "author": "NetScript",
-      "description": "signal language preset; fixed compact density (Dense Figma geometry).",
+      "description": "Signal: theme with light and dark colors and compact density.",
       "type": "registry:theme",
       "registryDependencies": [
         "cn",
@@ -4362,7 +5011,7 @@
     {
       "name": "theme-glass",
       "author": "NetScript",
-      "description": "glass language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Glass: theme with light and dark colors and comfortable density.",
       "type": "registry:theme",
       "registryDependencies": [
         "cn",
@@ -4433,7 +5082,7 @@
     {
       "name": "theme-macos-27",
       "author": "NetScript",
-      "description": "macos-27 language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "macOS 27: theme with light and dark colors and comfortable density.",
       "type": "registry:theme",
       "registryDependencies": [
         "cn",
@@ -4504,7 +5153,7 @@
     {
       "name": "theme-apple-classic",
       "author": "NetScript",
-      "description": "apple-classic language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Apple Classic: theme with light and dark colors and comfortable density.",
       "type": "registry:theme",
       "registryDependencies": [
         "cn",
@@ -4575,7 +5224,7 @@
     {
       "name": "theme-fluent-2-web",
       "author": "NetScript",
-      "description": "fluent-2-web language preset; fixed comfortable density (Comfortable Figma geometry).",
+      "description": "Fluent 2 Web: theme with light and dark colors and comfortable density.",
       "type": "registry:theme",
       "registryDependencies": [
         "cn",
@@ -4646,7 +5295,7 @@
     {
       "name": "radio-group",
       "type": "registry:component",
-      "description": "Native radio fieldset with option labels and descriptions.",
+      "description": "Native radio buttons in a group, each with a label and a description.",
       "author": "NetScript",
       "files": [
         {
@@ -4686,7 +5335,7 @@
     {
       "name": "input-group",
       "type": "registry:component",
-      "description": "Native control and addon composition with input styling.",
+      "description": "Text field with an icon, a text or a button at its start or end.",
       "author": "NetScript",
       "files": [
         {
@@ -4726,7 +5375,7 @@
     {
       "name": "input-otp",
       "type": "registry:component",
-      "description": "Native one-time code input with grouped visual slots and sanitized paste.",
+      "description": "One-time code with one box for each digit. Pasting fills all boxes.",
       "author": "NetScript",
       "files": [
         {
@@ -4766,7 +5415,7 @@
     {
       "name": "slider",
       "type": "registry:component",
-      "description": "One or two native ranges with keyboard steps and bounded values.",
+      "description": "Range input with one or two handles and keyboard steps.",
       "author": "NetScript",
       "files": [
         {
@@ -4806,7 +5455,7 @@
     {
       "name": "calendar-date",
       "type": "registry:lib",
-      "description": "UTC Gregorian date arithmetic for copied date controls.",
+      "description": "Date arithmetic in UTC for the calendar and the date picker.",
       "author": "NetScript",
       "files": [
         {
@@ -4830,8 +5479,11 @@
     {
       "name": "calendar",
       "type": "registry:component",
-      "description": "Single/range APG day grid with native day and caption controls.",
+      "description": "Month view to choose a day or a range of days with mouse or keyboard.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/calendar.tsx",
@@ -4871,7 +5523,7 @@
     {
       "name": "date-picker",
       "type": "registry:component",
-      "description": "Native modal calendar picker with focus restoration and ISO form values.",
+      "description": "Field that opens a calendar. It sends the date in ISO format with the form.",
       "author": "NetScript",
       "files": [
         {
@@ -4910,13 +5562,13 @@
         "calendar"
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "location-marker",
       "type": "registry:component",
-      "description": "Decorative square location mark with native current-location ownership.",
+      "description": "Small square that marks the current page in a navigation.",
       "author": "NetScript",
       "files": [
         {
@@ -4956,8 +5608,11 @@
     {
       "name": "navigation-menu",
       "type": "registry:component",
-      "description": "Native links and exclusive details disclosures for site navigation.",
+      "description": "Links for the top of a website. Groups open as menus, one at a time.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/navigation-menu.tsx",
@@ -4997,8 +5652,11 @@
     {
       "name": "stepper",
       "type": "registry:component",
-      "description": "Ordered progress steps with native links and readable status.",
+      "description": "Steps of a process with the state of each one, in a row or a column.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/stepper.tsx",
@@ -5037,7 +5695,7 @@
     {
       "name": "menu-items",
       "type": "registry:lib",
-      "description": "Private copied action/choice/submenu content for application menus.",
+      "description": "Entries of an application menu: actions, choices and submenus.",
       "author": "NetScript",
       "files": [
         {
@@ -5072,13 +5730,13 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "menubar",
       "type": "registry:component",
-      "description": "Roving application menus over package-owned native ActionMenu popovers.",
+      "description": "Menus of an application in one bar. Arrow keys move between them.",
       "author": "NetScript",
       "files": [
         {
@@ -5117,13 +5775,13 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "alert-dialog",
       "type": "registry:component",
-      "description": "Native confirmation dialog with least-destructive initial focus.",
+      "description": "Dialog that asks for a confirmation. The safe answer has the focus first.",
       "author": "NetScript",
       "files": [
         {
@@ -5161,13 +5819,13 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "hover-card",
       "type": "registry:component",
-      "description": "Focus-preserving profile preview on hover or native disclosure activation.",
+      "description": "Preview of a person or a record that opens with pointer or keyboard, without leaving the page.",
       "author": "NetScript",
       "files": [
         {
@@ -5206,13 +5864,13 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "context-menu",
       "type": "registry:component",
-      "description": "Pointer and keyboard context region with native shared menu content.",
+      "description": "Menu at the pointer after a right click, also opened by keyboard.",
       "author": "NetScript",
       "files": [
         {
@@ -5251,13 +5909,13 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "item",
       "type": "registry:component",
-      "description": "Presentation row with native content and action slots.",
+      "description": "Row with a title, a description and places for media, time and actions.",
       "author": "NetScript",
       "files": [
         {
@@ -5292,12 +5950,15 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ]
     },
     {
       "name": "kbd",
       "type": "registry:component",
-      "description": "Native keyboard notation and grouped shortcut keys.",
+      "description": "Keyboard key or shortcut.",
       "author": "NetScript",
       "files": [
         {
@@ -5337,8 +5998,11 @@
     {
       "name": "collapsible",
       "type": "registry:component",
-      "description": "Native details disclosure with controlled or uncontrolled open state.",
+      "description": "Title that opens and closes its content, based on the native details element.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/collapsible.tsx",
@@ -5377,7 +6041,7 @@
     {
       "name": "chart",
       "type": "registry:component",
-      "description": "Accessible Cartesian area/line series with native source-data disclosure.",
+      "description": "Line or area chart with several series. Its data is also available as a table.",
       "author": "NetScript",
       "files": [
         {
@@ -5419,8 +6083,11 @@
     {
       "name": "carousel",
       "type": "registry:component",
-      "description": "Manual native scroll-snap carousel with stable-focus boundary controls.",
+      "description": "Slides in a row or a column, moved by buttons, dots or scrolling. They never move on their own.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/carousel.tsx",
@@ -5459,7 +6126,7 @@
     {
       "name": "scroll-area",
       "type": "registry:component",
-      "description": "Named native scrolling viewport with caller-owned dimensions.",
+      "description": "Area that scrolls, with a name for screen readers and keyboard scrolling.",
       "author": "NetScript",
       "files": [
         {
@@ -5499,7 +6166,7 @@
     {
       "name": "aspect-ratio",
       "type": "registry:component",
-      "description": "Native CSS media frame with four shared aspect ratios.",
+      "description": "Frame that keeps a picture or a video at 16:9, 4:3, 1:1 or 21:9.",
       "author": "NetScript",
       "files": [
         {
@@ -5539,7 +6206,7 @@
     {
       "name": "direction",
       "type": "registry:component",
-      "description": "Wrapper-free local native direction on an existing HTML boundary.",
+      "description": "Sets the direction of text for a part of a page without an extra element.",
       "author": "NetScript",
       "files": [
         {
@@ -5567,7 +6234,7 @@
     {
       "name": "resizable",
       "type": "registry:component",
-      "description": "Native two-panel layout with bounded pixel proposals and pointer/keyboard resizing.",
+      "description": "Two areas with a handle between them. Pointer and arrow keys change their size within limits.",
       "author": "NetScript",
       "files": [
         {
@@ -5582,7 +6249,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5609,8 +6276,11 @@
     },
     {
       "name": "sidebar-support",
-      "description": "Private copied SidebarShell navigation markup.",
+      "description": "Navigation of SidebarShell.",
       "type": "registry:lib",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "registryDependencies": [
         "cn",
         "public-types"
@@ -5637,7 +6307,7 @@
     {
       "name": "marker",
       "type": "registry:component",
-      "description": "In-thread event label with optional icon and separator rules.",
+      "description": "Event inside a conversation, such as a restored session, with an optional icon and lines.",
       "author": "NetScript",
       "files": [
         {
@@ -5677,7 +6347,7 @@
     {
       "name": "trace",
       "type": "registry:component",
-      "description": "Caller-owned run status with native ordered step disclosures.",
+      "description": "Steps of a run with the state, duration and details of each one.",
       "author": "NetScript",
       "files": [
         {
@@ -5692,7 +6362,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5720,7 +6390,7 @@
     {
       "name": "attachment",
       "type": "registry:component",
-      "description": "Media and caller-owned transfer state with native child actions.",
+      "description": "File in a chat with its name, its state during upload and actions.",
       "author": "NetScript",
       "files": [
         {
@@ -5735,7 +6405,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5763,7 +6433,7 @@
     {
       "name": "message-scroller",
       "type": "registry:component",
-      "description": "Native named message viewport with pinned-only growth following and stable latest-action focus.",
+      "description": "Scrolling list of messages. It follows new text only while the reader is at the end.",
       "author": "NetScript",
       "files": [
         {
@@ -5778,7 +6448,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5806,8 +6476,11 @@
     {
       "name": "questionnaire",
       "type": "registry:component",
-      "description": "Native answer form with caller-owned state, validation and progression.",
+      "description": "Question of an agent with answers to choose or a text field.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/questionnaire.tsx",
@@ -5846,7 +6519,7 @@
     {
       "name": "file-path-chip",
       "type": "registry:component",
-      "description": "Exact copyable path with real clipboard outcomes and stale-result protection.",
+      "description": "Path of a file with a copy button.",
       "author": "NetScript",
       "files": [
         {
@@ -5861,7 +6534,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5889,7 +6562,7 @@
     {
       "name": "attribute-chip",
       "type": "registry:component",
-      "description": "Escaped scalar attribute examples in two presentation sizes.",
+      "description": "Name and value of an attribute in code style.",
       "author": "NetScript",
       "files": [
         {
@@ -5929,7 +6602,7 @@
     {
       "name": "file-tree",
       "type": "registry:component",
-      "description": "Read-only native nested file lists and ownership annotations.",
+      "description": "Read-only list of folders and files, with comments and a mark for owned, generated and guidance files.",
       "author": "NetScript",
       "files": [
         {
@@ -5944,7 +6617,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5972,7 +6645,7 @@
     {
       "name": "figure",
       "type": "registry:component",
-      "description": "Native figure, caller media and optional semantic caption.",
+      "description": "Picture or diagram with a caption.",
       "author": "NetScript",
       "files": [
         {
@@ -6011,7 +6684,7 @@
     },
     {
       "name": "section-navigation",
-      "description": "Private copied native fragment/current and passive section geometry policy.",
+      "description": "Finds the section that is in view, for the table of contents and the section links.",
       "type": "registry:lib",
       "files": [
         {
@@ -6035,7 +6708,7 @@
     {
       "name": "toc",
       "type": "registry:component",
-      "description": "Native document outline and mobile disclosure.",
+      "description": "Table of contents that marks the section in view. On a phone it opens and closes.",
       "author": "NetScript",
       "files": [
         {
@@ -6073,13 +6746,13 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "anchor-nav",
       "type": "registry:component",
-      "description": "Native horizontal section navigation and passive current tracking.",
+      "description": "Links to the sections of a page in one row. The section in view is marked.",
       "author": "NetScript",
       "files": [
         {
@@ -6120,8 +6793,11 @@
     {
       "name": "ruled-grid",
       "type": "registry:component",
-      "description": "Responsive private Docs cards with native caller controls and logical rules.",
+      "description": "Cards in two to four columns, divided by lines.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/ruled-grid.tsx",
@@ -6160,7 +6836,7 @@
     {
       "name": "hero",
       "type": "registry:component",
-      "description": "CSS-responsive document introduction with native actions and caller-owned aside.",
+      "description": "Start of a page: title, text, actions and optional content beside or below them.",
       "author": "NetScript",
       "files": [
         {
@@ -6198,12 +6874,217 @@
       }
     },
     {
-      "name": "secret-field",
+      "name": "action-bar",
       "type": "registry:component",
-      "description": "Write-only credential input that never reveals stored values and emits an explicit keep, replace, or clear form contract.",
+      "description": "Bar with the actions of a page or a selection. It floats at the bottom edge or stays in the page.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/action-bar.tsx",
+          "type": "registry:component",
+          "target": "@ui/action-bar.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/action-bar.css",
+          "type": "registry:file",
+          "target": "@assets/ui/action-bar.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn",
+        "icon-button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "actions",
+            "keyboard",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/action-bar.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "product-card",
+      "type": "registry:component",
+      "description": "Picture, name and price of a product in one link.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/product-card.tsx",
+          "type": "registry:component",
+          "target": "@ui/product-card.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/product-card.css",
+          "type": "registry:file",
+          "target": "@assets/ui/product-card.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "shop",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/product-card.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "price",
+      "type": "registry:component",
+      "description": "Amount of money in the format of a language: one amount, a lowest amount or a range.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/price.tsx",
+          "type": "registry:component",
+          "target": "@ui/price.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/price.css",
+          "type": "registry:file",
+          "target": "@assets/ui/price.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "shop",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/price.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "quantity",
+      "type": "registry:component",
+      "description": "Number with a button for one less and one for one more, as a form field or as a form action.",
+      "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/quantity.tsx",
+          "type": "registry:component",
+          "target": "@ui/quantity.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/quantity.css",
+          "type": "registry:file",
+          "target": "@assets/ui/quantity.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "shop",
+            "forms",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/quantity.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "facts",
+      "type": "registry:component",
+      "description": "Labels with their values in rows, for the details of a record or the totals of an order.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/facts.tsx",
+          "type": "registry:component",
+          "target": "@ui/facts.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/facts.css",
+          "type": "registry:file",
+          "target": "@assets/ui/facts.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "display",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/facts.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "secret-field",
+      "type": "registry:component",
+      "description": "Field for a password or a key. It never shows the stored value, and the form says whether to keep, replace or clear it.",
+      "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6243,10 +7124,10 @@
     {
       "name": "key-value-editor",
       "type": "registry:component",
-      "description": "Accessible key-value table editor with per-row write-only secret mode, duplicate and pattern validation, and indexed form submission.",
+      "description": "Table of keys and values to edit, for example environment variables. A row can be secret, and duplicate or invalid keys are marked.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6286,10 +7167,10 @@
     {
       "name": "chips-input",
       "type": "registry:component",
-      "description": "Wrapping multi-value token input with delimiter and paste splitting, per-chip validation, and optional Combobox suggestions.",
+      "description": "Text field for several values. Each one becomes a chip, checked by your own function, and suggestions are optional.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6329,12 +7210,12 @@
     {
       "name": "a2ui-surface",
       "type": "registry:component",
-      "description": "Copy-owned Preact island rendering A2UI v1.0 declarative surfaces over the Fresh UI catalog with action POST bindings.",
+      "description": "Draws an interface that an agent sends in the A2UI format, and sends its actions back.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
-        "jsr:@netscript/ai@0.0.11",
-        "npm:preact@^10.29.8"
+        "jsr:@netscript/fresh-ui@0.0.12",
+        "jsr:@netscript/ai@0.0.12",
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6397,11 +7278,11 @@
     {
       "name": "mcp-app-frame",
       "type": "registry:component",
-      "description": "Copy-owned Preact island mounting a two-origin sandboxed MCP Apps host frame wired to /api/mcp-apps/call.",
+      "description": "Runs an MCP app in a sandboxed frame on a separate origin.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
-        "npm:preact@^10.29.8"
+        "jsr:@netscript/fresh-ui@0.0.12",
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -6440,11 +7321,11 @@
     {
       "name": "tool-approval-card",
       "type": "registry:component",
-      "description": "Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.",
+      "description": "Asks a person to approve or reject an action. It shows the risk and when the request expires. The app can supply its own controls.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
-        "npm:preact@^10.29.8"
+        "jsr:@netscript/fresh-ui@0.0.12",
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6484,11 +7365,11 @@
     {
       "name": "flow-diagram",
       "type": "registry:component",
-      "description": "Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.",
+      "description": "Diagram of steps and the connections between them, with the state of each step.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
-        "npm:preact@^10.29.8"
+        "jsr:@netscript/fresh-ui@0.0.12",
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6529,7 +7410,7 @@
       "name": "notification-styles",
       "type": "registry:style",
       "author": "NetScript",
-      "description": "Shared semantic styles for notification components.",
+      "description": "Styles of all notification components.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notifications.css",
@@ -6562,7 +7443,7 @@
       "name": "notification-actions",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification actions for the notification inbox.",
+      "description": "Actions that a notification offers, such as a reply. An action can ask for a text first.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-actions.tsx",
@@ -6586,14 +7467,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-bell",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification bell for the notification inbox.",
+      "description": "Bell button with the number of unread notifications.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-bell.tsx",
@@ -6616,14 +7497,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-drawer",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification drawer for the notification inbox.",
+      "description": "Inbox in a sheet from the side or from below.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-drawer.tsx",
@@ -6646,14 +7527,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-feed",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification feed for the notification inbox.",
+      "description": "List of notifications, with a button that loads more.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-feed.tsx",
@@ -6679,14 +7560,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-inbox",
       "type": "registry:block",
       "author": "NetScript",
-      "description": "Responsive inbox with standalone preferences and optional browser enrollment.",
+      "description": "Complete inbox: bell, list, tabs and settings, with optional push notifications.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-inbox.tsx",
@@ -6717,14 +7598,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-item",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification item for the notification inbox.",
+      "description": "One notification in the list.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-item.tsx",
@@ -6750,14 +7631,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-popover",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification popover for the notification inbox.",
+      "description": "Inbox in a popover below the bell.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-popover.tsx",
@@ -6780,14 +7661,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-preferences",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification preferences for the notification inbox.",
+      "description": "Settings for each kind of notification and each channel.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-preferences.tsx",
@@ -6813,14 +7694,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-quiet-day",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification quiet day for the notification inbox.",
+      "description": "Button for one day of the week in the quiet hours.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-quiet-day.tsx",
@@ -6843,14 +7724,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-snooze-menu",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification snooze menu for the notification inbox.",
+      "description": "Times to choose from when a notification is snoozed.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-snooze-menu.tsx",
@@ -6874,14 +7755,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-snooze-time-field",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification snooze time field for the notification inbox.",
+      "description": "Date and time for a snoozed notification.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-snooze-time-field.tsx",
@@ -6906,14 +7787,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-tabs",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification tabs for the notification inbox.",
+      "description": "Tabs of the inbox with the number of notifications in each one.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-tabs.tsx",
@@ -6936,14 +7817,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "push-device-list",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Push device list for the notification inbox.",
+      "description": "Browsers and devices that receive push notifications.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/push-device-list.tsx",
@@ -6967,14 +7848,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "push-permission-banner",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Push permission banner for the notification inbox.",
+      "description": "Asks to allow push notifications in this browser.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/push-permission-banner.tsx",
@@ -6998,14 +7879,14 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
       "name": "notification-toast",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Notification toast for the notification inbox.",
+      "description": "New notification above the page. It stays until somebody closes it.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/islands/NotificationToast.tsx",
@@ -7030,7 +7911,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     }
   ],
@@ -7223,6 +8104,7 @@
           "page-header",
           "filter-form",
           "stats-grid",
+          "action-bar",
           "detail-layout",
           "data-table",
           "responsive-table",

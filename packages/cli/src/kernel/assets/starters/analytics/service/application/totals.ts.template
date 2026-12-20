@@ -1,0 +1,41 @@
+/** The scheduled work: totals of changed days, and salts that have to go. */
+import { saltCutoffDay } from '../domain/visitor.ts';
+import type { SaltStore } from './intake.ts';
+
+export interface TotalsStore {
+  changedDays(): Promise<readonly { readonly siteId: number; readonly day: string }[]>;
+  /**
+   * Take the mark of a day and write its totals again from the stored events, in one transaction.
+   * Without a mark, nothing happens and the answer is false.
+   */
+  rebuild(siteId: number, day: string): Promise<boolean>;
+}
+
+export function createTotals(
+  store: TotalsStore,
+  salts: Pick<SaltStore, 'deleteBefore'>,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    async build(): Promise<{ readonly rebuilt: number; readonly deletedSalts: number }> {
+      // The salts come first. Trouble with the totals must not keep them longer than promised.
+      const deletedSalts = await salts.deleteBefore(saltCutoffDay(now()));
+      const failures: unknown[] = [];
+      let rebuilt = 0;
+      for (const { siteId, day } of await store.changedDays()) {
+        try {
+          if (await store.rebuild(siteId, day)) rebuilt += 1;
+        } catch (error) {
+          // This day keeps its mark for the next run, and the other days go on.
+          failures.push(error);
+        }
+      }
+      if (failures.length > 0) {
+        throw new AggregateError(failures, `The totals of ${failures.length} days failed.`);
+      }
+      return { rebuilt, deletedSalts };
+    },
+  };
+}
+
+export type Totals = ReturnType<typeof createTotals>;

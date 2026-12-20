@@ -1,6 +1,6 @@
 import { assert, assertEquals } from '@std/assert';
 import { fromFileUrl, join, toFileUrl } from '@std/path';
-import type { Middleware } from 'jsr:@fresh/core@^2.3.3';
+import type { Middleware } from '@netscript/fresh-runtime/types';
 import { defineFreshApp } from '@netscript/fresh/server';
 import { DenoKvAdapter } from '@netscript/kv';
 import { baseContract } from '@netscript/contracts';
@@ -17,7 +17,6 @@ import {
   syntheticProviderFetch,
 } from '../../../../../../../plugins/auth/tests/testing/auth-fixtures.ts';
 import { serveAuthTestService } from '../../../../../../../plugins/auth/tests/testing/auth-service-fixture.ts';
-import { SCAFFOLD_APP_IMPORTS } from '../../../../../src/kernel/constants/scaffold/scaffold-app-catalog.ts';
 
 const REPO = fromFileUrl(new URL('../../../../../../../', import.meta.url));
 const contract = {
@@ -96,16 +95,6 @@ export async function withGeneratedBrowserFixture(
       root,
       '--force',
     ]);
-    // Dynamic imports inherit this test's import map. Preserve emitted route/BFF behavior;
-    // resolve only the bare Fresh import using the generator's own dependency catalog.
-    const utils = join(root, 'apps/web/utils.ts');
-    await Deno.writeTextFile(
-      utils,
-      (await Deno.readTextFile(utils)).replace(
-        "'fresh'",
-        JSON.stringify(SCAFFOLD_APP_IMPORTS.fresh),
-      ),
-    );
     const bffPath = join(root, 'auth/bff.ts');
     await Deno.writeTextFile(bffPath, transformBff(await Deno.readTextFile(bffPath)));
     const bff: GeneratedBff = await import(toFileUrl(bffPath).href);
@@ -144,8 +133,8 @@ export async function withGeneratedBrowserFixture(
           { headers: { 'content-type': 'text/html' } },
         ));
     const appHandler = app.handler();
-    const appServer = Deno.serve({ port: 0, onListen: () => {} }, async (request, info) => {
-      const response = await appHandler(request, info);
+    const appServer = Deno.serve({ port: 0, onListen: () => {} }, async (request) => {
+      const response = await appHandler(request);
       if (appResponses.length < 40) {
         appResponses.push({
           path: new URL(request.url).pathname,

@@ -1,0 +1,113 @@
+/** Sign in with a code by email. The page works without JavaScript. */
+import { Alert, Button } from '@app/components/ui/mod.ts';
+import { loadInbox, openSignIn, type SignInView, submitSignIn } from '@app/lib/sign-in.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { SignInFrame } from './(_components)/sign-in-frame.tsx';
+import { TextField } from './(_components)/text-field.tsx';
+
+function EmailStep({ email, error }: { email?: string; error?: string }) {
+  return (
+    <>
+      <h1>Sign in</h1>
+      <p>Enter your email address. You get a code, so you do not need a password.</p>
+      <form method='post' f-client-nav={false}>
+        <TextField
+          name='email'
+          label='Email'
+          error={error}
+          type='email'
+          autoComplete='email'
+          required
+          autoFocus
+          value={email}
+        />
+        <Button type='submit'>Send code</Button>
+      </form>
+    </>
+  );
+}
+
+function CodeStep({ email, error, local }: { email: string; error?: string; local: boolean }) {
+  return (
+    <>
+      <h1>Enter your code</h1>
+      <p>
+        An email with 6 digits is on its way to{' '}
+        <strong>{email}</strong>. The code works for 10 minutes.
+      </p>
+      {local && (
+        <Alert
+          variant='neutral'
+          title='Email stays on this computer'
+          action={
+            <Button
+              type='link'
+              variant='outline'
+              size='sm'
+              href={appRoutes.inbox.href()}
+              target='_blank'
+            >
+              Open the inbox
+            </Button>
+          }
+        >
+          During development, the inbox on this computer has the code.
+        </Alert>
+      )}
+      <form method='post' f-client-nav={false}>
+        <TextField
+          name='code'
+          label='Code'
+          error={error}
+          class='sign-in__code'
+          inputMode='numeric'
+          autoComplete='one-time-code'
+          maxLength={7}
+          required
+          autoFocus
+        />
+        <Button type='submit'>Sign in</Button>
+      </form>
+      <form method='post' class='sign-in__other' f-client-nav={false}>
+        <Button type='submit' variant='ghost' name='restart' value='yes'>
+          Use another address or get a new code
+        </Button>
+      </form>
+    </>
+  );
+}
+
+function SignInPage({ view, local }: { view: SignInView; local: boolean }) {
+  return (
+    <SignInFrame>
+      {view.step === 'email'
+        ? <EmailStep email={view.email} error={view.error} />
+        : <CodeStep email={view.email} error={view.error} local={local} />}
+    </SignInFrame>
+  );
+}
+
+/** The page names the person, so no cache keeps it. */
+const PRIVATE = { 'cache-control': 'private, no-store' };
+
+export const signInPage = definePage().withRoute(appRoutes.signIn)
+  .withMeta(() => ({ title: 'Sign in | {{projectName}}' }))
+  .withLayer('signIn', SignInPage, {
+    loader: async (ctx) => {
+      const view = (ctx.data as { view: SignInView }).view;
+      return { view, local: view.step === 'code' && Boolean(await loadInbox(ctx.req)) };
+    },
+  })
+  .withLayout((slots) => slots.signIn())
+  .withHandler('GET', async (ctx) => {
+    const view = await openSignIn(ctx.req);
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
+  })
+  .withHandler('POST', async (ctx) => {
+    const view = await submitSignIn(ctx.req);
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
+  })
+  .build();
+export const { handler, default: page } = signInPage;
+export { page as default };

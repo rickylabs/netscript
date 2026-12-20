@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, HTMLAttributes } from 'preact';
 import { useSignal } from '@preact/signals';
 import { useCallback, useEffect, useId, useRef } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
@@ -92,7 +92,7 @@ export function usePopover({
   }, [open, focusOnOpen]);
 
   const getTriggerProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): PopoverTriggerElementProps =>
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): PopoverTriggerElementProps =>
       ({
         ...props,
         'aria-controls': contentId,
@@ -126,7 +126,7 @@ export function usePopover({
   );
 
   const getAnchorProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): PopoverAnchorElementProps =>
+    (props: HTMLAttributes<HTMLDivElement> = {}): PopoverAnchorElementProps =>
       ({
         ...props,
         'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
@@ -146,7 +146,7 @@ export function usePopover({
   );
 
   const getPositionerProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): PopoverPositionerElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): PopoverPositionerElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -165,7 +165,7 @@ export function usePopover({
   );
 
   const getContentProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): PopoverContentElementProps =>
+    (props: HTMLAttributes<HTMLDivElement> = {}): PopoverContentElementProps =>
       ({
         ...props,
         'aria-describedby': props['aria-describedby'] ?? descriptionId,
@@ -202,7 +202,7 @@ export function usePopover({
   );
 
   const getTitleProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLHeadingElement> = {}): PopoverTitleElementProps => ({
+    (props: Omit<HTMLAttributes<HTMLHeadingElement>, 'role'> = {}): PopoverTitleElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -216,7 +216,7 @@ export function usePopover({
   );
 
   const getDescriptionProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLParagraphElement> = {}): PopoverDescriptionElementProps => ({
+    (props: HTMLAttributes<HTMLParagraphElement> = {}): PopoverDescriptionElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -230,7 +230,7 @@ export function usePopover({
   );
 
   const getCloseProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): PopoverCloseElementProps => ({
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): PopoverCloseElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -245,7 +245,7 @@ export function usePopover({
   );
 
   const getArrowProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): PopoverArrowElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): PopoverArrowElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -260,7 +260,7 @@ export function usePopover({
   );
 
   const getArrowTipProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): PopoverArrowTipElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): PopoverArrowTipElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']

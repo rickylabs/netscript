@@ -1,4 +1,5 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Card } from './card.tsx';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
@@ -7,20 +8,21 @@ import type { Renderable } from '../../lib/public-types.ts';
 export type StatsGridColumns = 2 | 3 | 4;
 
 /** Container-adaptive metric layout; unset columns preserves automatic fitting. */
-export interface StatsGridProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+export interface StatsGridProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   columns?: StatsGridColumns;
   joined?: boolean;
   class?: string;
 }
 
+/** Semantic color of a metric. */
+export type StatsTone = 'primary' | 'info' | 'success' | 'warning' | 'destructive';
+
 /**
  * Summary metric card content.
  */
-export interface StatsCardProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
-  /** Small uppercase label above the metric value. */
+export interface StatsCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  /** Small label above the metric value. */
   label: Renderable;
   /** Primary metric value. */
   value: Renderable;
@@ -32,9 +34,18 @@ export interface StatsCardProps
   icon?: Renderable;
   /** Primary surface, independent of Card's variant vocabulary. */
   variant?: 'default' | 'hero';
-  /** Decorative arrow; include the signed change in detail text. */
+  /** Color of the icon and the small chart. It never carries meaning on its own. */
+  tone?: StatsTone;
+  /** Decorative arrow; include the signed change in `change` or in the detail text. */
   delta?: 'up' | 'down' | 'none';
-  /** Optional decorative content, controlled by the theme's visibility role. */
+  /** Signed change, such as `+8.2%`, before the detail. */
+  change?: Renderable;
+  /** Says whether the change is good. By default up is good and down is bad. */
+  deltaTone?: 'neutral' | 'success' | 'warning' | 'destructive';
+  /**
+   * Small chart of the trend, controlled by the theme's visibility role. It is hidden from screen
+   * readers, so state the trend in `change` or in the detail text.
+   */
   sparkline?: Renderable;
   /** Optional decorative content, controlled by the theme's visibility role. */
   ticks?: Renderable;
@@ -42,6 +53,9 @@ export interface StatsCardProps
   blockbars?: Renderable;
   class?: string;
 }
+
+/** Up is good and down is bad unless the caller says otherwise. */
+const DELTA_TONES = { up: 'success', down: 'destructive', none: 'neutral' } as const;
 
 type StatsGridComponent = ((props: StatsGridProps) => VNode) & {
   Card: (props: StatsCardProps) => VNode;
@@ -72,7 +86,10 @@ function StatsGridCard(
     badge,
     icon,
     variant = 'default',
+    tone,
     delta = 'none',
+    change,
+    deltaTone,
     sparkline,
     ticks,
     blockbars,
@@ -80,6 +97,8 @@ function StatsGridCard(
     ...props
   }: StatsCardProps,
 ): VNode {
+  const hasChange = Boolean(change) || change === 0;
+  const hasDetail = detail != null && detail !== false;
   return (
     <div
       {...props}
@@ -88,6 +107,7 @@ function StatsGridCard(
       data-scope='stats-grid'
       data-variant={variant}
       data-delta={delta}
+      data-tone={tone}
     >
       <Card.Body
         class='ns-stats-grid__body'
@@ -116,18 +136,23 @@ function StatsGridCard(
           )}
         </div>
         <p class='ns-stats-grid__value' data-part='value' data-scope='stats-grid'>{value}</p>
-        {detail != null && detail !== false && (
+        {(hasDetail || hasChange) && (
           <p class='ns-stats-grid__detail' data-part='detail' data-scope='stats-grid'>
-            {delta !== 'none' && (
+            {(delta !== 'none' || hasChange) && (
               <span
                 class='ns-stats-grid__delta'
                 data-part='delta'
                 data-scope='stats-grid'
-                aria-hidden='true'
+                data-tone={deltaTone ?? DELTA_TONES[delta]}
+                aria-hidden={hasChange ? undefined : 'true'}
               >
-                {delta === 'up' ? '↗' : '↘'}
+                {delta !== 'none' && (
+                  <Icon name={delta === 'up' ? 'arrow-up-right' : 'arrow-down-right'} />
+                )}
+                {change}
               </span>
             )}
+            {hasChange && hasDetail && ' '}
             {detail}
           </p>
         )}

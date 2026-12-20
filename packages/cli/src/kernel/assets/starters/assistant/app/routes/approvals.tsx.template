@@ -1,0 +1,90 @@
+/** The changes that the assistant proposes and that wait for a decision. */
+import { EmptyState, InlineNotice, PageHeader } from '@app/components/ui/mod.ts';
+import { redirect } from '@app/lib/calls.ts';
+import { changeChat, loadApprovals } from '@app/lib/chats.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { loadTasks } from '@app/lib/tasks.ts';
+import { NoteSidebar } from '../(_components)/note-sidebar.tsx';
+import { Proposal } from '../(_components)/proposal.tsx';
+import { turnPart } from '../(_components)/turn.tsx';
+
+interface ApprovalsProps {
+  readonly tasks?: Awaited<ReturnType<typeof loadTasks>>;
+  readonly approvals: Awaited<ReturnType<typeof loadApprovals>>;
+  readonly problem?: string;
+  readonly locale?: string;
+}
+
+function ApprovalsView({ approvals, tasks, problem, locale }: ApprovalsProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Approvals'
+        description='The assistant changes a note or plans a task only after you approve it.'
+      />
+      {problem && <InlineNotice variant='destructive'>{problem}</InlineNotice>}
+      {approvals.state !== 'ready'
+        ? (
+          <EmptyState class='workspace-empty' heading='The proposals are not available'>
+            <p>Start the assistant service, then reload this page.</p>
+          </EmptyState>
+        )
+        : approvals.data.data.length === 0
+        ? (
+          <EmptyState class='workspace-empty' heading='Nothing to decide'>
+            <p>Ask the assistant to save a note, for example.</p>
+          </EmptyState>
+        )
+        : (
+          <div class={tasks ? 'notes-workspace' : undefined}>
+          <ul class='approval-list'>
+            {approvals.data.data.map((action) => (
+              <li key={action.id}>
+                <Proposal
+                  action={action}
+                  target={{ page: appRoutes.approvals.href() }}
+                  locale={locale}
+                  chatHref={`${appRoutes.chat.href({ path: { thread: action.threadId } })}#${
+                    turnPart({ id: action.turnId })
+                  }`}
+                />
+              </li>
+            ))}
+          </ul>
+          {tasks && <NoteSidebar tasks={tasks} approvals={approvals} locale={locale} planning />}
+          </div>
+        )}
+    </div>
+  );
+}
+
+export const approvalsPage = definePage().withRoute(appRoutes.approvals)
+  .withMeta(() => ({ title: 'Approvals | {{projectName}}' }))
+  .withLayer('approvals', ApprovalsView, {
+    loader: async (ctx) => {
+      const approvals = await loadApprovals(ctx.req);
+      const planning = approvals.state === 'ready' &&
+        approvals.data.data.some((action) => action.toolName === 'plan_task');
+      return {
+        approvals,
+        tasks: planning ? await loadTasks(ctx.req) : undefined,
+        problem: (ctx.data as { problem?: string }).problem,
+        locale: localeOf(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.approvals())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const change = await changeChat(ctx.req);
+    if (change instanceof Response) return change;
+    return change.kind === 'refused'
+      ? { data: { problem: change.form.problem } }
+      : redirect(appRoutes.approvals.href());
+  })
+  .build();
+export const { handler, default: page } = approvalsPage;
+export { page as default };

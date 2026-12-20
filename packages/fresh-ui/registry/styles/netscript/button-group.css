@@ -1,0 +1,176 @@
+/* NetScript: a group is one raised surface, so its buttons have no sides of their own. */
+.ns-button-group {
+  --ns-side: calc(3px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-quiet);
+  --ns-side-bottom: var(--ns-depth-bottom-quiet);
+  position: relative;
+  isolation: isolate;
+}
+
+.ns-button-group > * {
+  --ns-raise: 0;
+}
+
+/* The sides stay at rest while the menu of the group is open. */
+.ns-button-group:hover:where(:not(:has(> [aria-expanded='true']))) {
+  --ns-side: calc(6px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left);
+  --ns-side-bottom: var(--ns-depth-bottom);
+}
+
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='destructive'])) {
+  --ns-side-left: var(--ns-depth-left-ink);
+  --ns-side-bottom: var(--ns-depth-bottom-ink);
+}
+
+/* A pressed group is flat, and so is a group without an available button. */
+.ns-button-group:has(> .ns-btn:active),
+.ns-button-group:not(:has(> .ns-btn:not(:disabled, [aria-disabled='true']))) {
+  --ns-side: 0px;
+}
+
+.ns-button-group > :is([data-variant='primary'], [data-variant='destructive']):not(:first-child) {
+  background-image: linear-gradient(var(--ns-depth-on-ink-muted) 0 0);
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  background-size: var(--ns-border-width) 100%;
+}
+
+.ns-button-group:dir(rtl) > :is([data-variant='primary'], [data-variant='destructive']):not(:first-child) {
+  background-position: 100% 0;
+}
+
+/* The button that opens the menu of a group is narrower than a single icon button. It overlaps the
+   button before it by one border. */
+.ns-button-group > .ns-btn:not([data-size='icon'], [data-icon='true']) {
+  padding-inline: calc(var(--ns-space-4) - var(--ns-border-width));
+}
+
+.ns-button-group > .ns-btn:is([data-size='icon'], [data-icon='true']) {
+  --ns-btn-icon: var(--ns-size-icon-md);
+  width: calc(40px + var(--ns-border-width));
+  min-width: 0;
+}
+
+/* The button of an open menu is marked, and its arrow points up. */
+.ns-button-group > .ns-btn[aria-expanded='true'] {
+  background-color: var(--ns-hover);
+}
+
+.ns-button-group > .ns-btn[aria-expanded='true'][data-variant='primary'] {
+  background-color: var(--ns-primary-hover);
+}
+
+.ns-button-group > .ns-btn[aria-expanded='true'][data-variant='destructive'] {
+  background-color: var(--ns-destructive-hover);
+}
+
+.ns-button-group > .ns-btn[aria-expanded='true'] svg[data-scope='icon'] {
+  scale: 1 -1;
+}
+
+/* The chosen button has the surface of a secondary button and a frame in the color of the text. It
+   keeps them under the pointer. */
+:root .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+  z-index: 1;
+  border-color: var(--ns-fg);
+  background: var(--ns-secondary);
+}
+
+/* The ring has the color of a filled button. The space inside it is drawn over the next button, or
+   the ring could not be seen there. */
+.ns-button-group > .ns-btn:focus-visible {
+  z-index: 2;
+}
+
+.ns-button-group > :is([data-variant='primary'], [data-variant='destructive']):focus-visible {
+  box-shadow: 0 0 0 2px var(--ns-bg);
+}
+
+/* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
+   below the focus ring. Their shapes reach 1px over the straight edges, which stay on whole pixels
+   at every zoom. */
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before,
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  pointer-events: none;
+  transition-property: left, width, height, clip-path, background-color;
+  transition-duration: var(--ns-motion-duration-normal);
+  transition-timing-function: var(--ns-motion-easing-normal);
+}
+
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before {
+  top: 2px;
+  left: calc(-2px - var(--ns-side));
+  width: var(--ns-side);
+  height: calc(100% - 2px + var(--ns-side));
+  background: var(--ns-side-left);
+  clip-path: polygon(
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--ns-side) - 1px),
+    -1px calc(100% + 1px),
+    -1px calc(var(--ns-side) + 1px)
+  );
+}
+
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+  top: calc(100% + 2px);
+  left: calc(0px - var(--ns-side));
+  width: calc(100% - 2px + var(--ns-side));
+  height: var(--ns-side);
+  background: var(--ns-side-bottom);
+  clip-path: polygon(
+    calc(var(--ns-side) + 1px) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% - var(--ns-side) - 1px) calc(100% + 1px),
+    -1px calc(100% + 1px)
+  );
+}
+
+.ns-button-group:has(> .ns-btn:active)::before,
+.ns-button-group:has(> .ns-btn:active)::after {
+  transition-duration: var(--ns-motion-duration-fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before,
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+    transition: none;
+  }
+}
+
+/* A border replaces the sides in high contrast, and paper has none. */
+@media print, (forced-colors: active) {
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before,
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+    content: none;
+  }
+}
+
+/* A finger gets 44px. The bottom side of a button has no use in a group, so it is the area that
+   reaches over the end of the group. */
+@media (pointer: coarse) {
+  .ns-button-group > .ns-btn:is([data-size='icon'], [data-icon='true'])::after {
+    inset: 0 auto 0 0;
+    width: var(--ns-control-height);
+    height: auto;
+    background: none;
+    clip-path: none;
+    pointer-events: auto;
+  }
+
+  .ns-button-group > .ns-btn:is([data-size='icon'], [data-icon='true']):dir(rtl)::after {
+    inset: 0 0 0 auto;
+  }
+}
+
+@media (forced-colors: active) {
+  :root .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

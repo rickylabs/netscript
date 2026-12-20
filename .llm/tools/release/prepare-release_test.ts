@@ -44,9 +44,9 @@ Deno.test('shared release preparation runs the stable gate sequence in order', a
   );
   assertEquals(calls, [
     'bump:0.0.1-canary.1:canary',
-    'deno task deps:check:reference-locks',
     'deno task gen:agent-docs-prose',
     'deno task gen:publish-assets',
+    'deno task deps:check:reference-locks',
     'deno task gen:mcp-export-corpus --allow-dirty',
     'deno task gen:assets-barrel',
     'deno task check:agent-docs-prose',
@@ -134,9 +134,9 @@ Deno.test('shared release preparation regenerates assets then stops when residue
     'Version residue remains',
   );
   assertEquals(calls, [
-    'deno task deps:check:reference-locks',
     'deno task gen:agent-docs-prose',
     'deno task gen:publish-assets',
+    'deno task deps:check:reference-locks',
     'deno task gen:mcp-export-corpus --allow-dirty',
     'deno task gen:assets-barrel',
     'deno task check:agent-docs-prose',
@@ -165,9 +165,9 @@ Deno.test('shared release preparation fails locally when semantic agent-docs fre
     'check:agent-docs-prose failed with exit 1',
   );
   assertEquals(calls, [
-    'deno task deps:check:reference-locks',
     'deno task gen:agent-docs-prose',
     'deno task gen:publish-assets',
+    'deno task deps:check:reference-locks',
     'deno task gen:mcp-export-corpus --allow-dirty',
     'deno task gen:assets-barrel',
     'deno task check:agent-docs-prose',

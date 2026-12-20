@@ -18,12 +18,12 @@ runtime drive it.
 
 ## Compared with bare Fresh
 
-To refresh one region in Fresh 2, you author a second route module that:
+To refresh one region in bare Fresh, you author a second route module that:
 
 - exports `config = { skipAppWrapper: true, skipInheritedLayouts: true }`, so the app shell and
   layouts do not wrap the region a second time;
-- wraps its output in `<Partial name="orders-list">` from `fresh/runtime`, with a name that matches
-  the `Partial` boundary in the page;
+- wraps its output in `<Partial name="orders-list">` from `@netscript/fresh-runtime/runtime`, with a
+  name that matches the `Partial` boundary in the page;
 - is targeted by an anchor or form carrying `f-partial="/partials/orders/list?limit=20"`, with an
   ancestor marked `f-client-nav` so Fresh intercepts the navigation;
 - catches and renders its own error fallback, because an uncaught loader failure takes Fresh's
@@ -31,7 +31,7 @@ To refresh one region in Fresh 2, you author a second route module that:
 
 ```tsx
 // routes/partials/orders/list.tsx — bare Fresh
-import { Partial } from 'fresh/runtime';
+import { Partial } from '@netscript/fresh-runtime/runtime';
 
 export const config = { skipAppWrapper: true, skipInheritedLayouts: true };
 
@@ -89,8 +89,8 @@ The `<Partial name>` boundary is emitted from `name`. The loader is wrapped in t
 `errorHandler`, so a throw becomes normalized `ErrorData` and the partial renders `ErrorDisplay`
 inside the same boundary, which is still a valid partial swap. `errorTitle` overrides the default
 title, `Failed to load ${name}`. `errorComponent` replaces the body of the shell and receives
-`PageErrorPrimitives`: the normalized `error`, plus pre-resolved title, message, code, status, icon,
-`isRetryable`, and the utility classes the default renderer uses.
+`ErrorPrimitives` (from `@netscript/fresh/error`): the normalized `error`, plus pre-resolved title,
+message, code, status, icon, `isRetryable`, and the utility classes the default renderer uses.
 
 `definePartial` does **not** type `ctx` (`TContext` is your app's route context) and does not know
 the partial's own URL. The `name` and the route path stay two separately supplied facts; the next
@@ -127,8 +127,9 @@ const linkProps = paired.getLinkProps({});
 // => { href: '/orders', 'f-partial': '/partials/orders/list', … }
 ```
 
-`getLinkProps()` returns `PagePartialLinkProps`: the ordinary link props plus the `f-partial`
-attribute, so both URLs come from typed route references instead of string literals. `href()` and
+`getLinkProps()` returns `FreshPartialLinkAttributes` (with validated `href` and `f-partial`
+properties): the ordinary link props plus the `f-partial` attribute, so both URLs come from typed
+route references instead of string literals. `href()` and
 `partialHref()` return one URL each. Path and search params are supplied once and applied to both
 sides; use `partialPath`, `partialSearch` and `partialPreserveSearchParams` when the partial's params
 differ from the page's.
@@ -138,6 +139,49 @@ above still hold pattern literals that go stale when the route file moves. With 
 generated `routes` tree is derived from the filesystem, so `routes.partials.dashboard.orders.list`
 stops existing when the file moves and every call site fails `deno check`. Prefer the generated
 accessor where rename tracking matters. See [Routing and route contracts](/web-layer/route/).
+
+## Keeping independent regions responsive
+
+Use a link with `href` for the address a reader can share. Give it an `f-partial` URL for the
+smaller response. The URL can live anywhere on the same origin. The names in the returned
+`Partial` boundaries identify which regions to update.
+
+```tsx
+export function OrdersNext() {
+  return (
+    <a
+      href='/orders?page=2'
+      f-client-nav
+      f-partial='/orders/rows?page=2'
+      f-intent='prefetch'
+    >
+      Next orders
+    </a>
+  );
+}
+```
+
+While the next rows load, a totals widget can finish its own request. A newer response for the
+same rows takes precedence over an older one that arrives late. A page change supersedes both.
+The runtime finishes reading stale responses without applying them. A region refresh keeps
+the current scroll position, including any scrolling during the request. A page link normally
+returns to the top left. Add `f-no-scroll` to keep the position on a page change too.
+
+### Prefetch on direct intent
+
+With `f-intent="prefetch"`, a pointer press or touch can start a same-origin GET before the
+click. The runtime holds one pending response in memory for up to 750 ms. Only a matching
+click in the same navigation generation can claim it. Another target, a navigation or expiry
+causes the unused response to drain. The browser fetch uses `no-store`. No response goes into
+Cache Storage.
+
+The runtime respects Save-Data and the reduced-data media preference. Hover and keyboard
+focus alone do not start a request. To measure the effect, listen on `document` for
+`intent.prefetch.started`, `intent.prefetch.claimed` and `intent.prefetch.drained`.
+A claim's `detail.timeSavedMs` measures the time between intent and click.
+
+See [route changes](/web-layer/route/#observing-route-changes) for history and
+[form submissions](/web-layer/form/#partial-submission-outcomes) for writes.
 
 ## Deferred-loader composition: the page runtime drives the partial
 

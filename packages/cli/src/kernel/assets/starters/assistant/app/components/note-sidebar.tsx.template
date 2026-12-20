@@ -1,0 +1,132 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
+/** The next scheduled runs and open approvals for this account. */
+import { type loadTasks, taskAddress } from '@app/lib/tasks.ts';
+import type { loadApprovals } from '@app/lib/chats.ts';
+import { nextRunText, taskWeek } from '@app/lib/chat-texts.ts';
+import { appRoutes } from '@app/router.ts';
+
+export interface NoteSidebarProps {
+  readonly tasks: Awaited<ReturnType<typeof loadTasks>>;
+  readonly approvals: Awaited<ReturnType<typeof loadApprovals>>;
+  readonly locale?: string;
+  readonly planning?: boolean;
+}
+
+function Week({ days, timeZone, locale }: ReturnType<typeof taskWeek> & { locale?: string }) {
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  return (
+    <div class='notes-week'>
+      <p><strong>Next runs</strong> · {timeZone}</p>
+      {days.map(({ date, day, scheduled }, i) => {
+        return (
+          <time
+            key={day}
+            dateTime={day}
+            aria-current={i === 0 ? 'date' : undefined}
+            data-run={scheduled || undefined}
+          >
+            <span>{weekday.format(date)}</span>
+            <b>{date.getUTCDate()}</b>
+            {scheduled && <span class='workspace-sr-only'>Scheduled run</span>}
+          </time>
+        );
+      })}
+      <small>Today is highlighted. A dot marks the next run of a task.</small>
+    </div>
+  );
+}
+
+export function NoteSidebar({ approvals, tasks, locale, planning }: NoteSidebarProps) {
+  const week = tasks.state === 'ready' ? taskWeek(tasks.data.data) : undefined;
+  const pending = approvals.state === 'ready' ? approvals.data.data : undefined;
+  return (
+    <aside class='notes-sidebar'>
+      <section class='report-panel notes-schedule-card'>
+        <header class='notes-schedule-card__head'>
+          <h2><a href={appRoutes.tasks.href()}>Scheduled tasks</a></h2>
+          <a
+            class='notes-schedule-card__add'
+            href={appRoutes.newTask.href()}
+            aria-label='New task'
+            title='New task'
+          >
+            <svg width='16' height='16' viewBox='0 0 16 16' aria-hidden='true'>
+              <path d='M8 3v10M3 8h10' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' />
+            </svg>
+          </a>
+        </header>
+        {tasks.state === 'ready'
+          ? (
+            <>
+              {week && tasks.data.data.length > 0 && <Week {...week} locale={locale} />}
+              {tasks.data.data.length > 0
+                ? (
+                  <div class='notes-schedule-card__list'>
+                    {tasks.data.data.slice(0, 4).map((task) => (
+                      <a key={task.id} class='chat-note-link' href={taskAddress(task)}>
+                        <strong>{task.title}</strong>
+                        <span class={task.paused ? 'notes-paused' : undefined}>{task.paused ? 'Paused' : nextRunText(task, locale, week?.timeZone)}</span>
+                      </a>
+                    ))}
+                  </div>
+                )
+                : <p class='notes-schedule-card__empty'>No tasks scheduled.</p>}
+            </>
+          )
+          : <p class='notes-schedule-card__empty'>Scheduled tasks are not available.</p>}
+        <footer class='notes-schedule-card__footer'>
+          <img
+            class='notes-schedule-card__landscape'
+            src='/cove.svg'
+            width='400'
+            height='142'
+            alt=''
+          />
+          {planning
+            ? (
+              <>
+                <strong>Before you schedule a task</strong>
+                <p>Check the time zone and your daily token budget. You can pause a task at any time.</p>
+                <a class='notes-schedule-card__cta' href={appRoutes.usage.href()}>
+                  <span>Check usage</span>
+                  <Icon name='arrow-right' />
+                </a>
+              </>
+            )
+            : pending && pending.length > 0
+            ? (
+              <>
+                <strong>
+                  {pending.length === 1
+                    ? '1 approval waiting'
+                    : `${pending.length} approvals waiting`}
+                </strong>
+                <p>{pending[0].title}</p>
+                <a class='notes-schedule-card__cta' href={appRoutes.approvals.href()}>
+                  <span>Review approvals</span>
+                  <Icon name='arrow-right' />
+                </a>
+              </>
+            )
+            : pending
+            ? (
+              <>
+                <strong>All caught up</strong>
+                <p>No changes are waiting for review.</p>
+                <a class='notes-schedule-card__cta' href={appRoutes.approvals.href()}>
+                  <span>View approvals</span>
+                  <Icon name='arrow-right' />
+                </a>
+              </>
+            )
+            : (
+              <a class='notes-schedule-card__cta' href={appRoutes.tasks.href()}>
+                <span>View all tasks</span>
+                <Icon name='arrow-right' />
+              </a>
+            )}
+        </footer>
+      </section>
+    </aside>
+  );
+}

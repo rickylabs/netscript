@@ -1,3 +1,12 @@
+import {
+  BRAND_RADIUS_PRESETS,
+  isThemeGray,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+} from '@netscript/fresh-ui/token-config';
 import { z } from 'zod';
 
 /** App-owned registry settings, separate from the DTCG token configuration. */
@@ -8,6 +17,8 @@ export const UI_LOCK_FILE = 'fresh-ui.lock.json';
 export const UI_DEFAULT_STYLE = 'style-utility';
 /** Theme installed for a new application; existing token configuration remains authoritative. */
 export const UI_DEFAULT_THEME = 'theme-studio-utility';
+/** Icon set of every theme. */
+export const UI_DEFAULT_ICON_LIBRARY = 'lucide';
 /** Path aliases resolve to local directories inside the selected Fresh application. */
 export const UI_DEFAULT_ALIASES = {
   components: 'components',
@@ -49,11 +60,39 @@ export const UiRegistrySourceSchema = z.union([
     headers: z.record(z.string(), z.string()).default({}),
   }).strict(),
 ]);
+const catalogFontId = z.string().refine(
+  (value) => THEME_FONT_IDS.includes(value),
+  `Expected one of ${THEME_FONT_IDS.join(', ')}`,
+);
+
+/** Settings of an app that differ from its theme, as `ui:theme` and theme codes set them. */
+export const UiThemeSettingsSchema = z.object({
+  primary: z.string().min(1).optional(),
+  'primary-dark': z.string().min(1).optional(),
+  gray: z.string().refine(
+    isThemeGray,
+    `Expected one of ${THEME_GRAY_NAMES.join(', ')}, or hue-0 to hue-359`,
+  ).optional(),
+  tint: z.enum(THEME_TINT_LEVELS).optional(),
+  ground: z.enum(THEME_GROUND_PRESETS).optional(),
+  body: z.string().refine(
+    (value) => TEXT_FONT_IDS.includes(value),
+    `Expected one of ${TEXT_FONT_IDS.join(', ')}`,
+  ).optional(),
+  heading: catalogFontId.optional(),
+  'label-font': catalogFontId.optional(),
+  'number-font': catalogFontId.optional(),
+  radius: z.enum(BRAND_RADIUS_PRESETS).optional(),
+  font: z.string().min(1).optional(),
+}).strict();
+/** Settings of an app that differ from its theme. Colors are hex codes. */
+export type UiThemeSettings = z.infer<typeof UiThemeSettingsSchema>;
 /** Validate config before resolving any network requests or install destinations. */
 export const UiConfigSchema = z.object({
   version: z.literal(1).default(1),
   style: z.string().min(1).default(UI_DEFAULT_STYLE),
-  iconLibrary: z.string().min(1).default('lucide'),
+  iconLibrary: z.string().min(1).default(UI_DEFAULT_ICON_LIBRARY),
+  settings: UiThemeSettingsSchema.optional(),
   aliases: z.object({
     components: localPath.default(UI_DEFAULT_ALIASES.components),
     ui: localPath.default(UI_DEFAULT_ALIASES.ui),

@@ -7,6 +7,7 @@ import {
   type TelemetryConfigDescription,
   type TelemetryProviderId,
 } from './constants.ts';
+import { readRuntimeEnv } from './runtime-env.ts';
 import { isProviderRegistered } from './provider-registration.ts';
 import { validateTelemetryConfig } from './schema.ts';
 
@@ -28,7 +29,7 @@ function parseResourceAttributes(value: string | undefined): Record<string, stri
 
 function getEnv(name: string): string | undefined {
   try {
-    return Deno.env.get(name);
+    return readRuntimeEnv(name);
   } catch {
     return undefined;
   }

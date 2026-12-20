@@ -19,6 +19,7 @@ import {
   type UiRegistryDependencies,
 } from './registry-client.ts';
 import { isUiManagedCoreFile } from './style-history.ts';
+import { currentUiItems } from './theme-history.ts';
 import { planUiWrites } from './ui-write-plan.ts';
 
 /** Update only baseline-matching copies; an existing empty lock never falls back to file discovery. */
@@ -85,7 +86,7 @@ export async function updateUiRegistry(
   if (!lock) return await updateUiRegistryItems(root, names, deps.fs);
   const selected = names.length
     ? [...new Set(names.flatMap((name) => remoteMembers.get(name) ?? [name]))]
-    : Object.keys(lock.items);
+    : currentUiItems(lock);
   if (!selected.length) return { updated: [], drifted: [] };
   const result = await installUiRegistry({
     root,
@@ -148,7 +149,7 @@ export async function removeUiRegistry(
     if (!await deps.fs.exists(path)) continue;
     const content = await deps.fs.readFile(path);
     if (!file.managed && await uiContentHash(content) !== file.hash) {
-      edited.push(`${file.target}\n${uiFileDiff(file.content, content, file.target)}`);
+      edited.push(`${file.target}\n${uiFileDiff(file.content ?? content, content, file.target)}`);
       continue;
     }
     await plan.fs.remove(path);

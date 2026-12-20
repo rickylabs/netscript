@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Prisma transaction admission failures with code `P2028` and no SQLSTATE are retryable
+  before callback entry. The same code at commit remains non-retryable.
+
 - **Breaking:** Tightened `PostgresDriverAdapter` so `provider` (`'postgres'`), `adapterName`
   (`string`), and the connected `PostgresConnectedDriverAdapter` return shape of `connect()` are
   now required to match Prisma 7's `SqlDriverAdapterFactory`. Test fakes or custom adapters written

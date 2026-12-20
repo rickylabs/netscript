@@ -7,7 +7,7 @@ import { assert, assertEquals, assertStringIncludes, assertThrows } from 'jsr:@s
 import { join, toFileUrl } from '@std/path';
 import { generateConfigSchema } from '../generate-config-schema.ts';
 import { generateRegisterInfrastructure } from '../register/generate-register-infrastructure.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../../../deno.json' with { type: 'json' };
 import { checkGeneratedFiles } from '../../../../../../../../.llm/tools/testing/check-generated-files.ts';
 import * as fixtures from './generators-test-support.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../application/registries/template-registry.ts';
@@ -133,7 +133,7 @@ describe('generateConfigSchema', () => {
         configPath,
         JSON.stringify({
           lock: false,
-          catalog: SCAFFOLD_WORKSPACE_CATALOG,
+          catalog: sourceWorkspace.catalog,
           imports: {
             zod: 'catalog:',
             '@netscript/aspire/config': new URL('config.ts', aspirePackageRoot).href,

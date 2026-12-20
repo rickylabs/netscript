@@ -18,7 +18,7 @@ import {
 import type { InitPipelineContext } from '../../../kernel/application/scaffold/context.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../kernel/application/registries/template-registry.ts';
 import { executeInit } from '../../../kernel/application/scaffold/orchestrate-init.ts';
-import { PresetRegistry } from '../../../kernel/application/registries/preset-registry.ts';
+import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 import type { PromptPort } from '../../../kernel/ports/prompt-port.ts';
 import type { ProjectNameResolver } from '../../presentation/support.ts';
 import type { InitCommandInput } from './init-input.ts';
@@ -80,15 +80,9 @@ export async function runInitCommand(
 ): Promise<void> {
   const host = agentHost(options.host);
   await DEFAULT_TEMPLATE_REGISTRY.hydrate();
-  if (options.from !== undefined) {
-    const presets = new PresetRegistry();
-    if (presets.entries().length === 0) {
-      throw new Error('no presets registered');
-    }
-    if (presets.get(options.from) === undefined) {
-      throw new Error(`preset "${options.from}" is not registered`);
-    }
-  }
+  const starter = options.from === undefined
+    ? undefined
+    : DEFAULT_STARTER_REGISTRY.require(options.from);
   const nonInteractiveOptions = options.nonInteractive === true
     ? { ...options, ci: true }
     : options;
@@ -98,18 +92,20 @@ export async function runInitCommand(
     nameArg,
     dependencies.defaultProjectName,
     terminal,
+    starter,
   );
   const resolvedOptions = resolved.options;
   const includeService = resolvedOptions.service === true ||
     resolvedOptions.serviceName !== undefined ||
     resolvedOptions.servicePort !== undefined;
+  const preset = resolvedOptions.preset || starter?.preset;
   const dryRun = resolvedOptions.dryRun ?? false;
   let applyPreset: PreparedInitPreset | undefined;
-  if (!dryRun && resolvedOptions.preset) {
+  if (!dryRun && preset) {
     if (!dependencies.preparePreset) {
       throw new Error('Init UI preset dependencies are not configured');
     }
-    applyPreset = await dependencies.preparePreset(resolvedOptions.preset);
+    applyPreset = await dependencies.preparePreset(preset);
   }
   const initContext = dependencies.createInitContext?.({ dryRun }) ?? dependencies.initContext;
   const result = await executeInit(initContext, {
@@ -134,12 +130,12 @@ export async function runInitCommand(
     modelName: resolvedOptions.modelName,
     servicePort: resolvedOptions.servicePort,
   });
-  if (!result.dryRun && applyPreset && resolvedOptions.preset) {
+  if (!result.dryRun && applyPreset && preset) {
     await applyPreset({
       projectRoot: result.targetPath,
       name: resolved.name,
       appName: resolvedOptions.appName,
-      preset: resolvedOptions.preset,
+      preset,
     });
   }
   if (!result.dryRun && resolvedOptions.agent !== false) {

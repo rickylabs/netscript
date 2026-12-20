@@ -2,9 +2,9 @@
  * @component FilePathChip
  * @layer 2
  * @depends theme-seed, cn
- * @description Exact copyable path with real clipboard outcomes and stale-result protection.
+ * @description Path of a file with a copy button.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
@@ -16,7 +16,7 @@ type CopyPhase = 'rest' | 'pending' | 'copied' | 'error';
 
 /** Path is native escaped text; state is derived from the actual copy request. */
 export interface FilePathChipProps
-  extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
   path: string;
   copy?: boolean;
   copyLabel?: string;

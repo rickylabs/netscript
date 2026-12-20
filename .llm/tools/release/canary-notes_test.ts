@@ -388,7 +388,7 @@ Deno.test('revision: failed E2E still publishes its labelled prerelease and late
     workflow.indexOf('- name: Label published canary'),
     workflow.indexOf('- name: Delete ephemeral'),
   );
-  assertStringIncludes(labelStep, "if: always() && steps.publish.outcome == 'success'");
+  assertStringIncludes(labelStep, "if: always() && needs.publish-canary.result == 'success'");
   assertStringIncludes(labelStep, 'E2E_OUTCOME: ${{ steps.e2e.outcome }}');
   assertStringIncludes(labelStep, '--production-e2e-outcome "$E2E_OUTCOME"');
   assert(
@@ -510,7 +510,7 @@ Deno.test('revision: metadata events are isolated from the original CI triggers 
   const trigger = ci.slice(ci.indexOf('on:'), ci.indexOf('permissions:'));
   assertStringIncludes(trigger, "branches: [main, 'feat/package-quality']");
   assertStringIncludes(trigger, "tags: ['v*']");
-  assertStringIncludes(trigger, "branches: [main, 'feat/**', 'epic/**', 'canary/**']");
+  assertStringIncludes(trigger, "branches: [main, next, 'feat/**', 'epic/**', 'canary/**']");
   assertStringIncludes(trigger, 'types: [opened, synchronize, reopened, ready_for_review]');
   for (const event of ['edited', 'labeled', 'unlabeled']) {
     assertEquals(trigger.includes(event), false);

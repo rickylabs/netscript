@@ -18,6 +18,7 @@ operate this codebase end-to-end without re-deriving the API from documentation 
 | `deno-fresh`         | Frontend development with Fresh 2.x, Preact, and Tailwind CSS in Deno.                          | active |
 | `aspire`             | Aspire/.NET integration, AppHost shape, and Deno hosting package expectations.                  | active |
 | `aspire-upgrade`     | Aspire version bumps: pin map, fixture re-record, carrier chain, runtime proof, canary class.   | active |
+| `netscript-writing`  | Write and check public text: documentation pages, READMEs, error messages, release notes.       | active |
 
 `.agents/skills/` is the single repository-skill source for every agent. Claude Code discovers that
 source through the lone `.claude/skills/repo-skills/SKILL.md` bridge and reads the matching skill
@@ -32,6 +33,7 @@ If a prompt is vague, route it to the narrowest skill that fits:
 - `packages/` or `plugins/` work → `netscript-doctrine`
 - `use harness` or run orchestration → `netscript-harness`
 - JSR readiness or publish audit → `jsr-audit`
+- A documentation page, README, error message or release note → `netscript-writing`
 - Fresh/Deno frontend → `deno-fresh`
 - Aspire/.NET scaffold or AppHost work → `aspire`
 - Taking a new Aspire release (patch/minor/major pin bump) → `aspire-upgrade`

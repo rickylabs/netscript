@@ -14,6 +14,9 @@ import {
   CHART_SEQUENTIAL_WEIGHTS,
   chartSequentialAnchor,
   CODE_OWNED_MOTION_ROLES,
+  MONOSPACE_NUMBER_PRESETS,
+  UPPERCASE_BADGE_PRESETS,
+  UPPERCASE_LABEL_PRESETS,
 } from './code-owned-roles.ts';
 
 /** Importer callbacks that lift a literal into a primitive and register an exported role. */
@@ -37,6 +40,53 @@ export function addMotionRoles(values: TokenDocument, sink: CodeOwnedRoleSink): 
     };
     values[motion.name] = tokenAlias(sink.lift(literal), literal.$type);
     sink.role(motion.name, literal, ['motion', motion.name]);
+  }
+}
+
+/** Add the font role of counts, record ids and durations to one preset context. */
+export function addNumberFontRole(
+  values: TokenDocument,
+  scheme: 'light' | 'dark',
+  preset: TokenPreset,
+  sink: CodeOwnedRoleSink,
+): void {
+  const source = MONOSPACE_NUMBER_PRESETS.has(preset.id) ? 'font-mono' : 'font-data';
+  const token = tokenAlias(`context.${scheme}.${source}`, 'fontFamily');
+  values['font-number'] = token;
+  sink.role('font-number', token, ['semantic', 'font-number']);
+}
+
+/**
+ * Add the label and badge case roles to one preset context. DTCG has no text case type, so the
+ * token is the number 1 or 0 and carries its `text-transform` keyword as the CSS value.
+ */
+export function addLabelRoles(
+  values: TokenDocument,
+  scheme: 'light' | 'dark',
+  preset: TokenPreset,
+  sink: CodeOwnedRoleSink,
+): void {
+  for (
+    const [name, presets] of [
+      ['label-case', UPPERCASE_LABEL_PRESETS],
+      ['badge-case', UPPERCASE_BADGE_PRESETS],
+    ] as const
+  ) {
+    const uppercase = presets.has(preset.id);
+    const literal: DesignToken = {
+      $type: 'number',
+      $value: uppercase ? 1 : 0,
+      $description:
+        'Text case of small labels and badges: 1 is uppercase, 0 keeps the written case.',
+      $extensions: { netscript: { css: uppercase ? 'uppercase' : 'none' } },
+    };
+    values[name] = tokenAlias(sink.lift(literal), literal.$type);
+    sink.role(name, literal, ['semantic', name]);
+  }
+  if (UPPERCASE_LABEL_PRESETS.has(preset.id)) return;
+  // Wide tracking belongs to uppercase labels; sentence case uses the tracking of the theme.
+  for (const name of ['tracking-wide', 'label-tracking']) {
+    values[name] = tokenAlias(`context.${scheme}.tracking-label`, 'dimension');
   }
 }
 

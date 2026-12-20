@@ -1,4 +1,3 @@
-import { SCAFFOLD_APP_IMPORTS } from '../../../../../src/kernel/constants/scaffold/scaffold-app-catalog.ts';
 import { reconcileBrowserAuth } from '../../../../../src/kernel/adapters/plugin/browser-auth-reconciler.ts';
 import { addProtectedProbeProcedure } from './probe-generated-guarded-service.ts';
 import { writeInstalledAuthFixture } from '../../../../../tests/installed-auth-fixture.ts';
@@ -61,7 +60,7 @@ Deno.test('generated auth/users: native sessions pass every runtime case and pub
   );
   await fs.writeFile(
     '/project/apps/web/utils.ts',
-    `import { createDefine } from 'fresh';
+    `import { createDefine } from '@netscript/fresh-runtime';
 export const define = createDefine();`,
   );
   await reconcileBrowserAuth('/project', fs, formatter);
@@ -86,8 +85,8 @@ export const define = createDefine();`,
         target,
         path.endsWith('/main.ts')
           ? source.replace(
-            'await defineService(router, {',
-            'export const running = await defineService(router, {',
+            'if (import.meta.main) await serviceBuilder.serve();',
+            'export const running = await serviceBuilder.serve();',
           )
           : source,
       );
@@ -108,7 +107,7 @@ export const define = createDefine();`,
               name,
             ) => [name, `npm:${name}@${config.catalog[name]}`]),
           ),
-          fresh: SCAFFOLD_APP_IMPORTS.fresh,
+          '@netscript/fresh-runtime': new URL('packages/fresh-runtime/mod.ts', repo).href,
           '@guard-probe/contracts': toFileUrl(join(root, 'contracts/mod.ts')).href,
         },
       }),

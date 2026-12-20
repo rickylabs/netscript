@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button, Card } from '@app/components/ui/mod.ts';
 import type { TelemetryTraceData, TelemetryTrace, TelemetrySpan } from '../(_shared)/telemetry-trace.ts';
 
@@ -11,7 +12,7 @@ function SpanRow({ span }: { span: TelemetrySpan }) {
     <tr class='border-b border-ns-border/50 text-xs'>
       <td class='px-3 py-2 font-mono text-ns-fg'>{span.name}</td>
       <td class='px-3 py-2 text-ns-muted-fg'>{span.service}</td>
-      <td class='px-3 py-2 text-right font-mono text-ns-muted-fg'>{span.durationMs}ms</td>
+      <td class='px-3 py-2 text-right [font-family:var(--ns-font-number,var(--ns-font-mono))] text-ns-muted-fg'>{span.durationMs}ms</td>
       <td class='px-3 py-2 font-mono text-ns-muted-fg/70'>{span.spanId.substring(0, 8)}</td>
       <td class='px-3 py-2 font-mono text-ns-muted-fg/70'>
         {span.parentSpanId ? span.parentSpanId.substring(0, 8) : '—'}
@@ -42,7 +43,7 @@ function TraceCard({ trace }: { trace: TelemetryTrace }) {
         <div class='overflow-x-auto'>
           <table class='w-full text-left'>
             <thead>
-              <tr class='border-b border-ns-border text-xs font-medium uppercase tracking-wider text-ns-muted-fg'>
+              <tr class='border-b border-ns-border text-xs font-medium [text-transform:var(--ns-label-case,uppercase)] tracking-(--ns-label-tracking) text-ns-muted-fg'>
                 <th class='px-3 py-2'>Span</th>
                 <th class='px-3 py-2'>Service</th>
                 <th class='px-3 py-2 text-right'>Duration</th>
@@ -67,8 +68,14 @@ export function TelemetryView({ data, examplesHref }: TelemetryViewProps) {
         <div class='ns-stack ns-stack--md'>
           <div class='ns-stack ns-stack--xs'>
             <div class='flex items-center gap-3'>
-              <Button type='link' href={examplesHref} variant='ghost' size='sm'>
-                &larr; Examples
+              <Button
+                type='link'
+                href={examplesHref}
+                variant='ghost'
+                size='sm'
+                icon={<Icon name='arrow-left' />}
+              >
+                Examples
               </Button>
             </div>
             <span class='ns-badge w-fit' data-variant='secondary'>Telemetry</span>
@@ -77,7 +84,7 @@ export function TelemetryView({ data, examplesHref }: TelemetryViewProps) {
             </h1>
             <p class='max-w-3xl text-sm leading-7 text-ns-muted-fg sm:text-base'>
               Live traces from the Aspire Dashboard telemetry API. Fire a webhook to generate
-              a cross-service trace chain (trigger &rarr; queue &rarr; worker &rarr; job), then
+              a cross-service trace chain (trigger, queue, worker and job), then
               refresh to see spans appear below.
             </p>
           </div>

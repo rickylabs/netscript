@@ -1,0 +1,101 @@
+/** The words of a chat that pages on the server and in the browser share. */
+import type {
+  Action,
+  Task,
+  TaskSchedule,
+  Turn,
+  TurnErrorReason,
+} from '../../../contracts/versions/v1/assistant.contract.ts';
+
+/** Whether the answer is still on its way. */
+export const isOpen = (status: Turn['status']): boolean =>
+  status === 'queued' || status === 'running';
+
+export const TURN_PROBLEMS: Readonly<Record<TurnErrorReason, string>> = {
+  provider: 'The model did not answer.',
+  limit: 'The model takes no more requests at the moment. Wait a minute, then try again.',
+  interrupted: 'The answer stopped in the middle.',
+  'too-long': 'The answer became too long. Ask for less at once.',
+};
+
+/** What a proposal of the assistant does, and how much it can damage. */
+export const PROPOSALS: Readonly<
+  Record<Action['toolName'], { effect: string; risk: 'low' | 'medium' | 'high' }>
+> = {
+  save_note: { effect: 'Saves this text as a note.', risk: 'low' },
+  delete_note: { effect: 'Deletes the note. You cannot undo it.', risk: 'high' },
+  plan_task: { effect: 'Runs automatically and uses your token budget. You can pause it in Tasks.', risk: 'medium' },
+};
+
+/** The name of a model. A model that is no longer in the list keeps its identifier. */
+export const modelName = (
+  id: string,
+  models: readonly { readonly id: string; readonly name: string }[],
+): string => models.find((model) => model.id === id)?.name ?? (id === 'local:test'
+  ? 'Local demo'
+  : id.replace(/^[^:]+:/, '').replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, family: string, major: string, minor: string) =>
+    'Claude ' + family[0].toUpperCase() + family.slice(1) + ' ' + major + '.' + minor));
+
+export const WEEKDAYS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+] as const;
+
+/** When a task runs, such as "Every Monday at 09:00 (Europe/Zurich)". */
+export function scheduleText(schedule: TaskSchedule, locale?: string): string {
+  const at = `at ${schedule.timeOfDay} (${schedule.timezone})`;
+  if (schedule.kind === 'daily') return `Every day ${at}`;
+  if (schedule.kind === 'weekly') return `Every ${WEEKDAYS[schedule.dayOfWeek - 1]} ${at}`;
+  const day = new Date(`${schedule.runDate}T00:00:00Z`);
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    day,
+  );
+  return `Once on ${date} ${at}`;
+}
+
+/** Map instants to calendar days before adding days, including across clock changes. */
+export function taskWeek(
+  tasks: readonly Pick<Task, 'nextRunAt' | 'paused' | 'schedule'>[],
+  now = new Date(),
+) {
+  const active = tasks.flatMap((task) => task.nextRunAt && !task.paused
+    ? [{ instant: task.nextRunAt, zone: task.schedule.timezone }]
+    : []);
+  const zones = new Set(active.map((task) => task.zone));
+  const timeZone = zones.size === 1 ? active[0].zone : 'UTC';
+  const local = new Intl.DateTimeFormat('en-US', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  const dayOf = (instant: Date) => {
+    const parts = Object.fromEntries(local.formatToParts(instant).map(({ type, value }) => [type, value]));
+    return parts.year + '-' + parts.month + '-' + parts.day;
+  };
+  const dates = new Set(active.map((task) => dayOf(new Date(task.instant))));
+  const start = Date.parse(dayOf(now) + 'T00:00:00Z');
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(start + i * 86_400_000);
+    const day = date.toISOString().slice(0, 10);
+    return { date, day, scheduled: dates.has(day) };
+  });
+  return { timeZone, days };
+}
+
+/** When a task runs next. A shared calendar can specify one zone for every row. */
+export function nextRunText(
+  { nextRunAt, paused, schedule }: Pick<Task, 'nextRunAt' | 'paused' | 'schedule'>,
+  locale?: string,
+  timeZone = schedule.timezone,
+): string | undefined {
+  if (paused || !nextRunAt) return paused ? undefined : 'No further run';
+  const next = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(nextRunAt));
+  return `Next run: ${next}`;
+}

@@ -1,0 +1,30 @@
+import { HttpError } from 'fresh';
+import { IS_BROWSER } from 'fresh/runtime';
+import { define } from '../utils.ts';
+import { SidebarShell } from '../components/ui/sidebar-shell.tsx';
+import Counter from '../islands/Counter.tsx';
+
+export const handler = define.handlers({
+  GET(ctx) {
+    if (ctx.url.searchParams.get('missing') === '1') {
+      throw new HttpError(404, 'Fixture item missing');
+    }
+    return {
+      data: {
+        tag: ctx.state.requestTag ?? 'none',
+        env: IS_BROWSER ? 'client' : 'server',
+      },
+    };
+  },
+});
+
+export default define.page<typeof handler>(function HomePage({ data }) {
+  return (
+    <SidebarShell id='shell'>
+      <h1>Migrated Home</h1>
+      <p id='middleware-tag'>{data.tag}</p>
+      <p id='render-env'>{data.env}</p>
+      <Counter initial={5} />
+    </SidebarShell>
+  );
+});

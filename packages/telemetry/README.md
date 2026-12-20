@@ -38,6 +38,54 @@ for diagnostics and agent tooling.
 - **Testable by construction** — `./testing` ships `InMemorySpanRecorder`, a `Tracer` that records
   spans in memory for unit assertions.
 
+## Compact service tracing
+
+Use `traceDetail: 'compact'` with the service builder's `withRPC`. It coordinates
+`createHonoTracingMiddleware` with `TracingPlugin`. Compact skips oRPC's global
+instrumentation setup and creates a procedure span around validation and execution.
+When a verbose service has enabled oRPC instrumentation, the adapter selects a
+non-recording tracer for oRPC steps inside compact requests. Each nested service
+chooses its own detail. For event iterators the procedure span covers deferred work
+until completion, cancellation or error. Consume or cancel the response body to release
+the iterator. Use one version of oRPC across the application and register a context
+manager before serving. The default remains verbose.
+
+The compact NetScript listener captures the native server span at entry. In-memory
+requests get their own Hono server span, including when they share the caller's trace.
+Compact Hono spans keep ERROR status without recording exception messages or stacks.
+Deno can record URL fields before middleware runs. Redact those at the collector.
+
+If you host the app in a custom `Deno.serve` callback, call `captureDenoServerSpan`
+from `@netscript/telemetry/hono` at entry, before starting any local spans. Pass the
+same `Request` object to `app.fetch`. NetScript adds service attributes and marks server
+failures (5xx) and uncaught exceptions as errors. A normal 4xx response preserves the
+server span status. A failed RPC still records the error on its procedure span.
+
+```ts
+import { Hono } from 'hono';
+import { captureDenoServerSpan, createHonoTracingMiddleware } from '@netscript/telemetry/hono';
+
+const app = new Hono();
+app.use('*', createHonoTracingMiddleware({ serviceName: 'orders', traceDetail: 'compact' }));
+app.get('/health', (c) => c.text('ok'));
+
+Deno.serve((request) => {
+  captureDenoServerSpan(request);
+  return app.fetch(request);
+});
+```
+
+Keep host spans as children of the active server span. Starting a new trace with
+`{ root: true }` separates the procedure from the incoming HTTP trace. On a request
+without a `traceparent` header, that new trace can lack a server span. Capture tracks
+the request by identity. If you must clone it, capture the object you will forward
+while the native span is still active. An uncaptured clone can make Hono attach a
+second server span directly to the remote parent, bypassing your local span.
+
+Without capture, NetScript recognizes the original Deno 2.9 request and leaves its
+attributes and status to Deno. A change to Deno's internal request representation
+could cause this fallback to create an extra Hono span.
+
 ## Architecture
 
 ```mermaid

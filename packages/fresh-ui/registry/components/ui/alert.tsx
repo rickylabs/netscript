@@ -2,10 +2,11 @@
  * @component Alert
  * @layer 2
  * @depends theme-seed
- * @description Persistent feedback banner with optional native dismissal and controlled visibility.
+ * @description Message for a part of a page, in six tones from neutral to destructive. It stays on
+ * the page, and a close button is optional.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
@@ -16,7 +17,7 @@ export type AlertVariant = 'neutral' | 'info' | 'success' | 'warning' | 'destruc
 /** Strong emphasis replaces the box edge with a leading rule on the neutral surface. */
 export type AlertEmphasis = 'subtle' | 'strong';
 
-type AlertProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'title'> & {
+type AlertProps = Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'title'> & {
   children?: Renderable;
   class?: string;
   /** False hides the decorative glyph; custom content replaces the default. */

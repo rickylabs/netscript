@@ -1,102 +1,137 @@
 import { Icon } from '@netscript/fresh-ui/primitives';
-import { Badge } from '@app/components/ui/badge.tsx';
 import { Button } from '@app/components/ui/button.tsx';
 import { ChartBlock } from '@app/components/ui/chart-block.tsx';
+import { Item } from '@app/components/ui/item.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
-import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
-import { NorthwindShell, OrderTable, screenHref, Section } from './shell.tsx';
-import { ORDERS } from './northwind.ts';
+import { Figures } from './figures.tsx';
+import {
+  CATEGORIES,
+  FIGURES,
+  money,
+  ORDERS,
+  PRODUCTS,
+  type ShopFigure,
+  type ShopOrder,
+  type ShopProduct,
+  type ShopTask,
+  TASKS,
+  WEEKS,
+} from './shop.ts';
+import { Count, OrderTable, screenHref, ShopShell, TaskRow, Tile, Widget } from './shell.tsx';
 
-/** Direction is explicit; an ordinary decline stays neutral and red stays reserved for errors. */
-function Delta({ change, up }: { change: string; up: boolean }) {
-  return (
-    <span class='nw-delta' data-tone={up ? 'success' : 'neutral'}>
-      {up ? '↗' : '↘'} {change} <span>vs. prior 30 days</span>
-    </span>
-  );
+interface Amount {
+  readonly label: string;
+  readonly value: number;
+  readonly tone: 'primary';
 }
 
-/** Overview content, reused behind the command palette on the ⌘K screen. */
-export function OverviewContent() {
+/** Data of the overview. An app loads it from its services. */
+export interface OverviewData {
+  readonly period: string;
+  readonly figures: readonly ShopFigure[];
+  readonly weeks: readonly Amount[];
+  readonly categories: readonly Amount[];
+  readonly tasks: readonly ShopTask[];
+  readonly orders: readonly ShopOrder[];
+  readonly products: readonly ShopProduct[];
+}
+
+/** What a shop owner wants to know first: how it goes, what waits, and what came in. */
+export function OverviewPage({ data }: { data: OverviewData }) {
   return (
-    <div class='nw-page'>
+    <div class='shop-page'>
       <PageHeader
         title='Overview'
-        description='Orders, revenue and fulfilment for the last 30 days.'
+        description={data.period}
         actions={
           <>
-            <Button variant='outline' icon={<Icon name='download' size={16} />}>Export</Button>
+            <Button variant='outline' icon={<Icon name='calendar' size={16} />}>
+              Last 5 weeks
+            </Button>
             <Button icon={<Icon name='plus' size={16} />}>New order</Button>
           </>
         }
       />
-      <StatsGrid class='nw-stats'>
-        <StatsGrid.Card
-          label='Revenue'
-          value='$48,290'
-          detail={<Delta change='12.4%' up />}
-        />
-        <StatsGrid.Card label='Orders' value='1,284' detail={<Delta change='8.1%' up />} />
-        <StatsGrid.Card
-          label='Average order'
-          value='$37.61'
-          detail={<Delta change='1.2%' up={false} />}
-        />
-        <StatsGrid.Card
-          label='Refund rate'
-          value='1.8%'
-          detail={<Delta change='0.4 pts' up={false} />}
-        />
-      </StatsGrid>
-      <div class='nw-split'>
-        <Section
-          title='Revenue by week'
-          detail='$48,290 in USD · 7-day groups · UTC'
-          aside={<Badge variant='muted'>Last 30 days</Badge>}
-        >
+      <Figures figures={data.figures} />
+      <div class='shop-grid'>
+        <Widget title='Revenue per week' icon='chart' wide>
           <ChartBlock
             variant='column'
             valueDisplay='interactive'
             unit=' USD'
-            aria-label='Weekly revenue in USD for the last 30 days'
-            data={[
-              { label: '4–10 Nov', value: 9840, tone: 'primary' },
-              { label: '11–17 Nov', value: 11260, tone: 'primary' },
-              { label: '18–24 Nov', value: 10980, tone: 'primary' },
-              { label: '25 Nov–1 Dec', value: 12420, tone: 'primary' },
-              { label: '2–4 Dec', value: 3790, tone: 'primary' },
-            ]}
+            aria-label='Revenue per week in USD'
+            data={[...data.weeks]}
           />
-        </Section>
-        <Section title='Order status' detail='1,284 orders across every status'>
+        </Widget>
+        <Widget
+          title='Needs attention'
+          icon='bell'
+          aside={<Count>{data.tasks.length}</Count>}
+        >
+          <Item.Group separators>
+            {data.tasks.map(({ screen, part, ...task }) => (
+              <TaskRow key={task.title} {...task} href={screenHref(screen, part)} />
+            ))}
+          </Item.Group>
+        </Widget>
+        <Widget title='Revenue by category' icon='tag'>
           <ChartBlock
             variant='bar'
-            aria-label='Order status breakdown'
-            data={[
-              { label: 'Paid', value: 812, tone: 'success' },
-              { label: 'Shipped', value: 296, tone: 'primary' },
-              { label: 'Awaiting payment', value: 118, tone: 'warning' },
-              { label: 'Refunded', value: 58 },
-            ]}
+            unit='k'
+            aria-label='Revenue by category in thousands of USD'
+            data={data.categories.map((entry) => ({
+              ...entry,
+              value: Math.round(entry.value / 1000),
+            }))}
           />
-        </Section>
+          <h3 class='shop-subtitle'>Best sellers</h3>
+          <Item.Group separators>
+            {data.products.map((product) => (
+              <Item
+                key={product.sku}
+                class='shop-item'
+                media={<Tile icon={product.icon} />}
+                title={product.name}
+                description={`${product.sold} sold`}
+                time={money(product.sold * product.price)}
+              />
+            ))}
+          </Item.Group>
+        </Widget>
+        <Widget
+          title='Latest orders'
+          icon='package'
+          wide
+          flush
+          aside={
+            <Button type='link' size='sm' variant='outline' href={screenHref('orders')}>
+              All orders
+            </Button>
+          }
+        >
+          <OrderTable rows={data.orders} caption='Latest orders' />
+        </Widget>
       </div>
-      <Section
-        title='Recent orders'
-        detail='The latest orders across your online store and wholesale.'
-        aside={<a class='nw-link' href={screenHref('orders')}>View all orders →</a>}
-      >
-        <OrderTable rows={ORDERS.slice(0, 5)} label='Recent orders' />
-      </Section>
     </div>
   );
 }
 
+/** The overview of Acme, also used behind the command palette. */
+export const SHOP_OVERVIEW: OverviewData = {
+  period: '31 October to 4 December 2026, compared with the 5 weeks before',
+  figures: FIGURES,
+  weeks: WEEKS,
+  categories: CATEGORIES,
+  tasks: TASKS,
+  orders: ORDERS.slice(0, 5),
+  products: PRODUCTS.slice(0, 3),
+};
+
 function Overview() {
   return (
-    <NorthwindShell active='overview' title='Overview'>
-      <OverviewContent />
-    </NorthwindShell>
+    <ShopShell active='overview'>
+      <OverviewPage data={SHOP_OVERVIEW} />
+    </ShopShell>
   );
 }
 

@@ -4,6 +4,7 @@ import { SCAFFOLD_PACKAGES } from '../../kernel/constants/scaffold/scaffold-pack
 import type { LocalImportResolverPort } from '../ports/local-import-resolver-port.ts';
 
 const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
+  [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_IN_PROCESS]: 'packages/sdk/src/in-process/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_DISCOVERY]: 'packages/sdk/src/discovery/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE]: 'packages/plugin-streams-core/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_WORKERS_CONTRACTS]:
@@ -46,6 +47,11 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_PRISMA_ADAPTER_MYSQL]: 'packages/prisma-adapter-mysql/src/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE]: 'packages/aspire/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH]: 'packages/fresh/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME]: 'packages/fresh-runtime/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME]:
+    'packages/fresh-runtime/src/entrypoints/runtime.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE]:
+    'packages/fresh-runtime/src/entrypoints/vite.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND]:
     'packages/fresh/src/application/defer/island.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_BUILDERS]: 'packages/fresh/src/application/builders/mod.ts',

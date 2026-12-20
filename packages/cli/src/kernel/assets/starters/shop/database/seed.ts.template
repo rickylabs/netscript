@@ -1,0 +1,345 @@
+/** Sample data of the shop: one seller with an owner, products, customers, checkouts and orders. */
+import { db } from '../mod.ts';
+
+const SELLER = { slug: '{{projectName}}', name: '{{projectName}}', currency: 'USD' };
+/** People who work for the seller and can open the back office. Add your own address in lower case. */
+const STAFF = [{ email: 'owner@example.com', name: 'Shop owner' }];
+
+const CUSTOMERS = [
+  { email: 'maya.rossi@example.com', name: 'Maya Rossi', company: 'Alpenhaus', address: 'Bahnhofstrasse 21, 8001 Zürich', country: 'Switzerland' },
+  { email: 'jonas.weber@example.com', name: 'Jonas Weber', company: 'Weber & Co.', address: 'Friedrichstraße 48, 10117 Berlin', country: 'Germany' },
+  { email: 'aiko.tanaka@example.com', name: 'Aiko Tanaka', company: 'Kumo', address: '2-4-1 Nihonbashi, Chuo-ku, Tokyo', country: 'Japan' },
+  { email: 'lucas.martin@example.com', name: 'Lucas Martin', company: null, address: '18 Rue du Faubourg Saint-Antoine, 75011 Paris', country: 'France' },
+  { email: 'priya.shah@example.com', name: 'Priya Shah', company: null, address: '24 Clerkenwell Road, London EC1M 5PQ', country: 'United Kingdom' },
+  { email: 'sofia.conti@example.com', name: 'Sofia Conti', company: 'Studio Conti', address: 'Via Brera 14, 20121 Milano', country: 'Italy' },
+  { email: 'emma.keller@example.com', name: 'Emma Keller', company: null, address: 'Marktgasse 9, 3011 Bern', country: 'Switzerland' },
+  { email: 'noah.bakker@example.com', name: 'Noah Bakker', company: 'Bakker Interieur', address: 'Prinsengracht 263, 1016 GV Amsterdam', country: 'Netherlands' },
+  { email: 'clara.vogel@example.com', name: 'Clara Vogel', company: null, address: 'Maximilianstraße 12, 80539 München', country: 'Germany' },
+  { email: 'hugo.bernard@example.com', name: 'Hugo Bernard', company: 'Atelier Bernard', address: '7 Rue Mercière, 69002 Lyon', country: 'France' },
+  { email: 'lucia.ortega@example.com', name: 'Lucía Ortega', company: null, address: 'Calle de Serrano 41, 28001 Madrid', country: 'Spain' },
+  { email: 'oliver.hayes@example.com', name: 'Oliver Hayes', company: 'Hayes & Lane', address: '52 Deansgate, Manchester M3 2BW', country: 'United Kingdom' },
+  { email: 'lea.morel@example.com', name: 'Léa Morel', company: null, address: 'Rue du Rhône 30, 1204 Genève', country: 'Switzerland' },
+  { email: 'felix.gruber@example.com', name: 'Felix Gruber', company: null, address: 'Getreidegasse 22, 5020 Salzburg', country: 'Austria' },
+];
+
+/**
+ * Each variant is a SKU, a name, a price in cents and the units in stock.
+ *
+ * The pictures are in `static/pictures` of the web app. A variant with its own look has its own.
+ */
+const PRODUCTS: readonly {
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  variants: readonly (readonly [
+    sku: string,
+    name: string,
+    price: number,
+    stock: number,
+    picture?: string,
+  ])[];
+}[] = [
+  {
+    slug: 'form-oak-chair',
+    name: 'Form oak chair',
+    category: 'Furniture',
+    description: 'A dining chair of solid oak with a curved back. It comes assembled.',
+    variants: [
+      ['CHAIR-OAK', 'Natural oak', 24900, 48],
+      ['CHAIR-SMOKED', 'Smoked oak', 26900, 12, 'form-oak-chair-smoked'],
+    ],
+  },
+  {
+    slug: 'arc-desk-lamp',
+    name: 'Arc desk lamp',
+    category: 'Lighting',
+    description: 'A dimmable desk lamp of steel. The arm turns in every direction.',
+    variants: [
+      ['LAMP-BLACK', 'Black', 8950, 76],
+      ['LAMP-WHITE', 'White', 8950, 34, 'arc-desk-lamp-white'],
+    ],
+  },
+  {
+    slug: 'merino-wool-throw',
+    name: 'Merino wool throw',
+    category: 'Textiles',
+    description: 'A soft throw of merino wool, 130 by 180 centimetres.',
+    variants: [
+      ['THROW-SAND', 'Sand', 12900, 32],
+      ['THROW-GRAPHITE', 'Graphite', 12900, 9, 'merino-wool-throw-graphite'],
+      ['THROW-MOSS', 'Moss', 12900, 0, 'merino-wool-throw-moss'],
+    ],
+  },
+  {
+    slug: 'stoneware-mugs',
+    name: 'Stoneware mugs',
+    category: 'Tableware',
+    description: 'Mugs with a matt glaze. Each one holds 300 millilitres.',
+    variants: [
+      ['MUG-2', 'Set of 2', 4500, 124],
+      ['MUG-4', 'Set of 4', 8200, 61, 'stoneware-mugs-4'],
+    ],
+  },
+  {
+    slug: 'studio-wall-shelf',
+    name: 'Studio wall shelf',
+    category: 'Furniture',
+    description: 'A thin shelf of oiled ash with hidden brackets.',
+    variants: [['SHELF-60', '60 cm', 17900, 21], ['SHELF-90', '90 cm', 21900, 14]],
+  },
+  {
+    slug: 'ridge-ceramic-vase',
+    name: 'Ridge ceramic vase',
+    category: 'Objects',
+    description: 'A ribbed vase, thrown by hand. The inside is glazed.',
+    variants: [['VASE-S', 'Small', 4900, 59], ['VASE-L', 'Large', 6500, 27]],
+  },
+  {
+    slug: 'woven-runner',
+    name: 'Woven runner',
+    category: 'Textiles',
+    description: 'A flat runner of wool and jute for a hall or a kitchen.',
+    variants: [['RUNNER-200', '70 × 200 cm', 15900, 18], ['RUNNER-300', '80 × 300 cm', 21900, 4]],
+  },
+  {
+    slug: 'halo-pendant-light',
+    name: 'Halo pendant light',
+    category: 'Lighting',
+    description: 'A ring of warm light on a cable that you can shorten.',
+    variants: [['PENDANT-30', '30 cm', 22900, 26], ['PENDANT-45', '45 cm', 28900, 1]],
+  },
+];
+
+/** Orders of the last months. A report of 90 days looks at the 90 days before them, too. */
+const ORDERS = 482;
+const DAYS = 180;
+/** How often an order has a state: the parts of the new, the recent and the old orders. */
+const STATES = [
+  { days: 2, parts: { paid: 0.55, awaiting_payment: 0.2, pending: 0.15, shipped: 0.1 } },
+  {
+    days: 10,
+    parts: { shipped: 0.72, paid: 0.1, awaiting_payment: 0.08, refunded: 0.05, cancelled: 0.05 },
+  },
+  { days: DAYS, parts: { shipped: 0.94, refunded: 0.03, cancelled: 0.03 } },
+];
+const picture = (name: string) => `/pictures/${name}.svg`;
+const DAY = 24 * 60 * 60_000;
+
+/** The same numbers in every run, so the next run knows the orders of the first one. */
+function createRandom(): () => number {
+  let last = 2026;
+  return () => (last = (last * 16_807) % 2_147_483_647) / 2_147_483_647;
+}
+
+interface SampleVariant {
+  readonly id: number;
+  readonly sku: string;
+  readonly name: string;
+  readonly price: number;
+  readonly productName: string;
+}
+
+/** Orders that look like the ones of a small shop. The oldest comes first. */
+function sampleOrders(variants: readonly SampleVariant[], customers: number) {
+  const random = createRandom();
+  const pick = (length: number) => Math.floor(random() * length);
+  // The shop grows: it has twice as many orders a day now as it had at the start.
+  const ages = Array.from(
+    { length: ORDERS },
+    () => 2 * DAYS * (1 - Math.sqrt(1 - 0.75 * random())),
+  ).sort((a, b) => b - a);
+  return ages.map((age, index) => {
+    const { parts } = STATES.find(({ days }) => age <= days) ?? STATES.at(-1)!;
+    let rest = random();
+    const status = Object.entries(parts).find(([, part]) => (rest -= part) < 0)?.[0] ?? 'shipped';
+    const chosen = new Set(Array.from({ length: 1 + pick(3) }, () => pick(variants.length)));
+    const lines = chosen.values().map((position) => {
+      const { id, sku, name, price, productName } = variants[position]!;
+      const quantity = random() < 0.7 ? 1 : 2 + pick(3);
+      return { variantId: id, sku, productName, variantName: name, quantity, unitPrice: price };
+    }).toArray();
+    return {
+      reference: `SO-${10_000 + index + 1}`,
+      age,
+      status,
+      // Some customers come back more often than others.
+      customer: Math.floor(random() ** 2 * customers),
+      lines,
+      amount: lines.reduce((sum, { quantity, unitPrice }) => sum + quantity * unitPrice, 0),
+      /** The bank declined the first try of some customers. */
+      declinedBefore: random() < 0.07,
+    };
+  });
+}
+
+/** Add what is missing. Orders, customers and products that exist stay as they are. */
+export async function seedShop(now = new Date()): Promise<void> {
+  const client = await db.getClient();
+  const seller = await client.seller.upsert({
+    where: { slug: SELLER.slug },
+    create: SELLER,
+    update: {},
+  });
+  for (const person of STAFF) {
+    const { id } = await client.authUser.upsert({
+      where: { email: person.email },
+      create: { id: crypto.randomUUID(), ...person },
+      update: {},
+    });
+    const membership = { sellerId: seller.id, userId: id };
+    await client.sellerMember.upsert({
+      where: { sellerId_userId: membership },
+      create: membership,
+      update: {},
+    });
+  }
+  const customers: (typeof CUSTOMERS[number] & { readonly id: number })[] = [];
+  for (const customer of CUSTOMERS) {
+    const { id } = await client.customer.upsert({
+      where: { email: customer.email },
+      create: customer,
+      update: {},
+    });
+    customers.push({ ...customer, id });
+  }
+  const variants: SampleVariant[] = [];
+  for (const { variants: options, ...product } of PRODUCTS) {
+    const saved = await client.product.upsert({
+      where: { slug: product.slug },
+      create: {
+        ...product,
+        image: picture(product.slug),
+        sellerId: seller.id,
+        variants: {
+          create: options.map(([sku, name, price, stock, image], position) => ({
+            sku,
+            name,
+            price,
+            stock,
+            position,
+            image: image ? picture(image) : null,
+          })),
+        },
+      },
+      update: {},
+      include: { variants: { orderBy: { position: 'asc' } } },
+    });
+    variants.push(...saved.variants.map((variant) => ({ ...variant, productName: saved.name })));
+  }
+
+  await client.$transaction(async (transaction) => {
+    const known = new Set(
+      (await transaction.order.findMany({ select: { reference: true } }))
+        .map(({ reference }) => reference),
+    );
+    const orders = sampleOrders(variants, customers.length)
+      .filter(({ reference }) => !known.has(reference))
+      .map((order) => ({
+        ...order,
+        customer: customers[order.customer]!,
+        token: crypto.randomUUID(),
+        paid: ['paid', 'shipped', 'refunded'].includes(order.status),
+        createdAt: new Date(now.getTime() - order.age * DAY),
+      }));
+    if (!orders.length) return;
+    const { id: sellerId, currency } = seller;
+
+    // A paid order comes from a checkout. A declined one has no order.
+    const checkouts = orders.flatMap(
+      ({ token, amount, customer, lines, paid, declinedBefore, createdAt, reference }) => {
+        const { email, name, address, country } = customer;
+        const shared = { email, name, address, country, currency, amount, method: 'test' };
+        const placed = {
+          ...shared,
+          token,
+          status: 'placed',
+          payment: `test-${reference}`,
+          createdAt,
+          lines,
+        };
+        const declined = {
+          ...shared,
+          token: crypto.randomUUID(),
+          status: 'cancelled',
+          problem: 'The bank declined the payment.',
+          createdAt: new Date(createdAt.getTime() - 5 * 60_000),
+          lines,
+        };
+        return paid ? declinedBefore ? [declined, placed] : [placed] : [];
+      },
+    );
+    await transaction.checkout.createMany({
+      data: checkouts.map(({ lines: _, ...checkout }) => ({
+        ...checkout,
+        updatedAt: checkout.createdAt,
+      })),
+    });
+    const checkoutIds = new Map(
+      (await transaction.checkout.findMany({ select: { id: true, token: true } }))
+        .map(({ id, token }) => [token, id]),
+    );
+    await transaction.checkoutLine.createMany({
+      data: checkouts.flatMap(({ token, lines }) =>
+        lines.map(({ variantId, quantity, unitPrice }) => ({
+          checkoutId: checkoutIds.get(token)!,
+          variantId,
+          quantity,
+          unitPrice,
+        }))
+      ),
+    });
+
+    await transaction.orderGroup.createMany({
+      data: orders.map(({ token, paid, reference, customer, amount, createdAt }) => ({
+        token,
+        payment: paid ? `test-${reference}` : null,
+        customerId: customer.id,
+        currency,
+        amount,
+        shippingName: customer.name,
+        shippingAddress: customer.address,
+        shippingCountry: customer.country,
+        createdAt,
+      })),
+    });
+    const groupIds = new Map(
+      (await transaction.orderGroup.findMany({ select: { id: true, token: true } }))
+        .map(({ id, token }) => [token, id]),
+    );
+    await transaction.order.createMany({
+      data: orders.map(({ token, reference, status, amount, createdAt }) => ({
+        groupId: groupIds.get(token)!,
+        sellerId,
+        reference,
+        status,
+        amount: status === 'refunded' ? -amount : status === 'cancelled' ? 0 : amount,
+        currency,
+        createdAt,
+        updatedAt: createdAt,
+      })),
+    });
+    const orderIds = new Map(
+      (await transaction.order.findMany({ select: { id: true, reference: true } }))
+        .map(({ id, reference }) => [reference, id]),
+    );
+    await transaction.orderLine.createMany({
+      data: orders.flatMap(({ reference, lines }) =>
+        lines.map((line) => ({ ...line, orderId: orderIds.get(reference)! }))
+      ),
+    });
+  }, { timeout: 60_000 });
+  console.log(
+    `The sample data is ready: 1 seller, ${PRODUCTS.length} products, ${CUSTOMERS.length} ` +
+      `customers and ${ORDERS} orders.`,
+  );
+  console.log(`Sign in to the back office with ${STAFF.map(({ email }) => email).join(' or ')}.`);
+}
+
+if (import.meta.main) {
+  try {
+    await seedShop();
+  } finally {
+    await db.disconnect();
+  }
+}

@@ -1,0 +1,103 @@
+/** Read-only, app-owned MCP tools for orders. Service contracts remain the source of truth. */
+import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
+import { createServiceClient } from '@netscript/sdk/client';
+import { toolDefinition } from '@tanstack/ai';
+import { createMCPClient } from '@tanstack/ai-mcp';
+import { createMCPServer } from '@tanstack/ai-mcp/server';
+import { createToolRegistry, defineAiTool } from '@netscript/ai/tools';
+import { z } from 'zod';
+import { orderStatuses, ShopContractV1 } from '../../contracts/versions/v1/shop.contract.ts';
+
+const shop = createServiceClient({
+  contract: ShopContractV1,
+  serviceName: 'shop',
+  routerName: 'shop',
+  contributions: [
+    createBearerSdkClientContribution<{ accessToken?: string }>({
+      context: { accessToken: 'optional' },
+      resolveCredential: ({ context }) => context.accessToken,
+      responseCache: { mode: 'direct-only' },
+    }),
+  ] as const,
+});
+
+/** What the tools need from the shop. A test can replace it. */
+export interface OrdersReader {
+  list(
+    input: Parameters<typeof shop.orders.list>[0],
+    signal: AbortSignal,
+  ): ReturnType<typeof shop.orders.list>;
+  get(
+    input: Parameters<typeof shop.orders.get>[0],
+    signal: AbortSignal,
+  ): ReturnType<typeof shop.orders.get>;
+}
+
+/** Read orders as the person who is signed in, so the assistant sees no more than that person. */
+export const ordersReader = (accessToken: string | undefined): OrdersReader => ({
+  list: (input, signal) => shop.orders.list(input, { context: { signal, accessToken } }),
+  get: (input, signal) => shop.orders.get(input, { context: { signal, accessToken } }),
+});
+
+const listInput = z.object({
+  page: z.number().int().min(1).max(1000).default(1),
+  limit: z.number().int().min(1).max(20).default(10),
+  search: z.string().trim().max(200).optional(),
+  status: z.enum(orderStatuses).optional(),
+}).strict();
+const detailInput = z.object({ id: z.int32().positive() }).strict();
+// The framework's tool port expects object property schemas, a narrower contract than arbitrary JSON Schema.
+const toolParameters = z.object({
+  type: z.literal('object'),
+  properties: z.record(z.string(), z.record(z.string(), z.unknown())),
+}).catchall(z.unknown());
+
+/** The same validated tools serve MCP clients and the app's agent, with request-local cancellation. */
+export async function orderTools(signal: AbortSignal, reader: OrdersReader) {
+  const list = toolDefinition({
+    name: 'list_orders',
+    description:
+      'Read one page of live orders. Filter by reference, customer or status. Amounts are integer minor units; total states the full count.',
+    inputSchema: listInput,
+  }).server(async (input) => {
+    signal.throwIfAborted();
+    try {
+      return await reader.list({
+        ...listInput.parse(input),
+        sortOrder: 'desc',
+        sortBy: 'createdAt',
+      }, signal);
+    } catch {
+      throw new Error('Orders are unavailable. Please try again.');
+    }
+  });
+  const detail = toolDefinition({
+    name: 'get_order',
+    description:
+      'Read one live order with its items by its numeric ID. Never creates, modifies or deletes orders.',
+    inputSchema: detailInput,
+  }).server(async (input) => {
+    signal.throwIfAborted();
+    try {
+      return await reader.get(detailInput.parse(input), signal);
+    } catch {
+      throw new Error('This order could not be read. Please try again.');
+    }
+  });
+  const server = createMCPServer({
+    name: '{{projectName}}-orders',
+    version: '1.0.0',
+    tools: [list, detail],
+    sessions: 'stateless',
+  });
+  const client = await createMCPClient({ server });
+  const registry = createToolRegistry([
+    defineAiTool(list.name).describe(list.description)
+      .parameters(toolParameters.parse(z.toJSONSchema(listInput))).input(listInput)
+      .server((input) => client.callTool('list_orders', input, { signal })),
+    defineAiTool(detail.name).describe(detail.description)
+      .parameters(toolParameters.parse(z.toJSONSchema(detailInput))).input(detailInput)
+      .server((input) => client.callTool('get_order', input, { signal })),
+  ]);
+  return { server, registry };
+}

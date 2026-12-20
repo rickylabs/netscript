@@ -140,6 +140,7 @@ export async function compileSnippetAnalysis(
               jsxImportSource: 'preact',
             },
             imports: workspace.imports,
+            scopes: workspace.scopes,
             catalog: workspace.catalog,
           },
           null,

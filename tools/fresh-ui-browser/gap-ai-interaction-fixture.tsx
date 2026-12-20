@@ -5,6 +5,7 @@ import { Message } from '../../packages/fresh-ui/registry/components/ui/message.
 import { Marker } from '../../packages/fresh-ui/registry/components/ui/marker.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
 import { Progress } from '../../packages/fresh-ui/registry/components/ui/progress.tsx';
+import { PromptInput } from '../../packages/fresh-ui/registry/components/ui/prompt-input.tsx';
 
 const choices = [
   { value: 'postgres', label: 'PostgreSQL', shortcut: '1' },
@@ -39,7 +40,7 @@ function Scrollers() {
           id='primary-scroller'
           label='Conversation'
           followEnd={follow}
-          style={{ height }}
+          style={{ height: `${height}px` }}
         >
           <Marker variant='separator' label='Conversation restored' />
           {Array.from({ length: count }, (_, index) => (
@@ -50,6 +51,7 @@ function Scrollers() {
                   author: { name: index % 2 === 0 ? 'Assistant' : 'Maya', agent: index % 2 === 0 },
                   body: 'Message ' + (index + 1) + ': your workspace is ready to use.',
                 }}
+                actions={index === 0 && <Button type='button'>Copy message</Button>}
               />
               {index === count - 1 && (
                 <>
@@ -68,7 +70,7 @@ function Scrollers() {
         id='secondary-scroller'
         label='Independent conversation'
         followEnd={false}
-        style={{ height: 200 }}
+        style={{ height: '200px' }}
       >
         {Array.from({ length: 12 }, (_, index) => (
           <MessageScroller.Item key={index}>
@@ -316,6 +318,35 @@ function HostFlow() {
   );
 }
 
+/** The form has no `onSubmit`, so a submit that arrives here is one that the browser would send. */
+function FormComposer() {
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<readonly string[]>([]);
+  return (
+    <section
+      id='form-composer'
+      aria-label='Composer example'
+      onSubmit={(event) => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        const data = new FormData(event.target as HTMLFormElement);
+        setSent((before) => [...before, JSON.stringify([...data])]);
+        setBusy(true);
+      }}
+    >
+      <PromptInput
+        aria-label='Send a message'
+        submitKey='enter'
+        models={[{ id: 'small', label: 'Small' }]}
+        model='small'
+        busy={busy}
+        onStop={() => setBusy(false)}
+      />
+      <output aria-label='Sent forms'>{sent.join(' ')}</output>
+    </section>
+  );
+}
+
 /** Actual native components with host-owned fixture data and effects. */
 export function AIInteractionExamples() {
   return (
@@ -325,6 +356,7 @@ export function AIInteractionExamples() {
       <ControlledAnswers />
       <NativeAnswers />
       <HostFlow />
+      <FormComposer />
     </main>
   );
 }

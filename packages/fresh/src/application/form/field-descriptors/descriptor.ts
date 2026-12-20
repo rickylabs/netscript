@@ -66,7 +66,7 @@ export function createFieldDescriptor(
     constraints,
     errorId,
     descriptionId,
-    controlProps<TOverrides extends Record<string, unknown> = Record<string, never>>(
+    controlProps<const TOverrides extends Record<string, unknown> = Record<never, never>>(
       overrides?: TOverrides,
     ): ControlProps & TOverrides {
       const resolvedOverrides = (overrides ?? {}) as TOverrides;

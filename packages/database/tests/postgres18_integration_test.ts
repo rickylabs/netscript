@@ -6,7 +6,7 @@
  */
 
 import { assert, assertEquals } from '@std/assert';
-import { createPostgresAdapter } from '../adapters/postgres.adapter.ts';
+import { allocateConnections, createPostgresAdapter } from '../adapters/postgres.adapter.ts';
 
 const enabled = Deno.env.get('NETSCRIPT_TEST_POSTGRES_DOCKER') === '1';
 const postgresImage = Deno.env.get('NETSCRIPT_TEST_POSTGRES_IMAGE') ?? 'postgres:18';
@@ -97,14 +97,79 @@ async function startColdPostgres18(): Promise<{
           container,
         );
         assertEquals(label, owner);
-        await docker('rm', '--force', container);
+        await docker('rm', '--force', '--volumes', container);
       },
     };
   } catch (error) {
-    await docker('rm', '--force', container).catch(() => {});
+    await docker('rm', '--force', '--volumes', container).catch(() => {});
     throw error;
   }
 }
+
+Deno.test({
+  name: 'Postgres 18 keeps two relay sessions and a listener while all 29 web slots are busy',
+  ignore: !enabled,
+  async fn() {
+    const server = await startColdPostgres18();
+    try {
+      for (const expected of [[29], [15, 14], [8, 7, 7, 7]]) {
+        const web = expected.length;
+        const plan = { total: 32, web, relays: 1, relayTotal: 2, reserve: 1 };
+        const limits = allocateConnections(plan);
+        await using cleanup = new AsyncDisposableStack();
+        const open = async (applicationName: string, poolSize: number) => {
+          const driver = await createPostgresAdapter({
+            host: server.hostname,
+            port: server.port,
+            database: server.database,
+            username: server.username,
+            password: server.password,
+            applicationName,
+            poolSize,
+            timeout: 10_000,
+          }).getDriverAdapter().connect();
+          cleanup.defer(() => driver.dispose());
+          const pool = driver.underlyingDriver?.() as { options: { max: number } };
+          assertEquals(pool.options.max, poolSize);
+          return driver;
+        };
+
+        const listener = await open('listener', plan.reserve);
+        await listener.executeScript('LISTEN allocation_probe');
+        for (let i = 0; i < web; i++) {
+          const size = limits.limitFor('web', i);
+          const pool = await open(`web_${i}`, size);
+          for (let slot = 0; slot < size; slot++) {
+            const tx = await pool.startTransaction();
+            cleanup.defer(() => tx.rollback());
+          }
+        }
+
+        // Hold one relay slot and commit a write on the other. Count from the
+        // reserved session so the observation itself needs no 33rd connection.
+        const relay = await open('relay', limits.limitFor('relay', 0));
+        const held = await relay.startTransaction();
+        cleanup.defer(() => held.rollback());
+        await relay.executeScript(`CREATE TABLE delivery_${web} AS SELECT 1 AS id`);
+        const result = await listener.queryRaw({
+          sql: `SELECT application_name, count(*)::int
+                FROM pg_stat_activity
+                WHERE datname = current_database() AND backend_type = 'client backend'
+                GROUP BY application_name ORDER BY application_name`,
+          args: [],
+          argTypes: [],
+        });
+        assertEquals(result.rows, [
+          ['listener', 1],
+          ['relay', 2],
+          ...expected.map((slots, i) => [`web_${i}`, slots]),
+        ]);
+      }
+    } finally {
+      await server.close();
+    }
+  },
+});
 
 Deno.test({
   name:

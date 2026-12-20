@@ -10,21 +10,26 @@
   color: var(--ns-muted-fg);
 }
 
-/* Horizontal bars */
+/* Horizontal bars; the longest label sets the column. */
 .ns-chart {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
   gap: var(--ns-space-2);
+}
+
+.ns-chart > * {
+  grid-column: 1 / -1;
 }
 
 .ns-chart__row {
   display: grid;
-  grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: var(--ns-space-2);
 }
 
 .ns-chart__label {
+  min-width: 5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -43,13 +48,13 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--ns-primary);
+  background: var(--ns-primary-text);
   transition: width var(--ns-ease-normal);
 }
 
 .ns-chart__value {
   text-align: end;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-2xs);
   color: var(--ns-fg);
 }
@@ -73,7 +78,7 @@
   flex-direction: column;
   justify-content: space-between;
   text-align: end;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   color: var(--ns-muted-fg);
 }
@@ -105,7 +110,7 @@
   width: 100%;
   max-width: var(--ns-space-9);
   border-radius: var(--ns-radius-sm) var(--ns-radius-sm) 0 0;
-  background: var(--ns-primary);
+  background: var(--ns-primary-text);
   transition: height var(--ns-ease-normal);
 }
 
@@ -115,7 +120,7 @@
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   color: var(--ns-fg);
 }
@@ -164,7 +169,7 @@
   background: var(--ns-secondary);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='chart-block'][data-part='title'] {
     font-family: var(--ns-font-sans);

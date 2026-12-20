@@ -1,0 +1,30 @@
+/** The time zone of a task. A new task starts with the zone of the browser. */
+import { useEffect, useState } from 'preact/hooks';
+import { FormField } from '@app/components/ui/form-field.tsx';
+import { Select } from '@app/components/ui/select.tsx';
+
+interface TimeZoneFieldProps {
+  readonly zones: readonly string[];
+  readonly value?: string;
+  readonly error?: string;
+}
+
+export default function TimeZoneField({ zones, value, error }: TimeZoneFieldProps) {
+  const [zone, setZone] = useState(value ?? 'UTC');
+  useEffect(() => {
+    const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+    if (!value && zones.includes(timeZone)) setZone(timeZone);
+  }, []);
+  return (
+    <FormField name='timezone' label='Time zone' error={error}>
+      <Select
+        id='timezone'
+        name='timezone'
+        error={Boolean(error)}
+        value={zone}
+        onChange={({ currentTarget }) => setZone(currentTarget.value)}
+        options={zones.map((name) => ({ value: name, label: name.replaceAll('_', ' ') }))}
+      />
+    </FormField>
+  );
+}

@@ -2,15 +2,15 @@
  * @component Toggle
  * @layer 2
  * @depends theme-seed
- * @description Native pressed button with controlled or local selection.
+ * @description Button that stays pressed, for a setting such as bold text.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 
 /** A toggle uses native Enter/Space activation and announces aria-pressed. */
 export interface ToggleProps
-  extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'size'> {
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'size'> {
   class?: string;
   variant?: 'default' | 'outline';
   size?: 'sm' | 'md' | 'lg';

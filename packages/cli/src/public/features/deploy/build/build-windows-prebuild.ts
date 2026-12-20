@@ -1,3 +1,4 @@
+import { isNitroEntry } from '../../../../kernel/constants/deploy.ts';
 import { outputError, outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import { buildViteEnvVarName } from '@netscript/aspire/application';
 import { bold, green, red } from '@std/fmt/colors';
@@ -38,13 +39,11 @@ export async function runAppPrebuilds(
   binDir: string,
   startTime: number,
 ): Promise<BuildResult | null> {
-  // ── Step 1: Prebuild apps ────────────────────────────────────────────────
-  // Run prebuild tasks (e.g. Fresh/Vite build) for enabled Deno apps that
-  // define a prebuild step. This produces _fresh/compiled-entry.js and the
-  // client bundle before deno compile packages them into a binary.
+  // A skipped target must not run a build or mutate an existing output.
   if (!options.skipCompile) {
+    const skip = new Set(options.skipServices);
     const prebuildApps = Object.values(config.apps).filter(
-      (app) => app.enabled && app.runtime === 'deno' && app.prebuild,
+      (app) => app.enabled && app.runtime === 'deno' && app.prebuild && !skip.has(app.name),
     );
 
     if (prebuildApps.length > 0) {
@@ -73,7 +72,11 @@ export async function runAppPrebuilds(
           stdin: 'null',
           stdout: options.verbose ? 'inherit' : 'piped',
           stderr: 'piped',
-          env: { ...Deno.env.toObject(), ...viteEnv },
+          env: {
+            ...Deno.env.toObject(),
+            ...viteEnv,
+            ...(isNitroEntry(app.entrypoint) ? { NITRO_PRESET: 'deno-server' } : {}),
+          },
         });
 
         const output = await cmd.output();

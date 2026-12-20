@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import type { VNode } from 'preact';
 import {
   Alert,
@@ -9,11 +10,6 @@ import {
   Checkbox,
   DataTable,
   DetailLayout,
-  DesktopDialog,
-  DesktopNotification,
-  DesktopTrayMenu,
-  DesktopUpdatePrompt,
-  DesktopWindowChrome,
   EmptyState,
   FilterForm,
   FormField,
@@ -44,8 +40,7 @@ import {
 } from '../(_shared)/registry.ts';
 import { tokenManifestMeta } from '../(_shared)/tokens.ts';
 import { FloatingSurfaceDemo } from '../(_islands)/FloatingSurfaceDemo.tsx';
-import { FormControlsDemo } from '../(_islands)/FormControlsDemo.tsx';
-import DesktopOnly from '@app/islands/ui/DesktopOnly.tsx';
+import { DesktopDemo, FormControlsDemo } from '../(_islands)/FormControlsDemo.tsx';
 
 const SECTIONS = [
   {
@@ -218,7 +213,7 @@ function renderDemo(name: string): VNode | null {
           <div class='ns-gallery-row'>
             <Button size='sm' variant='secondary'>Small</Button>
             <Button size='lg' variant='secondary'>Large</Button>
-            <Button loading>Deploying</Button>
+            <FormControlsDemo kind='loading-button' />
             <Button disabled>Disabled</Button>
             <Button type='link' href='/design/tokens' clientNav={false} variant='outline'>
               Link form
@@ -229,10 +224,10 @@ function renderDemo(name: string): VNode | null {
     case 'icon-button':
       return (
         <div class='ns-gallery-row'>
-          <IconButton icon='✓' label='Approve' variant='primary' />
-          <IconButton icon='⟳' label='Retry' variant='outline' />
-          <IconButton icon='✕' label='Dismiss' variant='ghost' />
-          <IconButton icon='≠' label='Delete' variant='destructive' />
+          <IconButton icon={<Icon name='check' />} label='Approve' variant='primary' />
+          <IconButton icon={<Icon name='rotate-cw' />} label='Retry' variant='outline' />
+          <IconButton icon={<Icon name='x' />} label='Dismiss' variant='ghost' />
+          <IconButton icon={<Icon name='trash' />} label='Delete' variant='destructive' />
         </div>
       );
     case 'input':
@@ -604,61 +599,12 @@ function renderDemo(name: string): VNode | null {
         </div>
       );
     case 'desktop-tray-menu':
-      return (
-        <DesktopTrayMenu
-          source='tray'
-          items={[
-            { type: 'action', id: 'show-window', label: 'Show window' },
-            { type: 'separator' },
-            {
-              type: 'submenu',
-              label: 'Workspace',
-              items: [{ type: 'action', id: 'open-settings', label: 'Settings', accelerator: 'CmdOrCtrl+,' }],
-            },
-            { type: 'role', role: 'quit' },
-          ]}
-        />
-      );
     case 'desktop-dialog':
-      return (
-        <DesktopDialog
-          message='This browser gallery emits host intents without opening native dialogs.'
-          defaultValue='NetScript Studio'
-        />
-      );
     case 'desktop-notification':
-      return (
-        <DesktopNotification
-          notification={{
-            title: 'Build complete',
-            body: 'The desktop frontend is ready for review.',
-          }}
-        />
-      );
     case 'desktop-window-chrome':
-      return (
-        <DesktopWindowChrome
-          title='NetScript Studio'
-          actions={['focus', 'reload', 'hide', 'close']}
-        />
-      );
     case 'desktop-update-prompt':
-      return (
-        <DesktopUpdatePrompt
-          event={{ applyMode: 'automatic', version: 'pre-1.0' }}
-        />
-      );
     case 'desktop-only':
-      return (
-        <div class='ns-gallery-stack'>
-          <DesktopOnly>
-            <span data-desktop-only-content>Native desktop binding detected.</span>
-          </DesktopOnly>
-          <InlineNotice title='Desktop-gated island'>
-            The copied DesktopOnly island renders no desktop content in this browser/Aspire gallery.
-          </InlineNotice>
-        </div>
-      );
+      return <DesktopDemo kind={name} />;
     case 'theme-toggle':
       return (
         <ChromeNote>

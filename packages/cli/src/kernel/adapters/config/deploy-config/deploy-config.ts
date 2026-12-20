@@ -40,20 +40,20 @@ import { resolveBackgroundProcessors } from './deploy-config-background.ts';
 const DEFAULT_APP_SETTINGS_PATH = join('dotnet', 'AppHost', 'appsettings.json');
 
 async function loadAppSettings(projectRoot: string): Promise<AppSettingsJson> {
-  const path = join(projectRoot, DEFAULT_APP_SETTINGS_PATH);
-  try {
-    const text = await Deno.readTextFile(path);
-    return JSON.parse(text) as AppSettingsJson;
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      outputWarning(`[cli] Warning: appsettings.json not found at ${path}`);
-      return {};
+  for (const file of ['appsettings.json', DEFAULT_APP_SETTINGS_PATH]) {
+    const path = join(projectRoot, file);
+    try {
+      return JSON.parse(await Deno.readTextFile(path)) as AppSettingsJson;
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) continue;
+      throw new ConfigInvalidError(
+        `Failed to parse appsettings.json: ${(error as Error).message}`,
+        path,
+      );
     }
-    throw new ConfigInvalidError(
-      `Failed to parse appsettings.json: ${(error as Error).message}`,
-      path,
-    );
   }
+  outputWarning(`[cli] Warning: appsettings.json not found in ${projectRoot}`);
+  return {};
 }
 
 // ============================================================================
@@ -222,7 +222,8 @@ export async function loadDeployConfig(options?: LoadDeployConfigOptions): Promi
       registeredPlugins,
       workspace,
     ),
-    apps: resolveApps(
+    apps: await resolveApps(
+      projectRoot,
       ns.Apps ?? {},
       netscriptApps,
       defaults.permissions,

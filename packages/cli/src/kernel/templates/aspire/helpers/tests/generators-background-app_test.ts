@@ -113,6 +113,17 @@ describe('generateRegisterBackground', () => {
     assertStringIncludes(output, "'--watch'");
   });
 
+  it('should tell only watched processors to end the Deno watcher on stop', () => {
+    const watchEnvironment = "withEnvironment('NETSCRIPT_WATCH_MODE', 'true')";
+    const generate = (WatchMode: boolean) =>
+      generateRegisterBackground({
+        ...emptyOptions,
+        processors: { workers: { ...fixtures.MINIMAL_BACKGROUND, WatchMode } },
+      });
+    assertStringIncludes(generate(true), watchEnvironment);
+    assertEquals(generate(false).includes(watchEnvironment), false);
+  });
+
   it('should enable Deno worker options for background processors', () => {
     const output = generateRegisterBackground({
       ...emptyOptions,
@@ -332,6 +343,18 @@ describe('generateRegisterApps', () => {
     });
     assertStringIncludes(populated, 'buildViteEnvVarName,');
     assertStringIncludes(populated, "from './_aspire-compat.mts'");
+  });
+
+  it('defaults to development and sets production mode for the explicit start task only', () => {
+    const dev = generateRegisterApps({ ...emptyOptions, apps: { web: fixtures.MINIMAL_APP } });
+    const production = generateRegisterApps({
+      ...emptyOptions,
+      apps: { web: { ...fixtures.MINIMAL_APP, TaskName: 'start' } },
+    });
+    assertStringIncludes(dev, '.withDenoTask("dev")');
+    assert(!dev.includes(".withEnvironment('MODE', 'production')"));
+    assertStringIncludes(production, '.withDenoTask("start")');
+    assertStringIncludes(production, ".withEnvironment('MODE', 'production')");
   });
 
   it('should register app type via addDenoApp and withDenoTask with non-empty scriptPath', () => {

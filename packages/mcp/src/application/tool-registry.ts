@@ -9,6 +9,8 @@ import {
 import { createPlannedFlow } from './flows/planned-flow.ts';
 
 const kinds: Readonly<Record<ToolName, ToolKind>> = {
+  list_themes: 'read',
+  build_theme: 'read',
   list_registry_items: 'read',
   search_registry_items: 'read',
   view_registry_item: 'read',
@@ -37,6 +39,9 @@ const kinds: Readonly<Record<ToolName, ToolKind>> = {
   get_operation_schema: 'read',
 };
 const summaries: Readonly<Record<ToolName, string>> = {
+  list_themes: 'List editable Fresh UI theme documents. Pass one to build_theme as base.',
+  build_theme:
+    'Build from a theme ID, ns2 code or theme document. Return the document, code and a local preview link without saving or uploading.',
   list_registry_items: 'List available Fresh UI registry item metadata with pagination.',
   search_registry_items: 'Search Fresh UI registry names, types, titles and descriptions.',
   view_registry_item: 'View a portable Fresh UI registry item and its copy files.',
@@ -76,6 +81,8 @@ const summaries: Readonly<Record<ToolName, string>> = {
 const policies: Partial<
   Record<ToolName, Pick<ToolDefinition, 'description' | 'truncation' | 'envelopeCheck'>>
 > = {
+  list_themes: { description: summaries.list_themes, truncation: 'exempt', envelopeCheck: true },
+  build_theme: { description: summaries.build_theme, truncation: 'exempt', envelopeCheck: true },
   view_registry_item: {
     description:
       'View exact UI registry copy bytes. Responses exceeding the transport byte limit fail with a structured error; use netscript ui:view for larger items.',

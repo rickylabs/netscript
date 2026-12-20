@@ -60,6 +60,7 @@ Fill this template during evaluation. Allowed result values: `PASS`, `FAIL`, `N/
 | F-17 | Abstract-derived co-location lint |   |          |            |
 | F-18 | Sub-barrel lint              |        |          |            |
 | F-19 | Scoped source gate runners   |        |          |            |
+| F-21 | Public copy check            |        |          |            |
 
 ## Runtime Gates
 
@@ -105,6 +106,8 @@ outside scope. Use `DEBT_ACCEPTED` only with a matching `debt/arch-debt.md` entr
 | AP-23 |        |          |       |
 | AP-24 |        |          |       |
 | AP-25 |        |          |       |
+| AP-26 |        |          |       |
+| AP-27 |        |          |       |
 
 ## Arch-Debt Delta
 

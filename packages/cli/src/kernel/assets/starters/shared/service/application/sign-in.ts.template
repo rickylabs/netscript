@@ -1,0 +1,19 @@
+/** Sign-in with a code by email. A wrong code or too many tries throw a `SignInError`. */
+export interface SignIn {
+  requestCode(email: string): Promise<{ expiresInMinutes: number }>;
+  signIn(email: string, code: string): Promise<{ accessToken: string; expiresAt: string }>;
+  signOut(session: string): Promise<void>;
+}
+
+export class SignInError extends Error {
+  override readonly name = 'SignInError';
+
+  constructor(
+    readonly reason: 'wrong-code' | 'too-many-tries' | 'no-email',
+    message: string,
+    /** Seconds until the next try, and how many tries the service allows. */
+    readonly wait: { retryAfter: number; limit: number } = { retryAfter: 60, limit: 1 },
+  ) {
+    super(message);
+  }
+}

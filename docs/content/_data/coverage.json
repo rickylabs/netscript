@@ -1,0 +1,7583 @@
+[
+  {
+    "source": "ai/a2ui.md",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#wire-model-and-atomic-surface-store",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#closed-basic-catalog-and-standard-functions",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#bidirectional-actions-and-function-calls",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#fail-closed-security-controls",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#streaming-a2ui-express-netscriptaia2uiexpress",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#server-side-typescript-macros-netscriptaia2uimacros",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#streaming-over-agentchunk",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#a2ui-mcp-catalog-and-a2ui-over-mcp-netscriptaia2uimcp",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#fresh-ui-catalog-and-typed-builders-netscriptfresh-uia2ui",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#preact-preactsignals-renderer-a2uisurface",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#two-origin-mcp-apps-tier-3-widgets-netscriptfresh-uimcp-apps",
+    "group": 5
+  },
+  {
+    "source": "ai/a2ui.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "ai/agent-tooling.md",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#install-into-a-project",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#run-the-server",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#what-the-server-exposes",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#documentation-corpus",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#token-efficient-use",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#data-boundary",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#troubleshooting",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#reading-these-docs-as-an-agent",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#run-the-protocol-smoke",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#ui-registry-discovery",
+    "group": 12
+  },
+  {
+    "source": "ai/agent-tooling.md#next-steps",
+    "group": 12
+  },
+  {
+    "source": "ai/chat-ui.md",
+    "group": 5
+  },
+  {
+    "source": "ai/chat-ui.md#the-ai-collection",
+    "group": 5
+  },
+  {
+    "source": "ai/chat-ui.md#the-generative-ui-renderer",
+    "group": 5
+  },
+  {
+    "source": "ai/chat-ui.md#streaming-markdown-and-the-composer",
+    "group": 5
+  },
+  {
+    "source": "ai/chat-ui.md#progressive-generative-ui-renderers",
+    "group": 5
+  },
+  {
+    "source": "ai/chat-ui.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#durable-chat-or-a-streamdb-shape",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#the-primitives-at-a-glance",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#the-one-projection-law",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#the-canonical-chat-stream-proxy",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#authorizing-the-session-response",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#fencing-a-reclaimed-chat-executor",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#seeding-first-paint-ssr",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#the-live-connection",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#the-transport-renderpart",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#the-two-origin-mcp-apps-sandbox-authorized-handlers",
+    "group": 5
+  },
+  {
+    "source": "ai/durable-chat.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#subpaths",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#the-runtime-and-registries",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#contracts",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#ports",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#tools",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#the-agent-loop",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#mcp-transports",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#provider-adapters",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#testing",
+    "group": 5
+  },
+  {
+    "source": "ai/engine.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#prerequisites",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#step-1-add-the-session-route",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#step-2-mount-the-stream-proxy",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#step-3-seed-the-first-paint",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#step-4-build-the-client-island",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#troubleshooting",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-a-durable-chat.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#progressive-rendering-tiers-tier-03",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#step-1-scaffold-islands-routes-and-sandbox-configuration",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#step-2-generate-the-app-a2ui-catalog-and-typed-macro-builders",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#step-3-emit-dtcg-guest-tokens-and-76-key-mcp-apps-styles",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#step-4-author-a2ui-express-streams-and-typescript-macros-with-host-only-isolation",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#step-5-deploy-the-two-origin-mcp-apps-sandbox-proxy",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#step-6-enforce-server-held-grants-capability-ledgers-and-atomic-approval-intents",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#migrating-from-deprecated-render_ui",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/build-generative-ui.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "ai/how-to/index.md",
+    "group": 5
+  },
+  {
+    "source": "ai/index.md",
+    "group": 5
+  },
+  {
+    "source": "ai/mcp.md",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#register-mcp-tools",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#transports",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#the-pool",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#raw-streamable-http-mode-and-per-call-delegated-auth",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#discover-mcp-servers-through-aspire",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#mcp-apps-protocol-and-security-netscriptaimcp-apps",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#a2ui-mcp-catalog-and-a2ui-over-mcp-netscriptaia2uimcp",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#contract-level-ui-resource-and-visibility-descriptors-netscriptcontractsmcp",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#ui-resources",
+    "group": 12
+  },
+  {
+    "source": "ai/mcp.md#next-steps",
+    "group": 12
+  },
+  {
+    "source": "assets/fonts/README.md",
+    "group": 3
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#prerequisites",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-1-implement-the-adapter-contract",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-2-register-the-adapter",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-3-add-a-test-task",
+    "group": 1,
+    "to": "dropped",
+    "reason": "The Node invoice script only supplies sample output for the custom adapter walkthrough. The Python member export demonstrates task output."
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-4-run-it-end-to-end",
+    "group": 1,
+    "to": "dropped",
+    "reason": "The command runs the local Node invoice adapter and script from the previous steps. Neither file ships in the example project."
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#troubleshooting",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#production-notes",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/add-a-task-runtime-adapter.md#next-steps",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/index.md",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md",
+    "group": 1,
+    "to": "page",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md#prerequisites",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md#step-1-start-from-a-restrictive-preset",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md#step-2-check-the-emitted-flags",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md#troubleshooting",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md#production-notes",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/restrict-worker-task-permissions.md#next-steps",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md",
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#prerequisites",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#step-1-define-the-task",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#step-2-write-the-script",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#step-3-run-the-task-with-the-workers-cli",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#step-4-sandbox-a-deno-task",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#troubleshooting",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#production-notes",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/run-a-polyglot-task.md#next-steps",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#step-1-set-the-default-concurrency",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#choose-the-process-layout",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#step-2-scale-per-topic",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#declare-job-retry-and-dead-letter-behavior-with-the-handler",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#step-3-set-task-runtime-timeout-and-retries",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#step-4-override-concurrency-per-process",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#listener-recovery-after-store-outages",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#tune-redis-pickup-latency",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#pause-intake-and-drain-work",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#abort-cleanup-budget",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#production-notes",
+    "group": 4
+  },
+  {
+    "source": "background-processing/how-to/tune-worker-runtime.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "background-processing/index.md",
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#how-a-task-runs",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#minimal-example",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#input-and-output",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#taskresult",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#taskdefinition-runtimes",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/builders"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#send-private-input-on-stdin",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#output-capture-and-limits",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#production-notes",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "background-processing/polyglot-tasks.md#next-steps",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "background-processing/workers.md",
+    "group": 0,
+    "to": "page",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "background-processing/workers.md#when-to-use-a-job",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "background-processing/workers.md#payloads-and-side-effects",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "background-processing/workers.md#minimal-example",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "background-processing/workers.md#handler-context-and-result",
+    "group": 0,
+    "to": "reference",
+    "target": "/reference/plugin-workers-core/"
+  },
+  {
+    "source": "background-processing/workers.md#delivery-and-idempotency",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "background-processing/workers.md#worker-runtime-modes-worker_runtimes",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ops/tune-throughput/"
+  },
+  {
+    "source": "background-processing/workers.md#enqueue-from-a-trigger",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "background-processing/workers.md#trigger-a-job-from-a-typed-client",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "background-processing/workers.md#observe-cancellation-and-deadlines",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "background-processing/workers.md#graceful-shutdown",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ops/tune-throughput/"
+  },
+  {
+    "source": "background-processing/workers.md#workers-api-and-job-discovery",
+    "group": 0,
+    "to": "reference",
+    "target": "/reference/plugin-workers-core/"
+  },
+  {
+    "source": "background-processing/workers.md#lifecycle-logging",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ops/follow-a-trace/"
+  },
+  {
+    "source": "background-processing/workers.md#tracing",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ops/follow-a-trace/"
+  },
+  {
+    "source": "background-processing/workers.md#how-it-compares",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "background-processing/workers.md#production-notes",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ops/tune-throughput/"
+  },
+  {
+    "source": "background-processing/workers.md#next-steps",
+    "group": 0,
+    "to": "dropped",
+    "reason": "Each guide writes its own next-page links."
+  },
+  {
+    "source": "capabilities/ai.md",
+    "group": 5
+  },
+  {
+    "source": "capabilities/auth.md",
+    "group": 8
+  },
+  {
+    "source": "capabilities/background-jobs.md",
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/run-a-job/"
+  },
+  {
+    "source": "capabilities/database.md",
+    "group": 9
+  },
+  {
+    "source": "capabilities/durable-sagas.md",
+    "group": 2
+  },
+  {
+    "source": "capabilities/fresh-framework.md",
+    "group": 6
+  },
+  {
+    "source": "capabilities/fresh-ui.md",
+    "group": 3
+  },
+  {
+    "source": "capabilities/index.md",
+    "group": 13
+  },
+  {
+    "source": "capabilities/kv-queues-cron.md",
+    "group": 2
+  },
+  {
+    "source": "capabilities/polyglot-tasks.md",
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/run-a-python-task/"
+  },
+  {
+    "source": "capabilities/runtime-config.md",
+    "group": 4
+  },
+  {
+    "source": "capabilities/sdk.md",
+    "group": 7
+  },
+  {
+    "source": "capabilities/services.md",
+    "group": 7
+  },
+  {
+    "source": "capabilities/streams.md",
+    "group": 2
+  },
+  {
+    "source": "capabilities/telemetry.md",
+    "group": 4
+  },
+  {
+    "source": "capabilities/triggers.md",
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "cli-reference.md",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#install",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#the-everyday-flow",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#mutation-and-regeneration-map",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#scaffold-a-workspace",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#aspire-orchestration-cli",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#run-iterate",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#services-contracts",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#plugins",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#database",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#generate",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#fresh-ui",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#deploy",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#agent-tooling",
+    "group": 4
+  },
+  {
+    "source": "cli-reference.md#install-a-figma-theme",
+    "group": 4
+  },
+  {
+    "source": "comparisons/backend.md",
+    "group": 13
+  },
+  {
+    "source": "comparisons/backend.md#choose-a-scenario",
+    "group": 13
+  },
+  {
+    "source": "comparisons/backend.md#when-another-backend-is-a-better-fit",
+    "group": 13
+  },
+  {
+    "source": "comparisons/benchmarks.page.ts",
+    "group": 0,
+    "to": "page",
+    "target": "/benchmarks/",
+    "renderedAnchors": [
+      "postgresql-18",
+      "fresh-3-multi-runtime",
+      "implementations",
+      "generational-leap"
+    ]
+  },
+  {
+    "source": "comparisons/enterprise-recovery.page.ts",
+    "group": 13
+  },
+  {
+    "source": "comparisons/frontend.md",
+    "group": 13
+  },
+  {
+    "source": "comparisons/frontend.md#choose-a-scenario",
+    "group": 13
+  },
+  {
+    "source": "comparisons/frontend.md#when-another-web-stack-is-a-better-fit",
+    "group": 13
+  },
+  {
+    "source": "comparisons/index.md",
+    "group": 13
+  },
+  {
+    "source": "comparisons/index.md#capability-table",
+    "group": 13
+  },
+  {
+    "source": "comparisons/index.md#when-to-choose-the-other",
+    "group": 13
+  },
+  {
+    "source": "data-persistence/database.md",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#how-persistence-is-wired",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#generated-schemas-feed-public-contracts",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#a-model-and-a-query",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#the-database-workflow",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#plugins-contribute-models",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#driver-adapters",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#query-tracing",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#a-second-database",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#endpoints-ports",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#how-it-compares",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/database.md#next-steps",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#prerequisites",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#the-five-backends-at-a-glance",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#step-1-let-auto-discovery-pick",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#step-2-pin-a-provider-explicitly",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#step-3-select-the-postgresql-backend",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#step-4-use-the-in-memory-backend-in-tests",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#step-5-add-concurrency-with-createparallelqueue",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#step-6-run-one-file-on-two-backends",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#production-notes",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/choose-a-queue-provider.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#prerequisites",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#step-1-confirm-the-database-wiring",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#step-2-start-postgres-with-aspire",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#step-3-run-the-migration-workflow",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#step-4-verify",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#troubleshooting",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/database-migration.md#next-steps",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/index.md",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/queue-kv-cron.md",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/queue-kv-cron.md#prerequisites",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/queue-kv-cron.md#recipe-1-kv-read-and-write-durable-state",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/queue-kv-cron.md#recipe-2-queue-enqueue-and-consume-a-message",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/queue-kv-cron.md#recipe-3-cron-schedule-a-recurring-job",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/queue-kv-cron.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#prerequisites",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#step-1-scaffold-the-second-database",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#step-2-bring-the-new-container-up-with-aspire",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#step-3-migrate-and-generate-the-second-datasource",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#step-4-query-the-second-client-from-application-code",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#connect-an-external-database-by-hand",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#production-notes",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/how-to/use-a-second-database.md#next-steps",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/index.md",
+    "group": 9
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#which-primitive-to-use",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#one-api-many-backends",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#managed-garnet-durability",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#kv",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#queues",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#cron",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#how-they-compose",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#production-notes",
+    "group": 2
+  },
+  {
+    "source": "data-persistence/kv-queues-cron.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "design-system/components.page.ts",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/callouts.md",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/callouts.md#default-labels",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/callouts.md#custom-titles",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#mixed-language-tabs",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#filename-block",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#fresh-ui-source-files",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#typescript",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#shell",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#python",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#powershell",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#json-with-comments",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#markdown",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#environment",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#yaml",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#css",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#diff",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#sql",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#html",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/code.md#xml",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/index.md",
+    "group": 3
+  },
+  {
+    "source": "design-system/docs-kit/index.md#api-kind-tags",
+    "group": 3
+  },
+  {
+    "source": "design-system/index.page.ts",
+    "group": 3,
+    "renderedAnchors": [
+      "1-two-rules-that-override-everything",
+      "design-catalogue",
+      "design-studio-flavors"
+    ]
+  },
+  {
+    "source": "durable-workflows/expo-streams.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/expo-streams.md#connect-a-typed-collection",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/expo-streams.md#choose-the-materializer",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/expo-streams.md#inject-expo-fetch",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/expo-streams.md#resume-and-readiness",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/expo-streams.md#verify-native-portability",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/expo-streams.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/authorize-a-durable-stream.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/authorize-a-durable-stream.md#step-1-declare-a-stream-endpoint-contract",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/authorize-a-durable-stream.md#step-2-mount-the-revocable-proxy",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/authorize-a-durable-stream.md#step-3-consume-from-cookie-or-bearer-clients",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/authorize-a-durable-stream.md#step-4-enable-revocable-authorization-on-chat-stream-proxies",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/authorize-a-durable-stream.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/bound-stream-retention.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/bound-stream-retention.md#choose-absolute-expiry-for-a-hard-bound",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/bound-stream-retention.md#delete-known-segments-in-a-background-worker",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/bound-stream-retention.md#errors-cancellation-and-instrumentation",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/bound-stream-retention.md#retention-and-trim-limits",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/bound-stream-retention.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#prerequisites",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#create-the-queue",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#produce-validated-messages",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#consume-validated-messages",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#provider-notes",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#failure-modes",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/build-a-validated-ingestion-queue.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/index.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#prerequisites",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#define-the-schema",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#create-the-producer",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#upsert-and-delete-state",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#flush-on-shutdown",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#failure-modes",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/how-to/publish-a-durable-stream.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/index.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/index.md#choose-a-runtime",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/index.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#what-it-is",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#minimal-example-an-order-saga-with-compensation",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#key-types",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#the-builder-api",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#effect-helpers",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#createparallelqueue-fan-out-and-concurrent-processing",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#choosing-a-durable-store-backend",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#the-http-publisher-createsagapublisher",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#extension-points",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#endpoints-and-ports",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#resuming-the-api-event-feed",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#the-continuous-app-choreography",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#production-notes",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#when-to-use-a-saga",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/sagas.md#reading-instance-state-and-migrating-consumers",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#what-it-is",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#minimal-example-produce-then-consume",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#breaking-migration-in-008",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#stream-schema",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#producer-options-createdurablestream",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#authorize-and-revoke-stream-readers",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#bound-stream-retention",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#service-side-producers-createservicestreamproducer",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#writes-from-a-worker-job",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#url-and-auth-resolution",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#producer-sessions-across-restarts",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#storage-mode-and-restart-operations",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#worker-execution-progress",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#known-limitations",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#endpoints-and-manifest",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#production-notes",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/streams.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "durable-workflows/triggers.md",
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#what-it-is",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#minimal-example-a-verified-payment-webhook",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#the-webhook-definition",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#hmac-verification",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#file-watch-triggers",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/builders"
+  },
+  {
+    "source": "durable-workflows/triggers.md#scheduled-triggers-cron-without-a-daemon",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-on-a-schedule/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#per-trigger-retry-policy",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/runtime"
+  },
+  {
+    "source": "durable-workflows/triggers.md#supported-trigger-actions",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/builders"
+  },
+  {
+    "source": "durable-workflows/triggers.md#runtime-ingress-processor-retry",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/runtime"
+  },
+  {
+    "source": "durable-workflows/triggers.md#endpoints",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#author-and-call-a-trigger",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#how-it-wires-to-the-rest-of-the-app",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#production-notes",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "durable-workflows/triggers.md#next-steps",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "explanation/architecture.md",
+    "group": 1,
+    "to": "page",
+    "target": "/start/project-structure/"
+  },
+  {
+    "source": "explanation/architecture.md#the-published-surface",
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
+  },
+  {
+    "source": "explanation/architecture.md#four-layers-one-direction-of-dependency",
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
+  },
+  {
+    "source": "explanation/architecture.md#the-pure-backend-seam",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/plugins/"
+  },
+  {
+    "source": "explanation/architecture.md#configuration-layers",
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
+  },
+  {
+    "source": "explanation/architecture.md#naming-conventions",
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
+  },
+  {
+    "source": "explanation/architecture.md#durable-state-machines",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/architecture.md#built-in-observability",
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/observability/"
+  },
+  {
+    "source": "explanation/architecture.md#the-publish-gate",
+    "group": 1,
+    "to": "dropped",
+    "reason": "The publish gate lists checks for maintainers releasing framework packages. Creating an application does not run those checks."
+  },
+  {
+    "source": "explanation/aspire.md",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#why-an-orchestrator",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#the-generated-apphost",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#plugin-contributions",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#service-discovery",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#customizing-the-apphost",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#the-dashboard",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#http2-and-tls",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#the---no-aspire-escape-hatch",
+    "group": 4
+  },
+  {
+    "source": "explanation/aspire.md#aspire-in-production",
+    "group": 4
+  },
+  {
+    "source": "explanation/auth-model.md",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#the-seam-not-the-provider",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#authbackendport-and-its-sub-ports",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#principal-and-authnresult",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#three-backends",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#typed-capability-errors",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#one-active-backend",
+    "group": 8
+  },
+  {
+    "source": "explanation/auth-model.md#generated-browser-topology",
+    "group": 8
+  },
+  {
+    "source": "explanation/contracts.md",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#one-boundary-definition",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#where-the-public-shape-begins",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#anatomy-of-a-contract",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#binding-handlers-with-implement",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#serving-the-router",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#the-type-pipeline",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#trade-offs",
+    "group": 7
+  },
+  {
+    "source": "explanation/contracts.md#contracts-across-the-framework",
+    "group": 7
+  },
+  {
+    "source": "explanation/durability-model.md",
+    "group": 0,
+    "to": "page",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/durability-model.md#what-durable-means",
+    "group": 0,
+    "to": "merged",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/durability-model.md#the-saga-builder",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/workflows/coordinate-steps/"
+  },
+  {
+    "source": "explanation/durability-model.md#durability-tiers",
+    "group": 0,
+    "to": "merged",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/durability-model.md#the-durable-store",
+    "group": 0,
+    "to": "merged",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/durability-model.md#compensation",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/workflows/undo-and-time-out/"
+  },
+  {
+    "source": "explanation/durability-model.md#correlation",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/workflows/coordinate-steps/"
+  },
+  {
+    "source": "explanation/durability-model.md#worked-example-user-onboarding",
+    "group": 0,
+    "to": "dropped",
+    "reason": "Replaced by the members invitation workflow and the durability concept page."
+  },
+  {
+    "source": "explanation/durability-model.md#what-a-crash-preserves",
+    "group": 0,
+    "to": "merged",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/durability-model.md#design-trade-offs",
+    "group": 0,
+    "to": "merged",
+    "target": "/concepts/durability/"
+  },
+  {
+    "source": "explanation/index.vto",
+    "group": 1,
+    "renderedAnchors": [
+      "1-contracts",
+      "2-services",
+      "3-plugins",
+      "4-the-web-layer",
+      "5-observability",
+      "go-deeper"
+    ],
+    "to": "merged",
+    "target": "/start/project-structure/"
+  },
+  {
+    "source": "explanation/observability.md",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#observability-at-the-boundary",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#trace-propagation",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#structured-logs",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#otlp-and-the-aspire-dashboard",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#framework-and-handler-telemetry",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#auth-audit-trail",
+    "group": 4
+  },
+  {
+    "source": "explanation/observability.md#trade-offs",
+    "group": 4
+  },
+  {
+    "source": "explanation/plugin-system.md",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#a-plugin-is-a-thin-layer-over-a-core-package",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#the-manifest",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#generated-registries",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#process-isolation",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#guarding-a-plugins-api",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#auth-as-the-worked-example",
+    "group": 10
+  },
+  {
+    "source": "explanation/plugin-system.md#design-rationale",
+    "group": 10
+  },
+  {
+    "source": "glossary.md",
+    "group": 13
+  },
+  {
+    "source": "glossary.md#core-vocabulary",
+    "group": 13
+  },
+  {
+    "source": "glossary.md#less-common-terms",
+    "group": 13
+  },
+  {
+    "source": "how-to/deno-lsp-code-intelligence.md",
+    "group": 12
+  },
+  {
+    "source": "how-to/index.md",
+    "group": 4
+  },
+  {
+    "source": "how-to/index.md#-areadatatitle-areadataurl-",
+    "group": 4,
+    "renderedAnchors": [
+      "web-layer",
+      "services-sdk",
+      "background-processing",
+      "durable-workflows",
+      "ai",
+      "data-persistence",
+      "identity-access",
+      "orchestration-runtime",
+      "observability"
+    ]
+  },
+  {
+    "source": "how-to/index.md#preferred-netscript-paths",
+    "group": 4
+  },
+  {
+    "source": "identity-access/auth.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#the-port-and-its-adapters",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#failure-modes-the-contract-prevents",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#provider-presets-and-custom-providers",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#sign-in-resolve-the-session-sign-out",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#core-types",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#the-service-surface",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#the-three-backends",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#sign-in-rate-limits-with-better-auth",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#how-auth-integrates-with-services",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#database-runtime-events",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#production-notes",
+    "group": 8
+  },
+  {
+    "source": "identity-access/auth.md#next-steps",
+    "group": 8
+  },
+  {
+    "source": "identity-access/better-auth-plugins.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/better-auth-plugins.md#enabling-a-plugin",
+    "group": 8
+  },
+  {
+    "source": "identity-access/better-auth-plugins.md#plugin-prerequisites",
+    "group": 8
+  },
+  {
+    "source": "identity-access/better-auth-plugins.md#protect-a-route-with-the-resolved-session",
+    "group": 8
+  },
+  {
+    "source": "identity-access/better-auth-plugins.md#revocation-and-the-cookie-cache",
+    "group": 8
+  },
+  {
+    "source": "identity-access/better-auth-plugins.md#next-steps",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md#the-port-and-its-contract",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md#evaluating-bounded-membership",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md#consistency-and-revocation-budgets",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md#testing-adapters-with-the-conformance-suite",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md#active-directory-samba-ad-adapter-netscriptdirectory-ldap",
+    "group": 8
+  },
+  {
+    "source": "identity-access/directory.md#next-steps",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#prerequisites",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#step-1-add-the-auth-plugin",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#step-2-choose-a-backend-with-the-auth-cli",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#step-3-configure-the-provider-and-secrets",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#step-4-start-aspire-migrate-auth-tables-only-for-better-auth",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#step-5-check-the-auth-endpoints",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#step-6-sign-in-through-the-generated-app",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#protect-a-plugin-api",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#troubleshooting",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#production-notes",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/add-authentication.md#next-steps",
+    "group": 8
+  },
+  {
+    "source": "identity-access/how-to/index.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/index.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/session-lifecycles.md",
+    "group": 8
+  },
+  {
+    "source": "identity-access/session-lifecycles.md#sealed-cookie-vs-bearer-token-paths",
+    "group": 8
+  },
+  {
+    "source": "identity-access/session-lifecycles.md#better-auth-mounting-and-header-forwarding",
+    "group": 8
+  },
+  {
+    "source": "identity-access/session-lifecycles.md#kv-oauth-redirect-and-callback",
+    "group": 8
+  },
+  {
+    "source": "identity-access/session-lifecycles.md#workos-stateless-bearer-verification",
+    "group": 8
+  },
+  {
+    "source": "identity-access/session-lifecycles.md#next-steps",
+    "group": 8
+  },
+  {
+    "source": "index.vto",
+    "group": 0,
+    "to": "page",
+    "target": "/",
+    "renderedAnchors": [
+      "what-the-framework-carries-for-you",
+      "one-definition-carried-end-to-end",
+      "where-to-go"
+    ]
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#how-the-telemetry-is-already-wired",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#step-1-bring-up-aspire-and-confirm-the-collector",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#step-2-generate-a-trace-without-writing-any-code",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#step-3-add-your-own-spans-in-a-job-handler",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#step-4-extend-service-tracing-and-propagate-traceparent",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#step-5-read-the-traces",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#troubleshooting",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#production-notes",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/add-opentelemetry.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "observability/how-to/index.md",
+    "group": 4
+  },
+  {
+    "source": "observability/index.md",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#one-trace-across-processes",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#ports-adapters-and-attributes",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#what-you-get-out-of-the-box",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#plugin-http-request-logging",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#what-is-traced-automatically",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#enable-tracing-see-a-span",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#configuration",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#span-instrumentation-helpers",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#service-rpc-http-tracing",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#endpoints-ports",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#view-it-in-aspire",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#close-the-loop-read-the-trace-back-in-code",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#production-notes",
+    "group": 4
+  },
+  {
+    "source": "observability/telemetry.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#childhealthstate",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#childhealthsnapshot",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#childfatalerror",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#child_crash_loop_threshold",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#childhealthprocessoptions",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#runchildhealthprocess",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/child-health.md#authoring-and-migration-in-008",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/cli-scaffold.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/cli-scaffold.md#the-problem-the-scaffold-solves",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/cli-scaffold.md#the-everyday-flow",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/cli-scaffold.md#installing-a-plugin-is-installing-a-capability",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/cli-scaffold.md#generated-then-owned",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/cli-scaffold.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#prerequisites",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#step-1-choose-the-plugin-kind",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#step-2-add-the-plugin",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#step-3-generate-registries-and-wire-the-database",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#step-4-verify-the-plugin-is-registered",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#manage-plugins-later",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/add-a-plugin.md#next-steps",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#prerequisites",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-1-scaffold-the-two-tier-skeleton",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-2-write-the-manifest-descriptor-scaffoldpluginjson",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-3-export-the-manifest-from-modts",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-4-author-a-contribution",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-5-register-the-plugin-in-netscriptconfigts",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-6-generate-the-registry",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#step-7-verify-it-is-wired-up",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#declare-health-through-metadata",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#a-real-multi-package-exemplar-the-auth-plugin",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#production-pitfalls",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/author-a-plugin.md#next-steps",
+    "group": 10
+  },
+  {
+    "source": "orchestration-runtime/how-to/deno-lsp-code-intelligence.md",
+    "group": 12
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md#configure-the-target-deploytargetsdeno-deploy",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md#the-workflow-plan-preview-production",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md#the-unstable-api-guard",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md#troubleshooting",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-deno-deploy.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#step-1-confirm-the-apphost-was-scaffolded",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#step-2-restore-the-apphost-sdk-once",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#step-3-start-the-resource-graph",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#step-4-initialize-the-database-through-the-running-apphost",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#step-5-use-the-dashboard",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#troubleshooting",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#services-never-become-ready-a-remote-docker-daemon",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy-local-aspire.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#the-mental-model-three-layers",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-1-know-your-deployable-units-appsettingsjson",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-2-build-and-validate-a-release-artifact",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-3-provision-backing-services",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-4-choose-an-orchestration-path",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-5-wire-generated-ci-and-promotion",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-6-run-a-process-by-hand-the-bare-metal-primitive",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#step-7-verify-the-deployment",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/deploy.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md#detached-startup-with-json-output",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md#inspecting-running-instances-with-aspire-ps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md#startup-timeout-budget-versus-aspire-wait",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md#parallel-isolation-with---isolated",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md#cleanup-and-teardown",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/detached-start-agents-ci.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#step-1-drain-a-service-with-onshutdown",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#step-2-configure-the-drain-budget-via-serve",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#step-3-drain-a-worker-runtime",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#step-4-stop-a-queue-consumer-cleanly",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#step-5-compose-the-whole-app-under-one-budget",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#in-production-pitfalls",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/graceful-shutdown.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/index.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md#generate-the-delivery-job",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/cli"
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md#source-deliveries-from-committed-command-outbox-rows",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/service/commands/relay"
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md#signing-and-receiver-deduplication",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md#retry-budget-outcome-and-dead-letters",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md#non-goals",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "orchestration-runtime/how-to/outbound-webhooks.md#next-steps",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md#prerequisites",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md#create-an-override-topic",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md#watch-and-apply-changes",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md#roll-back",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md#failure-modes",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/upgrade-aspire-17.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/upgrade-aspire-17.md#1-install-aspire-cli-1700-and-netscript-0010",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/upgrade-aspire-17.md#2-migrate-a-legacy-nodejs-aspirepackagejson-workspace",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/upgrade-aspire-17.md#3-preserve-pre-existing-container-sql-server-passwords",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/how-to/upgrade-aspire-17.md#4-verify-the-upgraded-workspace",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/index.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/index.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md#two-layers",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md#minimal-example",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md#key-types",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md#resolution-precedence",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md#runtime-override-layout",
+    "group": 4
+  },
+  {
+    "source": "orchestration-runtime/runtime-config.md#next-steps",
+    "group": 4
+  },
+  {
+    "source": "quickstart.vto",
+    "group": 0,
+    "to": "page",
+    "target": "/start/create-a-project/",
+    "renderedAnchors": [
+      "quickstart",
+      "1-install-the-cli",
+      "2-scaffold-the-workspace",
+      "know-what-you-own",
+      "3-start-the-resource-graph",
+      "4-prepare-the-database",
+      "how-the-database-contract-is-derived",
+      "verify-your-progress",
+      "troubleshooting",
+      "tour-the-generated-pages",
+      "build-a-feature-through-the-cli",
+      "pages-and-ui-components",
+      "set-up-coding-agents",
+      "stop-the-workspace"
+    ]
+  },
+  {
+    "source": "reference/ai/index.md",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#sub-path-exports",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#composition-root-and-model-registry-netscriptai",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#domain-contracts-netscriptaicontracts",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#capability-ports-netscriptaiports",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#model-providers",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#tools-netscriptaitools",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#agent-loop-netscriptaiagent",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#mcp-netscriptaimcp",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#mcp-apps-netscriptaimcp-apps",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#a2ui-mcp-catalog-netscriptaia2uimcp",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#a2ui-v10-protocol-core-netscriptaia2ui",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#a2ui-express-streaming-netscriptaia2uiexpress",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#a2ui-typescript-macros-netscriptaia2uimacros",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#testing-netscriptaitesting",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#configuration",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/index.md#examples",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#sub-path-exports",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#the-skill-document",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#progressive-disclosure",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#surface",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#default-runtime-port",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#examples",
+    "group": 5
+  },
+  {
+    "source": "reference/ai/skills.md#installed-netscript-skills",
+    "group": 5
+  },
+  {
+    "source": "reference/aspire/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#diagnostics-root-export",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#config-parsing-netscriptaspireconfig",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#schema-generation-netscriptaspireschema",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#config-types-netscriptaspiretypes",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#constants-netscriptaspireconstants",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#composition-netscriptaspireapplication",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#adapters-netscriptaspireadapters",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#testing-netscriptaspiretesting",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#production-aggregate-netscriptaspirepublic",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#generated-apphost",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#generated-garnet-version",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#readiness-contract",
+    "group": 4
+  },
+  {
+    "source": "reference/aspire/index.md#aspire-cli-polling-and-server-memory",
+    "group": 4
+  },
+  {
+    "source": "reference/auth-better-auth/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-better-auth/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-better-auth/index.md#factories",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-better-auth/index.md#options-and-integration-types",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-better-auth/index.md#re-exported-auth-contracts",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md#backend-and-flow-factories",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md#cookie-environment-and-discovery-helpers",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md#main-types",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md#https-and-trusted-proxies",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-kv-oauth/index.md#oauth-callback-errors",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-workos/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-workos/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-workos/index.md#factories",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-workos/index.md#options-and-result-types",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-workos/index.md#re-exported-auth-contracts",
+    "group": 8
+  },
+  {
+    "source": "reference/auth-workos/index.md#subject-wide-revocation",
+    "group": 8
+  },
+  {
+    "source": "reference/cli/commands.md",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#init-scaffold-a-workspace",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#agent-install-and-run-agent-tooling",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#config-inspect-and-mutate-configuration",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#marketplace-discover-and-publish-plugins",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#generate-code-generation",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#plugin-extended-verbs",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#service-extended-verbs",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#contract-extended-verbs",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#db-extended-verbs",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#tokens-fresh-application-design-tokens",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#ui-fresh-ui-registry",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#uimigrate-migrate-app-owned-fresh-ui-copies-and-fresh-runtime-code",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#deploy-cloud-and-container-targets",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/commands.md#aspire-generated-surface-check",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#cli-composition",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#plugin-host-loading",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#plugin-verb-dispatch",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#plugin-scaffolding",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#types",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#netscriptcliscaffolding",
+    "group": 4
+  },
+  {
+    "source": "reference/cli/index.md#netscriptclitesting",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#authoring",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#loading-and-runtime-cache",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#environment",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#workspace-discovery",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#diagnostics",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#types",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#sub-path-config-merge",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#sub-path-config-paths",
+    "group": 4
+  },
+  {
+    "source": "reference/config/index.md#sub-path-config-schema-plugins",
+    "group": 4
+  },
+  {
+    "source": "reference/contracts/index.md",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#sub-path-exports",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#base-contract",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#schema-helper-factories",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#errors",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#pagination-schemas",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#constants",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#diagnostics",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#result-and-error-types",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#schema-and-pagination-types",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#schema-option-types",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#netscriptcontractscrud",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#netscriptcontractsquery",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#netscriptcontractstransform",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#command-contracts",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#netscriptcontractsstreams",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#netscriptcontractstypebox",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#netscriptcontractsmcp",
+    "group": 7
+  },
+  {
+    "source": "reference/contracts/index.md#examples",
+    "group": 7
+  },
+  {
+    "source": "reference/cron/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#scheduler-factory",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#cron-expression-utilities",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#constants",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#scheduler-contract",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#types",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#adapters",
+    "group": 2
+  },
+  {
+    "source": "reference/cron/index.md#examples",
+    "group": 2
+  },
+  {
+    "source": "reference/database/index.md",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#sub-path-exports",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#ports",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#root-extras",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#adapters",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#extensions",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#scripts",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#tracing",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#testing",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#command-persistence",
+    "group": 9
+  },
+  {
+    "source": "reference/database/index.md#opt-in-pg-fast-client",
+    "group": 9
+  },
+  {
+    "source": "reference/devtools-core/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#example",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#envelope-and-negotiation",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#identity",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#zones",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#ordering",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#diagnosis",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#errors",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#devtools-family",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#devtools-zone-data",
+    "group": 4
+  },
+  {
+    "source": "reference/devtools-core/index.md#devtools-ui-nodes",
+    "group": 4
+  },
+  {
+    "source": "reference/directory-ldap/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/directory-ldap/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/directory-ldap/index.md#root-surface-",
+    "group": 8
+  },
+  {
+    "source": "reference/directory-ldap/index.md#related-docs",
+    "group": 8
+  },
+  {
+    "source": "reference/email/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/email/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/email/index.md#related-packages",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-runtime/index.md",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-runtime/index.md#try-a-request",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-runtime/index.md#render-a-page",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-runtime/index.md#sub-path-exports",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-runtime/index.md#app-and-request-contracts",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-runtime/index.md#rendering-and-interaction",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-runtime/index.md#build-and-generated-code",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh-ui-themes/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui-themes/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui-themes/index.md#theme-content",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#component-contracts",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#class-name-helper",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#icon-primitive",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#status-and-risk-tone-helpers",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#datagrid",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#dropzone-registry-component",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#redirect-flash-toast-helpers",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#interactive-namespaces-and-contracts",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#desktop-chrome",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#l0-primitives",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#generative-ui-renderer-netscriptfresh-uiairender-ui",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#data-display-registry-components",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#embedded-registry",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#registry-protocol",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#token-build-tooling",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh-ui/index.md#mcp-apps-preact-host-and-tier-3-widgets-netscriptfresh-uimcp-apps",
+    "group": 3
+  },
+  {
+    "source": "reference/fresh/index.md",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#sub-path-exports",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#root-entrypoint",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshserver",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshbuilders",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshroute",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshnavigation",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshdefer",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshform",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfresherror",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshstreams",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshai",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshaisandbox",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshquery",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshinteractive",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshvite",
+    "group": 6
+  },
+  {
+    "source": "reference/fresh/index.md#netscriptfreshtesting",
+    "group": 6
+  },
+  {
+    "source": "reference/index.md",
+    "group": 13
+  },
+  {
+    "source": "reference/index.md#page-paths",
+    "group": 13
+  },
+  {
+    "source": "reference/index.md#cli-command-coverage",
+    "group": 13
+  },
+  {
+    "source": "reference/kv/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#shared-lifecycle",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#adapters",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#store-contracts",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#keys-entries-and-options",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#atomic-operations",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#watch-events",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#netscriptkvquota",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#netscriptkvredis",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#netscriptkvkvdex",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#netscriptkvsingleflight",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#netscriptkvtesting",
+    "group": 2
+  },
+  {
+    "source": "reference/kv/index.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "reference/logger/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#configuration",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#logger-creators",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#re-exported-logtape-primitives",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#types",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#netscriptloggermiddleware",
+    "group": 4
+  },
+  {
+    "source": "reference/logger/index.md#netscriptloggerorpc",
+    "group": 4
+  },
+  {
+    "source": "reference/mcp/index.md",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#sub-path-exports",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#server-composition",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#tool-contracts",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#record-drift",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#output-bounds",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#command-policy",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#ports",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#generated-export-corpus",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#default-adapters",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#netscriptmcpcli",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#telemetry-binding-and-sample-evidence",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#data-boundary",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#declared-plugin-runtime-health",
+    "group": 12
+  },
+  {
+    "source": "reference/mcp/index.md#ui-registry-discovery",
+    "group": 12
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#sub-path-exports",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#root-surface-netscriptplugin-ai-core",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#full-contract-surface-netscriptplugin-ai-corecontractsv1",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#the-v1ai-route-surface",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#sse-chat-contract-durable-chat",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#base-contract-extension",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#binding-the-contract-aicontractv1-airouter",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#validating-io-on-the-contractsv1-subpath",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai-core/index.md#how-the-ai-plugin-stack-consumes-this-contract",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#sub-path-exports",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#plugin-manifest-netscriptplugin-ai",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#connector-netscriptplugin-aiadapter",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#contract-netscriptplugin-aicontracts",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#mcp-servers-through-service-discovery",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#install-and-variants",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#configuration",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#doctor",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#scaffolded-output",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#examples",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-ai/index.md#related-guides",
+    "group": 5
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md#backend-ports-and-errors",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md#factories-and-helpers",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md#contracts-schemas-and-constants",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md#common-types",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth-core/index.md#remote-session-verification",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth/index.md#plugin-manifest",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth/index.md#constants",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth/index.md#remote-session-verification",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-auth/index.md#auth-packages",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-directory-core/index.md",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-directory-core/index.md#sub-path-exports",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-directory-core/index.md#port-and-typed-errors",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-directory-core/index.md#domain-types-and-invariants",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-directory-core/index.md#testing-kit",
+    "group": 8
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#sub-path-exports",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#example",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#authoring",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#the-app-family",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#zones",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#contribution-kinds",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#descriptors-and-field-hints",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#secrets",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#plugin-catalog",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#portable-loaders",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#discovery",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#spine-envelope-and-negotiation",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#spine-identity",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#spine-zones",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#spine-ordering",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#spine-diagnosis",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-frontend-core/index.md#spine-errors",
+    "group": 6
+  },
+  {
+    "source": "reference/plugin-notifications-core/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-notifications-core/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-notifications-core/index.md#related-packages",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-notifications/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-notifications/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-notifications/index.md#environment-variables",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-notifications/index.md#related-packages",
+    "group": 3
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#root-surface-netscriptplugin-sagas-core",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#handlers-are-synchronous",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#composing-a-runtime",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#checked-command-sink",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#atomic-worker-command-effects",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#kv-retention",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#discovery-metadata",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-sagas-core/index.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#root-surface-netscriptplugin-streams-core",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#bounded-streams-retention-and-trim",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#the-sse-contract-netscriptplugin-streams-coresse",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#opt-in-tcp-sse-hub-netscriptplugin-streams-coretcp-sse",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#revocable-stream-proxy-netscriptplugin-streams-coreproxy",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#telemetry-and-testing",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#checked-command-sink",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#discovery-metadata",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-streams-core/index.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md#receive-a-github-webhook-and-verify-its-signature",
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md#sub-path-exports",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md#root-surface-netscriptplugin-triggers-core",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md#kv-retention",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md#discovery-metadata",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/discovery"
+  },
+  {
+    "source": "reference/plugin-triggers-core/index.md#next-steps",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#sub-path-exports",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#root-surface-netscriptplugin-workers-core",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#job-context-cancellation",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#checked-command-sink",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/integration/commands"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#kv-retention",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#discovery-metadata",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/discovery"
+  },
+  {
+    "source": "reference/plugin-workers-core/index.md#next-steps",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
+  },
+  {
+    "source": "reference/plugin/index.md",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#sub-path-exports",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#plugin-definition",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#diagnostics",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#errors",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#contributions",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#root-composition-validation",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#manifest-types",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#lifecycle-and-context",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginconfig",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginabstracts",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginadapter",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptplugincli",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginsdk",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginloader",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginprotocol",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginscaffold",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptplugintesting",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptplugintemplates",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptplugincontract-base",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginservice",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#netscriptpluginhealth",
+    "group": 10
+  },
+  {
+    "source": "reference/plugin/index.md#plugin-runtime-health-aggregation",
+    "group": 10
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#sub-path-exports",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#adapter-factory",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#connected-adapter",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#query-and-result-types",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#configuration-types",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#runtime-and-deployment-constraints",
+    "group": 9
+  },
+  {
+    "source": "reference/prisma-adapter-mysql/index.md#examples",
+    "group": 9
+  },
+  {
+    "source": "reference/push-fcm/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/push-fcm/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/push-fcm/index.md#related-packages",
+    "group": 3
+  },
+  {
+    "source": "reference/push-webpush/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/push-webpush/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/push-webpush/index.md#related-packages",
+    "group": 3
+  },
+  {
+    "source": "reference/queue/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#factory-functions",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#port-contracts",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#errors",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#validation",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#adapters",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#testing",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#examples",
+    "group": 2
+  },
+  {
+    "source": "reference/queue/index.md#next-steps",
+    "group": 2
+  },
+  {
+    "source": "reference/runtime-config/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#loaders-and-watchers",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#override-accessors",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#diagnostics",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#configuration-types",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#diagnostics-types",
+    "group": 4
+  },
+  {
+    "source": "reference/runtime-config/index.md#topic-constants-and-aliases",
+    "group": 4
+  },
+  {
+    "source": "reference/sagas/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#plugin-manifest-netscriptplugin-sagas",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#runtime-netscriptplugin-sagasruntime",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#api-contract-netscriptplugin-sagascontracts",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#streams-netscriptplugin-sagasstreams",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#cli-and-aspire",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#atomic-worker-commands-with-query-projection",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#core-package",
+    "group": 2
+  },
+  {
+    "source": "reference/sagas/index.md#examples",
+    "group": 2
+  },
+  {
+    "source": "reference/sdk/index.md",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#sub-path-exports",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#composition-preset-defineservices",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#service-clients-netscriptsdkclient",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#in-process-service-link-netscriptsdkin-process",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#server-side-query-factories-netscriptsdkquery",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#cache-engine-netscriptsdkcache",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#query-client-tanstack-integration-netscriptsdkquery-client",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#collections-netscriptsdkcollections",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#service-discovery-netscriptsdkdiscovery",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#durable-streams-netscriptsdkstreams",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#react-native-stream-collections",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#telemetry-netscriptsdktelemetry",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#ports-netscriptsdkports",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#openapi-helpers",
+    "group": 7
+  },
+  {
+    "source": "reference/sdk/index.md#related-guides",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#sub-path-exports",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#builder-and-presets",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#health-primitives",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#rpc-openapi-and-docs-handlers",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#request-body-limit",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#rate-limits-and-client-addresses",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#error-and-routing-handlers",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#configuration-and-option-types",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#service-surface-types",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#health-types",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#router-and-context-type-aliases",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#contract-declared-authentication-and-authorization",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#command-definitions-and-codecs",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#command-testing",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#command-executor",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#command-outbox-relay",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#netscriptservicehttp-surface",
+    "group": 7
+  },
+  {
+    "source": "reference/service/index.md#related-guides",
+    "group": 7
+  },
+  {
+    "source": "reference/sms/index.md",
+    "group": 3
+  },
+  {
+    "source": "reference/sms/index.md#sub-path-exports",
+    "group": 3
+  },
+  {
+    "source": "reference/sms/index.md#related-packages",
+    "group": 3
+  },
+  {
+    "source": "reference/streams/index.md",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#sub-path-exports",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#sub-path-service",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#plugin-manifest",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#topic-authoring",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#sub-path-cli",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#sub-path-scaffolding",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#sub-path-e2e",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#sub-path-aspire",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#core-package",
+    "group": 2
+  },
+  {
+    "source": "reference/streams/index.md#examples",
+    "group": 2
+  },
+  {
+    "source": "reference/telemetry/convention.md",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/convention.md#semantic-convention-opt-in",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/convention.md#checklist",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/convention.md#attribute-builders",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#sub-path-exports",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#native-http-spans-in-netscripttelemetryhono",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#root-entrypoint",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#configuration-netscripttelemetryconfig",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#tracer-netscripttelemetrytracer",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#context-netscripttelemetrycontext",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#attributes-netscripttelemetryattributes",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#instrumentation-netscripttelemetryinstrumentation",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#registry-netscripttelemetryregistry",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#orpc-netscripttelemetryorpc",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#mcp-netscripttelemetrymcp",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#command-telemetry",
+    "group": 4
+  },
+  {
+    "source": "reference/telemetry/index.md#sdk-process-ownership",
+    "group": 4
+  },
+  {
+    "source": "reference/triggers/index.md",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
+  },
+  {
+    "source": "reference/triggers/index.md#sub-path-exports",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
+  },
+  {
+    "source": "reference/triggers/index.md#plugin-manifest",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
+  },
+  {
+    "source": "reference/triggers/index.md#manifest-constants",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
+  },
+  {
+    "source": "reference/triggers/index.md#manifest-types",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
+  },
+  {
+    "source": "reference/triggers/index.md#aspire-aspire",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers/aspire"
+  },
+  {
+    "source": "reference/triggers/index.md#core-package",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
+  },
+  {
+    "source": "reference/triggers/index.md#file-watch-health",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers/runtime"
+  },
+  {
+    "source": "reference/triggers/index.md#examples",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/testing"
+  },
+  {
+    "source": "reference/watchers/index.md",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#sub-path-exports",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#factory",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#watcher",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#strategy-selection-and-failures",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#filters",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#failure-tracking",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#filesystem-helpers",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#interfaces",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#type-aliases",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#internals",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/watchers/index.md#examples",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
+  },
+  {
+    "source": "reference/workers/index.md",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
+  },
+  {
+    "source": "reference/workers/index.md#sub-path-exports",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
+  },
+  {
+    "source": "reference/workers/index.md#plugin-manifest-netscriptplugin-workers",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workersaspire",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/aspire"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workerscli",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/cli"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workerscontracts",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/contracts"
+  },
+  {
+    "source": "reference/workers/index.md#sub-path-service",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/service"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workersservices",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/services"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workersstreams",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/streams"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workersstreamsserver",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/streams/server"
+  },
+  {
+    "source": "reference/workers/index.md#netscriptplugin-workersworker",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/worker"
+  },
+  {
+    "source": "reference/workers/index.md#core-package",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
+  },
+  {
+    "source": "reference/workers/index.md#examples",
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/workflow"
+  },
+  {
+    "source": "services-sdk/command-compatibility.md",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-compatibility.md#preserve-replay-semantics-during-a-rollout",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-compatibility.md#choose-a-store-with-real-transaction-guarantees",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-compatibility.md#qualify-a-custom-store",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-compatibility.md#retention-and-downstream-compatibility",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-operations.md",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-operations.md#reconcile-a-lost-response",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-operations.md#read-failures-by-boundary",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-operations.md#recover-relay-leases-and-terminal-rows",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-operations.md#prune-only-settled-unleased-rows",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-relay.md",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-relay.md#compose-one-relay-in-your-existing-backend",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-relay.md#follow-the-three-boundaries",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-relay.md#bound-retries-and-retain-failures",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-relay.md#deliver-outbound-webhooks",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-security.md",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-security.md#normalize-transport-metadata-once",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-security.md#minimize-durable-data",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/command-security.md#keep-the-delivery-boundary-trusted",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/commands.md",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/commands.md#run-an-atomic-command",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/commands.md#put-every-database-write-on-the-supplied-transaction",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/commands.md#expected-version-and-idempotency-are-different-controls",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/commands.md#persist-only-bounded-records",
+    "group": 9
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#prerequisites",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#1-scaffold-the-service",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#2-define-the-contract",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#3-implement-the-handlers",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#4-serve-it-with-defineservice",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#5-run-and-verify",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#production-pitfalls",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/add-a-service.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#use-the-provisioned-file-reference",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#declare-the-audience-in-the-contract",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#compose-the-explicit-service-policy",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#call-from-another-backend",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#verify-both-projections",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#rotate-the-installation-credential",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-internal-procedures.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md#choose-a-binding-mode",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md#isolate-async-context-at-startup",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md#cancel-in-flight-calls-and-streams",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md#registry-rules-and-cache-isolation",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md#http-parity-boundaries",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/call-services-in-process.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md#prerequisites",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md#1-correlate-http-and-procedure-requestid",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md#2-add-post-auth-procedure-rate-limits",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md#3-enforce-procedure-level-authentication-and-authorization",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md#4-start-without-a-network-listener",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/configure-the-procedure-pipeline.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#prerequisites",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#1-declare-the-service-reference",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#2-regenerate-the-aspire-helpers",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#3-construct-the-typed-client",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#4-call-it-and-handle-typed-errors",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#many-services-at-once-with-defineservices",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#manual-non-aspire-resolution",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#end-to-end-in-one-pass",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#production-pitfalls",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/discover-services.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#prerequisites",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#1-turn-it-on-with-defineservice",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#2-check-the-endpoints",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#3-mount-the-primitives-on-a-host-app-optional",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#option-keys",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#production-pitfalls",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/expose-openapi-scalar.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/handle-sdk-errors.md",
+    "group": 0,
+    "to": "page",
+    "target": "/guides/apis/handle-a-missing-record/"
+  },
+  {
+    "source": "services-sdk/how-to/handle-sdk-errors.md#1-narrow-declared-errors-then-inspect-http-status",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/apis/handle-a-missing-record/"
+  },
+  {
+    "source": "services-sdk/how-to/handle-sdk-errors.md#2-how-the-x-netscript-rpc-protocol-readiness-signal-works",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/apis/call-a-service/"
+  },
+  {
+    "source": "services-sdk/how-to/handle-sdk-errors.md#3-understand-the-sdk-redirect-guard",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/apis/call-a-service/"
+  },
+  {
+    "source": "services-sdk/how-to/handle-sdk-errors.md#next-steps",
+    "group": 0,
+    "to": "dropped",
+    "reason": "Each guide writes its own next-page links."
+  },
+  {
+    "source": "services-sdk/how-to/host-plugin-services.md",
+    "group": 10
+  },
+  {
+    "source": "services-sdk/how-to/host-plugin-services.md#start-workers-with-the-host-context",
+    "group": 10
+  },
+  {
+    "source": "services-sdk/how-to/host-plugin-services.md#guard-the-streams-raw-routes",
+    "group": 10
+  },
+  {
+    "source": "services-sdk/how-to/host-plugin-services.md#origins-listener-precedence-and-lifecycle",
+    "group": 10
+  },
+  {
+    "source": "services-sdk/how-to/host-plugin-services.md#add-an-internal-caller-explicitly",
+    "group": 10
+  },
+  {
+    "source": "services-sdk/how-to/host-plugin-services.md#adoption-boundary",
+    "group": 10
+  },
+  {
+    "source": "services-sdk/how-to/index.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/protect-an-anonymous-route.md",
+    "group": 8
+  },
+  {
+    "source": "services-sdk/how-to/protect-an-anonymous-route.md#reserve-the-quota-in-kv",
+    "group": 8
+  },
+  {
+    "source": "services-sdk/how-to/protect-an-anonymous-route.md#choose-a-trustworthy-client-key",
+    "group": 8
+  },
+  {
+    "source": "services-sdk/how-to/protect-an-anonymous-route.md#bound-storage-and-contention",
+    "group": 8
+  },
+  {
+    "source": "services-sdk/how-to/protect-an-anonymous-route.md#eliminate-boundary-doubling-with-rolling-gcra-quotas",
+    "group": 8
+  },
+  {
+    "source": "services-sdk/how-to/protect-an-anonymous-route.md#next-steps",
+    "group": 8
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#share-the-listener-and-divide-the-pool",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#compile-one-service",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#build-the-workspace-for-the-container",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#cache-authentication-only-within-the-revocation-window",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#coalesce-concurrent-misses",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#disable-redundant-rpc-plugins",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/how-to/run-a-service-in-production.md#verify-tracing-in-the-final-binary",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/index.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/index.md#guides",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/index.md#learn-do-look-up",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#what-it-is",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#minimal-example",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#key-types-first",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#constructing-the-client-factory",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#typed-request-contributions",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#service-discovery-query-client",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#safe-error-narrowing",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#production-notes",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/sdk.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/service-layout.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/service-layout.md#generated-single-entity-layout",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/service-layout.md#vocabulary-and-dependency-direction",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/service-layout.md#collapse-decision-table",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/service-layout.md#migrate-an-existing-service",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/service-layout.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#when-to-use-a-service",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#what-it-is",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#the-contract-is-the-source-of-truth",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#two-ways-to-construct-a-service",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#endpoints-ports",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#openapi-spec-scalar-docs",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#health-readiness-liveness",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#graceful-shutdown",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#tls-http2-opt-in",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#service-layer-authn-authz-middleware",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#protect-routes-and-procedures-with-quotas",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#procedure-pipeline-stream-proxies-and-non-listening-startup",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#production-notes",
+    "group": 7
+  },
+  {
+    "source": "services-sdk/services.md#next-steps",
+    "group": 7
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#step-1-preview-the-scaffold-with-a-dry-run",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#step-2-create-the-workspace",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#step-3-add-the-streams-runtime",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#step-4-set-your-model-key",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#step-5-bring-up-orchestration",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#verify-your-progress",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/01-scaffold.md#what-you-built",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#the-four-seams",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#step-1-the-model-call",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#step-2-the-route-contract",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#step-3-the-session-route",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#step-4-the-one-stream-proxy",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#verify-your-progress",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/02-durable-chat-route.md#what-you-built",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#step-1-copy-the-ai-component-collection",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#step-2-seed-the-first-paint",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#step-3-the-chat-island",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#step-4-rich-blocks-with-chat-render",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#verify-your-progress",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/03-chat-ui.md#what-you-built",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#step-1-define-the-tool",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#step-2-pass-the-tool-to-the-model",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#step-3-render-the-tool-call-as-a-card",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#verify-your-progress",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/04-tool-call.md#what-you-built",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#the-pieces",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#step-1-declare-the-server-pool",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#step-2-bridge-a-pooled-tool-into-the-chat-turn",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#step-3-mount-the-sandbox-route",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#step-4-render-the-widget",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#verify-your-progress",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/05-mcp.md#what-you-built",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#the-live-half-of-a-durable-stream",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#step-1-subscribe-from-the-island",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#step-2-tear-down-cleanly",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#verify-your-progress",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#what-you-built",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/06-live-streaming.md#next-steps",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/index.md",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/index.md#what-you-will-build",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/index.md#before-you-begin",
+    "group": 5
+  },
+  {
+    "source": "tutorials/chat/index.md#the-arc-route-ui-tools-mcp-live-streaming",
+    "group": 5
+  },
+  {
+    "source": "tutorials/eis-chat/01-scaffold.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/02-message-contract.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/03-deliver-worker.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/03-deliver-worker.md#step-1-install-and-register-the-job",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/03-deliver-worker.md#step-2-validate-work-then-confirm-delivery",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/03-deliver-worker.md#step-3-enqueue-and-observe",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/03-deliver-worker.md#step-4-own-producer-shutdown-in-the-process",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/04-live-stream.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/eis-chat/index.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#step-1-preview-the-scaffold-with-a-dry-run",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#step-2-create-the-workspace",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#step-3-add-the-workers-plugin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#step-4-add-the-triggers-plugin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#step-5-bring-up-orchestration",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/01-scaffold.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#step-1-create-the-watched-folder",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#step-2-scaffold-the-import-job",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#step-3-scaffold-the-file-watch-trigger",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#step-4-enqueue-the-job-from-the-trigger",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#step-5-register-the-job",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/02-import-job.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#step-1-write-the-transform-script",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#step-2-define-the-task-permissions-included",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#step-3-write-the-runner",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#step-4-run-the-transform",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#step-5-the-same-chain-in-another-language",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/03-polyglot-transform.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#step-1-choose-a-queue-provider",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#step-2-size-worker-concurrency-in-config",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#step-3-add-a-cron-schedule",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#step-4-load-the-new-trigger",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/04-queue-and-cron.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#step-1-understand-the-graph-you-are-about-to-run",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#step-2-restore-and-run",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#step-3-initialize-the-database-through-the-running-apphost",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#step-4-watch-the-pipeline-run-end-to-end",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/05-deploy.md#next-steps",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/index.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/index.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/index.md#the-arc",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/index.md#the-chapters",
+    "group": 11
+  },
+  {
+    "source": "tutorials/erp-sync/index.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/index.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/index.md#five-tracks-five-applications",
+    "group": 11
+  },
+  {
+    "source": "tutorials/index.md#not-sure-which-to-pick",
+    "group": 11
+  },
+  {
+    "source": "tutorials/index.md#prerequisites",
+    "group": 11
+  },
+  {
+    "source": "tutorials/index.md#when-you-finish",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#step-1-preview-the-scaffold-with-a-dry-run",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#step-2-create-the-workspace",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#step-3-tour-what-you-got",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#step-4-look-at-the-fresh-app-entry-point",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#step-5-bring-up-orchestration",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/01-scaffold.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#step-1-read-the-orders-contract",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#step-2-read-the-handler",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#step-3-serve-it-with-defineservice",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#step-4-initialize-the-database",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/02-contract-to-service.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#choose-how-an-open-screen-gets-fresh-data",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#step-1-create-the-typed-service-client",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#step-2-add-the-cache-first-query-factory",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#step-3-understand-the-calling-shapes",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/03-sdk-cache-first-query.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#the-mental-model-layer-partial-island",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#step-1-declare-the-route-contract",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#step-2-define-the-page-and-cache-first-resource-pipeline",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#step-3-add-layers-and-partials",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#step-4-hydrate-the-queryisland-client-side",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#step-5-render-the-deferred-stats-layer",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/04-definePage-QueryIsland.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#step-1-open-a-streamdb-handle",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#step-2-drive-a-table-with-uselivequery",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#step-3-seed-the-island-from-the-server",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#step-4-wrap-the-island-in-queryisland",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#point-it-at-your-own-stream",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/05-live-stream.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#step-1-restore-the-apphost-sdk-once",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#step-2-start-the-whole-graph",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#step-3-open-the-live-dashboard",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#step-4-watch-a-request-flow-through-the-graph",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/06-deploy.md#next-steps",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/index.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/index.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/index.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/index.md#the-arc-contract-client-query-island-stream",
+    "group": 11
+  },
+  {
+    "source": "tutorials/live-dashboard/index.md#start-the-track",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#step-1-preview-the-scaffold-with-a-dry-run",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#step-2-create-the-workspace",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#step-3-tour-what-you-got",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#step-4-bring-up-orchestration",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/01-scaffold.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#prerequisites",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#step-1-read-the-generated-contract",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#step-2-follow-the-implementation",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#step-3-read-the-service-entry-point",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#step-4-call-the-typed-catalog",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/02-catalog-service.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#step-1-scaffold-the-cart-contract",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#step-2-define-the-cart-schemas",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#step-3-add-the-remaining-procedures",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#step-4-derive-a-typed-client",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/03-cart-contracts.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#step-1-add-the-checkout-runtime-plugins",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#step-2-read-the-saga-builder",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#step-3-scaffold-the-checkout-saga",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#step-4-enqueue-payment-through-the-triggers-api",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#step-5-author-the-payment-worker-job",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#step-6-type-check-the-workflow",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/04-checkout-saga.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#step-1-check-the-triggers-plugin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#step-2-author-the-shipping-update-job-and-the-verified-webhook",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#step-3-choose-immediate-work-or-one-shot-replay",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#step-4-route-shape-raw-webhook-ingress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#step-5-set-the-secret-and-start-the-triggers-service",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/05-shipping-webhook.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#step-1-declare-the-bound-route-contract",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#step-2-one-typed-module-per-service",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#step-3-read-and-mutate-in-the-island",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#step-4-wire-the-route-to-the-page",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/06-storefront-ui.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#step-1-confirm-the-apphost-was-scaffolded",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#step-2-restore-the-apphost-sdk-once",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#step-3-start-the-whole-resource-graph",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#step-4-use-the-dashboard",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/07-deploy.md#next-steps",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/index.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/index.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/index.md#the-shape-of-the-app",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/index.md#who-this-is-for",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/index.md#the-seven-chapters",
+    "group": 11
+  },
+  {
+    "source": "tutorials/storefront/index.md#start-the-track",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#step-1-preview-the-scaffold",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#step-2-create-my-workspace",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#step-3-tour-what-you-got",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#step-4-bring-up-orchestration",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/01-scaffold.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#step-1-add-the-auth-plugin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#step-2-choose-a-backend-with-netscript_auth_backend",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#step-3-confirm-the-backends-storage-requirements",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#step-4-configure-the-kv-oauth-backend",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#step-5-compose-the-backend-in-code",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#step-6-verify-a-session-through-the-app",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/02-auth.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#step-1-scaffold-the-second-database",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#step-2-restart-aspire-so-the-container-joins-the-graph",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#step-3-define-the-workspace-models",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#step-4-migrate-and-generate-the-second-datasource",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#step-5-query-the-workspace-client",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#extend-app-level-org-scoping",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/03-workspace-data.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#step-1-add-the-workers-plugin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#step-2-read-the-job-authoring-api",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#step-3-scaffold-the-provision-member-job",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#step-4-confirm-the-generated-registry",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#step-5-trigger-the-job",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/04-provision-job.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#step-1-declare-access-on-the-procedure-contract",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#step-2-build-the-authenticator-and-contract-authorizer",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#step-3-implement-the-contract-and-layer-the-guard",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#step-4-call-the-guarded-service-with-the-generated-typed-client",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#step-5-call-the-guarded-route",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/05-route-authz.md#next-steps",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#before-you-begin",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#step-1-restore-the-apphost-sdk-once",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#step-2-start-the-whole-graph",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#step-3-use-the-dashboard",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#verify-your-progress",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#what-you-built",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/06-deploy.md#next-steps",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/index.md",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/index.md#what-you-will-build",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/index.md#the-arc-auth-session-authz",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/index.md#who-this-is-for",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/index.md#the-six-chapters",
+    "group": 11
+  },
+  {
+    "source": "tutorials/workspace/index.md#start-the-track",
+    "group": 11
+  },
+  {
+    "source": "versions.page.ts",
+    "group": 13
+  },
+  {
+    "source": "web-layer/builders.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/builders.md#the-builder-chain",
+    "group": 6
+  },
+  {
+    "source": "web-layer/builders.md#building-a-page",
+    "group": 6
+  },
+  {
+    "source": "web-layer/builders.md#builder-methods",
+    "group": 6
+  },
+  {
+    "source": "web-layer/builders.md#partials",
+    "group": 6
+  },
+  {
+    "source": "web-layer/builders.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/builders.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#compared-with-bare-fresh",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#deferred-one-promise-one-boundary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#deferpage-a-cached-region-with-a-policy",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#deferpage-from-a-page-layer",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#the-policy-engine",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#the-client-decision",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#the-transport-underneath",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#observability",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#streaming-ui-with-durable-streams",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/defer-streaming-ui.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/error.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/error.md#the-model",
+    "group": 6
+  },
+  {
+    "source": "web-layer/error.md#wrapping-a-loader",
+    "group": 6
+  },
+  {
+    "source": "web-layer/error.md#rendering-the-error",
+    "group": 6
+  },
+  {
+    "source": "web-layer/error.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/error.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#what-bare-fresh-makes-you-write",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#one-call-four-installs",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#the-submission-pipeline",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#runtimeformstate-the-props-contract",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#fields-constraints-and-the-markup-they-generate",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#repeatable-fields-collections-and-intents",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#csrf",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#idempotency-an-id-not-a-guarantee",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#progressive-enhancement",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#server-round-trip-or-island-mutation",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#the-narrower-helper-surface",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/form.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/fresh-ui.md",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#two-layers-one-design-grammar",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#the-meta-framework-netscriptfresh",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#the-scaffolded-app-appsdashboard",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#contract-driven-by-default",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#the-design-system-owned-components",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#scope",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#endpoints-ports",
+    "group": 3
+  },
+  {
+    "source": "web-layer/fresh-ui.md#next-steps",
+    "group": 3
+  },
+  {
+    "source": "web-layer/generated-surface.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/generated-surface.md#refreshing-the-route-tree",
+    "group": 6
+  },
+  {
+    "source": "web-layer/generated-surface.md#rename-safety-and-manual-lifecycle",
+    "group": 6
+  },
+  {
+    "source": "web-layer/generated-surface.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#1-install-the-desktop-ui-collection",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#2-bind-your-existing-router-in-the-native-host",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#3-call-the-contract-from-the-webview",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#4-wire-native-chrome-without-hiding-policy",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#5-render-desktop-gated-app-owned-controls",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#6-render-update-ready-events-exhaustively",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#verify-both-modes",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-desktop-frontend.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#prerequisites",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#define-the-form",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#render-validation-errors",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#keep-stored-secrets-write-only",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#test-the-page-definition",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#failure-modes",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/build-a-server-validated-form.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/customize-a2ui-and-mcp-apps.md",
+    "group": 5
+  },
+  {
+    "source": "web-layer/how-to/customize-a2ui-and-mcp-apps.md#set-up-one-working-frame",
+    "group": 5
+  },
+  {
+    "source": "web-layer/how-to/customize-a2ui-and-mcp-apps.md#change-a-role-and-follow-it-into-the-guest",
+    "group": 5
+  },
+  {
+    "source": "web-layer/how-to/customize-a2ui-and-mcp-apps.md#export-and-verify",
+    "group": 5
+  },
+  {
+    "source": "web-layer/how-to/customize-a2ui-and-mcp-apps.md#guest-css-variable-reference",
+    "group": 5
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#prerequisites",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#where-the-app-lives",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#edit-a-route",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#add-interactivity-with-an-island",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#restyle-tokens-tailwind-and-component-css",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#install-more-ui-from-the-registry",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#verify-your-changes",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/customize-fresh-ui.md#next-steps",
+    "group": 3
+  },
+  {
+    "source": "web-layer/how-to/index.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md",
+    "group": 0,
+    "to": "page",
+    "target": "/guides/ui/change-the-theme/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#how-the-theme-reaches-every-page",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ui/change-the-theme/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#pick-a-preset",
+    "group": 0,
+    "to": "page",
+    "target": "/guides/ui/change-the-theme/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#fine-tune-a-preset",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ui/change-the-theme/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#registry-theme-items",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ui/make-your-own-theme/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#add-a-page-that-inherits-the-chrome-and-theme",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/pages/build-a-page/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#sandboxed-guest-tokens-and-mcp-apps-styles",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ai/render-generated-ui/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#upgrade-an-older-app",
+    "group": 0,
+    "to": "merged",
+    "target": "/upgrade/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#check-your-work",
+    "group": 0,
+    "to": "merged",
+    "target": "/guides/ui/change-the-theme/"
+  },
+  {
+    "source": "web-layer/how-to/theme-your-app.md#next-steps",
+    "group": 0,
+    "to": "dropped",
+    "reason": "Each guide writes its own next-page links."
+  },
+  {
+    "source": "web-layer/how-to/upgrade-tokens-v2.md",
+    "group": 3
+  },
+  {
+    "source": "web-layer/index.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/index.md#how-a-page-is-put-together",
+    "group": 6
+  },
+  {
+    "source": "web-layer/index.md#guides",
+    "group": 6
+  },
+  {
+    "source": "web-layer/index.md#learn-do-look-up",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md#the-interactive-entrypoint",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md#reading-a-promise-inside-an-island",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md#typed-query-islands",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md#companion-ui-helpers",
+    "group": 6
+  },
+  {
+    "source": "web-layer/interactive.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#compared-with-bare-fresh",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#the-mechanism",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#two-ways-to-configure-a-layer",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#cache-entry-loaders",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#placing-layers-with-withlayout",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#reading-layers-from-a-component",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#typing-a-layer-component-from-its-loader",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/layers.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#compared-with-bare-fresh",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#definepartial-the-route-in-one-definition",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#routewithpartial-one-typed-source-for-both-urls",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#keeping-independent-regions-responsive",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#deferred-loader-composition-the-page-runtime-drives-the-partial",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/partials.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#what-bare-fresh-makes-you-write",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#one-factory-two-halves",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#two-key-tiers-deliberately-not-merged",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#the-loader-half-a-read-not-a-fetch",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#the-island-half-queryoptions-plus-initialdata",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#dehydrate-or-props",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#the-bootstrap-call-that-makes-server-caching-work",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query-bridge.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md#the-two-surfaces",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md#cache-entries-at-the-loader",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md#querying-inside-an-island",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md#server-prefetch-and-hydration",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/query.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#compared-with-bare-fresh",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#the-mechanism",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#shared-substrate-local-props",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#dependent-resources",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#route-state-in-resources",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#grouping-independent-factories",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#reading-resources-elsewhere",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/resources.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#compared-with-bare-fresh",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#the-mechanism-a-synthesised-get",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#withmeta-a-resolver-not-a-placement",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#withheader-three-overloads-merged-in-order",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#withstatus-the-pages-default-get-status",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#withpolicy-and-withstreaming",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#what-build-returns",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#custom-handlers",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#putting-it-together",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/response.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#compared-with-bare-fresh",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#the-mechanism-contract-reference-generated-tree",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#pagination-search-schema",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#enum-segments",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#building-hrefs-from-the-same-schemas",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#the-generated-routes-tree",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#renaming-or-moving-a-route",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#three-authoring-forms-one-generated-binding",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#runtime-guards",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#paired-page-and-partial-routes",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#observing-route-changes",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#what-to-watch-for",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/route.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md#server-first-islands-at-the-edges",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md#composing-the-runtime-server",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md#route-contracts-and-the-page-loader-cache",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md#streaming-responses",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/server.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#what-the-testing-surface-provides",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#testing-a-route-loader",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#testing-a-bound-route-contract",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#testing-layouts",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#defer-policy-fixtures",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/testing.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#the-plugin-factory",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#basic-setup",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#aliases",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#environment-variables",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#route-manifests",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#content-hashed-client-modules",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#dev-server-filesystem-access",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#api-summary",
+    "group": 6
+  },
+  {
+    "source": "web-layer/vite.md#next-steps",
+    "group": 6
+  },
+  {
+    "source": "why.vto",
+    "group": 13,
+    "renderedAnchors": [
+      "the-integration-tax",
+      "what-a-meta-framework-changes",
+      "how-it-compares",
+      "trade-offs"
+    ]
+  }
+]

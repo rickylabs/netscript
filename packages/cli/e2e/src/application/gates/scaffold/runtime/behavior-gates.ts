@@ -427,6 +427,19 @@ export function createRuntimeBehaviorGates(
       ],
     ),
     commandGate(
+      GATE.BEHAVIOR_UNIFIED_SERVICE,
+      'A web app built with the users service inside reads the database',
+      GATE_PHASE.BEHAVIOR,
+      (context) => [
+        'deno',
+        'run',
+        '--allow-all',
+        `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/verify-unified-service.ts`,
+        context.project.projectRoot,
+        generatedAppName(context),
+      ],
+    ),
+    commandGate(
       GATE.BEHAVIOR_APP_HOME,
       'Generated overview reports workers and streams ready',
       GATE_PHASE.BEHAVIOR,

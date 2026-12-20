@@ -1,9 +1,9 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
 interface PageHeaderSectionProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   class?: string;
 }
@@ -13,7 +13,7 @@ export type PageHeaderVariant = 'default' | 'with-tabs' | 'with-status';
 
 /** Declarative content composes the same sections available through the namespace. */
 export interface PageHeaderProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'title'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'title'> {
   /** Additional composed sections, preserved in source order. */
   children?: Renderable;
   /** Optional class on the component root. */

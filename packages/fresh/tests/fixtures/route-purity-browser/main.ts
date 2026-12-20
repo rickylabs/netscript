@@ -1,12 +1,11 @@
-import { App, staticFiles } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { h } from 'preact';
 import { z } from 'zod';
 import RouteHarness from './app.tsx';
 import { pairedChannel } from './contracts.ts';
 
-const app: App<unknown> = new App();
-app.use(staticFiles());
+const app: App = new App();
 app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 function page(channel: 'A' | 'B') {
   return h(

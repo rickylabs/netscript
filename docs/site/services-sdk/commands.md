@@ -37,7 +37,7 @@ type Input = { amount: number; failAfterWrite: boolean };
 type Output = { value: string };
 const COMMAND_NAME = 'counter.increment';
 const COMMAND_VERSION = 1;
-const DESTINATION = 'workers';
+const DESTINATION = 'sagas';
 const TOPIC = 'counter.changed';
 const store = createMemoryCommandStore();
 const response = jsonCodec(z.object({ value: z.string() }));
@@ -118,22 +118,24 @@ handler. `ctx.audit` and `ctx.publish` buffer intents synchronously without tran
 executor validates the response, appends audit, appends outbox, completes the receipt and awaits
 commit before returning `CommandExecution`.
 
-For production PostgreSQL, compose the shipped store with the consumer's generated callback bridge:
+For PostgreSQL, pass your stock generated Prisma 7 client to `prismaTransactions`.
+Here the application's `@database` module exports that client as `db`.
 
 ```ts
+import { db as prisma } from '@database';
 import { createCommandExecutor } from '@netscript/service/commands';
-import type { TransactionClientPort } from '@netscript/database/commands';
-import { createPostgresCommandStore, type PostgresCommandClient } from '@netscript/database/commands/postgres';
+import { prismaTransactions } from '@netscript/database/commands/prisma';
+import { createPostgresCommandStore } from '@netscript/database/commands/postgres';
 
-declare const database: TransactionClientPort<PostgresCommandClient>;
-const store = createPostgresCommandStore(database, { transactionTimeoutMs: 5000 });
+const transactions = prismaTransactions(prisma);
+const store = createPostgresCommandStore(transactions, { transactionTimeoutMs: 5000 });
 const executor = createCommandExecutor({ store, receiptClaimWaitMs: 1000 });
 ```
 
-`database` is an application-supplied bridge to the actual generated transaction callback, not a
-root-client assertion or a new connection. Give it your generated business delegates in addition to
-`PostgresCommandClient`, and type the command's transaction parameter accordingly. Apply the
-consumer-owned receipt/audit/outbox models, constraints and migrations before execution. See the
+Use the original client before applying any `$extends` calls. The bridge keeps the generated
+model delegates and SQL methods available on `ctx.tx`. Await all queries in the callback.
+Handles expire when it settles. The application owns connection shutdown and must apply the
+receipt, audit and outbox migrations before execution. See the
 [PostgreSQL adapter reference](/reference/database/#postgresql-command-adapter).
 
 The executor calls the handler at most once per attempt. Driver callback retries, nested

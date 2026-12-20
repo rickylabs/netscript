@@ -98,8 +98,8 @@ Use `--items` for fast partial iteration during editor development. The sample s
 `complete: false` and enumerates its omissions. Shipped defaults lead the native variant order: the
 contract's emitted default, else the matching prop's declared default, else a conventional shipped
 value (`default`, `md`, `rest`, `false`, `none`), else the first shipped value. A planned
-design-only value never leads while the axis has a shipped value, so Button defaults to `md`, not
-the planned `xs`.
+design-only value never leads while the axis has a shipped value, so Input defaults to `md`, not
+the planned `sm`.
 Expansion limits are 4,096 variants per component and 8,192 per library. The code-block contract
 alone has 4,032 combinations, so use a small selection for initial editor validation.
 [Figma guidance on large component sets](https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants)

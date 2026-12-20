@@ -206,7 +206,10 @@ export async function reconcileBrowserAuth(
     const path = serviceEntrypoint(projectRoot, name, entry);
     if (!await fs.exists(path)) continue;
     const current = await fs.readFile(path);
-    if (!current.includes('await defineService(router, {')) continue;
+    if (
+      !current.includes('await defineService(router, {') &&
+      !current.includes('createServicePreset(router, {')
+    ) continue;
     if (current.includes('authenticator: browserAuthenticator')) continue;
     // An authored guarded policy is authoritative; a scaffold opt-out must compose exactly.
     const publicPolicy = current.match(PUBLIC_POLICY)?.[0];

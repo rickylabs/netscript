@@ -1,0 +1,361 @@
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { TEXT_FONT_IDS, THEME_FONT_IDS, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
+import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
+import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
+import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
+import { applyBrandTheme } from '../../../tokens/apply-brand-theme.ts';
+import { applyInitPreset } from '../presets/apply-init-preset.ts';
+import { applyUiPreset } from '../presets/apply-preset.ts';
+import { readAppThemeCode } from '../presets/read-preset.ts';
+
+Deno.test('stored fonts and theme codes accept the same text fonts', () => {
+  for (const id of THEME_FONT_IDS) {
+    assertEquals(
+      UiThemeSettingsSchema.safeParse({ body: id }).success,
+      TEXT_FONT_IDS.includes(id),
+      id,
+    );
+    assert(
+      UiThemeSettingsSchema.safeParse({ heading: id, 'label-font': id, 'number-font': id }).success,
+      id,
+    );
+  }
+});
+
+const names = [
+  'tokens.css',
+  'tokens.json',
+  'fonts.json',
+  'theme-preset.json',
+  'theme-bridge.css',
+];
+
+/** The shipped stylesheets stand for a build. The brand colors come from the real function. */
+const tokenEngine: TokenEnginePort = {
+  defaults: () =>
+    Promise.resolve({
+      preset: 'studio-utility',
+      presets: TOKEN_PRESETS.map(({ id }) => id),
+      sources: {},
+    }),
+  outputFiles: () => Promise.resolve(names),
+  build: async ({ preset }) => ({
+    preset: preset!,
+    files: {
+      ...Object.fromEntries(names.map((name) => [name, '{}'])),
+      'tokens.css': await Deno.readTextFile(
+        new URL(
+          `../../../../../../../fresh-ui/registry/theme/presets/${preset}.css`,
+          import.meta.url,
+        ),
+      ),
+      'theme-preset.json': JSON.stringify({ id: preset }),
+    },
+  }),
+};
+
+async function app(theme = 'studio-utility') {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  const deps = { fs, tokenEngine };
+  const apply = (preset: string, only?: string) =>
+    applyUiPreset({ root: '/app', preset, only }, deps);
+  await apply(theme);
+  return {
+    deps,
+    apply,
+    read: () => readAppThemeCode('/app', fs),
+    css: () => fs.readFile('/app/assets/tokens.css'),
+    config: async () => JSON.parse(await fs.readFile('/app/components.json')),
+  };
+}
+
+Deno.test('a code gives an app the look, and the app gives the same code back', async () => {
+  const looks = new Set<string>();
+  const { apply, read, css, config } = await app();
+  for (
+    const code of [
+      'ns2_studio-utility',
+      'ns2_studio-cloud.primary-0f7a5a',
+      'ns2_studio-cloud.primary-0f7a5a.icons-sharp',
+      'ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted',
+      'ns2_studio-cloud.gray-hue-140.tint-low.ground-deep.icons-sharp',
+      'ns2_tonal.primary-b3261e.primary-dark-f2b8b5.gray-mauve.ground-paper',
+      'ns2_terminal.primary-ff6b00.gray-neutral.ground-soft.icons-minimal',
+      'ns2_cupertino.primary-dark-30d158.gray-slate',
+      'ns2_ns-one.primary-000000.ground-white',
+      'ns2_pixel.primary-ffd400.tint-high.icons-geometric',
+      'ns2_studio-ledger.primary-3550c8',
+      'ns2_liquid.gray-mist.ground-tinted',
+      'ns2_studio-cloud.body-figtree.heading-newsreader',
+      'ns2_studio-cloud.primary-0f7a5a.gray-sand.body-inter.heading-instrument-serif.label-font-space-mono.number-font-geist-mono.icons-sharp',
+    ]
+  ) {
+    await apply(code);
+    assertEquals(await read(), { code, notes: [] });
+    looks.add(await css() + (await config()).iconLibrary);
+  }
+  assertEquals(looks.size, 14, 'Every code is an own look');
+});
+
+Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
+  const first = await app('studio-cloud');
+  await applyBrandTheme(
+    {
+      root: '/app',
+      primary: 'oklch(55% 0.19 260)',
+      primaryDark: 'rebeccapurple',
+      gray: 'sand',
+      tint: 'high',
+      ground: 'tinted',
+    },
+    first.deps,
+  );
+  const { code } = await first.read();
+  assertStringIncludes(code, '.gray-sand.tint-high.ground-tinted');
+  const second = await app();
+  await second.apply(code);
+  assertEquals(await second.css(), await first.css());
+  assertEquals(await second.read(), { code, notes: [] });
+});
+
+Deno.test('init --preset applies a code with surface settings and ui:preset read returns the same code', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/workspace/apps/demo/deno.json', '{}');
+  await fs.createDir('/workspace/apps/demo/routes');
+  const code = 'ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted.icons-sharp';
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset: code },
+    { fs, tokenEngine },
+  );
+  assertEquals(await readAppThemeCode('/workspace/apps/demo', fs), { code, notes: [] });
+});
+
+Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () => {
+  const { deps, read, css, config } = await app();
+  const original = await css();
+  const theme = (input: Omit<Parameters<typeof applyBrandTheme>[0], 'root'>) =>
+    applyBrandTheme({ root: '/app', ...input }, deps);
+
+  await theme({ primary: '#2563eb', gray: 'sand', tint: 'high', radius: 'soft' });
+  const second = await theme({ primaryDark: '#93c5fd', ground: 'tinted' });
+  assertEquals(second.kept, ['primary', 'gray', 'tint', 'radius']);
+  assertEquals((await config()).settings, {
+    primary: '#2563eb',
+    'primary-dark': '#93c5fd',
+    gray: 'sand',
+    tint: 'high',
+    ground: 'tinted',
+    radius: 'soft',
+  });
+  assertStringIncludes(await css(), '--ns-primary: #2563eb;');
+  const { code, notes } = await read();
+  assertEquals(
+    code,
+    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted',
+  );
+  assertEquals(notes, ['A code cannot hold the corner radius yet: soft.']);
+
+  // Setting tint back to its initial value `medium` omits it from components.json and the code.
+  await theme({ tint: 'medium' });
+  assertEquals((await config()).settings, {
+    primary: '#2563eb',
+    'primary-dark': '#93c5fd',
+    gray: 'sand',
+    ground: 'tinted',
+    radius: 'soft',
+  });
+  assertEquals(
+    (await read()).code,
+    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.ground-tinted',
+  );
+
+  const preview = await theme({ reset: true, dryRun: true });
+  assertEquals(preview.settings, {});
+  assertStringIncludes(await css(), '--ns-primary: #2563eb;');
+
+  await theme({ reset: true, primary: '#b3261e' });
+  assertEquals((await config()).settings, { primary: '#b3261e' });
+  await theme({ reset: true });
+  assertEquals((await config()).settings, undefined);
+  assertEquals(await css(), original);
+  assertEquals(await read(), { code: 'ns2_studio-utility', notes: [] });
+});
+
+Deno.test('a theme id keeps the settings of the app and a code replaces them', async () => {
+  const { deps, apply, read, css } = await app();
+  await applyBrandTheme({ root: '/app', primary: '#ffd400', font: 'Inter' }, deps);
+
+  // Yellow needs another link shade on the new theme, so the block is written again.
+  const kept = await apply('cupertino');
+  assert('warnings' in kept);
+  assertEquals(kept.warnings, [
+    'Kept the settings of the app: primary, font. `netscript ui:theme --reset` drops them.',
+  ]);
+  assert((await css()).includes("'Inter'"), 'The font stays');
+  assertEquals((await read()).code, 'ns2_cupertino.primary-ffd400');
+  const direct = await app('cupertino');
+  await applyBrandTheme({ root: '/app', primary: '#ffd400', font: 'Inter' }, direct.deps);
+  assertEquals(await css(), await direct.css());
+
+  // A change of the fonts alone leaves the colors.
+  const before = await css();
+  const font = await apply('ns2_tonal.primary-1d4ed8.icons-sharp', 'font');
+  assert('warnings' in font);
+  assertEquals(font.warnings, [
+    '--only font left out these settings of the code: primary, icons.',
+  ]);
+  assertEquals(await css(), before);
+
+  const result = await apply('ns2_tonal.primary-1d4ed8');
+  assert('warnings' in result);
+  assertEquals(result.warnings, [
+    'These settings are not in the code, so the app has the values of the theme again: font.',
+  ]);
+  assertEquals(await read(), { code: 'ns2_tonal.primary-1d4ed8', notes: [] });
+
+  // A code without an icon set has the first one.
+  const theme = await apply('ns2_tonal.icons-sharp', 'theme');
+  assert('warnings' in theme);
+  assertEquals(theme.warnings, [
+    'These settings are not in the code, so the app has the values of the theme again: primary.',
+    '--only theme left out these settings of the code: icons.',
+  ]);
+  assertEquals(await read(), { code: 'ns2_tonal', notes: [] });
+  await apply('ns2_tonal.icons-sharp');
+  const icons = await apply('ns2_bloom');
+  assert('warnings' in icons);
+  assertEquals(icons.warnings, [
+    'These settings are not in the code, so the app has the values of the theme again: icons.',
+  ]);
+});
+
+Deno.test('a block of an earlier ui:theme without a record is reported and not lost', async () => {
+  const { deps, apply, read, css, config } = await app();
+  await applyBrandTheme({ root: '/app', primary: '#2563eb' }, deps);
+  const { settings: _settings, ...unrecorded } = await config();
+  await deps.fs.writeFile('/app/components.json', JSON.stringify(unrecorded));
+
+  const { code, notes } = await read();
+  assertEquals(code, 'ns2_studio-utility');
+  assertStringIncludes(notes[0], 'brand settings that are not recorded');
+  const before = await css();
+  await assertRejects(() => apply('tonal'), Error, '--force');
+  assertEquals(await css(), before);
+  const replaced = await apply('ns2_tonal');
+  assert('warnings' in replaced);
+  assertEquals(replaced.warnings, [
+    'The code replaced the brand settings in assets/tokens.css. They had no record in components.json.',
+  ]);
+
+  // ui:theme cannot keep what has no record, so it says that it replaced the block.
+  await deps.fs.writeFile('/app/assets/tokens.css', before);
+  const next = await applyBrandTheme({ root: '/app', font: 'Inter' }, deps);
+  assertEquals([next.replacedUnrecorded, next.kept], [true, []]);
+  assertEquals(await applyBrandTheme({ root: '/app', radius: 'soft' }, deps), {
+    ...await applyBrandTheme({ root: '/app', radius: 'soft', dryRun: true }, deps),
+    dryRun: false,
+    changed: true,
+    kept: ['font'],
+    replacedUnrecorded: false,
+  });
+});
+
+Deno.test('a record without a block in the stylesheet does not count and goes away', async () => {
+  const { deps, apply, read, config } = await app();
+  await deps.fs.writeFile(
+    '/app/components.json',
+    JSON.stringify({ ...await config(), settings: { primary: '#2563eb' } }),
+  );
+  await deps.fs.writeFile(
+    '/app/assets/tokens.css',
+    await deps.fs.readFile('/app/assets/tokens.css') + '\n/* No netscript:brand-theme here. */\n',
+  );
+  assertEquals(await read(), { code: 'ns2_studio-utility', notes: [] });
+  await apply('tonal');
+  assertEquals((await config()).settings, undefined);
+});
+
+Deno.test('init --preset applies a code with fonts, writes exact fontImports, and keeps theme-preset.json unchanged without a font choice', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/workspace/apps/with-fonts/deno.json', '{}');
+  await fs.createDir('/workspace/apps/with-fonts/routes');
+  const code = 'ns2_studio-cloud.body-figtree.heading-newsreader.number-font-geist-mono';
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'with-fonts', appName: 'with-fonts', preset: code },
+    { fs, tokenEngine },
+  );
+  assertEquals(await readAppThemeCode('/workspace/apps/with-fonts', fs), { code, notes: [] });
+  const presetWithFonts = JSON.parse(
+    await fs.readFile('/workspace/apps/with-fonts/assets/theme-preset.json'),
+  );
+  assertEquals(presetWithFonts.fontImports, [
+    'https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Newsreader:wght@300;400;500;600;700;800&display=swap',
+  ]);
+
+  // An app created without own fonts has the exact same theme-preset.json (no fontImports field).
+  await fs.writeFile('/workspace/apps/plain/deno.json', '{}');
+  await fs.createDir('/workspace/apps/plain/routes');
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'plain', appName: 'plain', preset: 'studio-cloud' },
+    { fs, tokenEngine },
+  );
+  const plainPresetRaw = await fs.readFile('/workspace/apps/plain/assets/theme-preset.json');
+  assertEquals(plainPresetRaw, JSON.stringify({ id: 'studio-cloud' }));
+
+  // A code with only colors also leaves theme-preset.json byte-for-byte identical.
+  await fs.writeFile('/workspace/apps/color-only/deno.json', '{}');
+  await fs.createDir('/workspace/apps/color-only/routes');
+  await applyInitPreset(
+    {
+      projectRoot: '/workspace',
+      name: 'color-only',
+      appName: 'color-only',
+      preset: 'ns2_studio-cloud.primary-0f7a5a',
+    },
+    { fs, tokenEngine },
+  );
+  assertEquals(
+    await fs.readFile('/workspace/apps/color-only/assets/theme-preset.json'),
+    plainPresetRaw,
+  );
+});
+
+Deno.test('a code that cannot be read changes nothing', async () => {
+  const { deps, apply } = await app();
+  const before = new Map(deps.fs.getFiles());
+  await assertRejects(() => apply('ns2_studio-cloud.corners-large'), Error, 'no setting "corners');
+  await assertRejects(
+    () => apply('HTTPS://example.com/create/?preset=ns2_studio-cloud.primary-red'),
+    Error,
+    'is not a value of "primary"',
+  );
+  assertEquals(deps.fs.getFiles(), before);
+});
+
+Deno.test('apply accepts local JSON and fragment links, and rejects invalid edits before writing', async () => {
+  const { apply, read, deps } = await app();
+  const text = JSON.stringify({
+    version: 2,
+    theme: 'studio-cloud',
+    settings: { primary: '#0f7a5a', icons: 'sharp' },
+  });
+  await deps.fs.writeFile('/app/theme.json', text);
+  for (
+    const input of [
+      '/app/theme.json',
+      'https://example.org/create/#theme=' + encodeURIComponent(text),
+    ]
+  ) {
+    await apply('studio-utility');
+    await apply(input);
+    assertEquals((await read()).code, 'ns2_studio-cloud.primary-0f7a5a.icons-sharp');
+  }
+  await deps.fs.writeFile('/app/broken.json', text.replace('sharp', 'invalid'));
+  const before = deps.fs.getFiles();
+  await assertRejects(() => apply('/app/broken.json'), Error, 'icons');
+  assertEquals(deps.fs.getFiles(), before);
+});

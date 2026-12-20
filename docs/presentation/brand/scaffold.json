@@ -1,0 +1,4 @@
+{
+  "postgres": { "aspire": [220, 34], "standalone": [200, 32] },
+  "none": { "aspire": [205, 27], "standalone": [185, 25] }
+}

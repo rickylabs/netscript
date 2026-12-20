@@ -1,0 +1,182 @@
+/** The figures of a seller for a period, next to the same period before it. */
+import {
+  type OrderStatus,
+  orderStatuses,
+  type SalesReport,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+
+const DAY = 24 * 60 * 60_000;
+/** Products in the list of best sellers. */
+const BEST_SELLERS = 10;
+
+/** An order with one of these states is paid, and the shop keeps the money. */
+const SOLD: readonly OrderStatus[] = ['paid', 'shipped'];
+
+export const isSold = ({ status }: { readonly status: OrderStatus }) => SOLD.includes(status);
+
+export interface Period {
+  readonly from: Date;
+  readonly to: Date;
+}
+
+export interface ReportedOrder {
+  readonly createdAt: Date;
+  readonly status: OrderStatus;
+  readonly amount: number;
+  readonly country: string;
+}
+
+/** Units of a product that were sold for one price. */
+export interface ReportedSale {
+  readonly product: {
+    readonly id: number;
+    readonly name: string;
+    readonly category: string;
+    readonly image: string | null;
+  };
+  readonly units: number;
+  readonly unitPrice: number;
+}
+
+/** What storage knows about one period. */
+export interface ReportedPeriod {
+  readonly orders: readonly ReportedOrder[];
+  readonly sales: readonly ReportedSale[];
+}
+
+/**
+ * The last days until now, and as many days before them.
+ *
+ * A day starts at midnight in UTC. Today is not over yet, so the period before ends at the same
+ * time of the day. Otherwise every morning would look worse than the period before.
+ */
+export function reportPeriods(days: number, now: Date): { current: Period; before: Period } {
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const period = (shift: number): Period => ({
+    from: new Date(midnight - (days - 1 + shift) * DAY),
+    to: new Date(now.getTime() - shift * DAY),
+  });
+  return { current: period(0), before: period(days) };
+}
+
+function total<Row>(rows: readonly Row[], valueOf: (row: Row) => number): number {
+  return rows.reduce((sum, row) => sum + valueOf(row), 0);
+}
+
+function summarize(orders: readonly ReportedOrder[]) {
+  const sold = orders.filter(isSold);
+  const refundedOrders = orders.filter(({ status }) => status === 'refunded').length;
+  return {
+    revenue: total(sold, ({ amount }) => amount),
+    orders: orders.length,
+    paidOrders: sold.length,
+    refundedOrders,
+  };
+}
+
+/** Revenue is the money of the orders that are paid. A refunded order does not count. */
+function figures({ orders }: ReportedPeriod) {
+  const { revenue, orders: count, paidOrders, refundedOrders } = summarize(orders);
+  const settled = paidOrders + refundedOrders;
+  return {
+    revenue,
+    orders: count,
+    averageOrder: paidOrders ? Math.round(revenue / paidOrders) : null,
+    refundRate: settled ? refundedOrders / settled : null,
+  };
+}
+
+/** Add the rows of both periods up by name. The highest revenue of this period comes first. */
+function ranking<Row, Key extends string | number>(
+  periods: { readonly current: readonly Row[]; readonly before: readonly Row[] },
+  keyOf: (row: Row) => Key,
+  revenueOf: (row: Row) => number,
+) {
+  const current = Map.groupBy(periods.current, keyOf);
+  const before = Map.groupBy(periods.before, keyOf);
+  return [...new Set([...current.keys(), ...before.keys()])].map((key) => {
+    const rows = current.get(key) ?? [];
+    return {
+      key,
+      rows,
+      revenue: total(rows, revenueOf),
+      revenueBefore: total(before.get(key) ?? [], revenueOf),
+    };
+  }).sort((a, b) => b.revenue - a.revenue || (a.key < b.key ? -1 : 1));
+}
+
+/** One row for each day, also for a day without an order. */
+function daily(
+  days: number,
+  periods: { readonly current: Period; readonly before: Period },
+  current: ReportedPeriod,
+  before: ReportedPeriod,
+): SalesReport['daily'] {
+  const dayIn = ({ from }: Period) => ({ createdAt }: ReportedOrder) =>
+    Math.floor((createdAt.getTime() - from.getTime()) / DAY);
+  const now = Map.groupBy(current.orders, dayIn(periods.current));
+  const then = Map.groupBy(before.orders, dayIn(periods.before));
+  return Array.from({ length: days }, (_, index) => {
+    const dayNow = summarize(now.get(index) ?? []);
+    const dayBefore = summarize(then.get(index) ?? []);
+    return {
+      day: new Date(periods.current.from.getTime() + index * DAY).toISOString().slice(0, 10),
+      revenue: dayNow.revenue,
+      revenueBefore: dayBefore.revenue,
+      orders: dayNow.orders,
+      ordersBefore: dayBefore.orders,
+      paidOrders: dayNow.paidOrders,
+      paidOrdersBefore: dayBefore.paidOrders,
+      refundedOrders: dayNow.refundedOrders,
+      refundedOrdersBefore: dayBefore.refundedOrders,
+    };
+  });
+}
+
+export function salesReport(
+  { days, currency, periods, current, before }: {
+    readonly days: number;
+    readonly currency: string;
+    readonly periods: { readonly current: Period; readonly before: Period };
+    readonly current: ReportedPeriod;
+    readonly before: ReportedPeriod;
+  },
+): Omit<SalesReport, 'checkouts'> {
+  const [now, then] = [figures(current), figures(before)];
+  const sales = { current: current.sales, before: before.sales };
+  const revenueOf = ({ units, unitPrice }: ReportedSale) => units * unitPrice;
+  return {
+    days,
+    currency,
+    from: periods.current.from.toISOString(),
+    to: periods.current.to.toISOString(),
+    revenue: { value: now.revenue, before: then.revenue },
+    orders: { value: now.orders, before: then.orders },
+    averageOrder: { value: now.averageOrder, before: then.averageOrder },
+    refundRate: { value: now.refundRate, before: then.refundRate },
+    daily: daily(days, periods, current, before),
+    statuses: orderStatuses.map((status) => ({
+      status,
+      orders: current.orders.filter((order) => order.status === status).length,
+    })),
+    categories: ranking(sales, ({ product }) => product.category, revenueOf)
+      .map(({ key: category, revenue, revenueBefore }) => ({ category, revenue, revenueBefore })),
+    products: ranking(sales, ({ product }) => product.id, revenueOf)
+      .filter(({ rows }) => rows.length > 0)
+      .slice(0, BEST_SELLERS)
+      .map(({ key: id, rows, revenue, revenueBefore }) => {
+        const { name, image } = rows[0]!.product;
+        return { id, name, image, units: total(rows, ({ units }) => units), revenue, revenueBefore };
+      }),
+    countries: ranking(
+      { current: current.orders.filter(isSold), before: before.orders.filter(isSold) },
+      ({ country }) => country,
+      ({ amount }) => amount,
+    ).map(({ key: country, rows, revenue, revenueBefore }) => ({
+      country,
+      orders: rows.length,
+      revenue,
+      revenueBefore,
+    })),
+  };
+}

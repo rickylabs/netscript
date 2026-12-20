@@ -4,17 +4,26 @@ import { os } from '@orpc/server';
 import { createService } from '../mod.ts';
 
 Deno.test('withRPC threads redactFields to the debug RPC logging plugin', async () => {
-  const records: LogRecord[] = [];
-  await configure({
-    reset: true,
-    sinks: { memory: (record: LogRecord) => records.push(record) },
-    loggers: [
-      { category: ['netscript', 'services', 'redaction'], sinks: ['memory'], lowestLevel: 'debug' },
-      { category: ['logtape', 'meta'], sinks: [], lowestLevel: 'warning' },
-    ],
-  });
+  const envKeys = ['DENO_ENV', 'NODE_ENV', 'DENO_DEPLOYMENT_ID'] as const;
+  const savedEnv = new Map(envKeys.map((key) => [key, Deno.env.get(key)]));
 
   try {
+    for (const key of envKeys) Deno.env.delete(key);
+
+    const records: LogRecord[] = [];
+    await configure({
+      reset: true,
+      sinks: { memory: (record: LogRecord) => records.push(record) },
+      loggers: [
+        {
+          category: ['netscript', 'services', 'redaction'],
+          sinks: ['memory'],
+          lowestLevel: 'debug',
+        },
+        { category: ['logtape', 'meta'], sinks: [], lowestLevel: 'warning' },
+      ],
+    });
+
     const router = { save: os.handler(() => ({ saved: true })) };
     const app = createService(router, { name: 'redaction' })
       .withRPC({ debug: true, redactFields: ['brief'] })
@@ -37,5 +46,9 @@ Deno.test('withRPC threads redactFields to the debug RPC logging plugin', async 
     });
   } finally {
     await resetLogging();
+    for (const [key, value] of savedEnv) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
   }
 });

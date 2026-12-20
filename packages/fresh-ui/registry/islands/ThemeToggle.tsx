@@ -2,12 +2,12 @@
  * @component ThemeToggle
  * @layer 2
  * @depends theme-seed
- * @description Generic Fresh island for dark/light theme switching.
+ * @description Button that switches between light and dark.
  */
 
 import { useSignal } from '@preact/signals';
 import type { VNode } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'preact/hooks';
 
 type ThemeMode = 'dark' | 'light';
 
@@ -53,12 +53,14 @@ function applyScheme(scheme: ThemeMode): void {
  * @returns A hydrated button that flips the scheme and retains the language preset.
  */
 export default function ThemeToggle(): VNode {
-  const theme = useSignal<ThemeMode>(getInitialTheme());
+  // Hydrate the same label and icon as the server. Preact preserves server attributes
+  // during hydration, so apply the document's scheme in a separate update before paint.
+  const theme = useSignal<ThemeMode>('light');
 
-  useEffect(() => {
-    // Reflect the resolved theme on the document, but never persist it:
-    // only an explicit user toggle writes to storage.
-    applyScheme(theme.value);
+  useLayoutEffect(() => {
+    const initial = getInitialTheme();
+    theme.value = initial;
+    applyScheme(initial);
   }, []);
 
   const toggle = () => {

@@ -7,8 +7,7 @@
  * @module
  */
 
-import { Component } from 'preact/compat';
-import type { ComponentChildren } from 'preact';
+import { Component, type ComponentChildren } from 'preact';
 
 /** Renderable content accepted by streaming error boundaries. */
 export type StreamBoundaryRenderable =

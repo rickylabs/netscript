@@ -2,6 +2,7 @@
 import { getServiceUrl } from '@netscript/sdk/discovery';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import { z } from 'zod';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildStreamUrl } from '@netscript/plugin-streams-core';
@@ -11,11 +12,16 @@ import { scaffoldServiceClient } from './scaffold-service-context.ts';
 type Projection = Omit<ScaffoldCapability, 'id' | 'label'>;
 type AiModels = { readonly AI_MODELS: Readonly<Record<string, string>> };
 type AiRuntime = { chatModel?: () => Promise<unknown> };
-/** Load optional server modules through Deno, preserving their workspace import map after Vite builds. */
+/** Load optional server modules dynamically, preserving workspace resolution after Vite builds. */
 async function loadAiModule<T>(root: string, file: string): Promise<T | undefined> {
   const path = join(root, 'ai', file);
-  try { await Deno.stat(path); }
-  catch (error) { if (error instanceof Deno.errors.NotFound) return undefined; throw error; }
+  try { await stat(path); }
+  catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 'ENOENT') {
+      return undefined;
+    }
+    throw error;
+  }
   const specifier = pathToFileURL(path).href;
   return await import(/* @vite-ignore */ specifier);
 }

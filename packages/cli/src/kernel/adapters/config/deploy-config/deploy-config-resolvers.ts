@@ -1,6 +1,11 @@
-import { join } from '@std/path';
-import { discoverWorkspace } from '@netscript/config';
-import type { DeployConfig, DeployTargetBase, PathsConfig } from '@netscript/config';
+import { join, resolve } from '@std/path';
+import { parse as parseJsonc } from '@std/jsonc';
+import type {
+  DeployConfig,
+  DeployTargetBase,
+  discoverWorkspace,
+  PathsConfig,
+} from '@netscript/config';
 import {
   DEFAULT_BUNDLE_EXTERNAL,
   DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
@@ -25,6 +30,8 @@ import {
   DEFAULT_OTLP_PROTOCOL,
   DEFAULT_RELEASE_RETENTION,
   DEFAULT_SECRET_ENV_FILE,
+  isNitroEntry,
+  NITRO_ENTRYPOINT,
   RESTRICTED_SECRET_FILE_MODE,
 } from '../../../constants/deploy.ts';
 import type {
@@ -225,64 +232,79 @@ export function resolvePlugins(
   return plugins;
 }
 
-export function resolveApps(
+async function isFreshApp(directory: string): Promise<boolean> {
+  for (const file of ['deno.json', 'deno.jsonc']) {
+    try {
+      const manifest = parseJsonc(await Deno.readTextFile(join(directory, file))) as {
+        imports?: Record<string, string>;
+        tasks?: { build?: unknown };
+      };
+      // Public JSR resolves Fresh subpaths through the package import, while
+      // source scaffolds also map the Vite subpath directly.
+      const imports = manifest.imports;
+      return Boolean(
+        manifest.tasks?.build && (imports?.['@netscript/fresh/vite'] ||
+          imports?.['@netscript/fresh-runtime/vite']),
+      );
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+  return false;
+}
+
+export async function resolveApps(
+  projectRoot: string,
   raw: Record<string, RawAppConfig>,
   netscriptApps: Record<string, NetScriptAppConfig> | undefined,
   defaultPermissions: string[],
   paths: PathsConfig,
   workspace?: WorkspaceMap,
-): Record<string, ResolvedAppConfig> {
+): Promise<Record<string, ResolvedAppConfig>> {
   const apps: Record<string, ResolvedAppConfig> = {};
-
-  for (const [name, nsApp] of Object.entries(netscriptApps ?? {})) {
-    const rawApp = raw[name];
-    // Skip explicitly disabled apps (appsettings.json Enabled: false)
-    if (rawApp?.Enabled === false) continue;
-    const runtime = (rawApp?.Runtime ?? rawApp?.Type ?? nsApp.runtime ?? 'deno').toLowerCase();
-
-    // Only Deno-runtime apps are compiled and managed as Windows Services
+  // Reserve explicit paths before discovering additional members. Disabled and
+  // non-Deno declarations still own their directories under the logical name.
+  const declaredNames = new Set([...Object.keys(netscriptApps ?? {}), ...Object.keys(raw)]);
+  const locations = new Map<string, string>();
+  const claimed = new Set<string>();
+  for (const name of declaredNames) {
+    const workdir = resolveWorkdir(
+      raw[name]?.Workdir ?? netscriptApps?.[name]?.workdir,
+      findWorkspaceMemberPath(workspace, 'app', name),
+      join(paths.apps, name),
+    );
+    locations.set(name, workdir);
+    claimed.add(resolve(projectRoot, workdir));
+  }
+  for (const member of workspace?.apps ?? []) {
+    const name = getMemberLeaf(member.path);
+    if (claimed.has(resolve(projectRoot, member.path)) || locations.has(name)) continue;
+    locations.set(name, member.path);
+  }
+  for (const [name, workdir] of locations) {
+    const app = raw[name];
+    const declared = netscriptApps?.[name];
+    if (app?.Enabled === false) continue;
+    const runtime = (app?.Runtime ?? app?.Type ?? declared?.runtime ?? 'deno').toLowerCase();
     if (runtime !== 'deno') continue;
-
-    const workspaceWorkdir = findWorkspaceMemberPath(workspace, 'app', name);
+    const custom = app?.Entrypoint ?? declared?.entrypoint;
+    const fresh = !custom && await isFreshApp(resolve(projectRoot, workdir));
+    if (!fresh && !declaredNames.has(name)) continue;
+    const entrypoint = custom ?? (fresh ? NITRO_ENTRYPOINT : 'main.ts');
     apps[name] = {
       name,
       enabled: true,
       runtime: 'deno',
-      port: rawApp?.Port ?? nsApp.port ?? 8000,
-      entrypoint: rawApp?.Entrypoint ?? nsApp.entrypoint ?? 'main.ts',
-      workdir: resolveWorkdir(
-        rawApp?.Workdir ?? nsApp.workdir,
-        workspaceWorkdir,
-        join(paths.apps, name),
-      ),
-      permissions: rawApp?.Permissions ?? nsApp.permissions ??
+      port: app?.Port ?? declared?.port ?? 8000,
+      entrypoint,
+      workdir,
+      permissions: app?.Permissions ?? declared?.permissions ??
         [...defaultPermissions, '--allow-write'],
-      description: rawApp?.Description ?? nsApp.description,
-      prebuild: rawApp?.Prebuild ?? nsApp.prebuild,
+      description: app?.Description ?? declared?.description,
+      prebuild: app?.Prebuild ?? declared?.prebuild ??
+        (isNitroEntry(entrypoint) ? 'build' : undefined),
     };
   }
-
-  for (const [name, rawApp] of Object.entries(raw)) {
-    if (name in apps) continue;
-    if (rawApp.Enabled === false) continue;
-
-    const runtime = (rawApp.Runtime ?? rawApp.Type ?? 'deno').toLowerCase();
-    if (runtime !== 'deno') continue;
-
-    const workspaceWorkdir = findWorkspaceMemberPath(workspace, 'app', name);
-    apps[name] = {
-      name,
-      enabled: true,
-      runtime: 'deno',
-      port: rawApp.Port ?? 8000,
-      entrypoint: rawApp.Entrypoint ?? 'main.ts',
-      workdir: resolveWorkdir(rawApp.Workdir, workspaceWorkdir, join(paths.apps, name)),
-      permissions: rawApp.Permissions ?? [...defaultPermissions, '--allow-write'],
-      description: rawApp.Description,
-      prebuild: rawApp.Prebuild,
-    };
-  }
-
   return apps;
 }
 
@@ -309,9 +331,7 @@ function resolveDeployBase(
     concurrency: base?.concurrency ?? 4,
     compileTimeoutMs: base?.compileTimeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS,
     bundleTimeoutMs: base?.bundleTimeoutMs ?? DEFAULT_BUNDLE_TIMEOUT_MS,
-    bundleExternal: base?.bundleExternal
-      ? base.bundleExternal
-      : DEFAULT_BUNDLE_EXTERNAL,
+    bundleExternal: base?.bundleExternal ? base.bundleExternal : DEFAULT_BUNDLE_EXTERNAL,
     bundleExternalImports: base?.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
     workspace: base?.workspace,
     v8HeapMb: {
@@ -346,7 +366,8 @@ function resolveDeployBase(
         timeoutMs: base?.activation?.healthGate?.timeoutMs ?? DEFAULT_HEALTH_GATE.timeoutMs,
         intervalMs: base?.activation?.healthGate?.intervalMs ?? DEFAULT_HEALTH_GATE.intervalMs,
         retries: base?.activation?.healthGate?.retries ?? DEFAULT_HEALTH_GATE.retries,
-        expectStatus: base?.activation?.healthGate?.expectStatus ?? DEFAULT_HEALTH_GATE.expectStatus,
+        expectStatus: base?.activation?.healthGate?.expectStatus ??
+          DEFAULT_HEALTH_GATE.expectStatus,
       },
     },
     secrets: {

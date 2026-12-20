@@ -1,12 +1,14 @@
 export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'ai',
   'aspire',
+  'charts',
   'cli',
   'config',
   'cron',
   'database',
   'email',
   'fresh',
+  'fresh-runtime',
   'fresh-ui',
   // `@netscript/fresh-ui` imports its theme bytes from this package, so local-source scaffolds copy
   // it and JSR scaffolds exempt it from the minimum-age window with the rest of the release train.

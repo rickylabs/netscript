@@ -6,6 +6,7 @@
     "netscript-operate",
     "netscript-build",
     "netscript-design",
+    "netscript-design-review",
     "aspire",
     "deno"
   ],
@@ -15,6 +16,7 @@
     "netscript-build/SKILL.md",
     "netscript-design/SKILL.md",
     "netscript-design/references/GUIDELINES.md",
+    "netscript-design-review/SKILL.md",
     "aspire/SKILL.md",
     "deno/SKILL.md",
     "help.md",

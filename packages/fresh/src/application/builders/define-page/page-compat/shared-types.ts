@@ -3,16 +3,22 @@
  * @module
  */
 
-/** Empty object shape used by page builders without typed state. */
-export type EmptyRecord = Record<string, never>;
+import type { RouteConfig } from '../../../../runtime/server/fresh-compat.ts';
 
-/** Generic object map used by resources and layer registries. */
-export type UnknownRecord = Record<string, unknown>;
+export type { EmptyRecord, UnknownRecord } from '../types.ts';
 
-/** Layer props keyed by layer id. */
+/**
+ * Layer props keyed by layer id.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayerMap` from `'@netscript/fresh/builders'`.
+ */
 export type PageLayerMap = Record<string, object>;
 
-/** Renderable content accepted by builder-owned components, layouts, and slots. */
+/**
+ * Renderable content accepted by builder-owned components, layouts, and slots.
+ *
+ * @deprecated{removal: 0.2} Use `ComponentChildren` from `'preact'`.
+ */
 export type PageRenderable =
   | null
   | undefined
@@ -27,16 +33,28 @@ export type PageRenderable =
   }
   | readonly PageRenderable[];
 
-/** Minimal component contract accepted by page and partial builders. */
+/**
+ * Legacy component contract accepted by page and partial builders.
+ *
+ * @deprecated{removal: 0.2} Use `ComponentLike` from `'@netscript/fresh/builders'`.
+ */
 export interface ComponentLike<TProps extends object> {
   /** Render the component with the provided props. */
   (props: TProps): PageRenderable;
 }
 
-/** Fresh route config emitted by framework partial routes. */
-export type PartialRouteConfig = import('fresh').RouteConfig;
+/**
+ * Fresh route config emitted by framework partial routes.
+ *
+ * @deprecated{removal: 0.2} Use `RouteConfig` from `'@netscript/fresh/server'` or `'@netscript/fresh-runtime/types'`.
+ */
+export type PartialRouteConfig = RouteConfig;
 
-/** Minimal cache-entry shape accepted by page layer loaders. */
+/**
+ * Minimal cache-entry shape accepted by page layer loaders.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageCacheEntry` from `'@netscript/fresh/builders'`.
+ */
 export interface PageCacheEntry<T> {
   /** Cached payload. */
   readonly data: T;

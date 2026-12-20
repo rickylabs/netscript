@@ -154,11 +154,21 @@ export const data_display_1: readonly ComponentContract[] = [
           'subtle',
           'strong',
           'outline',
-          'dot',
         ],
       },
       'iconStart': {
+        'kind': 'slot',
+        'description': 'Decorative icon before the label, hidden from screen readers.',
+      },
+      'dot': {
         'kind': 'boolean',
+        'default': true,
+        'description': 'False removes the status dot, for example for a plain count.',
+      },
+      'preferDot': {
+        'kind': 'boolean',
+        'default': false,
+        'description': 'Let a style use a status dot in place of the decorative icon.',
       },
       'remove': {
         'kind': 'boolean',
@@ -170,7 +180,7 @@ export const data_display_1: readonly ComponentContract[] = [
       },
       {
         'name': 'dot',
-        'when': 'decorative status marker, visible in Studio Utility',
+        'when': 'unless dot is false. An icon takes its place unless the style uses preferDot.',
       },
       {
         'name': 'icon',
@@ -201,20 +211,20 @@ export const data_display_1: readonly ComponentContract[] = [
           'subtle',
           'strong',
           'outline',
-          'dot',
-        ],
-        'plannedValues': [
-          'strong',
-          'outline',
-          'dot',
         ],
       },
+      'data-prefer-dot': { 'values': ['true'] },
     },
     'booleans': [
-      'iconStart',
+      'dot',
       'remove',
     ],
-    'slots': [],
+    'slots': [
+      {
+        'name': 'iconStart',
+        'part': 'icon',
+      },
+    ],
     'apg': 'noninteractive presentation',
     'keyboard': [],
     'tokenRoles': [

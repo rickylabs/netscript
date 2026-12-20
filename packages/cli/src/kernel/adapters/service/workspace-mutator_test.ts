@@ -23,7 +23,7 @@ import {
 import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
 
 function appsettings(databases: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -180,7 +180,7 @@ Deno.test('plugin-add helper regeneration degrades on probe timeout; inspection 
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config':
             new URL('../../../../../../packages/config/mod.ts', import.meta.url).href,
@@ -366,7 +366,7 @@ Deno.test('Aspire regeneration formats all 17 outputs with two bounded subproces
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config':
             new URL('../../../../../../packages/config/mod.ts', import.meta.url).href,
@@ -429,7 +429,7 @@ async function writeProject(fs: DenoFileSystem, root: string): Promise<void> {
   await fs.writeFile(
     join(root, 'deno.json'),
     JSON.stringify({
-      catalog: SCAFFOLD_WORKSPACE_CATALOG,
+      catalog: sourceWorkspace.catalog,
       imports: {
         '@netscript/config': new URL('packages/config/mod.ts', repoRoot).href,
       },
@@ -481,7 +481,11 @@ Deno.test('regenerateAspireHelpers upgrades only unmodified legacy quality-runne
   const fs = new DenoFileSystem();
   const templateAdapter = new StringTemplateAdapter(fs);
   const formatter = new DenoGeneratedSourceFormatter(new DenoProcess());
+  // Reconstruct the pre-Aspire-17 release, which also predates the Nitro build directories.
   const stockLegacyRunner = generateQualityRunner().replace(
+    "  '.fresh',\n  '.nitro',\n  '.output',\n",
+    '',
+  ).replace(
     [
       "  const nativeConfig = resolve(projectRoot, 'aspire/deno.json');",
       '  const args = (await isFile(nativeConfig))',
@@ -510,6 +514,11 @@ Deno.test('regenerateAspireHelpers upgrades only unmodified legacy quality-runne
       "      'aspire/tsconfig.apphost.json',",
       '    ],',
     ].join('\n'),
+  );
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stockLegacyRunner));
+  assertEquals(
+    new Uint8Array(digest).toHex(),
+    '3704a834cf105d03d830b26221596054d06aa0330855604ddeff027764e741d0',
   );
   assertEquals(await isUnmodifiedLegacyQualityRunner(stockLegacyRunner), true);
   assertEquals(
@@ -541,6 +550,7 @@ Deno.test('regenerateAspireHelpers upgrades only unmodified legacy quality-runne
     const updatedRunner = await fs.readFile(qualityRunnerPath);
     assertEquals(updatedRunner, generateQualityRunner());
     assertStringIncludes(updatedRunner, 'aspire/deno.json');
+    assertStringIncludes(updatedRunner, "'.output'");
 
     // 3. Re-running on an already-upgraded runner is an idempotent no-op.
     const secondPass = await regenerateAspireHelpers(root, fs, scaffolder, templateAdapter, {

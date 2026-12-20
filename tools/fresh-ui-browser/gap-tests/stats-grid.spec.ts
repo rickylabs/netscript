@@ -41,13 +41,14 @@ test('stats-grid/container-adaptive-columns-and-defaults', async ({ page }) => {
       const count = await grid.evaluate((e) =>
         getComputedStyle(e).gridTemplateColumns.split(' ').length
       );
-      expect(count).toBe(page.viewportSize()!.width < 640 ? 1 : n);
+      // A phone shows the figures two and two.
+      expect(count).toBe(page.viewportSize()!.width < 640 ? 2 : n);
       expect(await grid.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
     }
   }
   const narrow = page.locator('#stats-container .ns-stats-grid');
   expect(await narrow.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length))
-    .toBe(1);
+    .toBe(page.viewportSize()!.width < 640 ? 2 : 1);
   const automatic = page.locator('#stats-default .ns-stats-grid');
   await expect(automatic).not.toHaveAttribute('data-columns');
   // Without a columns cap the phone layout pairs metrics two-up below 36rem.
@@ -103,7 +104,7 @@ test('stats-grid/joined-wrap-rules-and-rtl', async ({ page }) => {
         return { x: b.x, y: b.y, width: b.width, height: b.height };
       })
     );
-    const perRow = page.viewportSize()!.width < 640 ? 1 : 2;
+    const perRow = 2;
     expect(boxes[perRow].y).toBeCloseTo(boxes[0].y + boxes[0].height, 1);
     expect(boxes[perRow].x).toBeCloseTo(boxes[0].x, 1);
     expect(await wrapped.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
@@ -159,7 +160,7 @@ test('stats-grid/hero-delta-and-theme-owned-decorations', async ({ page }) => {
     const indicator = page.locator(`#stats-3-false [data-delta='${delta}'] [data-part='delta']`)
       .first();
     await expect(indicator).toHaveAttribute('aria-hidden', 'true');
-    await expect(indicator).toHaveText(delta === 'up' ? '↗' : '↘');
+    await expect(indicator.locator("svg[data-scope='icon']")).toBeVisible();
   }
   const card = page.locator('#stats-native .ns-stats-grid__card');
   await card.evaluate((e) => {

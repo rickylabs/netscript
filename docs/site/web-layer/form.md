@@ -15,12 +15,12 @@ the state your component renders from. The page assumes you know the builder cha
 
 ## What bare Fresh makes you write
 
-Fresh 2 gives you a `Request` and a render function, and everything between them is yours. A minimal
+Bare Fresh gives you a `Request` and a render function, and everything between them is yours. A minimal
 server-validated contact form looks like this:
 
 ```tsx no-check:counter-example intentionally omits bare Fresh setup
 // routes/contact.tsx — bare Fresh
-export const handler = define.handlers({
+export const handlers = define.handlers({
   GET(_ctx) {
     return { data: { values: { email: '', message: '' }, errors: {} } };
   },
@@ -46,7 +46,7 @@ export const handler = define.handlers({
   },
 });
 
-export default define.page<typeof handler>(({ data }) => (
+export default define.page<typeof handlers>(({ data }) => (
   <form method='post'>
     <label for='email'>Email</label>
     <input
@@ -158,9 +158,9 @@ it. That is how values survive a failed submit, with no session storage or flash
 
 ## `RuntimeFormState`: the props contract
 
-Your component's props type is `RuntimeFormState<TValues>`, importable from
-`@netscript/fresh/builders` or `@netscript/fresh/form`. Its sixteen readonly members group as
-follows:
+Your component's props type is `RuntimeFormState<TValues>`, imported from `@netscript/fresh/form`
+(the legacy convenience re-export on `@netscript/fresh/builders` is deprecated for removal in
+`0.2.0`). Its sixteen readonly members group as follows:
 
 | Group | Members |
 | --- | --- |
@@ -200,7 +200,7 @@ same way as the values. Each descriptor carries the resolved facts (`value`, `in
 
 ```tsx
 // routes/contact/(_components)/ContactForm.tsx
-import type { RuntimeFormState } from '@netscript/fresh/builders';
+import type { RuntimeFormState } from '@netscript/fresh/form';
 
 type ContactValues = { email: string; message: string };
 
@@ -212,7 +212,7 @@ export default function ContactForm(state: RuntimeFormState<ContactValues>) {
       <input {...state.csrfInputProps} />
 
       <label {...email.labelProps}>Email</label>
-      <input {...email.controlProps({ type: 'email' })} role={undefined} />
+      <input {...email.controlProps({ type: 'email' })} />
       {email.error ? <p {...email.errorProps}>{email.error}</p> : null}
 
       {state.formErrors.map((message) => <p key={message} role='alert'>{message}</p>)}
@@ -222,15 +222,8 @@ export default function ContactForm(state: RuntimeFormState<ContactValues>) {
 }
 ```
 
-{{ comp callout { type: "warning", title: "controlProps does not spread onto an intrinsic element as-is" } }}
-<code>ControlProps</code> declares <code>role?: string</code>, while Preact's JSX types expect
-<code>role?: AriaRole</code>, so <code>&lt;input {...field.controlProps()} /&gt;</code> fails
-<code>deno check</code> on that property. Add <code>role={undefined}</code> after the spread, or name
-the props individually. <code>@netscript/fresh-ui</code> ships narrowing helpers for this case:
-<code>getInputProps</code>, <code>getSelectProps</code> and <code>getTextareaProps</code> in
-<code>registry/components/ui/control-props.ts</code> take a descriptor and return a bag typed for the
-element. Prefer them when the registry component is already in your app.
-{{ /comp }}
+Spread `field.controlProps()` directly onto a native input for its default attributes.
+Use an override such as `{ type: 'email' }` when the browser should use a specific control.
 
 ### What the schema contributes
 
@@ -267,7 +260,7 @@ const lines = state.fields.items;
   {lines.list.map((item) => (
     <div key={item.key}>
       <input {...item.keyInputProps} />
-      <input {...item.fields.productId.controlProps()} role={undefined} />
+      <input {...item.fields.productId.controlProps()} />
       <button {...lines.removeButtonProps(item.index)}>Remove</button>
     </div>
   ))}
@@ -349,6 +342,28 @@ passing one is a compile error instead of a silent override of the enhancement w
 `FormRegion` wraps content in a Fresh partial boundary (`name`, and a `mode` of
 `'replace' | 'prepend' | 'append'`) so an enhanced submission can repaint one region instead of the
 page. The partial route on the other end is covered in [Partials](/web-layer/partials/).
+
+### Partial submission outcomes
+
+For a managed write, the runtime sends the form's `__submission_id__` or `submissionId` as
+`Idempotency-Key` when present. The server must enforce idempotency. While a submission is
+pending, another click on the same form cannot start a second write.
+
+Read `form.dataset.freshState` or listen for the bubbling `fresh:submission` event on
+`document`. The event's `detail.state` also reaches document listeners when the response
+replaces the original form.
+
+| State | What the user can do |
+| --- | --- |
+| `pending` | Wait for the server. An unrelated region can still refresh. |
+| `complete` | Continue with the updated region or the destination of a redirect. |
+| `invalid` | Correct the fields. A non-success HTML response with a matching region can render errors while keeping edits. |
+| `superseded` | Stay on the newer view. The late response cannot reopen the old form. |
+| `uncertain` | Check whether the change was saved before trying again. The client never automatically retries a write. |
+
+For a same-origin POST that should open another page, return a 302 or 303 redirect. The
+runtime hands the destination to the browser for a separate GET without the submission key.
+It will not replay the POST through a 307 or 308 redirect.
 
 ## Server round trip or island mutation
 

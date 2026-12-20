@@ -26,7 +26,7 @@ means the scaffolded app.
   caption: "The meta-framework vs. the scaffolded app",
   rows: [
     { name: "@netscript/fresh", type: "meta-framework (package)", desc: "A published Deno package: Fresh runtime extensions, the definePage/island builders, a TanStack-Query bridge, forms, defer primitives, a streams client, and route contracts. Reusable across any Fresh app you build. Reference: /reference/fresh/." },
-    { name: "apps/dashboard", type: "scaffolded app", desc: "One Fresh 2.x application generated into your repo, built on @netscript/fresh and wired to your users service. A worked showcase to copy patterns from, not a finished product UI." },
+    { name: "apps/dashboard", type: "scaffolded app", desc: "One Fresh 3 application generated into your repo, built on @netscript/fresh-runtime + @netscript/fresh (Vite 8, Nitro v3, Preact 11) and wired to your users service. A worked showcase to copy patterns from, not a finished product UI." },
     { name: "@netscript/fresh-ui", type: "component registry", desc: "The copy-source component library and design tokens installed into apps/dashboard/components/ui/ by netscript ui:init and ui:add. You own the copied files. Reference: /reference/fresh-ui/." }
   ]
 }) }}
@@ -34,9 +34,9 @@ means the scaffolded app.
 ## The meta-framework: `@netscript/fresh`
 
 `@netscript/fresh` is a published package (Fresh runtime extensions, builders, forms, defer
-primitives, and route contracts for NetScript) built on `@fresh/core` 2.x and Preact. Import the
-subpath you need; there is no single barrel. The table maps each subpath, and the
-[`@netscript/fresh` reference](/reference/fresh/) holds the full API.
+primitives, and route contracts for NetScript) built on `@netscript/fresh-runtime` (Fresh 3) and
+Preact 11. Import the subpath you need; there is no single barrel. The table maps each subpath, and
+the [`@netscript/fresh` reference](/reference/fresh/) holds the full API.
 
 {{ comp.apiTable({
   caption: "@netscript/fresh subpath exports (the meta-framework surface)",
@@ -65,17 +65,17 @@ producer/consumer split.
 
 ## The scaffolded app: `apps/dashboard`
 
-Every NetScript workspace ships `apps/dashboard`, a [Fresh](https://fresh.deno.dev/) 2.x
-application built with Preact, Tailwind CSS v4, and Vite. It is a workspace member in the root
-`deno.json`, and Aspire runs it alongside your services. It boots through `defineFreshApp` from
-`@netscript/fresh/server`, so every NetScript Fresh app starts the same way. The scaffold wires it to
-your oRPC contracts, so it renders typed, server-prefetched data from the same `users` service the
-back end implements.
+Every NetScript workspace ships `apps/dashboard`, a Fresh 3 application built on
+`@netscript/fresh-runtime` with Preact 11, Tailwind CSS v4, Vite 8, and Nitro v3. It is a workspace
+member in the root `deno.json`, and Aspire runs it alongside your services. It boots through
+`defineFreshApp` from `@netscript/fresh/server`, so every NetScript Fresh app starts the same way.
+The scaffold wires it to your oRPC contracts, so it renders typed, server-prefetched data from the
+same `users` service the back end implements.
 
 {{ comp.apiTable({
   caption: "apps/dashboard layout from a fresh scaffold",
   rows: [
-    { name: "main.ts", type: "entry", desc: "App entry: export const app = defineFreshApp<State>({ name: 'dashboard' }). Reads PORT (assigned per-project at scaffold time) and logs a startup banner." },
+    { name: "main.ts", type: "entry", desc: "App entry: export const app = defineFreshApp<State>({ name: 'dashboard' }). It composes the app; Vite and the production server serve it." },
     { name: "router.ts", type: "routing", desc: "Stable route entrypoint. Re-exports generated routePatterns + routes and builds typed appRoutes via createRouteReference." },
     { name: "utils.ts", type: "typed wiring", desc: "Exports the createDefine<State>() define helper and the definePage() builder." },
     { name: "routes/", type: "pages", desc: "File-system routes: index.tsx, dashboard.tsx, health.tsx, examples/service/, examples/telemetry/, the (design) system pages, plus _app.tsx (HTML shell) and _layout.tsx (chrome). Groups such as (_components)/, (_shared)/ and (_islands)/ are non-routing co-location folders." },
@@ -83,7 +83,7 @@ back end implements.
     { name: "components/ui/", type: "design system", desc: "The copy-source component library you own (@netscript/fresh-ui): button, card, data-table, form-field, badge, and more (tsx + matching CSS in assets/ui/). Barrel at components/ui/mod.ts." },
     { name: "lib/", type: "service wiring", desc: "example-service.ts builds a typed oRPC client + query factories from your contract; cn.ts, public-types.ts." },
     { name: "assets/", type: "styling", desc: "design.css, tokens.css/json, theme-bridge.css, and per-component CSS: the Tailwind v4 and design-token layer." },
-    { name: "vite.config.ts / deno.json", type: "build + deps", desc: "Vite, Fresh and Tailwind plugins and the @app/* aliases; deno.json pins fresh, preact, @preact/signals, tailwindcss, and the @netscript/fresh* imports." },
+    { name: "vite.config.ts / deno.json", type: "build + deps", desc: "Vite 8, Nitro v3, Fresh 3, and Tailwind v4 plugins plus the @app/* aliases; deno.json pins @netscript/fresh-runtime, @netscript/fresh, preact, @preact/signals, vite, nitro, and tailwindcss." },
     { name: ".generated/", type: "generated", desc: "manifest.ts + routes.ts produced by the Fresh route generator; consume via router.ts, never directly." }
   ]
 }) }}

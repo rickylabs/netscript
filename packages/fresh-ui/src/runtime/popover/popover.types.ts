@@ -1,27 +1,27 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, HTMLAttributes } from 'preact';
 import type { MachineDataAttributes } from '../_internal/dom-types.ts';
 import type { FreshUiChildren } from '../_internal/public-props.ts';
 
 export type PopoverTriggerElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
-export type PopoverAnchorElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type PopoverAnchorElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
 export type PopoverPositionerElementProps =
-  & JSX.HTMLAttributes<HTMLDivElement>
+  & HTMLAttributes<HTMLDivElement>
   & MachineDataAttributes;
-export type PopoverContentElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type PopoverContentElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
 export type PopoverTitleElementProps =
-  & JSX.HTMLAttributes<HTMLHeadingElement>
+  & Omit<HTMLAttributes<HTMLHeadingElement>, 'role'>
   & MachineDataAttributes;
 export type PopoverDescriptionElementProps =
-  & JSX.HTMLAttributes<HTMLParagraphElement>
+  & HTMLAttributes<HTMLParagraphElement>
   & MachineDataAttributes;
 export type PopoverCloseElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
-export type PopoverArrowElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type PopoverArrowElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
 export type PopoverArrowTipElementProps =
-  & JSX.HTMLAttributes<HTMLDivElement>
+  & HTMLAttributes<HTMLDivElement>
   & MachineDataAttributes;
 
 export type PopoverOpenChangeReason =
@@ -59,18 +59,20 @@ export interface UsePopoverOptions {
 }
 
 export interface UsePopoverReturn {
-  getAnchorProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => PopoverAnchorElementProps;
-  getArrowProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => PopoverArrowElementProps;
-  getArrowTipProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => PopoverArrowTipElementProps;
-  getCloseProps: (props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => PopoverCloseElementProps;
-  getContentProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => PopoverContentElementProps;
+  getAnchorProps: (props?: HTMLAttributes<HTMLDivElement>) => PopoverAnchorElementProps;
+  getArrowProps: (props?: HTMLAttributes<HTMLDivElement>) => PopoverArrowElementProps;
+  getArrowTipProps: (props?: HTMLAttributes<HTMLDivElement>) => PopoverArrowTipElementProps;
+  getCloseProps: (props?: ButtonHTMLAttributes<HTMLButtonElement>) => PopoverCloseElementProps;
+  getContentProps: (props?: HTMLAttributes<HTMLDivElement>) => PopoverContentElementProps;
   getDescriptionProps: (
-    props?: JSX.HTMLAttributes<HTMLParagraphElement>,
+    props?: HTMLAttributes<HTMLParagraphElement>,
   ) => PopoverDescriptionElementProps;
-  getPositionerProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => PopoverPositionerElementProps;
-  getTitleProps: (props?: JSX.HTMLAttributes<HTMLHeadingElement>) => PopoverTitleElementProps;
+  getPositionerProps: (props?: HTMLAttributes<HTMLDivElement>) => PopoverPositionerElementProps;
+  getTitleProps: (
+    props?: Omit<HTMLAttributes<HTMLHeadingElement>, 'role'>,
+  ) => PopoverTitleElementProps;
   getTriggerProps: (
-    props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    props?: ButtonHTMLAttributes<HTMLButtonElement>,
   ) => PopoverTriggerElementProps;
   ids: {
     content: string;

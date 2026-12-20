@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, HTMLAttributes } from 'preact';
 import { useSignal } from '@preact/signals';
 import { useCallback, useEffect, useId, useRef } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
@@ -111,7 +111,7 @@ export function useTooltip({
   useEffect(() => clearTimers, [clearTimers]);
 
   const getTriggerProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): TooltipTriggerElementProps =>
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): TooltipTriggerElementProps =>
       ({
         ...props,
         'aria-describedby': open && !disabled ? contentId : props['aria-describedby'],
@@ -140,7 +140,7 @@ export function useTooltip({
   );
 
   const getPositionerProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): TooltipPositionerElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): TooltipPositionerElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -159,7 +159,7 @@ export function useTooltip({
   );
 
   const getContentProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): TooltipContentElementProps =>
+    (props: HTMLAttributes<HTMLDivElement> = {}): TooltipContentElementProps =>
       ({
         ...props,
         'data-expanded': open ? 'true' : 'false',
@@ -214,7 +214,7 @@ export function useTooltip({
   );
 
   const getArrowProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): TooltipArrowElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): TooltipArrowElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -229,7 +229,7 @@ export function useTooltip({
   );
 
   const getArrowTipProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): TooltipArrowTipElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): TooltipArrowTipElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']

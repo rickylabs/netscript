@@ -2,14 +2,17 @@
  * @component PromptInput
  * @layer 2
  * @depends theme-seed
- * @description Chat composer: an auto-grow textarea over a toolbar of toggle
- * pills (deep research / grounding), a ModelSelector, attach/screenshot/voice
- * affordances, and a send button. Presentational <form> — onSubmit reads the
- * field; textarea auto-grow is CSS-native and Enter-to-send is an app-island
- * enhancement.
+ * @description Chat field that grows with the text. It supports attachments, tools and a model
+ * choice. The browser sends the form unless the app handles submission.
  */
 
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type {
+  ComponentChildren,
+  FormHTMLAttributes,
+  TargetedEvent,
+  TargetedKeyboardEvent,
+  VNode,
+} from 'preact';
 import { cn } from '../../lib/cn.ts';
 import { type ModelOption, ModelSelector } from './model-selector.tsx';
 
@@ -78,10 +81,20 @@ function IconGlyph({ d }: { d: string }): VNode {
 }
 
 export interface PromptInputProps
-  extends Omit<JSX.HTMLAttributes<HTMLFormElement>, 'class' | 'onSubmit'> {
+  extends Omit<FormHTMLAttributes<HTMLFormElement>, 'class' | 'role' | 'onSubmit'> {
   placeholder?: string;
+  /** Name of the text in the form data. */
+  fieldName?: string;
+  /** Text at the start, such as one that the server could not accept. */
+  defaultText?: string;
+  /** Gets the text instead of the server. Without it, the browser sends the form. */
   onSubmit?: (text: string, meta: PromptSubmitMeta) => void;
+  /**
+   * Models to choose from. The choice needs `onModelChange`. For one that also works without
+   * JavaScript, put a `<select name='model'>` into `leadingActions` instead.
+   */
   models?: ModelOption[];
+  /** Id of the chosen model. With `models`, an id that is not in the list means the first one. */
   model?: string;
   onModelChange?: (id: string) => void;
   grounding?: boolean;
@@ -96,6 +109,7 @@ export interface PromptInputProps
   onVoice?: () => void;
   leadingActions?: ComponentChildren;
   trailingActions?: ComponentChildren;
+  /** An answer is on its way. Nothing can be sent, but the next text can be written. */
   busy?: boolean;
   onStop?: () => void;
   sendDisabled?: boolean;
@@ -109,6 +123,8 @@ export interface PromptInputProps
 export function PromptInput(
   {
     placeholder = 'Ask anything…',
+    fieldName = 'message',
+    defaultText,
     onSubmit,
     models,
     model = '',
@@ -132,17 +148,21 @@ export function PromptInput(
     ...props
   }: PromptInputProps,
 ): VNode {
-  function handleSubmit(event: JSX.TargetedEvent<HTMLFormElement, Event>) {
-    event.preventDefault();
-    const field = event.currentTarget.elements.namedItem('prompt') as HTMLTextAreaElement | null;
+  // The picker, the form data and `onSubmit` all use this id.
+  const chosen = models?.length ? (models.find(({ id }) => id === model) ?? models[0]!).id : model;
+
+  function handleSubmit(event: TargetedEvent<HTMLFormElement, Event>) {
+    const field = event.currentTarget.elements.namedItem(fieldName) as HTMLTextAreaElement | null;
     const text = field?.value.trim() ?? '';
-    if (!busy && !sendDisabled && text) onSubmit?.(text, { grounding, research, model });
+    const canSend = !busy && !sendDisabled && text !== '';
+    if (onSubmit || !canSend) event.preventDefault();
+    if (canSend) onSubmit?.(text, { grounding, research, model: chosen });
   }
 
-  function handleKeyDown(event: JSX.TargetedKeyboardEvent<HTMLTextAreaElement>): void {
-    if (busy || sendDisabled || !shouldSubmitPromptKey(event, submitKey)) return;
+  function handleKeyDown(event: TargetedKeyboardEvent<HTMLTextAreaElement>): void {
+    if (!shouldSubmitPromptKey(event, submitKey)) return;
     event.preventDefault();
-    event.currentTarget.form?.requestSubmit();
+    if (!busy && !sendDisabled) event.currentTarget.form?.requestSubmit();
   }
 
   return (
@@ -152,10 +172,14 @@ export function PromptInput(
       data-part='root'
       data-scope='prompt-input'
       data-compact={compact ? '' : undefined}
+      aria-busy={busy ? 'true' : undefined}
       onSubmit={handleSubmit}
     >
+      {!onSubmit && models?.length ? <input type='hidden' name='model' value={chosen} /> : null}
+      {!onSubmit && grounding ? <input type='hidden' name='grounding' value='true' /> : null}
+      {!onSubmit && research ? <input type='hidden' name='research' value='true' /> : null}
       <textarea
-        name='prompt'
+        name={fieldName}
         rows={1}
         class='ns-prompt-input__field'
         data-part='field'
@@ -166,9 +190,10 @@ export function PromptInput(
           : submitKey === 'mod-enter'
           ? 'Control+Enter Meta+Enter'
           : undefined}
-        disabled={busy}
         onKeyDown={handleKeyDown}
-      />
+      >
+        {defaultText}
+      </textarea>
       <div class='ns-prompt-input__bar' data-part='bar' data-scope='prompt-input'>
         <div class='ns-prompt-input__tools' data-part='tools' data-scope='prompt-input'>
           {leadingActions}
@@ -215,7 +240,7 @@ export function PromptInput(
             )
             : null}
           {models && models.length
-            ? <ModelSelector value={model} models={models} onChange={onModelChange} align='left' />
+            ? <ModelSelector value={chosen} models={models} onChange={onModelChange} align='left' />
             : null}
         </div>
         <div class='ns-prompt-input__actions' data-part='actions' data-scope='prompt-input'>
@@ -248,9 +273,11 @@ export function PromptInput(
             )
             : null}
           {trailingActions}
+          {/* Two keys, or the click on "Stop" would go on as a click on "Send". */}
           {busy && onStop
             ? (
               <button
+                key='stop'
                 type='button'
                 class='ns-prompt-input__send'
                 data-part='send'
@@ -263,6 +290,7 @@ export function PromptInput(
             )
             : (
               <button
+                key='send'
                 type='submit'
                 class='ns-prompt-input__send'
                 data-part='send'

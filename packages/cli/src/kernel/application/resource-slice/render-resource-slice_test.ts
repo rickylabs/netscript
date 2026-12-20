@@ -1,6 +1,6 @@
 import { checkGeneratedFiles } from '../../../../../../.llm/tools/testing/check-generated-files.ts';
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
-import { join } from '@std/path';
+import { fromFileUrl, join } from '@std/path';
 import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
 import { StringTemplateAdapter } from '../../adapters/scaffold/template-adapter.ts';
 import { loadResourceSliceTemplateAssets } from '../../adapters/templates/scaffold-template-assets.ts';
@@ -17,6 +17,8 @@ import {
   QUERY_RESULT_SUCCESS_RETURN,
   QUERY_RESULT_TEMPLATE,
 } from '../ui/page/query-result-template.ts';
+
+const repo = fromFileUrl(new URL('../../../../../../', import.meta.url));
 
 const GOLDEN_HASHES: Readonly<
   Record<string, readonly (readonly [path: string, hash: string])[]>
@@ -320,7 +322,7 @@ Deno.test('combined render records every strict canonical page/view predecessor'
 });
 
 Deno.test('full render type-checks as a consumer without starting a server', async () => {
-  const fixtureParent = join(Deno.cwd(), 'packages', 'cli');
+  const fixtureParent = join(repo, 'packages', 'cli');
   const fixtureRoot = await Deno.makeTempDir({ dir: fixtureParent, prefix: '.resource-slice-' });
   try {
     const candidates = await render(['form', 'partial', 'stream']);
@@ -352,9 +354,8 @@ Deno.test('full render type-checks as a consumer without starting a server', asy
 });
 
 async function writeConsumerFixture(root: string): Promise<void> {
-  const repo = Deno.cwd();
-  const fresh = `${repo}/packages/fresh`;
-  const sdk = `${repo}/packages/sdk`;
+  const fresh = join(repo, 'packages', 'fresh');
+  const sdk = join(repo, 'packages', 'sdk');
   const workspaceConfig = JSON.parse(await Deno.readTextFile(join(repo, 'deno.json'))) as {
     readonly catalog: Readonly<Record<string, string>>;
   };
@@ -381,8 +382,8 @@ async function writeConsumerFixture(root: string): Promise<void> {
           '@netscript/sdk/query': `${sdk}/src/query/mod.ts`,
           '@netscript/sdk/query-client': `${sdk}/src/query-client/mod.ts`,
           '@preact/signals': 'npm:@preact/signals@2.9.2',
-          'preact': 'npm:preact@^10.29.8',
-          'preact/': 'npm:/preact@^10.29.8/',
+          'preact': 'npm:preact@^11.2.0',
+          'preact/': 'npm:/preact@^11.2.0/',
           'zod': 'npm:zod@^4.6.7',
         },
         compilerOptions: {
@@ -443,9 +444,9 @@ export { ResponsiveTable, type ResponsiveTableColumn } from '${registry}/respons
   );
   await Deno.writeTextFile(
     join(root, 'components', 'ui', 'components.tsx'),
-    `import type { ComponentChildren, JSX } from 'preact';
+    `import type { ButtonHTMLAttributes, ComponentChildren, HTMLAttributes, InputHTMLAttributes } from 'preact';
 
-interface SurfaceProps extends JSX.HTMLAttributes<HTMLElement> {
+interface SurfaceProps extends Omit<HTMLAttributes<HTMLElement>, 'role'> {
   readonly children?: ComponentChildren;
 }
 function Surface(props: SurfaceProps) { return <section {...props}>{props.children}</section>; }
@@ -456,7 +457,7 @@ export const Card = Object.assign(Surface, {
   Body: Surface,
 });
 export function Button(
-  props: JSX.HTMLAttributes<HTMLButtonElement> & { readonly type?: 'button' | 'submit' | 'reset' },
+  props: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role'>,
 ) {
   return <button {...props}>{props.children}</button>;
 }
@@ -467,16 +468,23 @@ interface FormFieldProps extends SurfaceProps {
   readonly error?: string;
 }
 export function FormField(props: FormFieldProps) { return <label>{props.children}</label>; }
-export function Input(props: JSX.HTMLAttributes<HTMLInputElement> & { readonly error?: boolean }) {
+// Preserve Preact's discriminated input types when dropping role.
+type InputAttributes<T = InputHTMLAttributes<HTMLInputElement>> =
+  T extends unknown ? Omit<T, 'role'> : never;
+export function Input(props: InputAttributes & { readonly error?: boolean }) {
   return <input {...props} />;
 }
 export function InlineNotice(
-  props: SurfaceProps & { readonly variant: string; readonly title: string },
-) { return <aside {...props}>{props.children}</aside>; }
+  props: Omit<HTMLAttributes<HTMLDivElement>, 'role'> & {
+    readonly variant: string;
+    readonly title: string;
+    readonly role?: 'status' | 'alert';
+  },
+) { return <div {...props}>{props.children}</div>; }
 export function getInputProps(
   _field: unknown,
   _options: unknown,
-): JSX.HTMLAttributes<HTMLInputElement> { return {}; }
+): InputAttributes { return {}; }
 `,
   );
 }

@@ -1,0 +1,170 @@
+/** The page of one purchase, from the payment to the delivery. Its address is the only key. */
+import { Alert, Button } from '@app/components/ui/mod.ts';
+import { countUnits, readCart, takeOrdered } from '@app/lib/cart.ts';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { loadPurchase, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Purchase } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
+import { PurchaseLines, Totals } from '../(_components)/store-lines.tsx';
+import { PurchasedOrderSection } from '../(_components)/store-orders.tsx';
+
+/** What the customer got back. Each seller refunds its own order. */
+const refundedAmount = ({ orders }: Purchase): number =>
+  orders.filter(({ status }) => status === 'refunded')
+    .flatMap(({ lines }) => lines.map(({ total }) => total))
+    .reduce((sum, total) => sum + total, 0);
+
+function Headline({ purchase }: { purchase: Purchase }) {
+  const { state, shipping, email, orders } = purchase;
+  if (state === 'processing') {
+    return (
+      <>
+        <h1>The shop checks your payment</h1>
+        <p>This page shows the result in a few seconds. You can also come back later.</p>
+      </>
+    );
+  }
+  if (state === 'cancelled') {
+    return (
+      <>
+        <h1>Your order was not placed</h1>
+        <p>You pay nothing.</p>
+      </>
+    );
+  }
+  if (orders.every(({ status }) => status === 'refunded')) {
+    return (
+      <>
+        <h1>Your order was refunded</h1>
+        <p>You get the full amount back.</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1>Thank you, {shipping.name}</h1>
+      <p>The shop has your order. The confirmation goes to {email}.</p>
+    </>
+  );
+}
+
+function PurchaseDetails({ purchase, locale }: { purchase: Purchase; locale?: string }) {
+  const { state, problem, orders, lines, amount, currency, shipping } = purchase;
+  return (
+    <div data-purchase={state}>
+      <div class='store-heading' role='status'>
+        <Headline purchase={purchase} />
+      </div>
+      {state === 'cancelled' && (
+        <Alert
+          variant='warning'
+          title={problem ?? 'The payment did not work.'}
+          action={
+            <Button type='link' variant='outline' size='sm' href={appRoutes.cart.href()}>
+              Back to the cart
+            </Button>
+          }
+        >
+          Your cart is still there, so you can try again.
+        </Alert>
+      )}
+      <div class='store-split'>
+        <div>
+          {orders.map((order) => (
+            <PurchasedOrderSection
+              key={order.reference}
+              order={order}
+              currency={currency}
+              locale={locale}
+            />
+          ))}
+          {orders.length === 0 && (
+            <PurchaseLines lines={lines} currency={currency} locale={locale} />
+          )}
+        </div>
+        <aside class='store-summary'>
+          <h2>Payment</h2>
+          <Totals
+            amount={amount}
+            refunded={refundedAmount(purchase)}
+            currency={currency}
+            locale={locale}
+            label={state === 'placed' ? 'Paid' : 'Total'}
+          />
+          <h2>Delivery</h2>
+          <address>
+            {shipping.name}
+            <br />
+            {shipping.address}
+            <br />
+            {shipping.country}
+          </address>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+interface PurchaseProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly result: Awaited<ReturnType<typeof loadPurchase>>;
+  readonly locale?: string;
+}
+
+function PurchasePage({ header, result, locale }: PurchaseProps) {
+  return (
+    <StoreFrame header={header}>
+      {result.state === 'ready'
+        ? <PurchaseDetails purchase={result.data} locale={locale} />
+        : result.state === 'missing'
+        ? (
+          <StoreNotice
+            heading='This order does not exist'
+            action={<Button type='link' href={appRoutes.purchases.href()}>Your orders</Button>}
+          >
+            Check the address, or sign in to see your orders.
+          </StoreNotice>
+        )
+        : <StoreUnavailable />}
+    </StoreFrame>
+  );
+}
+
+export const purchasePage = definePage().withRoute(appRoutes.purchase)
+  .withMeta(() => ({ title: 'Order | {{projectName}}' }))
+  .withLayer('purchase', PurchasePage, {
+    loader: (ctx) => {
+      const { result, cartCount } = ctx.data as { result: PurchaseProps['result']; cartCount: number };
+      return {
+        // The answer changes the cart, so the cart of this request is not the right one.
+        header: { ...storeHeader(ctx.req), cartCount },
+        result,
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.purchase())
+  .withHandler('GET', async (ctx) => {
+    const { token = '' } = ctx.params;
+    const result = await loadPurchase(ctx.req, token);
+    const headers = new Headers({
+      'cache-control': 'private, no-store',
+      // The address opens the order, so other sites must not learn it from a link.
+      'referrer-policy': 'no-referrer',
+    });
+    const purchase = result.state === 'ready' ? result.data : undefined;
+    if (purchase?.state === 'processing') headers.set('refresh', '1');
+    const cart = purchase?.state === 'placed'
+      ? takeOrdered(ctx.req, headers, token, purchase.lines)
+      : readCart(ctx.req);
+    return {
+      data: { result, cartCount: countUnits(cart) },
+      headers,
+      status: result.state === 'missing' ? 404 : 200,
+    };
+  })
+  .build();
+export const { handler, default: page } = purchasePage;
+export { page as default };

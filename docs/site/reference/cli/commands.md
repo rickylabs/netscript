@@ -42,7 +42,8 @@ in your installed version, run `netscript --help` or `netscript <group> --help`.
 | `--path <path>`             | Target directory for scaffold output.                                                          |
 | `--dry-run`                 | Preview the scaffold plan without writing files (default `false`).                             |
 | `--json`                    | Emit a single machine-readable JSON result (default `false`).                                  |
-| `--from <preset>`           | Apply a named scaffold preset.                                                                 |
+| `--from <starter>`          | Create the app from a starter, such as `shop`.                                                 |
+| `--list-starters`           | Print the available starters and exit; add `--json` for JSON.                                  |
 | `--preset <code-or-url>` | Resolve and validate a UI token preset, encoded/share preset, URL preset JSON, or URL registry theme before scaffolding, then apply it to the generated Fresh app. Dry runs do not fetch or apply it. |
 
 Project init runs the agent installer after scaffolding by default, using the generated project
@@ -358,6 +359,7 @@ the source and output extension contract.
 Fresh UI copies registry source into the selected application. Use `--app <name>` for a
 workspace app or `--project-root <path>` for an explicit application directory. App settings
 live in `components.json`; `fresh-ui.lock.json` records source identity and installed content hashes.
+`netscript init` writes both files for the app that it creates, so commit them with the app.
 The page/island scaffold forms of `ui:add` remain available in the
 [CLI reference](/cli-reference/#fresh-ui).
 
@@ -367,14 +369,16 @@ The page/island scaffold forms of `ui:add` remain available in the
 | `netscript ui:update [name]` | Update unmodified Fresh UI registry files. Flags: `--project-root <path>`, `--app <name>`, `--tokens-only` (replace only the managed token block in `assets/tokens.css` while keeping local edits outside it), `--dry-run`, `--json`. |
 | `netscript ui:remove <name>` | Remove a copied Fresh UI registry item. Flag: `--project-root <path>`.                                         |
 
-`ui:update` compares installed copies with their lock baselines and reports local edits. The
+`ui:update` compares installed copies with their lock baselines and reports local edits. `deno fmt`
+does not count as an edit, because the registry sources are already formatted. An app has one theme:
+selecting another one takes the earlier theme out of the lock and removes its unedited documents. The
 following registry and preset commands complete the setup and discovery workflow:
 
 | Command | Behavior |
 | --- | --- |
 | `netscript ui:build --registry registry.json --source-root . --output public/r` | Validate local authoring and publish a static catalog plus one JSON file per item. Resolve source paths inside the declared source root. |
 | `netscript ui:catalog [--out <path>] [--builders <path>] [--app-contracts <path>] [--all] [--check] [--json]` | Compile `@netscript/fresh-ui/contracts` (`specId` / `tokenRoles`), `fresh-ui.lock.json`, and optional app contracts into deterministic A2UI v1.0 `catalog.json` and typed TypeScript macro builder stubs. |
-| `netscript ui:init --preset <code>` | Initialize the foundation using a token preset id, encoded/share preset, or URL theme/preset JSON. |
+| `netscript ui:init --preset <code>` | Initialize the foundation using a token preset id, theme code, share link, or URL theme/preset JSON. |
 | `netscript ui:add <name\|@namespace/name\|url> --diff` | Show installed/local/registry differences without writing application files. Omit `--diff` to install. Install a `registry:style` item or apply a preset with a `style` field to select component sources. Pass `a2ui` or `mcp-apps` with `--routes` (plus `--sandbox-origin` / `--host-origin`) to scaffold `/api/a2ui/action`, `/api/mcp-apps/call`, and two-origin sandbox proxy files alongside the copy-owned islands. |
 | `netscript ui:view <reference>` | Print portable metadata and exact source files without installing. |
 | `netscript ui:search [query] --registry @acme` | Search item metadata in the built-in catalog or a configured namespace. |
@@ -383,11 +387,21 @@ following registry and preset commands complete the setup and discovery workflow
 | `netscript ui:registry` | Group for source registration and JSON schema validation. |
 | `netscript ui:registry add @acme <url>` | Register a catalog or `{name}` item URL template. Repeat `--header Name=template`; `--index <url>` sets an explicit catalog URL. |
 | `netscript ui:registry validate [reference]` | Validate local JSON, a static URL, a configured namespace, or a namespaced item against the published registry schemas. Defaults to local `registry.json`. |
-| `netscript ui:preset` | Group for offline preset decoding and shareable URL generation. |
-| `netscript ui:preset decode <code>` | Decode a versioned preset, shared URL or plain token preset id without a network request. |
-| `netscript ui:preset url [code] --theme studio-utility` | Construct a shareable URL; optional `--style`, `--font`, and `--icon-library` set those preset fields. |
-| `netscript ui:apply --preset <code> --only theme,font` | Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices; font-only application preserves the selected token preset. |
-| `netscript ui:theme --primary <color> [--radius sharp\|default\|soft] [--font <family>]` | Rewrite only the brand knobs in the app's `assets/tokens.css`, deriving tints, borders, hovers, accent, and ring while running an advisory best-effort static Light and Dark WCAG AA contrast check on the generated theme blocks (a pass does not guarantee rendered contrast) and refusing detected failures. Flags: `--dry-run`, `--json`, `--app <name>`, `--project-root <path>`. |
+| `netscript ui:preset` | Group that reads, decodes and shares theme codes without a network request. A theme code such as `ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted.body-figtree.heading-newsreader` holds a token preset id and the settings that differ from it: `primary`, `primary-dark`, `gray`, `tint`, `ground`, `body`, `heading`, `label-font`, `number-font` and `icons`. |
+| `netscript ui:preset list [--schema]` | Print every built-in theme as a JSON document in an array. Use `--schema` for the document schema. |
+| `netscript ui:preset build <source>` | Print a version 2 theme document from an ID, `ns2_` code, JSON file, inline document or preview link. Use `--settings <json>` to override settings. Use `--preview` for a local preview link or `--code` for a preset code. |
+| `netscript ui:preset read [--json]` | Print the theme code of an app. Names the brand settings that a code cannot hold, such as `--radius` and a custom `--font` stack. Flags: `--json`, `--app <name>`, `--project-root <path>`. |
+| `netscript ui:preset decode <code>` | Print the choices of a theme code, a share link, an earlier `ns1_` code or a token preset id as JSON. |
+| `netscript ui:preset url [code] --theme studio-utility` | Print a link that opens the choices in the theme builder. `--icon-library` sets the icon set. With `--style` or `--font`, the link holds an `ns1_` code. |
+| `netscript ui:apply --preset <code> --only theme,font` | A local theme JSON file or preview link also works as the preset. Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices, and the component style that the theme names when the preset names none; font-only application preserves the selected token preset. A theme code replaces the brand settings of the app. A token preset id keeps them and calculates their shades again for the new preset. The command names each setting that it keeps, each one that goes back to the value of the theme and, with `--only`, each one that it leaves out. |
+| `netscript ui:theme [--primary <color>] [--primary-dark <color>] [--gray <family\|hue-N>] [--tint low\|medium\|high] [--ground white\|soft\|tinted\|paper\|deep] [--body <font>] [--heading <font>] [--label-font <font>] [--number-font <font>] [--radius sharp\|default\|soft] [--font <family>]` | Write color, gray and font settings to the app's `assets/tokens.css`. `<color>` is an opaque hex code, color name, `rgb()`, `hsl()` or `oklch()` value. Buttons keep it in light mode, and tints, borders, hovers, accent and ring follow from it. Dark mode uses the same color and lightens it only when it would be hard to see on the dark page; `--primary-dark` sets a separate color, which stays as it is. `--gray` sets the neutral hue (`neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359`) across neutral surfaces, borders and quiet text. `--tint` (`low`, `medium`, or `high`) scales that chroma or, without `--gray`, the theme's own gray chroma. `--ground` (`white`, `soft`, `tinted`, `paper`, or `deep`) sets how light the page and the cards are; other surfaces, borders and the top bar move with them. `--body`, `--heading`, `--label-font` and `--number-font` choose a font of the catalog by its id, for example `newsreader`; `--body` takes only fonts with a bold weight, and headings, labels and numbers follow it where the theme has one font for them. Where that font does not have a weight of the theme, the command writes the closest weight it has. It also writes the addresses of the font stylesheets into `assets/theme-preset.json`. `--font` takes any other font family and cannot be combined with `--body`. Surfaces are derived first, then brand roles are checked against them. Where a role misses its contrast minimum, the command uses the closest shade that passes the static WCAG AA check and lists it. It writes nothing when no shade passes. The command keeps the settings of earlier runs, lists them, and records all of them in `components.json`. It replaces settings that a version without this record wrote, and says so. `--reset` drops them, also these addresses. The check reads the generated theme blocks, so a pass does not guarantee rendered contrast. Flags: `--reset`, `--dry-run`, `--json`, `--app <name>`, `--project-root <path>`. |
+
+A component style changes the copied component files. Before it writes, `ui:apply` compares every
+copy with its lock baseline. An edited file that the style does not change stays as it is. If the
+style changes an edited file, the command writes nothing and lists the files with your edits: take
+the change over by hand, or use `--only theme,font` to keep the components as they are. Components
+that the lock does not list are compared with the files of the installed CLI version. If one of the
+files of such a component is missing, the command leaves the component as it is.
 
 A portable Figma theme installs in one command:
 
@@ -401,8 +415,8 @@ Preset and registry URLs, including registry dependencies and `ui:add` sources, 
 For local development, HTTP is allowed only on loopback hosts
 `localhost`, `127.0.0.1`, and `[::1]` (with optional ports); this also applies to `init --preset`
 and `ui:apply --preset`. Other URLs fetch either strict version-1 preset JSON (its `theme` is a registered built-in
-preset ID) or a published-schema `registry:theme`/`registry:base` item. Plain and `ns1_` preset codes,
-including shared links, also require a registered built-in theme. Malformed URLs, failed HTTP
+preset ID) or a published-schema `registry:theme`/`registry:base` item. Preset ids, theme codes and
+`ns1_` codes, including shared links, also require a registered built-in theme. Malformed URLs, failed HTTP
 requests, invalid JSON/schema, unknown names and unsafe file targets produce an error. Registry
 theme items apply as a whole; `--only` remains available for preset codes and preset JSON.
 
@@ -468,15 +482,20 @@ component style; additional source maps use the same shared contract. Theme item
 See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 [Fresh UI reference](/reference/fresh-ui/).
 
-## `ui:migrate` — migrate app-owned Fresh UI copies
+## `ui:migrate` — migrate app-owned Fresh UI copies and Fresh runtime code
 
-`netscript ui:migrate` shows the available migrations. `netscript ui:migrate variants` converts
-0.0.8 Utility component modifiers and anatomy to the shared data-attribute contract.
+`netscript ui:migrate` shows the available migrations:
+
+- `netscript ui:migrate variants` converts 0.0.8 Utility component modifiers and anatomy to the shared data-attribute contract.
+- `netscript ui:migrate preact11` rewrites `JSX.<DomAttributes>` references to `'preact'` type imports, supplies explicit `useRef` initializers, wraps `<a role='listitem'>` in `<div role='listitem'>`, and raises `preact` / `@preact/signals` / `preact-render-to-string` pins.
+- `netscript ui:migrate fresh3` migrates Fresh 2 apps (`deno.json`, `vite.config.ts`, `createDefine`, `Partial`, `Head`, `IS_BROWSER`, `HttpError`, and route `handler` → `handlers` while preserving `_middleware.ts`) to `@netscript/fresh` Fresh 3 and standalone Nitro `.output/`.
 
 Preview the changes before applying them:
 
 ```sh
 netscript ui:migrate variants --project-root apps/dashboard --dry-run
+netscript ui:migrate preact11 --project-root apps/dashboard --dry-run
+netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run
 ```
 
 Run the same command without `--dry-run` to apply, then run the app's `deno task check`.
@@ -546,6 +565,21 @@ Every routed verb on every target shares the same flags: `--project-root <dir>`,
 `--output-dir <dir>` (directory for emitted deployment artifacts), `--environment <name>`
 (deployment environment passed to the target), `--clear-cache` (clear target deployment state and do
 not persist new values), and `--non-interactive`.
+
+### Compile a single service
+
+`netscript compile <entry> --out <path>` creates a standalone executable from the project's
+frozen dependency graph. Run it from the root with a committed lockfile. Generate the Prisma
+client first when required. This command works without a deployment configuration.
+
+```sh
+netscript compile src/main.ts --out dist/app --allow-net --allow-env
+```
+
+The host target is the default. Use `--target` for a different triple, `--otel` for native
+tracing and `--unstable-net` for shared listeners. Grant permissions explicitly. Pass
+`--worker <path>` for a dynamic worker and `--include <path>` for an asset. Bundling failures
+stop the build unless you explicitly request direct compilation with `--no-bundle`.
 
 ### Packaging
 

@@ -20,11 +20,11 @@ only then reaches a page whose route contract parses path and search values.
 
 ## Compared with bare Fresh
 
-Fresh 2 hands you raw request values. A paginated, filtered list route looks like this:
+Bare Fresh hands you raw request values. A paginated, filtered list route looks like this:
 
 ```tsx
 // routes/orders/[status].tsx — bare Fresh
-export const handler = define.handlers({
+export const handlers = define.handlers({
   async GET(ctx) {
     const status = ctx.params.status; // string — any string
     if (status !== 'open' && status !== 'closed') return new Response('Not found', { status: 404 });
@@ -347,6 +347,36 @@ definePage().withRoute(...) requires a complete route reference with navigation 
 `route.withPartial(partialRoute)` pairs a page reference with a partial reference and builds both
 URLs from one call; [Partials](/web-layer/partials/) covers it with the receiving route. Paired
 helpers ignore preservation flags, so pass `search` and `partialSearch` explicitly.
+
+## Observing route changes
+
+Install the coordinator in a browser entrypoint. For example, a sidebar can mark the active
+section after a link click, a redirect, or a trip through the browser history.
+
+```ts
+import { installPartialNavigationCoordinator } from '@netscript/fresh/navigation';
+
+const routes = installPartialNavigationCoordinator();
+const unsubscribe = routes.subscribe(({ url }) => {
+  document.documentElement.dataset.section = url.pathname.split('/')[1] ?? '';
+});
+routes.navigate('/orders');
+
+export async function disconnect() {
+  unsubscribe();
+  await routes.dispose();
+}
+```
+
+On browsers with the Navigation API, the callback runs when the address changes. The new
+content may still be loading. `push` adds an entry, `replace` updates it and `pop` covers
+Back and Forward. A redirected page GET updates the address only if its response still belongs
+to the active entry. A region request can fetch a different URL while the link's `href` stays
+in the address bar. Without the Navigation API, links load documents normally and the
+coordinator can still observe `popstate`.
+
+Page changes reset both scroll axes. Use `f-no-scroll` to keep the current view. Region swaps
+preserve scroll by default, and history traversal restores the saved position for that entry.
 
 ## What to watch for
 

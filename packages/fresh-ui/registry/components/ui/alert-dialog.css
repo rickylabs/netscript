@@ -14,13 +14,13 @@
 .ns-alert-dialog::backdrop {
   background: var(--ns-overlay);
 }
-.ns-alert-dialog [data-part='header'] {
+.ns-alert-dialog > [data-part='header'] {
   display: grid;
   grid-template-columns: auto minmax(0,1fr);
   align-items: start;
   gap: var(--ns-space-2);
 }
-.ns-alert-dialog [data-part='media'] {
+.ns-alert-dialog > [data-part='header'] > [data-part='media'] {
   display: grid;
   place-items: center;
   grid-row: span 2;
@@ -30,34 +30,44 @@
   color: var(--ns-fg);
   border-radius: var(--ns-radius-control);
 }
-.ns-alert-dialog[data-variant='destructive'] [data-part='media'] {
+.ns-alert-dialog[data-variant='destructive'] > [data-part='header'] > [data-part='media'] {
   background: var(--ns-destructive-subtle);
   color: var(--ns-destructive-text);
 }
-.ns-alert-dialog :is([data-part='title'],[data-part='description']) {
+.ns-alert-dialog > [data-part='header'] > :is([data-part='title'],[data-part='description']) {
   grid-column: 2;
   margin: 0;
 }
-.ns-alert-dialog [data-part='header']:not(:has([data-part='media'])) {
+.ns-alert-dialog > [data-part='header']:not(:has(> [data-part='media'])) {
   grid-template-columns: minmax(0,1fr);
 }
-.ns-alert-dialog [data-part='header']:not(:has([data-part='media'])) :is([data-part='title'],[data-part='description']) {
+.ns-alert-dialog > [data-part='header']:not(:has(> [data-part='media'])) > :is([data-part='title'],[data-part='description']) {
   grid-column: 1;
 }
-.ns-alert-dialog [data-part='title'] {
+.ns-alert-dialog > [data-part='header'] > [data-part='title'] {
   font-size: var(--ns-text-strong);
   font-weight: var(--ns-weight-strong);
 }
-.ns-alert-dialog [data-part='description'] {
+.ns-alert-dialog > [data-part='header'] > [data-part='description'] {
   font-size: var(--ns-text-small);
   color: var(--ns-muted-fg);
   line-height: var(--ns-leading-small);
 }
-.ns-alert-dialog [data-part='body'] {
+.ns-alert-dialog > [data-part='summary'] {
+  margin-block-start: var(--ns-space-4);
+  padding: var(--ns-stack-gap);
+  border-radius: var(--ns-radius-input);
+  background: var(--ns-muted);
+  color: var(--ns-fg);
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
+}
+.ns-alert-dialog > [data-part='body'] {
   margin-block-start: var(--ns-space-4);
 }
-.ns-alert-dialog [data-part='footer'] {
+.ns-alert-dialog > [data-part='footer'] {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--ns-control-gap);
   margin-block-start: var(--ns-space-4);
@@ -65,17 +75,17 @@
 .ns-alert-dialog[data-size='sm'] {
   inline-size: calc(var(--ns-space-16) * 5);
 }
-.ns-alert-dialog[data-size='sm'] [data-part='header'] {
+.ns-alert-dialog[data-size='sm'] > [data-part='header'] {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
 }
-.ns-alert-dialog[data-size='sm'] [data-part='footer'] > * {
+.ns-alert-dialog[data-size='sm'] > [data-part='footer'] > * {
   flex: 1;
 }
 
 /* Canonical hover role; the generic legacy Button hover still reads the raw red ramp. */
-.ns-alert-dialog[data-variant='destructive'] [data-part='action']:hover {
+.ns-alert-dialog[data-variant='destructive'] > [data-part='footer'] > [data-part='action']:hover {
   background: var(--ns-destructive-hover);
 }

@@ -1,3 +1,7 @@
+import { assertEquals } from '@std/assert';
+import { defineConfig, loadConfig } from '@netscript/config';
+import { compileTarget } from './compile-runner.ts';
+import { bundleTarget } from './compile-bundler.ts';
 import { join, resolve } from '@std/path';
 import { loadDeployConfig } from '../../config/deploy-config/deploy-config.ts';
 import { extractCompileTargets } from './compile-targets.ts';
@@ -236,4 +240,121 @@ Deno.test('loadDeployConfig maps service references to compile target dependenci
     JSON.stringify(orders.dependsOn) === JSON.stringify(['users']),
     'orders service should carry canonical ServiceReferences as dependsOn',
   );
+});
+
+Deno.test('root and workspace app inventory select only Fresh builds and preserve overrides', async () => {
+  const root = await Deno.makeTempDir();
+  const names = ['web', 'standalone', 'disabled', 'custom', 'other', 'desktop'];
+  try {
+    await Deno.writeTextFile(
+      join(root, 'deno.json'),
+      JSON.stringify({ workspace: names.map((name) => './apps/' + name) }),
+    );
+    await Deno.writeTextFile(
+      join(root, 'netscript.config.ts'),
+      "export default {name:'suite',databases:{config:[]}};",
+    );
+    for (const name of names) {
+      await Deno.mkdir(join(root, 'apps', name), { recursive: true });
+      await Deno.writeTextFile(
+        join(root, 'apps', name, 'deno.json'),
+        JSON.stringify({
+          name: '@suite/' + name,
+          exports: './main.ts',
+          imports: name === 'other' ? {} : { '@netscript/fresh/vite': './vite.ts' },
+          tasks: { build: 'deno task build:app' },
+        }),
+      );
+    }
+    await Deno.writeTextFile(
+      join(root, 'appsettings.json'),
+      JSON.stringify({
+        ConnectionStrings: {
+          netscript: 'postgres://localhost/inventory',
+          garnet: 'redis://localhost:6379',
+        },
+        NetScript: {
+          Apps: {
+            web: { Type: 'app', Runtime: 'deno', Port: 8234 },
+            custom: { Runtime: 'deno', Entrypoint: 'dist/custom.mjs', Prebuild: 'custom' },
+            disabled: { Enabled: false, Runtime: 'deno' },
+            other: { Runtime: 'deno' },
+            desktop: { Type: 'desktop' },
+          },
+        },
+      }),
+    );
+    const config = await loadDeployConfig({
+      projectRoot: root,
+      quiet: true,
+      loadNetScriptConfig: loadConfig,
+    });
+    assertEquals(Object.keys(config.apps).sort(), ['custom', 'other', 'standalone', 'web']);
+    assertEquals(config.apps.web.port, 8234);
+    assertEquals(config.apps.custom.entrypoint, 'dist/custom.mjs');
+    assertEquals(config.apps.custom.prebuild, 'custom');
+    assertEquals(config.apps.other.entrypoint, 'main.ts');
+    assertEquals(config.apps.other.prebuild, undefined);
+    for (const name of ['web', 'standalone']) {
+      assertEquals(config.apps[name].prebuild, 'build');
+      const target = extractCompileTargets(config).find((t) => t.name === name)!;
+      const dir = join('apps', name, '.output');
+      assertEquals(target.entrypoint, join(dir, 'server/index.mjs'));
+      assertEquals(target.include, [
+        join(dir, 'server'),
+        join(dir, 'public'),
+        join(dir, 'THIRD_PARTY_NOTICES.md'),
+      ]);
+      const status = await bundleTarget(target, { projectRoot: root, binDir: root });
+      assert(
+        'prebuilt' in status && status.prebuilt,
+        'A prebuilt Nitro artifact must skip bundling.',
+      );
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('config accepts only deployable Fresh presets and keeps an unset default', () => {
+  const config = { name: 'suite', databases: { config: [] } };
+  assertEquals(defineConfig(config).deploy?.nitroPreset, undefined);
+  for (const preset of ['deno-server', 'node-server', 'bun'] as const) {
+    assertEquals(
+      defineConfig({ ...config, deploy: { nitroPreset: preset } }).deploy?.nitroPreset,
+      preset,
+    );
+  }
+  let rejected = false;
+  try {
+    // @ts-expect-error Unsupported at the typed config boundary and runtime validation.
+    defineConfig({ ...config, deploy: { nitroPreset: 'not-a-server' } });
+  } catch {
+    rejected = true;
+  }
+  assert(rejected, 'Expected invalid preset to be rejected.');
+});
+
+Deno.test('an existing Nitro compile config is preserved and returns a failed target', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const output = join(root, 'web/.output');
+    await Deno.mkdir(join(output, 'server'), { recursive: true });
+    const path = join(output, '.compile-web.json');
+    await Deno.writeTextFile(path, 'owned elsewhere');
+    const result = await compileTarget({
+      name: 'web',
+      type: 'app',
+      workdir: 'web',
+      entrypoint: 'web/.output/server/index.mjs',
+      permissions: [],
+    }, { projectRoot: root, binDir: root });
+    assertEquals(result.name, 'web');
+    assertEquals(result.success, false);
+    assertEquals(result.sizeBytes, 0);
+    assert(result.error?.includes('.compile-web.json'), 'report the conflicting config');
+    assertEquals(await Deno.readTextFile(path), 'owned elsewhere');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });

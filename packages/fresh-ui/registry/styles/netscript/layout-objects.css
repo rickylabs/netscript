@@ -1,0 +1,57 @@
+/* NetScript: tabs stand on one line, and the current one has a rule of 2px. */
+[data-scope='tabs'][data-part='list'][aria-orientation='vertical'] {
+  align-items: start;
+  gap: 0;
+}
+
+[data-scope='tabs'][data-part='trigger'] {
+  min-height: var(--ns-control-height);
+  background: transparent;
+  color: var(--ns-muted-fg);
+  font-weight: var(--ns-weight-strong);
+  line-height: 22px;
+  white-space: nowrap;
+  transition: color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
+    box-shadow var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+}
+
+[data-scope='tabs'][data-part='trigger']:is(:hover, :focus-visible, [data-state='active']) {
+  color: var(--ns-fg);
+}
+
+[data-scope='tabs'][data-part='trigger'][data-state='active']::before {
+  content: none;
+}
+
+[data-scope='tabs'][data-part='trigger']:disabled {
+  opacity: 1;
+  color: var(--ns-state-disabled-fg);
+}
+
+/* A finger gets 44px, also on a short word. */
+@media (pointer: coarse) {
+  [data-scope='tabs'][data-part='trigger'] {
+    position: relative;
+  }
+
+  [data-scope='tabs'][data-part='trigger']::after {
+    content: '';
+    position: absolute;
+    inset: 0 calc(0px - var(--ns-space-1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-scope='tabs'][data-part='trigger'] {
+    transition: none;
+  }
+}
+
+/* High contrast has no shadows, so the rule is a border, and it replaces the shared ground. */
+@media (forced-colors: active) {
+  [data-scope='tabs'][data-part='trigger'][data-state='active'] {
+    padding-block-end: 0;
+    border-block-end: 2px solid Highlight;
+    background: none !important;
+  }
+}

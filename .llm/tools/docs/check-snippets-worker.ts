@@ -39,11 +39,12 @@ function requestedNegativeFixture(args: string[]): string | undefined {
 
 async function main(args: string[]): Promise<void> {
   const negativeCase = requestedNegativeFixture(args);
+  const explicitSiteRoot = argumentAfter(args, '--site-root');
   const siteRoot = negativeCase
     ? join(repositoryRoot, '.llm/tools/docs/fixtures', negativeCase, 'docs/site')
-    : argumentAfter(args, '--site-root') ?? join(repositoryRoot, 'docs/site');
+    : explicitSiteRoot ?? join(repositoryRoot, 'docs/site');
   const analysis = await analyzeSnippetSite(siteRoot, {
-    enforceCoverage: negativeCase === undefined,
+    enforceCoverage: negativeCase === undefined && explicitSiteRoot === undefined,
   });
 
   if (!args.includes('--extract-only')) {
@@ -58,6 +59,14 @@ async function main(args: string[]): Promise<void> {
   console.log(formatSnippetCensus(analysis.census));
   for (const block of analysis.exemptions) {
     console.log(`${block.sourcePath}:${block.openingLine} — ${block.exemptionReason}`);
+  }
+
+  // The build of `apps/docs` compiles the blocks of docs/content/ in their example project. This
+  // task reads their fences and checks their CLI examples.
+  if (negativeCase === undefined && explicitSiteRoot === undefined) {
+    const contentRoot = join(repositoryRoot, 'docs/content');
+    const { census } = await analyzeSnippetSite(contentRoot, { enforceCoverage: false });
+    console.log(`docs/content: ${census.scanned} blocks read, ${census.tsLike} TypeScript blocks.`);
   }
 }
 

@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertInstanceOf } from '@std/assert';
-import { deadline } from '@std/async';
+import { deadline, delay } from '@std/async';
 import { spy, stub } from '@std/testing/mock';
 import { Redis } from 'ioredis';
 import { RedisConnectionManager } from '../adapters/redis/connection.ts';
@@ -46,6 +46,50 @@ for (const method of ['ensureClient', 'ensureSubscriber'] as const) {
       } finally {
         resume.resolve();
         onceStub.restore();
+        await manager.close();
+        late?.disconnect();
+      }
+    },
+  });
+}
+
+for (const method of ['ensureClient', 'ensureSubscriber'] as const) {
+  Deno.test({
+    name:
+      `Redis connections: closing late reconnecting ${method} cancels reconnect and preserves KvClosedError`,
+    ignore: !redisUrl,
+    async fn() {
+      assert(redisUrl);
+      const manager = new RedisConnectionManager(redisUrl, { disconnectTimeout: 10 });
+      const original = Redis.prototype.once;
+      let late: Redis | undefined;
+      let reconnected = false;
+      using _once = stub(Redis.prototype, 'once', function (event, listener) {
+        if (event !== 'ready') return original.call(this, event, listener);
+        return original.call(this, event, () => {
+          late = this;
+          original.call(this, 'reconnecting', () => {
+            original.call(this, 'ready', () => {
+              reconnected = true;
+            });
+            // Complete the handshake while the reconnect timer is armed.
+            // Close after connectOnce's continuation and before installation.
+            listener();
+            queueMicrotask(() => {
+              void manager.close();
+            });
+          });
+          this.disconnect(true);
+        });
+      });
+      try {
+        const [result] = await deadline(Promise.allSettled([manager[method]()]), 3000);
+        assert(late);
+        await delay(250);
+        assertEquals(reconnected, false);
+        assert(result.status === 'rejected');
+        assertInstanceOf(result.reason, KvClosedError);
+      } finally {
         await manager.close();
         late?.disconnect();
       }

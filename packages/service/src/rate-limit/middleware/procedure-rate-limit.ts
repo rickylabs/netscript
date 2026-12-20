@@ -14,9 +14,14 @@ import { createPackageLogger, type Logger } from '@netscript/logger';
 import type { Principal } from '../../auth/types.ts';
 import type { ServiceEnvironment } from '../../types.ts';
 import { validateRateLimitBounds } from '../domain/rate-limit.ts';
-import type { RateLimitStore } from '../ports/rate-limit-store.ts';
-import { rateLimitAddressKey, resolveServiceClientAddress } from './client-address.ts';
-import type { ServiceProcedureRateLimitOptions } from './options.ts';
+import type { RateLimitStore, VariableWindowStore } from '../ports/rate-limit-store.ts';
+import {
+  normalizeClientAddress,
+  rateLimitAddressKey,
+  resolveServiceClientAddress,
+} from './client-address.ts';
+import { prepareVariableStage } from './variable-procedure-rate-limit.ts';
+import type { ServiceProcedureRateLimitOptions, VariableOptions } from './options.ts';
 
 const PROCEDURE_RATE_LIMIT_LOGGER = createPackageLogger('service');
 
@@ -24,6 +29,8 @@ const PROCEDURE_RATE_LIMIT_LOGGER = createPackageLogger('service');
 export interface ProcedureRateLimitInvocation {
   /** Authenticated principal for the current call, when present. */
   readonly principal?: Principal;
+  /** True when access metadata or service policy requires verified authentication. */
+  readonly requiresPrincipal?: boolean;
   /** Explicit caller-supplied client address, when provided on procedure context. */
   readonly clientAddress?: string;
   /** Raw HTTP request when invoked through the service's HTTP edge. */
@@ -40,12 +47,18 @@ export interface ProcedureRateLimitInvocation {
   readonly logger?: Logger;
   /** Whether the target procedure contract declares `RATE_LIMITED` in its error map. */
   readonly isRateLimitedDefined: boolean;
+  /** Whether an anonymous denial is a declared procedure error. */
+  readonly isUnauthorizedDefined?: boolean;
+  /** Whether a quota store failure is a declared procedure error. */
+  readonly isServiceUnavailableDefined?: boolean;
 }
 
 /** Validated procedure rate-limit stage attached to a service pipeline. */
 export interface PreparedProcedureRateLimitStage {
   /** Store owned by this stage (checked for disjointness against HTTP edge `withRateLimit()`). */
-  readonly store: RateLimitStore;
+  readonly store: RateLimitStore | VariableWindowStore;
+  /** Variable quotas must ignore unverified caller context. */
+  readonly variable?: true;
   /** Enforces one quota reservation or throws `ORPCError('RATE_LIMITED', { status: 429 })`. */
   enforce(invocation: ProcedureRateLimitInvocation): Promise<void>;
 }
@@ -55,16 +68,18 @@ export interface PreparedProcedureRateLimitStage {
  * `store.validate?.({ limit, windowMs })`) and returns an executable stage.
  */
 export function prepareProcedureRateLimitStage(
-  options: ServiceProcedureRateLimitOptions,
+  options: ServiceProcedureRateLimitOptions | VariableOptions,
 ): PreparedProcedureRateLimitStage {
-  const { limit, windowMs, store, key } = options;
-  validateRateLimitBounds(limit, windowMs);
-  store.validate?.({ limit, windowMs });
-
   const ipv6Prefix = options.ipv6Prefix ?? 64;
   if (!Number.isInteger(ipv6Prefix) || ipv6Prefix < 0 || ipv6Prefix > 128) {
     throw new RangeError('Rate-limit ipv6Prefix must be an integer from 0 to 128');
   }
+
+  if (isVariable(options)) return prepareVariableStage(options, ipv6Prefix);
+  const { limit, windowMs, store, key } = options;
+  validateRateLimitBounds(limit, windowMs);
+  if (typeof store?.consume !== 'function') throw new TypeError('Static quotas require consume');
+  store.validate?.({ limit, windowMs });
 
   const trustProxy = options.trustProxy ?? false;
   const now = options.now ?? Date.now;
@@ -127,8 +142,8 @@ export function prepareProcedureRateLimitStage(
   };
 }
 
-function normalizeClientAddress(value: string | undefined): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+function isVariable(
+  options: ServiceProcedureRateLimitOptions | VariableOptions,
+): options is VariableOptions {
+  return typeof options.limit === 'function';
 }

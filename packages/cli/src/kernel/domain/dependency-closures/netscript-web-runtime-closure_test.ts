@@ -91,3 +91,49 @@ Deno.test('fresh-ui is intentionally outside the cache-provider closure', () => 
   const specifiers = netScriptWebRuntimeSpecifiers();
   assertEquals(specifiers.some((specifier) => specifier.startsWith('@netscript/fresh-ui')), false);
 });
+
+Deno.test('Fresh runtime pins are checked separately from Fresh and Fresh UI', () => {
+  const root = '@netscript/fresh-runtime';
+  const version = NETSCRIPT_RELEASE_VERSION;
+  assertEquals(netScriptWebRuntimeSpecifiers().filter((id) => id.startsWith(root)), [
+    root,
+    root + '/runtime',
+    root + '/vite',
+  ]);
+  for (const suffix of ['', '/runtime', '/vite']) {
+    const specifier = root + suffix;
+    const fresh = { '@netscript/fresh': jsr('fresh', version) };
+    assertCoherentNetScriptWebRuntimeImports({
+      ...fresh,
+      [specifier]: jsr('fresh-runtime', version, suffix),
+      '@netscript/fresh-ui': jsr('fresh-ui', CANARY_VERSION),
+    });
+    for (
+      const [target, reason] of [
+        [jsr('fresh-runtime', CANARY_VERSION, suffix), 'different exact versions'],
+        [jsr('fresh-runtime', '^' + version, suffix), 'non-exact version'],
+        [jsr('fresh', version, suffix), 'expected @netscript/fresh-runtime'],
+        ['../../packages/fresh-runtime/mod.ts', 'mix local and JSR'],
+      ]
+    ) {
+      assertThrows(
+        () =>
+          assertCoherentNetScriptWebRuntimeImports({
+            ...fresh,
+            [specifier]: target,
+          }),
+        Error,
+        reason,
+      );
+    }
+  }
+  assertThrows(
+    () =>
+      assertCoherentNetScriptWebRuntimeImports({
+        [root]: '../../packages/fresh-runtime/mod.ts',
+        [root + '/vite']: '../../other/packages/fresh-runtime/src/entrypoints/vite.ts',
+      }),
+    Error,
+    'multiple package roots',
+  );
+});

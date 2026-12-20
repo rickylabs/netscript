@@ -2,10 +2,10 @@
  * @component Spinner
  * @layer 2
  * @depends theme-seed
- * @description Small loading indicator for async actions and deferred surfaces.
+ * @description Small sign that something is loading.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -13,7 +13,8 @@ import { cn } from '../../lib/cn.ts';
  */
 export type SpinnerSize = 'sm' | 'md' | 'lg';
 
-interface SpinnerProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
+interface SpinnerProps
+  extends Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'role' | 'children'> {
   class?: string;
   label?: string;
   size?: SpinnerSize;

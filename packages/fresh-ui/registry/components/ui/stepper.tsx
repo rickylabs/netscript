@@ -2,9 +2,10 @@
  * @component Stepper
  * @layer 2
  * @depends theme-seed
- * @description Ordered progress steps; only actual links participate in native keyboard navigation.
+ * @description Steps of a process with the state of each one, in a row or a column.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface StepperStep {
@@ -14,7 +15,7 @@ export interface StepperStep {
   status: 'complete' | 'current' | 'upcoming' | 'error';
   href?: string;
 }
-export interface StepperProps extends Omit<JSX.HTMLAttributes<HTMLOListElement>, 'class'> {
+export interface StepperProps extends Omit<HTMLAttributes<HTMLOListElement>, 'class' | 'role'> {
   steps: readonly StepperStep[];
   orientation?: 'horizontal' | 'vertical';
   description?: boolean;
@@ -54,7 +55,11 @@ export function Stepper(
           aria-current={step.status === 'current' ? 'step' : undefined}
         >
           <span data-scope='stepper' data-part='indicator' aria-hidden='true'>
-            {step.status === 'complete' ? '✓' : step.status === 'error' ? '×' : index + 1}
+            {step.status === 'complete'
+              ? <Icon name='check' />
+              : step.status === 'error'
+              ? <Icon name='x' />
+              : index + 1}
           </span>
           <span data-scope='stepper' data-part='body'>
             {step.href

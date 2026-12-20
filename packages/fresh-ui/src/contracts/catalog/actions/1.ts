@@ -142,9 +142,6 @@ export const actions_1: readonly ComponentContract[] = [
           'destructive',
           'link',
         ],
-        'plannedValues': [
-          'link',
-        ],
       },
       'data-size': {
         'values': [
@@ -153,9 +150,6 @@ export const actions_1: readonly ComponentContract[] = [
           'md',
           'lg',
           'icon',
-        ],
-        'plannedValues': [
-          'xs',
         ],
       },
       'data-state': {
@@ -273,6 +267,16 @@ export const actions_1: readonly ComponentContract[] = [
       'glyph': {
         'kind': 'slot',
       },
+      'done': {
+        'kind': 'boolean',
+        'description':
+          'The action has finished: the check replaces the icon. While `loading` is set, the button shows the work instead.',
+      },
+      'doneLabel': {
+        'kind': 'text',
+        'default': 'Done',
+        'description': 'Text for screen readers once the action has finished.',
+      },
     },
     'parts': [
       {
@@ -285,6 +289,10 @@ export const actions_1: readonly ComponentContract[] = [
       {
         'name': 'spinner',
         'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'status',
+        'when': 'done is set',
       },
       {
         'name': 'state-layer',
@@ -314,11 +322,6 @@ export const actions_1: readonly ComponentContract[] = [
           'md',
           'lg',
         ],
-        'plannedValues': [
-          'xs',
-          'sm',
-          'lg',
-        ],
       },
       'data-state': {
         'values': [
@@ -332,8 +335,14 @@ export const actions_1: readonly ComponentContract[] = [
         'description':
           'Transient hover, focus and pressed behavior also uses native CSS pseudo-classes.',
       },
+      'data-done': {
+        'values': [
+          'true',
+        ],
+      },
     },
     'booleans': [
+      'done',
       'loading',
     ],
     'slots': [

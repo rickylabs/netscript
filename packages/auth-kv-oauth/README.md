@@ -145,8 +145,8 @@ into `trustProxyHeaders`; development HTTP callers must explicitly set `allowIns
 and `cookie.allowInsecureDev`. The flow now throws `flow_https_required`, while the cookie gate
 throws `cookie_https_required`. These replace the public `https_required` code: callers matching
 that code must handle the two new codes. Invalid cookie settings retain `configuration_error`. See
-the
-[0.0.8 canary migration notes](https://github.com/rickylabs/netscript/blob/main/packages/auth-kv-oauth/CHANGELOG.md).
+[CHANGELOG.md](https://github.com/rickylabs/netscript/blob/main/packages/auth-kv-oauth/CHANGELOG.md)
+for historical upgrade details.
 
 ## Public surface
 

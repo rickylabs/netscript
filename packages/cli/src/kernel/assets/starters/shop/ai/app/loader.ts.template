@@ -1,0 +1,70 @@
+/** Server-only workspace import boundary. The provider graph is loaded by native Deno. */
+import { findWorkspaceRoot } from '@netscript/config';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { AssistantVisitor, ChatPageData } from '../../../ai/assistant/contracts.ts';
+import { loadAccount } from './account.ts';
+import { sessionToken } from './session.ts';
+
+type NativeChat = {
+  readAssistant(
+    root: string,
+    request: Request,
+    visitor: AssistantVisitor | undefined,
+  ): Promise<ChatPageData>;
+  handleAssistant(
+    root: string,
+    request: Request,
+    visitor: AssistantVisitor | undefined,
+    action: 'threads' | 'session' | 'mcp',
+    id?: string,
+  ): Promise<Response>;
+};
+
+/** Only staff can use the assistant. Its tools read the orders with the session of the person. */
+export async function assistantVisitor(request: Request): Promise<AssistantVisitor | undefined> {
+  const account = await loadAccount(request);
+  const accessToken = sessionToken(request);
+  return account?.seller && accessToken ? { subject: account.id, accessToken } : undefined;
+}
+
+async function nativeChat(): Promise<{ runtime: NativeChat; root: string }> {
+  const root = await findWorkspaceRoot(Deno.cwd());
+  if (!root) throw new Error('Workspace unavailable');
+  const specifier = pathToFileURL(join(root, 'ai', 'assistant', 'runtime.ts')).href;
+  const runtime: NativeChat = await import(/* @vite-ignore */ specifier);
+  return { root, runtime };
+}
+
+/** Read only safe page state; setup failures render an honest unavailable state. */
+export async function readAssistant(request: Request): Promise<ChatPageData> {
+  try {
+    const { root, runtime } = await nativeChat();
+    return await runtime.readAssistant(root, request, await assistantVisitor(request));
+  } catch {
+    return { state: 'unavailable' };
+  }
+}
+
+/** Dispatch API work only after Vite has handed off the current request. */
+export async function handleAssistant(
+  request: Request,
+  action: 'threads' | 'session' | 'mcp',
+  id?: string,
+): Promise<Response> {
+  try {
+    const { root, runtime } = await nativeChat();
+    return await runtime.handleAssistant(
+      root,
+      request,
+      await assistantVisitor(request),
+      action,
+      id,
+    );
+  } catch {
+    return Response.json({ error: 'The assistant is unavailable. Check the workspace setup.' }, {
+      status: 503,
+      headers: { 'cache-control': 'no-store' },
+    });
+  }
+}

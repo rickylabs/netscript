@@ -97,6 +97,7 @@ for (const { gate, task, wrapper, invalid } of CASES) {
       assert(selectedGate, `CI must select a gate for ${id}`);
       await Deno.mkdir(join(root, 'packages', 'cache-fixture'), { recursive: true });
       await Deno.mkdir(join(root, 'plugins'));
+      await Deno.mkdir(join(root, 'apps'));
       await Deno.mkdir(join(root, '.llm', 'tools'), { recursive: true });
       await Deno.copyFile(
         new URL(`.llm/tools/${wrapper}`, ROOT),

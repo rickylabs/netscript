@@ -1,0 +1,54 @@
+// netscript-workers-resource: {"kind":"job","id":"fulfil-order","enabled":true,"entrypoint":"workers/jobs/fulfil-order.ts","topic":"default","maxRetries":3,"timeout":60000,"tags":["orders","fulfilment"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import type { Order, OrderStep } from '../../contracts/versions/v1/shop.contract.ts';
+import { type CallOptions, type SagaPort, sagaRun, sagas, shop } from '../services.ts';
+
+const payload = z.object({ orderId: z.number().int().positive() });
+
+/** The services that the job calls. A test can replace them. */
+export interface FulfilmentPorts {
+  fulfilment: {
+    advance(input: { id: number; step: OrderStep }, options: CallOptions): Promise<Order>;
+  };
+  sagas: SagaPort;
+}
+
+/** Takes an order from payment to shipping. A repeated run continues where the last one stopped. */
+export function createFulfilOrderJob(
+  ports: FulfilmentPorts = { fulfilment: shop.fulfilment, sagas },
+) {
+  return defineJobHandler(payload, async (job) => {
+    const id = job.payload.orderId;
+    const advance = (step: OrderStep) => {
+      job.signal.throwIfAborted();
+      return ports.fulfilment.advance({ id, step }, { context: { signal: job.signal } });
+    };
+    const correlationId = `order-${id}`;
+
+    const { reference, status } = await advance('start');
+    if (status === 'shipped') {
+      await job.reportProgress?.(100, `${reference} is already shipped`);
+      return createSuccessResult({ orderId: id, reference });
+    }
+    await job.reportProgress?.(25, `Picking the items of ${reference}`);
+    await job.reportProgress?.(65, `The items of ${reference} are packed`);
+    job.signal.throwIfAborted();
+
+    // The saga saves each step of the journey. The job waits for it, then updates the order.
+    const saga = sagaRun(ports.sagas, 'order-fulfilment', correlationId, job.signal);
+    await saga.tell('order.placed', { orderId: id });
+    await saga.until((run) => {
+      if (run.status === 'failed') throw new Error('The order saga failed.');
+      return run.status === 'completed' || undefined;
+    });
+    await advance('confirm_payment');
+    await job.reportProgress?.(85, `The payment of ${reference} is confirmed`);
+    await advance('ship');
+    await job.reportProgress?.(100, `${reference} is shipped`);
+    return createSuccessResult({ orderId: id, reference, correlationId });
+  });
+}
+
+export const fulfilOrderJob = createFulfilOrderJob();
+export default fulfilOrderJob;

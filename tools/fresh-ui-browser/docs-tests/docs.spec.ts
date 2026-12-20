@@ -625,6 +625,192 @@ test(
   },
 );
 
+test('benchmark overview features the two NetScript series and fits a narrow manual column', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const root = page.locator('.ns-bench-page');
+  await expect(root.locator('h1')).toHaveText('NetScript benchmarks');
+  await expect(root.locator('.ns-bench-kpi')).toHaveCount(4);
+  await expect(root.locator('.ns-bench-kpis')).toContainText('15,218');
+  await expect(root.locator('.ns-bench-kpis')).toContainText('ns-stable: 6,554');
+  const heroLegend = root.locator('.ns-bench-legend--hero').first();
+  await expect(heroLegend).toContainText('NetScript-next');
+  await expect(heroLegend).toContainText('NetScript-stable');
+  await page.setViewportSize({ width: 320, height: 840 });
+  await expect.poll(() => root.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('benchmark ranking switches workload, CPU budget and language family', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const chart = page.locator('.ns-bench-page [data-ranking]');
+  const press = (name: string) => chart.getByRole('button', { name, exact: true });
+  const shown = chart.locator('.ns-bench-rank-layer:visible');
+  const layers = chart.locator('.ns-bench-rank-layer');
+  await expect(layers).toHaveCount(6);
+  for (const layer of await layers.all()) {
+    const oneCpu = (await layer.getAttribute('data-layer'))!.endsWith('-1v');
+    await expect(layer.locator('tbody tr')).toHaveCount(oneCpu ? 22 : 13);
+  }
+  const figures = (stack: string) =>
+    shown.locator('tbody tr').filter({ hasText: stack }).locator('.num');
+  await expect(shown).toHaveAttribute('data-layer', 'batteries-4v');
+  await expect(press('Full application')).toHaveAttribute('aria-pressed', 'true');
+  await expect(press('4 vCPU')).toHaveAttribute('aria-pressed', 'true');
+  await expect(figures('NetScript-next')).toHaveText(['5,934', '38.1', '149']);
+  await expect(figures('NetScript-stable')).toHaveText(['1,960', '114.2', '1,068']);
+
+  await press('Database only').click();
+  await expect(shown).toHaveAttribute('data-layer', 'raw-4v');
+  await expect(press('Full application')).toHaveAttribute('aria-pressed', 'false');
+  await expect(shown.locator('tbody th').first()).toHaveText('NetScript-next*');
+  await expect(figures('NetScript-next')).toHaveText(['15,218', '10.4', '119']);
+  await expect(chart.locator('.ns-bench-card__foot')).toContainText('CPU limit');
+
+  await press('1 vCPU').click();
+  await expect(shown).toHaveAttribute('data-layer', 'raw-1v');
+  await expect(figures('NetScript-next')).toHaveText(['6,050', '18.4', '29']);
+  await press('TypeScript').click();
+  await expect(shown.locator('tbody tr:visible th')).toHaveText([
+    'NetScript-next',
+    'Fastify 5 + Prisma 7',
+    'NetScript-stable',
+    'Express 5 + Prisma 7',
+    'NestJS 12',
+    'Encore.ts 1.58 + Prisma 7',
+    'Next.js 16',
+    'AdonisJS 7',
+  ]);
+  await press('All').click();
+  await expect(shown.locator('tbody tr:visible')).toHaveCount(22);
+});
+
+test('benchmark scaling, capability and generational tables match the two-series dataset', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const root = page.locator('.ns-bench-page');
+  const svg = root.locator('.ns-bench-scaling svg:visible');
+  await expect(svg).toHaveCount(1);
+  await expect(svg.locator('polyline.ns-bench-series')).toHaveCount(5);
+  await expect(svg.locator('.ns-bench-point')).toHaveCount(15);
+  await expect(svg.locator('.ns-bench-series--next')).toHaveCount(1);
+  await expect(svg.locator('.ns-bench-series--stable')).toHaveCount(1);
+  const labels = await svg.locator('.ns-bench-point').evaluateAll((points) =>
+    points.map((point) => point.getAttribute('aria-label'))
+  );
+  expect(labels).toContain('NetScript-next 1 vCPU: 2,264 req/s');
+  expect(labels).toContain('NetScript-next 4 vCPU: 5,934 req/s');
+  expect(labels).toContain('NetScript-stable 4 vCPU: 1,960 req/s');
+  const summary = root.locator('.ns-bench-scaling__summary');
+  await expect(summary).toContainText('1,960 req/s');
+  await expect(summary).toContainText('5,980 req/s');
+  const dbRows = root.locator('.ns-bench-db-table tbody tr');
+  await expect(dbRows).toHaveCount(6);
+  const first = dbRows.first();
+  await expect(first.locator('th')).toHaveText('Cold start, database only');
+  await expect(first.locator('.num')).toHaveText(['130 ms', '385 ms', '-66%']);
+  const scale = await first.evaluate((row) => {
+    const next = row.querySelector('.ns-bench-db-next') as HTMLElement;
+    const stable = row.querySelector('.ns-bench-db-stable') as HTMLElement;
+    return { next: parseFloat(next.style.left), stable: parseFloat(stable.style.left) };
+  });
+  expect(scale.next).toBeLessThan(scale.stable);
+  const table = root.locator('.ns-bench-impl-table');
+  await expect(table.locator('thead th')).toHaveCount(11);
+  const impl = table.locator('tbody tr');
+  await expect(impl).toHaveCount(11);
+  for (const row of await impl.all()) await expect(row.locator('td.center')).toHaveCount(10);
+  await expect(impl.first().locator('th')).toHaveText('NetScript');
+  await expect(impl.first().locator('.ns-glyph--framework')).toHaveCount(10);
+});
+
+test('benchmark web, runtime and memory charts report every measured stack', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const root = page.locator('.ns-bench-page');
+  const panels = root.locator('.ns-bench-web > .ns-bench-card');
+  await expect(panels).toHaveCount(2);
+  const row = (panel: number, stack: string) =>
+    panels.nth(panel).locator('tbody tr').filter({ hasText: stack }).locator('.num');
+  await expect(panels.nth(0).locator('tbody tr')).toHaveCount(5);
+  await expect(row(0, 'NetScript-next')).toHaveText(['1,069', '30.1']);
+  await expect(row(0, 'Next.js 16')).toHaveText(['104', '323.2']);
+  await expect(panels.nth(1).locator('tbody tr')).toHaveCount(5);
+  await expect(row(1, 'NetScript-next')).toHaveText(['28.1', '578']);
+  await expect(row(1, 'Next.js 16')).toHaveText(['134.4', '1,119']);
+  await expect(root.locator('.ns-bench-fact')).toHaveCount(6);
+  await expect(root.locator('.ns-bench-facts')).toContainText('99 / 100');
+
+  const runtimes = root.locator('.ns-bench-runtimes tbody tr');
+  await expect(runtimes).toHaveCount(5);
+  await expect(runtimes.first().locator('th')).toHaveText('Bun 1.5, compiled');
+  await expect(runtimes.first().locator('.num')).toHaveText([
+    '1,069',
+    '4.0 / 32.1',
+    '511',
+    '153 MB',
+  ]);
+
+  const memory = root.locator('.ns-bench-memory');
+  const plot = memory.locator('svg:visible');
+  await expect(plot).toHaveCount(1);
+  await expect(plot.locator('.ns-bench-point')).toHaveCount(13);
+  await expect(plot.locator('[aria-label="NetScript-next, 4 vCPU: 5,934 req/s with 149 MiB"]'))
+    .toHaveCount(1);
+  await memory.getByRole('button', { name: '1 vCPU', exact: true }).click();
+  await expect(plot).toHaveCount(1);
+  await expect(plot.locator('.ns-bench-point')).toHaveCount(22);
+});
+
+test('benchmark tooltips expose series and generational details on focus', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const root = page.locator('.ns-bench-page');
+  const point = root.locator(
+    '.ns-bench-point[aria-label="NetScript-next 4 vCPU: 5,934 req/s"]:visible',
+  );
+  await point.focus();
+  const tip = page.locator('.ns-bench-tooltip');
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('NetScript-next · 4 vCPU');
+  await expect(tip.locator('.ns-bench-tooltip__body')).toContainText('5,934 req/s');
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  const row = root.locator('.ns-bench-db-row').first();
+  await row.focus();
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('Cold start, database only');
+  await expect(tip.locator('.ns-bench-tooltip__body')).toContainText(
+    'NetScript-next: 130 ms vs NetScript-stable: 385 ms (-66%)',
+  );
+});
+
+test('benchmark two-series colours follow the manual scheme tokens', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const root = page.locator('.ns-bench-page');
+  const paint = await root.evaluate((el) => {
+    const probe = document.createElement('span');
+    el.append(probe);
+    const token = (name: string) => {
+      probe.style.color = `var(--ns-${name})`;
+      return getComputedStyle(probe).color;
+    };
+    const result = {
+      next: getComputedStyle(el.querySelector('.ns-bench-val--next')!).color,
+      stableSwatch: getComputedStyle(el.querySelector('.ns-bench-swatch--stable')!).backgroundColor,
+      expectedNext: token('code-syntax-number'),
+      expectedStable: token('code-syntax-type'),
+      strokeNext: getComputedStyle(el.querySelector('.ns-bench-series--next')!).stroke,
+      strokeStable: getComputedStyle(el.querySelector('.ns-bench-series--stable')!).stroke,
+      background: token('bg'),
+    };
+    probe.remove();
+    return result;
+  });
+  expect(paint.next).toBe(paint.expectedNext);
+  expect(paint.stableSwatch).toBe(paint.expectedStable);
+  expect(paint.strokeNext).toBe(paint.expectedNext);
+  expect(paint.strokeStable).toBe(paint.expectedStable);
+  expect(paint.background).not.toBe('');
+  expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 async function collectFiles(
   root: string,
   excludeProtectedDesign = false,
@@ -802,6 +988,7 @@ test('style policy negative contracts reject literal, named and aliased colours'
       '.x{lighting-color:red}',
       '.x{-webkit-text-fill-color:red}',
       '.x{text-emphasis-color:red}',
+      '.x{color:tan}',
     ]
   ) {
     const findings = await page.evaluate(analyzeStylePolicy, [...layers, {
@@ -811,6 +998,14 @@ test('style policy negative contracts reject literal, named and aliased colours'
     }]);
     expect(findings.some((f) => f.kind === 'raw-colour')).toBe(true);
   }
+  // `tan` is a color name, and `tan()` is a function.
+  expect(
+    await page.evaluate(analyzeStylePolicy, [...layers, {
+      path: 'styles/control.css',
+      kind: 'css' as const,
+      source: '.x{--scale:tan(atan2(1px,2px))}',
+    }]),
+  ).toEqual([]);
   for (
     const source of [
       '.x{color:var(--ns-studio-signal-brand)}',
@@ -1584,3 +1779,50 @@ test('ERP security notices stay destructive in HTML and Markdown', async ({ page
   }
   await audit(page, info, 'erp-security');
 });
+
+test(
+  'version switcher lazily loads versions.json, preserves relative page path, and closes on Escape',
+  async ({ page }, info) => {
+    const versionRequests: number[] = [];
+    page.on('response', (res) => {
+      if (res.url().endsWith('/versions.json')) versionRequests.push(res.status());
+    });
+    await visit(page, 'web-layer/fresh-ui/');
+    // Initial page load must not fetch versions.json eagerly.
+    expect(versionRequests).toEqual([]);
+
+    const isDesktop = (page.viewportSize()?.width ?? 0) > 960;
+    if (isDesktop) {
+      const switcher = page.locator('[data-version-switcher]');
+      const summary = switcher.locator('summary');
+      await summary.click();
+      await expect(switcher).toHaveAttribute('open', '');
+      await expect.poll(() => versionRequests).toEqual([200]);
+
+      await expect(
+        switcher.locator('a[data-channel-link="stable"]'),
+      ).toHaveAttribute('href', '/netscript/web-layer/fresh-ui/');
+      await expect(
+        switcher.locator('a[data-channel-link="canary"]'),
+      ).toHaveAttribute('href', '/netscript/canary/web-layer/fresh-ui/');
+      await expect(
+        switcher.locator('a[data-channel-link="next"]'),
+      ).toHaveAttribute('href', '/netscript/next/web-layer/fresh-ui/');
+
+      await audit(page, info, 'version-switcher');
+      await page.keyboard.press('Escape');
+      await expect(switcher).not.toHaveAttribute('open', '');
+      await expect(summary).toBeFocused();
+    } else {
+      await page.locator('[data-sidebar-toggle]').click();
+      await expect.poll(() => versionRequests).toEqual([200]);
+      const mobile = page.locator('[data-version-mobile]');
+      await expect(
+        mobile.locator('a[data-channel-link="canary"]'),
+      ).toHaveAttribute('href', '/netscript/canary/web-layer/fresh-ui/');
+      await expect(
+        mobile.locator('a[data-channel-link="next"]'),
+      ).toHaveAttribute('href', '/netscript/next/web-layer/fresh-ui/');
+    }
+  },
+);

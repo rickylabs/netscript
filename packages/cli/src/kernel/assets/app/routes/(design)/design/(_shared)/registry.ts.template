@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 156,
+  'total': 161,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -36,996 +36,1013 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'name': 'theme-ns-one',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'ns-one language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'NS One: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-studio-utility',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'studio-utility language preset; fixed compact density (Compact Figma geometry).',
+    'description': 'Studio Utility: theme with light and dark colors and compact density.',
   },
   {
     'name': 'theme-studio-cloud',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'studio-cloud language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Studio Cloud: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-studio-workshop',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'studio-workshop language preset; fixed comfortable density (Chunky Figma geometry).',
+    'description': 'Studio Workshop: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-studio-playful',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'studio-playful language preset; fixed comfortable density (Chunky Figma geometry).',
+    'description': 'Studio Playful: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-studio-ledger',
     'kind': 'theme',
     'layer': null,
-    'description': 'studio-ledger language preset; fixed compact density (Dense Figma geometry).',
+    'description': 'Studio Ledger: theme with light and dark colors and compact density.',
   },
   {
     'name': 'theme-studio-atelier',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'studio-atelier language preset; fixed comfortable density (Airy Figma geometry).',
+    'description': 'Studio Atelier: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-studio-signal',
     'kind': 'theme',
     'layer': null,
-    'description': 'studio-signal language preset; fixed compact density (Dense Figma geometry).',
+    'description': 'Studio Signal: theme with light and dark colors and compact density.',
   },
   {
     'name': 'theme-tonal',
     'kind': 'theme',
     'layer': null,
-    'description': 'tonal language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Tonal: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-bloom',
     'kind': 'theme',
     'layer': null,
-    'description': 'bloom language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Bloom: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-cupertino',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'cupertino language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Cupertino: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-liquid',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'liquid language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Liquid: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-fluent',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'fluent language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Fluent: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-brutal',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'brutal language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Brutal: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-filigrane',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'filigrane language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Filigrane: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-terminal',
     'kind': 'theme',
     'layer': null,
-    'description': 'terminal language preset; fixed compact density (Compact Figma geometry).',
+    'description': 'Terminal: theme with light and dark colors and compact density.',
   },
   {
     'name': 'theme-pixel',
     'kind': 'theme',
     'layer': null,
-    'description': 'pixel language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Pixel: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-tactile',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'tactile language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Tactile: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'cn',
     'kind': 'lib',
     'layer': null,
-    'description': 'Shared class-name merge helper for copied registry components.',
+    'description': 'Joins class names and drops empty values.',
   },
   {
     'name': 'public-types',
     'kind': 'lib',
     'layer': null,
-    'description': 'Shared renderable and component result types for copied registry components.',
+    'description': 'Types for content and components, used by the copied files.',
   },
   {
     'name': 'control-props',
     'kind': 'support',
     'layer': 2,
-    'description': 'Control-prop narrowing helpers used by registry verification and form seams.',
+    'description': 'Functions that read the shared props of form controls.',
   },
   {
     'name': 'form-control-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Shared input, select, and textarea control CSS blocks.',
+    'description': 'Styles of text fields, selects and text areas.',
   },
   {
     'name': 'choice-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Shared choice-control CSS blocks for checkbox and switch seams.',
+    'description': 'Styles of checkboxes and switches.',
   },
   {
     'name': 'surface-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Shared card and panel surface CSS blocks.',
+    'description': 'Styles of cards and panels.',
   },
   {
     'name': 'sheet-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Platform dialog sheet CSS blocks for package-owned sheet runtime.',
+    'description': 'Styles for a sheet that opens from the right or the bottom.',
   },
   {
     'name': 'floating-styles',
     'kind': 'style',
     'layer': 2,
     'description':
-      'Popover API and CSS anchor-positioning styles with fixed/inset fallback for package-owned floating runtimes.',
+      'Position of menus, popovers and tooltips next to their button, with a fixed position for browsers without CSS anchor positioning.',
   },
   {
     'name': 'alert-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Shared alert and inline-notice feedback CSS blocks.',
+    'description': 'Styles of alerts and inline notices.',
   },
   {
     'name': 'theme-seed',
     'kind': 'theme',
     'layer': null,
     'description':
-      'NS One theme: DTCG-generated token artifacts plus base element styles. Components consume only the semantic --ns-* vocabulary this theme provides.',
+      'The theme NS One: its design tokens and the base styles of HTML elements. Every component reads these tokens.',
   },
   {
     'name': 'theme-previews',
     'kind': 'lib',
     'layer': null,
-    'description': 'Opt-in stylesheets for development-only design preset previews.',
+    'description': 'Styles of all themes, for a theme preview during development.',
   },
   {
     'name': 'layout-objects',
     'kind': 'style',
     'layer': 2,
     'description':
-      'Theme-independent CSS layout objects — Shell, Stack, Cluster, Grid, Switcher, Cover, Sidebar, Section, Split, Toolbar, ScrollRegion, ContentRail, and the dashboard scaffold — consuming only semantic spacing and color tokens.',
+      'CSS classes for page layouts: shell, stack, cluster, grid, switcher, cover, sidebar, section, split, toolbar, scroll region, content rail and dashboard. Their colors come from the theme.',
   },
   {
     'name': 'button',
     'kind': 'component',
     'layer': 2,
-    'description': 'Generic action primitive using semantic theme classes.',
+    'description':
+      'Button or link for an action, in six variants and four heights, with a loading state.',
   },
   {
     'name': 'icon-button',
     'kind': 'component',
     'layer': 2,
-    'description': 'Accessible icon-only action button built on the shared Button seam.',
+    'description': 'Button that shows an icon only. Its label is read by screen readers.',
   },
   {
     'name': 'input',
     'kind': 'component',
     'layer': 2,
-    'description': 'Generic text input with token-driven error styling.',
+    'description': 'Single-line text field with an error state.',
   },
   {
     'name': 'textarea',
     'kind': 'component',
     'layer': 2,
-    'description': 'Generic multi-line text input with the shared field styling contract.',
+    'description': 'Text field for several lines, with an error state.',
   },
   {
     'name': 'checkbox',
     'kind': 'component',
     'layer': 2,
-    'description': 'CSS-first native checkbox seam with inline label and helper copy.',
+    'description': 'Native checkbox with a label and a hint.',
   },
   {
     'name': 'switch',
     'kind': 'component',
     'layer': 2,
-    'description': 'CSS-first native switch seam for binary dashboard settings.',
+    'description': 'Switch for a setting that is on or off, based on a native checkbox.',
   },
   {
     'name': 'label',
     'kind': 'component',
     'layer': 2,
-    'description': 'Accessible field label with required-state support.',
+    'description': 'Label of a form field. It can mark the field as required or optional.',
   },
   {
     'name': 'select',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native select wrapper with semantic token styling.',
+    'description': 'Native select in the style of the theme.',
   },
   {
     'name': 'form-field',
     'kind': 'component',
     'layer': 2,
-    'description': 'Composed field wrapper for labels, help text, and errors.',
+    'description': 'Label, control, hint and error of one field.',
   },
   {
     'name': 'card',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Primary content surface with header/body/footer sub-seams for dashboard composition.',
+    'description': 'Surface with a title, content and a footer for actions.',
   },
   {
     'name': 'panel',
     'kind': 'component',
     'layer': 2,
-    'description': 'Dense secondary surface for filters, rails, and grouped operational controls.',
+    'description': 'Compact surface for filters and groups of settings.',
   },
   {
     'name': 'badge',
     'kind': 'component',
     'layer': 2,
-    'description': 'Compact semantic status seam for tags, counts, and entity state labels.',
+    'description': 'Short status, tag or count.',
   },
   {
     'name': 'avatar',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Identity chip for a person or agent — initials or image with size, presence, and agent variants.',
+    'description': 'Picture or initials of a person or an agent, with an optional presence dot.',
   },
   {
     'name': 'citation-chip',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Inline per-claim source marker [n] that pairs with a sources list — the grounded-agent citation UX.',
+    'description': 'Button with a number inside an answer. It selects the source.',
   },
   {
     'name': 'code-block',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Syntax-highlighted code surface with native file tabs, diff rows and exact clipboard feedback.',
+    'description': 'Code with colors, file tabs, changed lines and a copy button.',
   },
   {
     'name': 'model-selector',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Disclosure-backed model/provider picker for the prompt composer (native <details>).',
+    'description': 'Menu to choose the model for a chat.',
   },
   {
     'name': 'tool-call-card',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Inline MCP/tool invocation + result as a native <details> disclosure with status badge and IO panel.',
+      'Call of a tool by an agent: name, state, input and result. It opens on a click.',
   },
   {
     'name': 'chart-block',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Inline token-driven metric chart — horizontal bars or a vertical column chart with y-axis ticks and data-tone intents.',
+    'description': 'Small bar chart with horizontal or vertical bars.',
   },
   {
     'name': 'donut',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Token-driven donut/pie chart — SVG arc segments with a center total and legend; segment colors from data-tone or a semantic-token cycle.',
+    'description': 'Ring chart with the total in its center and a legend.',
   },
   {
     'name': 'prompt-input',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Chat composer: auto-grow textarea with a toolbar of research/grounding pills, model picker, attach/screenshot/voice, and send.',
+      'Chat field that grows with the text. It supports attachments, tools and a model choice. The browser sends the form unless the app handles submission.',
   },
   {
     'name': 'message',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Chat message: author/time, inline-markup body (bold/code/[n] citations), tool-call + chart/code blocks, follow-up chips, and a typing indicator. Exports renderInline + TypingIndicator.',
+      'Chat message with author, time, text, code, charts, tool calls and suggested replies. The app can add content and actions.',
   },
   {
     'name': 'markdown',
     'kind': 'component',
     'layer': 3,
     'description':
-      'Sanitized GFM + math + syntax-highlighted renderer for streamed assistant output — direct unified/rehype-react rendering through the Preact JSX runtime with remark-gfm/remark-math/remarkCitations, rehype-katex/rehype-highlight, and a MANDATORY rehype-sanitize content pass.',
+      'Shows Markdown from a model with tables, formulas and colored code. Unsafe HTML is removed.',
   },
   {
     'name': 'command-palette',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Modal ⌘K command palette — the L1 Dialog backdrop/overlay wrapping the L1 Combobox: grouped, searchable commands with icon/hash/kind sub-parts.',
+      'Search and commands in groups, in a dialog or in the page. Your app opens it, for example with a shortcut.',
   },
   {
     'name': 'search',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Compact nav search affordance — a button styled as an input with a ⌘K hint that opens the command palette.',
+      'Button that looks like a search field and shows a shortcut. Your app opens the command palette with it.',
   },
   {
     'name': 'dropzone',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'File-drop affordance — a dashed drop target (label/hint/icon) that wraps a native file input; drag-over via data-active.',
+    'description': 'Area that takes files by drag and drop. A click opens the file dialog.',
   },
   {
     'name': 'separator',
     'kind': 'component',
     'layer': 2,
-    'description': 'Lightweight divider seam for cards, forms, panels, and toolbars.',
+    'description': 'Line between two parts of a card, a form or a toolbar.',
   },
   {
     'name': 'alert',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Persistent section-level feedback banner for success, warning, info, and error states.',
+      'Message for a part of a page, in six tones from neutral to destructive. It stays on the page, and a close button is optional.',
   },
   {
     'name': 'inline-notice',
     'kind': 'component',
     'layer': 2,
-    'description': 'Compact contextual feedback seam for inline guidance inside forms and panels.',
+    'description': 'Short message inside a form or a panel.',
   },
   {
     'name': 'spinner',
     'kind': 'component',
     'layer': 2,
-    'description': 'Small loading indicator for async actions and deferred regions.',
+    'description': 'Small sign that something is loading.',
   },
   {
     'name': 'progress',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Determinate or indeterminate progress seam for jobs, uploads, and background work.',
+    'description': 'Progress bar with a value, or a moving bar when the value is unknown.',
   },
   {
     'name': 'skeleton',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Generic dashboard loading scaffold for table, stats, detail, and form surfaces.',
+      'Gray shapes in the place of a table, figures, a record or a form while it loads.',
   },
   {
     'name': 'breadcrumb',
     'kind': 'block',
     'layer': 3,
-    'description': 'Accessible breadcrumb block for dashboard drill-down navigation.',
+    'description': 'Links to the pages above the current one.',
   },
   {
     'name': 'sidebar-shell',
     'kind': 'block',
     'layer': 3,
     'description':
-      'Responsive dashboard/chat/docs shell with server-rendered navigation, an off-canvas mobile drawer and app-owned slots.',
+      'Frame of an app with sidebar, top bar and content. On a phone the sidebar opens over the page.',
   },
   {
     'name': 'page-header',
     'kind': 'block',
     'layer': 3,
-    'description':
-      'Composed page-intro block with shared badge, action, and status-row layout seams.',
+    'description': 'Title of a page with description, breadcrumb, badges, actions and tabs.',
   },
   {
     'name': 'filter-form',
     'kind': 'block',
     'layer': 3,
     'description':
-      'Card-backed filter block for search, faceting, and action rails above directory tables.',
+      'Filters of a list as a form: in a row above it, in a column beside it, and as a sheet on a phone.',
   },
   {
     'name': 'stats-grid',
     'kind': 'block',
     'layer': 3,
-    'description':
-      'Responsive summary-metric grid for dashboard overview and route-level status cards.',
+    'description': 'Key figures in a grid of cards, each with an optional change and its meaning.',
   },
   {
     'name': 'detail-layout',
     'kind': 'block',
     'layer': 3,
     'description':
-      'Two-column detail block for record pages with a primary flow and supporting side rail.',
+      'Page of one record: the main content with a narrow column beside it, or below it on a small screen.',
   },
   {
     'name': 'data-table',
     'kind': 'block',
     'layer': 3,
-    'description': 'Composed table/list block with a shared header, row body, and footer seam.',
+    'description':
+      'Card around a table, with a header, rows and a footer. Filters, selection and paging come from your app.',
   },
   {
     'name': 'responsive-table',
     'kind': 'block',
     'layer': 3,
-    'description':
-      'Semantic table block that collapses dense operational rows into labeled mobile cells.',
+    'description': 'HTML table whose rows become cards with labels when there is little room.',
   },
   {
     'name': 'pagination',
     'kind': 'block',
     'layer': 3,
-    'description': 'Shared pagination meta/actions block for directory and activity lists.',
+    'description': 'Links to the pages of a list, with the number of entries.',
   },
   {
     'name': 'empty-state',
     'kind': 'block',
     'layer': 3,
-    'description':
-      'Shared empty-state callout block for list rails, table gaps, and detail sidebars.',
+    'description': 'Title and content for a list or a page that has nothing to show.',
   },
   {
     'name': 'section-divider',
     'kind': 'block',
     'layer': 3,
-    'description': 'Editorial section label + rule block for detail and form pages.',
+    'description': 'Title of a section with a line beside it.',
   },
   {
     'name': 'theme-toggle',
     'kind': 'island',
     'layer': 2,
-    'description': 'Small, generic Fresh island for dark/light theme switching.',
+    'description': 'Button that switches between light and dark.',
   },
   {
     'name': 'sidebar-toggle',
     'kind': 'island',
     'layer': 3,
-    'description': 'Responsive mobile drawer toggle island for sidebar-shell consumers.',
+    'description': 'Button that opens the sidebar of SidebarShell on a phone.',
   },
   {
     'name': 'toast-support',
     'kind': 'support',
     'layer': null,
-    'description': 'Query-string helpers for redirect-flash toasts.',
+    'description':
+      'Functions that put a toast into the address of a redirect and read it on the next page.',
   },
   {
     'name': 'toast',
     'kind': 'island',
     'layer': 2,
-    'description': 'Global notification island for redirect-flash feedback.',
+    'description': 'Message that disappears after a few seconds, also after a redirect.',
   },
   {
     'name': 'chat-render',
     'kind': 'lib',
     'layer': 2,
     'description':
-      'Curated generative-UI block parser: projects fenced chart/donut/table/stats/line markdown into a typed RenderPart[] tree with a reload-fidelity inverse projection.',
+      'Splits the answer of a model into text, charts, tables and figures, and back into Markdown.',
   },
   {
     'name': 'desktop-tray-menu',
     'kind': 'component',
     'layer': 2,
-    'description': 'Declarative tray and application-menu preview that emits stable action IDs.',
+    'description': 'Preview of a tray menu or an application menu. Each entry reports its own ID.',
   },
   {
     'name': 'desktop-dialog',
     'kind': 'component',
     'layer': 2,
-    'description': 'Side-effect-free alert, confirm, and prompt intents for a desktop controller.',
+    'description':
+      'Message, confirmation or question as a native dialog of the desktop app, or as a dialog in the page.',
   },
   {
     'name': 'desktop-notification',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Side-effect-free native notification preview and explicit host request control.',
+      'Preview of a desktop notification. An optional button asks the desktop app to send it.',
   },
   {
     'name': 'desktop-window-chrome',
     'kind': 'component',
     'layer': 2,
-    'description':
-      'Accessible title-bar actions limited to documented Deno Desktop window operations.',
+    'description': 'Title bar of a desktop window with its buttons.',
   },
   {
     'name': 'desktop-update-prompt',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Exhaustive update-ready UX for automatic restart and Windows manual installer paths.',
+      'Says that an update is ready. It offers a restart, or the installer where the app cannot restart on its own.',
   },
   {
     'name': 'desktop-only',
     'kind': 'island',
     'layer': 2,
     'description':
-      'Hydration-safe content gate that no-ops without the NetScript Deno Desktop RPC binding.',
+      'Shows its content only inside the desktop app. Elsewhere, and until the page is ready, it shows other content that you choose.',
   },
   {
     'name': 'mcp-ui-widget',
     'kind': 'island',
     'layer': 3,
     'description':
-      'Themed sandboxed MCP ui:// widget frame — an allow-scripts-only iframe keyed on the active theme so theme changes force a full remount.',
+      'Shows an MCP ui:// page in a sandboxed frame. By default the frame reloads when the theme changes. With a sandbox proxy and resource HTML, it uses McpAppFrame.',
   },
   {
     'name': 'render-ui',
     'kind': 'lib',
     'layer': 2,
     'description':
-      'Safe recursive render_ui payload renderer with depth and block-vocabulary guards for Fresh UI generative surfaces.',
+      'Draws an interface that a model describes as data. It accepts a fixed list of blocks and limits their depth.',
   },
   {
     'name': 'button-group',
     'kind': 'component',
     'layer': 2,
-    'description': 'Joined native actions with optional separators and text.',
+    'description': 'Buttons joined in a row or a column, with optional separators and text.',
   },
   {
     'name': 'toggle',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native pressed button with controlled or local selection.',
+    'description': 'Button that stays pressed, for a setting such as bold text.',
   },
   {
     'name': 'toggle-group',
     'kind': 'component',
     'layer': 2,
-    'description': 'Single/multiple pressed-button toolbar with roving arrow navigation.',
+    'description':
+      'Row of toggle buttons with a single or multiple choice. Arrow keys move between them.',
   },
   {
     'name': 'theme-ledger',
     'kind': 'theme',
     'layer': null,
-    'description': 'ledger language preset; fixed compact density (Dense Figma geometry).',
+    'description': 'Ledger: theme with light and dark colors and compact density.',
   },
   {
     'name': 'theme-signal',
     'kind': 'theme',
     'layer': null,
-    'description': 'signal language preset; fixed compact density (Dense Figma geometry).',
+    'description': 'Signal: theme with light and dark colors and compact density.',
   },
   {
     'name': 'theme-glass',
     'kind': 'theme',
     'layer': null,
-    'description': 'glass language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Glass: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-macos-27',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'macos-27 language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'macOS 27: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-apple-classic',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'apple-classic language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Apple Classic: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'theme-fluent-2-web',
     'kind': 'theme',
     'layer': null,
-    'description':
-      'fluent-2-web language preset; fixed comfortable density (Comfortable Figma geometry).',
+    'description': 'Fluent 2 Web: theme with light and dark colors and comfortable density.',
   },
   {
     'name': 'radio-group',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native radio fieldset with option labels and descriptions.',
+    'description': 'Native radio buttons in a group, each with a label and a description.',
   },
   {
     'name': 'input-group',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native control and addon composition with input styling.',
+    'description': 'Text field with an icon, a text or a button at its start or end.',
   },
   {
     'name': 'input-otp',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native one-time code input with grouped visual slots and sanitized paste.',
+    'description': 'One-time code with one box for each digit. Pasting fills all boxes.',
   },
   {
     'name': 'slider',
     'kind': 'component',
     'layer': 2,
-    'description': 'One or two native ranges with keyboard steps and bounded values.',
+    'description': 'Range input with one or two handles and keyboard steps.',
   },
   {
     'name': 'calendar-date',
     'kind': 'lib',
     'layer': 2,
-    'description': 'UTC Gregorian date arithmetic for copied date controls.',
+    'description': 'Date arithmetic in UTC for the calendar and the date picker.',
   },
   {
     'name': 'calendar',
     'kind': 'component',
     'layer': 2,
-    'description': 'Single/range APG day grid with native day and caption controls.',
+    'description': 'Month view to choose a day or a range of days with mouse or keyboard.',
   },
   {
     'name': 'date-picker',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native modal calendar picker with focus restoration and ISO form values.',
+    'description': 'Field that opens a calendar. It sends the date in ISO format with the form.',
   },
   {
     'name': 'location-marker',
     'kind': 'component',
     'layer': 2,
-    'description': 'Decorative square location mark with native current-location ownership.',
+    'description': 'Small square that marks the current page in a navigation.',
   },
   {
     'name': 'navigation-menu',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native links and exclusive details disclosures for site navigation.',
+    'description': 'Links for the top of a website. Groups open as menus, one at a time.',
   },
   {
     'name': 'stepper',
     'kind': 'component',
     'layer': 2,
-    'description': 'Ordered progress steps with native links and readable status.',
+    'description': 'Steps of a process with the state of each one, in a row or a column.',
   },
   {
     'name': 'menu-items',
     'kind': 'lib',
     'layer': 2,
-    'description': 'Private copied action/choice/submenu content for application menus.',
+    'description': 'Entries of an application menu: actions, choices and submenus.',
   },
   {
     'name': 'menubar',
     'kind': 'component',
     'layer': 2,
-    'description': 'Roving application menus over package-owned native ActionMenu popovers.',
+    'description': 'Menus of an application in one bar. Arrow keys move between them.',
   },
   {
     'name': 'alert-dialog',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native confirmation dialog with least-destructive initial focus.',
+    'description': 'Dialog that asks for a confirmation. The safe answer has the focus first.',
   },
   {
     'name': 'hover-card',
     'kind': 'component',
     'layer': 2,
-    'description': 'Focus-preserving profile preview on hover or native disclosure activation.',
+    'description':
+      'Preview of a person or a record that opens with pointer or keyboard, without leaving the page.',
   },
   {
     'name': 'context-menu',
     'kind': 'component',
     'layer': 2,
-    'description': 'Pointer and keyboard context region with native shared menu content.',
+    'description': 'Menu at the pointer after a right click, also opened by keyboard.',
   },
   {
     'name': 'item',
     'kind': 'component',
     'layer': 2,
-    'description': 'Presentation row with native content and action slots.',
+    'description': 'Row with a title, a description and places for media, time and actions.',
   },
   {
     'name': 'kbd',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native keyboard notation and grouped shortcut keys.',
+    'description': 'Keyboard key or shortcut.',
   },
   {
     'name': 'collapsible',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native details disclosure with controlled or uncontrolled open state.',
+    'description': 'Title that opens and closes its content, based on the native details element.',
   },
   {
     'name': 'chart',
     'kind': 'component',
     'layer': 3,
-    'description': 'Accessible Cartesian area/line series with native source-data disclosure.',
+    'description': 'Line or area chart with several series. Its data is also available as a table.',
   },
   {
     'name': 'carousel',
     'kind': 'component',
     'layer': 2,
-    'description': 'Manual native scroll-snap carousel with stable-focus boundary controls.',
+    'description':
+      'Slides in a row or a column, moved by buttons, dots or scrolling. They never move on their own.',
   },
   {
     'name': 'scroll-area',
     'kind': 'component',
     'layer': 2,
-    'description': 'Named native scrolling viewport with caller-owned dimensions.',
+    'description': 'Area that scrolls, with a name for screen readers and keyboard scrolling.',
   },
   {
     'name': 'aspect-ratio',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native CSS media frame with four shared aspect ratios.',
+    'description': 'Frame that keeps a picture or a video at 16:9, 4:3, 1:1 or 21:9.',
   },
   {
     'name': 'direction',
     'kind': 'component',
     'layer': 2,
-    'description': 'Wrapper-free local native direction on an existing HTML boundary.',
+    'description': 'Sets the direction of text for a part of a page without an extra element.',
   },
   {
     'name': 'resizable',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Native two-panel layout with bounded pixel proposals and pointer/keyboard resizing.',
+      'Two areas with a handle between them. Pointer and arrow keys change their size within limits.',
   },
   {
     'name': 'sidebar-support',
     'kind': 'lib',
     'layer': 2,
-    'description': 'Private copied SidebarShell navigation markup.',
+    'description': 'Navigation of SidebarShell.',
   },
   {
     'name': 'marker',
     'kind': 'component',
     'layer': 2,
-    'description': 'In-thread event label with optional icon and separator rules.',
+    'description':
+      'Event inside a conversation, such as a restored session, with an optional icon and lines.',
   },
   {
     'name': 'trace',
     'kind': 'component',
     'layer': 2,
-    'description': 'Caller-owned run status with native ordered step disclosures.',
+    'description': 'Steps of a run with the state, duration and details of each one.',
   },
   {
     'name': 'attachment',
     'kind': 'component',
     'layer': 2,
-    'description': 'Media and caller-owned transfer state with native child actions.',
+    'description': 'File in a chat with its name, its state during upload and actions.',
   },
   {
     'name': 'message-scroller',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Native named message viewport with pinned-only growth following and stable latest-action focus.',
+      'Scrolling list of messages. It follows new text only while the reader is at the end.',
   },
   {
     'name': 'questionnaire',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native answer form with caller-owned state, validation and progression.',
+    'description': 'Question of an agent with answers to choose or a text field.',
   },
   {
     'name': 'file-path-chip',
     'kind': 'component',
     'layer': 2,
-    'description': 'Exact copyable path with real clipboard outcomes and stale-result protection.',
+    'description': 'Path of a file with a copy button.',
   },
   {
     'name': 'attribute-chip',
     'kind': 'component',
     'layer': 2,
-    'description': 'Escaped scalar attribute examples in two presentation sizes.',
+    'description': 'Name and value of an attribute in code style.',
   },
   {
     'name': 'file-tree',
     'kind': 'component',
     'layer': 2,
-    'description': 'Read-only native nested file lists and ownership annotations.',
+    'description':
+      'Read-only list of folders and files, with comments and a mark for owned, generated and guidance files.',
   },
   {
     'name': 'figure',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native figure, caller media and optional semantic caption.',
+    'description': 'Picture or diagram with a caption.',
   },
   {
     'name': 'section-navigation',
     'kind': 'lib',
     'layer': 2,
-    'description': 'Private copied native fragment/current and passive section geometry policy.',
+    'description':
+      'Finds the section that is in view, for the table of contents and the section links.',
   },
   {
     'name': 'toc',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native document outline and mobile disclosure.',
+    'description':
+      'Table of contents that marks the section in view. On a phone it opens and closes.',
   },
   {
     'name': 'anchor-nav',
     'kind': 'component',
     'layer': 2,
-    'description': 'Native horizontal section navigation and passive current tracking.',
+    'description': 'Links to the sections of a page in one row. The section in view is marked.',
   },
   {
     'name': 'ruled-grid',
     'kind': 'component',
     'layer': 2,
-    'description': 'Responsive private Docs cards with native caller controls and logical rules.',
+    'description': 'Cards in two to four columns, divided by lines.',
   },
   {
     'name': 'hero',
     'kind': 'component',
     'layer': 2,
     'description':
-      'CSS-responsive document introduction with native actions and caller-owned aside.',
+      'Start of a page: title, text, actions and optional content beside or below them.',
+  },
+  {
+    'name': 'action-bar',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Bar with the actions of a page or a selection. It floats at the bottom edge or stays in the page.',
+  },
+  {
+    'name': 'product-card',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Picture, name and price of a product in one link.',
+  },
+  {
+    'name': 'price',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Amount of money in the format of a language: one amount, a lowest amount or a range.',
+  },
+  {
+    'name': 'quantity',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Number with a button for one less and one for one more, as a form field or as a form action.',
+  },
+  {
+    'name': 'facts',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Labels with their values in rows, for the details of a record or the totals of an order.',
   },
   {
     'name': 'secret-field',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Write-only credential input that never reveals stored values and emits an explicit keep, replace, or clear form contract.',
+      'Field for a password or a key. It never shows the stored value, and the form says whether to keep, replace or clear it.',
   },
   {
     'name': 'key-value-editor',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Accessible key-value table editor with per-row write-only secret mode, duplicate and pattern validation, and indexed form submission.',
+      'Table of keys and values to edit, for example environment variables. A row can be secret, and duplicate or invalid keys are marked.',
   },
   {
     'name': 'chips-input',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Wrapping multi-value token input with delimiter and paste splitting, per-chip validation, and optional Combobox suggestions.',
+      'Text field for several values. Each one becomes a chip, checked by your own function, and suggestions are optional.',
   },
   {
     'name': 'a2ui-surface',
     'kind': 'island',
     'layer': 3,
     'description':
-      'Copy-owned Preact island rendering A2UI v1.0 declarative surfaces over the Fresh UI catalog with action POST bindings.',
+      'Draws an interface that an agent sends in the A2UI format, and sends its actions back.',
   },
   {
     'name': 'mcp-app-frame',
     'kind': 'island',
     'layer': 3,
-    'description':
-      'Copy-owned Preact island mounting a two-origin sandboxed MCP Apps host frame wired to /api/mcp-apps/call.',
+    'description': 'Runs an MCP app in a sandboxed frame on a separate origin.',
   },
   {
     'name': 'tool-approval-card',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.',
+      'Asks a person to approve or reject an action. It shows the risk and when the request expires. The app can supply its own controls.',
   },
   {
     'name': 'flow-diagram',
     'kind': 'component',
     'layer': 2,
     'description':
-      'Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.',
+      'Diagram of steps and the connections between them, with the state of each step.',
   },
   {
     'name': 'notification-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Shared semantic styles for notification components.',
+    'description': 'Styles of all notification components.',
   },
   {
     'name': 'notification-actions',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification actions for the notification inbox.',
+    'description':
+      'Actions that a notification offers, such as a reply. An action can ask for a text first.',
   },
   {
     'name': 'notification-bell',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification bell for the notification inbox.',
+    'description': 'Bell button with the number of unread notifications.',
   },
   {
     'name': 'notification-drawer',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification drawer for the notification inbox.',
+    'description': 'Inbox in a sheet from the side or from below.',
   },
   {
     'name': 'notification-feed',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification feed for the notification inbox.',
+    'description': 'List of notifications, with a button that loads more.',
   },
   {
     'name': 'notification-inbox',
     'kind': 'block',
     'layer': 3,
-    'description': 'Responsive inbox with standalone preferences and optional browser enrollment.',
+    'description':
+      'Complete inbox: bell, list, tabs and settings, with optional push notifications.',
   },
   {
     'name': 'notification-item',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification item for the notification inbox.',
+    'description': 'One notification in the list.',
   },
   {
     'name': 'notification-popover',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification popover for the notification inbox.',
+    'description': 'Inbox in a popover below the bell.',
   },
   {
     'name': 'notification-preferences',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification preferences for the notification inbox.',
+    'description': 'Settings for each kind of notification and each channel.',
   },
   {
     'name': 'notification-quiet-day',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification quiet day for the notification inbox.',
+    'description': 'Button for one day of the week in the quiet hours.',
   },
   {
     'name': 'notification-snooze-menu',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification snooze menu for the notification inbox.',
+    'description': 'Times to choose from when a notification is snoozed.',
   },
   {
     'name': 'notification-snooze-time-field',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification snooze time field for the notification inbox.',
+    'description': 'Date and time for a snoozed notification.',
   },
   {
     'name': 'notification-tabs',
     'kind': 'component',
     'layer': 2,
-    'description': 'Notification tabs for the notification inbox.',
+    'description': 'Tabs of the inbox with the number of notifications in each one.',
   },
   {
     'name': 'push-device-list',
     'kind': 'component',
     'layer': 2,
-    'description': 'Push device list for the notification inbox.',
+    'description': 'Browsers and devices that receive push notifications.',
   },
   {
     'name': 'push-permission-banner',
     'kind': 'component',
     'layer': 2,
-    'description': 'Push permission banner for the notification inbox.',
+    'description': 'Asks to allow push notifications in this browser.',
   },
   {
     'name': 'notification-toast',
     'kind': 'island',
     'layer': 2,
-    'description': 'Notification toast for the notification inbox.',
+    'description': 'New notification above the page. It stays until somebody closes it.',
   },
 ];
 
@@ -1202,6 +1219,7 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'page-header',
       'filter-form',
       'stats-grid',
+      'action-bar',
       'detail-layout',
       'data-table',
       'responsive-table',

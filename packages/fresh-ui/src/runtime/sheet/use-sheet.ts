@@ -1,4 +1,9 @@
-import type { JSX } from 'preact';
+import type {
+  ButtonHTMLAttributes,
+  HTMLAttributes,
+  TargetedEvent,
+  TargetedMouseEvent,
+} from 'preact';
 import { useSignal } from '@preact/signals';
 import { useCallback, useId } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
@@ -61,7 +66,7 @@ export function useSheet({
   const attachContent = useNativeDialogSync(open, modal);
 
   const getTriggerProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): SheetTriggerElementProps => ({
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): SheetTriggerElementProps => ({
       ...props,
       'aria-controls': contentId,
       'aria-expanded': open,
@@ -79,7 +84,7 @@ export function useSheet({
   );
 
   const getContentProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDialogElement> = {}): SheetContentElementProps => ({
+    (props: SheetContentElementProps = {}): SheetContentElementProps => ({
       ...props,
       'aria-describedby': props['aria-describedby'] ?? descriptionId,
       'aria-labelledby': props['aria-labelledby'] ?? titleId,
@@ -95,7 +100,7 @@ export function useSheet({
       id: props.id ?? contentId,
       onCancel: composeEventHandlers(
         props.onCancel,
-        (event: JSX.TargetedEvent<HTMLDialogElement, Event>) => {
+        (event: TargetedEvent<HTMLDialogElement, Event>) => {
           // A non-cancelable request is the platform's escape hatch; its close event owns the report.
           if (!event.cancelable) return;
           event.preventDefault();
@@ -104,7 +109,7 @@ export function useSheet({
       ),
       onClick: composeEventHandlers(
         props.onClick,
-        (event: JSX.TargetedMouseEvent<HTMLDialogElement>) => {
+        (event: TargetedMouseEvent<HTMLDialogElement>) => {
           if (!closeOnInteractOutside) {
             return;
           }
@@ -116,7 +121,7 @@ export function useSheet({
       ),
       onClose: composeEventHandlers(
         props.onClose,
-        (event: JSX.TargetedEvent<HTMLDialogElement, Event>) => {
+        (event: TargetedEvent<HTMLDialogElement, Event>) => {
           if (isNativeDialogClosed(event.currentTarget)) {
             setOpen(false, 'native-close');
           }
@@ -141,7 +146,7 @@ export function useSheet({
   );
 
   const getTitleProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLHeadingElement> = {}): SheetTitleElementProps => ({
+    (props: Omit<HTMLAttributes<HTMLHeadingElement>, 'role'> = {}): SheetTitleElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -155,7 +160,7 @@ export function useSheet({
   );
 
   const getDescriptionProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLParagraphElement> = {}): SheetDescriptionElementProps => ({
+    (props: HTMLAttributes<HTMLParagraphElement> = {}): SheetDescriptionElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -169,7 +174,7 @@ export function useSheet({
   );
 
   const getCloseProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): SheetCloseElementProps => ({
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): SheetCloseElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']

@@ -7,7 +7,6 @@ import {
   stopVite,
   waitForServer,
 } from './_fixtures/browser-runtime.ts';
-import { createLockedViteCommand } from './_fixtures/vite-runtime.ts';
 
 const PLAYWRIGHT_SESSION = 'netscript-fresh-form-navigation';
 const ROUTE_BINDING_SESSION = 'netscript-fresh-route-binding';
@@ -40,7 +39,7 @@ Deno.test({
 
     try {
       await waitForServer(url, vite);
-      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', 'about:blank'], playwrightOutput);
       const result = await runPlaywright([
         '--raw',
         '-s',
@@ -53,7 +52,12 @@ Deno.test({
             if (message.type() === 'error') runtimeErrors.push(message.text());
           });
           await page.goto(${JSON.stringify(url)});
-          await page.waitForFunction(() => history.state?.fClientNav === true);
+          await page.waitForFunction(() =>
+            document.readyState === 'complete' &&
+            performance.getEntriesByType('resource').some(entry =>
+              entry.name.includes('/entrypoints/internal-client.ts')
+            )
+          );
           const documentForm = page.locator('#document-form');
           const clientForm = page.locator('#client-form');
           const documentAttr = await documentForm.getAttribute('f-client-nav');
@@ -101,7 +105,7 @@ Deno.test({
     const port = reservePort();
     const url = `http://127.0.0.1:${port}/a`;
     const playwrightOutput = await Deno.makeTempDir({ prefix: 'netscript-partial-browser-' });
-    const vite = spawnVite(PARTIAL_NAVIGATION_FIXTURE_ROOT, port, 'piped');
+    const vite = startLockedVite(PARTIAL_NAVIGATION_FIXTURE_ROOT, port, 'piped');
     const viteStatus = vite.status;
     const viteStdoutPromise = new Response(vite.stdout).text();
     const viteStderrPromise = new Response(vite.stderr).text();
@@ -109,7 +113,10 @@ Deno.test({
     let executionError: unknown;
     try {
       await waitForServer(new URL('/control/health', url).href, vite);
-      await runPlaywright(['-s', PARTIAL_NAVIGATION_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(
+        ['-s', PARTIAL_NAVIGATION_SESSION, 'open', 'about:blank'],
+        playwrightOutput,
+      );
       result = await runPlaywright([
         '--raw',
         '-s',
@@ -131,7 +138,7 @@ Deno.test({
             if (message.type() === 'warning') consoleWarnings.push(message.text());
           });
           page.on('request', request => {
-            if (traceStaleNetwork) staleNetwork.push({ kind: 'request', url: request.url() });
+            if (traceStaleNetwork) staleNetwork.push({ kind: 'request', url: request.url(), partial: request.headers()['fresh-partial'] });
             if (request.resourceType() === 'document') documentRequests++;
           });
           page.on('requestfailed', request => requestFailures.push({
@@ -139,10 +146,10 @@ Deno.test({
             error: request.failure()?.errorText ?? 'unknown',
           }));
           page.on('response', response => {
-            if (traceStaleNetwork) staleNetwork.push({ kind: 'response', url: response.url() });
+            if (traceStaleNetwork) staleNetwork.push({ kind: 'response', url: response.url(), partial: response.request().headers()['fresh-partial'] });
             const responseUrl = response.url();
             if (response.request().resourceType() === 'document' || responseUrl.includes('phase=mount')) markerResponseBodies.push(response.text());
-            if (response.url().includes('fresh-partial=true')) {
+            if (response.request().headers()['fresh-partial'] === 'true') {
               partialResponses.push({ url: response.url(), status: response.status() });
             }
           });
@@ -160,7 +167,7 @@ Deno.test({
           await page.waitForFunction(() => globalThis.__partialNavigation != null);
           await page.evaluate(() => globalThis.__sameDocumentSentinel = 'preserved');
           const colonHtml = await page.evaluate(async () => await (await fetch('/colon-marker')).text());
-          const colonMarker = colonHtml.match(/<!--(frsh:partial:colon:probe:0:colon_probe)-->/)?.[1] ?? null;
+          const colonMarker = colonHtml.match(/<!--(fresh-partial:replace:colon:probe)-->/)?.[1] ?? null;
           await markRegionMount('region-a');
           await page.getByRole('link', { name: 'Navigate to B' }).click();
           await page.getByRole('heading', { name: 'Page B mount' }).waitFor();
@@ -173,7 +180,7 @@ Deno.test({
           await page.getByRole('heading', { name: 'Page A mount' }).waitFor();
           const remountA2 = await markRegionMount('region-a');
           const dynamicMarkers = (await Promise.all(markerResponseBodies)).map(html =>
-            html.match(/<!--(frsh:partial:region-[ab]:0:region-[ab])-->/)?.[1] ?? null
+            html.match(/<!--(fresh-partial:replace:region-[ab])-->/)?.[1] ?? null
           );
           await page.getByRole('button', { name: 'Update current region' }).click();
           await page.waitForFunction(() => document.querySelector('#region-content')?.textContent === 'a-mount-updated');
@@ -282,7 +289,11 @@ Deno.test({
       readonly routeEvents: readonly string[];
       readonly postFinalHeadings: readonly string[];
       readonly partialResponses: readonly { readonly url: string; readonly status: number }[];
-      readonly staleNetwork: readonly { readonly kind: string; readonly url: string }[];
+      readonly staleNetwork: readonly {
+        readonly kind: string;
+        readonly url: string;
+        readonly partial?: string;
+      }[];
       readonly barrierState: Readonly<Record<string, BarrierState>>;
     };
     console.log(JSON.stringify({ ...evidence, viteStdout, viteStderr }));
@@ -291,16 +302,15 @@ Deno.test({
     assertEquals(evidence.heading, 'Page A final');
     assertEquals(evidence.regionContent, 'a-final-updated');
     assertEquals(evidence.dynamicMarkers, [
-      'frsh:partial:region-a:0:region-a',
-      'frsh:partial:region-b:0:region-b',
-      'frsh:partial:region-a:0:region-a',
+      'fresh-partial:replace:region-a',
+      'fresh-partial:replace:region-b',
+      'fresh-partial:replace:region-a',
     ]);
     assertEquals(evidence.dynamicRemounts, [true, true]);
-    assertEquals(evidence.colonMarker, 'frsh:partial:colon:probe:0:colon_probe');
+    assertEquals(evidence.colonMarker, 'fresh-partial:replace:colon:probe');
     assertEquals(evidence.bRegion, 'b-mount-updated');
     assertEquals(evidence.aRegion, 'a-mount-updated');
     assertEquals(evidence.routeEvents, evidence.eventsAtFinal);
-    assertEquals(evidence.routeEvents.at(-1), 'push:/a?phase=final');
     assertEquals(evidence.postFinalHeadings.some((heading) => heading.includes('Page B')), false);
     assertEquals(evidence.sentinel, 'preserved');
     assertEquals(evidence.documentRequests, 1);
@@ -310,7 +320,7 @@ Deno.test({
     assertEquals(heldNetwork.filter(({ kind }) => kind === 'request').length, 2);
     assertEquals(heldNetwork.filter(({ kind }) => kind === 'response').length, 2);
     assertEquals(
-      heldNetwork.every(({ url }) => new URL(url).searchParams.get('fresh-partial') === 'true'),
+      heldNetwork.every(({ partial }) => partial === 'true'),
       true,
     );
     assertEquals(evidence.staleStatuses, [200, 200]);
@@ -330,6 +340,13 @@ Deno.test({
     assertEquals(evidence.pageErrors, []);
     assertEquals(evidence.consoleErrors, []);
     assertEquals(evidence.consoleWarnings, []);
+    assertEquals(evidence.routeEvents.at(-1), 'push:/a?phase=final');
+    assertEquals(evidence.routeEvents, [
+      'push:/b?phase=mount',
+      'push:/a?phase=mount',
+      'push:/b?phase=race&hold=stale-b',
+      'push:/a?phase=final',
+    ]);
     assertEquals(evidence.overlayCount, 0);
     assertEquals(/AbortSignal|signal has been aborted|vite-error-overlay/i.test(viteStdout), false);
     assertEquals(/AbortSignal|signal has been aborted|vite-error-overlay/i.test(viteStderr), false);
@@ -347,7 +364,7 @@ Deno.test({
 
     try {
       await waitForServer(url, vite);
-      await runPlaywright(['-s', ROUTE_BINDING_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(['-s', ROUTE_BINDING_SESSION, 'open', 'about:blank'], playwrightOutput);
       const result = await runPlaywright([
         '--raw',
         '-s',
@@ -360,11 +377,16 @@ Deno.test({
             if (message.type() === 'error') runtimeErrors.push(message.text());
           });
           await page.goto(${JSON.stringify(url)});
-          await page.waitForFunction(() => history.state?.fClientNav === true);
+          await page.waitForFunction(() =>
+            document.readyState === 'complete' &&
+            performance.getEntriesByType('resource').some(entry =>
+              entry.name.includes('/entrypoints/internal-client.ts')
+            )
+          );
           const partialResponsePromise = page.waitForResponse(response => {
             const responseUrl = response.url();
-            return responseUrl.includes('/orders/order-42?') &&
-              responseUrl.includes('fresh-partial=true');
+            return responseUrl.endsWith('/orders/order-42') &&
+              response.request().headers()['fresh-partial'] === 'true';
           });
           await page.getByRole('link', { name: 'Load order 42' }).click();
           const partialResponse = await partialResponsePromise;
@@ -379,6 +401,7 @@ Deno.test({
           return {
             partialStatus,
             partialUrl: partialResponse.url(),
+            partialHeader: partialResponse.request().headers()['fresh-partial'],
             orderId,
             selfHref,
             runtimeErrors,
@@ -389,6 +412,7 @@ Deno.test({
       const evidence = JSON.parse(result.trim()) as {
         readonly partialStatus: number;
         readonly partialUrl: string;
+        readonly partialHeader: string;
         readonly orderId: string | null;
         readonly selfHref: string | null;
         readonly runtimeErrors: readonly string[];
@@ -396,9 +420,10 @@ Deno.test({
       };
       assertEquals(evidence.partialStatus, 200);
       assertEquals(
-        new URL(evidence.partialUrl).searchParams.get('fresh-partial'),
+        evidence.partialHeader,
         'true',
       );
+      assertEquals(new URL(evidence.partialUrl).pathname, '/orders/order-42');
       assertEquals(evidence.orderId, 'order-42');
       assertEquals(evidence.selfHref, '/orders/order-42');
       assertEquals(evidence.runtimeErrors, []);
@@ -431,26 +456,6 @@ async function releaseAndDrainPartialBarriers(cwd: string): Promise<void> {
     }`,
   ], cwd);
 }
-function spawnVite(
-  cwd: string,
-  port: number,
-  output: 'null' | 'piped',
-): Deno.ChildProcess {
-  return createLockedViteCommand({
-    args: [
-      '--config',
-      'vite.config.ts',
-      '--host',
-      '127.0.0.1',
-      '--port',
-      String(port),
-      '--strictPort',
-    ],
-    cwd,
-    stdout: output,
-    stderr: output,
-  }).spawn();
-}
 Deno.test({
   name: 'browser: definePage hook layout preserves a route-local query island through hydration',
   sanitizeOps: false,
@@ -468,14 +473,16 @@ Deno.test({
         await fetch(`http://127.0.0.1:${port}/examples/service-direct`)
       ).text();
       const servedEvidence = {
-        directFreshIslandMarker: directServedHtml.includes(
-          '<!--frsh:island:ServiceShowcaseLab:',
-        ),
+        directFreshIslandMarker:
+          directServedHtml.includes('/routes/examples/(_islands)/ServiceShowcaseLab.tsx') &&
+          directServedHtml.includes(
+            '<!--fresh-island:0-->',
+          ),
         directInitialRowReached: directServedHtml.includes(
           'id="service-showcase-row">Server row</p>',
         ),
-        freshIslandMarker: servedHtml.includes('<!--frsh:island:ServiceShowcaseLab:'),
-        clientBootImport: servedHtml.includes('fresh-island::ServiceShowcaseLab'),
+        freshIslandMarker: servedHtml.includes('<!--fresh-island:0-->'),
+        clientBootImport: servedHtml.includes('/routes/examples/(_islands)/ServiceShowcaseLab.tsx'),
         layerReached: servedHtml.includes('id="service-showcase-layer"'),
         layoutReached: servedHtml.includes('id="service-showcase-layout"'),
         initialRowReached: servedHtml.includes('id="service-showcase-row">Server row</p>'),
@@ -499,7 +506,7 @@ Deno.test({
           const clientRequestFailures = [];
           const nonSuccessfulResponses = [];
           const isObservedClientAsset = url =>
-            url.includes('fresh:client-entry') || url.includes('ServiceShowcaseLab');
+            url.includes('/entrypoints/internal-client.ts') || url.includes('ServiceShowcaseLab');
           page.on('pageerror', error => runtimeErrors.push(String(error)));
           page.on('console', message => {
             if (message.type() === 'error') {
@@ -562,7 +569,7 @@ Deno.test({
             const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
             let node = walker.nextNode();
             while (node) {
-              if (node.textContent?.startsWith('frsh:island:ServiceShowcaseLab:')) {
+              if (node.textContent?.startsWith('fresh-island:0')) {
                 return node.textContent;
               }
               node = walker.nextNode();
@@ -698,13 +705,13 @@ Deno.test({
         initialRow: browserEvidence.beforeClick?.row === 'Server row',
         interactiveClick: browserEvidence.rowAfterClick === 'Hydrated row',
         clientEntryRequested: browserEvidence.clientRequests.some((url) =>
-          url.includes('fresh:client-entry')
+          url.includes('/entrypoints/internal-client.ts')
         ),
         islandEntryRequested: browserEvidence.clientRequests.some((url) =>
           url.includes('ServiceShowcaseLab')
         ),
         clientEntryLoaded: browserEvidence.clientResponses.some((response) =>
-          response.url.includes('fresh:client-entry') && response.status < 400
+          response.url.includes('/entrypoints/internal-client.ts') && response.status < 400
         ),
         islandEntryLoaded: browserEvidence.clientResponses.some((response) =>
           response.url.includes('ServiceShowcaseLab') && response.status < 400

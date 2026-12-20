@@ -1,7 +1,7 @@
 /** Service rate-limit configuration. @module */
 import type { Principal } from '../../auth/types.ts';
 import type { ServiceContext } from '../../types.ts';
-import type { RateLimitStore } from '../ports/rate-limit-store.ts';
+import type { RateLimitStore, VariableWindowStore } from '../ports/rate-limit-store.ts';
 
 /** Explicit proxy trust, checked from the socket peer through XFF right to left. */
 export type ServiceProxyTrust = false | ((address: string) => boolean);
@@ -113,4 +113,22 @@ export interface ServiceRateLimitOptions {
   readonly ipv6Prefix?: number;
   /** Clock returning epoch milliseconds; defaults to Date.now. */
   readonly now?: () => number;
+}
+
+/**
+ * Procedure quota resolved once from a verified principal before input validation.
+ * A custom key adds a partition inside the tenant/subject or trusted address bucket.
+ */
+export interface VariableOptions
+  extends Omit<ServiceProcedureRateLimitOptions, 'store' | 'limit' | 'now'> {
+  /** A store with classified denials that owns its window clock. */
+  readonly store: VariableWindowStore;
+  /** Resolve a positive safe integer synchronously. */
+  readonly limit: (
+    context: ProcedureRateLimitKeyContext & { readonly principal: Principal },
+  ) => number;
+  /** Refuse public anonymous calls or give each address bucket a separate budget. */
+  readonly anonymous: 'deny' | number;
+  /** Only static quotas accept an application clock. */
+  readonly now?: never;
 }

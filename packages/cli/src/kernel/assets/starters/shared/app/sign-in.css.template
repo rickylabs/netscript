@@ -1,0 +1,105 @@
+/* The sign-in, the inbox of the development server, and the signed-in person in the navigation. */
+.sign-in {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  padding: var(--ns-space-6);
+}
+.sign-in > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sign-in > main {
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 24rem);
+  padding-block: var(--ns-space-12) var(--ns-space-24);
+}
+.sign-in h1,
+.local-inbox h1 {
+  margin: 0;
+  font-family: var(--ns-font-heading);
+  font-size: 1.5rem;
+  font-weight: var(--ns-weight-heading);
+  letter-spacing: -.02em;
+}
+.sign-in main > p {
+  margin: var(--ns-space-2) 0 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-relaxed);
+}
+.sign-in main > p strong {
+  color: var(--ns-fg);
+  font-weight: var(--ns-weight-strong);
+}
+.sign-in form {
+  display: grid;
+  gap: var(--ns-space-4);
+  margin-top: var(--ns-space-6);
+}
+.sign-in .ns-alert {
+  margin-top: var(--ns-space-6);
+}
+.sign-in .sign-in__other {
+  margin-top: var(--ns-space-2);
+}
+.sign-in__code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .25em;
+}
+.local-inbox {
+  width: min(100% - var(--ns-space-12), 40rem);
+  margin: 0 auto;
+  padding-block: var(--ns-space-12);
+}
+.local-inbox .workspace-muted {
+  margin: var(--ns-space-1) 0 0;
+  font-size: var(--ns-text-body);
+}
+.local-inbox article {
+  margin-top: var(--ns-space-8);
+  padding-top: var(--ns-space-5);
+  border-top: 1px solid var(--ns-border);
+}
+.local-inbox h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: var(--ns-weight-strong);
+}
+.local-inbox pre {
+  margin: var(--ns-space-4) 0 0;
+  font: inherit;
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-relaxed);
+  white-space: pre-wrap;
+}
+.signed-in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ns-space-1) var(--ns-space-3);
+}
+.signed-in > div {
+  display: grid;
+  min-width: 0;
+  font-size: var(--ns-text-small);
+}
+.signed-in strong,
+.signed-in span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.signed-in strong {
+  font-weight: var(--ns-weight-strong);
+}
+.signed-in > div > span {
+  color: var(--ns-muted-fg);
+}
+.signed-in form {
+  grid-column: 2;
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--ns-space-2));
+}

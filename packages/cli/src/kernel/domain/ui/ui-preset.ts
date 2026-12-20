@@ -1,7 +1,17 @@
+import {
+  formatThemeCode,
+  parseThemeCode,
+  readThemeFragment,
+  THEME_BUILDER_URL,
+  THEME_CODE_PREFIX,
+  THEME_JSON_LIMIT,
+  ThemeCodeError,
+  type ThemeDocument,
+} from '@netscript/fresh-ui/theme';
 import { z } from 'zod';
 
-/** Portable setup-time choices encoded by ui:preset and consumed by ui:init/ui:apply. */
-export interface UiPreset {
+/** References to a theme and registry items: a theme id, a preset JSON file or an `ns1_` code. */
+export interface UiReferencePreset {
   version: 1;
   theme?: string;
   style?: string;
@@ -9,25 +19,31 @@ export interface UiPreset {
   iconLibrary?: string;
 }
 
+/** A complete look from an `ns2_` theme code: a theme and all settings that differ from it. */
+export type UiThemePreset = ThemeDocument;
+
+/** Setup-time choices that ui:preset prints and ui:init, ui:apply and init read. */
+export type UiPreset = UiReferencePreset | UiThemePreset;
+
 /** Versioned preset identifiers remain independent of token source and semantic overrides. */
-export const UiPresetSchema: z.ZodType<UiPreset> = z.object({
+export const UiPresetSchema: z.ZodType<UiReferencePreset> = z.object({
   version: z.literal(1),
   theme: z.string().min(1).optional(),
   style: z.string().min(1).optional(),
   font: z.string().min(1).optional(),
   iconLibrary: z.string().min(1).optional(),
 }).strict();
-/** Prefix distinguishes encoded payloads from plain token preset ids. */
+/** Prefix of the earlier, encoded codes. It distinguishes them from plain token preset ids. */
 export const UI_PRESET_PREFIX = 'ns1_';
 /** Public builder URL; this helper constructs a link without fetching a site or executing code. */
-export const UI_PRESET_BASE_URL = 'https://rickylabs.github.io/netscript/create/';
+export const UI_PRESET_BASE_URL: string = THEME_BUILDER_URL;
 /** Bound untrusted codes, plain ids and shared URLs before URL/base64/JSON parsing. */
 export const UI_PRESET_MAX_INPUT_LENGTH = 4_096;
 
 /** Input exceeds the setup-time preset protocol's allocation budget. */
 export class UiPresetTooLargeError extends Error {
   constructor() {
-    super(`Invalid UI preset code: exceeds ${UI_PRESET_MAX_INPUT_LENGTH} characters`);
+    super(`A theme code or a link has at most ${UI_PRESET_MAX_INPUT_LENGTH} characters.`);
     this.name = 'UiPresetTooLargeError';
   }
 }
@@ -35,7 +51,9 @@ export class UiPresetTooLargeError extends Error {
 /** Input cannot be parsed as a declared preset code, URL or identifier. */
 export class UiPresetMalformedError extends Error {
   constructor() {
-    super('Invalid UI preset code');
+    super(
+      'This is not a theme code, a shared link or a theme id. A theme code looks like ns2_studio-cloud.primary-0f7a5a.',
+    );
     this.name = 'UiPresetMalformedError';
   }
 }
@@ -43,17 +61,30 @@ export class UiPresetMalformedError extends Error {
 /** A versioned envelope or payload requires a decoder this release does not implement. */
 export class UnsupportedUiPresetVersionError extends Error {
   constructor() {
-    super('Unsupported UI preset version');
+    super('This code needs a newer version of NetScript.');
     this.name = 'UnsupportedUiPresetVersionError';
   }
 }
 
-/** Decode a versioned code, shared URL, or simple token preset id. */
+/** Decode a theme code, an earlier code, a shared URL, or a simple token preset id. */
 export function decodeUiPreset(input: string): UiPreset {
-  if (input.length > UI_PRESET_MAX_INPUT_LENGTH) throw new UiPresetTooLargeError();
+  // Bound the link itself as before. A JSON fragment has its own limit, including percent escapes.
+  const hash = input.indexOf('#');
+  const preview = /^https?:/i.test(input) && hash >= 0 && input.startsWith('#theme=', hash);
+  if (
+    preview
+      ? hash > UI_PRESET_MAX_INPUT_LENGTH || input.length - hash > THEME_JSON_LIMIT * 3 + 7
+      : input.length > UI_PRESET_MAX_INPUT_LENGTH
+  ) throw new UiPresetTooLargeError();
   try {
     let code = input;
-    if (/^https?:/.test(code)) code = new URL(code).searchParams.get('preset') ?? '';
+    if (/^https?:/i.test(code)) {
+      const link = new URL(code);
+      if (link.username || link.password) throw new UiPresetMalformedError();
+      if (link.hash.startsWith('#theme=')) return readThemeFragment(link.hash);
+      code = link.searchParams.get('preset') ?? '';
+    }
+    if (code.startsWith(THEME_CODE_PREFIX)) return { version: 2, ...parseThemeCode(code) };
     if (!code.startsWith(UI_PRESET_PREFIX)) {
       if (/^ns\d+_/.test(code)) throw new UnsupportedUiPresetVersionError();
       if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(code)) throw new UiPresetMalformedError();
@@ -68,13 +99,16 @@ export function decodeUiPreset(input: string): UiPreset {
     }
     return UiPresetSchema.parse(value);
   } catch (error) {
-    if (error instanceof UnsupportedUiPresetVersionError) throw error;
+    if (error instanceof UnsupportedUiPresetVersionError || error instanceof ThemeCodeError) {
+      throw error;
+    }
     throw new UiPresetMalformedError();
   }
 }
 
-/** Encode only the declared registry/preset choices as stable base64url JSON. */
+/** Write a theme code, or the earlier code for a preset that names registry items. */
 export function encodeUiPreset(preset: UiPreset): string {
+  if (preset.version === 2) return formatThemeCode(preset);
   const code = UI_PRESET_PREFIX +
     new TextEncoder().encode(JSON.stringify(UiPresetSchema.parse(preset)))
       .toBase64({ alphabet: 'base64url', omitPadding: true });

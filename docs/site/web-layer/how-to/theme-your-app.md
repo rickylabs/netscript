@@ -41,7 +41,8 @@ apps/dashboard/
 1. `client.ts` imports `assets/styles.css`, so every route loads the tokens, the Tailwind
    utilities, and the component CSS.
 2. `routes/_app.tsx` wraps every page. It reads `assets/theme-preset.json` through `lib/theme.ts`,
-   stamps the attributes below on `<html>`, and links the font stylesheets from `assets/fonts.json`.
+   stamps the attributes below on `<html>`, and links the stylesheets of the fonts. The addresses
+   are in `fontImports` of `theme-preset.json` when you chose own fonts, otherwise in `fonts.json`.
 3. `assets/tokens.css` selects on those attributes, so one stamp restyles the whole app.
 4. A script in `<head>` sets `data-scheme` before first paint, from `ns-theme` in `localStorage` or
    else the OS preference. `ThemeToggle` flips `data-scheme` and writes `ns-theme`, keeping the
@@ -67,9 +68,9 @@ A preset sets a design language: type, colors, shape, and density. NetScript shi
 
 | Group | Preset ids |
 | --- | --- |
-| Studio flavors | `studio-utility` (default), `studio-cloud`, `studio-workshop`, `studio-playful`, `studio-ledger`, `studio-atelier`, `studio-signal` |
-| Other languages | `ledger`, `signal`, `glass`, `tonal`, `fluent`, `brutal`, `filigrane`, `pixel`, `tactile`, `bloom`, `cupertino`, `liquid`, `terminal` |
-| Platform copies and the earlier default | `macos-27`, `apple-classic`, `fluent-2-web`, `ns-one` |
+| Studio themes | `studio-utility` (default), `studio-cloud`, `studio-workshop`, `studio-playful`, `studio-ledger`, `studio-atelier`, `studio-signal` |
+| More styles | `ledger`, `signal`, `glass`, `tonal`, `fluent`, `brutal`, `filigrane`, `pixel`, `tactile`, `bloom`, `cupertino`, `liquid`, `terminal` |
+| Platform themes and NS One | `macos-27`, `apple-classic`, `fluent-2-web`, `ns-one` |
 
 Switch the whole app with `ui:apply`:
 
@@ -87,12 +88,9 @@ before any file changes.
 | Form | Example |
 | --- | --- |
 | A preset id | `studio-cloud` |
-| A preset code that can also carry a style, font, and icon library | `ns1_eyJ2ZXJzaW9uIjoxLCJ0aGVtZSI6InN0dWRpby1jbG91ZCJ9` |
-| A share link: an HTTPS URL with a `?preset=` code, decoded locally | `https://example.com/?preset=ns1_...` |
+| A [theme code](#use-a-theme-code): a preset with your colors and icon set | `ns2_studio-cloud.primary-0f7a5a.icons-sharp` |
+| A share link: an HTTPS URL with a `?preset=` code, decoded locally | `https://example.com/?preset=ns2_studio-cloud` |
 | An HTTPS URL to preset JSON or to a `registry:theme` item | `https://example.com/themes/acme.json` |
-
-`netscript ui:preset url --theme studio-cloud` prints a share link, and `ui:preset decode <code>`
-reads a code.
 
 A new app takes the same flag:
 
@@ -106,6 +104,151 @@ and open `/design/tokens?preset=<id>`.
 > [!NOTE]
 > Switch presets with `ui:apply`, not `ui:add theme-<id>`. The second command copies the theme's
 > files but leaves `tokens.config.json` on the old preset, so the next `tokens build` restores it.
+
+## Set your brand color
+
+`ui:theme` sets one color, and buttons, tints, borders, and the focus ring follow from it:
+
+```sh
+netscript ui:theme --primary "#0f7a5a"
+```
+
+Buttons keep the color in light mode. Where it has too little contrast, for example as link text,
+the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
+color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
+yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
+light the page and the cards are. All three count for light and dark mode. `--radius` sets the
+corners.
+
+The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
+drops them. If an earlier version without this record set the color, pass all your settings once more.
+
+## Choose fonts
+
+Four flags of `ui:theme` choose fonts from a catalog:
+
+| Flag | Sets the font of |
+| --- | --- |
+| `--body` | Text, menus and forms. Headings, labels and numbers follow where the theme has the same font for them. |
+| `--heading` | Page titles and, in most themes, large figures |
+| `--label-font` | Field labels, badges and small titles. In some themes, buttons keep the text font. |
+| `--number-font` | Numbers in charts and numeric columns of data tables |
+
+```sh
+netscript ui:theme --body figtree --heading newsreader --number-font geist-mono
+```
+
+An unknown id prints the ids that the flag takes. `--body` takes only fonts with a bold weight,
+because text needs one. A weight of the theme that a font does not have becomes the closest one it
+has. Code keeps the monospace font of the theme.
+
+The command writes the fonts into `assets/tokens.css`, and the addresses of their stylesheets into
+`assets/theme-preset.json`. The browser of each visitor then loads the stylesheets and the fonts from
+Google Fonts. In an older app, the command tells you how to update `lib/theme.ts` and, if present,
+`routes/(design)/design/(_shared)/theme.ts` to load the chosen fonts.
+
+To serve a font from your own app, or to take one outside the catalog, put the file in `static/` and
+declare it in `assets/styles.css`:
+
+```css
+@font-face {
+  font-family: 'Acme Sans';
+  src: url('/fonts/acme-sans.woff2') format('woff2');
+  font-weight: 300 800;
+  font-display: swap;
+}
+```
+
+Then pass the family to `--font`. It sets the font of text, headings, labels and large figures:
+
+```sh
+netscript ui:theme --font "Acme Sans"
+```
+
+## Use a theme code
+
+A theme code is one word for a whole look: a preset and the settings that differ from it. The
+[theme builder](/create/) makes a code while you choose. `ui:preset read` prints the code of an app:
+
+```sh
+netscript ui:preset read
+```
+
+```text
+ns2_studio-cloud.primary-0f7a5a.icons-sharp
+```
+
+A new app and an existing app take the same code:
+
+```sh
+netscript init my-app --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
+netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
+```
+
+| Setting | Value | Without it |
+| --- | --- | --- |
+| `primary` | Brand color, six hex digits without `#` | The color of the preset |
+| `primary-dark` | Brand color in dark mode, six hex digits without `#` | `primary`, made lighter where it is hard to see |
+| `gray` | `neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359` | The neutral gray of the preset |
+| `tint` | `low`, `medium`, or `high` | `medium` |
+| `ground` | `white`, `soft`, `tinted`, `paper`, or `deep` | The page and card lightness of the preset |
+| `body` | Font for text, such as `figtree`. [The other fonts](#choose-fonts) can follow it. | The font of the preset |
+| `heading` | Font for page titles, such as `newsreader` | `body` where the preset has one font for both, otherwise the font of the preset |
+| `label-font` | Font for labels, such as `space-mono` | The same rule as `heading` |
+| `number-font` | Font for numbers in tables and charts, such as `geist-mono` | The same rule as `heading` |
+| `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
+
+The settings can have any order. An unknown preset, setting, or value fails before any file changes,
+and the message lists what you can use.
+
+A code replaces the brand settings of the app. A preset id keeps them, and the command calculates
+their shades again for the new preset. It can do this for settings with a record in `components.json`.
+If `ui:apply` stops because there is no record, run `netscript ui:theme` with your settings first.
+
+A code does not hold `--radius` and `--font`. `ui:preset read` names them when the app has them.
+
+The icon set is recorded in `components.json`. To draw it, wrap your layout in
+[`IconProvider`](/reference/fresh-ui/#icon-primitive).
+
+`netscript ui:preset url <code>` prints a link that opens a code in the theme builder, and
+`ui:preset decode <code>` prints its choices as JSON. Codes that start with `ns1_` still work.
+
+## Edit a theme as JSON
+
+In the [theme builder](/create/), choose **Download JSON** to save your theme. Choose **Import**
+to open a local file or paste its contents. A document holds a version, a built-in theme ID and
+the settings you changed. An empty settings object restores the original theme.
+
+```json
+{
+  "version": 2,
+  "theme": "studio-cloud",
+  "settings": {
+    "primary": "#0f7a5a",
+    "icons": "sharp"
+  }
+}
+```
+
+Run `netscript ui:preset list` to get all the starting documents. Run `netscript ui:preset list --schema`
+to get the JSON Schema for your editor. The following commands start from Studio Cloud, preview the edits and apply them to your app.
+
+```sh
+netscript ui:preset build studio-cloud --settings '{"primary":"#0f7a5a","icons":"sharp"}' > theme.json
+netscript ui:preset build theme.json --preview
+netscript ui:preset build theme.json --code
+netscript ui:apply --preset theme.json
+```
+
+The preview link opens the JSON in your browser. The browser keeps the document in the URL
+fragment and reads local files without uploading them. Anyone with the link can see the choices.
+If the link also has a `?preset=` code, the JSON in `#theme=` takes precedence.
+To edit an existing code, use it in place of `studio-cloud`. Overrides keep the other settings.
+Remove a setting from the file to inherit it from the theme.
+
+With MCP, call `list_themes` and pass one of the returned documents as `base` to `build_theme`.
+Set `settings` to the overrides you want. The result includes the edited `document`, its
+`code` and a `previewUrl`. The tools leave files in your project unchanged.
 
 ## Fine-tune a preset
 

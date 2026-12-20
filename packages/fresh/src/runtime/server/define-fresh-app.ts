@@ -1,5 +1,6 @@
-import { App, type FreshConfig, type Middleware, staticFiles as freshStaticFiles } from 'fresh';
-import { cacheQuery, setCacheProvider } from '@netscript/sdk/cache';
+import { mountUnifiedServices, type UnifiedService } from './nitro-service-handler.ts';
+import { App, type FreshConfig, type Middleware } from './fresh-compat.ts';
+import { installDefaultServerCache } from './default-server-cache.ts';
 import {
   type FreshQueryCacheInvalidationOptions,
   registerQueryCacheInvalidationRoute,
@@ -18,19 +19,29 @@ export interface FreshAppTelemetryOptions {
 }
 
 /** Adapter callback that registers file-system routes on a Fresh app. */
-export type FreshAppFsRoutes<State> = (app: App<State>, pattern?: string) => void;
+export type FreshAppFsRoutes<State extends object> = (app: App<State>, pattern?: string) => void;
 
 /** Factory callback that constructs the Fresh app instance. */
-export type FreshAppFactory<State> = (freshConfig?: FreshConfig) => App<State>;
+export type FreshAppFactory<State extends object> = (
+  freshConfig?: FreshConfig<State>,
+) => App<State>;
 
 /**
  * Contract for NetScript-managed Fresh app bootstrap.
  */
-export interface DefineFreshAppOptions<State> {
+export interface DefineFreshAppOptions<State extends object> {
   /**
    * Stable app identifier used as the default telemetry service name.
    */
   name?: string;
+  /**
+   * Already-started services keyed by name. Register each app once in the
+   * composition root. Build with unifiedRuntime to drain them on Nitro close.
+   * Service mounts run after preConfigure and before Fresh static files,
+   * telemetry and middleware. Configure authentication on the service itself.
+   * Omitting this option keeps the split HTTP deployment unchanged.
+   */
+  unifiedServices?: Readonly<Record<string, UnifiedService>>;
   /**
    * Reuse an existing Fresh app instance instead of constructing a new one.
    */
@@ -38,13 +49,14 @@ export interface DefineFreshAppOptions<State> {
   /**
    * Fresh app constructor configuration.
    */
-  freshConfig?: FreshConfig;
+  freshConfig?: FreshConfig<State>;
   /**
    * Adapter seam for replacing Fresh app construction.
    */
   createApp?: FreshAppFactory<State>;
   /**
-   * Adapter seam for static-file middleware. `false` disables static files.
+   * Optional application middleware for static files. False skips the middleware.
+   * Set Vite publicDir to false to exclude the host's static directory from the build.
    */
   staticFiles?: Middleware<State> | false;
   /**
@@ -70,11 +82,25 @@ export interface DefineFreshAppOptions<State> {
   telemetry?: boolean | FreshAppTelemetryOptions;
   /**
    * Configure the standard server query-cache invalidation route. `false`
-   * disables it; the route is registered at its default path when omitted.
+   * disables it; the route is registered at its default path when omitted
+   * (unless `serverCache` is disabled).
    */
   queryCacheInvalidation?: FreshQueryCacheInvalidationOptions | false;
+  /**
+   * Install the default KV-backed `@netscript/sdk/cache` provider (`cacheQuery`)
+   * on startup. Set to `false` for frontends that do not use server-side KV
+   * caching (combine with `unifiedRuntime.serverCache: false` in Vite to prune
+   * `_ssr/kv.mjs` from production SSR bundles). Defaults to `true`.
+   */
+  serverCache?: boolean;
 }
 
+/** Return a disposable application when mounting started services. */
+export function defineFreshApp<State extends object>(
+  options: DefineFreshAppOptions<State> & {
+    unifiedServices: Readonly<Record<string, UnifiedService>>;
+  },
+): App<State> & AsyncDisposable;
 /**
  * Create a NetScript-managed Fresh app with the baseline bootstrap defaults.
  *
@@ -84,20 +110,32 @@ export interface DefineFreshAppOptions<State> {
  * explicitly installs the shared server cache provider; importing this module
  * alone does not mutate the provider registry.
  */
-export function defineFreshApp<State>(options: DefineFreshAppOptions<State> = {}): App<State> {
-  setCacheProvider(cacheQuery);
+export function defineFreshApp<State extends object>(
+  options?: DefineFreshAppOptions<State>,
+): App<State>;
+export function defineFreshApp<State extends object>(
+  options: DefineFreshAppOptions<State> = {},
+): App<State> {
+  let serverCacheEnabled = false;
+  if (options.serverCache !== false) {
+    serverCacheEnabled = installDefaultServerCache();
+    if (!serverCacheEnabled && options.serverCache === true) {
+      throw new Error(
+        'defineFreshApp({ serverCache: true }) conflicts with Vite unifiedRuntime.serverCache: false.',
+      );
+    }
+  }
 
   const app = options.app ?? options.createApp?.(options.freshConfig) ??
     new App<State>(options.freshConfig);
 
   options.preConfigure?.(app);
 
-  if (options.staticFiles !== false) {
-    const staticMiddleware = options.staticFiles === undefined
-      ? freshStaticFiles<State>()
-      : options.staticFiles;
-    app.use(staticMiddleware);
-  }
+  // A direct service request owns its request context and server span.
+  if (options.unifiedServices) mountUnifiedServices(app, options.unifiedServices);
+
+  // Vite and Nitro serve the static directory. Preserve explicit middleware ordering.
+  if (options.staticFiles) app.use(options.staticFiles);
 
   if (options.telemetry !== false) {
     app.use(createFreshAppTelemetryMiddleware(options));
@@ -107,7 +145,10 @@ export function defineFreshApp<State>(options: DefineFreshAppOptions<State> = {}
     app.use(...options.middleware);
   }
 
-  if (options.queryCacheInvalidation !== false) {
+  if (
+    options.queryCacheInvalidation !== false &&
+    (serverCacheEnabled || options.queryCacheInvalidation !== undefined)
+  ) {
     registerQueryCacheInvalidationRoute(app, options.queryCacheInvalidation);
   }
 
@@ -117,14 +158,21 @@ export function defineFreshApp<State>(options: DefineFreshAppOptions<State> = {}
   return app;
 }
 
-function registerFsRoutes<State>(app: App<State>, options: DefineFreshAppOptions<State>): void {
+function registerFsRoutes<State extends object>(
+  app: App<State>,
+  options: DefineFreshAppOptions<State>,
+): void {
   if (options.fsRoutes === false) {
+    app.fsRoutes(false);
     return;
   }
 
   const pattern = typeof options.fsRoutes === 'string' ? options.fsRoutes : undefined;
 
   if (typeof options.fsRoutes === 'function') {
+    // A custom registrar owns the mount. It can call fsRoutes(prefix) to
+    // explicitly opt back into Vite's generated file router.
+    app.fsRoutes(false);
     options.fsRoutes(app, pattern);
     return;
   }

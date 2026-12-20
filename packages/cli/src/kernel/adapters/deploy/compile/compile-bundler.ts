@@ -37,7 +37,7 @@ type BundleResult =
  * Measured impact: without bundle ~879 MB, with bundle ~97 MB per binary.
  *
  * App-type targets whose entrypoint is already a pre-built JS file
- * (e.g. Fresh 2's compiled-entry.js from Vite) are skipped — their
+ * (e.g. Nitro's server/index.mjs) are skipped — their
  * build tool already performed tree-shaking.
  *
  * A post-bundle fix patches esbuild's broken minified CJS shim back to
@@ -52,8 +52,8 @@ export async function bundleTarget(
   const bundleExternalImports = options.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS;
   const bundleTimeoutMs = options.bundleTimeoutMs ?? DEFAULT_BUNDLE_TIMEOUT_MS;
 
-  // Skip pre-built JS entrypoints (e.g. Fresh 2 compiled-entry.js)
-  if (target.entrypoint.endsWith('.js')) {
+  // Skip pre-built JS entrypoints (e.g. Nitro server/index.mjs or Fresh 2 compiled-entry.js)
+  if (!options.service && /\.m?js$/.test(target.entrypoint)) {
     return { skip: 'pre-built JS entrypoint (already tree-shaken)', prebuilt: true };
   }
 
@@ -66,31 +66,33 @@ export async function bundleTarget(
   // expressions inside subdirectories resolve against the same base directory in binaries.
   const bundlePath = join(dirname(entrypointPath), `.bundle-${target.name}.js`);
   // Use a per-target config filename so parallel compilations don't conflict.
-  const compileConfigFilename = `.compile-${target.name}.json`;
+  const compileConfigFilename = options.service ? 'deno.json' : `.compile-${target.name}.json`;
   const compileConfigPath = join(projectRoot, compileConfigFilename);
   const externalFlags = [...bundleExternal].flatMap((pkg) => ['--external', pkg]);
 
   // Write the temp compile config (nodeModulesDir: "none", no apps/*, external imports).
   // Content is derived from root deno.json at runtime (via buildCompileConfig) or falls
   // back to the compiled-in COMPILE_CONFIG constant.
-  const configContent = options.compileConfigContent ??
-    await buildCompileConfig(projectRoot, undefined, bundleExternalImports);
   let wroteTempConfig = false;
-  try {
-    await Deno.writeTextFile(compileConfigPath, configContent);
-    wroteTempConfig = true;
-  } catch {
-    // If we can't write the config, fall back to root deno.json (larger binary)
-    if (verbose) {
-      outputText(`  [bundle] ⚠ could not write ${compileConfigFilename}, using deno.json`);
+  if (!options.service) {
+    const configContent = options.compileConfigContent ??
+      await buildCompileConfig(projectRoot, undefined, bundleExternalImports);
+    try {
+      await Deno.writeTextFile(compileConfigPath, configContent);
+      wroteTempConfig = true;
+    } catch {
+      if (verbose) {
+        outputText(`  [bundle] ⚠ could not write ${compileConfigFilename}, using deno.json`);
+      }
     }
   }
 
   const args = [
     'bundle',
     `--config=${compileConfigFilename}`,
-    '--no-lock',
-    '--minimum-dependency-age=0',
+    ...(options.service
+      ? ['--lock=deno.lock', '--frozen']
+      : ['--no-lock', '--minimum-dependency-age=0']),
     '--platform=deno',
     '--quiet',
     '--unstable-raw-imports',
@@ -112,6 +114,7 @@ export async function bundleTarget(
   try {
     const cmd = new Deno.Command('deno', {
       args,
+      ...(options.service && { clearEnv: true, env: options.service.env }),
       cwd: projectRoot,
       stdin: 'null',
       stdout: 'null',
@@ -143,6 +146,7 @@ export async function bundleTarget(
       rawContent,
       sourceMapJson,
       dirname(bundlePath),
+      options.service,
     );
     if (!verified.ok) {
       await Deno.remove(bundlePath).catch(() => {});
@@ -204,7 +208,10 @@ export async function bundleTarget(
       if (modified) {
         await Deno.writeTextFile(bundlePath, content);
       }
-    } catch { /* ignore fix failures — bundle still usable, compile may fail */ }
+    } catch (error) {
+      if (options.service) throw error;
+      // Workspace deploy historically continues with the unmodified bundle.
+    }
 
     let bundleSizeBytes = 0;
     try {

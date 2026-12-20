@@ -41,7 +41,14 @@ export function configureLocalWorkersBlock(
   resolveServicePath: typeof resolve = resolve,
 ): string {
   const serviceEntrypoint = resolveServicePath(sourceRoot, workersServiceSource);
-  const configuredBlock = configureWorkersDenoConfig(workersBlock).replace(
+  // Keep the root config used by installGeneratedProbe. Deno skips the local
+  // package.json overrides when --config points at a differently named copy.
+  const rootConfig = /\.withDenoConfig\(\s*(['"])deno\.json\1\s*\)/;
+  const legacyRootConfig = /(['"])--config\1\s*,\s*(['"])deno\.json\2/;
+  if (!rootConfig.test(workersBlock) && !legacyRootConfig.test(workersBlock)) {
+    throw new Error('workers-api resource did not contain the expected Deno config argument');
+  }
+  const configuredBlock = workersBlock.replace(
     /(['"])jsr:@netscript\/plugin-workers@[^'"]+\/services\1/,
     "'@netscript/plugin-workers/services'",
   );

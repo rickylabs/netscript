@@ -4,10 +4,24 @@ import type { CliffyCommand } from '../../../kernel/presentation/command-types.t
 import { CACHE_BACKEND_CHOICES } from '../../../kernel/domain/cache-backend.ts';
 import { DB_ENGINE_CHOICES } from '../../../kernel/domain/db-engine.ts';
 import { EDITOR_CHOICES } from '../../../kernel/domain/scaffold/workspace-config.ts';
+import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
+import {
+  renderStarterList,
+  renderStarterListJson,
+} from '../../../kernel/application/output/renderers/starter-list-renderer.ts';
+import { outputText } from '../../../kernel/presentation/output/default-output.ts';
 import type { InitCommandInput } from './init-input.ts';
 import { type InitCommandDependencies, runInitCommand } from './run-init-command.ts';
 
 export type { InitCommandDependencies } from './run-init-command.ts';
+
+const STARTERS = DEFAULT_STARTER_REGISTRY.entries().map(([, starter]) => starter);
+
+/** Print the starters as text or as one JSON object. */
+function printStarters(json: boolean): void {
+  if (json) outputText(JSON.stringify(renderStarterListJson(STARTERS)));
+  else renderStarterList(STARTERS).forEach((line) => outputText(line));
+}
 
 /** Create the public `init` command. */
 export function createInitCommand(
@@ -47,9 +61,18 @@ export function createInitCommand(
     .option('--path <path:string>', 'Target directory for scaffold output')
     .option('--dry-run', 'Preview scaffold plan without writing files', { default: false })
     .option('--json', 'Emit a single machine-readable JSON result', { default: false })
-    .option('--from <preset:string>', 'Apply a named scaffold preset')
-    .option('--preset <code:string>', 'UI preset code, theme/preset JSON URL, or token preset id')
-    .action((options: InitCommandInput, nameArg?: string): Promise<void> =>
-      runInitCommand(dependencies, options, nameArg, Deno.stdin.isTerminal())
+    .option(
+      '--from <starter:string>',
+      `Create the app from a starter (${STARTERS.map(({ id }) => id).join(' | ')})`,
+    )
+    .option('--list-starters', 'Print the available starters and exit', { default: false })
+    .option(
+      '--preset <code:string>',
+      'Theme code (ns2_…), local theme JSON file, theme/preset URL, or token preset id',
+    )
+    .action((options: InitCommandInput, nameArg?: string): Promise<void> | void =>
+      options.listStarters === true
+        ? printStarters(options.json === true)
+        : runInitCommand(dependencies, options, nameArg, Deno.stdin.isTerminal())
     );
 }

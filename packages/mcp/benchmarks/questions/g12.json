@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g12-q01",
+    "group": 12,
+    "question": "How do I install release-matched offline documentation and MCP tool config for a coding agent into my project?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/agent-tooling"],
+      "new": ["agents"]
+    },
+    "facts": ["netscript agent init", "--with-docs", "list_docs"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q02",
+    "group": 12,
+    "question": "Which command starts the local MCP server so a coding agent can search docs and inspect my running app?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/mcp", "ai/agent-tooling", "reference/mcp", "reference/cli/commands"],
+      "new": ["agents", "concepts/mcp"]
+    },
+    "facts": ["netscript agent mcp", ["stdin/stdout", "stdio"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q03",
+    "group": 12,
+    "question": "Which MCP tools should a coding agent call first before implementing an unfamiliar NetScript feature?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/agent-tooling", "reference/mcp"],
+      "new": ["agents"]
+    },
+    "facts": ["find_guidance", "search_docs", "get_doc"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q04",
+    "group": 12,
+    "question": "My coding agent guessed an outdated export name. Which MCP tool checks the real exported symbols of my installed version?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/agent-tooling", "reference/mcp"],
+      "new": ["agents"]
+    },
+    "facts": ["find_export", "search_exports"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q05",
+    "group": 12,
+    "question": "How do I expose my own contract operations as MCP tools for external AI clients?",
+    "api": "changed",
+    "pages": {
+      "old": ["ai/mcp"],
+      "new": ["concepts/mcp", "learn/with-an-agent/01"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q06",
+    "group": 12,
+    "question": "How do two developers or a developer and a coding agent split work across a contract boundary?",
+    "api": "changed",
+    "pages": {
+      "old": ["ai/agent-tooling", "explanation/contracts"],
+      "new": ["learn/with-an-agent/01", "learn/with-an-agent/02"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q07",
+    "group": 12,
+    "question": "How do I inspect the exact exported API of an installed JSR package from the terminal without reading node_modules?",
+    "api": "changed",
+    "pages": {
+      "old": [],
+      "new": ["agents"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g12-q08",
+    "group": 12,
+    "question": "Which MCP diagnostic tools let a coding agent inspect recent runs and runtime errors in a running project?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/agent-tooling", "reference/mcp"],
+      "new": ["learn/with-an-agent/03", "agents"]
+    },
+    "facts": ["list_runs", "get_run", "get_recent_errors"],
+    "removed": [],
+    "compile": false
+  }
+]

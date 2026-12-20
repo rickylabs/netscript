@@ -2,14 +2,15 @@
  * @component Collapsible
  * @layer 2
  * @depends theme-seed
- * @description Native details disclosure with optional controlled state.
+ * @description Title that opens and closes its content, based on the native details element.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, DetailsHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface CollapsibleProps
-  extends Omit<JSX.DetailsHTMLAttributes<HTMLDetailsElement>, 'open' | 'class'> {
+  extends Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'open' | 'class'> {
   label: ComponentChildren;
   children: ComponentChildren;
   open?: boolean;
@@ -67,7 +68,7 @@ export function Collapsible({
       >
         <span data-scope='collapsible' data-part='label'>{label}</span>
         <span aria-hidden='true' data-scope='collapsible' data-part='indicator'>
-          {expanded ? '⌃' : '⌄'}
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
         </span>
       </summary>
       <div data-scope='collapsible' data-part='content'>{children}</div>

@@ -2,13 +2,14 @@
  * @component Textarea
  * @layer 2
  * @depends theme-seed
- * @description Generic multi-line text input with semantic token-driven states.
+ * @description Text field for several lines, with an error state.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { TextareaHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
-interface TextareaProps extends Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>, 'class'> {
+interface TextareaProps
+  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'class' | 'role'> {
   class?: string;
   error?: boolean;
 }
@@ -19,6 +20,7 @@ interface TextareaProps extends Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElem
 export function Textarea({ class: className, error = false, ...props }: TextareaProps): VNode {
   return (
     <textarea
+      aria-invalid={error || undefined}
       {...props}
       class={cn('ns-textarea', className)}
       data-invalid={error ? 'true' : undefined}

@@ -1,0 +1,12 @@
+.ns-search {
+  height: var(--ns-control-height);
+  font-size: var(--ns-text-body);
+  border-radius: var(--ns-radius-full);
+  background: var(--ns-liquid-material-glass-control, var(--ns-card));
+  border-color: var(--ns-liquid-hairline-subtle, var(--ns-border));
+  box-shadow: inset 0 1px var(--ns-liquid-effect-specular, transparent),
+    0 0 0 0.5px var(--ns-liquid-effect-outline, var(--ns-border));
+  @media (pointer: coarse), (width <= 40rem) {
+    min-height: var(--ns-space-11);
+  }
+}

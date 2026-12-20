@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { Form } from '../../../src/application/form/components/form.tsx';
 import { replyFor } from '../../../src/application/form/runtime/reply.ts';
 import { resolveRuntimeFormState } from '../../../src/application/form/runtime/state.ts';
@@ -58,8 +58,9 @@ function page(validationState?: RuntimeFormState<FormValues>) {
 }
 
 /** Create the real Fresh app used by the managed-form browser contract test. */
-export function createFormNavigationBrowserApp(): App<unknown> {
+export function createFormNavigationBrowserApp(): App {
   const app = new App();
+  app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 
   app.get('/', (ctx) => ctx.render(page()));
   app.post('/validate', async (ctx) => {
@@ -94,4 +95,4 @@ export function createFormNavigationBrowserApp(): App<unknown> {
 }
 
 /** Fresh application exported for the Vite browser fixture. */
-export const app: App<unknown> = createFormNavigationBrowserApp();
+export const app: App = createFormNavigationBrowserApp();

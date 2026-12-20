@@ -2,14 +2,14 @@
  * @component AspectRatio
  * @layer 2
  * @depends theme-seed, cn
- * @description Native CSS ratio frame for caller-owned media and controls.
+ * @description Frame that keeps a picture or a video at 16:9, 4:3, 1:1 or 21:9.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Closed Figma ratio choices and native frame inputs. */
 export interface AspectRatioProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   /** Width-to-height ratio; defaults to 16:9. */
   ratio?: '16:9' | '4:3' | '1:1' | '21:9';
   /** Media content; the caller owns image alternatives and interactive labels. */

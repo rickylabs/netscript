@@ -571,3 +571,32 @@ Deno.test('coordinated bump includes maintained fixture locks but preserves hist
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('release keeps measured PG18 versions and still checks adjacent files', async () => {
+  const { coordinateVersionBump, findVersionResidue } = await import('./bump-version.ts');
+  const root = await Deno.makeTempDir({ prefix: 'ns-measured-versions-' });
+  try {
+    const folder = `${root}/docs/site/comparisons`;
+    await Deno.mkdir(folder, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/deno.json`,
+      JSON.stringify({ version: '1.2.3', workspace: [] }),
+    );
+    const measured = JSON.stringify({
+      cells: [{ version: '1.2.3', name: '@netscript/service@1.2.3' }],
+    });
+    const snapshot = `${folder}/_pg18.json`;
+    await Deno.writeTextFile(snapshot, measured);
+    const nextSnapshot = `${root}/docs/content/_data/pg18.json`;
+    await Deno.mkdir(`${root}/docs/content/_data`, { recursive: true });
+    await Deno.writeTextFile(nextSnapshot, measured);
+    const live = `${folder}/deno.json`;
+    await Deno.writeTextFile(live, JSON.stringify({ version: '1.2.3' }));
+    await coordinateVersionBump(root, '1.2.4-canary.1', 'canary');
+    assertEquals(await Deno.readTextFile(snapshot), measured);
+    assertEquals(await Deno.readTextFile(nextSnapshot), measured);
+    assertEquals(await findVersionResidue(root, '1.2.3'), [live]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

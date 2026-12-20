@@ -1,0 +1,23 @@
+/** Who uses the shop: accounts, and the person behind a call. */
+import type { Principal } from '@netscript/service/auth';
+import { type Account, AccountSchema } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+/** The identity of a person for this service. Only people who work for a seller are staff. */
+export function accountPrincipal(account: Account, session: string): Principal {
+  return {
+    subject: account.id,
+    scopes: [],
+    roles: [account.seller ? 'staff' : 'customer'],
+    scheme: 'bearer',
+    claims: { account, session },
+  };
+}
+
+/** The person behind a call. The contract decides who may call, before a handler runs. */
+export function signedInAccount(principal: Principal | undefined): {
+  account: Account;
+  session: string;
+} {
+  const account = AccountSchema.parse(principal?.claims.account);
+  return { account, session: String(principal?.claims.session) };
+}

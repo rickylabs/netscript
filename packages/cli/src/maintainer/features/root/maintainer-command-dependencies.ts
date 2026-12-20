@@ -9,6 +9,7 @@ import { DenoFileSystem } from '../../../kernel/adapters/runtime/file-system/den
 import { relative } from '@std/path';
 import { Scaffolder } from '../../../kernel/adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../../../kernel/adapters/scaffold/template-adapter.ts';
+import { scaffoldStarter } from '../../../kernel/adapters/starters/scaffold-starter.ts';
 import { emptyScaffoldResult } from '../../../kernel/application/scaffold/support/helpers.ts';
 import { executeInit } from '../../../kernel/application/scaffold/orchestrate-init.ts';
 import { JsrImportResolver } from '../../../public/adapters/jsr-import-resolver.ts';
@@ -75,11 +76,12 @@ export function createMaintainerCommandDependencies(
   const templateAdapter = new StringTemplateAdapter(fs);
   const scaffolder = new Scaffolder(templateAdapter, fs);
   const packageCopier = createPackageCopier();
+  const formatter = new DenoGeneratedSourceFormatter(process);
   const uiInstallDependencies = {
     fs,
     transport: new FetchUiRegistry(),
     paths: new DenoUiRegistryPaths(),
-    tokenEngine: new FreshUiTokenEngine(),
+    tokenEngine: new FreshUiTokenEngine(formatter),
   };
   const initDependencies = {
     preparePreset: (preset: string) => prepareInitPreset(preset, uiInstallDependencies),
@@ -91,7 +93,7 @@ export function createMaintainerCommandDependencies(
         fs,
         templateAdapter,
         process,
-        formatter: new DenoGeneratedSourceFormatter(process),
+        formatter,
         jsrResolver: new JsrImportResolver(),
         cwd: host.cwd,
         resolveModeFields: (options) => ({
@@ -100,6 +102,8 @@ export function createMaintainerCommandDependencies(
         }),
         packagesAsWorkspaceMembers: () => false,
         scaffoldWorkspacePackages: () => Promise.resolve(emptyScaffoldResult()),
+        scaffoldStarter: (starter, options) =>
+          scaffoldStarter({ scaffolder, fs }, starter, options),
       }, {
         ...request,
         sourceRoot: undefined,

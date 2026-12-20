@@ -1,0 +1,91 @@
+/** The cart of a visitor in a browser cookie. Server only. */
+import { deleteCookie, setCookie } from '@std/http/cookie';
+import { z } from 'zod';
+import {
+  type CartLine,
+  CartLineSchema,
+  CartSchema,
+  MAX_CART_LINES,
+  MAX_QUANTITY,
+} from '../../../contracts/versions/v1/shop.contract.ts';
+import { redirect, refuseForeign } from './calls.ts';
+import { cookieOptions, readCookie } from './session.ts';
+
+/** It looks like `12x2.15x1`: the number of a variant and its quantity, for each line. */
+const CART = '{{projectName}}_cart';
+/** The checkout that the cart went to. The cart stays until this checkout has its orders. */
+const SENT = '{{projectName}}_checkout';
+const DAY = 24 * 60 * 60;
+
+export function readCart(request: Request): CartLine[] {
+  const lines = (readCookie(request, CART) ?? '').split('.').filter(Boolean).map((part) => {
+    const [variantId, quantity] = part.split('x').map(Number);
+    return { variantId, quantity };
+  });
+  return CartSchema.safeParse(lines).data ?? [];
+}
+
+export function writeCart(request: Request, headers: Headers, lines: readonly CartLine[]): void {
+  const value = lines.filter(({ quantity }) => quantity > 0)
+    .map(({ variantId, quantity }) => `${variantId}x${quantity}`).join('.');
+  if (value) {
+    setCookie(headers, { ...cookieOptions(request), name: CART, value, maxAge: 30 * DAY });
+  } else {
+    deleteCookie(headers, CART, { path: '/' });
+  }
+}
+
+/** The number of units in a cart, for the header. */
+export const countUnits = (lines: readonly CartLine[]): number =>
+  lines.reduce((sum, { quantity }) => sum + quantity, 0);
+
+const changeSchema = z.object({
+  variant: z.coerce.number().pipe(CartLineSchema.shape.variantId),
+  quantity: z.coerce.number().int().min(0).max(MAX_QUANTITY),
+  mode: z.enum(['add', 'set']),
+});
+
+/** Handle a form that adds a product or changes a quantity. Zero units remove the line. */
+export async function changeCart(request: Request): Promise<Response> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const change = changeSchema.safeParse(Object.fromEntries(await request.formData()));
+  if (!change.success) return new Response('Unknown change.', { status: 400 });
+  const { variant: variantId, quantity, mode } = change.data;
+  const lines = readCart(request);
+  const line = lines.find((known) => known.variantId === variantId);
+  if (!line && lines.length >= MAX_CART_LINES) return redirect('/cart?full=yes');
+  if (line) line.quantity = Math.min(quantity + (mode === 'add' ? line.quantity : 0), MAX_QUANTITY);
+  else lines.push({ variantId, quantity });
+
+  const headers = new Headers();
+  writeCart(request, headers, lines);
+  return redirect('/cart', headers);
+}
+
+/** Remember the checkout that the cart goes to. A failed payment must not empty the cart. */
+export function sendCart(request: Request, headers: Headers, token: string): void {
+  setCookie(headers, { ...cookieOptions(request), name: SENT, value: token, maxAge: DAY });
+}
+
+/**
+ * The orders exist, so take what was ordered out of the cart that they came from.
+ *
+ * What the visitor has added since then stays. Returns the cart of the next request.
+ */
+export function takeOrdered(
+  request: Request,
+  headers: Headers,
+  token: string,
+  ordered: readonly CartLine[],
+): CartLine[] {
+  const cart = readCart(request);
+  if (readCookie(request, SENT) !== token) return cart;
+  const rest = cart.map(({ variantId, quantity }) => ({
+    variantId,
+    quantity: quantity - (ordered.find((line) => line.variantId === variantId)?.quantity ?? 0),
+  })).filter(({ quantity }) => quantity > 0);
+  writeCart(request, headers, rest);
+  deleteCookie(headers, SENT, { path: '/' });
+  return rest;
+}

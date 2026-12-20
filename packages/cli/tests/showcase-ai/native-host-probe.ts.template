@@ -1,14 +1,14 @@
 import { assert, assertEquals } from '@std/assert';
-import { startShowcaseStreams } from './showcase/streams-host.ts';
-import { CHAT_STREAM_PATH } from './ai/showcase/contracts.ts';
+import { startAssistantStreams } from './ai/assistant/streams-host.ts';
+import { CHAT_STREAM_PATH } from './ai/assistant/contracts.ts';
 import { resolveChatSnapshot, toNetScriptChatResponse } from '@netscript/fresh/ai';
-import { requirePrivateChatStreams } from './ai/showcase/stream-policy.ts';
+import { requirePrivateChatStreams } from './ai/assistant/stream-policy.ts';
 const [root, mode] = Deno.args;
 const port = Deno.listen({ hostname: '127.0.0.1', port: 0 });
 const upstreamPort = port.addr.port;
 port.close();
 Deno.env.set('STREAMS_INTERNAL_PORT', String(upstreamPort));
-const host = await startShowcaseStreams(root, {
+const host = await startAssistantStreams(root, {
   hostname: '127.0.0.1',
   port: 0,
   handleSignals: false,

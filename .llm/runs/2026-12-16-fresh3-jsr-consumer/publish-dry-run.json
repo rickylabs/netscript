@@ -1,0 +1,36 @@
+{
+  "gateId": "publish-dry-run",
+  "invocationId": "fresh3-jsr-consumer-53dbd7bbb-dry",
+  "argv": [
+    "deno",
+    "task",
+    "publish:dry-run"
+  ],
+  "cwd": "/home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime",
+  "gitHead": "53dbd7bbb09c240c5520b2fd2857c2c1a43cbb86",
+  "actualGitHead": "53dbd7bbb09c240c5520b2fd2857c2c1a43cbb86",
+  "timeoutMs": 1800000,
+  "runnerIdentity": "worker:1248633",
+  "attempt": 1,
+  "schemaVersion": 1,
+  "requestHash": "5d2a15f0931fe3888e1fd9f06a0f579bc81e3b069af9d38b73908ff83b20f7b8",
+  "lifecycleId": "worker:1248633:fresh3-jsr-consumer-53dbd7bbb-dry:1",
+  "outcome": "PASS",
+  "claimedAt": "2026-12-16T19:23:41.985Z",
+  "startedAt": "2026-12-16T19:23:41.987Z",
+  "finishedAt": "2026-12-16T19:23:42.158Z",
+  "durationMs": 171,
+  "exitCode": 0,
+  "stdout": {
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tail": "",
+    "truncated": false
+  },
+  "stderr": {
+    "bytes": 6104,
+    "sha256": "5077b3297565780b088b03ca2f94faf119ce9bcd7a9f67e2b65700cd185c9d2c",
+    "tail": "Task publish:dry-run deno publish --dry-run --allow-dirty\nChecking for slow types in the public API...\nSimulating publish of @netscript/fresh-runtime@0.0.11 with files:\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/README.md (4.37KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/THIRD_PARTY_NOTICES.md (3.39KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/UPSTREAM.md (4.76KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/deno.json (2.04KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/docs/architecture.md (4.53KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/mod.ts (425B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/codegen.ts (3.99KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/framework-sources.ts (2.99KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/fs-routes.ts (6.37KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/island-transform.ts (2.76KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/nitro-preset.ts (3.31KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/notices.generated.ts (3.58KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/types-codegen.ts (2.11KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/build/vite-plugin.ts (8.45KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/boot.ts (1.61KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/events.ts (2.1KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/head.ts (1.48KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/islands.ts (1.9KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/markers.ts (2.28KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/partials-dom.ts (4.06KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/partials-engine.ts (8.18KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/partials-prefetch.ts (3.38KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/signals.ts (2.3KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/client/slot.ts (3.98KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/domain/types.ts (6.54KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/errors.ts (1.34KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/events.ts (157B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/internal-client.ts (256B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/internal-server.ts (1.08KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/nitro.ts (166B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/runtime.ts (227B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/serializable.ts (591B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/signals.ts (213B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/types.ts (375B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/entrypoints/vite.ts (174B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/runtime/components.ts (2.2KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/app.ts (6.55KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/context.ts (2.15KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/handler.ts (3.66KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/modules.ts (2.4KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/render-hooks.ts (6.34KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/render-page.ts (5.45KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/render-partial.ts (1.08KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/server/serialization.ts (3.09KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/vendor/devalue/graph.js (8.56KB)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/vendor/devalue/uneval.d.ts (167B)\n   file:///home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc/packages/fresh-runtime/src/vendor/devalue/uneval.js (13.13KB)\nSuccess Dry run complete\n",
+    "truncated": false
+  }
+}

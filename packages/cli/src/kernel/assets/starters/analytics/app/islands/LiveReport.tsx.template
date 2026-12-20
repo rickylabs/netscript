@@ -1,0 +1,189 @@
+/** What happens on a site right now. The browser asks for it again every few seconds. */
+import { ChartScope } from '@netscript/charts';
+import { OverTime } from '@netscript/charts/over-time';
+import { QueryIsland, useIslandQuery } from '@netscript/fresh/query';
+import { Alert } from '@app/components/ui/alert.tsx';
+import { EmptyState } from '@app/components/ui/empty-state.tsx';
+import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
+import { clockText } from '@app/lib/format.ts';
+import { countryNames, DEVICES, liveFigures } from '@app/lib/report-texts.ts';
+import type { LiveReport as Report } from '../../../contracts/versions/v1/analytics.contract.ts';
+
+const SECONDS_BETWEEN = 5;
+
+interface LiveReportProps {
+  /** The address that answers with the report as JSON. */
+  readonly address: string;
+  /** The report from the time when the page was made. */
+  readonly report: Report;
+  readonly locale?: string;
+}
+
+async function fetchReport(address: string): Promise<Report> {
+  const response = await fetch(address, { redirect: 'manual' });
+  // The session has ended, or the site is gone. The whole page has the right answer for both.
+  if (response.type === 'opaqueredirect' || response.status === 404) location.reload();
+  if (!response.ok) throw new Error(`The live report answered with ${response.status}.`);
+  return await response.json();
+}
+
+function LiveView({ address, report, locale }: LiveReportProps) {
+  const { data = report, isError } = useIslandQuery<Report>({
+    queryKey: ['live', address],
+    queryFn: () => fetchReport(address),
+    initialData: report,
+    refetchInterval: SECONDS_BETWEEN * 1000,
+  });
+  const countryName = countryNames(locale);
+  const figures = liveFigures(data, locale);
+
+  return (
+    <ChartScope
+      locale={locale}
+      timeZone='UTC'
+      settings={{ grid: 'lines', readout: 'dark', highlight: 'peak' }}
+    >
+      {isError && (
+        <Alert
+          variant='warning'
+          title='These numbers are not up to date'
+          description={`They are from ${
+            clockText(data.asOf, locale)
+          } (UTC). The page asks again every few seconds.`}
+        />
+      )}
+
+      <section class='relay-card relay-live-kpis' role='group' aria-label='Live summary'>
+        {figures.map((fig, index) => (
+          <div key={fig.label} class='relay-kpi'>
+            <span class='relay-kpi__head'>
+              {index === 0 && <span class='relay-live-dot' aria-hidden='true' />}
+              <span>{fig.label}</span>
+            </span>
+            <span class='relay-kpi__value'>{fig.value}</span>
+            <span class='relay-kpi__detail'>{fig.detail}</span>
+          </div>
+        ))}
+      </section>
+
+      <section class='relay-card relay-card--padded relay-live-bars'>
+        <OverTime
+          title='Page views per minute'
+          description={`Last ${data.perMinute.length} minutes · UTC · Updates every ${SECONDS_BETWEEN} seconds`}
+          data={data.perMinute.map((row) => ({ ...row, at: new Date(row.minute) }))}
+          x='at'
+          y='pageViews'
+          label='Page views'
+          form='bars'
+          rest='peak'
+          timeZone='UTC'
+          locale={locale}
+          status={data.perMinute.some(({ pageViews }) => pageViews) ? 'ready' : 'empty'}
+          message={`No page views in the last ${data.perMinute.length} minutes.`}
+        />
+      </section>
+
+      <div class='relay-secondary-grid'>
+        <section class='relay-card relay-table-card'>
+          <header class='relay-table-card__head'>
+            <div>
+              <h2>Open pages</h2>
+              <p>Pages of the last 5 minutes</p>
+            </div>
+          </header>
+          <ResponsiveTable
+            layout='row'
+            class='report-rank'
+            caption='Open pages'
+            captionHidden
+            rows={data.activePages}
+            getRowKey={({ path }) => path}
+            columns={[
+              {
+                key: 'page',
+                label: 'Page',
+                cell: ({ path }) => <span class='report-name'>{path}</span>,
+              },
+              {
+                key: 'visitors',
+                label: 'Visitors',
+                align: 'end',
+                cell: ({ visitors }) => visitors.toLocaleString(locale),
+              },
+              {
+                key: 'views',
+                label: 'Views',
+                align: 'end',
+                cell: ({ pageViews }) => pageViews.toLocaleString(locale),
+              },
+            ]}
+            emptyState={
+              <EmptyState class='workspace-empty'>Nobody opened a page in this time.</EmptyState>
+            }
+          />
+        </section>
+
+        <section class='relay-card relay-table-card'>
+          <header class='relay-table-card__head'>
+            <div>
+              <h2>Latest events</h2>
+              <p>Page views and own events, with the time in UTC</p>
+            </div>
+          </header>
+          <ResponsiveTable
+            layout='row'
+            class='report-rank'
+            caption='Latest events'
+            captionHidden
+            rows={data.recentEvents}
+            getRowKey={({ eventId }) => eventId}
+            columns={[
+              {
+                key: 'time',
+                label: 'Time',
+                cell: ({ occurredAt }) => (
+                  <time dateTime={occurredAt}>{clockText(occurredAt, locale)}</time>
+                ),
+              },
+              {
+                key: 'event',
+                label: 'Page or event',
+                cell: ({ name, path }) => (
+                  <span class='report-name site-name'>
+                    <strong>{name ?? path}</strong>
+                    {name && <span>{path}</span>}
+                  </span>
+                ),
+              },
+              {
+                key: 'country',
+                label: 'Country',
+                cell: ({ country }) => countryName(country),
+              },
+              {
+                key: 'device',
+                label: 'Device',
+                class: 'report-wide',
+                headerClass: 'report-wide',
+                cell: ({ device }) => DEVICES[device],
+              },
+            ]}
+            emptyState={
+              <EmptyState class='workspace-empty'>
+                Nothing happened in the last {data.perMinute.length} minutes.
+              </EmptyState>
+            }
+          />
+        </section>
+      </div>
+    </ChartScope>
+  );
+}
+
+export default function LiveReport(props: LiveReportProps) {
+  return (
+    <QueryIsland>
+      <LiveView {...props} />
+    </QueryIsland>
+  );
+}

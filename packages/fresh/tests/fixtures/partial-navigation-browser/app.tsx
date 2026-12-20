@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { KeyedPartial } from '../../../src/runtime/navigation/mod.ts';
 
 type PageName = 'a' | 'b';
@@ -188,8 +188,9 @@ function parseRegionName(value: string | null): RegionName | null {
 }
 
 /** Create the Fresh app used by the ordered partial-navigation browser proof. */
-export function createPartialNavigationBrowserApp(): App<unknown> {
+export function createPartialNavigationBrowserApp(): App {
   const app = new App();
+  app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 
   app.get('/control/health', () => new Response('ok'));
   app.get('/control/state', () => Response.json(snapshot()));
@@ -228,4 +229,4 @@ export function createPartialNavigationBrowserApp(): App<unknown> {
 }
 
 /** Fresh application exported for the Vite browser fixture. */
-export const app: App<unknown> = createPartialNavigationBrowserApp();
+export const app: App = createPartialNavigationBrowserApp();

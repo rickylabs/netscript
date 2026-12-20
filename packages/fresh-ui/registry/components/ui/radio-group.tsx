@@ -2,9 +2,9 @@
  * @component RadioGroup
  * @layer 2
  * @depends theme-seed
- * @description Native grouped radio controls with a fieldset/legend and token styling.
+ * @description Native radio buttons in a group, each with a label and a description.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, FieldsetHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 
@@ -18,7 +18,7 @@ export interface RadioOption {
 
 /** Native name/required semantics work both before and after hydration. */
 export interface RadioGroupProps
-  extends Omit<JSX.HTMLAttributes<HTMLFieldSetElement>, 'class' | 'onChange'> {
+  extends Omit<FieldsetHTMLAttributes<HTMLFieldSetElement>, 'class' | 'role' | 'onChange'> {
   name: string;
   legend: ComponentChildren;
   options: readonly RadioOption[];

@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, HTMLAttributes, TargetedKeyboardEvent } from 'preact';
 import { useCallback, useId, useRef } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
 import { composeRefs } from '../_internal/compose-refs.ts';
@@ -97,7 +97,7 @@ export function useTabs({
   );
 
   const getRootProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): TabsRootElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): TabsRootElementProps => ({
       ...props,
       'data-orientation': orientation,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
@@ -113,7 +113,7 @@ export function useTabs({
   );
 
   const getListProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): TabsListElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): TabsListElementProps => ({
       ...props,
       'aria-orientation': orientation,
       'data-orientation': orientation,
@@ -131,7 +131,7 @@ export function useTabs({
   const getTriggerProps = useCallback(
     (
       tabValue: string,
-      props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {},
+      props: ButtonHTMLAttributes<HTMLButtonElement> = {},
     ): TabsTriggerElementProps => {
       const selected = selectedValue === tabValue;
       const triggerId = `${rootId}-trigger-${tabValue}`;
@@ -154,7 +154,7 @@ export function useTabs({
         onClick: composeEventHandlers(props.onClick, () => setSelectedValue(tabValue)),
         onKeyDown: composeEventHandlers(
           props.onKeyDown,
-          (event: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
+          (event: TargetedKeyboardEvent<HTMLButtonElement>) => {
             if (event.key === 'Enter' || event.key === ' ') {
               if (activationMode === 'manual') {
                 event.preventDefault();
@@ -198,7 +198,7 @@ export function useTabs({
   );
 
   const getContentProps = useCallback(
-    (tabValue: string, props: JSX.HTMLAttributes<HTMLDivElement> = {}): TabsContentElementProps => {
+    (tabValue: string, props: HTMLAttributes<HTMLDivElement> = {}): TabsContentElementProps => {
       const selected = selectedValue === tabValue;
       const triggerId = `${rootId}-trigger-${tabValue}`;
       const panelId = `${rootId}-panel-${tabValue}`;

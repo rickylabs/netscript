@@ -1,14 +1,26 @@
-import type { JSX } from 'preact';
+import type {
+  HTMLInputTypeAttribute,
+  InputHTMLAttributes,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'preact';
 
 interface ControlPropSource {
   controlProps(overrides?: Record<string, unknown>): Record<string, unknown>;
 }
 
-interface InputControlProps {
+// Keep the native discriminant on each variant so callers can spread the result into <input>.
+type InputControlProps =
+  & InputFields
+  & (
+    | { readonly type?: undefined }
+    | { [K in HTMLInputTypeAttribute]: { readonly type: K } }[HTMLInputTypeAttribute]
+  );
+
+interface InputFields {
   readonly id?: string;
   readonly name?: string;
   readonly form?: string;
-  readonly type?: JSX.HTMLInputTypeAttribute;
   readonly defaultValue?: string;
   readonly defaultChecked?: boolean;
   readonly 'aria-invalid'?: boolean;
@@ -59,7 +71,7 @@ interface TextareaControlProps {
  */
 export function getInputProps(
   field: ControlPropSource,
-  overrides?: JSX.InputHTMLAttributes<HTMLInputElement>,
+  overrides?: InputHTMLAttributes<HTMLInputElement>,
 ): InputControlProps {
   const props = field.controlProps(overrides ? { ...overrides } : undefined);
 
@@ -91,7 +103,7 @@ export function getInputProps(
  */
 export function getSelectProps(
   field: ControlPropSource,
-  overrides?: JSX.SelectHTMLAttributes<HTMLSelectElement>,
+  overrides?: SelectHTMLAttributes<HTMLSelectElement>,
 ): SelectControlProps {
   const props = field.controlProps(overrides ? { ...overrides } : undefined);
 
@@ -113,7 +125,7 @@ export function getSelectProps(
  */
 export function getTextareaProps(
   field: ControlPropSource,
-  overrides?: JSX.TextareaHTMLAttributes<HTMLTextAreaElement>,
+  overrides?: TextareaHTMLAttributes<HTMLTextAreaElement>,
 ): TextareaControlProps {
   const props = field.controlProps(overrides ? { ...overrides } : undefined);
 
@@ -138,8 +150,8 @@ function readBoolean(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined;
 }
 
-function readInputType(value: unknown): JSX.HTMLInputTypeAttribute | undefined {
-  return typeof value === 'string' ? value as JSX.HTMLInputTypeAttribute : undefined;
+function readInputType(value: unknown): HTMLInputTypeAttribute | undefined {
+  return typeof value === 'string' ? value as HTMLInputTypeAttribute : undefined;
 }
 
 function readNumber(value: unknown): number | undefined {

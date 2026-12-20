@@ -37,6 +37,7 @@ audit the whole changeset against this NetScript gate set:
 | Gate                       | What it checks                                                                                                         |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `deno task docs:links`     | Internal links resolve and the changeset leaves no dangling references.                                                |
+| `deno task docs:copy`      | No file has more copy findings than its baseline (F-21). The rules are in doctrine chapter 12.                         |
 | Site build                 | The documentation site builds cleanly with the changeset applied.                                                      |
 | Internal-wording scan      | Changed public lines contain no issue/PR numbers, internal project names, or internal process vocabulary.              |
 | Versionless-specifier scan | Pinnable `jsr:@netscript/*` examples use the `{{ releaseSpecifier }}` convention.                                      |

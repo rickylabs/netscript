@@ -31,7 +31,7 @@ package structure. It is organized around three concerns:
 
 ### Guiding Principles
 
-- **Doctrine-first** — Every package follows the 10-file architecture doctrine. New decisions become
+- **Doctrine-first** — Every package follows the 12-file architecture doctrine. New decisions become
   ADRs; existing doctrine is append-only.
 - **Archetype-driven** — Each package selects one of six archetypes (Small Contract, Integration,
   Runtime/Behavior, DSL/Builder, Plugin, CLI/Tooling). The archetype determines the minimum viable
@@ -182,7 +182,7 @@ See `.agents/skills/README.md` for the full scope table.
 
 | Doc                                                                              | Why you'd read this                                                                  |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Architecture Doctrine](../../docs/architecture/doctrine/)                       | The 10-file specification (A1–A14, archetypes, AP-1..AP-20, F-1..F-18).              |
+| [Architecture Doctrine](../../docs/architecture/doctrine/)                       | The 12-file specification (A1–A14, archetypes, AP-1..AP-27, F-1..F-19, F-21).        |
 | [Public Surface Doctrine](../../docs/architecture/doctrine/02-public-surface.md) | How to design exports, `mod.ts`, and READMEs for JSR.                                |
 | [Agent Rules](../rules/)                                                         | `.mdc` rule files for CLI, architecture, public surface, JSR, platform, and harness. |
 | [Archetype Gate Matrix](../../.llm/harness/gates/archetype-gate-matrix.md)       | Required gates per archetype.                                                        |

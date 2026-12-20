@@ -1,0 +1,64 @@
+/** Shop service: catalogue, checkout, accounts, orders and fulfilment. */
+import { env } from 'node:process';
+import {
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+  loadInstallationSecret,
+} from '@netscript/service/auth';
+import { db } from '@database';
+import { createMail } from './adapters/mail.ts';
+import { createOrderMail } from './adapters/order-mail.ts';
+import { createPrismaAccounts } from './adapters/prisma-accounts.ts';
+import { createPrismaCheckoutStore } from './adapters/prisma-checkout-store.ts';
+import { createPrismaProductStore } from './adapters/prisma-product-store.ts';
+import { createPrismaReportStore } from './adapters/prisma-report-store.ts';
+import { createPrismaShopStore } from './adapters/prisma-shop-store.ts';
+import { createPrismaStorefront } from './adapters/prisma-storefront.ts';
+import { createRecordActivityPublisher } from './adapters/record-activity.ts';
+import { createSignIn } from './adapters/sign-in.ts';
+import { createTestPayments } from './adapters/test-payments.ts';
+import { createCheckout } from './application/checkout.ts';
+import { createProducts } from './application/products.ts';
+import { createReports } from './application/reports.ts';
+import { createShop } from './application/shop.ts';
+import { createShopService } from './service.ts';
+
+const database = await db.getClient();
+// Aspire creates the secret of this installation. Every private key of the shop comes from it.
+const secret = await loadInstallationSecret();
+const mail = createMail(env);
+const { signIn, authenticator } = await createSignIn({
+  database,
+  mail,
+  appName: '{{projectName}}',
+  key: (purpose) => deriveInternalCredential(secret, `shop/${purpose}`),
+  identify: createPrismaAccounts(database).identify,
+});
+
+const payments = createTestPayments();
+const activity = createRecordActivityPublisher();
+
+export const routerName = 'shop';
+export const serviceBuilder = createShopService({
+  storefront: createPrismaStorefront(database),
+  checkout: createCheckout({
+    store: createPrismaCheckoutStore(database),
+    payments,
+    activity,
+    confirm: createOrderMail(mail, '{{projectName}}'),
+  }),
+  products: createProducts(createPrismaProductStore(database)),
+  shop: createShop({ store: createPrismaShopStore(database), payments, activity }),
+  reports: createReports(createPrismaReportStore(database)),
+  signIn,
+  mail,
+  authenticators: [
+    createInternalCredentialAuthenticator({ secret, service: 'shop' }),
+    authenticator,
+  ],
+  port: parseInt(env.PORT || '{{servicePort}}'),
+  database: db,
+});
+
+// When the app hosts the service, the app starts it. Only this entrypoint opens a port.
+if (import.meta.main) await serviceBuilder.serve();

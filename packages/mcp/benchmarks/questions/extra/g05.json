@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g05-q01",
+    "wordings": [
+      {
+        "kind": "vague",
+        "question": "How do I let a chatbot call my function and check its arguments?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/how-to/add-a-service"
+        ],
+        "next": [
+          "ai/durable-chat"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/apis/define-a-contract/"
+        ],
+        "next": [
+          "/guides/ai/run-an-agent/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g05-q02",
+    "wordings": [
+      {
+        "kind": "error",
+        "question": "I get “unknown tool” when the model calls my function. How do I start the chat with my tools and provider?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/how-to/add-a-service"
+        ],
+        "next": [
+          "ai/durable-chat"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/ai/define-a-tool/"
+        ],
+        "next": [
+          "/guides/ai/build-a-chat/"
+        ]
+      }
+    }
+  }
+]

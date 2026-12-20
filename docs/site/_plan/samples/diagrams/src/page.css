@@ -1,0 +1,96 @@
+@font-face {
+  font-family: "Host Grotesk";
+  src: url(../../../assets/fonts/host-grotesk-latin.woff2);
+  font-weight: 300 800;
+}
+
+@font-face {
+  font-family: "Fragment Mono";
+  src: url(../../../assets/fonts/fragment-mono-400-normal.woff2);
+}
+
+body {
+  margin: 0;
+  font: 400 15px/22px "Host Grotesk", sans-serif;
+}
+
+section {
+  padding: 24px 40px 60px;
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+section > div,
+section > ol {
+  margin: 0 0 36px;
+}
+
+h2 {
+  margin: 36px 0 18px;
+  font-weight: 500;
+  font-size: 20px;
+}
+
+svg {
+  display: block;
+  overflow: visible;
+}
+
+.mono {
+  font-family: "Fragment Mono", monospace;
+}
+
+.steps {
+  width: 358px;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  position: relative;
+  margin-left: 5px;
+  padding: 0 0 22px 28px;
+  border-left: 1px solid var(--edge);
+}
+
+.steps li:last-child {
+  border-color: transparent;
+}
+
+.steps li::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -6px;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  background: var(--ink);
+}
+
+.steps .store::before,
+.steps .reply::before {
+  border: 1.5px solid var(--ink);
+  background: var(--well);
+}
+
+.steps .choice::before {
+  border: 1.5px solid var(--ink);
+  background: var(--canvas);
+  transform: rotate(45deg);
+}
+
+.steps .strong::before {
+  background: var(--sL);
+}
+
+.steps b {
+  font-weight: 500;
+}
+
+.steps p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}

@@ -1,0 +1,24 @@
+/** The person behind a request, and the page where they start. Server only. */
+import type { Account } from '../../../contracts/versions/v1/shop.contract.ts';
+import { problem } from './calls.ts';
+import { pageOfRequest, sessionToken } from './session.ts';
+import { shopClient } from './shop.ts';
+
+/** The person who is signed in. A session that ended is the same as no session. */
+export async function loadAccount(request: Request): Promise<Account | undefined> {
+  if (!sessionToken(request)) return undefined;
+  const { client, context } = shopClient(request);
+  try {
+    return await client.account.get(undefined, { context });
+  } catch (error) {
+    if (problem(error, 'status') === 401) return undefined;
+    throw error;
+  }
+}
+
+/** The page that the visitor asked for before the sign-in. */
+export const requestedPage = (request: Request): string | undefined =>
+  pageOfRequest(request, /^\/(admin|orders)(\/|$)/);
+
+/** The first page after the sign-in. */
+export const startPage = ({ seller }: Account): string => seller ? '/admin' : '/orders';

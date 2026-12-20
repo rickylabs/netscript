@@ -202,6 +202,7 @@ export const actions_2: readonly ComponentContract[] = [
       },
       'items': {
         'kind': 'collection',
+        'description': 'Value, label and optional count and disabled for each choice.',
         'required': true,
       },
       'value': {
@@ -224,6 +225,10 @@ export const actions_2: readonly ComponentContract[] = [
       {
         'name': 'track',
         'when': 'variant=segmented',
+      },
+      {
+        'name': 'count',
+        'when': 'items[].count is supplied',
       },
     ],
     'attributes': {
@@ -290,17 +295,40 @@ export const actions_2: readonly ComponentContract[] = [
           'floating',
           'inline',
         ],
+        'default': 'floating',
       },
-      'close': {
-        'kind': 'boolean',
+      'label': {
+        'kind': 'text',
+        'required': true,
+        'description': 'Names the group for screen readers.',
+      },
+      'count': {
+        'kind': 'slot',
+        'description': 'Size of the selection. Changes are announced.',
+      },
+      'onClose': {
+        'kind': 'callback',
+        'description': 'Adds a button that closes the bar or clears the selection.',
+      },
+      'closeLabel': {
+        'kind': 'text',
+        'default': 'Close',
       },
       'actions': {
         'kind': 'slot',
+      },
+      'main': {
+        'kind': 'slot',
+        'description': 'The one action that matters most, beside the bar.',
       },
     },
     'parts': [
       {
         'name': 'root',
+      },
+      {
+        'name': 'bar',
+        'when': 'always in ActionBar; a data grid renders its bulk actions directly in the root',
       },
       {
         'name': 'count',
@@ -312,10 +340,14 @@ export const actions_2: readonly ComponentContract[] = [
       },
       {
         'name': 'actions',
-        'when': 'when the corresponding content or subcomponent is supplied',
+        'when': 'always in ActionBar; a data grid renders its bulk actions directly in the root',
       },
       {
         'name': 'close',
+        'when': 'when onClose is supplied',
+      },
+      {
+        'name': 'main',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
     ],
@@ -325,18 +357,25 @@ export const actions_2: readonly ComponentContract[] = [
           'floating',
           'inline',
         ],
+        'default': 'floating',
       },
     },
-    'booleans': [
-      'close',
-    ],
+    'booleans': [],
     'slots': [
       {
         'name': 'actions',
         'part': 'actions',
       },
+      {
+        'name': 'count',
+        'part': 'count',
+      },
+      {
+        'name': 'main',
+        'part': 'main',
+      },
     ],
-    'apg': 'native buttons and links',
+    'apg': 'named group of native buttons and links; the count is a status',
     'keyboard': [
       {
         'key': 'Tab/Shift+Tab',
@@ -348,10 +387,12 @@ export const actions_2: readonly ComponentContract[] = [
       },
     ],
     'tokenRoles': [
+      'radius/card',
       'radius/control',
-      'surface/inverse',
+      'border/default',
+      'surface/card',
       'surface/selected',
-      'text/inverse',
+      'text/fg',
     ],
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',

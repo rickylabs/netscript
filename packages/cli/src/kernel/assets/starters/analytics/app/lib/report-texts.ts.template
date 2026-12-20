@@ -1,0 +1,234 @@
+/** The words and numbers of a report. */
+import type {
+  DeviceKind,
+  FunnelReport,
+  LiveReport,
+  OverviewReport,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import { type Change, changeOf, type Figure, figure } from './figures.ts';
+
+/** A length of time, such as "1m 42s". */
+function durationText(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
+}
+
+/** The four numbers on top of the overview. */
+export function overviewFigures(report: OverviewReport, locale?: string): Figure[] {
+  const { days } = report;
+  const number = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  const texts = {
+    none: 'No visits in this period',
+    noneBefore: days === 1 ? 'None yesterday' : `None in the ${days} days before`,
+    locale,
+  };
+  const show = (value: number) => number.format(value);
+  return [
+    figure('Visitors', report.dailyVisitors, { ...texts, show }),
+    figure('Page views', report.pageViews, { ...texts, show }),
+    figure('Bounce rate', report.bounceRate, {
+      ...texts,
+      show: (value) => percent.format(value),
+      unit: 'points',
+      lessIsBetter: true,
+    }),
+    figure('Time per visit', report.averageVisitSeconds, {
+      ...texts,
+      show: durationText,
+      zeroIsResult: true,
+    }),
+  ];
+}
+
+/** One row of a list, such as a page with its views. */
+export interface RankedRow extends Change {
+  readonly id: string;
+  readonly name: string;
+  readonly href?: string;
+  readonly value: string;
+  readonly share: string;
+  readonly count: number;
+  readonly before: number;
+}
+
+/** A list of a report with the words around it. */
+export interface RankedList {
+  readonly title: string;
+  /** What the rows are, and what their number counts. */
+  readonly what: string;
+  readonly measure: string;
+  readonly form?: 'bars' | 'range' | 'table';
+  readonly rows: readonly RankedRow[];
+  /** The text of a list without rows. */
+  readonly none: string;
+}
+
+export const DEVICES: Readonly<Record<DeviceKind, string>> = {
+  desktop: 'Desktop',
+  mobile: 'Phone',
+  tablet: 'Tablet',
+  other: 'Other',
+};
+
+/** The names of countries in the language of the visitor. */
+export function countryNames(locale?: string) {
+  const regions = new Intl.DisplayNames(locale ?? 'en', { type: 'region' });
+  return (code: string | null): string => code ? regions.of(code) ?? code : 'Unknown';
+}
+
+/** The properties of an own event, such as "plan: team, seats: 5". */
+export const propertiesText = (properties: Readonly<Record<string, string>>): string =>
+  Object.entries(properties).map(([name, value]) => `${name}: ${value}`).join(', ');
+
+/** The rows of a list, each with its share of the total. */
+function ranking(total: number, locale?: string) {
+  const number = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+  // The id is the value in the database. Two names can look the same.
+  return (id: string | null, name: string, value: number, before: number): RankedRow => ({
+    id: id ?? '',
+    name,
+    count: value,
+    before,
+    value: number.format(value),
+    share: total > 0 ? percent.format(value / total) : '',
+    ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
+  });
+}
+
+/** The own events of a report. Each name links to its latest events. */
+export function eventList(
+  { events, ownEvents }: OverviewReport,
+  hrefOf: (name: string) => string,
+  locale?: string,
+): RankedList {
+  const row = ranking(ownEvents, locale);
+  return {
+    title: 'Own events',
+    what: 'Event',
+    measure: 'Count',
+    rows: events.map(({ name, count, countBefore }) => ({
+      ...row(name, name, count, countBefore),
+      href: hrefOf(name),
+    })),
+    none: 'No own events in this period.',
+  };
+}
+
+/** The numbers on top of the live view. */
+export function liveFigures(report: LiveReport, locale?: string): Figure[] {
+  const number = new Intl.NumberFormat(locale);
+  const views = report.perMinute.reduce((sum, { pageViews }) => sum + pageViews, 0);
+  return [
+    {
+      label: 'Visitors now',
+      value: number.format(report.activeVisitors),
+      detail: 'In the last 5 minutes',
+      delta: 'none',
+    },
+    {
+      label: 'Page views',
+      value: number.format(views),
+      detail: `In the last ${report.perMinute.length} minutes`,
+      delta: 'none',
+    },
+  ];
+}
+
+/** The title of a step, or else its path or the name of its event. */
+export const stepName = (
+  { label, match }: { readonly label: string | null; readonly match: string },
+): string => label ?? match;
+
+/** A share such as "12.5%". Without visits, there is none. */
+export const shareText = (share: number | null, locale?: string): string =>
+  share === null
+    ? 'None'
+    : new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(share);
+
+/** The numbers on top of a funnel. */
+export function funnelFigures(report: FunnelReport, locale?: string): Figure[] {
+  const number = new Intl.NumberFormat(locale);
+  const { steps, overallConversionRate: rate } = report;
+  const visits = (step?: { readonly visits: number }) => number.format(step?.visits ?? 0);
+  return [
+    { label: 'Started', value: visits(steps[0]), detail: 'Visits', delta: 'none' },
+    { label: 'Finished', value: visits(steps.at(-1)), detail: 'Visits', delta: 'none' },
+    {
+      label: 'Conversion',
+      value: shareText(rate, locale),
+      detail: rate === null ? 'No visits in this period' : 'From the first step to the last',
+      delta: 'none',
+    },
+  ];
+}
+
+export function overviewLists(report: OverviewReport, locale?: string): RankedList[] {
+  const countryName = countryNames(locale);
+  const byVisits = ranking(report.visits.value, locale);
+  const byViews = ranking(report.pageViews.value, locale);
+  const none = 'No visits in this period.';
+
+  return [
+    {
+      title: 'Pages',
+      what: 'Page',
+      measure: 'Views',
+      rows: report.pages.map((row) =>
+        byViews(row.path, row.path, row.pageViews, row.pageViewsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Sources',
+      form: 'range',
+      what: 'Source',
+      measure: 'Visits',
+      rows: report.sources.map((row) =>
+        byVisits(row.source, row.source ?? 'Direct', row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'First pages',
+      what: 'Page',
+      measure: 'Visits',
+      rows: report.entryPages.map((row) =>
+        byVisits(row.path, row.path, row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Countries',
+      form: 'table',
+      what: 'Country',
+      measure: 'Visits',
+      rows: report.countries.map((row) =>
+        byVisits(row.country, countryName(row.country), row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Devices',
+      form: 'table',
+      what: 'Device',
+      measure: 'Visits',
+      rows: report.devices.map((row) =>
+        byVisits(row.device, DEVICES[row.device], row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Browsers',
+      form: 'range',
+      what: 'Browser',
+      measure: 'Visits',
+      rows: report.browsers.map((row) =>
+        byVisits(row.browser, row.browser, row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+  ];
+}

@@ -1,0 +1,13 @@
+.ns-alert-dialog[data-scope] {
+  background: var(--ns-surface-raised);
+  border: 2px solid var(--ns-ink);
+  box-shadow: var(--ns-shadow-xs);
+  & > [data-part='header'] > [data-part='media'] {
+    background: var(--ns-ink);
+    color: var(--ns-ink-fg);
+    border-radius: 50%;
+  }
+  & > [data-part='footer'] {
+    gap: var(--ns-space-3);
+  }
+}

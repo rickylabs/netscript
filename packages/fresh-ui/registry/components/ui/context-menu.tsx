@@ -2,15 +2,15 @@
  * @component ContextMenu
  * @layer 2
  * @depends theme-seed floating-styles menu-items
- * @description Native pointer/keyboard context region over shared ActionMenu content.
+ * @description Menu at the pointer after a right click, also opened by keyboard.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ActionMenu } from '@netscript/fresh-ui/interactive';
 import { cn } from '../../lib/cn.ts';
 import { type MenuEntry, MenuItems } from './menu-items.tsx';
 
-export interface ContextMenuProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+export interface ContextMenuProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   label: string;
   items: readonly MenuEntry[];
   children: ComponentChildren;

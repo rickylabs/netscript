@@ -1,5 +1,5 @@
 import { createContext } from 'preact';
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
 import { composeRefs } from '../_internal/compose-refs.ts';
@@ -51,7 +51,7 @@ export function ActionMenuTrigger(
   { children, onClick, ...props }: ActionMenuTriggerProps,
 ): VNode {
   const menu = useActionMenuContext('ActionMenu.Trigger');
-  const triggerProps = props as JSX.ButtonHTMLAttributes<HTMLButtonElement>;
+  const triggerProps = props as ButtonHTMLAttributes<HTMLButtonElement>;
   return (
     <button
       {...menu.getTriggerProps({
@@ -115,7 +115,7 @@ export function ActionMenuContent(
 ): VNode {
   const menu = useActionMenuContext('ActionMenu.Content');
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const contentProps = props as JSX.HTMLAttributes<HTMLDivElement>;
+  const contentProps = props as HTMLAttributes<HTMLDivElement>;
   useLayoutEffect(() => {
     if (menu.open && contentRef.current) {
       const items = enabledItems(contentRef.current);

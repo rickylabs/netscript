@@ -413,6 +413,19 @@ const RULES: readonly Rule[] = [
   },
   // ---- maintainer tooling ----
   {
+    test: starts('tools/bench/'),
+    cls: 'tooling-doc',
+    owner: 'web-runtime-S7',
+    disposition:
+      'standalone benchmark harness; --no-aspire scaffold references only, no version pins',
+  },
+  {
+    test: starts('tools/docs-site/tour/'),
+    cls: 'tooling-doc',
+    owner: 'S11',
+    disposition: 'offline tour tooling and CLI examples, enforce Aspire version parity',
+  },
+  {
     test: starts('tools/fresh-ui-browser/'),
     cls: 'tooling-doc',
     owner: 'design-system-S0',
@@ -431,6 +444,12 @@ const RULES: readonly Rule[] = [
     disposition: 'tooling and gate docs regenerated into agent-tools corpus',
   },
   // ---- docs ----
+  {
+    test: starts('docs/presentation/'),
+    cls: 'doc:public-page',
+    owner: 'S11',
+    disposition: 'framework tour, generated examples and slides, enforce Aspire version parity',
+  },
   {
     test: re(
       /^docs\/site\/(explanation\/aspire|quickstart\/aspire|reference\/aspire\/|orchestration-runtime\/how-to\/deploy-local-aspire)/,
@@ -464,13 +483,14 @@ const RULES: readonly Rule[] = [
       'docs/site/_plugins/',
       'docs/site/_includes/',
       'docs/site/_components/',
+      'apps/docs/',
     ),
     cls: 'doc:site-infra',
     owner: 'S11',
     disposition: 'xref/plugin wiring; wording check only',
   },
   {
-    test: starts('docs/site/'),
+    test: starts('docs/site/', 'docs/content/'),
     cls: 'doc:public-page',
     owner: 'S11',
     disposition: 'prose sweep + #1000 terminology; doc:lint',

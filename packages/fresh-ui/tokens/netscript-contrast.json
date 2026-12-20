@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "text": {
+    "fg": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "depth-track",
+      "depth-focus-line",
+      "accent-subtle",
+      "success-subtle",
+      "warning-subtle",
+      "destructive-subtle",
+      "info-subtle"
+    ],
+    "depth-link": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "depth-track",
+      "depth-focus-line",
+      "accent-subtle",
+      "success-subtle",
+      "warning-subtle",
+      "destructive-subtle",
+      "info-subtle"
+    ],
+    "muted-fg": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "depth-track",
+      "depth-focus-line"
+    ],
+    "depth-subtle": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "depth-track",
+      "depth-focus-line"
+    ],
+    "accent-text": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "accent-subtle",
+      "depth-focus-line"
+    ],
+    "success-text": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "success-subtle"
+    ],
+    "warning-text": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "warning-subtle"
+    ],
+    "destructive-text": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "destructive-subtle"
+    ],
+    "info-text": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-hover",
+      "info-subtle"
+    ],
+    "code-syntax-comment": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-function": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-keyword": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-number": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-punctuation": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-string": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-type": [
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "inverse-fg": [
+      "fg",
+      "depth-ink-hover"
+    ],
+    "depth-on-ink-muted": [
+      "fg",
+      "depth-ink-hover"
+    ],
+    "plot-on-heat": [
+      "depth-error-fill",
+      "chart-heatmap-3",
+      "chart-heatmap-4",
+      "plot-signal-3",
+      "plot-signal-4"
+    ],
+    "plot-on-signal": [
+      "brand"
+    ],
+    "code-syntax-property": [
+      "code-bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-tag": [
+      "code-bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ]
+  },
+  "control": {
+    "depth-control": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float"
+    ],
+    "brand": [
+      "bg",
+      "depth-plate",
+      "depth-well",
+      "depth-focus-line"
+    ]
+  }
+}

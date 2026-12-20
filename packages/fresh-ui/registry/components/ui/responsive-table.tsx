@@ -1,4 +1,4 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -17,13 +17,23 @@ export interface ResponsiveTableColumn<Row> {
 }
 
 export interface ResponsiveTableProps<Row>
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   columns: readonly ResponsiveTableColumn<Row>[];
   rows: readonly Row[];
   getRowKey: (row: Row, index: number) => string | number;
+  /** Highlights the selected rows. Supply a labeled control such as a checkbox in a cell. */
+  isRowSelected?: (row: Row, index: number) => boolean;
   caption?: Renderable;
+  /** Keep the caption as the name of the table for screen readers, without showing it. */
+  captionHidden?: boolean;
   emptyState?: Renderable;
   summary?: Renderable;
+  /**
+   * `auto` turns the rows into cards with labels when the table gets narrow. `row` keeps the
+   * columns at every width, for a short list such as a ranking. The older A2UI value `stacked`
+   * works like `auto`.
+   */
+  layout?: 'auto' | 'row' | 'stacked';
   class?: string;
 }
 
@@ -36,9 +46,12 @@ export function ResponsiveTable<Row>(
     columns,
     rows,
     getRowKey,
+    isRowSelected,
     caption,
+    captionHidden = false,
     emptyState = 'No records to display.',
     summary,
+    layout = 'auto',
     class: className,
     ...props
   }: ResponsiveTableProps<Row>,
@@ -49,6 +62,7 @@ export function ResponsiveTable<Row>(
       class={cn('ns-responsive-table', className)}
       data-part='root'
       data-scope='table'
+      data-layout={layout === 'row' ? 'row' : undefined}
       data-empty={rows.length === 0 ? 'true' : undefined}
     >
       <div class='ns-responsive-table__scroller' data-part='scroller' data-scope='table'>
@@ -58,6 +72,7 @@ export function ResponsiveTable<Row>(
               class='ns-responsive-table__caption'
               data-part='caption'
               data-scope='table'
+              data-hidden={captionHidden ? 'true' : undefined}
             >
               {caption}
             </caption>
@@ -100,6 +115,7 @@ export function ResponsiveTable<Row>(
               : rows.map((row, rowIndex) => (
                 <tr
                   key={getRowKey(row, rowIndex)}
+                  data-state={isRowSelected?.(row, rowIndex) ? 'selected' : undefined}
                   class='ns-responsive-table__row'
                   data-part='row'
                   data-scope='table'

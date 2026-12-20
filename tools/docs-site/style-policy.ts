@@ -160,7 +160,8 @@ export function analyzeStylePolicy(sources: StyleSource[]): StyleFinding[] {
     const withoutUrls = value.replace(/url\([^)]*\)/gi, '');
     if (hex.test(withoutUrls) || paintFunction.test(withoutUrls)) return true;
     const withoutReferences = withoutUrls.replace(/var\(\s*--[\w-]+\s*,?/g, '');
-    return [...withoutReferences.matchAll(/[a-z][\w-]*/gi)].some(([word]) =>
+    // `tan` is a color name, and `tan()` is a function.
+    return [...withoutReferences.matchAll(/[a-z][\w-]*\b(?!\()/gi)].some(([word]) =>
       !permitted.has(word.toLowerCase()) && CSS.supports('color', word)
     );
   }

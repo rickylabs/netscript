@@ -6,6 +6,7 @@
     <meta charset="utf-8" />
     {{ if internal }}<meta name="robots" content="noindex" />{{ /if }}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="netscript-version" content="{{ releaseVersion }}" />
     <title>{{ title }} · NetScript Docs</title>
     <meta name="description" content="{{ description || 'NetScript — the Deno meta-framework for typed, observable systems.' }}" />
     <link rel="icon" href="{{ '/favicon.svg' |> url }}" type="image/svg+xml" />
@@ -41,7 +42,20 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
         <span>Search docs</span>{{ comp.kbd({ text: "⌘K" }) }}
       </a>
-      <span class="docs-version" title="NetScript release">v{{ releaseVersion }}</span>
+      <details class="docs-version-switcher" data-version-switcher data-current-channel="{{ docsChannel }}" data-mount-path="{{ docsMountPath }}" data-versions-url="{{ docsVersionsBase }}versions.json">
+        <summary class="docs-version" aria-label="Documentation version {{ docsChannelLabel }}" title="Switch documentation release channel">
+          <span data-current-version-label>{{ docsChannelLabel }}</span>
+          <span class="docs-version__caret" aria-hidden="true">▾</span>
+        </summary>
+        <nav class="docs-version-menu" aria-label="Documentation versions">
+          {{ for ch of docsChannels }}
+            <a href="{{ ch.href }}" class="docs-version-menu__item" data-channel-link="{{ ch.id }}" data-channel-mount="{{ ch.mountPath }}"{{ if ch.id === docsChannel }} aria-current="page"{{ /if }}>
+              <span class="docs-version-menu__name">{{ ch.label }}</span>
+              <span class="docs-version-menu__version" data-channel-version="{{ ch.id }}">{{ ch.version }}</span>
+            </a>
+          {{ /for }}
+        </nav>
+      </details>
       <button type="button" class="ns-icon-btn js-only" data-theme-toggle aria-label="Switch color scheme" title="Switch color scheme">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z" /></svg>
       </button>
@@ -53,6 +67,14 @@
         <nav class="docs-lanes docs-lanes--mobile" aria-label="Mobile documentation lanes">
           {{ for item of navLanes }}
             <a href="{{ item.href |> url }}"{{ if item.label === lane.label }} aria-current="page"{{ /if }}>{{ item.label }}</a>
+          {{ /for }}
+        </nav>
+        <nav class="docs-version-mobile" aria-label="Mobile documentation versions" data-version-mobile data-current-channel="{{ docsChannel }}" data-mount-path="{{ docsMountPath }}">
+          {{ for ch of docsChannels }}
+            <a href="{{ ch.href }}" class="docs-version-mobile__item" data-channel-link="{{ ch.id }}" data-channel-mount="{{ ch.mountPath }}"{{ if ch.id === docsChannel }} aria-current="page"{{ /if }}>
+              <span>{{ ch.label }}</span>
+              <span class="docs-version-menu__version" data-channel-version="{{ ch.id }}">{{ ch.version }}</span>
+            </a>
           {{ /for }}
         </nav>
         <nav class="docs-sidebar__tree" aria-label="{{ lane.label }} navigation">
@@ -83,6 +105,12 @@
       </details>
 
       <main class="docs-main" id="main-content" tabindex="-1">
+        {{ if docsChannel !== "stable" }}
+          <div class="docs-channel-banner" role="note" data-pagefind-ignore>
+            <span>Viewing <strong>{{ docsChannel }}</strong> documentation ({{ docsChannelLabel }}).</span>
+            <a href="{{ docsStableHref }}" data-channel-link="stable" data-channel-mount="{{ docsVersionsBase }}">Switch to stable release</a>
+          </div>
+        {{ /if }}
         <details class="ns-toc-mobile" data-mobile-toc hidden>
           <summary><span class="ns-eyebrow">On this page</span><span data-toc-current></span><span aria-hidden="true">⌄</span></summary>
           <nav aria-label="On this page, mobile"><ol data-mobile-toc-list></ol></nav>

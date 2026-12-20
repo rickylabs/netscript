@@ -1,0 +1,192 @@
+/**
+ * Sign-in with a code by email, and the sessions that follow.
+ *
+ * Better Auth keeps the users, codes and sessions in the project database. Its own web endpoints
+ * stay inside this file, so the contract of the service is the only way in.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  createBetterAuthAuthenticator,
+  createNetscriptBetterAuth,
+} from '@netscript/auth-better-auth';
+import { createNetscriptEmailOtpPlugin } from '@netscript/auth-better-auth/passwordless';
+import type { AuthenticatorPort, Principal } from '@netscript/service/auth';
+import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
+import type { PrismaClient } from '@database';
+import { type SignIn, SignInError } from '../application/sign-in.ts';
+import type { Mail } from './mail.ts';
+
+const MINUTE = 60_000;
+const CODE_MINUTES = 10;
+const SESSION_DAYS = 7;
+/** Limits for each email address. Add a limit for each visitor before you publish the app. */
+const LIMITS = {
+  code: { limit: 5, windowMs: 15 * MINUTE },
+  try: { limit: 10, windowMs: 15 * MINUTE },
+} as const;
+
+/** Better Auth only sees requests from this file, so its address never leaves the service. */
+const ADDRESS = 'http://sign-in.internal';
+const COOKIE = 'session';
+
+export interface SignInOptions {
+  readonly database: PrismaClient;
+  readonly mail: Mail;
+  /** The name of the app, for the text of the email. */
+  readonly appName: string;
+  /** Private keys of this installation, one for each purpose. */
+  readonly key: (purpose: string) => Promise<string>;
+  /** Who a person is for this service, or undefined when the account is gone. */
+  readonly identify: (userId: string, session: string) => Promise<Principal | undefined>;
+  /**
+   * Optional sign-in gate. Return `true` to allow the address, `false` to withhold a code without
+   * revealing who is allowed, or a reason string when sign-in is closed.
+   */
+  readonly allowEmail?: (email: string) => boolean | string;
+}
+
+export async function createSignIn(
+  { database, mail, appName, key, identify, allowEmail }: SignInOptions,
+): Promise<{ signIn: SignIn; authenticator: AuthenticatorPort }> {
+  /** The email of the call that runs now. Two calls for the same address can overlap. */
+  const delivery = new AsyncLocalStorage<{ failed: boolean }>();
+  const auth = createNetscriptBetterAuth({
+    prisma: database,
+    provider: '{{authProvider}}',
+    secret: await key('sessions'),
+    baseURL: ADDRESS,
+    telemetry: { enabled: false },
+    betterAuthOptions: {
+      advanced: { useSecureCookies: false, cookies: { session_token: { name: COOKIE } } },
+      session: {
+        modelName: 'authSession',
+        expiresIn: SESSION_DAYS * 24 * 60 * 60,
+        disableSessionRefresh: true,
+      },
+      // Its limit counts callers by address, and here every call has the same one.
+      rateLimit: { enabled: false },
+    },
+    plugins: [createNetscriptEmailOtpPlugin({
+      transport: mail.transport,
+      onDeliveryOutcome({ outcomeStatus, reasonCode }) {
+        if (outcomeStatus === 'provider_accepted') return;
+        console.error(`The sign-in email was not sent (${reasonCode ?? outcomeStatus}).`);
+        const email = delivery.getStore();
+        if (email) email.failed = true;
+      },
+      from: mail.from,
+      secrets: { resolve: (ref) => key(ref.kind === 'handle' ? ref.id : 'unknown') },
+      otpHashPepper: { kind: 'handle', id: 'codes' },
+      digestPepper: { kind: 'handle', id: 'recipients' },
+      expiresInSeconds: CODE_MINUTES * 60,
+      allowAwaitedDispatch: true,
+      renderMessage: ({ otp }) => ({
+        subject: `${otp} is your code for ${appName}`,
+        text: `Your code is ${otp}.\n\nEnter it on the sign-in page of ${appName}. ` +
+          `It works for ${CODE_MINUTES} minutes.\n\n` +
+          'If you did not ask for a code, you can ignore this email.',
+      }),
+    })],
+  });
+
+  const call = (path: string, body: Record<string, string>) =>
+    auth.handler(
+      new Request(`${ADDRESS}/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: ADDRESS },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  const limits = createMemoryRateLimitStore({ maxKeys: 10_000 });
+  async function limit(kind: keyof typeof LIMITS, email: string): Promise<void> {
+    const now = Date.now();
+    const { allowed, resetAt } = await limits.consume({
+      key: `${kind}:${email.toLowerCase()}`,
+      ...LIMITS[kind],
+      now,
+    });
+    if (allowed) return;
+    throw new SignInError('too-many-tries', 'Too many tries. Wait a few minutes.', {
+      retryAfter: Math.max(1, Math.ceil((resetAt - now) / 1000)),
+      limit: LIMITS[kind].limit,
+    });
+  }
+
+  const sessions = createBetterAuthAuthenticator({ auth });
+
+  return {
+    signIn: {
+      async requestCode(email) {
+        const access = allowEmail?.(email) ?? true;
+        if (mail.mode === 'off') {
+          throw new SignInError('no-email', 'This app cannot send email yet.');
+        }
+        if (typeof access === 'string') {
+          throw new SignInError('no-email', access);
+        }
+        await limit('code', email);
+        if (!access) return { expiresInMinutes: CODE_MINUTES };
+        const sent = { failed: false };
+        const response = await delivery.run(
+          sent,
+          () => call('/email-otp/send-verification-otp', { email, type: 'sign-in' }),
+        );
+        if (!response.ok) throw new Error(`The code was not created (${response.status}).`);
+        if (sent.failed) {
+          throw new SignInError('no-email', 'The email could not be sent. Try again later.');
+        }
+        return { expiresInMinutes: CODE_MINUTES };
+      },
+
+      async signIn(email, code) {
+        await limit('try', email);
+        const access = allowEmail?.(email) ?? true;
+        if (access !== true) {
+          throw new SignInError('wrong-code', 'The code is wrong or too old.');
+        }
+        const response = await call('/sign-in/email-otp', { email, otp: code });
+        if (response.status >= 500) throw new Error(`Sign-in failed (${response.status}).`);
+        const cookie = response.headers.getSetCookie().find((value) =>
+          value.startsWith(`${COOKIE}=`)
+        );
+        if (!response.ok || !cookie) {
+          throw new SignInError('wrong-code', 'The code is wrong or too old.');
+        }
+        return {
+          accessToken: decodeURIComponent(cookie.slice(COOKIE.length + 1).split(';')[0]!),
+          expiresAt: new Date(Date.now() + SESSION_DAYS * 24 * 60 * MINUTE).toISOString(),
+        };
+      },
+
+      async signOut(session) {
+        await database.authSession.deleteMany({ where: { id: session } });
+      },
+    },
+
+    authenticator: {
+      async authenticate(request) {
+        const token = request.header('authorization')?.match(/^Bearer ([\w.+/=-]+)$/i)?.[1];
+        if (!token) return { ok: false, reason: 'session_missing' };
+        const headers = new Headers({ cookie: `${COOKIE}=${encodeURIComponent(token)}` });
+        const result = await sessions.authenticate({
+          method: request.method,
+          path: request.path,
+          header: (name) => headers.get(name) ?? undefined,
+          headers: () => headers,
+          cookie: () => undefined,
+        });
+        if (!result.ok) {
+          if (result.reason === 'better_auth_session_missing') return result;
+          // Without the database, nobody knows whether the session is valid. The person stays signed
+          // in, and the service answers that it is not available.
+          console.error('The session could not be read', result.reason);
+          throw new Error('The session could not be read.');
+        }
+        const { subject, claims } = result.principal;
+        const principal = await identify(subject, String(claims.sessionId));
+        return principal ? { ok: true, principal } : { ok: false, reason: 'account_missing' };
+      },
+    },
+  };
+}

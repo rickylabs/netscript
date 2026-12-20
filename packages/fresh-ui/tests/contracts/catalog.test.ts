@@ -31,6 +31,7 @@ Deno.test('catalog preserves all owner-approved Figma identities and uses regist
   assertEquals(additions.map((c) => c.name).sort(), [
     'a2ui-surface',
     'chips-input',
+    'facts',
     'flow-diagram',
     'key-value-editor',
     'mcp-app-frame',
@@ -47,8 +48,11 @@ Deno.test('catalog preserves all owner-approved Figma identities and uses regist
     'notification-snooze-time-field',
     'notification-tabs',
     'notification-toast',
+    'price',
+    'product-card',
     'push-device-list',
     'push-permission-banner',
+    'quantity',
     'secret-field',
     'tool-approval-card',
   ]);
@@ -64,7 +68,9 @@ Deno.test('contracts are self-consistent and losslessly serializable', () => {
     assert(names.includes('root'), `${component.name}: root is explicit, including context roots`);
     for (const name of names) assert(/^[a-z][a-z0-9-]*$/.test(name), name);
     for (const slot of component.slots) assert(names.includes(slot.part), slot.part);
-    for (const boolean of component.booleans) assert(component.props[boolean], boolean);
+    for (const boolean of component.booleans) {
+      assertEquals(component.props[boolean]?.kind, 'boolean', `${component.name}.${boolean}`);
+    }
     for (const [attribute, axis] of Object.entries(component.attributes)) {
       assert(attribute.startsWith('data-'));
       assert(axis.values.length > 0);

@@ -4,5 +4,7 @@
  * @module
  */
 
-export { DeferComponent, type DeferComponentProps } from './DeferIsland.tsx';
+import { DeferComponent } from './DeferIsland.tsx';
+export { DeferComponent };
+export type { DeferComponentProps } from './DeferIsland.tsx';
 export type { DeferPolicyInput, DeferPolicyProfile, DeferPolicyResolved } from './policy.ts';

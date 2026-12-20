@@ -1,0 +1,117 @@
+/**
+ * Quantity picker and add-to-bag action for one product variant.
+ *
+ * Without JavaScript the number field alone submits the quantity and the button omits the live
+ * subtotal so it never shows a stale total.
+ */
+import type { RefObject, VNode } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Button } from '@app/components/ui/button.tsx';
+import { Price } from '@app/components/ui/price.tsx';
+import { Quantity } from '@app/components/ui/quantity.tsx';
+
+export interface ProductQuantityProps {
+  available: number;
+  label: string;
+  price: number;
+  currency: string;
+  locale?: string;
+}
+
+/** Accept only whole numbers within the variant's orderable range. */
+function validQuantity(value: number, max: number): number | null {
+  return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : null;
+}
+
+/** Integer minor-unit subtotal, or null when the quantity or price is not orderable. */
+function subtotalOf(price: number, quantity: number | null): number | null {
+  if (quantity === null || !Number.isSafeInteger(price) || price < 0) return null;
+  const total = price * quantity;
+  return Number.isSafeInteger(total) ? total : null;
+}
+
+function readFieldQuantity(container: HTMLElement | null, max: number): number | null {
+  const field = container?.querySelector<HTMLInputElement>('input[name="quantity"]');
+  if (!field) return validQuantity(1, max);
+  if (!field.validity.valid || !/^\s*\d+\s*$/.test(field.value)) return null;
+  return validQuantity(field.valueAsNumber, max);
+}
+
+/**
+ * Isolated submit button so live subtotal updates never re-render `Quantity` and clobber
+ * in-progress typing (such as clearing the input to enter a new number).
+ */
+function AddToBagButton(
+  { available, price, currency, locale, root, listener }: {
+    available: number;
+    price: number;
+    currency: string;
+    locale?: string;
+    root: RefObject<HTMLDivElement | null>;
+    listener: { current: ((next: number | null) => void) | null };
+  },
+): VNode {
+  const [ready, setReady] = useState(false);
+  const [quantity, setQuantity] = useState<number | null>(() => validQuantity(1, available));
+
+  useEffect(() => {
+    listener.current = setQuantity;
+    setQuantity(readFieldQuantity(root.current, available));
+    setReady(true);
+    return () => {
+      if (listener.current === setQuantity) listener.current = null;
+    };
+  }, [available, listener, root]);
+
+  const subtotal = ready ? subtotalOf(price, quantity) : null;
+  return (
+    <Button type='submit' size='lg' class='store-purchase__add'>
+      <span>Add to bag</span>
+      {subtotal !== null && (
+        <>
+          {' '}
+          <span class='store-purchase__sep' aria-hidden='true'>·</span>
+          {' '}
+          <Price amount={subtotal} currency={currency} locale={locale} />
+        </>
+      )}
+    </Button>
+  );
+}
+
+export default function ProductQuantity(
+  { available, label, price, currency, locale }: ProductQuantityProps,
+): VNode {
+  const root = useRef<HTMLDivElement>(null);
+  const listener = useRef<((next: number | null) => void) | null>(null);
+
+  const handleFieldEvent = (target: EventTarget | null) => {
+    if (!(target instanceof HTMLInputElement)) return;
+    const valid = target.validity.valid && /^\s*\d+\s*$/.test(target.value);
+    listener.current?.(valid ? validQuantity(target.valueAsNumber, available) : null);
+  };
+
+  return (
+    <div ref={root} class='store-purchase'>
+      <label class='workspace-sr-only' htmlFor='quantity'>Quantity</label>
+      <Quantity
+        id='quantity'
+        label={label}
+        min={1}
+        max={available}
+        size='lg'
+        onValueChange={(next) => listener.current?.(validQuantity(next, available))}
+        onInput={(event) => handleFieldEvent(event.target)}
+        onChange={(event) => handleFieldEvent(event.target)}
+      />
+      <AddToBagButton
+        available={available}
+        price={price}
+        currency={currency}
+        locale={locale}
+        root={root}
+        listener={listener}
+      />
+    </div>
+  );
+}

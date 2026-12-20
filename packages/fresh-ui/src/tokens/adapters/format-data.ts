@@ -34,8 +34,16 @@ export function tokenRamps(
 
 /** A small copy-source preset file controls the initial root attributes. */
 export function presetConfiguration(context: TokenContextOutput): object {
-  const { id, language, flavor, density, sourceDensity } = context.preset;
-  return { version: 2, id, language, flavor: flavor ?? null, density, sourceDensity };
+  const { id, language, flavor, density, sourceDensity, style } = context.preset;
+  return {
+    version: 2,
+    id,
+    language,
+    flavor: flavor ?? null,
+    density,
+    sourceDensity,
+    ...(style ? { style } : {}),
+  };
 }
 
 /** Generated font requests keep host/font choices out of the application template. */
@@ -138,6 +146,12 @@ export function formatTokensJson(
   };
 }
 
+/** The name of a theme as a person reads it. */
+function themeName({ id, language, themeMode, flavorMode }: TokenContextOutput['preset']): string {
+  if (id === 'ns-one') return 'NS One';
+  return language === 'studio' ? `${themeMode} ${flavorMode}` : themeMode;
+}
+
 /** Every theme item selects configuration while sharing the same built web artifacts. */
 export function formatThemeItems(
   contexts: readonly TokenContextOutput[],
@@ -149,8 +163,9 @@ export function formatThemeItems(
     kind: 'theme',
     author: 'NetScript',
     copyOwnership: 'app-owned-after-copy',
-    description:
-      `${context.preset.id} language preset; fixed ${context.preset.density} density (${context.preset.sourceDensity} Figma geometry).`,
+    description: `${
+      themeName(context.preset)
+    }: theme with light and dark colors and ${context.preset.density} density.`,
     tags: ['theme', 'tokens', context.preset.language],
     registryDependencies: ['cn', 'public-types'],
     files: [

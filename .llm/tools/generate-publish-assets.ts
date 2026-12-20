@@ -32,6 +32,7 @@ export const PUBLISH_ASSET_OUTPUTS: readonly string[] = [
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
   'plugins/ai/src/package-metadata.generated.ts',
   'plugins/auth/src/package-metadata.generated.ts',
+  'plugins/notifications/src/package-metadata.generated.ts',
   'plugins/sagas/src/package-metadata.generated.ts',
   'plugins/streams/src/package-metadata.generated.ts',
   'plugins/triggers/src/package-metadata.generated.ts',
@@ -367,7 +368,7 @@ export const MCP_PACKAGE_VERSION: string = ${JSON.stringify(version)};
 
 /** Published MCP README embedded as the default documentation corpus. */
 const MCP_PACKAGE_README_GZIP_BASE64: string = ${JSON.stringify(readmeCompressed.toBase64())};
-export const MCP_PACKAGE_README: string = await new Response(new Blob([Uint8Array.fromBase64(MCP_PACKAGE_README_GZIP_BASE64).buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+export const MCP_PACKAGE_README: string = await new Response(new Blob([Uint8Array.from(atob(MCP_PACKAGE_README_GZIP_BASE64), char => char.charCodeAt(0)).buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 
 /** Release identity and expected integrity of the one shared documentation corpus. */
 export const MCP_EMBEDDED_DOCS_PROVENANCE: import('./infrastructure/release-embedded-docs-corpus.ts').ReleaseEmbeddedDocsProvenance = {
@@ -394,10 +395,11 @@ function copiedBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-async function generateCliAssets(): Promise<void> {
-  const version = await readVersion('packages/cli/deno.json');
+/** Regenerate the CLI identity and schema in the selected release workspace. */
+export async function generateCliAssets(root: URL = ROOT, check: boolean = CHECK): Promise<void> {
+  const version = await readVersion('packages/cli/deno.json', root);
   const schema = await Deno.readTextFile(
-    new URL('packages/cli/assets/schema/config-file.v1.json', ROOT),
+    new URL('packages/cli/assets/schema/config-file.v1.json', root),
   );
   await write(
     'packages/cli/src/kernel/assets/publish-assets.generated.ts',
@@ -407,11 +409,13 @@ export const CLI_PACKAGE_VERSION: string = ${JSON.stringify(version)};
 /** Serialized Deno configuration schema copied into generated workspaces. */
 export const DENO_CONFIG_SCHEMA_JSON: string = ${JSON.stringify(schema)};
 `,
+    root,
+    check,
   );
 }
 
 async function generatePluginMetadata(): Promise<void> {
-  for (const plugin of ['ai', 'auth', 'sagas', 'streams', 'triggers', 'workers']) {
+  for (const plugin of ['ai', 'auth', 'notifications', 'sagas', 'streams', 'triggers', 'workers']) {
     const version = await readVersion(`plugins/${plugin}/deno.json`);
     await write(
       `plugins/${plugin}/src/package-metadata.generated.ts`,

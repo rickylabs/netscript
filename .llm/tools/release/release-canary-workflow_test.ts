@@ -84,6 +84,7 @@ function classifyConcurrencyGroup(group: string): string {
   }
   if (
     group.includes('inputs.republish-version') ||
+    group.includes('inputs.target-version') ||
     group.includes('github.event.pull_request.number')
   ) {
     return 'entity-keyed';
@@ -206,7 +207,7 @@ Deno.test('canary workflow reuses the publisher and records only an awaited gree
     source.indexOf('- name: Label published canary'),
     source.indexOf('- name: Delete ephemeral'),
   );
-  assertStringIncludes(notesStep, "if: always() && steps.publish.outcome == 'success'");
+  assertStringIncludes(notesStep, "if: always() && needs.publish-canary.result == 'success'");
   assertStringIncludes(notesStep, '--production-e2e-outcome "$E2E_OUTCOME"');
 
   const cutStep = source.slice(
@@ -219,7 +220,7 @@ Deno.test('canary workflow reuses the publisher and records only an awaited gree
   assertStringIncludes(source, 'echo "branch=${CUT_BRANCH:-}" >> "$GITHUB_OUTPUT"');
   assertStringIncludes(
     source,
-    "if: always() && inputs.republish-version == '' && steps.canary.outputs.branch != ''",
+    "if: always() && inputs.republish-version == '' && needs.prepare-and-tag.outputs.branch != ''",
   );
   const guard = source.indexOf('Verify same-semver canary republish');
   const readiness = source.indexOf('deno task publish:readiness');
@@ -239,9 +240,13 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
   }
   workflowNames.sort();
   assertEquals(workflowNames, [
+    'charts-quality.yml',
     'ci.yml',
     'code-quality.yml',
     'command-postgres.yml',
+    'deploy-container.yml',
+    'docs-checks.yml',
+    'docs-live-versions.yml',
     'e2e-cli-prod-local.yml',
     'e2e-cli-prod.yml',
     'e2e-cli.yml',
@@ -253,6 +258,8 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     'pr-metadata-gates.yml',
     'publish.yml',
     'release-canary.yml',
+    'release-preview-controller.yml',
+    'release-preview-publish.yml',
     'surface-diff.yml',
   ]);
 
@@ -277,6 +284,13 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
       workflow: 'command-postgres.yml',
       scope: 'workflow',
       group: 'command-postgres-${{ github.workflow }}-${{ github.ref }}',
+      classification: 'ref-templated',
+      cancelInProgress: true,
+    },
+    {
+      workflow: 'deploy-container.yml',
+      scope: 'workflow',
+      group: 'deploy-container-${{ github.ref }}',
       classification: 'ref-templated',
       cancelInProgress: true,
     },
@@ -348,6 +362,22 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
       cancelInProgress: false,
       queue: 'max',
     },
+    {
+      workflow: 'release-preview-controller.yml',
+      scope: 'workflow',
+      group: 'release-preview-controller-${{ inputs.target-version }}-${{ inputs.stage }}',
+      classification: 'entity-keyed',
+      cancelInProgress: false,
+      queue: 'max',
+    },
+    {
+      workflow: 'release-preview-publish.yml',
+      scope: 'workflow',
+      group: 'release-preview-publish-${{ github.ref }}',
+      classification: 'ref-templated',
+      cancelInProgress: false,
+      queue: 'max',
+    },
   ]);
 
   for (const block of blocks) {
@@ -384,12 +414,19 @@ Deno.test('stable publisher uses composed readiness before provisioning and real
   assert(readiness < provisioning);
   assert(provisioning < preflight && preflight < publish);
   assert(publish < registryGuard);
+  const publishJob = source.slice(
+    source.indexOf('  publish:'),
+    source.indexOf('  sync-jsr-settings:'),
+  );
+  assertStringIncludes(
+    publishJob,
+    "if: needs.verify-and-readiness.outputs.dry_run != 'true' && startsWith(github.ref, 'refs/tags/v')",
+  );
   const registryGuardStep = source.slice(
     source.lastIndexOf('- name:', registryGuard),
     source.indexOf('- name: Write published version'),
   );
   assertStringIncludes(registryGuardStep, '--require-complete');
-  assertStringIncludes(registryGuardStep, "if: steps.release.outputs.dry_run != 'true'");
   assertEquals(registryGuardStep.includes('failure()'), false);
 });
 
@@ -526,7 +563,7 @@ Deno.test('production README starts with fresh application state and permits ima
   assert(readme > 0);
   const before = source.slice(0, readme);
   assertStringIncludes(before, 'path: ~/.nuget/packages');
-  assertStringIncludes(before, 'key: nuget-aspire-${{ runner.os }}-17.0.0-v1');
+  assertStringIncludes(before, 'key: nuget-aspire-${{ runner.os }}-17.0.2-v1');
   assertEquals(
     before.includes('path: ~/.aspire'),
     false,
@@ -551,4 +588,428 @@ Deno.test('production README starts with fresh application state and permits ima
   }
   const upload = source.slice(source.indexOf('- name: Upload production E2E artifacts'));
   assertStringIncludes(upload, '.llm/tmp/readme-cold-baseline.json');
+});
+
+Deno.test('RFC 0025 workflow-confinement gate: all publish, canary, and preview workflows enforce ref allowlists, job-scoped OIDC, deployment environments, and fail-closed verification', async () => {
+  const controllerSource = await Deno.readTextFile(
+    new URL('.github/workflows/release-preview-controller.yml', root),
+  );
+  const publisherSource = await Deno.readTextFile(
+    new URL('.github/workflows/release-preview-publish.yml', root),
+  );
+  const canarySource = await Deno.readTextFile(
+    new URL('.github/workflows/release-canary.yml', root),
+  );
+  const stableSource = await Deno.readTextFile(
+    new URL('.github/workflows/publish.yml', root),
+  );
+
+  // NONE of the four release workflows may ever grant workflow-level OIDC or write permissions.
+  for (
+    const [name, source] of [
+      ['release-preview-controller.yml', controllerSource],
+      ['release-preview-publish.yml', publisherSource],
+      ['release-canary.yml', canarySource],
+      ['publish.yml', stableSource],
+    ] as const
+  ) {
+    const parsed = parseWorkflowYaml(source, name);
+    assertEquals(
+      parsed.scalars.get('permissions'),
+      '{}',
+      `${name} must declare least-privilege workflow-level permissions: {}`,
+    );
+    assertEquals(
+      parsed.scalars.get('permissions.id-token'),
+      undefined,
+      `${name} must never grant workflow-level id-token`,
+    );
+    assertEquals(
+      parsed.scalars.get('permissions.contents'),
+      undefined,
+      `${name} must never grant workflow-level contents`,
+    );
+  }
+
+  // Preview workflows must never touch GitHub Releases, release/canary-pair, or Latest badge.
+  for (
+    const [name, source] of [
+      ['release-preview-controller.yml', controllerSource],
+      ['release-preview-publish.yml', publisherSource],
+    ] as const
+  ) {
+    assertEquals(source.includes('gh release'), false, `${name} must never manage GitHub Releases`);
+    assertEquals(
+      source.includes('release/canary-pair'),
+      false,
+      `${name} must never touch release/canary-pair status`,
+    );
+    assertEquals(source.includes('make_latest'), false, `${name} must never touch Latest badge`);
+  }
+
+  // Canary workflow confinement: ref/tag allowlist on every job, JSR_API_TOKEN isolated in
+  // check-budget + provision-jsr, id-token: write granted ONLY in publish-canary under
+  // release-canary-publish environment with zero JSR_API_TOKEN or contents: write.
+  const canaryDoc = parseWorkflowYaml(canarySource, 'release-canary.yml');
+  for (
+    const job of [
+      'check-budget',
+      'prepare-and-tag',
+      'provision-jsr',
+      'publish-canary',
+      'verify-and-finalize',
+    ]
+  ) {
+    const jobIf = String(canaryDoc.scalars.get(`jobs.${job}.if`) ?? '');
+    assertStringIncludes(
+      jobIf,
+      "github.ref == 'refs/heads/main'",
+      `release-canary.yml job ${job} must enforce ref allowlist`,
+    );
+    assertStringIncludes(
+      jobIf,
+      "github.repository == 'rickylabs/netscript'",
+      `release-canary.yml job ${job} must enforce repository allowlist`,
+    );
+  }
+  assertEquals(canaryDoc.scalars.get('jobs.check-budget.environment'), 'release-canary-provision');
+  assertEquals(canaryDoc.scalars.get('jobs.provision-jsr.environment'), 'release-canary-provision');
+  assertEquals(canaryDoc.scalars.get('jobs.publish-canary.environment'), 'release-canary-publish');
+  assertEquals(canaryDoc.scalars.get('jobs.publish-canary.permissions.id-token'), 'write');
+  assertEquals(canaryDoc.scalars.get('jobs.publish-canary.permissions.contents'), 'read');
+  assertEquals(
+    [...canarySource.matchAll(/id-token\s*:\s*write/g)].length,
+    1,
+    'release-canary.yml must grant id-token: write in publish-canary only',
+  );
+  const canaryPublishSlice = canarySource.slice(
+    canarySource.indexOf('  publish-canary:'),
+    canarySource.indexOf('  verify-and-finalize:'),
+  );
+  assertEquals(
+    canaryPublishSlice.includes('JSR_API_TOKEN'),
+    false,
+    'release-canary.yml OIDC publish-canary job must not receive JSR_API_TOKEN',
+  );
+
+  // Stable publish.yml confinement: v* tag allowlist for real OIDC publish under
+  // release-stable-publish environment, JSR_API_TOKEN isolated in provision-jsr and
+  // sync-jsr-settings, id-token: write granted ONLY in publish with zero JSR_API_TOKEN.
+  const stableDoc = parseWorkflowYaml(stableSource, 'publish.yml');
+  for (
+    const job of [
+      'verify-and-readiness',
+      'provision-jsr',
+      'publish-dry-run',
+      'publish',
+      'sync-jsr-settings',
+      'update-github-release',
+    ]
+  ) {
+    const jobIf = String(stableDoc.scalars.get(`jobs.${job}.if`) ?? '');
+    assertStringIncludes(
+      jobIf,
+      "startsWith(github.ref, 'refs/tags/v')",
+      `publish.yml job ${job} must enforce v* tag allowlist`,
+    );
+    assertStringIncludes(
+      jobIf,
+      "github.repository == 'rickylabs/netscript'",
+      `publish.yml job ${job} must enforce repository allowlist`,
+    );
+  }
+  assertEquals(stableDoc.scalars.get('jobs.provision-jsr.environment'), 'release-stable-provision');
+  assertEquals(stableDoc.scalars.get('jobs.publish.environment'), 'release-stable-publish');
+  assertEquals(stableDoc.scalars.get('jobs.publish.permissions.id-token'), 'write');
+  assertEquals(stableDoc.scalars.get('jobs.publish.permissions.contents'), 'read');
+  assertEquals(
+    [...stableSource.matchAll(/id-token\s*:\s*write/g)].length,
+    1,
+    'publish.yml must grant id-token: write in publish job only',
+  );
+  const stablePublishSlice = stableSource.slice(
+    stableSource.indexOf('  publish:'),
+    stableSource.indexOf('  sync-jsr-settings:'),
+  );
+  assertEquals(
+    stablePublishSlice.includes('JSR_API_TOKEN'),
+    false,
+    'publish.yml OIDC publish job must not receive JSR_API_TOKEN',
+  );
+  // F1 & F2: real publish from non-tag ref (e.g. main with inputs.tag) and mismatched inputs.tag fail closed.
+  assertStringIncludes(
+    stableSource,
+    'if [ "$dry_run" != "true" ] && [[ "${GITHUB_REF:-}" != refs/tags/v* ]]; then',
+  );
+  assertStringIncludes(
+    stableSource,
+    'inputs.tag ($INPUT_TAG) does not match dispatched tag ref ($GITHUB_REF_NAME)',
+  );
+  assertEquals(
+    canaryDoc.scalars.get('jobs.prepare-and-tag.environment'),
+    'release-canary-provision',
+  );
+
+  // Controller dispatch-publish must default to false so a human JSR scope member dispatches
+  // release-preview-publish.yml (preventing JSR actorNotScopeMember failures on github-actions[bot]).
+  assertEquals(
+    parseWorkflowYaml(controllerSource, 'release-preview-controller.yml').scalars.get(
+      'on.workflow_dispatch.inputs.dispatch-publish.default',
+    ),
+    false,
+    'release-preview-controller.yml dispatch-publish must default to false',
+  );
+
+  // Controller confinement: main-only ref allowlist on all 3 jobs, zero OIDC anywhere,
+  // JSR_API_TOKEN isolated to reviewed-main `allocate-and-check-budget` (never checks out S!),
+  // candidate-tree prep isolated to unprivileged `prepare-release-tree` (`contents: read` only,
+  // zero secrets), and `contents: write` + `actions: write` isolated to reviewed-main `verify-and-tag`.
+  const controllerDoc = parseWorkflowYaml(controllerSource, 'release-preview-controller.yml');
+  assertEquals(
+    /id-token\s*:\s*write/.test(controllerSource),
+    false,
+    'preview controller must never request id-token: write (block or flow style)',
+  );
+  for (const job of ['allocate-and-check-budget', 'prepare-release-tree', 'verify-and-tag']) {
+    assertEquals(
+      controllerDoc.scalars.get(`jobs.${job}.if`),
+      "github.ref == 'refs/heads/main' && github.repository == 'rickylabs/netscript'",
+      `controller job ${job} must confine execution to refs/heads/main`,
+    );
+  }
+  for (const envJob of ['allocate-and-check-budget', 'verify-and-tag']) {
+    assertEquals(
+      controllerDoc.scalars.get(`jobs.${envJob}.environment`),
+      'preview-controller',
+      `controller job ${envJob} must require preview-controller environment`,
+    );
+  }
+  assertEquals(
+    controllerDoc.scalars.get('jobs.allocate-and-check-budget.permissions.contents'),
+    'read',
+  );
+  assertEquals(
+    controllerDoc.scalars.get('jobs.prepare-release-tree.permissions.contents'),
+    'read',
+  );
+  assertEquals(
+    controllerDoc.scalars.get('jobs.prepare-release-tree.permissions.actions'),
+    undefined,
+  );
+  assertEquals(
+    controllerDoc.scalars.get('jobs.verify-and-tag.permissions.contents'),
+    'write',
+  );
+
+  const allocateJobSlice = controllerSource.slice(
+    controllerSource.indexOf('  allocate-and-check-budget:'),
+    controllerSource.indexOf('  prepare-release-tree:'),
+  );
+  assertEquals(
+    allocateJobSlice.includes('git checkout'),
+    false,
+    'allocate-and-check-budget (holding JSR_API_TOKEN) must never check out candidate S',
+  );
+  assertStringIncludes(allocateJobSlice, '--candidate-sha "$SOURCE_SHA"');
+
+  const prepareTreeSlice = controllerSource.slice(
+    controllerSource.indexOf('  prepare-release-tree:'),
+    controllerSource.indexOf('  verify-and-tag:'),
+  );
+  assertEquals(
+    prepareTreeSlice.includes('JSR_API_TOKEN'),
+    false,
+    'prepare-release-tree must not receive JSR_API_TOKEN',
+  );
+
+  const verifyTagSlice = controllerSource.slice(controllerSource.indexOf('  verify-and-tag:'));
+  assertEquals(
+    verifyTagSlice.includes('JSR_API_TOKEN'),
+    false,
+    'verify-and-tag must not receive JSR_API_TOKEN',
+  );
+  assertEquals(
+    verifyTagSlice.includes('git checkout'),
+    false,
+    'verify-and-tag (holding contents:write) must never check out candidate S or R',
+  );
+
+  assertStringIncludes(controllerSource, 'verify-trusted-workflow');
+  assertStringIncludes(controllerSource, '--include-remote-tags');
+  assertStringIncludes(controllerSource, '.llm/tools/release/cut-preview.ts');
+  assertStringIncludes(controllerSource, '.llm/tools/release/tag-preview-bundle.ts');
+  assertStringIncludes(controllerSource, 'release-preview-publish.yml/dispatches');
+  // F3: all RFC manifest table operator fields must be exposed and threaded through verify-and-tag.
+  for (
+    const inputFlag of [
+      '--stable-base',
+      '--included-prs',
+      '--excluded-features',
+      '--reversions',
+      '--migration-notes',
+      '--source-test-evidence',
+      '--external-pins',
+    ]
+  ) {
+    assertStringIncludes(verifyTagSlice, inputFlag);
+  }
+
+  // Publisher confinement: preview-* tag allowlist on every job, JSR_API_TOKEN isolated in
+  // provision-jsr (with strictly scoped Deno permissions), id-token: write granted ONLY in
+  // publish-preview under preview-publish environment, and mandatory verify-tag-identity ->
+  // provision-jsr -> publish-preview -> dispatch-pinned-e2e -> archive-receipt chain.
+  const publisherDoc = parseWorkflowYaml(publisherSource, 'release-preview-publish.yml');
+  for (
+    const job of [
+      'verify-tag-identity',
+      'provision-jsr',
+      'publish-preview',
+      'dispatch-pinned-e2e',
+      'archive-receipt',
+    ]
+  ) {
+    const jobIf = String(publisherDoc.scalars.get(`jobs.${job}.if`) ?? '');
+    assertStringIncludes(
+      jobIf,
+      "startsWith(github.ref, 'refs/tags/preview-')",
+      `publisher job ${job} must enforce preview-* tag allowlist`,
+    );
+    assertStringIncludes(
+      jobIf,
+      "github.repository == 'rickylabs/netscript'",
+      `publisher job ${job} must enforce repository allowlist`,
+    );
+  }
+
+  assertEquals(publisherDoc.scalars.get('jobs.provision-jsr.environment'), 'preview-provision');
+  assertEquals(publisherDoc.scalars.get('jobs.publish-preview.environment'), 'preview-publish');
+  assertEquals(
+    publisherDoc.scalars.get('jobs.publish-preview.permissions.id-token'),
+    'write',
+  );
+  assertEquals(
+    publisherDoc.scalars.get('jobs.publish-preview.permissions.contents'),
+    'read',
+  );
+  for (
+    const nonOidcJob of [
+      'verify-tag-identity',
+      'provision-jsr',
+      'dispatch-pinned-e2e',
+      'archive-receipt',
+    ]
+  ) {
+    assertEquals(
+      publisherDoc.scalars.get(`jobs.${nonOidcJob}.permissions.id-token`),
+      undefined,
+      `publisher job ${nonOidcJob} must not receive id-token: write`,
+    );
+  }
+
+  // F6: Raw-source check defeats flow-style permissions bypasses — `id-token: write` may appear
+  // once and ONLY inside `publish-preview`.
+  const idTokenMatches = [...publisherSource.matchAll(/id-token\s*:\s*write/g)];
+  assertEquals(idTokenMatches.length, 1, 'id-token: write must appear exactly once in publisher');
+
+  const provisionJobSlice = publisherSource.slice(
+    publisherSource.indexOf('  provision-jsr:'),
+    publisherSource.indexOf('  publish-preview:'),
+  );
+  assertStringIncludes(provisionJobSlice, '--allow-net=api.jsr.io');
+  assertStringIncludes(provisionJobSlice, '--allow-env=JSR_API_TOKEN');
+  assertEquals(
+    /deno run[^\n]*--allow-net\s/.test(provisionJobSlice),
+    false,
+    'provision-jsr must not grant unscoped --allow-net',
+  );
+
+  const publishJobSlice = publisherSource.slice(
+    publisherSource.indexOf('  publish-preview:'),
+    publisherSource.indexOf('  dispatch-pinned-e2e:'),
+  );
+  assertEquals(
+    publishJobSlice.includes('JSR_API_TOKEN'),
+    false,
+    'OIDC publish-preview job must not receive JSR_API_TOKEN',
+  );
+  assertEquals(
+    publishJobSlice.includes('publish:readiness'),
+    false,
+    'publish:readiness must run in unprivileged verify-tag-identity, not under id-token: write',
+  );
+
+  // F4: E2E head_sha === R binding and fail-closed always() receipt archiving are explicitly guarded.
+  const e2eJobSlice = publisherSource.slice(
+    publisherSource.indexOf('  dispatch-pinned-e2e:'),
+    publisherSource.indexOf('  archive-receipt:'),
+  );
+  assertStringIncludes(
+    e2eJobSlice,
+    'e2e_head_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq \'.head_sha\')"',
+  );
+  assertStringIncludes(e2eJobSlice, 'if [[ "$e2e_head_sha" != "$EXPECTED_R" ]]; then');
+
+  const archiveJobIf = String(publisherDoc.scalars.get('jobs.archive-receipt.if') ?? '');
+  assertStringIncludes(archiveJobIf, 'always()');
+  assertStringIncludes(archiveJobIf, "needs.verify-tag-identity.result == 'success'");
+
+  // F7 & F8a: Strip YAML comment lines first so comments cannot mask real commands, then verify
+  // EVERY `deno run` invocation in `release-preview-publish.yml` and privileged controller jobs
+  // passes `--no-config` and `--no-lock`.
+  for (
+    const [label, slice] of [
+      ['controller allocate-and-check-budget', allocateJobSlice],
+      ['controller verify-and-tag', verifyTagSlice],
+      ['publisher (all jobs)', publisherSource],
+    ] as const
+  ) {
+    const uncommented = slice
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n')
+      .replace(/\\\n\s*/g, ' ');
+    const denoRunLines = uncommented
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /\bdeno run\b/.test(line));
+    assert(denoRunLines.length > 0, `Expected deno run invocations in ${label}`);
+    for (const invocation of denoRunLines) {
+      assertStringIncludes(
+        invocation,
+        '--no-config',
+        `${label} deno run missing --no-config: ${invocation}`,
+      );
+      assertStringIncludes(
+        invocation,
+        '--no-lock',
+        `${label} deno run missing --no-lock: ${invocation}`,
+      );
+    }
+  }
+
+  const orderedPublisherSteps = [
+    '.llm/tools/release/preview.ts verify-tag',
+    '--expected-commit "$GITHUB_SHA"',
+    '--verify-trusted-workflow',
+    'deno task publish:readiness',
+    '.llm/tools/release/check-jsr-publish-budget.ts',
+    '.llm/tools/release/jsr-provision-packages.ts',
+    '.llm/tools/release/run-publish.ts --dry-run',
+    '.llm/tools/release/run-publish.ts --preflight',
+    '.llm/tools/release/run-publish.ts\n',
+    '.llm/tools/release/report-jsr-publish-outcome.ts',
+    '--require-complete',
+    '.llm/tools/release/verify-jsr-provenance.ts',
+    '--workflow-path .github/workflows/release-preview-publish.yml',
+    '--require-pass',
+    'e2e-cli-prod.yml/dispatches',
+    'bash .llm/tools/release/watch-canary-e2e.sh "$E2E_RUN_ID"',
+    '.llm/tools/release/archive-release-receipt.ts',
+  ];
+  let cursor = -1;
+  for (const needle of orderedPublisherSteps) {
+    const idx = publisherSource.indexOf(needle, cursor + 1);
+    assert(idx > cursor, `release-preview-publish.yml missing ordered step: ${needle}`);
+    cursor = idx;
+  }
 });

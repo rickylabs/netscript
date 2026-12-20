@@ -2,13 +2,13 @@
  * @component LocationMarker
  * @layer 2
  * @depends theme-seed
- * @description Decorative square location mark; its parent owns current-location semantics.
+ * @description Small square that marks the current page in a navigation.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export interface LocationMarkerProps
-  extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'size' | 'class' | 'tabIndex' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLSpanElement>, 'size' | 'class' | 'tabIndex' | 'children'> {
   size?: 'sm' | 'md';
   class?: string;
 }

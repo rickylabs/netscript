@@ -1,0 +1,55 @@
+/** Numbers and dates in the language of the visitor. */
+
+/** The first language of the visitor that this server can write, or else English. */
+export function localeOf(request: Request): string {
+  const wishes = (request.headers.get('accept-language') ?? '').split(',').map((part) => {
+    const [language = '', ...parameters] = part.trim().split(';');
+    const quality = parameters.map((value) => value.trim()).find((value) => /^q=/i.test(value));
+    return { language, weight: quality ? Number(quality.slice(2)) : 1 };
+  });
+  return wishes.filter(({ weight }) => weight > 0 && weight <= 1)
+    .sort((a, b) => b.weight - a.weight)
+    .map(({ language }) => language)
+    .find((language) => {
+      try {
+        return language !== '' && Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0;
+      } catch {
+        return false; // Not a language, such as "*".
+      }
+    }) ?? 'en';
+}
+
+/** A day, such as "19 Dec 2026". A day starts at midnight in UTC. */
+export const dateText = (value: string, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
+
+/** A day with its time in UTC. */
+export const timeText = (value: string, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+    .format(new Date(value));
+
+/** A day with its time in UTC, such as "19 Dec, 14:05". Only an earlier year is named. */
+export const shortTimeText = (value: string, locale?: string): string => {
+  const date = new Date(value);
+  const isThisYear = date.getUTCFullYear() === new Date().getUTCFullYear();
+  return new Intl.DateTimeFormat(locale, {
+    year: isThisYear ? undefined : 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(date);
+};
+
+/** A time of the day in UTC, such as "14:05:32". */
+export const clockText = (value: string, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { timeStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
+
+/** The days of a report, such as "20 Nov – 19 Dec 2026". */
+export const rangeText = (
+  { from, to }: { readonly from: string; readonly to: string },
+  locale?: string,
+): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+    .formatRange(new Date(from), new Date(to));

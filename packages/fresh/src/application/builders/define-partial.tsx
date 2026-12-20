@@ -4,15 +4,17 @@
  * @module
  */
 
-import type { RouteConfig } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import type { RouteConfig } from '../../runtime/server/fresh-compat.ts';
+import { Partial as FreshPartial } from '../../internal/fresh-compat.ts';
 import { ErrorDisplay } from '../../diagnostics/error/ErrorDisplay.tsx';
 import { errorHandler, hasError } from '../../diagnostics/error/handler.ts';
-import type { ComponentLike } from './define-page/page-compat/shared-types.ts';
-import type { EmptyRecord } from './define-page/page-compat/shared-types.ts';
-import type { PageRequestContext } from './define-page/page-compat/context-types.ts';
-import type { PageMethod } from './define-page/page-compat/form-types.ts';
-import type { PageErrorPrimitives } from './define-page/page-compat/route-types.ts';
+import type { ErrorPrimitives } from '../../diagnostics/error/primitives.ts';
+import type { ComponentLike } from './define-page/catalog.ts';
+import type {
+  DefinePageMethod,
+  DefinePageRequestContext,
+  EmptyRecord,
+} from './define-page/types.ts';
 import type { RouteReference } from '../route/_internal/contract-runtime.ts';
 import { resolvePathParams, resolveSearchParams } from './define-page/runtime/context.ts';
 import {
@@ -51,7 +53,7 @@ export interface DefinePartialOptions<
   /** Component rendered inside the partial boundary. */
   component: ComponentLike<TProps>;
   /** Optional component rendered inside the default error shell. */
-  errorComponent?: ComponentLike<PageErrorPrimitives>;
+  errorComponent?: ComponentLike<ErrorPrimitives>;
   /** Optional override for the default partial error title. */
   errorTitle?: string;
   /** Optional Fresh handler attached to the partial route. */
@@ -65,7 +67,7 @@ export type PartialRouteContext<
   TState,
   TPath extends object,
   TSearch extends object,
-> = PageRequestContext<TState> & {
+> = DefinePageRequestContext<TState> & {
   /** Parsed route path state. */
   readonly path: TPath;
   /** Parsed route search state. */
@@ -81,7 +83,7 @@ export type PartialRouteHandler<TContext> = (
 
 /** Method-handler map accepted by a route-bound partial. */
 export type PartialRouteHandlers<TContext> = Partial<
-  Record<PageMethod, PartialRouteHandler<TContext>>
+  Record<DefinePageMethod, PartialRouteHandler<TContext>>
 >;
 
 /** Options for binding a partial to a generated route reference. */
@@ -105,7 +107,7 @@ export interface DefineRoutedPartialOptions<
   readonly handler?: PartialRouteHandlers<PartialRouteContext<TState, TPath, TSearch>>;
 }
 
-const PARTIAL_ROUTE_METHODS: readonly PageMethod[] = [
+const PARTIAL_ROUTE_METHODS: readonly DefinePageMethod[] = [
   'GET',
   'POST',
   'PUT',
@@ -120,7 +122,7 @@ function bindPartialRouteContext<
   TPath extends object,
   TSearch extends object,
 >(
-  ctx: PageRequestContext<TState>,
+  ctx: DefinePageRequestContext<TState>,
   route: RouteReference<TPath, TSearch>,
 ): PartialRouteContext<TState, TPath, TSearch> {
   return {
@@ -138,12 +140,12 @@ function bindPartialRouteHandlers<
 >(
   handlers: PartialRouteHandlers<PartialRouteContext<TState, TPath, TSearch>> | undefined,
   route: RouteReference<TPath, TSearch>,
-): PartialRouteHandlers<PageRequestContext<TState>> | undefined {
+): PartialRouteHandlers<DefinePageRequestContext<TState>> | undefined {
   if (!handlers) {
     return undefined;
   }
 
-  const bound: PartialRouteHandlers<PageRequestContext<TState>> = {};
+  const bound: PartialRouteHandlers<DefinePageRequestContext<TState>> = {};
   for (const method of PARTIAL_ROUTE_METHODS) {
     const handler = handlers[method];
     if (handler) {
@@ -162,7 +164,7 @@ function materializePartial<
   options: {
     readonly name: string;
     readonly component: ComponentLike<TProps>;
-    readonly errorComponent?: ComponentLike<PageErrorPrimitives>;
+    readonly errorComponent?: ComponentLike<ErrorPrimitives>;
     readonly errorTitle?: string;
     readonly config?: RouteConfig;
   },
@@ -185,11 +187,11 @@ function materializePartial<
       const ErrorComponent = options.errorComponent;
 
       return (
-        <Partial name={options.name}>
+        <FreshPartial name={options.name}>
           <ErrorDisplay error={result.error} title={title}>
             {ErrorComponent ? (props) => <ErrorComponent {...props} /> : undefined}
           </ErrorDisplay>
-        </Partial>
+        </FreshPartial>
       );
     }
 
@@ -197,9 +199,9 @@ function materializePartial<
     const data = result as TProps;
 
     return (
-      <Partial name={options.name}>
+      <FreshPartial name={options.name}>
         <Component {...data} />
-      </Partial>
+      </FreshPartial>
     );
   };
 
@@ -220,9 +222,10 @@ export function definePartial<
 >(
   options: DefineRoutedPartialOptions<TProps, TState, TPath, TSearch>,
 ): DefinedPartialRoute<
-  PageRequestContext<TState>,
-  PartialRouteHandlers<PageRequestContext<TState>>
+  DefinePageRequestContext<TState>,
+  PartialRouteHandlers<DefinePageRequestContext<TState>>
 >;
+/** Define a partial route backed by an async loader and a display component. */
 export function definePartial<
   TProps extends object,
   TContext,
@@ -244,8 +247,8 @@ export function definePartial<
 ):
   | DefinedPartialRoute<TContext, THandler>
   | DefinedPartialRoute<
-    PageRequestContext<TState>,
-    PartialRouteHandlers<PageRequestContext<TState>>
+    DefinePageRequestContext<TState>,
+    PartialRouteHandlers<DefinePageRequestContext<TState>>
   > {
   if ('route' in options) {
     const { route } = options;
@@ -254,7 +257,7 @@ export function definePartial<
     }
     return materializePartial(
       options,
-      (ctx: PageRequestContext<TState>) => bindPartialRouteContext(ctx, route),
+      (ctx: DefinePageRequestContext<TState>) => bindPartialRouteContext(ctx, route),
       options.loader,
       bindPartialRouteHandlers(options.handler, route),
     );

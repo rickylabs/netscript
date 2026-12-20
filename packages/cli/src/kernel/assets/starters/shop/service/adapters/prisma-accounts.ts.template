@@ -1,0 +1,31 @@
+/** Finds the person behind a session, and the seller that they work for. */
+import type { PrismaClient } from '@database';
+import type { Principal } from '@netscript/service/auth';
+import { accountPrincipal } from '../application/accounts.ts';
+
+export function createPrismaAccounts(database: PrismaClient) {
+  return {
+    async identify(userId: string, session: string): Promise<Principal | undefined> {
+      const user = await database.authUser.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          // A person can work for several sellers. The back office opens the first one.
+          memberships: {
+            select: { seller: { select: { id: true, name: true, currency: true } } },
+            orderBy: { sellerId: 'asc' },
+            take: 1,
+          },
+        },
+      });
+      if (!user) return undefined;
+      const { memberships: [membership], ...person } = user;
+      return accountPrincipal(
+        { ...person, name: person.name || person.email, seller: membership?.seller ?? null },
+        session,
+      );
+    },
+  };
+}

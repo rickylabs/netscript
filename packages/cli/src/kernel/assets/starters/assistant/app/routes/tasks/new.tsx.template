@@ -1,0 +1,44 @@
+/** Plan a task. */
+import { PageHeader } from '@app/components/ui/mod.ts';
+import { loadModels } from '@app/lib/chats.ts';
+import { submitTask, type TaskForm } from '@app/lib/tasks.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { ModelInfo } from '../../../../../contracts/versions/v1/assistant.contract.ts';
+import { TaskFields } from '../../(_components)/task-form.tsx';
+
+interface NewTaskProps {
+  readonly models: readonly ModelInfo[];
+  readonly form?: TaskForm;
+}
+
+function NewTaskView({ models, form }: NewTaskProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='New task'
+        description='Every run adds its answer to the chat of the task.'
+      />
+      <TaskFields form={form ?? { values: {}, errors: {} }} models={models} submit='Save' />
+    </div>
+  );
+}
+
+export const newTaskPage = definePage().withRoute(appRoutes.newTask)
+  .withMeta(() => ({ title: 'New task | {{projectName}}' }))
+  .withLayer('task', NewTaskView, {
+    loader: async (ctx) => ({
+      models: await loadModels(ctx.req),
+      form: (ctx.data as { form?: TaskForm }).form,
+    }),
+  })
+  .withLayout((slots) => slots.task())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const form = await submitTask(ctx.req);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = newTaskPage;
+export { page as default };

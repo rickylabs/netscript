@@ -3,6 +3,30 @@ import { renderTemplate } from '../../../adapters/scaffold/template-adapter.ts';
 import { readTemplateAssetSync } from '../../../adapters/templates/template-asset.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 
+// Exercise the emitted inventory reader as well as the route, isolating only workspace lookup.
+function inventory(root: string) {
+  const variables = { appName: 'web', name: 'fixture', serviceName: 'records' };
+  const url = (source: string) => 'data:application/typescript,' + encodeURIComponent(source);
+  const contract = url(
+    renderTemplate(readTemplateAssetSync(TEMPLATE_KEYS.appScaffoldContract), variables),
+  );
+  const source = renderTemplate(
+    readTemplateAssetSync(TEMPLATE_KEYS.appScaffoldCapabilities),
+    variables,
+  )
+    .replace(
+      "import { findWorkspaceRoot } from '@netscript/config';",
+      `export let topologyReads = 0; const findWorkspaceRoot = async () => { topologyReads++; return ${
+        JSON.stringify(root)
+      }; };`,
+    )
+    .replace("import { probeScaffoldPlugin } from './scaffold-plugin-capabilities.ts';", '')
+    .replace("'./scaffold-contract.ts'", JSON.stringify(contract))
+    .replace("'zod'", JSON.stringify(import.meta.resolve('zod')));
+  const specifier = JSON.stringify(url(source));
+  return `import { readScaffoldInventory } from ${specifier};export {topologyReads} from ${specifier};`;
+}
+
 Deno.test('emitted no-Accept liveness renders without dependency calls; explicit status requests probe', async () => {
   const root = await Deno.makeTempDir();
   const originalFetch = globalThis.fetch;
@@ -20,18 +44,16 @@ Deno.test('emitted no-Accept liveness renders without dependency calls; explicit
       appName: 'web',
     })
       .replace(
-        "import { findWorkspaceRoot } from '@netscript/config';",
-        `export let topologyReads = 0; const findWorkspaceRoot = async () => { topologyReads++; return ${
-          JSON.stringify(root)
-        }; };`,
+        "import { localServices } from '../../lib/scaffold-service-context.ts';",
+        'const localServices = new Map();',
+      )
+      .replace(
+        "import { readScaffoldInventory } from '../../lib/scaffold-capabilities.ts';",
+        inventory(root),
       )
       .replace(
         "import { getServiceUrl } from '@netscript/sdk/discovery';",
         "const getServiceUrl = (name: string) => 'https://' + name + '.example';",
-      )
-      .replace(
-        "import { readScaffoldPluginIdentities } from '../../lib/scaffold-capabilities.ts';",
-        'const readScaffoldPluginIdentities = async () => new Map();',
       )
       .replace("'zod'", JSON.stringify(import.meta.resolve('zod')));
     const helper = await import(moduleUrl(shared));
@@ -61,7 +83,7 @@ Deno.test('emitted no-Accept liveness renders without dependency calls; explicit
       );
     const module = await import(moduleUrl(route));
     globalThis.fetch = (input) => {
-      requests.push(String(input));
+      requests.push(input instanceof Request ? input.url : String(input));
       return Promise.resolve(
         Response.json({ state: 'ready', registryReady: true, dependencyReady: true }),
       );
@@ -117,25 +139,30 @@ Deno.test('emitted health probes distinguish HTTP success, false readiness, deni
         },
       }),
     );
+    await Deno.mkdir(`${root}/streams`);
+    await Deno.writeTextFile(
+      `${root}/streams/scaffold.plugin.json`,
+      JSON.stringify({ linking: { canonicalName: 'streams', resourceConfigKey: 'events' } }),
+    );
     const source = renderTemplate(readTemplateAssetSync(TEMPLATE_KEYS.appRoutesSharedHealth), {
       appName: 'web',
     })
       .replace(
-        "import { findWorkspaceRoot } from '@netscript/config';",
-        `const findWorkspaceRoot = () => Promise.resolve(${JSON.stringify(root)});`,
+        "import { localServices } from '../../lib/scaffold-service-context.ts';",
+        'const localServices = new Map();',
+      )
+      .replace(
+        "import { readScaffoldInventory } from '../../lib/scaffold-capabilities.ts';",
+        inventory(root),
       )
       .replace(
         "import { getServiceUrl } from '@netscript/sdk/discovery';",
         "const getServiceUrl = (name: string) => { if (name === 'unlinked') throw new Error('Not discovered'); return 'https://' + name.toLowerCase() + '.example'; };",
       )
-      .replace(
-        "import { readScaffoldPluginIdentities } from '../../lib/scaffold-capabilities.ts';",
-        "const readScaffoldPluginIdentities = async () => new Map([['streams', {name: 'events'}]]);",
-      )
       .replace("'zod'", JSON.stringify(import.meta.resolve('zod')));
     const module = await import('data:application/typescript,' + encodeURIComponent(source));
     globalThis.fetch = (input) => {
-      const url = String(input);
+      const url = input instanceof Request ? input.url : String(input);
       requests.push(url);
       return Promise.resolve(
         url.includes('denied') ? new Response(null, { status: 401 }) : Response.json(

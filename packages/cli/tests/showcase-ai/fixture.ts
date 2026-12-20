@@ -1,20 +1,11 @@
 /** Render only this slice into an isolated consumer workspace using existing dependency pins. */
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
+import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
+import { shopFiles } from '../../src/kernel/adapters/starters/shop/shop-files.ts';
+import { generatePackageJson } from '../../src/kernel/templates/workspace/package-json.ts';
 
 export const repository = fromFileUrl(new URL('../../../../', import.meta.url));
-export const assets = join(repository, 'packages/cli/src/kernel/assets/showcase/ai');
-
-export const destinations: Readonly<Record<string, string>> = {
-  'app/loader.ts.template': 'apps/portal/lib/showcase-ai.ts',
-  'app/page.tsx.template': 'apps/portal/routes/ai.tsx',
-  'app/NorthwindChat.tsx.template': 'apps/portal/islands/NorthwindChat.tsx',
-  'app/showcase-ai.css.template': 'apps/portal/assets/showcase-ai.css',
-  'app/threads-route.ts.template': 'apps/portal/routes/api/showcase/chat.ts',
-  'app/session-route.ts.template': 'apps/portal/routes/api/showcase/chat/[sessionId].ts',
-  'app/mcp-route.ts.template': 'apps/portal/routes/api/showcase/mcp.ts',
-  'integration/stream-secret.ts.template': 'showcase/stream-secret.ts',
-  'integration/streams-host.ts.template': 'showcase/streams-host.ts',
-};
+const assets = join(repository, 'packages/cli/src/kernel/assets');
 
 /** Materialize real framework consumers without changing root imports or the root lock. */
 export async function createFixture(): Promise<
@@ -25,21 +16,38 @@ export async function createFixture(): Promise<
     await Deno.mkdir(dirname(join(root, path)), { recursive: true });
     await Deno.writeTextFile(join(root, path), source);
   }
-  for (const folder of ['server', 'app', 'integration']) {
-    for await (const file of Deno.readDir(join(assets, folder))) {
-      const input = `${folder}/${file.name}`;
-      const target = destinations[input] ?? `ai/showcase/${file.name.replace(/\.template$/, '')}`;
-      const source = (await Deno.readTextFile(join(assets, input)))
-        .replaceAll('{{projectName}}', 'northwind').replaceAll('{{appName}}', 'portal');
-      await write(target, source);
-    }
+  // Use the shop's destinations, including the stream files it shares with the assistant.
+  for (const [target, template] of shopFiles('portal', 'sqlite')) {
+    if (!target.startsWith('ai/assistant/') && !template.startsWith('starters/shop/ai/')) continue;
+    const source = renderTemplate(await Deno.readTextFile(join(assets, template)), {
+      appName: 'portal',
+      projectName: 'my-shop',
+      streamPath: 'CHAT_STREAM_PATH',
+      streamPathModule: './contracts.ts',
+    });
+    await write(target, source);
+  }
+  // The session of the assistant comes from the app, as in the real starter.
+  const shared = join(assets, 'starters/shared/app/lib');
+  const own = join(assets, 'starters/shop/app/lib');
+  for (
+    const [folder, file] of [
+      [own, 'account.ts'],
+      [own, 'shop.ts'],
+      [shared, 'calls.ts'],
+      [shared, 'session.ts'],
+    ] as const
+  ) {
+    const source = await Deno.readTextFile(join(folder, `${file}.template`));
+    await write(
+      `apps/portal/lib/${file}`,
+      renderTemplate(source, { appName: 'portal', projectName: 'my-shop' }),
+    );
   }
   await write(
-    'fixtures/auth-bff.ts',
-    (await Deno.readTextFile(
-      join(repository, 'packages/cli/src/kernel/assets/auth/bff.ts.template'),
-    ))
-      .replaceAll('{{authServiceName}}', "'auth-api'"),
+    'apps/portal/lib/scaffold-service-context.ts',
+    "import type { InProcessServiceApp } from '@netscript/sdk/in-process';\n" +
+      'export const localServices = new Map<string, InProcessServiceApp>();\n',
   );
   const rootConfig = JSON.parse(await Deno.readTextFile(join(repository, 'deno.json')));
   const imports: Record<string, string> = { ...rootConfig.imports };
@@ -100,6 +108,7 @@ export async function createFixture(): Promise<
       if (parsed) imports[parsed[1]] = dependency;
     }
   }
+  await write('package.json', generatePackageJson());
   // Consumer probes reuse the repository's resolved pins rather than resolving open ranges anew.
   const pins = JSON.parse(await Deno.readTextFile(join(repository, 'deno.lock'))).specifiers;
   for (const [name, specifier] of Object.entries(imports)) {
@@ -134,10 +143,12 @@ export async function createFixture(): Promise<
     JSON.stringify({
       imports,
       catalog: rootConfig.catalog,
+      nodeModulesDir: 'none',
       fmt: { lineWidth: 100, indentWidth: 2, semiColons: true, singleQuote: true },
       compilerOptions: {
         strict: true,
         lib: ['deno.ns', 'deno.unstable', 'dom', 'dom.iterable'],
+        types: ['vite/client'],
         jsx: 'react-jsx',
         jsxImportSource: 'preact',
       },
@@ -147,16 +158,14 @@ export async function createFixture(): Promise<
     'ai/models.ts',
     "export const DEFAULT_CHAT_MODEL: string = 'anthropic:claude-sonnet-5-5';\n",
   );
+  // The assistant talks to the contract that the starter ships.
   await write(
-    'contracts/versions/v1/orders.contract.ts',
-    `import { createCrudContract } from '@netscript/contracts/crud';
-import { z } from 'zod';
-const entity = z.object({ id: z.number(), reference: z.string(), name: z.string(), ownerName: z.string(), ownerEmail: z.string(), status: z.enum(['pending', 'awaiting_payment', 'paid', 'shipped', 'refunded', 'cancelled']), amount: z.number(), currency: z.string(), createdAt: z.string(), updatedAt: z.string() });
-export const OrdersContractV1 = createCrudContract({ resource: 'orders', entitySchema: entity, createSchema: entity.omit({id:true}), updateSchema: entity.partial(), filterSchema: z.object({ search: z.string().optional(), status: entity.shape.status.optional() }) });\n`,
+    'contracts/versions/v1/shop.contract.ts',
+    await Deno.readTextFile(join(assets, 'starters/shop/service/contract.ts.template')),
   );
   await write(
     'apps/portal/utils.ts',
-    "import { createDefine } from 'fresh';\nexport const define = createDefine();\n",
+    "import { createDefine } from '@netscript/fresh-runtime';\nexport const define = createDefine();\n",
   );
   return { root, write, close: () => Deno.remove(root, { recursive: true }) };
 }

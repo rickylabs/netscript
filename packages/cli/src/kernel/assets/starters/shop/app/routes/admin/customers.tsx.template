@@ -1,0 +1,108 @@
+import { Button, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { scaffoldInitials } from '@app/lib/scaffold-contract.ts';
+import { listQuery, loadCustomers } from '@app/lib/shop.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { ListInput } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { AdminListPages } from '../(_components)/list-controls.tsx';
+import { ListSearch } from '../(_components)/list-search.tsx';
+
+interface CustomersProps {
+  readonly query: ListInput;
+  readonly customers: Awaited<ReturnType<typeof loadCustomers>>;
+}
+
+function CustomersView({ query, customers }: CustomersProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading'>
+        <PageHeader.Layout>
+          <PageHeader.Main>
+            <PageHeader.Intro>
+              <h1>Customers</h1>
+              <p>Everyone who has ordered from the shop.</p>
+            </PageHeader.Intro>
+          </PageHeader.Main>
+          <PageHeader.Actions>
+            <Button type='link' variant='outline' href={appRoutes.records.href()}>
+              View orders
+            </Button>
+          </PageHeader.Actions>
+        </PageHeader.Layout>
+      </PageHeader>
+      {customers.state !== 'ready'
+        ? (
+          <EmptyState heading='Customers unavailable'>
+            <p>Start the shop service, then refresh this page.</p>
+          </EmptyState>
+        )
+        : (
+          <section class='workspace-section'>
+            <header class='workspace-section-heading'>
+              <h2>
+                All customers <span class='workspace-count'>{customers.data.total}</span>
+              </h2>
+            </header>
+            <ListSearch
+              address={appRoutes.customers.href()}
+              label='Search by name, email or company'
+              search={query.search}
+            />
+            <ResponsiveTable
+              rows={customers.data.data}
+              getRowKey={(customer) => customer.id}
+              emptyState={query.search ? 'No customer matches.' : 'There are no customers here.'}
+              columns={[
+                {
+                  key: 'customer',
+                  label: 'Customer',
+                  priority: 'primary',
+                  cell: (customer) => (
+                    <div class='workspace-owner'>
+                      <span class='workspace-avatar'>{scaffoldInitials(customer.name)}</span>
+                      <div>
+                        <strong>{customer.name}</strong>
+                        <a class='workspace-record-description' href={`mailto:${customer.email}`}>
+                          {customer.email}
+                        </a>
+                      </div>
+                    </div>
+                  ),
+                },
+                { key: 'company', label: 'Company', cell: (customer) => customer.company ?? 'None' },
+                { key: 'country', label: 'Country', cell: (customer) => customer.country },
+                {
+                  key: 'orders',
+                  label: 'Orders',
+                  align: 'end',
+                  cell: (customer) => (
+                    <a href={`${appRoutes.records.href()}?${new URLSearchParams({ search: customer.email })}`}>
+                      {customer.orderCount}
+                    </a>
+                  ),
+                },
+              ]}
+            />
+            <AdminListPages
+              address={appRoutes.customers.href()}
+              label='Customer pages'
+              query={query}
+              total={customers.data.total}
+            />
+          </section>
+        )}
+    </div>
+  );
+}
+
+export const customersPage = definePage().withRoute(appRoutes.customers)
+  .withMeta(() => ({ title: 'Customers | {{projectName}}' }))
+  .withLayer('customers', CustomersView, {
+    loader: async (ctx) => {
+      const query = listQuery(ctx.req);
+      return { query, customers: await loadCustomers(ctx.req, query) };
+    },
+  })
+  .withLayout((slots) => slots.customers()).build();
+export const { default: page } = customersPage;
+export { page as default };

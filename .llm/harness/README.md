@@ -54,7 +54,7 @@ A small set of legacy process docs without a Harness equivalent yet remain in pl
 | ------------- | ------------------------------------------------------------------------------------------------------------ |
 | `archetypes/` | NetScript package/plugin doctrine archetypes (`ARCHETYPE-1`..`7`) and scope overlays (`SCOPE-*`)             |
 | `gates/`      | NetScript static, fitness, runtime, consumer, release, and plan-gate checklists + archetype gate matrix      |
-| `evaluator/`  | NetScript anti-pattern catalog (`AP-1`..`AP-26`)                                                             |
+| `evaluator/`  | NetScript anti-pattern catalog (`AP-1`..`AP-27`)                                                             |
 | `debt/`       | Persistent NetScript architecture debt registry (`arch-debt.md`) and entry rules                             |
 | `lessons/`    | NetScript framework, validation, and tooling lessons (plus pending-home process lessons marked under #2801)  |
 | `templates/`  | NetScript doctrine evaluation (`evaluate.md`) and debt-entry (`debt-entry.md`) templates (plus pending-home templates) |

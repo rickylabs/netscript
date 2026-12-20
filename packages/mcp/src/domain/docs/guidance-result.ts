@@ -1,3 +1,4 @@
+import { compareDocsCodePoints } from './docs-corpus-port.ts';
 import {
   GUIDANCE_MAX_EXCERPT_CHARACTERS,
   GUIDANCE_MAX_WHY_CHARACTERS,
@@ -14,7 +15,9 @@ import { type GuidanceTerm, isGuidanceStopWord } from './guidance-terms.ts';
 /** Select concept groups explicitly activated by natural-language aliases. */
 export function activatedGuidanceConcepts(intent: string): readonly GuidanceConcept[] {
   return GUIDANCE_CONCEPTS.filter((concept) =>
-    concept.aliases.some((alias) => intent.includes(alias))
+    concept.aliases.some((alias) => intent.includes(alias)) &&
+    (!concept.requiredIntentTerms ||
+      concept.requiredIntentTerms.some((term) => intent.includes(term)))
   );
 }
 
@@ -63,7 +66,8 @@ export function compareGuidanceSectionIdentity(
   left: IndexedGuidanceSection,
   right: IndexedGuidanceSection,
 ): number {
-  return left.slug.localeCompare(right.slug) || left.section.localeCompare(right.section);
+  return compareDocsCodePoints(left.slug, right.slug) ||
+    compareDocsCodePoints(left.section, right.section);
 }
 
 /** Collapse prose or caller intent to a bounded-response-friendly line. */

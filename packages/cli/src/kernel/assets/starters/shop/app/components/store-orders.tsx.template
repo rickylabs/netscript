@@ -1,0 +1,57 @@
+import { Badge } from '@app/components/ui/mod.ts';
+import { scaffoldDate } from '@app/lib/scaffold-contract.ts';
+import type { OrderStatus, Purchase } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { PurchaseLines } from './store-lines.tsx';
+
+type PurchasedOrder = Purchase['orders'][number];
+
+/** The state of an order in the words of a customer. */
+export const CUSTOMER_STATUS: Readonly<
+  Record<OrderStatus, { label: string; variant: 'success' | 'info' | 'warning' | 'muted' }>
+> = {
+  pending: { label: 'Received', variant: 'muted' },
+  awaiting_payment: { label: 'Waits for payment', variant: 'warning' },
+  paid: { label: 'Being prepared', variant: 'info' },
+  shipped: { label: 'Shipped', variant: 'success' },
+  refunded: { label: 'Refunded', variant: 'muted' },
+  cancelled: { label: 'Cancelled', variant: 'muted' },
+};
+
+const STEPS = ['Received', 'Paid', 'Shipped'] as const;
+/** How many steps an order in each state has behind it. The others do not move on. */
+const FINISHED: Partial<Record<OrderStatus, number>> = {
+  pending: 1,
+  awaiting_payment: 1,
+  paid: 2,
+  shipped: 3,
+};
+
+/** One order of a purchase. Each seller sends its own products. */
+export function PurchasedOrderSection(
+  { order, currency, locale }: { order: PurchasedOrder; currency: string; locale?: string },
+) {
+  const { label, variant } = CUSTOMER_STATUS[order.status];
+  const finished = FINISHED[order.status];
+  return (
+    <section class='store-order' data-order-status={order.status}>
+      <header>
+        <h2>{order.reference}</h2>
+        <Badge variant={variant}>{label}</Badge>
+        <p class='store-muted'>
+          Sold by {order.seller}. Last change {scaffoldDate(order.updatedAt, locale)}.
+        </p>
+      </header>
+      {finished && (
+        <ol class='store-steps'>
+          {STEPS.map((step, index) => (
+            <li key={step} data-done={index < finished}>
+              {step}
+              <span class='workspace-sr-only'>{index < finished ? ' (done)' : ' (not yet)'}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <PurchaseLines lines={order.lines} currency={currency} locale={locale} />
+    </section>
+  );
+}

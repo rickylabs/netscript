@@ -2,10 +2,11 @@
  * @component Calendar
  * @layer 2
  * @depends theme-seed calendar-date
- * @description UTC Gregorian single/range calendar with an APG roving day grid.
+ * @description Month view to choose a day or a range of days with mouse or keyboard.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, TargetedKeyboardEvent, VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import {
   CALENDAR_GRID_CELLS,
@@ -22,8 +23,7 @@ import {
 } from './calendar-date.ts';
 
 /** Dates are ISO strings so the API is serializable and independent of local timezone. */
-export interface CalendarProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
+export interface CalendarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
   mode?: 'single' | 'range';
   months?: 1 | 2;
   caption?: 'label' | 'dropdown';
@@ -129,7 +129,7 @@ export function Calendar({
     onValueChange?.(next);
     setFocused(date);
   };
-  const navigate = (event: JSX.TargetedKeyboardEvent<HTMLButtonElement>, date: string) => {
+  const navigate = (event: TargetedKeyboardEvent<HTMLButtonElement>, date: string) => {
     const weekday = (parseCalendarDate(date).getUTCDay() - weekStartsOn + CALENDAR_WEEK_DAYS) %
       CALENDAR_WEEK_DAYS;
     const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
@@ -198,7 +198,7 @@ export function Calendar({
                   disabled={disabled || shiftCalendarDay(view, -1) < min || view === CALENDAR_MIN}
                   onClick={() => setView(capMonth(shiftCalendarMonth(view, -1)))}
                 >
-                  ‹
+                  <Icon name='chevron-left' />
                 </button>
               )}
               <div data-scope='calendar' data-part='caption' aria-live='polite'>
@@ -270,7 +270,7 @@ export function Calendar({
                     month === '9999-12-01'}
                   onClick={() => setView(capMonth(shiftCalendarMonth(view, 1)))}
                 >
-                  ›
+                  <Icon name='chevron-right' />
                 </button>
               )}
             </div>

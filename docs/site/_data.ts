@@ -15,6 +15,17 @@
  */
 
 import cliPackageJson from '../../packages/cli/deno.json' with { type: 'json' };
+import {
+  buildDefaultChannels,
+  type DocsChannelEntry,
+  type DocsChannelId,
+  normalizeMountPath,
+  parseDocsChannel,
+  readOptionalEnv,
+  resolveDocsSiteBaseUrl,
+} from '../../tools/docs-site/channels.ts';
+import { readDocsVersions } from '../../tools/docs-site/resolve-versions.ts';
+import { DOCS_SITE_LOCATION } from './_plugins/llms-policy.ts';
 
 /**
  * Default nav sort weight, cascaded to every page (front matter overrides).
@@ -26,11 +37,52 @@ import cliPackageJson from '../../packages/cli/deno.json' with { type: 'json' };
  */
 export const order = 0;
 
-/** Current aligned NetScript release train version. */
-export const releaseVersion: string = cliPackageJson.version;
+/** Active documentation channel (`stable` | `canary` | `next`). */
+export const docsChannel: DocsChannelId = parseDocsChannel(readOptionalEnv('DOCS_CHANNEL'));
 
-/** Exact JSR suffix for current NetScript release train examples. */
+/** Published versions of all channels. Only `assemble-channels.ts` passes the file. */
+const versionsFile = readOptionalEnv('DOCS_VERSIONS_FILE');
+const versions = versionsFile ? readDocsVersions(versionsFile) : undefined;
+
+/**
+ * Version that the pages describe: the newest published one of this channel. A build outside the
+ * assembly, such as the copy inside the packages, uses the version of the CLI package.
+ */
+export const releaseVersion: string = versions?.[docsChannel] ?? cliPackageJson.version;
+
+/** Exact JSR suffix for the commands and imports in the pages. */
 export const releaseSpecifier: string = `@${releaseVersion}`;
+
+/** Display label shown in the header version switcher. */
+export const docsChannelLabel: string = (readOptionalEnv('DOCS_CHANNEL_LABEL') ?? '').trim() ||
+  `v${releaseVersion}`;
+
+const defaultSiteUrl = new URL(DOCS_SITE_LOCATION);
+
+/** Shared Pages root mount where `versions.json` and channel subdirectories live. */
+export const docsVersionsBase: string = normalizeMountPath(
+  readOptionalEnv('DOCS_ROOT_PATH'),
+  defaultSiteUrl.pathname,
+);
+
+/** Canonical absolute URL for the stable root mount. */
+export const docsStableHref: string = `${defaultSiteUrl.origin}${docsVersionsBase}`;
+
+/** Mount pathname of this built site (e.g. `/netscript/`, `/netscript/canary/`, `/netscript/next/`). */
+export const docsMountPath: string = resolveDocsSiteBaseUrl(
+  DOCS_SITE_LOCATION,
+  readOptionalEnv('DOCS_SITE_BASE_URL'),
+).pathname;
+
+/** Ordered documentation release channels rendered in the version switcher. */
+export const docsChannels: readonly DocsChannelEntry[] = buildDefaultChannels(
+  defaultSiteUrl.origin,
+  docsVersionsBase,
+  versions?.stable ?? releaseVersion,
+  {
+    [docsChannel]: docsChannelLabel,
+  },
+);
 
 export interface NavLaneLink {
   href: string;

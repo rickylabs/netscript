@@ -1,9 +1,5 @@
-import { fresh } from '@fresh/plugin-vite';
-import type { UserConfig } from 'vite';
+import { freshFixture } from '../../_fixtures/vite-runtime.ts';
 
-const config: UserConfig = {
-  root: import.meta.dirname,
-  plugins: [fresh()],
-};
+const config: ReturnType<typeof freshFixture> = freshFixture(import.meta.url);
 
 export default config;

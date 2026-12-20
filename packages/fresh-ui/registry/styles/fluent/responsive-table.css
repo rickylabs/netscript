@@ -1,0 +1,45 @@
+.ns-responsive-table {
+  --ns-table-inset: var(--ns-space-1);
+  --ns-table-row-height: var(--ns-space-12);
+  --ns-table-cell-padding-x: var(--ns-space-2);
+  --ns-table-row-radius: var(--ns-radius-control);
+  --ns-table-zebra: transparent;
+  --ns-table-cell-block: var(--ns-space-0-5);
+}
+
+.ns-responsive-table__header {
+  font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-label);
+  text-transform: none;
+}
+
+.ns-responsive-table__body > .ns-responsive-table__row[data-state='selected'] {
+  --ns-table-tint: var(--ns-fluent-subtle-secondary, var(--ns-nav-active));
+  & > :first-child {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: 50%;
+      translate: 0 -50%;
+      inline-size: 3px;
+      block-size: var(--ns-space-4);
+      background: var(--ns-primary);
+      border-radius: var(--ns-radius-full);
+      pointer-events: none;
+    }
+  }
+  @container ns-table (width <= 30rem) {
+    position: relative;
+    & > :first-child {
+      position: static;
+      &::after {
+        block-size: var(--ns-space-8);
+      }
+    }
+  }
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

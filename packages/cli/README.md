@@ -91,26 +91,43 @@ $ netscript init my-app --db postgres --service --yes --dry-run
   [dry-run] Would create 183 files, 44 directories
 ```
 
-### Northwind showcase
+### Starters
 
-Opt in to a complete commerce example while keeping the ordinary `init` output unchanged:
+A starter is a complete application. `netscript init --list-starters` prints the available starters,
+and `--from` selects one. Without `--from`, the output of `init` does not change.
+
+| Starter     | Contents                                                                           |
+| ----------- | ---------------------------------------------------------------------------------- |
+| `shop`      | An online shop with a storefront, a checkout, a back office and an order assistant |
+| `assistant` | An AI assistant with chats, notes, planned tasks and changes that you approve      |
+| `analytics` | Web analytics without cookies, for several workspaces with members and websites    |
 
 ```sh
-netscript init northwind --from showcase --ci --yes
-cd northwind
-deno task showcase:setup
+netscript init my-shop --from shop --yes
+cd my-shop
+deno task setup
 deno task aspire:start
 ```
 
-The setup task installs the standard plugins and UI components, generates their wiring, and seeds
-40 orders with customers, products and line items. Follow an order through worker fulfilment,
-the order/payment/shipping saga and delivery webhook, then read its committed activity stream.
-The generated `showcase/README.md` documents the recipe and extension points.
+Each starter sets a theme. Forma (shop) uses Studio Utility, Cove (assistant) uses Studio Cloud
+and Relay (analytics) uses Studio Ledger. To choose another theme, pass its name or a code from the
+theme builder. For example, run `netscript init my-shop --from shop --preset cupertino --yes`.
+
+Each starter has the same two tasks: `deno task setup` prepares the application, and
+`deno task netscript <command>` runs the CLI that belongs to the project. The earlier name
+`--from showcase` still works and also adds the earlier task name `showcase:setup`.
+
+In the shop, the setup task installs the plugins and UI components. It adds customers, products and
+orders across two reporting periods. The web app opens with the storefront. Visitors
+order without an account, and a saga reserves the stock, takes a test payment and creates the order.
+Follow an order through worker fulfilment, the order/payment/shipping saga and delivery webhook, then
+read its committed activity stream. The back office is at `/admin`. Sign in as `owner@example.com`
+with a code by email. During development, the code arrives in an inbox on your own computer.
+The generated `starter/README.md` describes the application and its extension points.
 
 The Assistant uses durable private conversations and read-only order MCP tools. Without a model
-credential it renders provider setup. Real model and OAuth/OIDC credentials are external
-prerequisites for signed-in chat; CI uses a stub provider. Private chat currently requires a POSIX
-host for credential-file permissions. SQLite uses the local Garnet fallback when Docker is absent;
+credential it renders provider setup. Private chat currently requires a POSIX host for
+credential-file permissions. SQLite uses the local Garnet fallback when Docker is absent;
 PostgreSQL requires Docker. Deno 2.9.8 and the pinned Aspire/.NET toolchain are required.
 
 ## Managed Garnet durability
@@ -140,6 +157,7 @@ for configuration.
 | `generate`    | `aspire`, `plugins`, `runtime-schemas` — regenerate derived artifacts on demand.                                                   |
 | `config`      | `inspect`, `get`, `set`, `override`, `runtime` — resolved configuration and runtime overrides.                                     |
 | `agent`       | `init`, `mcp` — install and run the agent tooling.                                                                                 |
+| `compile`     | Build one service entrypoint into a standalone executable with explicit runtime permissions.                                      |
 | `deploy`      | Bare-metal, Deno Deploy, Kubernetes, Azure, Cloud Run, and native desktop targets (see below).                                     |
 | `marketplace` | `search`, `publish` — plugin discovery and distribution.                                                                           |
 
@@ -214,6 +232,11 @@ netscript agent init
 netscript agent init --with-docs
 ```
 
+The bundle includes the `netscript-design-review` skill. Give your agent a Figma frame or a running
+app, a reference and a task to try. For example, ask it to compare checkout on a phone and desktop,
+test the order form and grade the result again after the fixes. The skill scores the design and
+the running app separately.
+
 Claude Code receives `.mcp.json`, the NetScript skill bundle, and a marked section in `AGENTS.md`;
 VS Code receives `.vscode/mcp.json`, and Zed receives `context_servers` in `.zed/settings.json`.
 Apply or re-apply editor setup to any existing project with `--editor none|zed|vscode`; when
@@ -229,6 +252,26 @@ the application's `deno.lock` byte-identical.
 `--with-docs` is deliberately opt-in because it expands to several megabytes. It installs the
 release task router/prose and generates API text for every export subpath of the exact NetScript
 package versions present in the project; a version mismatch aborts rather than writing stale docs.
+
+## Compile one service
+
+From a Deno project root with a committed lockfile, build a single binary without loading
+`netscript.config.ts` or writing deployment manifests.
+
+```sh
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env
+dist/app
+```
+
+Generate the Prisma client first if the service uses one. The compiler stages the reachable graph,
+checks its resolutions against your lock and minifies the service and its workers. A bundle failure
+stops the build. Use `--no-bundle` to request direct compilation. Grant each runtime permission
+explicitly. The build reports the embedded grants, tracing capability, workers, target, V8 profile,
+old-space cap per isolate and executable size. Run `netscript compile --help` for all options.
+
+Keep worker entrypoints local to the project. Worker discovery skips JSR, npm and HTTP
+dependencies. Declare every dynamically selected worker with `--worker` and keep shared exports in
+a separate module. Use `--include` for individual assets. Run `deno check` before compiling.
 
 ## Deployment
 
@@ -453,8 +496,8 @@ colocated preservation tests; reporting scenarios live in
 
 ## Archetype 6 v2 deviations
 
-The showcase adds one `showcase/` concern directory to each of two existing
-over-cap parents. Relative to merged main `59e6202`, `src/kernel/adapters` grows
+The starters add one concern directory to each of two existing over-cap
+parents: `starters/` and `showcase/`. Relative to merged main `59e6202`, `src/kernel/adapters` grows
 from 18 to 19 immediate children and `e2e/src/application/gates/scaffold` from 93
 to 94; R-FOLD-CARD / F-16 limits immediate children, including subdirectories, to
 12. The cost is one more sibling to navigate in each parent. The showcase's

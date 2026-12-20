@@ -1,4 +1,5 @@
 /** NetScript CORS configuration and response authority; Hono resolves the policy. */
+import { env } from 'node:process';
 import { cors } from 'hono/cors';
 import { RPC_PROTOCOL_HEADER } from '../primitives/rpc-protocol-guard.ts';
 import type { CorsOptions, ServiceMiddleware } from '../types.ts';
@@ -27,7 +28,7 @@ export function resolveServiceCorsOptions(options?: CorsOptions): ResolvedCorsOp
 }
 
 function readWorkspaceOrigins(): string[] {
-  const configured = Deno.env.get('NETSCRIPT_CORS_ORIGINS');
+  const configured = env.NETSCRIPT_CORS_ORIGINS;
   if (!configured?.trim()) return [];
   return configured.split(',').map((entry) => {
     const origin = entry.trim();

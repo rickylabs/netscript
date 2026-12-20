@@ -1,4 +1,4 @@
-import type { Middleware } from 'fresh';
+import type { Middleware } from './fresh-compat.ts';
 import { SpanKind } from '@netscript/telemetry/tracer';
 import { emitFreshError, withFreshSpan } from '../../internal/package-telemetry/telemetry.ts';
 import type { FreshAppTelemetryOptions } from './define-fresh-app.ts';

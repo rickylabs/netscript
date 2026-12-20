@@ -2,7 +2,7 @@
  * @component AlertDialog
  * @layer 2
  * @depends theme-seed button
- * @description Native modal confirmation with least-destructive initial focus and explicit actions.
+ * @description Dialog that asks for a confirmation. The safe answer has the focus first.
  */
 import type { ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';
@@ -15,6 +15,8 @@ export interface AlertDialogProps {
   triggerLabel: string;
   title: ComponentChildren;
   description: ComponentChildren;
+  /** Facts the decision depends on, such as a name, a count or an amount. */
+  summary?: ComponentChildren;
   children?: ComponentChildren;
   actionLabel: string;
   cancelLabel?: string;
@@ -38,6 +40,7 @@ export function AlertDialog(
     triggerLabel,
     title,
     description,
+    summary,
     children,
     actionLabel,
     cancelLabel = 'Cancel',
@@ -72,6 +75,7 @@ export function AlertDialog(
         disabled={disabled}
         class='ns-btn'
         data-variant='outline'
+        data-size='md'
         data-scope='alert-dialog'
         data-part='trigger'
       >
@@ -102,11 +106,13 @@ export function AlertDialog(
             {description}
           </Dialog.Description>
         </div>
+        {summary ? <div data-scope='alert-dialog' data-part='summary'>{summary}</div> : null}
         {children && <div data-scope='alert-dialog' data-part='body'>{children}</div>}
         <div data-scope='alert-dialog' data-part='footer'>
           <Dialog.Close
             class='ns-btn'
             data-variant='outline'
+            data-size='md'
             data-scope='alert-dialog'
             data-part='cancel'
             autoFocus

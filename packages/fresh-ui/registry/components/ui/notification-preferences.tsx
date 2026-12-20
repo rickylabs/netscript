@@ -1,4 +1,4 @@
-import type { VNode } from 'preact';
+import type { TargetedEvent, VNode } from 'preact';
 import { useId } from 'preact/hooks';
 import {
   type InboxQuietHoursConfig,
@@ -61,7 +61,7 @@ export function NotificationPreferences(
                 aria-describedby={channel === 'push' && unavailable ? id : undefined}
                 disabled={channel === 'push' && unavailable}
                 checked={value[channel]}
-                onChange={(e) => {
+                onChange={(e: TargetedEvent<HTMLInputElement>) => {
                   const updated = { ...value, [channel]: e.currentTarget.checked };
                   model.patch(
                     name
@@ -95,7 +95,8 @@ export function NotificationPreferences(
                 <Switch
                   aria-label='Mute all notifications'
                   checked={doc.globalMuted}
-                  onChange={(e) => model.patch({ globalMuted: e.currentTarget.checked })}
+                  onChange={(e: TargetedEvent<HTMLInputElement>) =>
+                    model.patch({ globalMuted: e.currentTarget.checked })}
                 >
                   {null}
                 </Switch>
@@ -119,7 +120,7 @@ export function NotificationPreferences(
                   <Switch
                     aria-label='Quiet hours'
                     checked={hours.enabled}
-                    onChange={(e) =>
+                    onChange={(e: TargetedEvent<HTMLInputElement>) =>
                       schedule({ enabled: e.currentTarget.checked })}
                   >
                     {null}

@@ -1,5 +1,8 @@
 # Build & Migration Plan (phased, effort-sized)
 
+> This plan covers the 0.0.x site. The site for 0.1.0 follows
+> [16. Building the new documentation site](./16-docs-engine-plan.md).
+
 Effort sizes are relative (S ≈ a few hours, M ≈ ~1 day, L ≈ multi-day) and assume one author working
 with the package READMEs as the source for code samples. **No reference-lane pages are touched in any
 phase.** Each phase is independently shippable to GitHub Pages.

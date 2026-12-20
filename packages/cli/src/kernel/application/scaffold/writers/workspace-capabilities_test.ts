@@ -28,7 +28,7 @@ async function capabilityFixture(root: string, app: string) {
       "import { probeScaffoldPlugin } from './scaffold-plugin-capabilities.ts';",
       "export let liveReads = 0; const probeScaffoldPlugin = async (_id: string, name: string) => { liveReads++; return {state: 'ready' as const, description: name}; };",
     )
-    .replaceAll('Deno.cwd()', JSON.stringify(app))
+    .replaceAll('process.cwd()', JSON.stringify(app))
     .replace("'./scaffold-contract.ts'", JSON.stringify(contract))
     .replace("'zod'", JSON.stringify(import.meta.resolve('zod')));
   return await import(moduleUrl(source));
@@ -479,6 +479,12 @@ export const browserSessionContext = (request: Request) => ({ signal: request.si
   });
   assertEquals(auth.readOptions(), { unmarked: 'optional' });
   await module.scaffoldServiceClient({}, 'users', 'users', request);
+  assertEquals(auth.readOptions(), {});
+  module.localServices.set('users', {});
+  await module.scaffoldServiceClient({}, 'users', 'users', request);
+  assertEquals(auth.readOptions().transport.kind, 'in-process');
+  assertEquals(auth.readOptions().unmarked, undefined);
+  await module.scaffoldServiceClient({}, 'workers-api', 'workers', request);
   assertEquals(auth.readOptions(), {});
 });
 

@@ -1,0 +1,124 @@
+/** The answers and tokens of the person, and what is left of the limit for today. */
+import { EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import UsageCharts from '@app/islands/UsageCharts.tsx';
+import { modelName } from '@app/lib/chat-texts.ts';
+import { loadModels } from '@app/lib/chats.ts';
+import { dateText, localeOf, rangeText } from '@app/lib/format.ts';
+import { loadUsage, usageDaysOf, usageFigures } from '@app/lib/usage.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type {
+  ModelInfo,
+  ReportDays,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportPeriod } from '../(_components)/report-period.tsx';
+
+/** The answers and tokens of one model or one day. */
+interface UsageRow {
+  readonly name: string;
+  readonly model?: string;
+  readonly turns: number;
+  readonly totalTokens: number;
+}
+
+function UsageTable(
+  { title, what, rows, locale }: {
+    title: string;
+    what: string;
+    rows: readonly UsageRow[];
+    locale?: string;
+  },
+) {
+  const number = new Intl.NumberFormat(locale);
+  return (
+    <ReportSection title={title}>
+      <ResponsiveTable
+        caption={title}
+        captionHidden
+        rows={rows}
+        getRowKey={({ model, name }) => model ?? name}
+        columns={[
+          { key: 'name', label: what, cell: ({ name }) => name },
+          { key: 'turns', label: 'Answers', align: 'end', cell: (row) => number.format(row.turns) },
+          {
+            key: 'tokens',
+            label: 'Tokens',
+            align: 'end',
+            cell: (row) => number.format(row.totalTokens),
+          },
+        ]}
+        emptyState={<EmptyState class='workspace-empty'>No answers in this period.</EmptyState>}
+      />
+    </ReportSection>
+  );
+}
+
+interface UsageProps {
+  readonly days: ReportDays;
+  readonly usage: Awaited<ReturnType<typeof loadUsage>>;
+  readonly models: readonly ModelInfo[];
+  readonly locale?: string;
+}
+
+function UsageView({ days, usage, models, locale }: UsageProps) {
+  const report = usage.state === 'ready' ? usage.data : undefined;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Usage'
+        description={report && `${rangeText(report, locale)} (UTC) · Compared with the previous ${days} days`}
+        actions={<ReportPeriod address={appRoutes.usage.href()} days={days} />}
+      />
+      {report
+        ? (
+          <>
+
+            <UsageCharts
+              figures={usageFigures(report, locale)}
+              byDay={report.byDay}
+              today={report.today}
+              models={report.byModel.map((row) => ({ ...row, name: modelName(row.model, models) }))}
+              locale={locale}
+            />
+            <details class='report-panel'>
+              <summary>Answers and tokens by model and day</summary>
+              <UsageTable
+                title='Models'
+                what='Model'
+                locale={locale}
+                rows={report.byModel.map((row) => ({ ...row, name: modelName(row.model, models) }))}
+              />
+              <UsageTable
+                title='Days'
+                what='Day'
+                locale={locale}
+                rows={report.byDay.filter(({ turns }) => turns > 0).toReversed()
+                  .map((row) => ({ ...row, name: dateText(row.day, locale) }))}
+              />
+            </details>
+          </>
+        )
+        : (
+          <EmptyState class='workspace-empty' heading='The report is not available'>
+            <p>Start the assistant service, then reload this page.</p>
+          </EmptyState>
+        )}
+    </div>
+  );
+}
+
+export const usagePage = definePage().withRoute(appRoutes.usage)
+  .withMeta(() => ({ title: 'Usage | {{projectName}}' }))
+  .withLayer('usage', UsageView, {
+    loader: async (ctx) => {
+      const days = usageDaysOf(ctx.req);
+      const [usage, models] = await Promise.all([loadUsage(ctx.req, days), loadModels(ctx.req)]);
+      return { days, usage, models, locale: localeOf(ctx.req) };
+    },
+  })
+  .withLayout((slots) => slots.usage())
+  .build();
+export const { handler, default: page } = usagePage;
+export { page as default };

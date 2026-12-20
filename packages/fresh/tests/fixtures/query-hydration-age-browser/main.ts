@@ -1,8 +1,8 @@
-import { App } from 'fresh';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
 import { h } from 'preact';
 import QueryHydrationAgeBrowser from './app.tsx';
 
-const app: App<unknown> = new App();
+const app: App = new App();
 
 app.get('/', (ctx) => {
   const mode = ctx.url.searchParams.get('mode') === 'old' ? 'old' : 'fresh';

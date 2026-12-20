@@ -2,9 +2,9 @@
  * @component DatePicker
  * @layer 2
  * @depends theme-seed calendar
- * @description Calendar selection over the package-owned native Dialog focus/dismissal contract.
+ * @description Field that opens a calendar. It sends the date in ISO format with the form.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useState } from 'preact/hooks';
 import { Dialog } from '@netscript/fresh-ui/interactive';
 import { cn } from '../../lib/cn.ts';
@@ -13,7 +13,7 @@ import { parseCalendarDate } from './calendar-date.ts';
 
 /** ISO values are caller-owned; opening and selection may each be controlled independently. */
 export interface DatePickerProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
   label: string;
   name?: string;
   mode?: 'single' | 'range';

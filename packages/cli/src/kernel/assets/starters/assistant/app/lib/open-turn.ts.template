@@ -1,0 +1,4 @@
+/** The answer that is on its way on the open page. The live answer sets it, the composer reads it. */
+import { signal } from '@preact/signals';
+
+export const openTurn = signal<string | undefined>(undefined);

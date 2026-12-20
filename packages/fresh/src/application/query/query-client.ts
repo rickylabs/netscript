@@ -22,7 +22,7 @@
 
 import { QueryClient } from '@tanstack/query-core';
 import { DEFAULT_GC_TIME, DEFAULT_STALE_TIME } from '@netscript/sdk/query-client';
-import { IS_BROWSER } from 'fresh/runtime';
+import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import type { IslandQueryClient } from './query-types.ts';
 
 let islandQueryClient: QueryClient | undefined;

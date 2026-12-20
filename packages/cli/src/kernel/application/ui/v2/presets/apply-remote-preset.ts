@@ -47,6 +47,7 @@ export async function applyRemoteUiPreset(
   const install = await prepareUiRegistryInstall({
     root,
     names: [url],
+    theme: targets.has(`${config.aliases.assets}/tokens.css`) ? url : undefined,
     config,
     entries,
     strict: true,

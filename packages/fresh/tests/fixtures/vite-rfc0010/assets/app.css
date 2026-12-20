@@ -1,0 +1,7 @@
+@layer ns-plugins, ns-app;
+
+@layer ns-app {
+  .jobs-title {
+    color: rgb(22, 163, 74);
+  }
+}

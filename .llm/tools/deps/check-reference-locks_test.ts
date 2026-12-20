@@ -1,5 +1,8 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
-import { fromFileUrl, join } from '@std/path';
+import { fromFileUrl, join, toFileUrl } from '@std/path';
+import { generateCliAssets } from '../generate-publish-assets.ts';
+import { prepareRelease, runCommand } from '../release/prepare-release.ts';
+import { checkReadmeReferenceLock } from './readme-reference-lock.ts';
 import {
   checkDesktopReferenceLock,
   checkReferenceLock,
@@ -94,7 +97,11 @@ Deno.test('desktop scratch reference lock matches its prepared source and catalo
   assertEquals(await Deno.readTextFile(lockPath), locked);
 });
 
-Deno.test('reference freshness command checks all three committed resolution contexts', async () => {
+Deno.test('reference freshness command checks every committed resolution context', async () => {
+  const readme = fromFileUrl(
+    new URL('../../../packages/cli/e2e/fixtures/clean-clone-readme/deno.lock', import.meta.url),
+  );
+  const locked = await Deno.readTextFile(readme);
   const result = await new Deno.Command(Deno.execPath(), {
     args: [
       'run',
@@ -110,7 +117,8 @@ Deno.test('reference freshness command checks all three committed resolution con
   const stdout = new TextDecoder().decode(result.stdout);
   const stderr = new TextDecoder().decode(result.stderr);
   assertEquals(result.code, 0, stderr);
-  assertStringIncludes(stdout, 'reference-lock PASS locks=3');
+  assertStringIncludes(stdout, 'reference-lock PASS locks=4');
+  assertEquals(await Deno.readTextFile(readme), locked);
 });
 
 Deno.test('dry-run coordinated bump preserves all frozen reference installs in a disposable copy', async () => {
@@ -125,6 +133,7 @@ Deno.test('dry-run coordinated bump preserves all frozen reference installs in a
         'HEAD',
         'deno.json',
         'deno.lock',
+        'apps',
         'packages',
         'plugins',
         'resources',
@@ -143,21 +152,40 @@ Deno.test('dry-run coordinated bump preserves all frozen reference installs in a
     assertEquals((await extract.status).code, 0);
     const manifest = JSON.parse(await Deno.readTextFile(join(copy, 'deno.json')));
     const current = parseSemver(manifest.version);
-    await coordinateVersionBump(copy, `${current.major}.${current.minor}.${current.patch + 1}`);
-    const result = await new Deno.Command(Deno.execPath(), {
-      cwd: copy,
-      args: [
-        'run',
-        '--allow-read',
-        '--allow-write',
-        '--allow-run',
-        fromFileUrl(new URL('./check-reference-locks.ts', import.meta.url)),
-      ],
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
-    assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
-    assertStringIncludes(new TextDecoder().decode(result.stdout), 'reference-lock PASS locks=3');
+    const next = `${current.major}.${current.minor}.${current.patch + 1}`;
+    // Exercise the production order. Only the CLI identity and lock gates need
+    // real generators in this archive of consumer inputs.
+    let checked = false;
+    await prepareRelease(copy, next, 'reference-lock rehearsal', 'stable', {
+      bump: coordinateVersionBump,
+      findResidue: () => Promise.resolve([]),
+      runCommand: async (command, args, cwd) => {
+        if (args[1] === 'gen:publish-assets') {
+          const path = join(cwd, 'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock');
+          const bumped = await Deno.readTextFile(path);
+          assertStringIncludes(bumped, `jsr:@netscript/contracts@${next}`);
+          // A stale CLI must fail without silently repairing the bumped fixture.
+          assertEquals(await checkReadmeReferenceLock(cwd), false);
+          assertEquals(await Deno.readTextFile(path), bumped);
+          await generateCliAssets(toFileUrl(cwd + '/'), false);
+        }
+        if (args[1] === 'deps:check:reference-locks') {
+          const result = await runCommand(command, [
+            'run',
+            '--allow-read',
+            '--allow-write',
+            '--allow-run',
+            fromFileUrl(new URL('./check-reference-locks.ts', import.meta.url)),
+          ], cwd);
+          assertEquals(result.code, 0, result.stderr);
+          assertStringIncludes(result.stdout, 'reference-lock PASS locks=4');
+          checked = true;
+          return result;
+        }
+        return { code: 0, stdout: '', stderr: '' };
+      },
+    });
+    assertEquals(checked, true);
   } finally {
     await Deno.remove(copy, { recursive: true });
   }

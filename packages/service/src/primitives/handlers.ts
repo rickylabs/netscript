@@ -22,6 +22,7 @@
  * @module
  */
 
+import { env } from 'node:process';
 import { RPCHandler } from '@orpc/server/fetch';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { CORSPlugin, ResponseHeadersPlugin } from '@orpc/server/plugins';
@@ -38,6 +39,7 @@ import type {
   ServiceNotFoundHandler,
   ServiceRouter,
 } from '../types.ts';
+import { openApiValidation, procedureErrors } from './openapi-validation.ts';
 import { isOrpcRouter } from './orpc-router.ts';
 import { type RawRequestContext, readJsonFast } from './request-json.ts';
 import { ProtocolGuardPluginV1 } from './rpc-protocol-guard.ts';
@@ -54,11 +56,13 @@ export interface RPCHandlerConfig {
   plugins?: ServiceHandlerPlugin[];
   /** Enable request tracing (default: true) */
   tracing?: boolean;
+  /** Compact creates one procedure span. Omission preserves verbose upstream instrumentation. */
+  traceDetail?: 'compact' | 'verbose';
   /** Enable error handling plugin (default: true) */
   errorHandling?: boolean;
   /** Enable request deduplication for GET requests (default: true) */
   deduplication?: boolean;
-  /** Error codes to log at warn level instead of error */
+  /** Limit the error handling plugin's 4xx warnings to these codes. An empty list disables warnings. */
   warnOnlyCodes?: string[];
   /** Enable logging plugin (default: true) */
   logging?: boolean;
@@ -88,6 +92,8 @@ export interface RPCHandlerConfig {
    * match schema types directly.
    */
   smartCoercion?: boolean;
+  /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
+  validationStatus?: 400 | 422;
 }
 
 /**
@@ -111,6 +117,7 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
       new TracingPlugin({
         serviceName: config.serviceName,
         recordInputKeys: true,
+        traceDetail: config.traceDetail,
         errorStatusMap: config.errorStatusMap,
       }),
     );
@@ -121,7 +128,7 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
     plugins.push(
       new ErrorHandlingPlugin({
         serviceName: config.serviceName,
-        warnOnlyCodes: config.warnOnlyCodes ?? ['NOT_FOUND', 'VALIDATION_ERROR'],
+        warnOnlyCodes: config.warnOnlyCodes,
         errorStatusMap: config.errorStatusMap,
       }),
     );
@@ -192,7 +199,11 @@ export function createRPCHandler<T extends ServiceRouter>(
     throw new TypeError('Service router must be an object');
   }
 
-  const plugins = [new ProtocolGuardPluginV1(), ...createRPCPlugins(config ?? {})];
+  const plugins = [
+    new ProtocolGuardPluginV1(),
+    ...createRPCPlugins(config ?? {}),
+    procedureErrors(),
+  ];
   return new RPCHandler(router, { plugins });
 }
 
@@ -232,7 +243,13 @@ export function createOpenAPIHandler<T extends ServiceRouter>(
   if (config?.smartCoercion !== false) {
     plugins.push(new ZodSmartCoercionPlugin());
   }
-  return new OpenAPIHandler(router, { plugins });
+  const validation = config?.validationStatus === undefined
+    ? undefined
+    : openApiValidation(config.validationStatus);
+  return new OpenAPIHandler(router, {
+    ...validation,
+    plugins: [...plugins, ...validation?.plugins ?? [procedureErrors()]],
+  });
 }
 
 /**
@@ -294,7 +311,7 @@ export function createErrorHandler(serviceName: string): ServiceErrorHandler {
     return c.json(
       {
         error: 'INTERNAL_ERROR',
-        message: Deno.env.get('DENO_ENV') === 'development' ? err.message : 'Internal server error',
+        message: env.DENO_ENV === 'development' ? err.message : 'Internal server error',
       },
       500,
     );

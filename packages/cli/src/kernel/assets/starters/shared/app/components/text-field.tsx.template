@@ -1,0 +1,50 @@
+/** One line of a form. Its message belongs to the input, so a screen reader reads both. */
+import type { PartialInputHTMLAttributes } from 'preact';
+import { FormField, Input } from '@app/components/ui/mod.ts';
+
+/** What a form may set on the input of a field. */
+export interface TextFieldInput extends
+  Pick<
+    PartialInputHTMLAttributes<HTMLInputElement>,
+    | 'autoCapitalize'
+    | 'autoComplete'
+    | 'autoFocus'
+    | 'inputMode'
+    | 'max'
+    | 'maxLength'
+    | 'min'
+    | 'placeholder'
+    | 'required'
+    | 'spellcheck'
+    | 'step'
+    | 'value'
+  > {
+  readonly type?: 'text' | 'email' | 'number' | 'date' | 'time';
+  readonly list?: string;
+}
+
+interface TextFieldProps extends TextFieldInput {
+  readonly name: string;
+  readonly label: string;
+  readonly error?: string;
+  readonly help?: string;
+  readonly class?: string;
+  readonly fieldClass?: string;
+}
+
+export function TextField(
+  { name, label, type = 'text', error, help, fieldClass, ...input }: TextFieldProps,
+) {
+  return (
+    <FormField name={name} label={label} error={error} helpText={help} class={fieldClass}>
+      <Input
+        {...input}
+        type={type}
+        id={name}
+        name={name}
+        error={Boolean(error)}
+        aria-describedby={error ? `${name}-error` : help ? `${name}-description` : undefined}
+      />
+    </FormField>
+  );
+}

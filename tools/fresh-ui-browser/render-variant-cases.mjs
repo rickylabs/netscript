@@ -1,4 +1,4 @@
-import { Fragment, h } from 'npm:preact@^10.29.8';
+import { Fragment, h } from 'npm:preact@^11.2.0';
 globalThis.React = { createElement: h, Fragment };
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { toFileUrl } from 'jsr:@std/path@^1';

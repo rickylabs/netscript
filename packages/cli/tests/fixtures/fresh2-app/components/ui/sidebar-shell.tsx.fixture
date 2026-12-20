@@ -1,0 +1,23 @@
+import type { ComponentChildren, JSX } from 'preact';
+
+export interface SidebarShellProps extends JSX.HTMLAttributes<HTMLElement> {
+  readonly children: ComponentChildren;
+}
+
+export function SidebarShell({ children, ...rest }: SidebarShellProps) {
+  const items = [{ id: 'home', href: '/', label: 'Home' }];
+  return (
+    <section {...rest} class='sidebar-shell'>
+      <nav>
+        <div role='list'>
+          {items.map((item) => (
+            <a key={item.id} role='listitem' href={item.href}>
+              {item.label}
+            </a>
+          ))}
+        </div>
+      </nav>
+      <main>{children}</main>
+    </section>
+  );
+}

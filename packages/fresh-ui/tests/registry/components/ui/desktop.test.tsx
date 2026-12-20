@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
 import { freshUiRegistryManifest } from '../../../../registry.manifest.ts';
@@ -85,6 +85,8 @@ Deno.test('DesktopUpdatePrompt renders the automatic ready-event branch exhausti
     }),
   );
 
+  assertMatch(html, /^<div\b[^>]* role="status"/);
+  assertMatch(html, /^<div\b[^>]* aria-live="polite"/);
   assertStringIncludes(html, 'data-state="automatic"');
   assertStringIncludes(html, 'Update ready — restart to apply');
   assertStringIncludes(html, `Version ${UPDATE_VERSION} has been verified and staged.`);
@@ -103,6 +105,8 @@ Deno.test('DesktopUpdatePrompt renders the manual Windows installer branch from 
     }),
   );
 
+  assertMatch(html, /^<div\b[^>]* role="status"/);
+  assertMatch(html, /^<div\b[^>]* aria-live="polite"/);
   assertStringIncludes(html, 'data-state="manual"');
   assertStringIncludes(html, 'Update ready — install manually');
   assertStringIncludes(html, 'requires the Windows installer');

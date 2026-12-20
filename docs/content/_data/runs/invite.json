@@ -1,0 +1,53 @@
+{
+  "recorded": "2026-12-20",
+  "request": "POST /api/members/invitations",
+  "answers": [
+    {
+      "label": "No session",
+      "email": "jonas@example.com",
+      "status": 401,
+      "body": { "error": "UNAUTHORIZED", "message": "missing-credential" },
+      "form": { "result": "not sent" }
+    },
+    {
+      "label": "Not an administrator",
+      "email": "jonas@example.com",
+      "status": 403,
+      "body": { "error": "FORBIDDEN", "message": "authz.missing-role:admin" },
+      "form": { "result": "error", "message": "Forbidden" }
+    },
+    {
+      "label": "Invalid email",
+      "email": "jonas",
+      "status": 400,
+      "body": {
+        "defined": false,
+        "code": "BAD_REQUEST",
+        "status": 400,
+        "message": "Input validation failed",
+        "data": { "issues": [{ "message": "Invalid email address", "path": ["email"] }] }
+      },
+      "form": { "result": "error", "message": "Enter an email address." }
+    },
+    {
+      "label": "Already a member",
+      "email": "maya@acme.example",
+      "status": 409,
+      "body": {
+        "defined": true,
+        "code": "ALREADY_MEMBER",
+        "status": 409,
+        "message": "Maya Rossi is already a member.",
+        "data": { "name": "Maya Rossi" }
+      },
+      "form": { "result": "error", "message": "Maya Rossi is already a member." }
+    },
+    {
+      "label": "Invitation created",
+      "email": "jonas@example.com",
+      "status": 200,
+      "body": { "id": "c5a6ab52-ae06-4e5b-a652-2480f29d3225", "email": "jonas@example.com" },
+      "form": { "result": "opened", "page": "/dashboard" }
+    }
+  ]
+}

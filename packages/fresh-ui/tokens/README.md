@@ -33,6 +33,28 @@ To extend the system, start here:
    Never fix a failing Figma value in code. A contrast exception must name the
    exact preset, scheme, pair, ratio and value source; stale exceptions fail.
 
+These rules cover the built-in themes. A developer's own brand color, surface
+settings (`gray`, `tint`, `ground`), and catalog font settings (`body`, `heading`,
+`label-font`, `number-font`) have no Figma source, so `generateBrandTheme` derives
+and checks them in code:
+
+1. `deriveSurfaceColors` sets every gray role of the theme: surfaces, lines, text and
+   shadows. A role counts as gray by its name and its color, so a new role needs no
+   entry in a list. Its name must not contain a word of a color with a meaning of its
+   own, such as `primary`, `success` or `chart`.
+2. `deriveBrandColors` sets the roles with the brand color, on the new surfaces. The
+   brand color itself stays on the buttons.
+3. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
+   color that is now too weak moves to the nearest OKLCH lightness that passes.
+4. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
+   chosen font does not have becomes the closest one it has, and
+   `--ns-font-synthesis-weight: none` keeps the browser from drawing a bold itself.
+
+`BrandThemeResult.adjustments` lists each correction. `tests/tokens/brand-mixes.test.ts`
+applies random combinations of brand colors and surface settings to every built-in
+theme and measures all registered pairs. `NETSCRIPT_THEME_MIXES` sets how many mixes
+it tries, and `NETSCRIPT_THEME_SEED` repeats a run.
+
 The resolver expands sources before Style Dictionary resolves aliases and runs
 the registered formats. This wrapper follows upstream issue 1590 and can be
 removed when SD supports this resolver natively. It performs no filesystem IO.
@@ -77,6 +99,31 @@ Modern selection uses `data-theme` for the language, `data-scheme` for light or
 dark, `data-density` for the preset density, and Studio `data-flavor`.
 `data-density` reports the preset's effective geometry; it is not a separate
 density toggle that overrides that preset.
+
+## Text case and number font roles
+
+Two code-owned roles decide whether short labels are written in capitals:
+
+| Role | Value | Use |
+| --- | --- | --- |
+| `label-case` | `uppercase` in NS One, Studio Utility, Brutal and Pixel, otherwise `none` | Eyebrows, column heads, group labels |
+| `badge-case` | `uppercase` in NS One, Brutal, Pixel, Signal, Studio Signal and Terminal, otherwise `none` | Badges and status words |
+
+Component CSS reads them through `text-transform: var(--ns-label-case, uppercase)`
+and never writes `uppercase` itself. In a preset with `label-case: none`,
+`tracking-wide` and `label-tracking` follow `tracking-label`, because wide
+tracking belongs to capitals.
+
+Labels take their font from `font-eyebrow`. Counts, record ids and durations take
+it from the code-owned role `font-number`: the monospace font in Studio Utility,
+`font-data` in every other preset. `font-mono` is for code, keys, hashes,
+addresses and paths.
+
+A theme that sets capitals on a few captions only, such as Cupertino and Liquid,
+keeps `none` here. Its component style draws those captions.
+
+DTCG 2025.10 has no text case type. The token is a number, 1 for capitals and 0
+for the written case, and `$extensions.netscript.css` holds the CSS keyword.
 
 ## Motion roles
 
@@ -258,6 +305,52 @@ fontStyle type: an Italic style uses a regular fontWeight carrier with exact CSS
 and original Figma style metadata; CSS emits `italic` and Figma output retains
 `Italic`. Other weight styles remain numeric fontWeight values.
 
+## Theme of the documentation
+
+`theme-netscript` is the look of the NetScript documentation. Its source is
+`tokens/netscript.tokens.json`, written by hand, and its contrast pairs are in
+`tokens/netscript-contrast.json`. `scripts/netscript-theme.ts` builds the theme with the same
+resolver and formats as the other themes. `tokens:build` writes `registry/theme/presets/netscript.css`
+and `netscript.json`. `tokens:check` fails when they are old, and `tokens:validate` fails when a pair
+is below its minimum.
+
+The theme is for the documentation alone. It has no entry in `TOKEN_PRESETS`, so `/create/`,
+`ui:theme` and the lists of themes do not offer it. Its registry items `theme-netscript`,
+`style-netscript` and `netscript-icons` are in `registry.docs.json`, not in `registry.json`. The
+packages, the MCP server, the hosted registry and `/design` read `registry.json`, so they do not
+have them.
+
+It adds two families of names to the shared roles:
+
+| Names | Use |
+| --- | --- |
+| `--ns-depth-*` | Surfaces, edges and the two sides of a raised surface in four tones: quiet, full, signal and ink |
+| `--ns-plot-*` | Marks of a chart that the chart roles do not name |
+
+A value that has a shared role is written there and has no second name:
+
+| In the design | Role |
+| --- | --- |
+| `--ns-depth-code-function` | `--ns-code-syntax-function` |
+| `--ns-plot-band` | `--ns-chart-track` |
+| `--ns-plot-mark-edge` | `--ns-chart-7` |
+| `--ns-plot-next-bottom` | `--ns-depth-bottom-signal` |
+| `--ns-plot-blue`, `-ochre`, `-violet`, `-green` | `--ns-chart-3`, `-4`, `-5`, `-6` |
+| `--ns-plot-heat-0` to `-5` | `--ns-chart-heatmap-0` to `-5` |
+| `--ns-plot-blue-0` to `-5` | `--ns-chart-sequential-1` to `-6` |
+| `--ns-plot-on-signal-heat` | `--ns-plot-on-heat` |
+
+`style-netscript` adds the surfaces. A raised surface has a left and a bottom side of 3 px, or 6 px
+under the pointer. The sides are pseudo-elements, so they take no space, and a surface inside a
+raised one stays flat. Text inputs are recessed. In high contrast, borders of 2 px replace the sides.
+Under a finger, every control reacts in an area of 44 px and keeps its visible size. Each file in
+`registry/styles/netscript/` holds the rules for one registry item, and the installer adds them to
+the styles of that item.
+
+`netscript-icons` copies the icons and marks of the theme to `lib/netscript-icons.ts`. Pass
+`NETSCRIPT_ICONS` to `IconProvider`, and `NETSCRIPT_MARKS` to the `iconSet` prop of an `Icon` of
+32 px or more.
+
 ## Validation and contrast feedback
 
 From this package directory:
@@ -412,7 +505,7 @@ The CLI writes five core files by default and 29 with `--previews`. Clean remove
 bytes so unrelated preset CSS cannot return to the default stylesheet.
 
 The native publish-file-set test enforces a 5,000,000-byte total budget for the
-uncompressed package sources. Default NS One token CSS has a 6,700-byte gzip
+uncompressed package sources. Default NS One token CSS has a 6,800-byte gzip
 budget: legacy CSS is an exact byte prefix, core/component aliases retain their
 transitive dependencies, and unused language packs/ramps stay in design data.
 Production routes import only preset/font metadata; the full manifest and preview

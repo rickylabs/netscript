@@ -48,7 +48,6 @@ for (const database of [true, false]) {
           content
             .replaceAll("'@orpc/server'", JSON.stringify(SCAFFOLD_APP_IMPORTS['@orpc/server']))
             .replaceAll("'@orpc/contract'", JSON.stringify(SCAFFOLD_APP_IMPORTS['@orpc/contract']))
-            .replaceAll("'fresh'", JSON.stringify(SCAFFOLD_APP_IMPORTS.fresh))
             .replaceAll("'zod'", JSON.stringify(SCAFFOLD_APP_IMPORTS.zod)),
         );
       };
@@ -65,7 +64,7 @@ for (const database of [true, false]) {
         );
         await write(
           'apps/web/utils.ts',
-          `import { createDefine } from 'fresh';
+          `import { createDefine } from '@netscript/fresh-runtime';
 export const define = createDefine();`,
         );
         if (authFirst) await writeInstalledAuthFixture(fs, resolve(root));
@@ -190,8 +189,8 @@ const deniedProcedure = implement(privateContract).denied.handler(() => { throw 
           publicMainPath,
           (await fs.readFile(join(root, mainPath)))
             .replace(
-              'await defineService(router, {',
-              'export const service = await defineService(router, {',
+              'if (import.meta.main) await serviceBuilder.serve();',
+              'export const service = await serviceBuilder.serve();',
             ),
         );
         const publicGenerated: { service: RunningService } = await import(
@@ -214,8 +213,8 @@ const deniedProcedure = implement(privateContract).denied.handler(() => { throw 
           mainPath,
           (await fs.readFile(join(root, mainPath)))
             .replace(
-              'await defineService(router, {',
-              'export const service = await defineService(router, {',
+              'if (import.meta.main) await serviceBuilder.serve();',
+              'export const service = await serviceBuilder.serve();',
             ),
         );
         const appRoutePath = join(root, 'apps/web/routes/examples/users/session.ts');

@@ -1,0 +1,76 @@
+/** Install the plugins, add the background work and fill the database. See README.md. */
+import { fileURLToPath } from 'node:url';
+import { provisionAssistantStreams } from '../ai/assistant/stream-secret.ts';
+import {
+  changeJson,
+  copyResources,
+  installPlugin,
+  merged,
+  netscript,
+  prepareDatabase,
+  root,
+} from './steps.ts';
+
+await installPlugin('streams');
+await installPlugin('workers', '--plugin-refs', 'streams,sagas-api', '--service-refs', 'shop');
+await installPlugin(
+  'sagas',
+  '--plugin-refs',
+  'streams',
+  '--service-refs',
+  'shop',
+  '--saga-store-backend',
+  'kv',
+);
+await installPlugin('triggers', '--plugin-refs', 'workers-api,streams');
+await installPlugin('ai');
+
+await copyResources({
+  'services.ts': 'workers/services.ts',
+  'checkout.ts': 'workers/jobs/checkout.ts',
+  'fulfil-order.ts': 'workers/jobs/fulfil-order.ts',
+  'checkout-saga.ts': 'sagas/checkout/checkout-saga.ts',
+  'checkout.config.ts': 'sagas/checkout/checkout.config.ts',
+  'order-saga.ts': 'sagas/order-fulfilment/order-saga.ts',
+  'order.config.ts': 'sagas/order-fulfilment/order.config.ts',
+  'order-webhook.ts': 'triggers/order-webhook.ts',
+  'unfinished-checkouts.ts': 'triggers/unfinished-checkouts.ts',
+});
+
+// The streams plugin keeps its link to the shop when another plugin is installed later.
+await changeJson('streams/scaffold.plugin.json', (manifest) => {
+  manifest.linking ??= {};
+  manifest.linking.consumers ??= {};
+  manifest.linking.consumers.services = merged(manifest.linking.consumers.services, 'shop');
+});
+
+await changeJson(
+  'appsettings.json',
+  ({ NetScript: { Services: { shop }, Plugins: { streams } } }) => {
+    shop.PluginReferences = merged(shop.PluginReferences, 'streams');
+    // The streams run with a host of the app, which keeps the conversations of the assistant private.
+    streams.InstalledFrom ??= streams.Entrypoint;
+    streams.Workdir = '.';
+    streams.Entrypoint = './ai/assistant/streams-host.ts';
+    streams.Permissions = merged(
+      streams.Permissions,
+      '--allow-net',
+      '--allow-env',
+      '--allow-read',
+      '--allow-write',
+      '--allow-sys',
+      '--allow-ffi',
+    );
+  },
+);
+await provisionAssistantStreams(fileURLToPath(root));
+
+for (const component of ['markdown', 'prompt-input', 'tool-call-card']) {
+  await netscript('ui:add', component, '--app', '{{appName}}');
+}
+await netscript('generate', 'plugins');
+await netscript('generate', 'aspire');
+await prepareDatabase();
+console.log(
+  '\nThe app is ready. Run deno task aspire:start, then open the web app URL shown by Aspire.',
+);

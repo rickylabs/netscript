@@ -1,0 +1,92 @@
+/** The way of an event: from a website into the queue, and from the queue into the database. */
+import type {
+  CollectInput,
+  QueuedEvent,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { cleanEventUrl, cleanReferrer } from '../domain/address.ts';
+import { isRobot, parseUserAgent } from '../domain/user-agent.ts';
+import { generateSalt, hashVisitor, utcDay } from '../domain/visitor.ts';
+
+export interface SiteLookup {
+  findByPublicKey(
+    publicKey: string,
+  ): Promise<{ readonly id: number; readonly domain: string } | null>;
+}
+
+export interface SaltStore {
+  /** Every request of a day gets the same salt, also when two of them create it at the same time. */
+  getOrCreate(day: string, createSalt: () => string): Promise<string>;
+  deleteBefore(day: string): Promise<number>;
+}
+
+export interface EventQueue {
+  add(event: QueuedEvent): Promise<void>;
+}
+
+export interface EventStore {
+  /**
+   * Store the event and mark its day as changed, in one transaction. False when nothing changed: the
+   * queue can deliver an event twice, and somebody can remove its site in the meantime.
+   */
+  store(event: QueuedEvent): Promise<boolean>;
+}
+
+/** Who has sent a request. Only the hash of the visitor is kept. */
+export interface Sender {
+  readonly address: string;
+  readonly userAgent: string;
+  readonly country: string | null;
+}
+
+export interface IntakeDependencies {
+  readonly sites: SiteLookup;
+  readonly salts: SaltStore;
+  readonly queue: EventQueue;
+  readonly events: EventStore;
+  readonly now?: () => Date;
+}
+
+export function createIntake(
+  { sites, salts, queue, events, now = () => new Date() }: IntakeDependencies,
+) {
+  return {
+    /** Whether the event goes on to the queue. */
+    async collect(
+      { site: key, id, url, referrer, name, properties }: CollectInput,
+      { address, userAgent, country }: Sender,
+    ): Promise<boolean> {
+      if (isRobot(userAgent)) return false;
+      const site = await sites.findByPublicKey(key);
+      const page = site && cleanEventUrl(url, site.domain);
+      if (!page) return false;
+
+      // The time comes from here, because the clock of a visitor can be wrong.
+      const occurredAt = now();
+      const day = utcDay(occurredAt);
+      const salt = await salts.getOrCreate(day, generateSalt);
+      const visitorHash = await hashVisitor({ siteId: site.id, address, userAgent, salt });
+      const { device, browser } = parseUserAgent(userAgent);
+
+      await queue.add({
+        siteId: site.id,
+        eventId: id,
+        occurredAt: occurredAt.toISOString(),
+        day,
+        visitorHash,
+        kind: name ? 'event' : 'pageview',
+        path: page.path,
+        name: name ?? null,
+        source: page.utmSource ?? cleanReferrer(referrer, site.domain),
+        country,
+        device,
+        browser,
+        properties: name && properties ? properties : null,
+      });
+      return true;
+    },
+
+    store: (event: QueuedEvent) => events.store(event),
+  };
+}
+
+export type Intake = ReturnType<typeof createIntake>;

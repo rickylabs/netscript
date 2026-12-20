@@ -1,0 +1,59 @@
+/* Paper: the text alone, with every answer open. */
+
+@media print {
+  .docs-skip,
+  .docs-banner,
+  .docs-header,
+  .docs-page-bar,
+  .docs-contents,
+  .docs-article__sections,
+  .docs-footer,
+  .docs-related,
+  .docs-replaces,
+  summary > svg {
+    display: none;
+  }
+
+  .docs-article,
+  .docs-columns {
+    display: block;
+    max-width: none;
+  }
+
+  body {
+    background: none;
+  }
+
+  main {
+    padding: 0;
+  }
+
+  .docs-note {
+    margin-top: var(--ns-space-3);
+  }
+
+  details::details-content {
+    block-size: auto;
+    content-visibility: visible;
+  }
+
+  /* A printer leaves out fills, and with them the white number on black. */
+  .docs-step__number {
+    width: auto;
+    background: none;
+    color: inherit;
+  }
+
+  .docs-raised::before,
+  .docs-raised::after {
+    content: none;
+  }
+
+  :is(h1, h2, h3, .docs-step) {
+    break-after: avoid;
+  }
+
+  :is(tr, details) {
+    break-inside: avoid;
+  }
+}

@@ -8,7 +8,9 @@
   background: var(--ns-card);
   border: var(--ns-border-width) solid var(--ns-component-input-border);
   border-radius: var(--ns-component-input-radius);
-  padding: var(--ns-space-2) var(--ns-space-3);
+  padding-block: var(--ns-space-2);
+  padding-inline: var(--ns-input-pad-start, var(--ns-space-3)) var(--ns-input-pad-end,
+    var(--ns-space-3));
   transition: border-color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
     box-shadow var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
 }
@@ -58,10 +60,41 @@
 
 :root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) :is(.ns-input, .ns-select) {
   min-height: var(--ns-component-input-height);
-  padding-inline: var(--ns-control-padding-x);
+  padding-inline: var(--ns-input-pad-start, var(--ns-control-padding-x))
+    var(--ns-input-pad-end, var(--ns-control-padding-x));
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+/* The icons lie over the input, so the input keeps its own edge, fill and focus ring. */
+.ns-input-frame {
+  --ns-input-pad-icon: calc(var(--ns-control-padding-x) + var(--ns-size-icon-md, 16px) + var(--ns-control-gap));
+  position: relative;
+  display: block;
+}
+
+.ns-input-frame:has(> [data-part='icon-start']) {
+  --ns-input-pad-start: var(--ns-input-pad-icon);
+}
+
+.ns-input-frame:has(> [data-part='icon-end']) {
+  --ns-input-pad-end: var(--ns-input-pad-icon);
+}
+
+.ns-input-frame__icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--ns-control-padding-x);
+  display: flex;
+  align-items: center;
+  font-size: var(--ns-size-icon-md, 16px);
+  color: var(--ns-muted-fg);
+  pointer-events: none;
+}
+
+.ns-input-frame__icon[data-part='icon-end'] {
+  inset-inline: auto var(--ns-control-padding-x);
+}
+
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & :is([data-scope='input'], [data-scope='textarea'], [data-scope='select'])[data-part='root'] {
     font-family: var(--ns-font-sans);
@@ -73,7 +106,8 @@
     border-color: var(--ns-input-border);
     border-radius: var(--ns-radius-input);
     border-width: var(--ns-border-width);
-    padding-inline: var(--ns-control-padding-x);
+    padding-inline: var(--ns-input-pad-start, var(--ns-control-padding-x))
+      var(--ns-input-pad-end, var(--ns-control-padding-x));
   }
 
   & :is([data-scope='input'], [data-scope='textarea'], [data-scope='select'])[data-part='root']:where(:hover):not(:disabled) {

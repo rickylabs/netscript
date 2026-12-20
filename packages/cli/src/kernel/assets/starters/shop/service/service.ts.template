@@ -1,0 +1,45 @@
+/** The shop service: its API, who may call it, and the local inbox. */
+import {
+  createServicePreset,
+  type DefineServiceOptions,
+  type ServiceBuilder,
+} from '@netscript/service';
+import {
+  type AuthenticatorPort,
+  createCompositeAuthenticator,
+  createContractAuthorizer,
+} from '@netscript/service/auth';
+import { localInbox, type Mail } from './adapters/mail.ts';
+import { createRouter, type Router } from './router.ts';
+import type { ShopV1Dependencies } from './routers/v1.ts';
+
+export interface ShopServiceDependencies extends ShopV1Dependencies {
+  readonly mail: Pick<Mail, 'mode' | 'inbox'>;
+  /** Ways to prove an identity: a background job of this installation, or a signed-in person. */
+  readonly authenticators: readonly AuthenticatorPort[];
+  readonly port: number;
+  readonly database?: DefineServiceOptions['db'];
+}
+
+export function createShopService(
+  { mail, authenticators, port, database, ...useCases }: ShopServiceDependencies,
+): ServiceBuilder<Router> {
+  const router = createRouter(useCases);
+  const service = createServicePreset(router, {
+    auth: {
+      authn: {
+        authenticator: createCompositeAuthenticator(authenticators),
+        allowAnonymous: ['/health', '/api/docs', '/api/openapi.json'],
+      },
+      // The contract says who may call a procedure. Without a rule, nobody can call it.
+      authz: { authorizer: createContractAuthorizer(router) },
+    },
+    name: 'shop',
+    version: '1.0.0',
+    port,
+    db: database,
+    openapi: { title: 'Shop API', description: 'Catalogue, checkout, accounts and orders' },
+    bodyLimit: { maxBytes: 1024 * 1024 },
+  });
+  return mail.mode === 'inbox' ? service.route('get', '/inbox', localInbox(mail)) : service;
+}

@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Badge, Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
 
 interface ExampleCard {
@@ -25,7 +26,7 @@ export default function ExamplesView({ canonicalHref, examples }: ExamplesViewPr
             </PageHeader.Intro>
           </PageHeader.Main>
           <PageHeader.Actions>
-            {canonicalHref && <Button type='link' href={canonicalHref}>Open {{serviceName}} flow ↗</Button>}
+            {canonicalHref && <Button type='link' href={canonicalHref} icon={<Icon name='arrow-right' />} iconPosition='right'>Open {{serviceName}} flow</Button>}
           </PageHeader.Actions>
         </PageHeader.Layout>
       </PageHeader>
@@ -36,13 +37,13 @@ export default function ExamplesView({ canonicalHref, examples }: ExamplesViewPr
         </header>
         {examples.length ? <ul class='workspace-example-list'>
           {examples.map((example) => <li key={example.href}>
-            <span class='workspace-resource-icon' aria-hidden='true'>◫</span>
+            <span class='workspace-resource-icon'><Icon name='file-text' /></span>
             <div class='workspace-example-copy'>
               <a href={example.href}>{example.title}</a>
               <p>{example.description}</p>
               <div class='workspace-example-meta'><span>{example.owner}</span><code>{example.href}</code><Badge variant='muted'>{example.status}</Badge></div>
             </div>
-            <Button type='link' href={example.href} variant='ghost' size='sm' aria-label={`Open ${example.title}`}>Open ↗</Button>
+            <Button type='link' href={example.href} variant='ghost' size='sm' icon={<Icon name='arrow-right' />} iconPosition='right' aria-label={`Open ${example.title}`}>Open</Button>
           </li>)}
         </ul> : <EmptyState heading='No examples configured'>Add a workflow route to this application.</EmptyState>}
       </section>

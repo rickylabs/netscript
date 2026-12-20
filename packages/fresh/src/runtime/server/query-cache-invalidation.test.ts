@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { App } from 'fresh';
+import { App } from './fresh-compat.ts';
 import { invalidateServerQueryCache } from '../../application/query/cache-invalidation/mod.ts';
 import { registerQueryCacheInvalidationRoute } from './query-cache-invalidation.ts';
 

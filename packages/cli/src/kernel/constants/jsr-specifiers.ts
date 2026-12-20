@@ -7,11 +7,13 @@ import { CLI_PACKAGE_VERSION } from '../assets/publish-assets.generated.ts';
 /** NetScript package names that public scaffolds may import from JSR. */
 export type NetscriptPackage =
   | 'aspire'
+  | 'charts'
   | 'config'
   | 'contracts'
   | 'database'
   | 'email'
   | 'fresh'
+  | 'fresh-runtime'
   | 'fresh-ui'
   | 'kv'
   | 'logger'
@@ -57,11 +59,13 @@ export function netscriptJsrSpecifier(
 /** Published JSR specifiers for NetScript packages. */
 export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   aspire: netscriptJsrSpecifier('aspire'),
+  charts: netscriptJsrSpecifier('charts'),
   config: netscriptJsrSpecifier('config'),
   contracts: netscriptJsrSpecifier('contracts'),
   database: netscriptJsrSpecifier('database'),
   email: netscriptJsrSpecifier('email'),
   fresh: netscriptJsrSpecifier('fresh'),
+  'fresh-runtime': netscriptJsrSpecifier('fresh-runtime'),
   'fresh-ui': netscriptJsrSpecifier('fresh-ui'),
   kv: netscriptJsrSpecifier('kv'),
   logger: netscriptJsrSpecifier('logger'),

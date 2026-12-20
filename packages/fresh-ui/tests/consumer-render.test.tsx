@@ -9,14 +9,16 @@
  * valid JSX component type.
  */
 
-import { assert } from '@std/assert';
+import { assert, assertEquals, assertMatch } from '@std/assert';
 import type { VNode } from 'preact';
-import { DataGrid } from '../mod.ts';
+import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { DataGrid, type DataGridRow } from '../mod.ts';
 import {
   Accordion,
   Combobox,
   Dialog,
   Drawer,
+  notificationAnatomy,
   NotificationLayer,
   NotificationTabList,
   Popover,
@@ -25,6 +27,17 @@ import {
   Tooltip,
 } from '../interactive.ts';
 import { Icon, Show, SrOnly, VisuallyHidden } from '../primitives.tsx';
+
+// @ts-expect-error A native dialog cannot be a status region.
+void <Dialog.Content role='status'>Status</Dialog.Content>;
+// @ts-expect-error A sheet has the same native dialog role contract.
+void <Sheet.Content role='region'>Region</Sheet.Content>;
+// @ts-expect-error A row destination must keep its native link role.
+void ({ id: 'a', data: null, href: '/a', role: 'button' } satisfies DataGridRow<null>);
+// @ts-expect-error A row has one activation target.
+void ({ id: 'a', data: null, href: '/a', onSelect: () => {} } satisfies DataGridRow<null>);
+// @ts-expect-error A checkbox cannot back a combobox.
+void <Combobox.Input type='checkbox' />;
 
 const accordion: VNode = (
   <Accordion.Root>
@@ -178,4 +191,64 @@ Deno.test('runtime namespaces construct consumer-shaped JSX trees', () => {
   ) {
     assert(tree && typeof tree === 'object' && 'type' in tree);
   }
+});
+
+Deno.test('dialog and sheet preserve their default and explicit alert roles on the native dialog', () => {
+  for (const tree of [dialog, sheet, drawer]) {
+    assertMatch(render(tree), /<dialog\b[^>]* role="dialog"/);
+  }
+  const alertDialog = (
+    <Dialog.Root>
+      <Dialog.Content role='alertdialog'>Confirm</Dialog.Content>
+    </Dialog.Root>
+  );
+  const alertSheet = (
+    <Sheet.Root>
+      <Sheet.Content role='alertdialog'>Confirm</Sheet.Content>
+    </Sheet.Root>
+  );
+  for (const tree of [alertDialog, alertSheet]) {
+    const markup = render(tree);
+    assertMatch(markup, /<dialog\b[^>]* role="alertdialog"/);
+    assertMatch(markup, /<dialog\b[^>]* aria-modal="true"/);
+  }
+});
+
+Deno.test('DataGrid keeps table semantics and native navigation on the link, separate from the row', () => {
+  const markup = render(dataGrid);
+  assertMatch(markup, /<table\b[^>]* role="table"/);
+  assertMatch(markup, /<tr\b(?=[^>]* role="row")[^>]* data-type="link"/);
+  const links = markup.match(/<a\b[^>]*>/g) ?? [];
+  assertEquals(links.length, 1);
+  assert(links[0]);
+  assertMatch(links[0], / href="\/sessions\/session-1"/);
+  assert(!links[0].includes(' role='));
+});
+
+Deno.test('combobox input semantics support text and native search suggestions', () => {
+  assertMatch(render(combobox), /<input\b[^>]* role="combobox"/);
+  const search = render(
+    <Combobox.Root>
+      <Combobox.Input type='search' list='suggestions' />
+    </Combobox.Root>,
+  );
+  assertMatch(search, /<input\b[^>]* type="search"/);
+  assertMatch(search, /<input\b[^>]* list="suggestions"/);
+  assertMatch(search, /<input\b[^>]* role="combobox"/);
+});
+
+Deno.test('notification feeds retain native article semantics', () => {
+  const item = notificationAnatomy.item(
+    { id: '1', kind: 'notice', title: 'Notice', severity: 'info', createdAt: '2026-01-01' },
+    'Notice',
+    { open() {}, seen() {}, read() {}, archive() {} },
+  );
+  const markup = render(
+    <div {...notificationAnatomy.feed(false)}>
+      <article {...item}>Notice</article>
+    </div>,
+  );
+  assertMatch(markup, /<div\b[^>]* role="feed"/);
+  assertMatch(markup, /<article\b[^>]* aria-label="Notice"/);
+  assert(!/<article\b[^>]* role=/.test(markup));
 });

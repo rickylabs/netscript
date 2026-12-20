@@ -1,0 +1,50 @@
+/** Email during development. The page does not exist when the app sends real email. */
+import { EmptyState } from '@app/components/ui/mod.ts';
+import { localeOf, timeText } from '@app/lib/format.ts';
+import { type Inbox, loadInbox } from '@app/lib/sign-in.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+
+function InboxPage({ messages, locale }: { messages: Inbox; locale?: string }) {
+  return (
+    <main class='local-inbox'>
+      <h1>Inbox</h1>
+      <p class='workspace-muted'>
+        Email that this app would send. It stays on this computer. Reload the page for new messages.
+      </p>
+      {messages.length === 0 && (
+        <EmptyState heading='No email yet'>
+          <p>Ask for a sign-in code, then reload this page.</p>
+        </EmptyState>
+      )}
+      {messages.map((message) => (
+        <article key={message.id}>
+          <h2>{message.subject}</h2>
+          <p class='workspace-muted'>
+            To {message.to},{' '}
+            <time dateTime={message.sentAt}>{timeText(message.sentAt, locale)}</time>
+          </p>
+          <pre>{message.text}</pre>
+        </article>
+      ))}
+    </main>
+  );
+}
+
+export const inboxPage = definePage().withRoute(appRoutes.inbox)
+  .withMeta(() => ({ title: 'Inbox | {{projectName}}' }))
+  .withLayer('inbox', InboxPage, {
+    loader: (ctx) => ({
+      messages: (ctx.data as { messages: Inbox }).messages,
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.inbox())
+  .withHandler('GET', async (ctx) => {
+    const messages = await loadInbox(ctx.req);
+    if (!messages) return new Response('Not found', { status: 404 });
+    return { data: { messages }, headers: { 'cache-control': 'no-store' } };
+  })
+  .build();
+export const { handler, default: page } = inboxPage;
+export { page as default };

@@ -1,10 +1,11 @@
 import { Button } from '../../registry/components/ui/button.tsx';
+import { ActionBar } from '../../registry/components/ui/action-bar.tsx';
 import { ButtonGroup } from '../../registry/components/ui/button-group.tsx';
 import { Toggle } from '../../registry/components/ui/toggle.tsx';
 import { ToggleGroup } from '../../registry/components/ui/toggle-group.tsx';
 import type { ContractKeyboardFixture, ContractRenderFixture } from './style-provider.ts';
 
-const items = [{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }, {
+const items = [{ value: 'all', label: 'All', count: 12 }, { value: 'open', label: 'Open' }, {
   value: 'closed',
   label: 'Closed',
   disabled: true,
@@ -52,7 +53,7 @@ export const actionFixtures: readonly ContractRenderFixture[] = [
       component: 'toggle-group',
       scenario: `${variant}/${orientation}`,
       props: ['label', 'items', 'variant', 'orientation', 'defaultValue'],
-      parts: variant === 'segmented' ? ['track'] : [],
+      parts: variant === 'segmented' ? ['track', 'count'] : ['count'],
       attributes: ['data-size', 'data-variant', 'data-orientation', 'data-type'],
       render: () => (
         <ToggleGroup
@@ -65,6 +66,24 @@ export const actionFixtures: readonly ContractRenderFixture[] = [
       ),
     }))
   ),
+  ...(['floating', 'inline'] as const).map((variant) => ({
+    component: 'action-bar',
+    scenario: variant,
+    props: ['variant', 'label', 'count', 'actions', 'main', 'onClose', 'closeLabel'],
+    parts: ['bar', 'count', 'separator', 'actions', 'close', 'main'],
+    attributes: ['data-variant'],
+    render: () => (
+      <ActionBar
+        label='Selected orders'
+        variant={variant}
+        count='3 selected'
+        main={<Button>New order</Button>}
+        onClose={() => {}}
+      >
+        <Button variant='ghost'>Export</Button>
+      </ActionBar>
+    ),
+  })),
 ];
 
 /** The matching Playwright assertions live in gap-tests/actions.spec.ts. */

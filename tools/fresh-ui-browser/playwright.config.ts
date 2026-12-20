@@ -42,9 +42,10 @@ export default defineConfig({
     }))
   ),
   webServer: EXTERNAL_SERVER ? undefined : {
-    command: `node ${quotedPrepareFixtures} && deno task dev --host 127.0.0.1 --port ${
-      new URL(BASE_URL).port
-    } --strictPort`,
+    command:
+      `node ${quotedPrepareFixtures} && DENO_FROZEN=1 deno task dev --host 127.0.0.1 --port ${
+        new URL(BASE_URL).port
+      } --strictPort`,
     cwd: APP_DIR,
     url: new URL(ROUTES[0], BASE_URL).href,
     timeout: 180_000,

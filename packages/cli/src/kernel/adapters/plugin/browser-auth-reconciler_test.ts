@@ -7,7 +7,7 @@ import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
 import { DenoFileSystem } from '../runtime/file-system/deno-file-system.ts';
 import { StringTemplateAdapter } from '../scaffold/template-adapter.ts';
 import { Scaffolder } from '../scaffold/scaffolder.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
 import { installPlugin } from '../../../public/features/plugins/install/install-plugin.ts';
 import { addService } from '../../../public/features/services/add/add-service.ts';
 import { PluginWorkspaceMutator } from './workspace-mutator.ts';
@@ -106,7 +106,7 @@ Deno.test('auth install and subsequent service add emit the BFF topology before 
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config': new URL('packages/config/mod.ts', repo).href,
         },
@@ -211,7 +211,7 @@ Deno.test('helper regeneration leaves scaffold policies and authored inputs unch
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config': new URL('packages/config/mod.ts', repo).href,
         },

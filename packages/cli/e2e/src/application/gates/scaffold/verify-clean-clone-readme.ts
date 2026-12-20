@@ -3,13 +3,49 @@ import { deriveDefaultAppName } from '../../../../../src/kernel/domain/scaffold/
 import { installGeneratedProbe } from './install-generated-probe.ts';
 import { runLockedProbe } from './run-locked-probe.ts';
 
+const projectName = 'generated-readme-fixture';
+const appName = deriveDefaultAppName(projectName);
+
+/** The app uses its own peer resolutions, even when the source workspace has two Vite majors. */
+export const README_REFERENCE_LOCK = 'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock';
+
 if (import.meta.main) await main(resolve(Deno.args[0] ?? '.'));
+
+/** Generate the same project and resolutions for the clone gate and reference lock maintenance. */
+export async function prepareReadmeFixture(
+  repoRoot: string,
+  sourceParent: string,
+): Promise<{ projectRoot: string; entrypoints: string[] }> {
+  await runLockedProbe(
+    [
+      '-A',
+      join(repoRoot, 'packages', 'cli', 'bin', 'netscript-dev.ts'),
+      'init',
+      projectName,
+      '--path',
+      sourceParent,
+      '--db',
+      'none',
+      '--no-aspire',
+      '--ci',
+      '--yes',
+      '--no-git',
+      '--force',
+    ],
+    repoRoot,
+    repoRoot,
+  );
+  const projectRoot = join(sourceParent, projectName);
+  const entrypoints = [
+    join(projectRoot, 'netscript.config.ts'),
+    join(projectRoot, 'apps', appName, 'main.ts'),
+    join(projectRoot, 'apps', appName, 'vite.config.ts'),
+  ];
+  return { projectRoot, entrypoints };
+}
 
 async function main(repoRoot: string): Promise<void> {
   const sourceParent = join(repoRoot, '.llm', 'tmp', 'clean-clone-readme');
-  const projectName = 'generated-readme-fixture';
-  const appName = deriveDefaultAppName(projectName);
-  const projectRoot = join(sourceParent, projectName);
   const cloneParent = await Deno.makeTempDir({ prefix: 'netscript-clean-clone-' });
   const cloneRoot = join(cloneParent, projectName);
 
@@ -18,44 +54,23 @@ async function main(repoRoot: string): Promise<void> {
   });
 
   try {
-    await runLockedProbe(
-      [
-        '-A',
-        join(repoRoot, 'packages', 'cli', 'bin', 'netscript-dev.ts'),
-        'init',
-        projectName,
-        '--path',
-        sourceParent,
-        '--db',
-        'none',
-        '--no-aspire',
-        '--ci',
-        '--yes',
-        '--no-git',
-        '--force',
-      ],
-      repoRoot,
-      repoRoot,
-    );
-
+    const { projectRoot, entrypoints } = await prepareReadmeFixture(repoRoot, sourceParent);
     const lockPath = join(projectRoot, 'deno.lock');
     try {
       await Deno.stat(lockPath);
     } catch (error) {
       if (!(error instanceof Deno.errors.NotFound)) throw error;
-      await Deno.copyFile(join(repoRoot, 'deno.lock'), lockPath);
+      await Deno.copyFile(join(repoRoot, README_REFERENCE_LOCK), lockPath);
     }
-    // A new workspace needs an install; its clean-clone consumer must keep that resolution.
-    await installGeneratedProbe(projectRoot, [
-      join(projectRoot, 'netscript.config.ts'),
-      join(projectRoot, 'apps', appName, 'main.ts'),
-      join(projectRoot, 'apps', appName, 'vite.config.ts'),
-    ]);
+    const installedLock = await Deno.readTextFile(lockPath);
+    await installGeneratedProbe(projectRoot, entrypoints, 'frozen');
+    if (await Deno.readTextFile(lockPath) !== installedLock) {
+      throw new Error('README fixture install changed the reference lock');
+    }
     const configPath = join(projectRoot, 'deno.json');
     const config = JSON.parse(await Deno.readTextFile(configPath));
     config.lock = { path: 'deno.lock', frozen: true };
     await Deno.writeTextFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
-    const installedLock = await Deno.readTextFile(lockPath);
 
     const readme = await Deno.readTextFile(`${projectRoot}/README.md`);
     const documentedCommand = 'deno task check';

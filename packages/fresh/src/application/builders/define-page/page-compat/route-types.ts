@@ -5,16 +5,32 @@
 
 import type { EmptyRecord, PageRenderable } from './shared-types.ts';
 
-/** Raw path input keyed by dynamic segment name. */
+/**
+ * Raw path input keyed by dynamic segment name.
+ *
+ * @deprecated{removal: 0.2} Use `PathParamInput` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export type PagePathParamInput = Record<string, string | undefined>;
 
-/** Raw search-param value accepted by route helpers. */
+/**
+ * Raw search-param value accepted by route helpers.
+ *
+ * @deprecated{removal: 0.2} Use `SearchParamValue` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export type PageSearchParamValue = string | string[] | undefined;
 
-/** Raw search input keyed by query param name. */
+/**
+ * Raw search input keyed by query param name.
+ *
+ * @deprecated{removal: 0.2} Use `SearchParamInput` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export type PageSearchParamInput = Record<string, PageSearchParamValue>;
 
-/** Success result returned by page-owned schemas. */
+/**
+ * Success result returned by page-owned schemas.
+ *
+ * @deprecated{removal: 0.2} Use `SchemaParseSuccess` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export interface PageSchemaParseSuccess<TOutput> {
   /** Always `true` for successful parses. */
   readonly success: true;
@@ -22,7 +38,11 @@ export interface PageSchemaParseSuccess<TOutput> {
   readonly data: TOutput;
 }
 
-/** Failure result returned by page-owned schemas. */
+/**
+ * Failure result returned by page-owned schemas.
+ *
+ * @deprecated{removal: 0.2} Use `SchemaParseFailure` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export interface PageSchemaParseFailure {
   /** Always `false` for failed parses. */
   readonly success: false;
@@ -30,24 +50,40 @@ export interface PageSchemaParseFailure {
   readonly error?: unknown;
 }
 
-/** Result returned by page-owned path and search schemas. */
+/**
+ * Result returned by page-owned path and search schemas.
+ *
+ * @deprecated{removal: 0.2} Use `SchemaParseResult` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export type PageSchemaParseResult<TOutput> =
   | PageSchemaParseSuccess<TOutput>
   | PageSchemaParseFailure;
 
-/** Minimal path schema contract accepted by `definePage()`. */
+/**
+ * Minimal path schema contract accepted by `definePage()`.
+ *
+ * @deprecated{removal: 0.2} Use `PathParamSchema` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export interface PagePathSchema<TOutput extends object = object> {
   /** Parse raw path params into typed route state. */
   safeParse(input: PagePathParamInput): PageSchemaParseResult<TOutput>;
 }
 
-/** Minimal search schema contract accepted by `definePage()`. */
+/**
+ * Minimal search schema contract accepted by `definePage()`.
+ *
+ * @deprecated{removal: 0.2} Use `SearchParamSchema` from `'@netscript/fresh/builders'` or `'@netscript/fresh/route'`.
+ */
 export interface PageSearchSchema<TOutput extends object = object> {
   /** Parse raw search params into typed route state. */
   safeParse(input: PageSearchParamInput): PageSchemaParseResult<TOutput>;
 }
 
-/** Link props returned by builder-owned route helpers. */
+/**
+ * Link props returned by builder-owned route helpers.
+ *
+ * @deprecated{removal: 0.2} Use `LinkProps` from `'@netscript/fresh/builders'`.
+ */
 export interface PageLinkProps {
   /** Generated href. */
   readonly href?: string;
@@ -69,7 +105,11 @@ export interface PageLinkProps {
   readonly [key: string]: unknown;
 }
 
-/** Input accepted by builder-owned route href helpers. */
+/**
+ * Input accepted by builder-owned route href helpers.
+ *
+ * @deprecated{removal: 0.2} Use `GetLinkPropsInput` from `'@netscript/fresh/builders'` or `RouteHrefInput` from `'@netscript/fresh/route'`.
+ */
 export type PageRouteHrefInput<TPath extends object, TSearch extends object> =
   & ([keyof TPath] extends [never] ? { readonly path?: TPath }
     : TPath extends EmptyRecord ? { readonly path?: TPath }
@@ -84,7 +124,11 @@ export type PageRouteHrefInput<TPath extends object, TSearch extends object> =
     readonly preserveSearchParams?: boolean;
   };
 
-/** Input accepted by builder-owned bound route link-prop helpers. */
+/**
+ * Input accepted by builder-owned bound route link-prop helpers.
+ *
+ * @deprecated{removal: 0.2} Use `BoundGetLinkPropsInput` from `'@netscript/fresh/builders'`.
+ */
 export type PageRouteGetLinkPropsInput<TPath extends object, TSearch extends object> =
   & Omit<PageLinkProps, 'children' | 'href'>
   & PageRouteHrefInput<TPath, TSearch>
@@ -93,7 +137,11 @@ export type PageRouteGetLinkPropsInput<TPath extends object, TSearch extends obj
     readonly replace?: boolean;
   };
 
-/** Props accepted by builder-owned route link components. */
+/**
+ * Props accepted by builder-owned route link components.
+ *
+ * @deprecated{removal: 0.2} Use `BoundLinkProps` from `'@netscript/fresh/builders'`.
+ */
 export type PageRouteLinkComponentProps<TPath extends object, TSearch extends object> =
   & Omit<PageLinkProps, 'href'>
   & PageRouteHrefInput<TPath, TSearch>
@@ -104,7 +152,11 @@ export type PageRouteLinkComponentProps<TPath extends object, TSearch extends ob
     readonly replace?: boolean;
   };
 
-/** Typed route navigation surface exposed by routed pages. */
+/**
+ * Typed route navigation surface exposed by routed pages.
+ *
+ * @deprecated{removal: 0.2} Use `RouteNavigation` from `'@netscript/fresh/route'`.
+ */
 export interface PageRouteNavigation<
   TPath extends object = EmptyRecord,
   TSearch extends object = EmptyRecord,
@@ -113,7 +165,11 @@ export interface PageRouteNavigation<
   makeHref(...args: [] | [PageRouteHrefInput<TPath, TSearch>]): string;
 }
 
-/** Input accepted by paired page/partial route helpers. */
+/**
+ * Input accepted by paired page/partial route helpers.
+ *
+ * @deprecated{removal: 0.2} Use `PairedRouteHrefInput` from `'@netscript/fresh/route'`.
+ */
 export type PagePairedRouteHrefInput<
   TPrimaryPath extends object,
   TPrimarySearch extends object,
@@ -132,13 +188,21 @@ export type PagePairedRouteHrefInput<
     readonly partialPreserveSearchParams?: boolean;
   };
 
-/** Link props produced by paired page/partial route helpers. */
+/**
+ * Link props produced by paired page/partial route helpers.
+ *
+ * @deprecated{removal: 0.2} Use `FreshPartialLinkAttributes` from `'@netscript/fresh/builders'`.
+ */
 export interface PagePartialLinkProps extends PageLinkProps {
   /** Partial href used by Fresh partial navigation. */
   readonly 'f-partial': string;
 }
 
-/** Combined page/partial route helper returned by `route.withPartial(...)`. */
+/**
+ * Combined page/partial route helper returned by `route.withPartial(...)`.
+ *
+ * @deprecated{removal: 0.2} Use `PairedRouteTarget` from `'@netscript/fresh/route'`.
+ */
 export interface PagePairedRouteTarget<
   TPrimaryPath extends object = EmptyRecord,
   TPrimarySearch extends object = EmptyRecord,
@@ -169,7 +233,11 @@ export interface PagePairedRouteTarget<
   ): PagePartialLinkProps & { readonly href: string };
 }
 
-/** Minimal route target accepted by `withRoute()`. */
+/**
+ * Minimal route target accepted by `withRoute()`.
+ *
+ * @deprecated{removal: 0.2} Use `TypedRouteTarget` from `'@netscript/fresh/builders'`.
+ */
 export interface PageRouteTarget<
   TPath extends object = EmptyRecord,
   TSearch extends object = EmptyRecord,
@@ -187,7 +255,11 @@ export interface PageRouteTarget<
   readonly searchSchema?: PageSearchSchema<TSearch>;
 }
 
-/** Minimal route reference accepted by `withRoute()`. */
+/**
+ * Minimal route reference accepted by `withRoute()`.
+ *
+ * @deprecated{removal: 0.2} Use `RouteReference` or `BoundRouteContract` from `'@netscript/fresh/route'`.
+ */
 export interface PageRouteReference<
   TPath extends object = EmptyRecord,
   TSearch extends object = EmptyRecord,
@@ -218,7 +290,11 @@ export interface PageRouteReference<
   ): PagePairedRouteTarget<TPath, TSearch, TPartialPath, TPartialSearch>;
 }
 
-/** Minimal error payload accepted by builder-owned partial error components. */
+/**
+ * Minimal error payload accepted by builder-owned partial error components.
+ *
+ * @deprecated{removal: 0.2} Use `ErrorPrimitives` from `'@netscript/fresh/error'`.
+ */
 export interface PageErrorPrimitives {
   /** Normalized error payload. */
   readonly error: {

@@ -62,3 +62,20 @@ export type {
   CommandOutboxRetentionResult,
   CommandOutboxRetentionStore,
 } from './ports/command-outbox-retention.ts';
+
+export {
+  type CommandOutboxLease,
+  type CommandOutboxRecoveryStore,
+  type CommandOutboxSettlement,
+  type CommandPendingRow,
+  type CommandRecoveryClaim,
+  CommandRecoveryConfigurationError,
+  type CommandRecoveryRow,
+} from './commands.ts';
+export type { PostgresCommandRecoveryOptions } from './src/commands/adapters/postgres-relay-recovery.ts';
+export {
+  createPostgresOutboxNotifier,
+  createPostgresRelayListener,
+  type PostgresOutboxNotifier,
+  type PostgresRelayListener,
+} from './src/commands/adapters/postgres-relay-wakeup.ts';

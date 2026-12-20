@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { dirname, fromFileUrl, join } from '@std/path';
+import { dirname, fromFileUrl, join, toFileUrl } from '@std/path';
 import type {
   JsdocExampleAnalysis,
   JsdocExampleBlock,
@@ -81,7 +81,12 @@ function analysis(blocks: JsdocExampleBlock[]): JsdocExampleAnalysis {
 
 Deno.test('published-only workspace resolver excludes publish:false members', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot, {}, { publishedOnly: true });
-  assertEquals(surface.memberCount, 46);
+  assertEquals(surface.memberCount, 48);
+  const packages = toFileUrl(join(repositoryRoot, 'packages')).href;
+  assertEquals(surface.imports['@netscript/fresh-runtime'], packages + '/fresh-runtime/mod.ts');
+  assertEquals(surface.scopes[packages + '/fresh-runtime/'].rou3, 'npm:rou3@^1.0.0');
+  assertEquals(surface.scopes[packages + '/service/'].rou3, 'npm:rou3@^1.0.0');
+  assertEquals(surface.imports.rou3, undefined);
   assertEquals(surface.imports['@netscript/cli-e2e'], undefined);
   assertEquals(surface.imports['@netscript/bench'], undefined);
 });
@@ -164,12 +169,16 @@ Deno.test('many example modules exceed Windows argv limits and retain tail diagn
   assertStringIncludes(invalid.diagnostics, 'TS2322');
 });
 
-Deno.test('private compiler files are removed on success, type failure, and root-lock refusal', async () => {
+// Match the documented task's permissions even when the full suite runs with --allow-all.
+// Any attempt to change USERPROFILE, TEMP, TMP or DENO_DIR must fail during compilation.
+Deno.test({
+  name: 'private compiler files are removed on success, type failure, and root-lock refusal',
+  permissions: { env: false, read: 'inherit', write: 'inherit', run: 'inherit' },
+}, async () => {
   const originalMakeTempDir = Deno.makeTempDir;
   const originalReadTextFile = Deno.readTextFile;
   const rootLockPath = join(repositoryRoot, 'deno.lock');
   const rootLock = await originalReadTextFile(rootLockPath);
-  const profile = ['USERPROFILE', 'TEMP', 'TMP', 'DENO_DIR'].map((key) => Deno.env.get(key));
   const scratchRoot = join(repositoryRoot, '.llm', 'tmp');
   await Deno.mkdir(scratchRoot, { recursive: true });
   const temporaryRoots: string[] = [];
@@ -215,7 +224,6 @@ Deno.test('private compiler files are removed on success, type failure, and root
     await assertRejects(() => Deno.stat(path), Deno.errors.NotFound);
   }
   assertEquals(await originalReadTextFile(rootLockPath), rootLock);
-  assertEquals(['USERPROFILE', 'TEMP', 'TMP', 'DENO_DIR'].map((key) => Deno.env.get(key)), profile);
 });
 
 Deno.test('scaffold aliases align to app and service generators per documented owner', async () => {

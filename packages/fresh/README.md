@@ -4,14 +4,15 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**The Fresh 2 web layer for NetScript: typed route contracts, fluent page builders, managed forms,
+**The Fresh 3 web layer for NetScript: typed route contracts, fluent page builders, managed forms,
 query and durable-stream islands, and deferred streaming SSR — exposed as focused subpath imports.**
 
-Fresh gives you file-based routes and islands; this package gives those routes a type system. You
-declare what a page needs — its path and search params, its metadata, its form handlers, its data
-layers — and `definePage()` composes all of it into a Fresh route where every piece is checked
-against the route's contract. Links, redirects, and navigation helpers are derived from the same
-contract, so a renamed param or a changed path breaks the build, not production.
+Built on `@netscript/fresh-runtime`, Vite 8, Nitro v3, and Preact 11, Fresh gives you file-based
+routes and islands; this package gives those routes a type system. You declare what a page needs —
+its path and search params, its metadata, its form handlers, its data layers — and `definePage()`
+composes all of it into a Fresh route where every piece is checked against the route's contract.
+Links, redirects, and navigation helpers are derived from the same contract, so a renamed param or a
+changed path breaks the build, not production.
 
 The rest of the surface covers what a real app hits next: progressively enhanced server-validated
 forms, TanStack Query islands hydrated from server caches, live queries over durable streams,
@@ -200,33 +201,34 @@ unsubscribe();
 await navigation.dispose();
 ```
 
-This compatibility adapter targets Fresh 2.3.3's current partial-fetch and history sequence. It
+This navigation coordinator works alongside Fresh 3's Navigation API and partial-fetch sequence. It
 never aborts or cancels a superseded transport: stale bodies are read to EOF and discarded so Vite
 development servers do not surface transport aborts as overlays. Draining can briefly retain an
 HTTP/1.1 development-server connection slot, bounded by the finite response body's time to EOF.
-Fresh normalizes colons to underscores when serializing a VNode key into its marker; the wrapper
+Fresh normalizes colons to underscores when serializing a VNode key into its marker; `KeyedPartial`
 uses the unmodified region name as the native Preact key and does not rewrite server HTML markers.
 
 ## Subpaths at a glance
 
-| Subpath         | What it gives you                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| `.`             | Cross-cutting page-loader cache helpers (`hasAllCacheEntries`, `minCachedAt`)                                |
-| `./builders`    | `definePage`, `definePartial`, `defineStatsPartial` — the fluent page builders                               |
-| `./route`       | `defineRouteContract`, `bindRoutePattern`, `paginationSearchSchema`, route references                        |
-| `./form`        | The `Form` component, Standard Schema adapter, CSRF and intent helpers                                       |
-| `./defer`       | `DeferPage`, `Deferred`, defer policies and decision helpers                                                 |
-| `./query`       | `QueryIsland`, hydration, query hooks, server-cache invalidation helper                                      |
-| `./server`      | `defineFreshApp`, standard cache route, streaming response helpers                                           |
-| `./desktop`     | `bindDesktopRpcWindow` — oRPC over one Deno Desktop window, inert elsewhere                                  |
-| `./streams`     | `createNetScriptStreamDB`, `useLiveQuery`, `useLiveSuspenseQuery`                                            |
-| `./ai`          | Browser-safe durable chat connections, One-Projection Law A2UI/MCP-App folding, and `projectHistoryForModel` |
-| `./ai/sandbox`  | Two-origin MCP Apps sandbox proxy, server-held invocation grants, and A2UI action/approval handlers          |
-| `./interactive` | `usePromise` and promise helpers for interactive islands                                                     |
-| `./navigation`  | Ordered partial navigation lifecycle, route events, and keyed Fresh boundaries                               |
-| `./vite`        | `createNetScriptVitePlugin` — codegen for routes and bindings                                                |
-| `./error`       | `ErrorDisplay`, `errorHandler`, typed error classification and extraction                                    |
-| `./testing`     | Mock route contexts and defer policies for page tests                                                        |
+| Subpath          | What it gives you                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| `.`              | Cross-cutting page-loader cache helpers (`hasAllCacheEntries`, `minCachedAt`)                                |
+| `./builders`     | `definePage`, `definePartial`, `defineStatsPartial` — the fluent page builders (`DefinePage*` canonical types) |
+| `./route`        | `defineRouteContract`, `bindRoutePattern`, `paginationSearchSchema`, route references                        |
+| `./form`         | The `Form` component, Standard Schema adapter, CSRF and intent helpers (`RuntimeFormState`)                  |
+| `./defer`        | `DeferPage`, `Deferred`, defer policies and decision helpers                                                 |
+| `./defer/island` | Client deferred-refresh coordinator and policy contracts                                                     |
+| `./query`        | `QueryIsland`, hydration, query hooks, server-cache invalidation helper                                      |
+| `./server`       | `defineFreshApp`, `createDefine`, `createNitroServiceHandler`, streaming SSR (`renderToStream`), `RouteConfig` |
+| `./desktop`      | `bindDesktopRpcWindow` — oRPC over one Deno Desktop window, inert elsewhere                                  |
+| `./streams`      | `createNetScriptStreamDB`, `useLiveQuery`, `useLiveSuspenseQuery`                                            |
+| `./ai`           | Browser-safe durable chat connections, One-Projection Law A2UI/MCP-App folding, and `projectHistoryForModel` |
+| `./ai/sandbox`   | Two-origin MCP Apps sandbox proxy, server-held invocation grants, and A2UI action/approval handlers          |
+| `./interactive`  | `usePromise` and promise helpers for interactive islands                                                     |
+| `./navigation`   | Ordered partial navigation lifecycle, route events, and keyed Fresh boundaries                               |
+| `./vite`         | `createNetScriptVitePlugin` — Vite 8 codegen for routes, bindings, and plugin route aliases                  |
+| `./error`        | `ErrorDisplay`, `errorHandler`, `ErrorPrimitives`, typed error classification and extraction                 |
+| `./testing`      | Mock route contexts and defer policies for page tests                                                        |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/fresh@<version>`](https://jsr.io/@netscript/fresh/doc).
@@ -281,9 +283,9 @@ snapshot as newly loaded in the browser and discards its real cache age.
 
 ## Compatibility
 
-Runs on Deno 2.x with Fresh 2 and Preact; island hooks hydrate in any modern browser. Type-checking
-entrypoints should include `--unstable-kv`, since the streaming server helpers expose KV-aware
-types.
+Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`), Vite 8, Nitro v3, and Preact 11;
+island hooks hydrate in any modern browser. Type-checking entrypoints should include
+`--unstable-kv`, since the streaming server helpers expose KV-aware types.
 
 ## License
 
@@ -292,8 +294,8 @@ JSR with cryptographically verified provenance.
 
 ## Supported Collection runtime
 
-SDK query collections and Fresh live queries share TanStack DB **0.13.0** with
-`@tanstack/query-db-collection` **1.4.3**, `@tanstack/react-db` **0.5.8**, and
+SDK query collections and Fresh live queries share TanStack DB **0.15.2** with
+`@tanstack/query-db-collection` **1.4.8**, `@tanstack/react-db` **0.5.12**, and
 `@durable-streams/state` **0.3.2**. These exact declarations are intentional: compatible version
 ranges alone can admit different Collection constructors. Upgrade the family together and run
 `deno task deps:check:db`, which resolves both a mixed SDK/Fresh consumer and a Fresh-only consumer

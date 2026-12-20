@@ -1,0 +1,81 @@
+/* NetScript */
+.ns-checkbox__indicator {
+  width: var(--ns-size-checkbox);
+  height: var(--ns-size-checkbox);
+  margin-block-start: 1px;
+  border: 1.5px solid var(--ns-input-border);
+  background: var(--ns-depth-plate);
+  font-size: var(--ns-size-icon-sm);
+}
+
+.ns-checkbox:hover + .ns-checkbox__indicator {
+  border-color: var(--ns-input-border);
+  background: var(--ns-hover);
+}
+
+.ns-checkbox:is(:checked, :indeterminate) + .ns-checkbox__indicator {
+  border-color: transparent;
+  background: var(--ns-primary) border-box;
+  color: var(--ns-primary-fg);
+}
+
+.ns-checkbox:is(:checked, :indeterminate):hover + .ns-checkbox__indicator {
+  background: var(--ns-primary-hover) border-box;
+}
+
+/* The check is only in a checked box. High contrast gives it a color in every box. */
+.ns-checkbox:is(:not(:checked), :indeterminate) + .ns-checkbox__indicator > svg {
+  visibility: hidden;
+}
+
+/* The mixed state: the icon `minus` in place of the check. */
+.ns-checkbox:indeterminate + .ns-checkbox__indicator,
+.ns-checkbox:indeterminate:hover + .ns-checkbox__indicator {
+  background-image: linear-gradient(currentColor 0 0);
+  background-position: 50% 50%;
+  background-size: 10.67px 1.5px;
+  background-repeat: no-repeat;
+}
+
+:where(.ns-choice)[data-invalid='true'] .ns-checkbox__indicator {
+  border-color: var(--ns-destructive-text);
+}
+
+.ns-checkbox:disabled + .ns-checkbox__indicator {
+  border-color: var(--ns-border);
+  background-color: var(--ns-depth-plate);
+}
+
+.ns-checkbox:is(:checked, :indeterminate):disabled + .ns-checkbox__indicator {
+  border-color: transparent;
+  background-color: var(--ns-state-disabled-container);
+  color: var(--ns-state-disabled-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-checkbox__indicator {
+    transition: none;
+  }
+}
+
+/* The system would remove the sign of the mixed state, so every color is written here. */
+@media (forced-colors: active) {
+  .ns-choice .ns-checkbox + .ns-checkbox__indicator,
+  .ns-checkbox:is(:checked, :indeterminate):hover + .ns-checkbox__indicator {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+
+  .ns-choice .ns-checkbox:focus-visible + .ns-checkbox__indicator {
+    outline-color: Highlight;
+  }
+
+  .ns-choice .ns-checkbox:disabled + .ns-checkbox__indicator,
+  .ns-checkbox:is(:checked, :indeterminate):disabled + .ns-checkbox__indicator {
+    border-color: GrayText;
+    background-color: ButtonFace;
+    color: GrayText;
+  }
+}

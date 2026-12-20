@@ -285,3 +285,33 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: 'Redis watch publishes the committed snapshot without re-reading the caller value',
+  ignore: !redisUrl,
+  async fn() {
+    const { kv, controller } = fixture();
+    let watch: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+      watch = await open(kv, A, controller.signal);
+      let calls = 0;
+      const value = {
+        toJSON() {
+          return { revision: ++calls, counter: 42n };
+        },
+      };
+      await kv.set(A, value);
+      assertEquals(await values(watch.pending), [{ revision: 1, counter: 42n }]);
+      assertEquals(calls, 1);
+      const next = watch.iterator.next();
+      assert((await kv.atomic([], [{ type: 'set', key: A, value }])).ok);
+      assertEquals(await values(next), [{ revision: 2, counter: 42n }]);
+      assertEquals(calls, 2);
+      assertEquals((await kv.get(A))?.value, { revision: 2, counter: 42n });
+    } finally {
+      controller.abort();
+      await watch?.iterator.return?.();
+      await kv.close();
+    }
+  },
+});

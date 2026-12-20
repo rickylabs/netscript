@@ -4,8 +4,8 @@
  * @module
  */
 
-import { Partial } from 'fresh/runtime';
-import { DeferComponent } from './DeferIsland.tsx';
+import { Partial } from '../../internal/fresh-compat.ts';
+import { DeferComponent } from './island.ts';
 import { resolveDeferPolicy } from './policy.ts';
 import {
   emitDeferCacheReadSpan,

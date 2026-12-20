@@ -32,7 +32,21 @@ export function analyzeDbGraph(graph: DependencyGraph): DbAlignmentReport {
   return { identities, findings };
 }
 
+/** Materialize a member's own npm declaration for an isolated, config-free resolver. */
+export function dbSpecifier(name: string, declaration: unknown, catalog: unknown): string {
+  const version = catalog && typeof catalog === 'object' ? Reflect.get(catalog, name) : undefined;
+  const specifier = declaration === 'catalog:' && typeof version === 'string'
+    ? `npm:${name}@${version}`
+    : declaration;
+  const parsed = typeof specifier === 'string' ? parseRegistrySpecifier(specifier) : null;
+  if (parsed?.registry !== 'npm' || parsed.name !== name || !parsed.range || parsed.subpath) {
+    throw new Error(`Missing declared npm dependency: ${name}`);
+  }
+  return parsed.raw;
+}
+
 async function declaredImports(root: string, freshOnly: boolean): Promise<string[]> {
+  const { catalog } = await readJsonFile(join(root, 'deno.json'));
   const owners = freshOnly ? ['packages/fresh'] : ['packages/sdk', 'packages/fresh'];
   const imports: string[] = [];
   for (const owner of owners) {
@@ -43,10 +57,7 @@ async function declaredImports(root: string, freshOnly: boolean): Promise<string
       ? ['@tanstack/db', '@tanstack/query-db-collection']
       : ['@tanstack/react-db', '@durable-streams/state'];
     for (const name of names) {
-      const specifier: unknown = Reflect.get(declared, name);
-      if (typeof specifier !== 'string' || !parseRegistrySpecifier(specifier)) {
-        throw new Error(`Missing declared npm dependency: ${name}`);
-      }
+      const specifier = dbSpecifier(name, Reflect.get(declared, name), catalog);
       imports.push(name === '@durable-streams/state' ? `${specifier}/db` : specifier);
     }
   }

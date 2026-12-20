@@ -153,7 +153,7 @@ import { Resizable } from './components/ui/resizable.tsx';
 <Resizable
   label='Contents'
   endLabel='Document'
-  style={{ height: 240 }}
+  style={{ height: '240px' }}
   startContent={<a href='#chapter'>Chapter one</a>}
   endContent={<article id='chapter'>Chapter content</article>}
 />;
@@ -225,9 +225,14 @@ The shell accepts required `pathname`, `navigation`, `brand` and `children`,
 plus the existing `brandBadge`, `footer`, `topbarStart`, `topbarEnd`, `contentId`
 (default `main-content`), `navLabel`, native root attributes and `class`.
 `layout` is `dashboard` (default), `chat` or `docs`; docs places its topbar across
-both columns. `sidebar` is `expanded` (default), `collapsed` or `none`; `nav=false`
-also selects none. `sidebarVariant` is `sidebar`, `floating` or `inset`.
-`topbarBrand` is optional, with app-owned logo/wordmark content.
+both columns. `sidebar` is `auto` (default), `expanded`, `collapsed`, `top` or `none`;
+`nav=false` also selects none. `sidebarVariant` is `auto` (default), `sidebar`, `floating`
+or `inset`. With `auto` the theme decides: the presentation and the frame are CSS, so one
+page works in every theme. Any other value wins over the theme. `top` puts the navigation
+in the row of the top bar. `search` takes the one search of the app, between the start and
+the end of the top bar. `topbarBrand` is optional, with app-owned logo/wordmark content.
+Put `data-part='brand-name'` on the name inside `brand`: an icon sidebar then shows only
+the mark and keeps the name for screen readers.
 
 `rail=true` enables an optional 280px desktop `railContent` lane;
 `mobileRailContent` supplies its explicit mobile path. Chat places optional

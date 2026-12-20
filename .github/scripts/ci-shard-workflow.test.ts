@@ -95,6 +95,15 @@ Deno.test('upstream Deno caches include version and lock hash and skip unused br
   assertEquals(matrix.includes("hashFiles('deno.lock') }}-${{ matrix.lane }}"), false);
 });
 
+Deno.test('measured shards run Playwright Core against the Ubuntu runner Chrome', async () => {
+  const step = job(await workflow(), 'check-test-shard').match(
+    /\s{6}- name: Measured test shard\n([\s\S]*?)(?=\s{6}- name:)/,
+  )?.[1];
+  assert(step);
+  assertStringIncludes(step, 'CHROMIUM: /usr/bin/google-chrome');
+  assertStringIncludes(step, '--gate test-shard');
+});
+
 Deno.test('matrix preserves type checks, browser policy, receipts and required Garnet/Redis tests', async () => {
   const block = job(await workflow(), 'check-test-shard');
   assertStringIncludes(block, 'fail-fast: false');
@@ -125,7 +134,11 @@ Deno.test('matrix preserves type checks, browser policy, receipts and required G
   );
   assertStringIncludes(block, 'docker save --output "$image_cache" netscript-ci-garnet:locked');
   assertStringIncludes(block, 'key: ${{ runner.os }}-ci-image-${{ env.CI_GARNET_IMAGE }}-v1');
-  assert(/CI_GARNET_IMAGE: ghcr\.io\/microsoft\/garnet:2\.\d+\.\d+@sha256:[a-f0-9]{64}/.test(await workflow()));
+  assert(
+    /CI_GARNET_IMAGE: ghcr\.io\/microsoft\/garnet:2\.\d+\.\d+@sha256:[a-f0-9]{64}/.test(
+      await workflow(),
+    ),
+  );
   assertStringIncludes(block, 'CI Garnet $mode:');
   assertStringIncludes(block, '$GITHUB_STEP_SUMMARY');
 });

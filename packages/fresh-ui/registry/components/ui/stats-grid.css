@@ -1,8 +1,9 @@
-/* Container-adaptive metrics: explicit columns cap, rather than replace, auto-fit. */
+/* Columns cap auto-fit. */
 .ns-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: var(--ns-kpi-gap, var(--ns-space-4));
+  --ns-stats-gap: var(--ns-kpi-gap, var(--ns-space-4));
+  gap: var(--ns-stats-gap);
 }
 .ns-stats-grid[data-columns='2'] {
   --ns-stats-columns: 2;
@@ -12,11 +13,14 @@
 }
 .ns-stats-grid[data-columns='4'] {
   --ns-stats-columns: 4;
+  /* Wrap four cards in pairs. */
+  --ns-stats-pair: clamp(0px, (52rem + 3 * var(--ns-stats-gap) - 100%) * 9999,
+    (100% - var(--ns-stats-gap)) / 2);
 }
 .ns-stats-grid[data-columns] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem,
-    calc((100% - (var(--ns-stats-columns) - 1) * var(--ns-kpi-gap, var(--ns-space-4))) /
-    var(--ns-stats-columns))
+    calc((100% - (var(--ns-stats-columns) - 1) * var(--ns-stats-gap)) /
+    var(--ns-stats-columns)), var(--ns-stats-pair, 0px)
     )), 1fr));
 }
 .ns-card.ns-stats-grid__card {
@@ -44,6 +48,7 @@
   border-inline-start-width: var(--ns-kpi-first-left, 0px);
 }
 .ns-card.ns-stats-grid__card > .ns-stats-grid__body {
+  container-type: inline-size;
   display: grid;
   min-width: 0;
   gap: var(--ns-stack-gap, var(--ns-space-2));
@@ -62,22 +67,53 @@
   font-size: var(--ns-text-2xs);
   font-weight: var(--ns-weight-eyebrow, 500);
   line-height: var(--ns-leading-normal);
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
   letter-spacing: var(--ns-tracking-label, var(--ns-tracking-wide));
   color: var(--ns-muted-fg);
 }
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-stats-grid__label {
+  font-size: var(--ns-text-label);
+  line-height: var(--ns-leading-label);
+}
 .ns-stats-grid__icon {
   display: inline-flex;
-  color: var(--ns-muted-fg);
+  /* Keep the icon clear of the next label in a grid without gutters. */
+  margin-inline-end: max(0px, var(--ns-space-3) - var(--ns-stats-gap) - var(--ns-kpi-pad-x));
+  color: var(--ns-tone-text, var(--ns-muted-fg));
+}
+.ns-stats-grid__card[data-tone='primary'] {
+  --ns-tone: var(--ns-primary);
+  --ns-tone-fg: var(--ns-primary-fg);
+  --ns-tone-text: var(--ns-primary-text);
+}
+.ns-stats-grid__card[data-tone='info'] {
+  --ns-tone: var(--ns-info, var(--ns-secondary));
+  --ns-tone-fg: var(--ns-info-fg, var(--ns-secondary-fg));
+  --ns-tone-text: var(--ns-info-text, var(--ns-secondary-text));
+}
+.ns-stats-grid__card[data-tone='success'] {
+  --ns-tone: var(--ns-success);
+  --ns-tone-fg: var(--ns-success-fg);
+  --ns-tone-text: var(--ns-success-text);
+}
+.ns-stats-grid__card[data-tone='warning'] {
+  --ns-tone: var(--ns-warning);
+  --ns-tone-fg: var(--ns-warning-fg);
+  --ns-tone-text: var(--ns-warning-text);
+}
+.ns-stats-grid__card[data-tone='destructive'] {
+  --ns-tone: var(--ns-destructive);
+  --ns-tone-fg: var(--ns-destructive-fg);
+  --ns-tone-text: var(--ns-destructive-text);
 }
 .ns-stats-grid__value {
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--ns-font-kpi, var(--ns-font-sans));
-  font-size: var(--ns-text-kpi, var(--ns-text-3xl));
+  font-size: min(var(--ns-text-kpi, var(--ns-text-3xl)), 20cqi);
   font-weight: var(--ns-weight-kpi, 500);
-  line-height: var(--ns-leading-kpi, var(--ns-leading-normal));
-  letter-spacing: var(--ns-tracking-kpi, var(--ns-tracking-tight));
+  line-height: min(var(--ns-leading-kpi, var(--ns-space-9)), 26cqi);
+  letter-spacing: max(var(--ns-tracking-kpi, var(--ns-tracking-tight)), -0.03em);
   font-variant-numeric: tabular-nums;
   color: inherit;
 }
@@ -85,19 +121,34 @@
   margin: 0;
   font-size: var(--ns-text-small, var(--ns-text-sm));
   line-height: var(--ns-leading-small, var(--ns-leading-relaxed));
+  font-variant-numeric: tabular-nums;
   color: var(--ns-muted-fg);
   overflow-wrap: anywhere;
 }
 .ns-stats-grid__delta {
+  display: inline-block;
+  max-width: 100%;
   margin-inline-end: var(--ns-space-1);
+  font-family: var(--ns-font-number, inherit);
+  font-variant-numeric: tabular-nums;
 }
-.ns-stats-grid__card[data-delta='up'] .ns-stats-grid__delta {
+.ns-stats-grid__delta > svg {
+  display: inline-block;
+  margin-inline-end: 0.25em;
+  vertical-align: -0.125em;
+}
+.ns-stats-grid__delta[data-tone='success'] {
   color: var(--ns-success-text);
 }
-.ns-stats-grid__card[data-delta='down'] .ns-stats-grid__delta {
+.ns-stats-grid__delta[data-tone='destructive'] {
   color: var(--ns-destructive-text);
 }
+.ns-stats-grid__delta[data-tone='warning'] {
+  color: var(--ns-warning-text);
+}
 .ns-stats-grid__card[data-variant='hero'] {
+  --ns-tone-text: var(--ns-primary-fg);
+
   background: var(--ns-primary);
   color: var(--ns-primary-fg);
 }
@@ -108,19 +159,13 @@
   color: inherit;
 }
 
-/* The outer T/R/B frame and each cell's left rule also work after wrapping.
-   An upward shadow supplies one horizontal seam; clipping hides the first row's. */
+/* A clipped shadow draws one seam between rows after wrapping. */
 .ns-stats-grid[data-joined='true'] {
-  gap: 0;
+  --ns-stats-gap: 0px;
   border: var(--ns-border-width) solid var(--ns-kpi-border);
   border-inline-start: 0;
   border-radius: var(--ns-radius-card);
   overflow: hidden;
-}
-.ns-stats-grid[data-joined='true'][data-columns] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem,
-    calc(100% / var(--ns-stats-columns))
-    )), 1fr));
 }
 .ns-stats-grid[data-joined='true'] > .ns-stats-grid__card {
   border: 0;
@@ -132,8 +177,7 @@
   padding-inline: var(--ns-card-padding, var(--ns-space-5));
 }
 
-/* Decorations are opt-in content and opt-in theme roles. Unsupported style
-   queries fail closed to no decoration; no hidden content consumes layout space. */
+/* Only show the decorations the theme enables. */
 .ns-stats-grid__sparkline,
 .ns-stats-grid__ticks,
 .ns-stats-grid__blockbars {
@@ -142,6 +186,17 @@
 @container style(--ns-deco-sparkline: 1) {
   .ns-stats-grid__sparkline {
     display: block;
+  }
+}
+/* The figure already states the latest value and change. */
+.ns-stats-grid__card[data-variant='hero'] > .ns-stats-grid__sparkline {
+  --ns-chart-height: var(--ns-space-14);
+}
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend'] {
+  --ns-chart-1: var(--ns-tone-text, currentColor);
+
+  &:is([data-form='line'], [data-form='area']) {
+    block-size: var(--ns-chart-height, var(--ns-space-7));
   }
 }
 @container style(--ns-deco-ticks: 1) {
@@ -157,59 +212,37 @@
 
 @media (max-width: 36rem) {
   .ns-stats-grid {
+    --ns-stats-gap: var(--ns-space-3);
+  }
+  .ns-stats-grid:is(*, [data-columns]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--ns-space-3);
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-  & [data-scope='stats-grid'][data-part='root'] {
-    gap: var(--ns-kpi-gap);
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+  /* Cards without a frame keep their distance on a phone. */
+  & [data-scope='stats-grid'][data-part='root']:not([data-joined='true']) {
+    --ns-stats-gap: var(--ns-kpi-gap);
   }
 
   & [data-scope='stats-grid'][data-part='card'][data-variant='default'] {
-    background: var(--ns-card-bg);
-    border-color: var(--ns-card-border);
-    border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
-    border-radius: var(--ns-radius-card);
     box-shadow: none;
   }
 
   & [data-scope='stats-grid'][data-part='body'] {
-    padding: var(--ns-space-3) 0;
-    gap: var(--ns-space-1);
+    padding: var(--ns-card-padding) 0;
+    gap: var(--ns-space-2);
   }
 
   & [data-scope='stats-grid'][data-part='label'] {
-    font-family: var(--ns-font-eyebrow);
-    font-size: var(--ns-text-label);
-    font-weight: var(--ns-weight-eyebrow);
-    line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-wide);
   }
 
-  & [data-scope='stats-grid'][data-part='value'] {
-    font-family: var(--ns-font-kpi);
-    font-size: var(--ns-text-kpi);
-    font-weight: var(--ns-weight-kpi);
-    line-height: var(--ns-leading-kpi);
-    letter-spacing: var(--ns-tracking-kpi);
-  }
-
   & [data-scope='stats-grid'][data-part='detail'] {
-    font-family: var(--ns-font-sans);
-    font-size: var(--ns-text-small);
     font-weight: var(--ns-weight-small);
-    line-height: var(--ns-leading-small);
     letter-spacing: var(--ns-tracking-small);
   }
-}
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Joined metrics retain their single clipped frame under Utility role bindings. */
-  & [data-scope='stats-grid'][data-part='root'][data-joined='true'] {
-    gap: 0;
-  }
+
   & [data-scope='stats-grid'][data-part='root'][data-joined='true'] > [data-part='card'] {
     border: 0;
     border-inline-start: var(--ns-border-width) solid var(--ns-kpi-border);

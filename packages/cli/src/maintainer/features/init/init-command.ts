@@ -7,7 +7,7 @@ import {
   type MaintainerInitDependencies,
   orchestrateMaintainerInit,
 } from './orchestrate-maintainer-init.ts';
-import { PresetRegistry } from '../../../kernel/application/registries/preset-registry.ts';
+import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 
 const DB_ENGINE_CHOICES: readonly DbEngineChoice[] = [
   'postgres',
@@ -17,6 +17,7 @@ const DB_ENGINE_CHOICES: readonly DbEngineChoice[] = [
   'none',
 ];
 const EDITOR_CHOICES: readonly EditorChoice[] = ['none', 'zed', 'vscode'];
+const STARTER_IDS = DEFAULT_STARTER_REGISTRY.entries().map(([id]) => id);
 
 /** Dependencies for the maintainer `init` command handler. */
 export interface MaintainerInitCommandDependencies {
@@ -70,18 +71,13 @@ export function createMaintainerInitCommand(
     .option('--path <path:string>', 'Target directory for scaffold output')
     .option('--dry-run', 'Preview scaffold plan without writing files', { default: false })
     .option('--json', 'Emit a single machine-readable JSON result', { default: false })
-    .option('--from <preset:string>', 'Apply a named scaffold preset')
-    .option('--preset <code:string>', 'UI preset code, theme/preset JSON URL, or token preset id')
+    .option('--from <starter:string>', `Create the app from a starter (${STARTER_IDS.join(' | ')})`)
+    .option(
+      '--preset <code:string>',
+      'UI preset code, local theme JSON file, theme/preset URL, or token preset id',
+    )
     .action(async (options, name: string): Promise<void> => {
-      if (options.from !== undefined) {
-        const presets = new PresetRegistry();
-        if (presets.entries().length === 0) {
-          throw new Error('no presets registered');
-        }
-        if (presets.get(options.from) === undefined) {
-          throw new Error(`preset "${options.from}" is not registered`);
-        }
-      }
+      if (options.from !== undefined) DEFAULT_STARTER_REGISTRY.require(options.from);
       const includeService = options.service === true ||
         options.serviceName !== undefined ||
         options.servicePort !== undefined;

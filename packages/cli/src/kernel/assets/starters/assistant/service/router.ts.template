@@ -1,0 +1,8 @@
+/** Versions of the assistant API. Add `v2` next to `v1` so existing callers keep working. */
+import { type AssistantV1Dependencies, createAssistantV1 } from './routers/v1.ts';
+
+export function createRouter(dependencies: AssistantV1Dependencies) {
+  return { v1: { assistant: createAssistantV1(dependencies) } };
+}
+
+export type Router = ReturnType<typeof createRouter>;

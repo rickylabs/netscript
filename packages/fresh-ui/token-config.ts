@@ -30,4 +30,40 @@ export {
   type McpUiStyleVariables,
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
-export { BRAND_RADIUS_PRESETS, type BrandRadiusPreset } from './src/tokens/theme/theme-contract.ts';
+export {
+  BRAND_RADIUS_PRESETS,
+  type BrandRadiusPreset,
+  isThemeGray,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGrayName,
+  type ThemeGroundPreset,
+  type ThemeTintLevel,
+} from './src/tokens/theme/theme-contract.ts';
+export {
+  type CatalogFont,
+  catalogFontImportUrl,
+  closestFontWeight,
+  findCatalogFont,
+  findCatalogFontByFamily,
+  FONT_CATALOG,
+  FONT_KINDS,
+  type FontKind,
+  formatCatalogFontStack,
+  loadedFontWeights,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
+} from './src/tokens/theme/font-catalog.ts';
+export {
+  formatThemeCode,
+  parseThemeCode,
+  THEME_CODE_MAX_LENGTH,
+  THEME_CODE_PREFIX,
+  THEME_SETTINGS,
+  type ThemeChoice,
+  ThemeCodeError,
+  type ThemeSettingName,
+  type ThemeSettingRule,
+  type ThemeSettings,
+} from './src/tokens/theme/theme-code.ts';

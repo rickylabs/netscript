@@ -3,7 +3,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 
 export const examplesPage = definePage().withRoute(appRoutes.examples)
-  .withMeta(() => ({ title: '{{name}} — Examples', description: 'Reference routes generated for this application.' }))
+  .withMeta(() => ({ title: 'Examples | {{name}}', description: 'Reference routes generated for this application.' }))
   .withLayer('examples', ExamplesView, () => ({
     canonicalHref: {{serviceExampleHref}},
     examples: [

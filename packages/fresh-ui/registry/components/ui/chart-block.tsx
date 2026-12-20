@@ -2,12 +2,10 @@
  * @component ChartBlock
  * @layer 2
  * @depends theme-seed
- * @description Inline, token-driven metric chart — horizontal bars (default,
- * for long categorical labels) or a vertical column chart with y-axis ticks.
- * Intents via data-tone; never a hardcoded color.
+ * @description Small bar chart with horizontal or vertical bars.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -24,7 +22,7 @@ export interface ChartDatum {
   tone?: ChartTone;
 }
 
-interface ChartBlockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+interface ChartBlockProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   data: ChartDatum[];
   title?: string;
   sub?: string;

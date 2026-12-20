@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { AnchorHTMLAttributes, ComponentChildren, JSX } from 'preact';
 import { useNavigationContext } from './context.ts';
 import type { DefinePageNavigationContextValue } from './context.ts';
 import type {
@@ -12,55 +12,97 @@ import type {
   ValidatedRouteHref,
 } from '../types.ts';
 
+/** Minimal route target carrying pattern, optional schemas, and compile-time param types. */
 export interface TypedRouteTarget<
   TPath extends object = EmptyRecord,
   TSearch extends object = EmptyRecord,
 > {
+  /** Fresh route pattern used to generate hrefs. */
   readonly routePattern: string;
+  /** Optional typed path-parameter schema. */
   readonly pathSchema?: PathParamSchema<TPath>;
+  /** Optional typed search-parameter schema. */
   readonly searchSchema?: SearchParamSchema<TSearch>;
+  /** Compile-time-only carrier for inferred path and search state. */
   readonly $types?: {
     path: TPath;
     search: TSearch;
   };
 }
 
+/** Extract the typed path state from a {@link TypedRouteTarget}. */
 export type TypedRoutePathOf<TTarget extends TypedRouteTarget<object, object>> = NonNullable<
   TTarget['$types']
 >['path'];
 
+/** Extract the typed search state from a {@link TypedRouteTarget}. */
 export type TypedRouteSearchOf<TTarget extends TypedRouteTarget<object, object>> = NonNullable<
   TTarget['$types']
 >['search'];
 
+/** Infer the typed path state from a route target. */
 export type InferRoutePath<TTarget extends TypedRouteTarget<object, object>> = TypedRoutePathOf<
   TTarget
 >;
+
+/** Infer the typed search state from a route target. */
 export type InferRouteSearch<TTarget extends TypedRouteTarget<object, object>> = TypedRouteSearchOf<
   TTarget
 >;
 
+/** Current parsed route path and search state returned by route hooks. */
 export interface CurrentRouteState<TTarget extends TypedRouteTarget<object, object>> {
+  /** Parsed path parameters for the active route. */
   readonly path: TypedRoutePathOf<TTarget>;
+  /** Parsed search parameters for the active route. */
   readonly search: TypedRouteSearchOf<TTarget>;
 }
 
-export interface FreshLinkAttributes extends JSX.HTMLAttributes<HTMLAnchorElement> {
+/**
+ * Roles permitted on a navigation anchor across supported Preact versions.
+ */
+export type FreshLinkAriaRole =
+  | 'link'
+  | 'button'
+  | 'checkbox'
+  | 'menuitem'
+  | 'menuitemcheckbox'
+  | 'menuitemradio'
+  | 'option'
+  | 'radio'
+  | 'switch'
+  | 'tab'
+  | 'treeitem'
+  | 'doc-backlink'
+  | 'doc-biblioref'
+  | 'doc-glossref'
+  | 'doc-noteref';
+
+/** Fresh-compatible anchor attributes accepted by typed link helpers. */
+export interface FreshLinkAttributes extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'role'> {
+  /** Optional ARIA role permitted on anchor elements. */
+  role?: FreshLinkAriaRole;
+  /** Enables or disables Fresh client-side navigation on the anchor. */
   'f-client-nav'?: boolean;
 }
 
+/** Fresh-compatible partial navigation anchor attributes. */
 export interface FreshPartialLinkAttributes extends FreshLinkAttributes {
+  /** Partial route href used for Fresh partial swaps. */
   'f-partial'?: string;
 }
 
+/** Conditional path-parameter input required when a route has dynamic path segments. */
 export type TypedRoutePathInput<TPath extends object> = HasPathParams<TPath> extends true
   ? { path: TPath }
   : { path?: TPath };
 
+/** Partial search-parameter update object or updater callback. */
 export type RouteSearchUpdate<TSearch extends object> =
   | Partial<TSearch>
   | ((prev: TSearch) => Partial<TSearch>);
 
+/** Input accepted by `getLinkProps(...)` for a typed route target. */
 export type GetLinkPropsInput<TTarget extends TypedRouteTarget<object, object>> =
   & Omit<FreshLinkAttributes, 'children' | 'href'>
   & TypedRoutePathInput<TypedRoutePathOf<TTarget>>
@@ -71,11 +113,13 @@ export type GetLinkPropsInput<TTarget extends TypedRouteTarget<object, object>> 
     preserveSearchParams?: boolean;
   };
 
+/** Input accepted by a route-bound `getLinkProps(...)` helper without `to`. */
 export type BoundGetLinkPropsInput<TTarget extends TypedRouteTarget<object, object>> = Omit<
   GetLinkPropsInput<TTarget>,
   'to'
 >;
 
+/** Props accepted by the typed `Link` navigation component. */
 export type LinkProps<TTarget extends TypedRouteTarget<object, object>> =
   & Omit<FreshLinkAttributes, 'href'>
   & TypedRoutePathInput<TypedRoutePathOf<TTarget>>
@@ -87,6 +131,7 @@ export type LinkProps<TTarget extends TypedRouteTarget<object, object>> =
     preserveSearchParams?: boolean;
   };
 
+/** Props accepted by a route-bound `Link` component without `to`. */
 export type BoundLinkProps<TTarget extends TypedRouteTarget<object, object>> = Omit<
   LinkProps<TTarget>,
   'to'

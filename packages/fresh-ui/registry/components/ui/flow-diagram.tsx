@@ -2,11 +2,10 @@
  * @component FlowDiagram
  * @layer 2
  * @depends theme-seed cn
- * @description Copy-owned declarative node-and-edge flow diagram rendered with semantic `--ns-*`
- * tokens and zero external graph dependencies.
+ * @description Diagram of steps and the connections between them, with the state of each step.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { Icon, type IconName, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
@@ -43,7 +42,7 @@ export interface FlowDiagramEdge {
 }
 
 /** Props for {@link FlowDiagram}. */
-export interface FlowDiagramProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'title'> {
+export interface FlowDiagramProps extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'title'> {
   /** Ordered list of diagram nodes. */
   readonly nodes: readonly FlowDiagramNode[];
   /** Directed edges connecting nodes by ID. */

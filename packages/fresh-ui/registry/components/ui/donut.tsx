@@ -2,12 +2,10 @@
  * @component Donut
  * @layer 2
  * @depends theme-seed
- * @description Token-driven donut/pie chart — SVG arc segments (stroke-dasharray)
- * with a center total and a legend. Segment colors come from data-tone or a
- * semantic-token cycle; never a hardcoded color.
+ * @description Ring chart with the total in its center and a legend.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -24,7 +22,7 @@ export interface DonutDatum {
   tone?: DonutTone;
 }
 
-interface DonutProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+interface DonutProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   data: DonutDatum[];
   /** Override the center label (defaults to the sum). */
   total?: string | number;

@@ -1,6 +1,6 @@
 {
   "name": "@netscript/database",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "description": "Database adapter contracts, Prisma driver helpers, tracing, and schema tooling for NetScript packages.",
   "license": "Apache-2.0",
   "exports": {
@@ -16,6 +16,7 @@
     "./tracing": "./prisma-tracing.ts",
     "./testing": "./testing/mod.ts",
     "./commands": "./commands.ts",
+    "./commands/prisma": "./src/commands/adapters/prisma-transactions.ts",
     "./commands/postgres": "./commands-postgres.ts",
     "./pg-fast": "./pg-fast.ts"
   },
@@ -23,7 +24,7 @@
     "postgres": "npm:postgres@4.2.0"
   },
   "tasks": {
-    "check": "deno check --unstable-kv ./mod.ts ./ports/mod.ts ./adapters/mod.ts ./adapters/postgres.adapter.ts ./adapters/mssql.adapter.ts ./adapters/mysql.adapter.ts ./connection-strings/postgres.ts ./extensions/mod.ts ./scripts/mod.ts ./prisma-tracing.ts ./testing/mod.ts commands.ts ./commands-postgres.ts ./pg-fast.ts",
+    "check": "deno check --unstable-kv ./mod.ts ./ports/mod.ts ./adapters/mod.ts ./adapters/postgres.adapter.ts ./adapters/mssql.adapter.ts ./adapters/mysql.adapter.ts ./connection-strings/postgres.ts ./extensions/mod.ts ./scripts/mod.ts ./prisma-tracing.ts ./testing/mod.ts commands.ts ./src/commands/adapters/prisma-transactions.ts ./commands-postgres.ts ./pg-fast.ts",
     "test": "deno test --allow-all ./tests/",
     "lint": "deno lint",
     "fmt": "deno fmt --check",

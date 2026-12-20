@@ -57,7 +57,7 @@ export const shellFixtures: readonly ContractRenderFixture[] = [
       </SidebarShell>
     ),
   })),
-  ...(['sidebar', 'floating', 'inset'] as const).map((sidebarVariant) => ({
+  ...(['auto', 'sidebar', 'floating', 'inset'] as const).map((sidebarVariant) => ({
     component: 'sidebar',
     scenario: sidebarVariant + '-native-sections',
     props: ['sidebarVariant', 'navigation'],
@@ -87,8 +87,8 @@ export const shellFixtures: readonly ContractRenderFixture[] = [
   {
     component: 'top-bar',
     scenario: 'docs-slots',
-    props: ['layout', 'topbarBrand', 'topbarStart', 'topbarEnd'],
-    parts: ['brand', 'topbar-start', 'topbar-end'],
+    props: ['layout', 'topbarBrand', 'topbarStart', 'topbarEnd', 'search'],
+    parts: ['brand', 'topbar-start', 'search', 'topbar-end'],
     attributes: ['data-variant'],
     render: () => (
       <SidebarShell
@@ -97,7 +97,8 @@ export const shellFixtures: readonly ContractRenderFixture[] = [
         navigation={navigation}
         brand='N'
         topbarBrand={<a href='/'>NetScript</a>}
-        topbarStart='Search'
+        topbarStart='Docs'
+        search={<button type='button'>Search</button>}
         topbarEnd={<button type='button'>Theme</button>}
       >
         Content

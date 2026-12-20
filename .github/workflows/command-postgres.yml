@@ -4,6 +4,8 @@ on:
     paths:
       - 'packages/database/**'
       - 'packages/cli/src/kernel/adapters/plugin/**'
+      - 'packages/cli/src/kernel/templates/database/**'
+      - 'deno.lock'
       - 'packages/cli/src/public/infra/jsr/**'
       - 'packages/cli/tests/fixtures/install-saga-command-schema.ts'
       - 'packages/plugin-sagas-core/**'

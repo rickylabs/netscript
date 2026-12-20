@@ -1,0 +1,107 @@
+import { Badge, Button, Progress } from '@app/components/ui/mod.ts';
+import { scaffoldDate } from '@app/lib/scaffold-contract.ts';
+import type { loadFulfilment } from '@app/lib/shop.ts';
+import type { OrderDetail, OrderStatus } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+export type FulfilmentData = Awaited<ReturnType<typeof loadFulfilment>>;
+
+const JOURNEY = [
+  ['order', 'Order accepted'],
+  ['payment', 'Payment confirmed'],
+  ['shipping', 'Shipped to customer'],
+] as const;
+
+/** How many of these steps an order in each state has behind it. */
+const FINISHED: Readonly<Record<OrderStatus, number>> = {
+  pending: 0,
+  awaiting_payment: 1,
+  paid: 2,
+  shipped: 3,
+  refunded: 2,
+  cancelled: 0,
+};
+
+/** Progress of the background job, and the steps that the saga has saved for the order. */
+export function OrderFulfilment(
+  { order, fulfilment, locale }: {
+    order: OrderDetail;
+    fulfilment: FulfilmentData;
+    locale?: string;
+  },
+) {
+  if (fulfilment.state !== 'ready') {
+    return (
+      <section class='workspace-section'>
+        <header class='workspace-section-heading'>
+          <h2>Fulfilment</h2>
+        </header>
+        <p class='workspace-muted'>
+          The background services do not answer. Start them, then refresh this page.
+        </p>
+      </section>
+    );
+  }
+  const { execution, instance } = fulfilment.data;
+  const closed = ['shipped', 'cancelled', 'refunded'].includes(order.status);
+  return (
+    <>
+      <section class='workspace-section' data-order-worker={execution?.status ?? 'idle'}>
+        <header class='workspace-section-heading'>
+          <div>
+            <h2>Fulfilment</h2>
+            <p>A background job picks, packs and ships the order.</p>
+          </div>
+          <Badge variant={execution?.status === 'completed' ? 'success' : 'muted'}>
+            {execution?.status ?? 'Not started'}
+          </Badge>
+        </header>
+        {execution && (
+          <>
+            <Progress value={execution.progressPercent ?? 0} max={100} label='Fulfilment progress' />
+            <p>{execution.progressMessage ?? 'The job waits for a worker.'}</p>
+            <p class='workspace-muted'>
+              Started {scaffoldDate(execution.startedAt ?? execution.triggeredAt, locale, true)}
+            </p>
+          </>
+        )}
+        <div class='shop-actions'>
+          <form method='post' action={`/admin/orders/${order.id}/fulfil`}>
+            <Button type='submit' disabled={closed}>Fulfil order</Button>
+          </form>
+          <form method='post' action={`/admin/orders/${order.id}/webhook`}>
+            <Button type='submit' variant='outline' disabled={closed}>Send delivery webhook</Button>
+          </form>
+          <Button type='link' variant='ghost' href={`/admin/orders/${order.id}`}>Refresh</Button>
+        </div>
+      </section>
+      <section class='workspace-section' data-order-saga={instance?.status ?? 'idle'}>
+        <header class='workspace-section-heading'>
+          <div>
+            <h2>Order journey</h2>
+            <p>The payment is a test. It charges nothing.</p>
+          </div>
+          <Badge variant={instance?.status === 'completed' ? 'success' : 'muted'}>
+            {instance?.status ?? 'Not started'}
+          </Badge>
+        </header>
+        <ol class='workspace-timeline'>
+          {JOURNEY.map(([key, label], index) => {
+            const time = instance?.state[key];
+            const done = typeof time === 'string' || index < FINISHED[order.status];
+            return (
+              <li key={key} class='shop-step' data-done={done}>
+                <span class='workspace-timeline-dot' />
+                <div>
+                  <strong>{label}</strong>
+                  {typeof time === 'string'
+                    ? <time dateTime={time}>{scaffoldDate(time, locale, true)}</time>
+                    : <p>{done ? 'Done' : closed ? 'Stopped' : 'Waiting'}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </>
+  );
+}

@@ -220,8 +220,8 @@ async function initializeKv(config?: SharedKvConfig): Promise<WatchableKv> {
     if (!factory) {
       throw new KvConnectionError(
         'Redis/Garnet KV provider was auto-detected but the Redis adapter is not registered. ' +
-          "Add `import '@netscript/kv/redis';` to your service entrypoint to opt-in. " +
-          'Frontend/SSR apps should use Deno KV instead (set CACHE_PROVIDER=denokv).',
+          "Add `import '@netscript/kv/redis';` to your entrypoint to opt-in, " +
+          'use Deno KV on Deno (`CACHE_PROVIDER=denokv`), or disable server KV caching (`deploy.serverCache: false`).',
       );
     }
 
@@ -239,6 +239,17 @@ async function initializeKv(config?: SharedKvConfig): Promise<WatchableKv> {
     throw new KvConnectionError(
       'Nitro KV auto-detection is reserved for the future NitroKvAdapter and is not implemented yet.',
     );
+  }
+
+  if (typeof Deno === 'undefined' || typeof Deno.openKv !== 'function') {
+    const detail = typeof Deno !== 'undefined'
+      ? 'Deno KV requires running Deno with `--unstable-kv`. ' +
+        "Pass `--unstable-kv`, opt into Redis/Garnet (`import '@netscript/kv/redis'` and set `REDIS_URI` or `GARNET_URI`), " +
+        'or disable server KV caching (`deploy.serverCache: false` / `NETSCRIPT_SERVER_CACHE=false`).'
+      : 'Deno KV is not available in this runtime. ' +
+        "On Node or Bun, opt into Redis/Garnet (`import '@netscript/kv/redis'` and set `REDIS_URI` or `GARNET_URI`), " +
+        'or disable server KV caching (`deploy.serverCache: false` / `NETSCRIPT_SERVER_CACHE=false`).';
+    throw new KvConnectionError(detail);
   }
 
   activeProvider = 'deno-kv';

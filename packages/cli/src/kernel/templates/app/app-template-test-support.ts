@@ -11,7 +11,6 @@ import {
 export const SAMPLE_APP_VARS = {
   name: 'test-project',
   appName: 'dashboard',
-  appPort: '8010',
   hasService: 'true',
   serviceExampleHref: 'appRoutes.serviceExample.href()',
   serviceExampleEntries:

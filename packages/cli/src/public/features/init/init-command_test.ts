@@ -1,6 +1,8 @@
 import { assertEquals, assertRejects } from '@std/assert';
+import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 import type { InitPipelineContext } from '../../../kernel/application/scaffold/context.ts';
 import { validateOptions } from '../../../kernel/application/scaffold/validate-init.ts';
+import { SHOP_STARTER } from '../../../kernel/domain/scaffold/starters.ts';
 import type { PromptPort } from '../../../kernel/ports/prompt-port.ts';
 import { createInitCommand } from './init-command.ts';
 import { resolveInteractiveInitInput } from './init-interactive.ts';
@@ -11,7 +13,7 @@ const noopPrompt: PromptPort = {
   select: (_message, options) => Promise.resolve(options[0]),
 };
 
-Deno.test('init --from rejects unregistered presets before writing', async () => {
+Deno.test('init --from rejects unknown starters before writing', async () => {
   const command = createInitCommand({
     initAgent: () => Promise.reject(new Error('agent init must not run')),
     initContext: {} as never,
@@ -19,10 +21,11 @@ Deno.test('init --from rejects unregistered presets before writing', async () =>
     prompt: noopPrompt,
   });
 
+  const names = DEFAULT_STARTER_REGISTRY.entries().map(([id]) => id);
   await assertRejects(
     () => command.parse(['--from', 'api-only']),
     Error,
-    'preset "api-only" is not registered',
+    `Unknown starter "api-only". Available starters: ${names.join(', ')}.`,
   );
 });
 
@@ -203,6 +206,36 @@ Deno.test('interactive init prompts for all missing scaffold choices', async () 
     'input:Frontend application name:interactive-app-web',
     'confirm:Scaffold a shared cache?:true',
     'select:Cache backend:garnet',
+  ]);
+});
+
+Deno.test('interactive init asks only for the choices that a starter leaves open', async () => {
+  const calls: string[] = [];
+  const prompt: PromptPort = {
+    input(message, options) {
+      calls.push(`input:${message}`);
+      return Promise.resolve(options?.defaultValue ?? '');
+    },
+    confirm: () => Promise.reject(new Error('a starter skips the service and cache questions')),
+    select(message, options, config) {
+      calls.push(`select:${message}:${options.join('|')}`);
+      return Promise.resolve(config?.defaultValue ?? options[0]);
+    },
+  };
+
+  const { name, options } = await resolveInteractiveInitInput(
+    prompt,
+    { from: 'shop' },
+    'my-shop',
+    () => 'cwd-name',
+    true,
+    SHOP_STARTER,
+  );
+
+  assertEquals([name, options.db, options.appName], ['my-shop', 'sqlite', 'my-shop-web']);
+  assertEquals(calls, [
+    'select:Database engine:sqlite|postgres',
+    'input:Frontend application name',
   ]);
 });
 

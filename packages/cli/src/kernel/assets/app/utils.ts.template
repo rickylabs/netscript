@@ -1,4 +1,4 @@
-import { createDefine } from 'fresh';
+import { createDefine } from '@netscript/fresh-runtime';
 import { definePage as createDefinePage } from '@netscript/fresh/builders';
 
 import type { AppTheme } from '@app/lib/theme.ts';

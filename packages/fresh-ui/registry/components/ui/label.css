@@ -28,7 +28,7 @@
   line-height: var(--ns-leading-label, var(--ns-leading-caption));
   font-weight: var(--ns-weight-eyebrow, 400);
   letter-spacing: var(--ns-tracking-label, var(--ns-label-tracking));
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
   color: var(--ns-muted-fg);
 }
 
@@ -52,7 +52,7 @@
   color: var(--ns-destructive-text);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='label'][data-part='root'],
   & [data-scope='field'][data-part='label'] {

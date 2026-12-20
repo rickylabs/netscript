@@ -29,6 +29,9 @@ commands to Deno Deploy (`netscript deploy deno-deploy <op>`) and to the Aspire-
 
 Windows deploy settings live under `deploy.targets.windows` (previously `deploy.windows`).
 
+For listener sharing, database pool sizing, container builds and tracing checks, see
+[Tune a service for production](/services-sdk/how-to/run-a-service-in-production/).
+
 ## Prerequisites
 
 You need a working, type-checked workspace. If you haven't built one, start with the
@@ -78,9 +81,119 @@ The <code>Permissions</code> array on each resource is the exact Deno permission
 
 ## Step 2 — Build and validate a release artifact
 
-Each Deno process runs from source; there is no build step that produces a single bundle. Your
-build is: validate, cache dependencies and, optionally, pre-generate the database client and
-plugin registries so the container does no generation at boot.
+### Compile one service for a container
+
+Run `netscript compile` from the directory containing `deno.json` or `deno.jsonc`. The command
+needs a Deno 2.9 lockfile covering the entrypoint and its workers. Generate the Prisma client
+first if needed. A NetScript workspace is optional.
+
+```sh
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env --allow-read=/proc/self/limits
+dist/app
+```
+
+The compiler builds the reachable modules in a temporary directory with `nodeModulesDir: "none"`.
+It verifies locked versions, npm dependency edges and integrity metadata before bundling. If the
+lock is stale, run `deno install --entrypoint src/main.ts` with the worker paths appended, review
+the resulting lock and commit it. If the compiler reports conflicting peer or external package
+resolutions, align the dependency versions. A failed bundle leaves the previous binary in place. Use
+`--no-bundle` to compile the original module graph directly. This usually increases binary size.
+
+- Use repeatable `--allow-*` options for the deployed process. Narrow network, environment and file
+  grants to what it needs. On Linux, reading `/proc/self/limits` supports descriptor-based load
+  shedding. Keep secrets out of source and assets. Supply credentials to the running process.
+- A service built with `@netscript/service` needs `--allow-env` without a list. One of its
+  OpenTelemetry dependencies reads all variable names at startup, and the process exits if that is
+  denied. A Deno service without it can list names, such as `--allow-env=PORT`.
+- Use `--include assets/message.txt` for individual assets. Worker entrypoints must live in the
+  project. The compiler discovers literal worker URLs in local source files, including
+  `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. It skips worker
+  discovery inside JSR, npm and HTTP dependencies. Use a project-local worker entrypoint and
+  declare the worker in local code. This limit also applies with `--no-bundle`.
+- Keep shared exports in a separate module from the worker entrypoint. Supply `--worker` once
+  for every possible dynamically selected target. Check the reported locations and the final
+  worker list. The compiler cannot determine every runtime choice. Cluster listeners require
+  `--unstable-net` and a supported POSIX target.
+- Run `deno check` on the service and workers before compiling. The compiler skips type checking.
+  Use a trusted Deno cache with the locked packages and target runtime available. The compiler
+  skips copying project `.npmrc` files and forwarding `DENO_AUTH_TOKENS`. If two copies
+  of a package version resolve against different peer sets, inspect them with `deno why` and
+  align their peers before building.
+- Pass `--otel` to compile in Deno tracing. The build ignores the ambient `OTEL_DENO` value. Runtime
+  sampling and exporter settings cannot add tracing to a binary built without it.
+- The target defaults to the host. Use `--target x86_64-unknown-linux-gnu` to select it explicitly.
+  `--profile auto` chooses target defaults independently of the build host's memory limit.
+  `linux-container` and `windows-service` require matching targets. Set `--max-old-space-size 512`
+  to cap V8 old space at 512 MiB **per isolate**. Other V8 spaces and native memory are additional.
+
+This Dockerfile assumes a Linux HTTP service in `src/` that reads `PORT` and listens on
+`0.0.0.0:8080`. Pass an exact CLI release containing `compile` as the
+`NETSCRIPT_CLI_VERSION` build argument. Copy any additional workspace members and generated
+clients the entrypoint imports into the build stage. Keep credentials outside the build context.
+
+```text
+FROM denoland/deno:2.9.8 AS build
+ARG NETSCRIPT_CLI_VERSION
+RUN deno install --global --root /opt/cli --name netscript --allow-all "jsr:@netscript/cli@${NETSCRIPT_CLI_VERSION}"
+WORKDIR /app
+COPY deno.json deno.lock ./
+COPY src/ ./src/
+RUN deno install --frozen --entrypoint src/main.ts
+RUN /opt/cli/bin/netscript compile src/main.ts --out /out/app --otel \
+    --allow-net=0.0.0.0:8080 --allow-env --allow-read=/proc/self/limits
+
+FROM debian:bookworm-slim
+COPY --from=build /out/app /usr/local/bin/app
+ENV PORT=8080
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/app"]
+```
+
+### Build a service into the web app
+
+A service runs on its own server by default. `NETSCRIPT_UNIFIED_SERVICES` puts services into the
+web app instead, so you deploy one process. Set it when you build the app:
+
+```bash
+NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build
+```
+
+- The value is a list of service names from `appsettings.json`, separated by commas. Only enabled
+  services with the `deno` runtime can be in it. Any other name, or the same name twice, fails the
+  build, and the error lists the available services.
+- An empty or missing value keeps each service on its own server.
+- The variable has no effect on `deno task dev` or on an app that is already built.
+
+The service then answers at the public address of the web app: `/api/rpc/v1/users` for the typed
+client and `/api/users` for its other routes. The access rules, the allowed origins and the size limits of the
+service stay as you defined them. `/health` reports the state of the service when the request has
+the header `Accept: application/json`. Without that header it reports only the web app. The `users`
+service of a new project is public, so set its access rules before you deploy it this way.
+
+Start the built app with the environment variables of the service:
+
+```bash
+SQLITE_URI=file:///srv/data/acme.db DB_PROVIDER=sqlite deno task --cwd apps/dashboard start
+```
+
+For PostgreSQL, use `POSTGRES_URI` and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because
+a relative path starts in the folder where the app runs. Without `DB_PROVIDER`, the service checks
+for a MySQL server when it starts.
+
+To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. If
+you built for another runtime with `NITRO_PRESET`, run `npm start` for `node-server` or
+`bun run start` for `bun`. The folder contains the packages the app needs. Build on the same operating system and processor type as the
+server, because some packages contain native code. An app with the AI chat route also loads the
+`ai/` folder of the project when it runs, so start that app in the project.
+
+If your project has an older `start` task without `--node-modules-dir=manual`, add the flag in
+`apps/dashboard/deno.json`. Without it, the built app does not find the packages of the service.
+
+### Run the workspace from source
+
+Validate, cache dependencies and optionally pre-generate the database client and plugin registries
+so the container does no generation at boot.
 
 1. Validate the workspace:
 
@@ -125,6 +238,8 @@ normalizes engine-specific connection strings to a URL in `database/postgres/pri
 {{ comp.apiTable({ caption: "Production environment a NetScript deployment expects", rows: [
   { name: "POSTGRES_URI", type: "string (url)", desc: "Primary Postgres connection. <code>DATABASE_URL</code> is the accepted fallback. Read by Prisma config." },
   { name: "REDIS_URI / cache url", type: "string", desc: "Redis-compatible cache endpoint for the <code>redis</code> KV/cache resource (the default backend). With <code>--cache-backend garnet</code> the key is <code>GARNET_URI</code> for the <code>garnet</code> resource (managed Redis or Garnet in prod)." },
+  { name: "NETSCRIPT_UNIFIED_SERVICES", type: "string (list)", desc: "Read when you build the web app. Services to put into the app, separated by commas. See <a href=\"#build-a-service-into-the-web-app\">Build a service into the web app</a>." },
+  { name: "DB_PROVIDER", type: "postgres | mysql | mssql | sqlite", desc: "Database engine the service checks when it starts. Aspire sets it. Without it, the service checks for MySQL." },
   { name: "PORT", type: "number", desc: "Per-process listen port. Each service reads it and falls back to its default (assigned dynamically per project at scaffold time)." },
   { name: "OTEL_EXPORTER_OTLP_ENDPOINT", type: "string (url)", desc: "OTLP collector. The AppHost injects the allocated local collector endpoint (http/protobuf)." },
   { name: "NETSCRIPT_SAGA_STORE", type: "kv | prisma", desc: "Durable saga store backend (mandatory when sagas run). Also settable via appsettings <code>sagas.store.backend</code>." },
@@ -160,7 +275,7 @@ Pick based on whether your target understands Aspire:
   }
 ] }) }}
 
-`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.0`,
+`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.2`,
 `Aspire.Hosting.JavaScript` for first-party `addDenoApp` / `withDeno*` hosting, plus your configured
 database integration such as `Aspire.Hosting.PostgreSQL`), enrolled as `"./aspire"` in the root
 Deno workspace via `aspire/deno.json`. `netscript.config.ts` records the same path under

@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g08-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I let only admins call one endpont?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "tutorials/workspace/02-auth"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/auth/sign-in-users/"
+        ],
+        "next": [
+          "/learn/members/03/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g08-q03",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "What's the equivalent of a Passport login redirect when I switch to WorkOS?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "tutorials/workspace/02-auth"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/auth/protect-an-operation/"
+        ]
+      }
+    }
+  }
+]

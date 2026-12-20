@@ -1,15 +1,88 @@
-import { fresh } from '@fresh/plugin-vite';
+import { readFile } from 'node:fs/promises';
+import type { NetScriptConfig } from '@netscript/config';
+import config from '../../netscript.config.ts';
 import tailwindCSS from '@tailwindcss/vite';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 const appRoot = resolve(import.meta.dirname!, '.');
 const workspaceRoot = resolve(import.meta.dirname!, '../..');
 const DESIGN_ROUTE_GROUP_PATTERN = /[\\/]routes[\\/]\(design\)[\\/]/;
 
-export default defineConfig(({ mode }) => {
+async function projectDeploy(source: NetScriptConfig | (() => Promise<NetScriptConfig>)) {
+  const project = typeof source === 'function' ? await source() : source;
+  return project.deploy;
+}
+
+async function configuredServices() {
+  for (const path of ['appsettings.json', 'dotnet/AppHost/appsettings.json']) {
+    try {
+      const settings = JSON.parse(await readFile(resolve(workspaceRoot, path), 'utf8'));
+      return settings?.NetScript?.Services ?? {};
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    }
+  }
+  return {};
+}
+
+// Service composition is a build-time opt-in. Split deployments include no service imports.
+async function serviceEntries(names: string[]) {
+  if (!names.length) return 'export default [];';
+  const services = await configuredServices();
+  // Why a service cannot be part of the app. Undefined means that it can.
+  const problem = (name: string) => {
+    const service = Object.hasOwn(services, name) ? services[name] : undefined;
+    if (!service) return 'it is not in appsettings.json';
+    if (service.Enabled === false) return 'it is disabled in appsettings.json';
+    if ((service.Runtime ?? 'deno').toLowerCase() !== 'deno') return 'it does not run on Deno';
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) {
+      return 'the name must start with a lowercase letter and have only lowercase letters, digits and hyphens';
+    }
+  };
+  const available = Object.keys(services).filter((name) => !problem(name));
+  const imports = names.map((name, index) => {
+    const reason = problem(name) ??
+      (names.indexOf(name) === index ? undefined : 'it is in the list twice');
+    if (reason) {
+      throw new Error(
+        `NETSCRIPT_UNIFIED_SERVICES cannot use the service "${name}": ${reason}. ` +
+          `Available services: ${available.join(', ') || 'none'}.`,
+      );
+    }
+    const service = services[name];
+    const file = resolve(workspaceRoot, service.Workdir ?? 'services/' + name, service.Entrypoint ?? 'src/main.ts');
+    return `import {serviceBuilder as builder${index}, routerName as router${index}} from ${JSON.stringify(file)};`;
+  });
+  const entries = names.map((name, i) => `{name:${JSON.stringify(name)},builder:builder${i},routerName:router${i}}`);
+  return imports.join('\n') + '\nexport default [' + entries.join(',') + '];';
+}
+
+export default defineConfig(async ({ mode, command }) => {
+  const services = command === 'build' ? (process.env.NETSCRIPT_UNIFIED_SERVICES ?? '').split(',').map(name => name.trim()).filter(Boolean) : [];
+  const entries = await serviceEntries(services);
+  const deploy = await projectDeploy(config);
+  const preset = process.env.NITRO_PRESET?.trim() || deploy?.nitroPreset || 'deno-server';
+  if (preset !== 'deno-server' && preset !== 'node-server' && preset !== 'bun') {
+    throw new Error('Unsupported Nitro preset: ' + preset);
+  }
+  // NETSCRIPT_SERVER_CACHE takes precedence over deploy.serverCache in netscript.config.ts.
+  const serverCacheEnv = process.env.NETSCRIPT_SERVER_CACHE?.trim().toLowerCase();
+  if (
+    serverCacheEnv &&
+    serverCacheEnv !== 'false' && serverCacheEnv !== '0' &&
+    serverCacheEnv !== 'true' && serverCacheEnv !== '1'
+  ) {
+    throw new Error('Invalid NETSCRIPT_SERVER_CACHE: expected true, false, 1, or 0');
+  }
+  const serverCache = serverCacheEnv === 'false' || serverCacheEnv === '0'
+    ? false
+    : serverCacheEnv === 'true' || serverCacheEnv === '1'
+    ? true
+    : deploy?.serverCache;
+
   const env = loadEnv(mode, appRoot, '');
   const aliasEntries = [
     { find: '@app/assets', replacement: resolve(appRoot, 'assets') },
@@ -33,17 +106,35 @@ export default defineConfig(({ mode }) => {
   ];
 
   return {
+    // Artifact ownership follows the Vite command, even if NODE_ENV was inherited from dev.
+    define: { 'import.meta.env.NETSCRIPT_BUILD': JSON.stringify(command === 'build') },
     server: {
       port: Number.parseInt(env.NETSCRIPT_VITE_PORT ?? process.env.PORT ?? '5173', 10),
       host: env.NETSCRIPT_VITE_HOST ?? '0.0.0.0',
     },
     plugins: [
-      fresh({
-        islandSpecifiers: ['@netscript/fresh/defer/island'],
-        ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN],
-      }),
       tailwindCSS(),
+      {
+        name: 'netscript:service-entries',
+        resolveId(id) {
+          if (id === 'virtual:netscript-services') {
+            if (this.environment.config.consumer !== 'server') throw new Error('Server-only service import');
+            return '\0' + id;
+          }
+        },
+        load(id) {
+          if (id === '\0virtual:netscript-services') return entries;
+        },
+      } satisfies Plugin,
       createNetScriptVitePlugin({
+        islandSpecifiers: ['@netscript/fresh/defer/island'],
+        unifiedRuntime: {
+          serverDir: 'server',
+          preset,
+          ...(serverCache !== undefined ? { serverCache } : {}),
+        },
+        // Resource layout and route definitions are imported companions, not pages.
+        ignore: [/\.(layout|route)\.[jt]sx?$/, ...(mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN])],
         appRoot,
         workspaceRoot,
         aliasEntries,
@@ -69,8 +160,8 @@ export default defineConfig(({ mode }) => {
           rollupOptions: {
             output: {
               // Fresh serves the filenames from the client manifest as immutable assets.
-              entryFileNames: '[name]-[hash].mjs',
-              chunkFileNames: '[name]-[hash].mjs',
+              entryFileNames: 'assets/[name]-[hash].mjs',
+              chunkFileNames: 'assets/[name]-[hash].mjs',
             },
           },
         },

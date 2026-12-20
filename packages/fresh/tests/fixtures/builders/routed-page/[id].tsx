@@ -1,13 +1,13 @@
 import { definePage } from '../../../../src/application/builders/mod.ts';
 import type {
-  PageHandlers,
-  RoutedPageDefinition,
+  DefinePageHandlers,
+  DefinePageRoutedDefinition,
 } from '../../../../src/application/builders/mod.ts';
 import { z } from 'zod';
 
 type RoutedPageState = { requestId: string };
 type RoutedPagePath = { id: string };
-type RoutedPageDefinitionFixture = RoutedPageDefinition<
+type RoutedPageDefinitionFixture = DefinePageRoutedDefinition<
   RoutedPageState,
   Record<string, never>,
   RoutedPagePath,
@@ -25,6 +25,6 @@ const page: RoutedPageDefinitionFixture = definePage<RoutedPageState>()
   ))
   .build({ routePattern: '/playground/builders/routed-page/[id]' });
 
-export const handler: PageHandlers<RoutedPageState> | undefined = page.handler;
+export const handler: DefinePageHandlers<RoutedPageState> | undefined = page.handler;
 const defaultPage: RoutedPageDefinitionFixture['default'] = page.default;
 export default defaultPage;

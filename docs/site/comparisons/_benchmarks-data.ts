@@ -256,7 +256,8 @@ export const CORE_MYSQL_AND_PG_FRAMEWORKS: readonly CoreFrameworkRow[] = [
     equalLoad975P99Ms: 31.06,
     isNetScript: true,
     priorV010RampRps: 1258.6,
-    note: '1.76x faster than Encore PG (609.9 RPS) and 22.1x lower p99 at ~500 RPS.',
+    note:
+      'Read-only PG 18 ramp. At about 500 RPS, p99 was 12.25 ms for NetScript and 270.42 ms for Encore.ts.',
   },
   {
     id: 'java-spring',
@@ -413,7 +414,7 @@ export const CORE_MYSQL_AND_PG_FRAMEWORKS: readonly CoreFrameworkRow[] = [
     imageMB: 279.6,
     equalLoad500P99Ms: 64.40,
     equalLoad975P99Ms: null,
-    note: '1.8x–2.1x slower than NetScript running on the same Prisma 7 engine.',
+    note: 'MySQL 8.4 with Prisma 7. This run has no PostgreSQL result.',
   },
   {
     id: 'rails',
@@ -477,7 +478,7 @@ export const CORE_MYSQL_AND_PG_FRAMEWORKS: readonly CoreFrameworkRow[] = [
     imageMB: 712.4,
     equalLoad500P99Ms: null,
     equalLoad975P99Ms: null,
-    note: '6.0x behind NetScript source on 1-vCPU CRUD.',
+    note: 'Read-only ramp on MySQL 8.4 with one vCPU.',
   },
 ];
 
@@ -802,7 +803,7 @@ export const SUBSYSTEM_PANELS: readonly SubsystemTrackPanel[] = [
     badge: 'Wave F2 · S1',
     title: 'Full-Stack SSR, Streaming & Hydration',
     summary:
-      'Fresh 2 islands + canonical Preact dedupe cuts SSR RAM -64.8% (210.3 MiB) and leads Next.js 16 by 6.59x on 1 vCPU.',
+      'v0.0.11 Fresh 2 baseline hit 685.5 RPS (6.59x Next.js 16); converged Fresh 3 on next reaches 1,020.4 RPS (9.8x Next.js 16) with 1.10 ms TTFC and 176.6 MB image.',
     metricLabel: 'SSR Load (c=16)',
     unit: 'RPS',
     higherIsBetter: true,

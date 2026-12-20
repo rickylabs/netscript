@@ -1,0 +1,7 @@
+import { createDefine } from 'fresh';
+
+export interface State {
+  requestTag?: string;
+}
+
+export const define = createDefine<State>();

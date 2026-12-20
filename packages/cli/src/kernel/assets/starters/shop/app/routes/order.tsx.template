@@ -1,0 +1,192 @@
+import { Badge, Button, DetailLayout, EmptyState, Facts, PageHeader, Price, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { scaffoldAmount, scaffoldDate, scaffoldInitials, scaffoldLocale, scaffoldStatuses } from '@app/lib/scaffold-contract.ts';
+import { loadFulfilment, loadOrder } from '@app/lib/shop.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { OrderDetail } from '../../../../../contracts/versions/v1/shop.contract.ts';
+import { type FulfilmentData, OrderFulfilment } from '../../(_components)/order-fulfilment.tsx';
+
+interface OrderProps {
+  readonly order: Awaited<ReturnType<typeof loadOrder>>;
+  readonly fulfilment: FulfilmentData;
+  readonly locale?: string;
+}
+
+function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) {
+  const money = (amount: number) => <Price amount={amount} currency={order.currency} locale={locale} />;
+  return (
+    <section class='workspace-section'>
+      <header class='workspace-section-heading'>
+        <h2>
+          Order items <span class='workspace-count'>{order.lines.length}</span>
+        </h2>
+        <Badge variant={scaffoldStatuses[order.status].badgeVariant}>
+          {scaffoldStatuses[order.status].label}
+        </Badge>
+      </header>
+      <ResponsiveTable
+        rows={order.lines}
+        getRowKey={(line) => line.id}
+        columns={[
+          {
+            key: 'product',
+            label: 'Product',
+            priority: 'primary',
+            cell: (line) => (
+              <>
+                <strong>{line.productName}</strong>
+                <span class='workspace-record-description'>{line.variantName}, {line.sku}</span>
+              </>
+            ),
+          },
+          { key: 'quantity', label: 'Quantity', align: 'end', cell: (line) => line.quantity },
+          { key: 'price', label: 'Price', align: 'end', cell: (line) => money(line.unitPrice) },
+          { key: 'total', label: 'Total', align: 'end', cell: (line) => money(line.total) },
+        ]}
+      />
+      <Facts class='shop-totals'>
+        <Facts.Row label={order.status === 'refunded' ? 'Refunded' : 'Order total'} strong>
+          {money(Math.abs(order.amount))}
+        </Facts.Row>
+      </Facts>
+    </section>
+  );
+}
+
+/** The question opens in the page, so nobody returns money with one wrong click. */
+function Refund({ order, locale }: { order: OrderDetail; locale?: string }) {
+  if (order.status !== 'paid' && order.status !== 'shipped') return null;
+  return (
+    <section class='workspace-section'>
+      <header class='workspace-section-heading'>
+        <h2>Refund</h2>
+      </header>
+      <details class='shop-refund'>
+        <summary>Refund this order</summary>
+        <p>
+          The customer gets {scaffoldAmount(order.amount, order.currency, locale)} back.{' '}
+          {order.status === 'paid'
+            ? 'The items go back to the stock.'
+            : 'The items are already sent, so the stock stays the same.'}
+        </p>
+        <form method='post' action={`/admin/orders/${order.id}/refund`} f-client-nav={false}>
+          <Button type='submit' variant='destructive'>Return the payment</Button>
+        </form>
+      </details>
+    </section>
+  );
+}
+
+function OrderAside({ order, locale }: { order: OrderDetail; locale?: string }) {
+  const { customer, shipping } = order;
+  return (
+    <>
+      <section class='workspace-section'>
+        <header class='workspace-section-heading'>
+          <h2>Customer</h2>
+        </header>
+        <div class='workspace-owner'>
+          <span class='workspace-avatar'>{scaffoldInitials(customer.name)}</span>
+          <div>
+            <strong>{customer.name}</strong>
+            <a class='workspace-record-description' href={`mailto:${customer.email}`}>
+              {customer.email}
+            </a>
+            {customer.company && (
+              <span class='workspace-record-description'>{customer.company}</span>
+            )}
+          </div>
+        </div>
+      </section>
+      <section class='workspace-section'>
+        <header class='workspace-section-heading'>
+          <h2>Shipping address</h2>
+        </header>
+        <address class='shop-address'>
+          {shipping.name}
+          <br />
+          {shipping.address}
+          <br />
+          {shipping.country}
+        </address>
+      </section>
+      <section class='workspace-section'>
+        <header class='workspace-section-heading'>
+          <h2>Order</h2>
+        </header>
+        <Facts align='start' divided={false}>
+          <Facts.Row label='Reference'>{order.reference}</Facts.Row>
+          <Facts.Row label='Created'>{scaffoldDate(order.createdAt, locale, true)}</Facts.Row>
+          <Facts.Row label='Last updated'>{scaffoldDate(order.updatedAt, locale, true)}</Facts.Row>
+        </Facts>
+      </section>
+      <Refund order={order} locale={locale} />
+    </>
+  );
+}
+
+function OrderView({ order, fulfilment, locale }: OrderProps) {
+  const data = order.state === 'ready' ? order.data : undefined;
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading'>
+        <PageHeader.Layout>
+          <PageHeader.Main>
+            <PageHeader.Intro>
+              <h1>{data?.reference ?? 'Order'}</h1>
+              {data && (
+                <p>
+                  {data.customer.name}, {scaffoldDate(data.createdAt, locale)}
+                </p>
+              )}
+            </PageHeader.Intro>
+          </PageHeader.Main>
+          <PageHeader.Actions>
+            <Button type='link' href={appRoutes.records.href()} variant='outline'>
+              Back to orders
+            </Button>
+          </PageHeader.Actions>
+        </PageHeader.Layout>
+      </PageHeader>
+      {data
+        ? (
+          <DetailLayout>
+            <DetailLayout.Main>
+              <OrderItems order={data} locale={locale} />
+              <OrderFulfilment order={data} fulfilment={fulfilment} locale={locale} />
+            </DetailLayout.Main>
+            <DetailLayout.Aside>
+              <OrderAside order={data} locale={locale} />
+            </DetailLayout.Aside>
+          </DetailLayout>
+        )
+        : (
+          <EmptyState
+            class='workspace-empty'
+            heading={order.state === 'missing' ? 'Order not found' : 'Order unavailable'}
+          >
+            <p>
+              {order.state === 'missing'
+                ? 'No order has this number.'
+                : 'Start the shop service, then refresh this page.'}
+            </p>
+          </EmptyState>
+        )}
+    </div>
+  );
+}
+
+export const orderPage = definePage().withRoute(appRoutes.record)
+  .withMeta(() => ({ title: 'Order | {{projectName}}' }))
+  .withLayer('order', OrderView, {
+    loader: async (ctx) => {
+      const order = await loadOrder(ctx.req, ctx.path.id);
+      const fulfilment = order.state === 'ready'
+        ? await loadFulfilment(ctx.req, order.data.id)
+        : order;
+      return { order, fulfilment, locale: scaffoldLocale(ctx.req) };
+    },
+  })
+  .withLayout((slots) => slots.order()).build();
+export const { default: page } = orderPage;
+export { page as default };

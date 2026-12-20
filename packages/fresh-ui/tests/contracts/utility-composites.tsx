@@ -43,6 +43,7 @@ const grid = () => (
 const message = () => (
   <Message
     message={{ role: 'user', author: { name: 'Ada' }, body: 'Hello' }}
+    actions={<button type='button'>Edit</button>}
   />
 );
 
@@ -140,6 +141,37 @@ export const compositeFixtures: readonly ContractRenderFixture[] = [
       />
     ),
     parts: ['caption', 'head', 'body', 'row', 'cell', 'summary'],
+  },
+  {
+    component: 'table',
+    props: ['captionHidden'],
+    scenario: 'caption for screen readers only',
+    render: () => (
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        caption='People'
+        captionHidden
+      />
+    ),
+    parts: ['caption'],
+    attributes: ['data-hidden'],
+  },
+  {
+    component: 'table',
+    props: ['layout'],
+    scenario: 'columns at every width',
+    render: () => (
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        layout='row'
+      />
+    ),
+    parts: ['root'],
+    attributes: ['data-layout'],
   },
   {
     component: 'data-table',

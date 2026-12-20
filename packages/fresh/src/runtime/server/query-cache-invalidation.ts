@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { App } from 'fresh';
+import type { App } from './fresh-compat.ts';
 import { getCacheProvider } from '@netscript/sdk/cache';
 import {
   DEFAULT_QUERY_CACHE_INVALIDATION_PATH,
@@ -21,7 +21,7 @@ export interface FreshQueryCacheInvalidationOptions {
 type QueryCacheInvalidator = (queryKey: ServerQueryCacheKey) => Promise<void>;
 
 /** Register the JSON-only server query-cache invalidation route. */
-export function registerQueryCacheInvalidationRoute<State>(
+export function registerQueryCacheInvalidationRoute<State extends object>(
   app: App<State>,
   options: FreshQueryCacheInvalidationOptions = {},
   invalidate: QueryCacheInvalidator = async (queryKey) => {

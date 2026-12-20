@@ -1,4 +1,4 @@
-import { Head } from 'fresh/runtime';
+import { Head } from '../../../../internal/fresh-compat.ts';
 import type { ComponentChildren, ComponentType, JSX } from 'preact';
 import type { DefinePageMetaDescriptor, DefinePageSlot, UnknownRecord } from '../types.ts';
 

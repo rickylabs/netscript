@@ -1,0 +1,59 @@
+:is(.ns-input, .ns-select, .ns-textarea) {
+  --ns-component-input-height: var(--ns-space-8);
+  background-color: var(--ns-fluent-control-default, var(--ns-card));
+  border-color: var(--ns-fluent-stroke-control, var(--ns-border));
+  &:not(.ns-select) {
+    border-block-end-color: var(--ns-input-border);
+  }
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+  padding-block: var(--ns-space-1);
+
+  &:disabled {
+    color: var(--ns-fluent-text-disabled, var(--ns-muted-fg));
+    background-color: var(--ns-fluent-control-disabled, var(--ns-muted));
+    border-color: var(--ns-fluent-stroke-control, var(--ns-border));
+  }
+  &:enabled:hover {
+    background-color: var(--ns-fluent-control-secondary, var(--ns-muted));
+  }
+  &:focus {
+    background-color: var(--ns-fluent-control-input-active, var(--ns-card));
+    border-block-end-color: var(--ns-primary);
+    box-shadow: inset 0 -1px var(--ns-primary);
+  }
+  &:enabled:is([data-invalid='true'], [aria-invalid='true']) {
+    border-color: var(--ns-destructive);
+    &:focus {
+      box-shadow: inset 0 -1px var(--ns-destructive);
+    }
+  }
+  @media (pointer: coarse), (width <= 40rem) {
+    --ns-component-input-height: var(--ns-space-11);
+  }
+  @media (forced-colors: active) {
+    &:focus {
+      outline: 2px solid Highlight;
+    }
+  }
+}
+.ns-select:not(:disabled) {
+  &:focus-visible {
+    outline: 2px solid var(--ns-ring);
+    outline-offset: 1px;
+  }
+}
+
+/* Leave list boxes and system high-contrast controls to the browser. */
+@media (forced-colors: none) {
+  .ns-select:not([multiple], [size]):dir(ltr) {
+    appearance: none;
+    padding-inline-end: var(--ns-space-8);
+    background-image: linear-gradient(45deg, transparent 42%, currentColor 43% 57%, transparent
+      58%),
+      linear-gradient(-45deg, transparent 42%, currentColor 43% 57%, transparent 58%);
+    background-size: var(--ns-space-1) var(--ns-space-1);
+    background-position: right var(--ns-space-4) center, right var(--ns-space-3) center;
+    background-repeat: no-repeat;
+  }
+}

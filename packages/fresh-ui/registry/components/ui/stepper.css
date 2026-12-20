@@ -1,19 +1,136 @@
-.ns-stepper { display: flex; gap: var(--ns-space-2); margin: 0; padding: 0; list-style: none; }
-.ns-stepper [data-part='step'] { display: flex; flex: 1; align-items: flex-start; gap: var(--ns-space-2); min-inline-size: 0; }
-.ns-stepper [data-part='indicator'] { display: inline-grid; place-items: center; box-sizing: border-box; flex: none; inline-size: var(--ns-space-6); block-size: var(--ns-space-6); border: var(--ns-border-width) solid var(--ns-border); border-radius: var(--ns-radius-badge); font-family: var(--ns-font-data); font-size: var(--ns-text-small); color: var(--ns-muted-fg); }
-.ns-stepper [data-status='complete'] [data-part='indicator'] { background: var(--ns-primary); color: var(--ns-primary-fg); border-color: var(--ns-primary); }
-.ns-stepper [data-status='current'] [data-part='indicator'] { border: 2px solid var(--ns-primary); color: var(--ns-fg); }
-.ns-stepper [data-status='error'] [data-part='indicator'] { background: var(--ns-destructive); color: var(--ns-destructive-fg); border-color: var(--ns-destructive); }
-.ns-stepper [data-part='body'] { display: grid; gap: var(--ns-space-1); }
-.ns-stepper [data-part='title'] { color: var(--ns-fg); font-size: var(--ns-text-strong); font-weight: var(--ns-weight-strong); text-decoration: none; }
-.ns-stepper [data-status='upcoming'] [data-part='title'] { color: var(--ns-muted-fg); }
-.ns-stepper [data-status='error'] [data-part='title'] { color: var(--ns-destructive-text); }
-.ns-stepper [data-part='description'] { color: var(--ns-muted-fg); font-size: var(--ns-text-small); }
-.ns-stepper [data-part='connector'] { flex: 1; min-inline-size: var(--ns-space-4); margin-block-start: var(--ns-space-3); border-block-start: var(--ns-border-width) solid var(--ns-border); }
-.ns-stepper [data-status='complete'] [data-part='connector'] { border-color: var(--ns-primary); }
-.ns-stepper[data-orientation='vertical'] { flex-direction: column; }
-.ns-stepper[data-orientation='vertical'] [data-part='step'] { position: relative; padding-block-end: var(--ns-space-4); }
-.ns-stepper[data-orientation='vertical'] [data-part='connector'] { position: absolute; inset-inline-start: var(--ns-space-3); inset-block: var(--ns-space-6) 0; min-inline-size: 0; margin: 0; border-block-start: 0; border-inline-start: var(--ns-border-width) solid var(--ns-border); }
-.ns-stepper[data-orientation='vertical'] [data-status='complete'] [data-part='connector'] { border-color: var(--ns-primary); }
-.ns-stepper a:focus-visible { outline: 2px solid var(--ns-ring); outline-offset: 2px; }
-.ns-stepper__sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ns-stepper {
+  --ns-stepper-mark: var(--ns-primary);
+  display: flex;
+  gap: var(--ns-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ns-stepper > [data-part='step'] {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--ns-space-2);
+  min-inline-size: 0;
+}
+.ns-stepper > * > [data-part='indicator'] {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: var(--ns-space-6);
+  block-size: var(--ns-space-6);
+  border: var(--ns-border-width) solid var(--ns-border);
+  border-radius: var(--ns-radius-badge);
+  font-family: var(--ns-font-data);
+  font-size: var(--ns-text-small);
+  color: var(--ns-muted-fg);
+}
+.ns-stepper > [data-status='complete'] > [data-part='indicator'] {
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+  border-color: var(--ns-stepper-mark);
+}
+.ns-stepper > [data-status='current'] > [data-part='indicator'] {
+  border: 2px solid var(--ns-stepper-mark);
+  color: var(--ns-fg);
+}
+.ns-stepper > [data-status='error'] > [data-part='indicator'] {
+  background: var(--ns-destructive);
+  color: var(--ns-destructive-fg);
+  border-color: var(--ns-destructive);
+}
+.ns-stepper > * > [data-part='body'] {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--ns-space-1);
+}
+.ns-stepper > * > * > [data-part='title'] {
+  color: var(--ns-fg);
+  font-size: var(--ns-text-strong);
+  font-weight: var(--ns-weight-strong);
+  text-decoration: none;
+}
+.ns-stepper > [data-status='upcoming'] > [data-part='body'] > [data-part='title'] {
+  color: var(--ns-muted-fg);
+}
+.ns-stepper > [data-status='error'] > [data-part='body'] > [data-part='title'] {
+  color: var(--ns-destructive-text);
+}
+.ns-stepper > * > * > [data-part='description'] {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-small);
+}
+.ns-stepper > * > [data-part='connector'] {
+  flex: 1;
+  min-inline-size: var(--ns-space-4);
+  margin-block-start: var(--ns-space-3);
+  border-block-start: var(--ns-border-width) solid var(--ns-border);
+}
+.ns-stepper > [data-status='complete'] > [data-part='connector'] {
+  border-color: var(--ns-stepper-mark);
+}
+.ns-stepper[data-orientation='vertical'] {
+  flex-direction: column;
+}
+.ns-stepper[data-orientation='vertical'] > [data-part='step'] {
+  position: relative;
+  padding-block-end: var(--ns-space-4);
+}
+.ns-stepper[data-orientation='vertical'] > * > [data-part='connector'] {
+  position: absolute;
+  inset-inline-start: var(--ns-space-3);
+  inset-block: var(--ns-space-6) 0;
+  min-inline-size: 0;
+  margin: 0;
+  border-block-start: 0;
+  border-inline-start: var(--ns-border-width) solid var(--ns-border);
+}
+.ns-stepper[data-orientation='vertical'] > [data-status='complete'] > [data-part='connector'] {
+  border-color: var(--ns-stepper-mark);
+}
+.ns-stepper a:focus-visible {
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
+}
+.ns-stepper__sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Narrow: the title stands below the indicator, and the line takes the rest of the row. */
+.ns-stepper[data-orientation='horizontal'] {
+  container: ns-stepper / inline-size;
+  inline-size: 100%;
+}
+@container ns-stepper (width <= 40rem) {
+  /* A step is never narrower than the longest word of its title. */
+  .ns-stepper[data-orientation='horizontal'] > [data-part='step'] {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    min-inline-size: min-content;
+  }
+  .ns-stepper[data-orientation='horizontal'] > * > [data-part='body'] {
+    grid-area: 2 / 1 / auto / span 2;
+    min-inline-size: min-content;
+  }
+  .ns-stepper[data-orientation='horizontal'] > * > [data-part='connector'] {
+    grid-area: 1 / 2;
+    min-inline-size: 0;
+  }
+}
+@container ns-stepper (width <= 20rem) {
+  .ns-stepper[data-orientation='horizontal'] > * > * > [data-part='title'] {
+    font-size: var(--ns-text-small);
+  }
+}
+
+/* The primary fill of a Studio theme can be as dark as the page. Its stroke never is. */
+:root:where([data-theme='studio'], [data-theme='studio-utility']) .ns-stepper {
+  --ns-stepper-mark: var(--ns-primary-stroke);
+}

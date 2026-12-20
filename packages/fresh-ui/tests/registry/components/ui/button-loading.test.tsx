@@ -140,3 +140,16 @@ Deno.test('button and spinner CSS give a default Icon and the spinner one icon s
   }
   assertEquals(forced.includes('.ns-spinner'), true);
 });
+
+Deno.test('a lowercase handler spread cannot bypass the loading guard or run beside onClick', () => {
+  const calls: string[] = [];
+  const spread = { onclick: () => calls.push('native') };
+  for (const variant of [{ type: 'button' as const }, { type: 'link' as const, href: '/next' }]) {
+    const props = { ...variant, ...spread, children: 'Save' };
+    assertStrictEquals(activate(Button({ ...props, loading: true })).prevented, true);
+    assertStrictEquals(activate(Button(props)).prevented, false);
+    const both = Button({ ...props, onClick: () => calls.push('primary') });
+    assertStrictEquals(activate(both).prevented, false);
+  }
+  assertEquals(calls, ['native', 'primary', 'native', 'primary']);
+});

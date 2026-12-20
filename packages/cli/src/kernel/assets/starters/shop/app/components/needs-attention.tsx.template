@@ -1,0 +1,103 @@
+/** What staff should look at, with links to the pages where they can act. */
+import { Goal } from '@netscript/charts/goal';
+import type { loadReport } from '@app/lib/reports.ts';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { EmptyState, Item } from '@app/components/ui/mod.ts';
+import type { AttentionItem } from '@app/lib/report-texts.ts';
+import { appRoutes } from '@app/router.ts';
+
+function addressOf(target: AttentionItem['target']): string | undefined {
+  if (!target) return undefined;
+  if (target === 'products') return appRoutes.products.href();
+  return 'orders' in target
+    ? `${appRoutes.records.href()}?${new URLSearchParams({ status: target.orders })}`
+    : appRoutes.editProduct.href({ path: { id: String(target.product) } });
+}
+
+const SHORT_QUEUE_LABELS: Readonly<Record<string, string>> = {
+  paid: 'To ship',
+  awaiting_payment: 'Unpaid',
+  pending: 'New',
+};
+
+function queueParts(id: string, title: string): { count: string; shortLabel: string } {
+  const match = title.match(/^([\d.,\s\u00a0\u202f]+)\s+(.*)$/);
+  const count = match?.[1]?.trim() ?? '';
+  const shortLabel = SHORT_QUEUE_LABELS[id] ?? match?.[2] ?? title;
+  return { count: count || title, shortLabel };
+}
+
+export function OrderQueue({ items }: { items: readonly AttentionItem[] }) {
+  if (!items.length) return null;
+  return (
+    <nav class='sales-queue' aria-label='Open orders'>
+      {items.map(({ id, title, target, detail }) => {
+        const { count, shortLabel } = queueParts(id, title);
+        return (
+          <a key={id} href={addressOf(target)}>
+            <svg class='queue-icon' data-order={id} aria-hidden='true' viewBox='0 0 24 24'
+              fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>
+              <path d={id === 'paid'
+                ? 'M3 17V5h11v12H8m6-8h4l3 4v4h-2M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0m10 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0'
+                : id === 'awaiting_payment'
+                ? 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m9-5v5l3 2'
+                : 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7 5l10 4'} />
+            </svg>
+            <strong class='queue-title'>{title}</strong>
+            <span class='queue-detail'>{detail}</span>
+            <span class='queue-short' aria-hidden='true'>{shortLabel}</span>
+            <strong class='queue-count' aria-hidden='true'>{count}</strong>
+            <span class='queue-sr'> — {title}, {detail}</span>
+            <Icon name='arrow-right' />
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function NeedsAttention({ items }: { items: readonly AttentionItem[] }) {
+  if (items.length === 0) {
+    return (
+      <EmptyState class='workspace-empty' heading='Stock and checkouts are up to date'>
+        <p>No variants have low stock and no checkouts have stopped.</p>
+      </EmptyState>
+    );
+  }
+  return (
+    <Item.Group separators>
+      {items.map(({ id, title, detail, target }) => {
+        const address = addressOf(target);
+        return (
+          <Item
+            key={id}
+            size='sm'
+            title={address ? <a href={address}>{title}</a> : title}
+            description={detail}
+          />
+        );
+      })}
+    </Item.Group>
+  );
+}
+
+/** The share of paid orders already shipped in the selected period. */
+export function Fulfilment({ report }: { report: Awaited<ReturnType<typeof loadReport>> }) {
+  if (report.state !== 'ready') return null;
+  const { statuses, days } = report.data;
+  const count = (state: string) => statuses.find((row) => row.status === state)?.orders ?? 0;
+  const shipped = count('shipped');
+  const paid = shipped + count('paid');
+  if (!paid) return null;
+  return (
+    <div class='sales-fulfilment'>
+      <Goal
+        title='Fulfilment'
+        form='arc'
+        value={shipped}
+        goal={paid}
+        footer={`${shipped} of ${paid} paid orders shipped in ${days} days`}
+      />
+    </div>
+  );
+}

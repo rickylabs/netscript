@@ -266,4 +266,5 @@
   --color-ns-chart-diverging-6: var(--ns-chart-diverging-6);
   --color-ns-chart-diverging-3: var(--ns-chart-diverging-3);
   --color-ns-chart-diverging-5: var(--ns-chart-diverging-5);
+  --font-number: var(--ns-font-number);
 }

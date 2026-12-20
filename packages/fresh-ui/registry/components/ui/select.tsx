@@ -2,10 +2,10 @@
  * @component Select
  * @layer 2
  * @depends theme-seed
- * @description Native select wrapper with token-driven focus and error states.
+ * @description Native select in the style of the theme.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { SelectHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -21,7 +21,7 @@ export interface SelectOption {
 }
 
 interface SelectProps
-  extends Omit<JSX.SelectHTMLAttributes<HTMLSelectElement>, 'class' | 'children'> {
+  extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'class' | 'role' | 'children'> {
   class?: string;
   error?: boolean;
   options: readonly SelectOption[];
@@ -52,6 +52,7 @@ export function Select({
 
   return (
     <select
+      aria-invalid={error || undefined}
       {...props}
       value={value}
       defaultValue={defaultValue}

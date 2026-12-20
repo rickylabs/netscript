@@ -2,16 +2,17 @@
  * @component Resizable
  * @layer 2
  * @depends theme-seed, cn
- * @description Two native content panels with a bounded, keyboard-operable splitter.
+ * @description Two areas with a handle between them. Pointer and arrow keys change their size
+ * within limits.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, TargetedPointerEvent, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /** Pixel-based resize inputs; hydrate inside a Fresh island to enable the handle. */
 export interface ResizableProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'size'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'size'> {
   /** Accessible fallback name shared by the primary panel and splitter. */
   label: string;
   /** Accessible name of the independently scrollable secondary panel. */
@@ -55,7 +56,7 @@ interface ResizeGesture {
  * Resize the primary pane with pointer capture or arrows/Home/End; no collapse mode is added.
  * @example
  * ```tsx
- * <Resizable label='Contents' startContent='Contents' endContent='Document' style={{ height: 240 }} />
+ * <Resizable label='Contents' startContent='Contents' endContent='Document' style={{ height: '240px' }} />
  * ```
  */
 export function Resizable({
@@ -150,7 +151,7 @@ export function Resizable({
     if (size === undefined) setLocalSize(next);
     onSizeChange?.(next);
   };
-  const release = (event: JSX.TargetedPointerEvent<HTMLDivElement>) => {
+  const release = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (gesture.current?.pointerId !== event.pointerId) return;
     gesture.current = undefined;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {

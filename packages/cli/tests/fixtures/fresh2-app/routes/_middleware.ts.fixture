@@ -1,0 +1,14 @@
+import type { Middleware } from 'fresh';
+import type { State } from '../utils.ts';
+
+export const handler: Middleware<State> = async (ctx) => {
+  ctx.state.requestTag = 'fresh2-middleware-ok';
+  const response = await ctx.next();
+  const headers = new Headers(response.headers);
+  headers.set('x-custom-middleware', 'fresh2-migrated');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+};

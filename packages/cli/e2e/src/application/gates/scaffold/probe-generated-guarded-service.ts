@@ -119,8 +119,8 @@ async function probeInScratch(
     await Promise.all(authored.map((path) => Deno.readTextFile(join(projectRoot, path)))),
     before,
   );
-  if (!entrypoint.includes('await defineService(router, {')) {
-    throw new Error('Generated service entrypoint is missing its defineService composition.');
+  if (!entrypoint.includes('if (import.meta.main) await serviceBuilder.serve();')) {
+    throw new Error('Generated service entrypoint is missing its guarded listener.');
   }
   try {
     const config = JSON.parse(await Deno.readTextFile(join(projectRoot, 'deno.json'))) as {
@@ -131,6 +131,9 @@ async function probeInScratch(
     ) as {
       imports: Record<string, string>;
     };
+    // Resolve local imports from apps/web before moving them to the root probe map.
+    const runtime = appConfig.imports['@netscript/fresh-runtime'];
+    if (!runtime) throw new Error('Missing @netscript/fresh-runtime in generated app imports.');
     const repoConfig = JSON.parse(await Deno.readTextFile(join(repoRoot, 'deno.json'))) as {
       imports: Record<string, string>;
     };
@@ -144,7 +147,9 @@ async function probeInScratch(
               target.startsWith('.') ? toFileUrl(resolve(projectRoot, target)).href : target,
             ]),
           ),
-          fresh: appConfig.imports.fresh,
+          '@netscript/fresh-runtime': runtime.startsWith('.')
+            ? toFileUrl(resolve(projectRoot, 'apps/web', runtime)).href
+            : runtime,
           '@guard-probe/contracts': toFileUrl(join(projectRoot, 'contracts/mod.ts')).href,
           '@std/assert': repoConfig.imports['@std/assert'],
           '@std/assert/equal': `${repoConfig.imports['@std/assert']}/equal`,
@@ -154,8 +159,8 @@ async function probeInScratch(
     await Deno.writeTextFile(
       main,
       entrypoint.replace(
-        'await defineService(router, {',
-        'export const running = await defineService(router, {',
+        'if (import.meta.main) await serviceBuilder.serve();',
+        'export const running = await serviceBuilder.serve();',
       ),
     );
     await Deno.writeTextFile(

@@ -108,15 +108,15 @@ shutdown. Without a store, subject-wide revocation remains explicitly unsupporte
 page function inside signout. The official plugin's service worker supplies this lifecycle for
 deployed auth APIs.
 
-### Migration in 0.0.8
+### Upgrading pre-0.0.8 revocation stores
 
-The revocation outbox storage format changes: pending keys use compact ISO timestamp strings and
-retention repair uses per-job outstanding markers. Before upgrading an existing 0.0.8 canary
-installation, stop admitting new global logouts and let its old worker drain all pending revocations
-and retention repair. Then stop all old auth replicas and upgrade them together before resuming
-logouts. Keep subject fences and session tombstones; do not delete revocation state or run old and
-new workers together. Existing completed fences and retained tombstones remain compatible.
-`WorkosRevocationJob.tombstoneAfter` is now a repair-phase marker, not a key-order cursor.
+Pending revocation keys use compact ISO timestamp strings and retention repair uses per-job
+outstanding markers. When upgrading a deployment originally created before `0.0.8`, stop admitting
+new global logouts and let the existing worker drain pending revocations and retention repair. Then
+stop all older auth replicas and upgrade them together before resuming logouts. Keep subject fences
+and session tombstones; do not delete revocation state or run old and new workers together. Existing
+completed fences and retained tombstones remain compatible. `WorkosRevocationJob.tombstoneAfter` is
+a repair-phase marker, not a key-order cursor.
 
 No existing option is removed. Standalone callers that enable subject-wide logout must configure the
 durable store and its worker, then share the store with every authenticator; leaving a standalone

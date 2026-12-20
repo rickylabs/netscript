@@ -58,8 +58,28 @@ export {
   type McpUiStyleVariables,
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
-export { BRAND_RADIUS_PRESETS } from './src/tokens/theme/theme-contract.ts';
+export {
+  type CatalogFont,
+  catalogFontImportUrl,
+  closestFontWeight,
+  findCatalogFont,
+  findCatalogFontByFamily,
+  FONT_CATALOG,
+  FONT_KINDS,
+  type FontKind,
+  formatCatalogFontStack,
+  loadedFontWeights,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
+} from './src/tokens/theme/font-catalog.ts';
+export {
+  BRAND_RADIUS_PRESETS,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+} from './src/tokens/theme/theme-contract.ts';
 export type {
+  BrandColorAdjustment,
   BrandRadiusPreset,
   BrandThemeInput,
   BrandThemeResult,
@@ -70,11 +90,14 @@ export type {
   CssTokenScheme,
   ManagedTokensMergeResult,
   RebuiltTokensPreserveResult,
+  ThemeGrayName,
+  ThemeGroundPreset,
+  ThemeTintLevel,
 } from './src/tokens/theme/theme-contract.ts';
 export {
   assertTokensCssContrast,
   checkTokensCssContrast,
 } from './src/tokens/theme/css-contrast.ts';
-export { generateBrandTheme } from './src/tokens/theme/brand-theme.ts';
+export { generateBrandTheme, stripBrandThemeBlock } from './src/tokens/theme/brand-theme.ts';
 export { mergeManagedTokensCss } from './src/tokens/theme/managed-tokens.ts';
 export { preserveRebuiltTokensCss } from './src/tokens/theme/rebuild-tokens.ts';

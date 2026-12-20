@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert';
-import { checkJsrPublishBudget } from './check-jsr-publish-budget.ts';
+import { checkJsrPublishBudget, parseBudgetArgs } from './check-jsr-publish-budget.ts';
 
 const response = (usage: number, limit: number): Response =>
   Response.json({
@@ -13,7 +13,43 @@ Deno.test('publish budget admits a full coordinated workspace before minting', a
     'netscript',
     () => Promise.resolve(response(900, 1000)),
   );
-  assertEquals(result, { usage: 900, limit: 1000, remaining: 100, requiredAttempts: 31 });
+  assertEquals(result, {
+    usage: 900,
+    limit: 1000,
+    remaining: 100,
+    requiredAttempts: 31,
+    reservedAttempts: 0,
+    availableAfterReserve: 100,
+  });
+});
+
+Deno.test('publish budget enforces explicit pending-cut reservation across concurrent trains', async () => {
+  const ok = await checkJsrPublishBudget('token', 47, {
+    scope: 'netscript',
+    reserveAttempts: 46,
+    label: 'Preview',
+    fetcher: () => Promise.resolve(response(900, 1000)),
+  });
+  assertEquals(ok, {
+    usage: 900,
+    limit: 1000,
+    remaining: 100,
+    requiredAttempts: 47,
+    reservedAttempts: 46,
+    availableAfterReserve: 54,
+  });
+
+  await assertRejects(
+    () =>
+      checkJsrPublishBudget('token', 47, {
+        scope: 'netscript',
+        reserveAttempts: 46,
+        label: 'Preview',
+        fetcher: () => Promise.resolve(response(920, 1000)),
+      }),
+    Error,
+    'Preview refused before version minting: JSR @netscript has 80/1000 publish attempts remaining in the rolling 7-day window, but 93 are required (47 for this cut + 46 reserved for pending concurrent cuts)',
+  );
 });
 
 Deno.test('publish budget fails clearly when remaining attempts cannot cover the workspace', async () => {
@@ -32,4 +68,9 @@ Deno.test('publish budget fails closed on unauthenticated or malformed quota dat
     Error,
     'missing integer usage/limit',
   );
+  assertEquals(parseBudgetArgs(['--reserve-attempts', '46', '--label', 'Preview']), {
+    reserveAttempts: 46,
+    scope: 'netscript',
+    label: 'Preview',
+  });
 });

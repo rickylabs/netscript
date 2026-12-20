@@ -2,7 +2,7 @@
  * @component Chart
  * @layer 2
  * @depends theme-seed empty-state skeleton
- * @description Labeled Cartesian series with native access to exact source values.
+ * @description Line or area chart with several series. Its data is also available as a table.
  */
 import type { VNode } from 'preact';
 import { useId, useMemo, useState } from 'preact/hooks';

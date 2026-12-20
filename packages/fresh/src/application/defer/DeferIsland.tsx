@@ -4,8 +4,9 @@
  * @module
  */
 
+import { h } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { IS_BROWSER } from 'fresh/runtime';
+import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import {
   decideDeferClientAction,
   type DeferPolicyInput,
@@ -213,25 +214,27 @@ export function DeferComponent({
     sanitizedPartialSearchParams,
   ]);
 
-  return (
-    <form
-      ref={formRef}
-      method='GET'
-      action={action}
-      f-partial={`${partial}${partialSearchParamsString}`}
-      f-client-nav
-      style={{ display: 'none' }}
-      aria-hidden='true'
-    >
-      {formEntries.map(([key, value], index) => (
-        <input
-          key={`${key}:${value}:${index}`}
-          type='hidden'
-          name={key}
-          value={value}
-        />
-      ))}
-      load partial
-    </form>
+  // Deno pack can precompile intrinsic JSX to an HTML template. The island
+  // needs a real form vnode so Preact attaches the submit ref during hydration.
+  return h(
+    'form',
+    {
+      ref: formRef,
+      method: 'GET',
+      action,
+      'f-partial': partial + partialSearchParamsString,
+      'f-client-nav': true,
+      style: { display: 'none' },
+      'aria-hidden': 'true',
+    },
+    formEntries.map(([key, value], index) =>
+      h('input', {
+        key: `${key}:${value}:${index}`,
+        type: 'hidden',
+        name: key,
+        value,
+      })
+    ),
+    'load partial',
   );
 }

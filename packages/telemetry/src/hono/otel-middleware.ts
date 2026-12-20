@@ -9,11 +9,12 @@
  */
 
 import { httpInstrumentationMiddleware } from '@hono/otel';
-import { type AttributeValue, trace } from '@opentelemetry/api';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   hasActiveGlobalMeterProvider,
   hasActiveGlobalTracerProvider,
-} from '../application/tracer-state.ts';
+} from '../adapters/otel/tracer-state.ts';
+import { claimNativeServer, compactHttpConfig } from './compact-http.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
 
 type UpstreamHonoOtelConfig = NonNullable<Parameters<typeof httpInstrumentationMiddleware>[0]>;
@@ -27,6 +28,8 @@ export type HonoTracingMiddleware = ReturnType<typeof httpInstrumentationMiddlew
 export interface HonoTracingMiddlewareOptions extends Omit<UpstreamHonoOtelConfig, 'serviceName'> {
   /** Service name forwarded to `@hono/otel` and recorded as `rpc.service`. */
   readonly serviceName: string;
+  /** Compact mode reuses Deno's native inbound span when available. */
+  readonly traceDetail?: 'compact' | 'verbose';
 
   /**
    * Optional prefix for NetScript-owned attributes.
@@ -55,14 +58,17 @@ export interface HonoTracingMiddlewareOptions extends Omit<UpstreamHonoOtelConfi
 export function createHonoTracingMiddleware(
   options: HonoTracingMiddlewareOptions,
 ): HonoTracingMiddleware {
-  const { attributePrefix = '', serviceName, ...upstreamConfig } = options;
+  const { attributePrefix = '', serviceName, traceDetail, ...upstreamConfig } = options;
+  const compact = traceDetail === 'compact';
   const hasExplicitTracer = upstreamConfig.tracerProvider !== undefined ||
     upstreamConfig.tracer !== undefined;
   const hasExplicitMeter = upstreamConfig.meterProvider !== undefined;
+  let metricsOnly: HonoTracingMiddleware | undefined;
   let middleware: HonoTracingMiddleware | undefined;
   const ensureMiddleware = (): HonoTracingMiddleware => {
     middleware ??= httpInstrumentationMiddleware({
       ...upstreamConfig,
+      ...(compact && upstreamConfig.disableTracing !== true && compactHttpConfig(upstreamConfig)),
       serviceName,
     });
     return middleware;
@@ -77,42 +83,39 @@ export function createHonoTracingMiddleware(
       return next();
     }
 
-    const activeMiddleware = ensureMiddleware();
+    const reuse = compact && tracingActive && !hasExplicitTracer
+      ? claimNativeServer(context.req.raw)
+      : undefined;
+    const activeMiddleware = reuse
+      ? metricsOnly ??= httpInstrumentationMiddleware({
+        ...upstreamConfig,
+        serviceName,
+        disableTracing: true,
+      })
+      : ensureMiddleware();
     return activeMiddleware(context, async () => {
-      if (tracingActive) {
-        setActiveHonoAttributes({
-          attributes: {
-            [`${attributePrefix}netscript.http.service`]: serviceName,
-            [`${attributePrefix}netscript.http.method`]: context.req.method,
-            [`${attributePrefix}rpc.service`]: serviceName,
-          },
-        });
-      }
+      // A custom Deno host may have installed a local span. Without an
+      // ingress capture, Deno alone owns its server attributes and status.
+      const server = !tracingActive || reuse === 'unmanaged'
+        ? undefined
+        : reuse ?? trace.getActiveSpan();
+      server?.setAttributes({
+        [`${attributePrefix}netscript.http.service`]: serviceName,
+        [`${attributePrefix}netscript.http.method`]: context.req.method,
+        [`${attributePrefix}rpc.service`]: serviceName,
+      });
 
       try {
         await next();
+      } catch (error) {
+        if (compact) server?.setStatus({ code: SpanStatusCode.ERROR });
+        throw error;
       } finally {
-        if (tracingActive) {
-          setActiveHonoAttributes({
-            attributes: {
-              [`${attributePrefix}netscript.http.status_code`]: context.res.status,
-            },
-          });
+        if (compact && server && context.res.status >= 500) {
+          server.setStatus({ code: SpanStatusCode.ERROR });
         }
+        server?.setAttribute(`${attributePrefix}netscript.http.status_code`, context.res.status);
       }
     });
   };
-}
-
-function setActiveHonoAttributes(
-  options: {
-    readonly attributes: Readonly<Record<string, AttributeValue | undefined>>;
-  },
-): void {
-  const span = trace.getActiveSpan();
-  if (!span) {
-    return;
-  }
-
-  span.setAttributes(options.attributes);
 }

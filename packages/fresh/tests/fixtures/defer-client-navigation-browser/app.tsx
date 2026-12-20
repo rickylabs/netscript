@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import type { ComponentChildren } from 'preact';
 import { definePage } from '../../../src/application/builders/mod.ts';
 
@@ -47,8 +47,9 @@ function document(body: ComponentChildren) {
 }
 
 /** Create the real Fresh app used by the deferred client-navigation browser test. */
-export function createDeferClientNavigationBrowserApp(): App<unknown> {
+export function createDeferClientNavigationBrowserApp(): App {
   const app = new App();
+  app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 
   app.get('/', (ctx) =>
     ctx.render(
@@ -74,4 +75,4 @@ export function createDeferClientNavigationBrowserApp(): App<unknown> {
 }
 
 /** Fresh application exported for the Vite browser fixture. */
-export const app: App<unknown> = createDeferClientNavigationBrowserApp();
+export const app: App = createDeferClientNavigationBrowserApp();

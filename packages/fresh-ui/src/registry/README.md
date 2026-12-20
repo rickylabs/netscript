@@ -3,6 +3,9 @@
 `packages/fresh-ui/registry.json` is the authoring source. The original TypeScript manifest is a
 compatibility projection for existing scaffolds. Component sources remain app-owned after copying.
 
+`packages/fresh-ui/registry.docs.json` holds the items that only the NetScript documentation uses:
+its theme, style and icons. The packages do not contain them, so no list or command offers them.
+
 The protocol uses the twelve `registry:*` item types and the published shadcn registry and item
 schemas. `cssVars`, nested `css`, `docs`, `categories`, `meta` and package/item dependencies retain
 their upstream shapes. Runtime validation checks the pinned published schema before planning files.
@@ -75,6 +78,31 @@ declarations, and `validateRegistry` and `validateRegistryItem` apply the same c
 `StyleExtension` and `StyleExtensionType` types are on `@netscript/fresh-ui/contracts`. The contract
 tests also reject any rendered `data-x-*` attribute, slot or block that the rendering style has not
 declared.
+
+## Stylesheets of a style
+
+A source style redraws a shared component with one CSS file. `meta.netscriptStyleSheets` maps the
+component to a file of the style item that has no `target`. `getStyleSheets(item)` returns the
+validated map, and `validateRegistry` applies the same checks.
+
+- The installer writes the rules to the end of the component's own stylesheet.
+- Write only the rules that differ. A component without a file keeps the shared look.
+- Give a rule the selector of the shared rule that it replaces. It comes later in the file, so it
+  wins with the same weight, and the shared rules for variants, sizes and states keep their effect.
+  A heavier selector, for example `:root .ns-btn`, also overrides those.
+- A rule for one theme in a component stylesheet names the theme in `:root:where(…)`, so the theme adds
+  only the weight of `:root`.
+- A theme names its style as `meta.preset.style`. A theme without a style uses `style-utility`.
+
+A style keeps a list of the components that somebody looked at, in
+`registry/styles/<style>/coverage.json`. Each entry has a fingerprint of the component's contract and
+CSS. `deno task styles:check` fails when a component is new, changed or gone, and says where to look at
+it: in a screen of the theme builder, or on the component page of the docs. After you looked, run
+`deno task styles:seen <style> <component>`. The check covers the styles that a theme names, and the
+tests of the package run it.
+
+Keep every source file formatted with `deno fmt --line-width 100 --single-quote`. An app formats its
+own files, and a copy that the formatter changes would count as edited. A test of the CLI checks it.
 
 ## Composition seams
 
@@ -173,8 +201,15 @@ a theme-only preset preserves component code. `--only theme` also preserves font
 `--only font` preserves theme outputs/settings. Token source and semantic override paths survive;
 the chosen theme persists in `tokens.config.json`. `theme-seed` installs the NS One skill docs.
 
-The preset payload is `{version:1,theme?,style?,font?,iconLibrary?}`. `ui:preset url` encodes choices,
-and `ui:preset decode` accepts that code, its share URL, or a plain token preset id. A `registry:font`
+A theme code, `ns2_<preset>.<setting>-<value>…`, holds a token preset id and the settings that differ
+from it. `src/tokens/theme/theme-code.ts` is the one table of settings; the theme builder and the CLI
+both read it. `ui:preset read` prints the code of an app and `ui:preset url` a link to the builder.
+`components.json` stores brand colors, radius and font under `settings`, and the icon set under
+`iconLibrary`. Settings count only while their brand block is in `assets/tokens.css`. A theme code
+replaces them; a token preset id keeps them.
+
+The earlier `ns1_` payload is `{version:1,theme?,style?,font?,iconLibrary?}`. It names registry items,
+and `ui:preset decode` and `ui:apply` still accept it. A `registry:font`
 item supplies portable font metadata and optional files/package dependencies.
 
 To extend installation behavior, start at

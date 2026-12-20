@@ -47,10 +47,14 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
   const resolvedImports = options.importMode === 'jsr' && options.jsrResolver
     ? options.jsrResolver.resolveImports([
       SCAFFOLD_PACKAGES.NETSCRIPT_CONFIG,
+      SCAFFOLD_PACKAGES.NETSCRIPT_SDK_IN_PROCESS,
       SCAFFOLD_PACKAGES.NETSCRIPT_SDK_DISCOVERY,
       SCAFFOLD_PACKAGES.NETSCRIPT_WORKERS_CONTRACTS,
       SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH,
+      SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME,
+      SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME,
+      SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_BUILDERS,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_QUERY,
@@ -70,6 +74,8 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
     [`@${options.projectName}/contracts`]: '../../contracts/mod.ts',
   };
   const directNetScriptImports = {
+    [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_IN_PROCESS]:
+      resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_SDK_IN_PROCESS],
     [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_DISCOVERY]:
       resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_SDK_DISCOVERY],
     [SCAFFOLD_PACKAGES.NETSCRIPT_WORKERS_CONTRACTS]:
@@ -78,6 +84,12 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
       resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE],
     [SCAFFOLD_PACKAGES.NETSCRIPT_CONFIG]: resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_CONFIG],
     [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH]: resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_FRESH],
+    [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME]:
+      resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME],
+    [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME]:
+      resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME],
+    [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE]:
+      resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE],
     [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND]: resolvedImports[
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND
     ],
@@ -132,19 +144,26 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
     tasks: {
       check: 'deno fmt --check . && deno lint . && deno check',
       'deps:closure': 'deno run --allow-read .netscript/verify-dependency-closure.ts',
+      // Running the import-map alias keeps dev and production on the pinned
+      // Vite binary. An unversioned npm:vite would add a wildcard to the lock.
       dev:
-        'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run -A npm:vite --configLoader native',
-      build: 'deno task deps:closure && deno run -A npm:vite build',
-      serve: 'deno run -A npm:vite preview',
-      start: 'deno serve -A _fresh/server.js',
-      update: 'deno run -A -r jsr:@fresh/update .',
+        'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run -A vite --configLoader native',
+      build:
+        'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run --frozen -A vite build --configLoader native',
+      serve: 'deno run --frozen -A vite preview --configLoader native',
+      // The deployable output owns a standalone config. Keep workspace imports for
+      // app plugins that load user modules dynamically from source at runtime.
+      // The build copies packages it cannot bundle to .output/server/node_modules.
+      // Manual mode lets the output import them. A unified service needs this.
+      start:
+        'deno run -A --unstable-no-legacy-abort --config=deno.json --node-modules-dir=manual .output/server/index.mjs',
     },
     lint: {
       rules: {
-        tags: ['fresh', 'recommended'],
+        tags: ['recommended'],
       },
     },
-    exclude: ['**/_fresh/*'],
+    exclude: ['**/.fresh/**', '**/.nitro/**', '**/.output/**'],
     imports: {
       '@app/': './',
       ...contractsImport,

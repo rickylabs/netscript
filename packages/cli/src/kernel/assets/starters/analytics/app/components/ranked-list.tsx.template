@@ -1,0 +1,106 @@
+/** The rows of a report with the highest numbers. */
+import { Ranking } from '@netscript/charts/ranking';
+import { EmptyState } from '@app/components/ui/empty-state.tsx';
+import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
+import type { RankedList as List } from '@app/lib/report-texts.ts';
+
+export interface RankedListAction {
+  readonly label: string;
+  readonly href: string;
+}
+
+export function RankedList(
+  {
+    title,
+    what,
+    measure,
+    rows,
+    none,
+    locale,
+    form = 'bars',
+    variant = 'default',
+    action,
+    id,
+  }: List & {
+    locale?: string;
+    variant?: 'pages' | 'sources' | 'default';
+    action?: RankedListAction;
+    id?: string;
+  },
+) {
+  return (
+    <section id={id} class='relay-card relay-card--padded relay-rank-card' data-variant={variant}>
+      <header class='relay-card-head'>
+        <div>
+          <h2>{title}</h2>
+          <p>{measure}</p>
+        </div>
+        {action && (
+          <a class='relay-ghost-btn relay-ghost-btn--sm' href={action.href}>
+            {action.label}
+            <svg
+              width='13'
+              height='13'
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              stroke-width='2'
+              stroke-linecap='round'
+              stroke-linejoin='round'
+              aria-hidden='true'
+            >
+              <path d='M7 17 17 7 M7 7h10v10' />
+            </svg>
+          </a>
+        )}
+      </header>
+      <Ranking
+        title={title}
+        description={measure}
+        data={rows}
+        name='name'
+        value='count'
+        before='before'
+        labels={['Previous', 'Current']}
+        form={form}
+        locale={locale}
+        href={(row) => row.href}
+        message={none}
+      />
+      {rows.length > 0 && (
+        <details>
+          <summary>Share and change</summary>
+          <ResponsiveTable
+            layout='row'
+            class='report-rank'
+            caption={title}
+            captionHidden
+            rows={rows}
+            getRowKey={({ id }) => id}
+            columns={[
+              {
+                key: 'name',
+                label: what,
+                cell: ({ name, href }) =>
+                  href
+                    ? <a class='report-name' href={href}>{name}</a>
+                    : <span class='report-name'>{name}</span>,
+              },
+              { key: 'value', label: measure, align: 'end', cell: ({ value }) => value },
+              {
+                key: 'share',
+                label: 'Share',
+                align: 'end',
+                class: 'report-wide',
+                headerClass: 'report-wide',
+                cell: ({ share }) => share,
+              },
+              { key: 'change', label: 'Change', align: 'end', cell: ({ change }) => change },
+            ]}
+            emptyState={<EmptyState class='workspace-empty'>{none}</EmptyState>}
+          />
+        </details>
+      )}
+    </section>
+  );
+}

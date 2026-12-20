@@ -1,0 +1,81 @@
+/** The line for the website, and the name and domain of a site. */
+import { Button, PageHeader } from '@app/components/ui/mod.ts';
+import CodeSample from '@app/islands/CodeSample.tsx';
+import { openSite, type SiteForm, submitSite } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Site } from '../../../../../../../contracts/versions/v1/analytics.contract.ts';
+import { ReportSection } from '../../../../(_components)/report-parts.tsx';
+import { SiteFields } from '../../../../(_components)/site-form.tsx';
+
+interface SettingsProps {
+  readonly site: Site;
+  readonly isOwner: boolean;
+  /** The address of this app, as the visitor sees it. */
+  readonly origin: string;
+  readonly form?: SiteForm;
+}
+
+function SettingsView({ site, isOwner, origin, form }: SettingsProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Settings' description={site.domain} />
+      <ReportSection
+        title='Count visits'
+        text='Put this line into the head of every page. It sets no cookie.'
+      >
+        <CodeSample
+          lang='html'
+          code={`<script defer src="${origin}/collect.js" data-site="${site.publicKey}"></script>`}
+        />
+      </ReportSection>
+      <ReportSection
+        title='Count own events'
+        text='Call this in the script of your page, for example after a sign-up.'
+      >
+        <CodeSample lang='js' code="analytics.track('sign_up', { plan: 'team' });" />
+      </ReportSection>
+      {isOwner && (
+        <>
+          <ReportSection title='Name and domain'>
+            <SiteFields form={form ?? { values: site, errors: {} }} submit='Save' />
+          </ReportSection>
+          <ReportSection
+            title='Remove site'
+            text='This also deletes its events, totals and funnels. You cannot undo it.'
+          >
+            <form method='post' f-client-nav={false}>
+              <Button type='submit' variant='destructive' name='remove' value='yes'>
+                Remove {site.name}
+              </Button>
+            </form>
+          </ReportSection>
+        </>
+      )}
+    </div>
+  );
+}
+
+export const siteSettingsPage = definePage().withRoute(appRoutes.siteSettings)
+  .withMeta(() => ({ title: 'Site settings | {{projectName}}' }))
+  .withLayer('settings', SettingsView, {
+    loader: (ctx) => {
+      const { workspace, site } = openSite(ctx.state);
+      return {
+        site,
+        isOwner: workspace.role === 'owner',
+        origin: new URL(ctx.req.url).origin,
+        form: (ctx.data as { form?: SiteForm }).form,
+      };
+    },
+  })
+  .withLayout((slots) => slots.settings())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const { workspace, site } = openSite(ctx.state);
+    const form = await submitSite(ctx.req, workspace, site);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = siteSettingsPage;
+export { page as default };

@@ -30,6 +30,7 @@ export default defineConfig({
 - resolves alias imports through `resolveId()` for plugin/tooling paths
 - dedupes Preact and Preact Signals copies in linked and peer-dependency graphs
 - canonicalizes delegated Preact runtime module IDs before production bundling
+- turns the `.sheet.ts` modules of `@netscript/` packages into CSS
 - extends `server.fs.allow` for workspace packages
 - bridges selected process env values into `import.meta.env.*`
 - registers extra watch paths during dev
@@ -42,12 +43,12 @@ The plugin returns Vite's standard `resolve.dedupe: ['preact', '@preact/signals'
 linked packages and dependencies that declare the hydration runtime as a peer converge on one
 installed package copy.
 
-Dedupe alone is insufficient when a Windows production build represents that one physical copy
-with two final module-ID strings, such as `C:\\...\\preact\\hooks` and
-`C:/.../preact/hooks`. Rollup keys modules by the resolved string, so slash variants can emit two
-hooks runtimes even though Deno reports one installed Preact version. The plugin therefore delegates
-bare, subpath, and versioned `npm:` Preact imports through Vite, preserves the complete resolution
-result, and applies Vite's `normalizePath()` to its final `id` before Rollup sees it.
+Dedupe alone is insufficient when a Windows production build represents that one physical copy with
+two final module-ID strings, such as `C:\\...\\preact\\hooks` and `C:/.../preact/hooks`. Rollup keys
+modules by the resolved string, so slash variants can emit two hooks runtimes even though Deno
+reports one installed Preact version. The plugin therefore delegates bare, subpath, and versioned
+`npm:` Preact imports through Vite, preserves the complete resolution result, and applies Vite's
+`normalizePath()` to its final `id` before Rollup sees it.
 
 Fresh's dependency-optimizer policy remains unchanged. Fresh 2.3 disables dependency discovery to
 prevent pre-bundling duplicates; this normalization covers the separate Windows production Rollup
@@ -59,6 +60,25 @@ app declares a direct `@preact/signals` import-map entry. The NetScript resolver
 `npm:`, and `npm:/` Signals spellings to that app-owned entry before delegating to Vite. This keeps
 production hydration builds deterministic without cache prewarming or externalizing client code.
 
+## Stylesheets of packages
+
+A package on JSR cannot import CSS. A `@netscript/` package therefore holds each stylesheet as a
+generated module whose name ends in `.sheet.ts`:
+
+```ts
+const css: string = `.ns-plot { display: block }`;
+export default css;
+```
+
+With `islandSpecifiers` or `unifiedRuntime`, the plugin replaces the module with an import of real
+CSS, in the client and in the server build. Vite then splits and caches it like the CSS of the app,
+and the script contains no CSS text. The default export is an empty string.
+
+- The module can be in a workspace or come from JSR. Modules of other scopes stay as they are.
+- A change of a module in a workspace updates the open page without a reload.
+- The order of the stylesheets differs between development and a build. A package that has more than
+  one stylesheet needs the same `@layer` statement at the start of each of them.
+
 ## Route manifest generation
 
 Enable `routeManifest: {}` to have the plugin keep these generated files in sync with your Fresh
@@ -66,6 +86,10 @@ file routes:
 
 - `@app/.generated/manifest.ts` for pure filesystem-derived route patterns
 - `@app/.generated/routes.ts` for generated route references and contract bindings
+
+Route discovery, automatic page binding and change detection skip generated `.output` and `_fresh`
+directories, including nested ones. Vite also ignores `.output` during development so a production
+build cannot trigger a hot reload. Authored siblings such as `.output-preview` remain visible.
 
 ### What gets generated
 

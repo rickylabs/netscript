@@ -2,15 +2,14 @@
  * @component CitationChip
  * @layer 2
  * @depends theme-seed
- * @description Inline per-claim source marker [n] that pairs with a sources list —
- * the grounded-agent citation UX.
+ * @description Button with a number inside an answer. It selects the source.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 interface CitationChipProps
-  extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'class' | 'onClick'> {
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'onClick' | 'type' | 'role'> {
   /** 1-based citation number rendered in the chip. */
   index: number;
   /** Source label, surfaced as the hover title + accessible name. */
@@ -28,6 +27,9 @@ interface CitationChipProps
 export function CitationChip(
   { index, source, active, onClick, class: className, ...props }: CitationChipProps,
 ): VNode {
+  // The component owns activation, including when callers spread native handlers.
+  if ('onclick' in props) delete props.onclick;
+  if ('onClick' in props) delete props.onClick;
   return (
     <button
       {...props}

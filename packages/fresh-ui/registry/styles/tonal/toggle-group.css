@@ -1,0 +1,60 @@
+.ns-toggle-group[data-variant='segmented'] {
+  & .ns-toggle {
+    min-block-size: var(--ns-space-12);
+    font-size: var(--ns-text-body);
+    border-radius: var(--ns-tabs-item-radius);
+    color: var(--ns-fg);
+  }
+
+  & .ns-toggle:where(:not(:hover, [data-selected='true'])) {
+    background: var(--ns-container-high);
+  }
+
+  &:where(:not([data-orientation='vertical'])) .ns-toggle:first-child {
+    border-start-start-radius: var(--ns-radius-control);
+    border-end-start-radius: var(--ns-radius-control);
+  }
+
+  &:where(:not([data-orientation='vertical'])) .ns-toggle:last-child {
+    border-start-end-radius: var(--ns-radius-control);
+    border-end-end-radius: var(--ns-radius-control);
+  }
+
+  & .ns-toggle[data-selected='true'] {
+    background: var(--ns-primary);
+    color: var(--ns-primary-fg);
+    border-radius: var(--ns-radius-control);
+  }
+}
+
+.ns-toggle[data-selected='true'] .ns-toggle-group__count {
+  opacity: 1;
+}
+
+/* At phone widths every choice stays visible, including counts and longer translations. */
+@media (max-width: 40rem) {
+  .ns-toggle-group[data-variant='segmented'][data-orientation='horizontal'] {
+    & [data-part='track'] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
+
+    & .ns-toggle {
+      min-inline-size: 0;
+      min-block-size: var(--ns-space-11);
+      padding-inline: var(--ns-space-1);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    & .ns-toggle:where(:not([data-selected='true'])) {
+      border-radius: var(--ns-tabs-item-radius);
+    }
+
+    & .ns-toggle:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+}

@@ -15,6 +15,7 @@ export const TIER_1_PAGES = [
   'services-sdk/command-compatibility.md',
   'orchestration-runtime/how-to/outbound-webhooks.md',
   'services-sdk/how-to/add-a-service.md',
+  'services-sdk/how-to/run-a-service-in-production.md',
   'web-layer/query.md',
   'web-layer/interactive.md',
   'web-layer/form.md',
@@ -64,9 +65,9 @@ async function collectSourceFiles(directory: string): Promise<string[]> {
 }
 
 async function isGeneratedOrIgnoredDirectory(path: string, name: string): Promise<boolean> {
-  // `_site` is Lume's build output. Keep this fallback independent of Git so the gate remains
-  // correct in source archives, containers, and other checkouts without repository metadata.
-  if (name === '_site') return true;
+  // `_site` is Lume's build output and `_`-prefixed folders under `docs/content/` hold internal
+  // data, facts, groups, and example fixtures rather than public docs pages.
+  if (name === '_site' || name.startsWith('_')) return true;
 
   try {
     const result = await runSnippetProcess('git', ['check-ignore', '--quiet', '--', path], {

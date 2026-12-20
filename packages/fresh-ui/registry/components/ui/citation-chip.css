@@ -14,8 +14,8 @@
   border: 1px solid var(--ns-primary-border);
   border-radius: var(--ns-radius-sm);
   background: var(--ns-primary-subtle);
-  color: var(--ns-primary);
-  font-family: var(--ns-font-mono);
+  color: var(--ns-primary-text);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   font-weight: 600;
   line-height: 1;
@@ -42,7 +42,7 @@
   color: var(--ns-primary-fg);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='citation-chip'][data-part='root'] {
@@ -52,7 +52,6 @@
     border-color: transparent;
     background: var(--ns-muted);
     color: var(--ns-muted-fg);
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-text-caption);
     line-height: var(--ns-leading-caption);
     font-weight: var(--ns-weight-caption);

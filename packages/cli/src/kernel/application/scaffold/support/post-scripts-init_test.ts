@@ -40,6 +40,7 @@ function createContext(process: ProcessPort): InitPipelineContext {
     resolveModeFields: () => ({}),
     packagesAsWorkspaceMembers: () => false,
     scaffoldWorkspacePackages: () => Promise.resolve(emptyResult()),
+    scaffoldStarter: () => Promise.resolve(emptyResult()),
   };
 }
 

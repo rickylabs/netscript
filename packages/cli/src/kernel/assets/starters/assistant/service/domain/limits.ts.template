@@ -1,0 +1,78 @@
+/** Daily token limits, UTC day math and the production sign-in allow-list. */
+import { DEFAULT_DAILY_TOKENS } from '../../../../contracts/versions/v1/assistant.contract.ts';
+
+export type EnvRecord = Readonly<Record<string, string | undefined>>;
+
+/** UTC calendar day formatted as YYYY-MM-DD. */
+export function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Add `days` to a YYYY-MM-DD UTC date string. */
+export function shiftUtcDay(day: string, days: number): string {
+  const base = Date.parse(`${day}T00:00:00.000Z`);
+  return new Date(base + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Daily token allowance per person from ASSISTANT_DAILY_TOKENS, defaulting to 200,000. */
+export function dailyTokenLimit(env: EnvRecord): number {
+  const raw = env.ASSISTANT_DAILY_TOKENS?.trim();
+  if (!raw) return DEFAULT_DAILY_TOKENS;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_DAILY_TOKENS;
+}
+
+/** Remaining tokens for today, never negative. */
+export function remainingDailyTokens(limit: number, used: number): number {
+  return Math.max(0, limit - Math.max(0, used));
+}
+
+/** Seconds until the next UTC midnight, at least 1. */
+export function secondsUntilUtcMidnight(now: Date): number {
+  const nextMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+  );
+  return Math.max(1, Math.ceil((nextMidnight - now.getTime()) / 1000));
+}
+
+/**
+ * Build the sign-in gate from NODE_ENV and ASSISTANT_PEOPLE.
+ *
+ * Outside production every address is allowed.
+ * In production, an empty or missing ASSISTANT_PEOPLE closes sign-in.
+ * Otherwise, comma/whitespace-separated exact addresses and `@domain` entries are matched.
+ */
+export function createPeopleGate(env: EnvRecord): (email: string) => boolean | string {
+  if (env.NODE_ENV !== 'production') return () => true;
+  const entries = (env.ASSISTANT_PEOPLE ?? '')
+    .split(/[,\s]+/)
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  if (entries.length === 0) {
+    return () =>
+      'Sign-in is closed in production. Set ASSISTANT_PEOPLE with allowed addresses or @domains.';
+  }
+  const exact = new Set<string>();
+  const domains: string[] = [];
+  for (const entry of entries) {
+    if (entry.startsWith('@')) {
+      if (entry.length >= 4 && entry.includes('.', 1)) domains.push(entry);
+    } else if (entry.includes('@')) {
+      exact.add(entry);
+    }
+  }
+  if (exact.size === 0 && domains.length === 0) {
+    return () =>
+      'Sign-in is closed in production. Set ASSISTANT_PEOPLE with allowed addresses or @domains.';
+  }
+  return (email: string) => {
+    const normalized = email.trim().toLowerCase();
+    if (exact.has(normalized)) return true;
+    const atIndex = normalized.lastIndexOf('@');
+    if (atIndex <= 0) return false;
+    const domainPart = normalized.slice(atIndex);
+    return domains.includes(domainPart);
+  };
+}

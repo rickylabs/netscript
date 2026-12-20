@@ -1,11 +1,12 @@
 {
   "name": "@netscript/kv",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "description": "Reactive key-value abstraction for Redis, Deno KV, and in-memory backends.",
   "license": "Apache-2.0",
   "exports": {
     ".": "./mod.ts",
     "./redis": "./redis.ts",
+    "./quota": "./quota.ts",
     "./kvdex": "./kvdex.ts",
     "./singleflight": "./singleflight.ts",
     "./testing": "./src/testing/mod.ts"

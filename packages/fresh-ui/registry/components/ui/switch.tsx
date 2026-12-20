@@ -2,23 +2,34 @@
  * @component Switch
  * @layer 2
  * @depends theme-seed
- * @description CSS-first toggle switch built on a native checkbox input.
+ * @description Switch for a setting that is on or off, based on a native checkbox.
  */
 
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export interface SwitchProps
-  extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'children'> {
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'role' | 'children'> {
   children: ComponentChildren;
   class?: string;
   description?: ComponentChildren;
   error?: boolean;
+  /** Translated words for a theme that writes the state on the track. Screen readers use the role. */
+  textOn?: string;
+  textOff?: string;
 }
 
 export function Switch(
-  { children, class: className, description, disabled = false, error = false, ...props }:
-    SwitchProps,
+  {
+    children,
+    class: className,
+    description,
+    disabled = false,
+    error = false,
+    textOn = 'On',
+    textOff = 'Off',
+    ...props
+  }: SwitchProps,
 ): VNode {
   return (
     <label
@@ -33,6 +44,7 @@ export function Switch(
     >
       <span class='ns-choice__control' data-part='control' data-scope='switch'>
         <input
+          aria-invalid={error || undefined}
           {...props}
           type='checkbox'
           role='switch'
@@ -41,7 +53,14 @@ export function Switch(
           data-part='control'
           data-scope='switch'
         />
-        <span aria-hidden='true' class='ns-switch__track' data-part='track' data-scope='switch'>
+        <span
+          aria-hidden='true'
+          class='ns-switch__track'
+          data-part='track'
+          data-scope='switch'
+          data-on={textOn}
+          data-off={textOff}
+        >
           <span class='ns-switch__thumb' data-part='thumb' data-scope='switch' />
         </span>
       </span>

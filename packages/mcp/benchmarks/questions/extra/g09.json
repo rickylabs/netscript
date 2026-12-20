@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g09-q01",
+    "wordings": [
+      {
+        "kind": "vague",
+        "question": "I added a field. How do I get the database and my editor to see it?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "data-persistence/how-to/use-a-second-database"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/data/use-a-second-database/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g09-q02",
+    "wordings": [
+      {
+        "kind": "error",
+        "question": "I get “connection refused” on my reporting database. Where do I give it its own connection string?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "data-persistence/database"
+        ],
+        "next": [
+          "services-sdk/commands"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/data/add-a-model/"
+        ],
+        "next": [
+          "/guides/apis/accept-retries-safely/"
+        ]
+      }
+    }
+  }
+]

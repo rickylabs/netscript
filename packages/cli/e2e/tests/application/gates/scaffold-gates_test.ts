@@ -71,6 +71,7 @@ const parserContext: InitPipelineContext = {
   resolveModeFields: unexpectedInitExecution,
   packagesAsWorkspaceMembers: unexpectedInitExecution,
   scaffoldWorkspacePackages: unexpectedInitExecution,
+  scaffoldStarter: unexpectedInitExecution,
 };
 
 Deno.test('contributor scaffold init timeout terminates the child before it finishes', async () => {
@@ -141,7 +142,8 @@ for (const maintainer of [true, false]) {
         );
         assertEquals(parsed.args, [context.project.projectName]);
         assertEquals(parsed.options, {
-          ...(maintainer ? { service: true } : { agent: false, service: true }),
+          ...(maintainer ? {} : { agent: false, listStarters: false }),
+          service: true,
           path: context.project.smokeRoot,
           db: database,
           ...(cache ? {} : { cache: false }),

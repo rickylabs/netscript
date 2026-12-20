@@ -1,0 +1,9 @@
+/** A site only exists in its workspace. */
+import { define } from '@app/utils.ts';
+
+export const handler = define.middleware(async (ctx) => {
+  const site = ctx.state.sites?.find(({ id }) => String(id) === ctx.params.site);
+  if (!site) return new Response('This site does not exist.', { status: 404 });
+  ctx.state.site = site;
+  return await ctx.next();
+});

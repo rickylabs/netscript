@@ -4,9 +4,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: var(--ns-avatar-md);
-  height: var(--ns-avatar-md);
-  border-radius: var(--ns-radius-full);
+  width: var(--ns-size-avatar-md, var(--ns-avatar-md));
+  height: var(--ns-size-avatar-md, var(--ns-avatar-md));
+  border-radius: var(--ns-radius-avatar, var(--ns-radius-full));
   background: var(--ns-muted);
   color: var(--ns-fg);
   font-family: var(--ns-font-sans);
@@ -18,19 +18,14 @@
 }
 
 :where(.ns-avatar)[data-size='sm'] {
-  width: var(--ns-avatar-sm);
-  height: var(--ns-avatar-sm);
+  width: var(--ns-size-avatar-sm, var(--ns-avatar-sm));
+  height: var(--ns-size-avatar-sm, var(--ns-avatar-sm));
   font-size: var(--ns-text-3xs);
 }
 
-:where(.ns-avatar)[data-size='md'] {
-  width: var(--ns-avatar-md);
-  height: var(--ns-avatar-md);
-}
-
 :where(.ns-avatar)[data-size='lg'] {
-  width: var(--ns-avatar-lg);
-  height: var(--ns-avatar-lg);
+  width: var(--ns-size-avatar-lg, var(--ns-avatar-lg));
+  height: var(--ns-size-avatar-lg, var(--ns-avatar-lg));
   font-size: var(--ns-text-xs);
 }
 
@@ -71,42 +66,32 @@
   background: var(--ns-muted-fg);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='avatar'][data-part='root'] {
-    border-radius: var(--ns-radius-avatar);
     color: var(--ns-muted-fg);
     font-weight: var(--ns-weight-label);
   }
 
   & [data-scope='avatar'][data-part='root'][data-size='sm'] {
-    font-family: var(--ns-font-sans);
     font-size: var(--ns-text-caption);
     font-weight: var(--ns-weight-caption);
     line-height: var(--ns-leading-caption);
     letter-spacing: var(--ns-tracking-caption);
-    width: var(--ns-size-avatar-sm);
-    height: var(--ns-size-avatar-sm);
   }
 
   & [data-scope='avatar'][data-part='root'][data-size='md'] {
-    font-family: var(--ns-font-sans);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-label);
-    width: var(--ns-size-avatar-md);
-    height: var(--ns-size-avatar-md);
   }
 
   & [data-scope='avatar'][data-part='root'][data-size='lg'] {
-    font-family: var(--ns-font-sans);
     font-size: var(--ns-text-strong);
     font-weight: var(--ns-weight-strong);
     line-height: var(--ns-leading-strong);
     letter-spacing: var(--ns-tracking-strong);
-    width: var(--ns-size-avatar-lg);
-    height: var(--ns-size-avatar-lg);
   }
 
   & [data-scope='avatar'][data-part='root'][data-content='agent'] {
@@ -131,7 +116,7 @@
   display: none;
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   & [data-scope='avatar'][data-part='image'] {
     display: none;
   }

@@ -2,13 +2,13 @@
  * @component Figure
  * @layer 2
  * @depends theme-seed, cn
- * @description Native figure for caller media and an optional semantic caption.
+ * @description Picture or diagram with a caption.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Caller media owns alternative text, intrinsic ratio and native child controls. */
-export interface FigureProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'children'> {
+export interface FigureProps extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'children'> {
   children: ComponentChildren;
   caption?: ComponentChildren;
   width?: 'prose' | 'wide';

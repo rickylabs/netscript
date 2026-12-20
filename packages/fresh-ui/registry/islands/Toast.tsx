@@ -2,14 +2,16 @@
  * @component Toast
  * @layer 2
  * @depends theme-seed, toast-support
- * @description Redirect-flash notification island for Fresh applications.
+ * @description Message that disappears after a few seconds, also after a redirect.
  */
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren, JSX, VNode } from 'preact';
-import { type RegistryToast, type RegistryToastType, stripToastFromUrl } from '../lib/toast.ts';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
+import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
+import { stripToastFromUrl } from '../lib/toast.ts';
+import type { RegistryToast, RegistryToastType } from '../lib/toast.ts';
 
-interface ToastSurfaceProps extends JSX.HTMLAttributes<HTMLDivElement> {
+interface ToastSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   type: RegistryToastType;
   children: ComponentChildren;
   class?: string;
@@ -31,11 +33,11 @@ interface ToastIslandProps extends Partial<RegistryToast> {
   duration?: number;
 }
 
-const TOAST_SYMBOLS: Record<RegistryToastType, string> = {
-  success: '◎',
-  error: '≠',
-  warning: '⟳',
-  info: '⊕',
+const TOAST_ICONS: Record<RegistryToastType, IconName> = {
+  success: 'circle-check',
+  error: 'circle-alert',
+  warning: 'alert-triangle',
+  info: 'info',
 };
 
 const TOAST_LABELS: Record<RegistryToastType, string> = {
@@ -72,9 +74,9 @@ export default function Toast(
   { message, title, type = 'info', duration = 4200, cleanUrl }: ToastIslandProps,
 ): VNode | null {
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const exitTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const exitTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const exitingRef = useRef(false);
-  const urlCleanupTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const urlCleanupTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const countdownStartedAtRef = useRef<number>(0);
   const remainingTimeRef = useRef<number>(duration);
   const [visible, setVisible] = useState(Boolean(message));
@@ -232,7 +234,7 @@ export default function Toast(
           <div class='ns-toast__header' data-part='header' data-scope='toast'>
             <div class='ns-toast__title-row' data-part='title-row' data-scope='toast'>
               <div class='ns-toast__symbol' data-part='symbol' data-scope='toast'>
-                {TOAST_SYMBOLS[type]}
+                <Icon name={TOAST_ICONS[type]} />
               </div>
               <div class='ns-toast__title-group' data-part='title-group' data-scope='toast'>
                 <p class='ns-toast__eyebrow' data-part='eyebrow' data-scope='toast'>
@@ -252,7 +254,7 @@ export default function Toast(
               data-scope='toast'
               onClick={dismiss}
             >
-              ×
+              <Icon name='x' />
             </button>
           </div>
 

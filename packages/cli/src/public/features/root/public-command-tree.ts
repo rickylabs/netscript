@@ -1,3 +1,4 @@
+import { createCompileServiceCommand } from '../services/compile/compile-service-command.ts';
 import { createUiApplyCommand } from '../ui/apply/apply-ui-command.ts';
 import { createUiCatalogCommand } from '../ui/protocol/catalog/catalog-ui-command.ts';
 import { createUiInspectCommand } from '../ui/protocol/inspect/inspect-ui-command.ts';
@@ -73,6 +74,11 @@ export function createPublicCommandRegistry(): CliCommandRegistry<PublicCommandC
   registry.register('config', {
     id: 'config',
     create: ({ dependencies }) => createConfigCommand(dependencies),
+  });
+  registry.register('compile', {
+    id: 'compile',
+    create: ({ host, dependencies }) =>
+      createCompileServiceCommand(host.cwd, dependencies.compileService),
   });
   registry.register('deploy', {
     id: 'deploy',
@@ -188,7 +194,14 @@ export function createPublicCommandRegistry(): CliCommandRegistry<PublicCommandC
         resolvePath: host.resolvePath,
       }),
   });
-  registry.register('ui:preset', { id: 'ui:preset', create: () => createUiPresetCommand() });
+  registry.register('ui:preset', {
+    id: 'ui:preset',
+    create: ({ dependencies }) =>
+      createUiPresetCommand({
+        installDependencies: dependencies.uiInstallDependencies,
+        resolveUiAppRoot: dependencies.resolveUiAppRoot,
+      }),
+  });
   registry.register('ui:migrate', {
     id: 'ui:migrate',
     create: ({ dependencies }) =>
@@ -221,7 +234,8 @@ export function createPublicCommandTree(host: PublicCliHost): PublicCliCommand {
   return registry.program({
     name: 'netscript',
     version: CLI_PACKAGE_VERSION,
-    description: 'NetScript - enterprise-grade polyglot backend framework CLI',
+    description:
+      'NetScript: a TypeScript framework for full-stack web apps and distributed systems',
     context: { host, dependencies },
   });
 }

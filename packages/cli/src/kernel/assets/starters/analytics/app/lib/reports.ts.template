@@ -1,0 +1,60 @@
+/** The reports of a site. Server only. */
+import { type ReportDays, reportDays } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { analyticsClient } from './analytics.ts';
+import { read } from './calls.ts';
+
+type LiveResult = ReturnType<typeof fetchLive>;
+const liveCache = new WeakMap<Request, Map<string, LiveResult>>();
+
+function fetchLive(request: Request, workspaceId: number, siteId: number) {
+  const { client, context } = analyticsClient(request);
+  return read('Live report', () => client.reports.live({ workspaceId, siteId }, { context }));
+}
+
+/** The length of the report that the address asks for. */
+export function reportDaysOf(request: Request): ReportDays {
+  const days = Number(new URL(request.url).searchParams.get('days'));
+  return reportDays.find((length) => length === days) ?? 30;
+}
+
+export function loadOverview(
+  request: Request,
+  workspaceId: number,
+  siteId: number,
+  days: ReportDays,
+) {
+  const { client, context } = analyticsClient(request);
+  return read('Report', () => client.reports.overview({ workspaceId, siteId, days }, { context }));
+}
+
+/** Deduplicated per request so the sidebar accessory and Live page share one service call. */
+export function loadLive(request: Request, workspaceId: number, siteId: number): LiveResult {
+  const key = `${workspaceId}:${siteId}`;
+  let bySite = liveCache.get(request);
+  if (!bySite) {
+    bySite = new Map();
+    liveCache.set(request, bySite);
+  }
+  const existing = bySite.get(key);
+  if (existing) return existing;
+  const pending = fetchLive(request, workspaceId, siteId);
+  bySite.set(key, pending);
+  return pending;
+}
+
+/** The own events that the address asks for: one name or all, and the ones before a place in the list. */
+export function loadEvents(request: Request, workspaceId: number, siteId: number) {
+  const { searchParams } = new URL(request.url);
+  const name = searchParams.get('event') || undefined;
+  const cursor = searchParams.get('before') || undefined;
+  const { client, context } = analyticsClient(request);
+  return read(
+    'Events',
+    () => client.events.list({ workspaceId, siteId, name, cursor }, { context }),
+  );
+}
+
+export function loadSiteFigures(request: Request, workspaceId: number) {
+  const { client, context } = analyticsClient(request);
+  return read('Figures', () => client.reports.sites({ workspaceId }, { context }));
+}

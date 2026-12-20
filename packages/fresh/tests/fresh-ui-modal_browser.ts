@@ -1,12 +1,6 @@
 import { assertEquals, assertMatch, assertNotMatch } from '@std/assert';
 import { fromFileUrl } from '@std/path';
-import { createLockedViteCommand } from './_fixtures/vite-runtime.ts';
-import {
-  reservePort,
-  runPlaywright,
-  stopVite,
-  waitForServer,
-} from './_fixtures/browser-runtime.ts';
+import { runPlaywright, withBuiltFixture } from './_fixtures/browser-runtime.ts';
 
 const fixture = fromFileUrl(new URL('./fixtures/fresh-ui-modal-browser/', import.meta.url));
 const session = 'netscript-fresh-ui-modal';
@@ -59,44 +53,16 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
-    try {
-      const build = await createLockedViteCommand({
-        args: ['build', '--config', 'vite.config.ts'],
-        cwd: fixture,
-        stdout: 'piped',
-        stderr: 'piped',
-      }).output();
-      assertEquals(build.success, true, new TextDecoder().decode(build.stderr));
-      const port = reservePort();
-      const origin = `http://127.0.0.1:${port}`;
-      const output = await Deno.makeTempDir({ prefix: 'netscript-fresh-ui-modal-browser-' });
-      const server = new Deno.Command(Deno.execPath(), {
-        args: [
-          'serve',
-          '--frozen',
-          '--cached-only',
-          '-A',
-          '--host',
-          '127.0.0.1',
-          '--port',
-          String(port),
-          '_fresh/server.js',
-        ],
-        cwd: fixture,
-        stdout: 'null',
-        stderr: 'inherit',
-      }).spawn();
-      try {
-        await waitForServer(`${origin}/`, server);
-        const initialHtml = await (await fetch(`${origin}/initial`)).text();
+    await withBuiltFixture(fixture, session, '/', async ({ origin, output }) => {
+      const initialHtml = await (await fetch(`${origin}/initial`)).text();
 
-        await runPlaywright(['-s', session, 'open', `${origin}/`], output);
-        const result = await runPlaywright([
-          '--raw',
-          '-s',
-          session,
-          'run-code',
-          `async page => {
+      await runPlaywright(['-s', session, 'open', `${origin}/`], output);
+      const result = await runPlaywright([
+        '--raw',
+        '-s',
+        session,
+        'run-code',
+        `async page => {
           const errors = [];
           page.on('pageerror', error => errors.push(error.message));
           page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -179,38 +145,27 @@ Deno.test({
             return { ...observed, failure: error.message.split('\\n')[0], errors };
           }
         }`,
-        ], output);
-        assertEquals(JSON.parse(result.trim()), {
-          overlays: {
-            dialog: { ...MODAL, afterEscape: 'closed', afterBackdrop: 'closed' },
-            sheet: { ...MODAL, afterEscape: 'closed', afterBackdrop: 'closed' },
-            drawer: { ...MODAL, afterEscape: 'closed', afterBackdrop: 'closed' },
-          },
-          controlled: { ...MODAL, closed: true },
-          nonModal: { open: true, modal: false, reopened: true },
-          initial: MODAL,
-          initialNonModal: { open: true, modal: false },
-          late: {
-            dialog: { mounted: MODAL, remounted: MODAL, closed: true },
-            sheet: { mounted: MODAL, remounted: MODAL, closed: true },
-            drawer: { mounted: MODAL, remounted: MODAL, closed: true },
-          },
-          errors: [],
-        });
-        // SSR: a modal dialog waits for showModal(); a non-modal one is visible before hydration.
-        assertNotMatch(dialogStartTag(initialHtml, 'initial-modal'), OPEN_ATTRIBUTE);
-        assertMatch(dialogStartTag(initialHtml, 'initial-nonmodal'), OPEN_ATTRIBUTE);
-      } finally {
-        await runPlaywright(['-s', session, 'close'], output, false);
-        await stopVite(server);
-        await Deno.remove(output, { recursive: true });
-      }
-    } finally {
-      await Deno.remove(new URL('./fixtures/fresh-ui-modal-browser/_fresh/', import.meta.url), {
-        recursive: true,
-      }).catch((error: unknown) => {
-        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      ], output);
+      assertEquals(JSON.parse(result.trim()), {
+        overlays: {
+          dialog: { ...MODAL, afterEscape: 'closed', afterBackdrop: 'closed' },
+          sheet: { ...MODAL, afterEscape: 'closed', afterBackdrop: 'closed' },
+          drawer: { ...MODAL, afterEscape: 'closed', afterBackdrop: 'closed' },
+        },
+        controlled: { ...MODAL, closed: true },
+        nonModal: { open: true, modal: false, reopened: true },
+        initial: MODAL,
+        initialNonModal: { open: true, modal: false },
+        late: {
+          dialog: { mounted: MODAL, remounted: MODAL, closed: true },
+          sheet: { mounted: MODAL, remounted: MODAL, closed: true },
+          drawer: { mounted: MODAL, remounted: MODAL, closed: true },
+        },
+        errors: [],
       });
-    }
+      // SSR: a modal dialog waits for showModal(); a non-modal one is visible before hydration.
+      assertNotMatch(dialogStartTag(initialHtml, 'initial-modal'), OPEN_ATTRIBUTE);
+      assertMatch(dialogStartTag(initialHtml, 'initial-nonmodal'), OPEN_ATTRIBUTE);
+    });
   },
 });

@@ -2,13 +2,14 @@
  * @component InputGroup
  * @layer 2
  * @depends theme-seed
- * @description Native control/addon composition; disabled fieldsets disable child controls.
+ * @description Text field with an icon, a text or a button at its start or end.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, FieldsetHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Pass a real Input/Textarea and native addon controls; no key events are intercepted. */
-export interface InputGroupProps extends Omit<JSX.HTMLAttributes<HTMLFieldSetElement>, 'class'> {
+export interface InputGroupProps
+  extends Omit<FieldsetHTMLAttributes<HTMLFieldSetElement>, 'class' | 'role' | 'disabled'> {
   control: ComponentChildren;
   addon?: ComponentChildren;
   text?: ComponentChildren;

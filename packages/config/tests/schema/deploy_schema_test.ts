@@ -201,3 +201,13 @@ Deno.test('the convention blocks are optional on every target member', () => {
   assertEquals(DockerComposeDeployTargetSchema.parse({}).activation, undefined);
   assertEquals(LinuxDeployTargetSchema.parse({}).secrets, undefined);
 });
+
+Deno.test('DeployConfigSchema accepts deno-server, node-server, and bun nitro presets plus serverCache', () => {
+  for (const preset of ['deno-server', 'node-server', 'bun'] as const) {
+    const parsed = DeployConfigSchema.parse({ nitroPreset: preset, serverCache: false });
+    assertEquals(parsed?.nitroPreset, preset);
+    assertEquals(parsed?.serverCache, false);
+  }
+  const invalid = DeployConfigSchema.safeParse({ nitroPreset: 'cloudflare-pages' });
+  assertEquals(invalid.success, false);
+});

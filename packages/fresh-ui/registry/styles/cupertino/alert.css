@@ -1,0 +1,19 @@
+.ns-alert[data-variant='warning'][data-emphasis='subtle'] {
+  --ns-alert-fill: var(--ns-card-bg);
+  --ns-alert-text: var(--ns-fg);
+  --ns-alert-border: transparent;
+  & .ns-alert__actions > .ns-btn[data-variant='ghost']:not(:disabled, [aria-disabled='true']) {
+    color: var(--ns-primary-text);
+    padding-inline: 0;
+    font-size: var(--ns-text-body);
+  }
+  & > .ns-alert__icon {
+    display: grid;
+    place-items: center;
+    width: var(--ns-space-8);
+    height: var(--ns-space-8);
+    border-radius: var(--ns-radius-input);
+    color: var(--ns-warning-fg);
+    background: var(--ns-warning);
+  }
+}

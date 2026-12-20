@@ -17,6 +17,7 @@
 import { createWatchHandle } from '../application/watch-handle.ts';
 import { KvConnectionError, KvError } from '../application/errors.ts';
 import { createPackageLogger } from '@netscript/logger';
+import { readKvRuntimeEnv } from '../application/_runtime-env.ts';
 import { combineAtomicValue } from '../application/atomic-combine.ts';
 import { generateVersionstamp, keyHasPrefix, keyToString } from '../application/keys.ts';
 import type { AtomicMutation } from '../types/kv-store.ts';
@@ -38,8 +39,13 @@ import {
   decodeEnvelope,
   encodeEnvelope,
   encodeStoredValue,
+  encodeWatchSet,
   type WatchMessage,
 } from './redis/codec.ts';
+import type { WindowKv } from '../quota.ts';
+import { openReservation } from './redis/fixed-window.ts';
+import { RedisFills } from './redis/fill.ts';
+import type { FillStore } from '../types/fill.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
 import { execRedisAtomic, unwatchRedisSafely } from './redis/atomic-result.ts';
 import { listEntries, scanEntries } from './redis/list-entries.ts';
@@ -61,11 +67,9 @@ export type { RedisKvOptions } from './redis/types.ts';
 const logger = createPackageLogger('kv');
 
 /** A change to publish on the watch channel once its write has committed. */
-interface WatchChange {
-  key: KvKey;
-  type: 'set' | 'delete';
-  value: unknown;
-}
+type WatchChange =
+  | { key: KvKey; type: 'set'; stored: string }
+  | { key: KvKey; type: 'delete'; value: null };
 
 type CombineMutation = Extract<AtomicMutation, { type: 'sum' | 'min' | 'max' }>;
 
@@ -98,14 +102,58 @@ function isCombineMutation(mutation: AtomicMutation): mutation is CombineMutatio
  */
 export class RedisKvAdapter implements WatchableKv {
   private readonly connection: RedisConnectionManager;
+  private readonly cacheConnection: RedisConnectionManager;
   private readonly namespace: string;
   private readonly subscriptions: WatchSubscriptions<WatchMessage>;
+  /** Open a store-clock cache generation or read its value. */
+  readonly openFill: FillStore['openFill'];
+  /** Publish only into a matching live cache generation. */
+  readonly fill: FillStore['fill'];
+  /** Remove a cache register, including an unfilled marker. */
+  readonly evict: FillStore['evict'];
+
   private atomicTail: Promise<void> = Promise.resolve();
 
   /**
-   * Redis supports watch operations through pub/sub and polling.
+   * Whether this adapter publishes changes and accepts watch subscriptions.
    */
-  readonly supportsWatch: boolean = true;
+  readonly supportsWatch: boolean;
+
+  /**
+   * Open a Redis 7 adapter with store-clock quota reservations. Probe expiry
+   * inspection once and disable command replay even when the caller opts into
+   * reconnection. The caller owns the returned adapter and must close it.
+   */
+  static async openFixedWindow(
+    config: import('./redis/types.ts').RedisKvOptions = {},
+  ): Promise<RedisKvAdapter & WindowKv> {
+    const commandTimeout = config.options?.commandTimeout ?? 1000;
+    if (
+      typeof commandTimeout !== 'number' || !Number.isInteger(commandTimeout) ||
+      commandTimeout < 1 || commandTimeout > 2_147_483_647
+    ) {
+      throw new RangeError('Redis quota commandTimeout must be a positive timer duration');
+    }
+    const kv = new RedisKvAdapter({
+      ...config,
+      options: {
+        ...config.options,
+        // The capability probe waits for ready before it can issue the first command.
+        lazyConnect: false,
+        commandTimeout,
+        autoResendUnfulfilledCommands: false,
+        maxRetriesPerRequest: 0,
+        reconnectOnError: null,
+      },
+    });
+    try {
+      const reserveFixedWindow = await openReservation(kv.connection, kv.namespace, commandTimeout);
+      return Object.assign(kv, { reserveFixedWindow });
+    } catch (error) {
+      await kv.close();
+      throw error;
+    }
+  }
 
   /**
    * Create a Redis-backed adapter.
@@ -114,12 +162,26 @@ export class RedisKvAdapter implements WatchableKv {
    */
   constructor(config: import('./redis/types.ts').RedisKvOptions = {}) {
     const url = config.url ??
-      Deno.env.get('REDIS_URI') ??
-      Deno.env.get('GARNET_URI') ??
+      readKvRuntimeEnv('REDIS_URI') ??
+      readKvRuntimeEnv('GARNET_URI') ??
       DEFAULT_REDIS_URL;
     this.namespace = config.namespace ?? DEFAULT_REDIS_NAMESPACE;
+    this.supportsWatch = config.watch !== false;
+    if (
+      !this.supportsWatch && (
+        !this.namespace.trim() || this.namespace === DEFAULT_REDIS_NAMESPACE ||
+        this.namespace.startsWith(`${DEFAULT_REDIS_NAMESPACE}:`)
+      )
+    ) {
+      throw new TypeError('Redis watch: false requires a dedicated non-default namespace');
+    }
     const options = (config.options as import('ioredis').RedisOptions | undefined) ?? {};
     this.connection = new RedisConnectionManager(url, options);
+    this.cacheConnection = new RedisConnectionManager(url, options, 'cache');
+    const fills = new RedisFills(this.cacheConnection, this.namespace);
+    this.openFill = fills.openFill.bind(fills);
+    this.fill = fills.fill.bind(fills);
+    this.evict = fills.evict.bind(fills);
     this.subscriptions = new WatchSubscriptions(
       (signal) => this.connection.ensureSubscriber(signal),
       (message) => this.parseWatchMessage(message),
@@ -167,7 +229,7 @@ export class RedisKvAdapter implements WatchableKv {
       await client.set(redisKey, stored);
     }
 
-    await this.publishChanges([{ key, type: 'set', value }], versionstamp);
+    if (this.supportsWatch) await this.publishChanges([{ key, type: 'set', stored }], versionstamp);
   }
 
   /**
@@ -178,7 +240,9 @@ export class RedisKvAdapter implements WatchableKv {
   async delete(key: KvKey): Promise<void> {
     const client = await this.connection.ensureClient();
     await client.del(keyToRedisKey(key, this.namespace));
-    await this.publishChanges([{ key, type: 'delete', value: null }], generateVersionstamp());
+    if (this.supportsWatch) {
+      await this.publishChanges([{ key, type: 'delete', value: null }], generateVersionstamp());
+    }
   }
 
   /**
@@ -356,7 +420,7 @@ export class RedisKvAdapter implements WatchableKv {
 
       if (await execRedisAtomic(multi, mutations.length) === 'conflict') return 'conflict';
 
-      await this.publishChanges(changes, versionstamp);
+      if (changes) await this.publishChanges(changes, versionstamp);
       return { ok: true, versionstamp };
     } catch (error: unknown) {
       await unwatchRedisSafely(
@@ -404,9 +468,9 @@ export class RedisKvAdapter implements WatchableKv {
     mutations: AtomicMutation[],
     current: ReadonlyMap<string, StoredValue | null>,
     versionstamp: string,
-  ): WatchChange[] {
+  ): WatchChange[] | undefined {
     const written = new Map<string, unknown>();
-    const changes: WatchChange[] = [];
+    const changes: WatchChange[] | undefined = this.supportsWatch ? [] : undefined;
 
     for (const mutation of mutations) {
       const redisKey = keyToRedisKey(mutation.key, this.namespace);
@@ -414,7 +478,7 @@ export class RedisKvAdapter implements WatchableKv {
       if (mutation.type === 'delete') {
         multi.del(redisKey);
         written.set(redisKey, undefined);
-        changes.push({ key: mutation.key, type: 'delete', value: null });
+        changes?.push({ key: mutation.key, type: 'delete', value: null });
         continue;
       }
 
@@ -430,7 +494,7 @@ export class RedisKvAdapter implements WatchableKv {
         multi.set(redisKey, stored);
       }
       written.set(redisKey, value);
-      changes.push({ key: mutation.key, type: 'set', value });
+      changes?.push({ key: mutation.key, type: 'set', stored });
     }
 
     return changes;
@@ -445,7 +509,7 @@ export class RedisKvAdapter implements WatchableKv {
    */
   async close(): Promise<void> {
     this.subscriptions.close();
-    await this.connection.close();
+    await Promise.all([this.cacheConnection.close(), this.connection.close()]);
   }
 
   /**
@@ -472,6 +536,7 @@ export class RedisKvAdapter implements WatchableKv {
     keys: KvKey[],
     options?: WatchOptions,
   ): WatchStream<T> {
+    this.requireWatch();
     return createWatchHandle((ready) =>
       watchFixedKeys<T>(keys, options, ready, {
         channel: this.getWatchChannel(),
@@ -496,6 +561,7 @@ export class RedisKvAdapter implements WatchableKv {
     prefix: KvKey,
     options?: WatchPrefixOptions,
   ): AsyncIterable<WatchEvent<T>> {
+    this.requireWatch();
     if (options?.signal?.aborted) return;
     const channel = this.getWatchChannel();
     const pollInterval = options?.pollInterval ?? 1000;
@@ -636,6 +702,10 @@ export class RedisKvAdapter implements WatchableKv {
   // Private Helpers
   // ---------------------------------------------------------------------------
 
+  private requireWatch(): void {
+    if (!this.supportsWatch) throw new KvError('Redis watch is disabled for this cache namespace');
+  }
+
   /**
    * Get the pub/sub channel used for watch notifications.
    *
@@ -660,8 +730,10 @@ export class RedisKvAdapter implements WatchableKv {
       const pipeline = client.pipeline();
       const timestamp = Date.now();
       for (const change of changes) {
-        const message: WatchMessage = { ...change, timestamp, versionstamp };
-        pipeline.publish(this.getWatchChannel(), encodeEnvelope({ ...message }));
+        const message = change.type === 'set'
+          ? encodeWatchSet(change.key, change.stored, timestamp)
+          : encodeEnvelope({ ...change, timestamp, versionstamp });
+        pipeline.publish(this.getWatchChannel(), message);
       }
       await pipeline.exec();
     } catch {

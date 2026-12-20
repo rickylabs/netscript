@@ -7,7 +7,7 @@ import { Textarea } from '../../registry/components/ui/textarea.tsx';
 import { Select } from '../../registry/components/ui/select.tsx';
 import { Checkbox } from '../../registry/components/ui/checkbox.tsx';
 import { Switch } from '../../registry/components/ui/switch.tsx';
-import { FormField } from '../../registry/components/ui/form-field.tsx';
+import { FieldGroup, FormField } from '../../registry/components/ui/form-field.tsx';
 import { Search } from '../../registry/components/ui/search.tsx';
 import { Dropzone } from '../../registry/components/ui/dropzone.tsx';
 import { Avatar } from '../../registry/components/ui/avatar.tsx';
@@ -68,6 +68,14 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     render: () => <Button type='link' href='/example' icon='→' iconPosition='right'>Visit</Button>,
     parts: ['icon-end'],
   },
+  ...(['xs', 'sm', 'md', 'lg'] as const).map((size) => ({
+    component: 'button',
+    props: ['variant', 'size'],
+    scenario: `link/${size}`,
+    render: () => <Button variant='link' size={size}>See all</Button>,
+    parts: ['label'],
+    attributes: ['data-variant', 'data-size'],
+  })),
   {
     component: 'icon-button',
     props: [],
@@ -76,6 +84,14 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['glyph'],
     attributes: ['data-variant', 'data-size', 'data-state'],
   },
+  ...(['xs', 'sm', 'md', 'lg'] as const).map((size) => ({
+    component: 'icon-button',
+    props: ['size', 'done', 'doneLabel'],
+    scenario: `done/${size}`,
+    render: () => <IconButton label='Copy' icon='★' size={size} done doneLabel='Copied' />,
+    parts: ['glyph', 'status'],
+    attributes: ['data-variant', 'data-size', 'data-state'],
+  })),
   {
     component: 'theme-toggle',
     props: [],
@@ -97,6 +113,16 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     props: [],
     scenario: 'invalid',
     render: () => <Input error value='Ada' />,
+    attributes: ['data-size', 'data-state', 'data-content'],
+  },
+  {
+    component: 'input',
+    props: ['iconStart', 'iconEnd'],
+    scenario: 'icons',
+    render: () => (
+      <Input iconStart={<Icon name='search' />} iconEnd={<Icon name='calendar' />} value='Ada' />
+    ),
+    parts: ['frame', 'icon-start', 'icon-end'],
     attributes: ['data-size', 'data-state', 'data-content'],
   },
   {
@@ -125,7 +151,9 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     component: 'switch',
     props: [],
     scenario: 'checked',
-    render: () => <Switch checked description='Description'>Choice</Switch>,
+    render: () => (
+      <Switch checked description='Description' textOn='Ein' textOff='Aus'>Choice</Switch>
+    ),
     parts: ['control', 'track', 'thumb', 'body', 'label', 'description'],
     attributes: ['data-state', 'data-checked'],
   },
@@ -141,12 +169,39 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['label', 'error'],
     attributes: ['data-orientation', 'data-variant', 'data-state'],
   },
+  ...(['vertical', 'horizontal'] as const).map((orientation) => ({
+    component: 'field',
+    props: ['orientation', 'helpText', 'counter', 'legend'],
+    scenario: `group/${orientation}`,
+    render: () => (
+      <FieldGroup legend='Shipping' description='Where the order goes.'>
+        <FormField
+          label='Note'
+          name='note'
+          helpText='Optional'
+          counter='0 / 500'
+          orientation={orientation}
+        >
+          <Textarea name='note' />
+        </FormField>
+      </FieldGroup>
+    ),
+    parts: ['group', 'legend', 'label', 'control', 'description', 'counter'],
+    attributes: ['data-orientation', 'data-variant', 'data-state'],
+  })),
   {
     component: 'search',
     props: [],
     scenario: 'shortcut',
     render: () => <Search />,
     parts: ['icon', 'label', 'kbd'],
+  },
+  {
+    component: 'search',
+    props: ['end'],
+    scenario: 'end control',
+    render: () => <Search end={<button type='button'>Account</button>} />,
+    parts: ['frame', 'icon', 'label', 'kbd', 'end'],
   },
   {
     component: 'dropzone',
@@ -186,6 +241,31 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     scenario: 'info',
     render: () => <Badge variant='info'>Shipped</Badge>,
     parts: ['label', 'dot'],
+    attributes: ['data-variant', 'data-emphasis'],
+  },
+  ...(['subtle', 'strong', 'outline'] as const).map((emphasis) => ({
+    component: 'badge',
+    props: ['emphasis', 'iconStart', 'preferDot'],
+    scenario: `icon/${emphasis}`,
+    render: () => (
+      <Badge
+        variant='warning'
+        emphasis={emphasis}
+        preferDot
+        iconStart={<Icon name='alert-triangle' />}
+      >
+        Awaiting payment
+      </Badge>
+    ),
+    parts: ['icon', 'dot', 'label'],
+    attributes: ['data-variant', 'data-emphasis', 'data-prefer-dot'],
+  })),
+  {
+    component: 'badge',
+    props: ['dot'],
+    scenario: 'count',
+    render: () => <Badge dot={false}>12</Badge>,
+    parts: ['label'],
     attributes: ['data-variant', 'data-emphasis'],
   },
   {
@@ -263,6 +343,25 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     attributes: ['data-variant'],
   },
   {
+    component: 'inline-notice',
+    props: ['variant', 'title', 'children', 'icon', 'actions', 'onClose', 'closeLabel'],
+    scenario: 'actions',
+    render: () => (
+      <InlineNotice
+        variant='neutral'
+        title='Notice'
+        icon={<Icon name='bell' />}
+        actions={<Button size='sm'>Review</Button>}
+        closeLabel='Hide'
+        onClose={() => {}}
+      >
+        Description
+      </InlineNotice>
+    ),
+    parts: ['icon', 'body', 'title', 'description', 'actions', 'close'],
+    attributes: ['data-variant'],
+  },
+  {
     component: 'toast',
     props: [],
     scenario: 'message',
@@ -323,6 +422,36 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     ),
     parts: ['body', 'actions'],
   },
+  ...(['inline', 'stacked'] as const).flatMap((layout) =>
+    (['card', 'plain'] as const).map((variant) => ({
+      component: 'filter-form',
+      props: ['layout', 'variant', 'title', 'search', 'active', 'count', 'closeLabel'],
+      scenario: `${layout}/${variant}`,
+      render: () => (
+        <FilterForm
+          layout={layout}
+          variant={variant}
+          title='Filters'
+          count={1}
+          search={<Input type='search' name='search' aria-label='Search orders' />}
+          active={
+            <FilterForm.Active clearHref='/orders'>
+              <FilterForm.Chip label='Status: Paid' href='/orders' />
+            </FilterForm.Active>
+          }
+        >
+          <FilterForm.Body>
+            <Input name='status' aria-label='Status' />
+          </FilterForm.Body>
+          <FilterForm.Actions>
+            <Button type='submit'>Apply</Button>
+          </FilterForm.Actions>
+        </FilterForm>
+      ),
+      parts: ['title', 'search', 'panel', 'header', 'body', 'actions', 'active', 'chip'],
+      attributes: ['data-layout', 'data-variant'],
+    }))
+  ),
   {
     component: 'panel',
     props: [],

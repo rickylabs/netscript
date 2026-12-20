@@ -4,5 +4,6 @@
   "language": "liquid",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "style": "style-liquid"
 }

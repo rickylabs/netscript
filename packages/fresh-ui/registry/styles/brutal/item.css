@@ -1,0 +1,11 @@
+.ns-item-group[data-separators='true'] > .ns-item + .ns-item::before {
+  border-block-start: 1.5px dashed var(--ns-ink);
+}
+.ns-item-group[data-separators='true'] > .ns-item {
+  gap: var(--ns-space-3);
+  padding-block: var(--ns-space-3);
+}
+.ns-item .ns-avatar[data-color] {
+  width: var(--ns-size-avatar-md);
+  height: var(--ns-size-avatar-md);
+}

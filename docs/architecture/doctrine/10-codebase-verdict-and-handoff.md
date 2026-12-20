@@ -19,7 +19,7 @@ The verdict is one of:
   inside a doctrine-aligned skeleton is faster than refactoring.
 - **Defer** — the package is barely used; verdict pending real use.
 
-Measured 2026-08-12. A row is a top-level directory with a named `deno.json`; nested workspaces are
+Measured 2026-12-19. A row is a top-level directory with a named `deno.json`; nested workspaces are
 not separate units. Paths, rather than remembered package names, are the executable denominator.
 
 | Path | Package | Archetype | Verdict | Headline action |
@@ -30,6 +30,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/auth-kv-oauth` | `@netscript/auth-kv-oauth` | 2 | Keep | Preserve the KV-backed auth adapter boundary. |
 | `packages/auth-workos` | `@netscript/auth-workos` | 2 | Keep | Keep WorkOS-specific behavior in the adapter. |
 | `packages/bench` | `@netscript/bench` | 6 | Keep | Keep benchmark execution isolated as tooling. |
+| `packages/charts` | `@netscript/charts` | 4 | Keep | Keep the model free of components, every position in CSS and every color in the theme. |
 | `packages/cli` | `@netscript/cli` | 6 | Keep | Preserve the Archetype-6 kernel/surface split. |
 | `packages/config` | `@netscript/config` | 1 | Keep | Keep schemas and project configuration contracts cohesive. |
 | `packages/contracts` | `@netscript/contracts` | 1 | Keep | Keep contract primitives free of runtime ownership. |
@@ -40,6 +41,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/email` | `@netscript/email` | 2 | Keep | Keep standalone provider-neutral email transport, SMTP/Resend/Bird adapters, signed webhooks, and address verification behind `EmailTransportPort` with zero npm runtime deps. |
 | `packages/sms` | `@netscript/sms` | 2 | Keep | Keep standalone provider-neutral SMS transport, GSM-7/UCS-2 segment guards, WebOTP formatting, Bird/Twilio adapters, and signed webhooks behind `SmsTransportPort` with zero npm runtime deps. |
 | `packages/fresh` | `@netscript/fresh` | 4 | Keep | Preserve per-concern builders and route contracts. |
+| `packages/fresh-runtime` | `@netscript/fresh-runtime` | 3 | Keep | Isolate request state and server lifecycle from the Fresh DSL and build tooling. |
 | `packages/fresh-ui` | `@netscript/fresh-ui` | 4 | Keep | Keep registry and interactive foundations explicit. |
 | `packages/fresh-ui-themes` | `@netscript/fresh-ui-themes` | 1 | Keep | Keep generated theme data the only surface; sources stay in fresh-ui and docs. |
 | `packages/kv` | `@netscript/kv` | 2 | Refactor | Split oversized adapters while preserving the provider-neutral port. |
@@ -101,7 +103,7 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 47 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 49 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 

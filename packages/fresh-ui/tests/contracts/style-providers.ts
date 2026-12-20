@@ -31,6 +31,7 @@ import { componentContracts } from '../../contracts.ts';
 import { basicFixtures } from './utility-basic.tsx';
 import { compositeFixtures } from './utility-composites.tsx';
 import { proseFixture, proseKeyboard } from './utility-prose.ts';
+import { shopFixtures, shopKeyboard } from './utility-shop.tsx';
 import { registryFormFixtures } from './utility-registry-forms.tsx';
 import { registryAgentUiFixtures } from './utility-registry-agent-ui.tsx';
 import type { ContractStyleProvider } from './style-provider.ts';
@@ -84,6 +85,7 @@ const utility: ContractStyleProvider = {
     ...registryFormFixtures,
     ...registryAgentUiFixtures,
     ...notificationFixtures,
+    ...shopFixtures,
   ],
   // Not read by any contract test yet; keyboard behavior is exercised by the gap browser specs.
   keyboard: [
@@ -112,6 +114,7 @@ const utility: ContractStyleProvider = {
     ...desktopControlKeyboard,
     ...desktopLifecycleKeyboard,
     ...proseKeyboard,
+    ...shopKeyboard,
   ],
 };
 

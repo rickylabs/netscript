@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contracts and caching | NetScript</title>
+    <meta
+      name="description"
+      content="The order service and its callers import the same contract. TypeScript checks inputs, results and declared errors against it."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Contracts and caching</small>
+        <h1>Typed service clients</h1>
+        <p>
+          The order service and its callers import the same contract. TypeScript
+          checks inputs, results and declared errors against it.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/services-sdk/sdk/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Local and remote calls</h2>
+          <p>
+            Use the in-process transport when the web app hosts the service.
+            When you move the service to another host, configure HTTP and keep
+            the client call.
+            <a
+              href="https://rickylabs.github.io/netscript/services-sdk/how-to/call-services-in-process/"
+            >
+              Transport configuration ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Concurrent reads</h2>
+          <p>
+            If several requests miss the same cache key, singleflight lets them
+            share one pending read. Include the tenant and account in private
+            cache keys. Keep credentials out of them.
+            <a href="https://rickylabs.github.io/netscript/services-sdk/sdk/">
+              Query caching ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Server and browser caches</h2>
+          <p>
+            A page loader and a TanStack Query island can derive compatible keys
+            from the same contract. After a write, invalidate the affected
+            server entries and refresh the browser query.
+            <a
+              href="https://rickylabs.github.io/netscript/web-layer/query-bridge/"
+            >
+              Query bridge ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>OpenAPI and Scalar</h2>
+          <p>
+            Enable
+            <code>withOpenAPI()</code>
+            and
+            <code>withDocs()</code>
+            to publish the schema at
+            <code>/api/openapi.json</code>
+            and try the endpoint at
+            <code>/api/docs</code>
+            .
+            <a href="https://rickylabs.github.io/netscript/reference/service/">
+              Service reference ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

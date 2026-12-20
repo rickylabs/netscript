@@ -1,4 +1,5 @@
 import {
+  compareDocsCodePoints,
   type DocsCorpusPort,
   type DocsDocument,
   type DocsDocumentTooLargeError,
@@ -49,7 +50,7 @@ export class EmbeddedDocsCorpus implements DocsCorpusPort {
   list(): Promise<readonly DocsSummary[]> {
     return Promise.resolve(
       [...this.#documents.values()].map(toSummary).sort((left, right) =>
-        left.slug.localeCompare(right.slug)
+        compareDocsCodePoints(left.slug, right.slug)
       ),
     );
   }
@@ -63,7 +64,9 @@ export class EmbeddedDocsCorpus implements DocsCorpusPort {
     return Promise.resolve(
       [...this.#documents.values()].map((document) => rankDocument(document, terms))
         .filter((match): match is DocsSearchMatch => match !== undefined)
-        .sort((left, right) => right.score - left.score || left.slug.localeCompare(right.slug)),
+        .sort((left, right) =>
+          right.score - left.score || compareDocsCodePoints(left.slug, right.slug)
+        ),
     );
   }
 

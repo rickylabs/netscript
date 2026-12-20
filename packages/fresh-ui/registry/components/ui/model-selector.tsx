@@ -2,12 +2,11 @@
  * @component ModelSelector
  * @layer 2
  * @depends theme-seed
- * @description Model/provider picker for the prompt composer. Native-first: a
- * <details> disclosure holds the option list (open/close + Esc are native;
- * an app island may add outside-click-close and auto-close on select).
+ * @description Menu to choose the model for a chat.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { DetailsHTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -21,7 +20,7 @@ export interface ModelOption {
 }
 
 interface ModelSelectorProps
-  extends Omit<JSX.DetailsHTMLAttributes<HTMLDetailsElement>, 'class' | 'onChange'> {
+  extends Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'class' | 'onChange'> {
   /** Selected model id. */
   value: string;
   /** Available models. */
@@ -107,7 +106,7 @@ export function ModelSelector(
                     data-scope='model-selector'
                     aria-hidden='true'
                   >
-                    ✓
+                    <Icon name='check' />
                   </span>
                 )
                 : null}

@@ -1,3 +1,5 @@
+import { compileService } from '../../../kernel/adapters/deploy/service/compile-service.ts';
+import type { ServiceCompilerPort } from '../../../kernel/ports/service-compiler-port.ts';
 import { prepareInitPreset } from '../../../kernel/application/ui/v2/presets/apply-init-preset.ts';
 import { FetchUiRegistry } from '../../../kernel/adapters/ui/fetch-ui-registry.ts';
 import type { UiRegistryDependencies } from '../../../kernel/application/ui/v2/registry-client.ts';
@@ -74,6 +76,7 @@ import {
 } from '../generate/replace-set/mod.ts';
 import type { GenerateRuntimeSchemasCommandDependencies } from '../generate/runtime-schemas/generate-runtime-schemas-command.ts';
 import type { InitPipelineContext } from '../../../kernel/application/scaffold/context.ts';
+import { scaffoldStarter } from '../../../kernel/adapters/starters/scaffold-starter.ts';
 import type { FileSystemPort } from '../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort } from '../../../kernel/ports/process-port.ts';
 import type { DenoDeployTargetDefaults } from '../../../kernel/domain/deploy/deno-deploy-target.ts';
@@ -117,6 +120,8 @@ import type {
 
 /** Dependencies shared by public command groups. */
 export interface PublicCommandDependencies {
+  /** Single-entrypoint build with a frozen dependency graph. */
+  readonly compileService: ServiceCompilerPort;
   /** Physical containment guard for registry source and destination paths. */
   readonly uiRegistryPaths: UiRegistryPathPort;
   /** Isolated project staging for validated plugin updates. */
@@ -343,6 +348,8 @@ export function createPublicCommandDependencies(
       resolveModeFields: () => ({}),
       packagesAsWorkspaceMembers: () => false,
       scaffoldWorkspacePackages: () => Promise.resolve(emptyScaffoldResult()),
+      scaffoldStarter: (starter, options) =>
+        scaffoldStarter({ scaffolder: initScaffolder, fs: initFs }, starter, options),
     };
   };
   const initContext = createInitContext(fs);
@@ -354,7 +361,7 @@ export function createPublicCommandDependencies(
   );
 
   const uiRegistryPaths = new DenoUiRegistryPaths();
-  const tokenEngine = new FreshUiTokenEngine();
+  const tokenEngine = new FreshUiTokenEngine(generatedSourceFormatter);
   const uiInstallDependencies = {
     fs,
     transport: new FetchUiRegistry(),
@@ -544,6 +551,7 @@ export function createPublicCommandDependencies(
       },
     },
     osServices: createOsServicePort(detectServiceOs(), { process }),
+    compileService,
     deployTargets: new DeployTargetRegistry(),
   };
 }

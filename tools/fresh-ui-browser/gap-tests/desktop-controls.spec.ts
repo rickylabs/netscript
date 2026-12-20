@@ -189,7 +189,9 @@ test(
       }, direction);
       for (const platform of ['macos', 'windows', 'linux']) {
         for (const state of ['focused', 'blurred', 'hover', 'unfocused', 'disabled']) {
-          const root = page.locator('#window-' + platform + '-' + state + ' [data-part="root"]');
+          const root = page.locator(
+            '#window-' + platform + '-' + state + ' [data-scope="window-chrome"][data-part="root"]',
+          );
           await expect(root).toHaveAttribute('data-platform', platform);
           await expect(root).toHaveAttribute('data-state', state);
           const dimensions = await root.evaluate((node) => ({

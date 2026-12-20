@@ -4,7 +4,15 @@
  * @module
  */
 
+import type {
+  FreshLinkAttributes,
+  FreshPartialLinkAttributes,
+} from '../builders/define-page/navigation/mod.ts';
 import type { RouteReference } from './_internal/contract-types.ts';
+export type {
+  FreshLinkAttributes,
+  FreshPartialLinkAttributes,
+} from '../builders/define-page/navigation/mod.ts';
 export type { RouteReference } from './_internal/contract-types.ts';
 export type { SchemaObjectOutput, SchemaOutput } from './schema-output.ts';
 
@@ -80,28 +88,6 @@ export type ValidatedRouteHref = string;
 export type RouteSearchUpdate<TSearch extends object> =
   | Partial<TSearch>
   | ((prev: TSearch) => Partial<TSearch>);
-
-/** Fresh-compatible anchor attributes returned by route helpers. */
-export interface FreshLinkAttributes {
-  /** Generated href for the route. */
-  readonly href?: string;
-  /** Enables Fresh client navigation for the link. */
-  readonly 'f-client-nav'?: boolean;
-  /** Optional class attribute forwarded to the anchor. */
-  readonly class?: string;
-  /** Optional inline style forwarded to the anchor. */
-  readonly style?: string;
-  /** Optional current-page marker. */
-  readonly 'aria-current'?: string;
-  /** Additional anchor attributes forwarded as-is. */
-  readonly [key: string]: unknown;
-}
-
-/** Fresh-compatible partial link attributes returned by paired routes. */
-export interface FreshPartialLinkAttributes extends FreshLinkAttributes {
-  /** Partial href used by Fresh partial navigation. */
-  'f-partial'?: string;
-}
 
 /**
  * Infer typed path params directly from a Fresh route pattern.

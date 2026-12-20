@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g13-q01",
+    "wordings": [
+      {
+        "kind": "vague",
+        "question": "When would a smaller web server be enough for my app?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "comparisons/backend"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/compare/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g13-q02",
+    "wordings": [
+      {
+        "kind": "error",
+        "question": "I get “deadline exceeded” between services. How does handling background work here compare with Encore?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "why"
+        ],
+        "next": [
+          "durable-workflows/sagas"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/concepts/durability/"
+        ],
+        "next": [
+          "/guides/workflows/undo-and-time-out/"
+        ]
+      }
+    }
+  }
+]

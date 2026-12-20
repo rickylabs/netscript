@@ -1,9 +1,18 @@
-# Utility variant migration
+# Fresh UI & runtime migrations (`ui:migrate`)
 
-`netscript ui:migrate variants --project-root <workspace> [--app <name>] [--dry-run]`
-converts app-owned 0.0.8 Fresh UI copies. Commit local work first, preview the list with
-`--dry-run`, apply it, then run the app's `deno task check`. Running it again makes no changes.
-Use the CLI and Fresh UI package from the release containing the data-attribute contract together.
+- `netscript ui:migrate variants --project-root <workspace> [--app <name>] [--dry-run]`
+  converts app-owned 0.0.8 Fresh UI copies to data-attribute variants.
+- `netscript ui:migrate preact11 --project-root <workspace> [--app <name>] [--dry-run]`
+  moves `JSX.<DomAttributes>` references to `'preact'` type imports, supplies explicit `useRef`
+  initializers (`null` for DOM refs, `undefined` for value refs), wraps `<a role='listitem'>` in
+  `<div role='listitem'>`, and raises `preact` / `@preact/signals` / `preact-render-to-string` pins.
+- `netscript ui:migrate fresh3 --project-root <workspace> [--app <name>] [--dry-run]`
+  migrates Fresh 2 apps (`deno.json`, `vite.config.ts`, `createDefine`, `Partial`, `Head`,
+  `IS_BROWSER`, `HttpError` → `@netscript/fresh-runtime/errors`, and route `handler` → `handlers`
+  while preserving `_middleware.ts`) to `@netscript/fresh` Fresh 3 and standalone Nitro `.output/`.
+
+Commit local work first, preview with `--dry-run`, apply, then run the app's `deno task check` and
+`deno task build`. Running any subcommand a second time makes no changes.
 
 The command resolves the Fresh app through the existing UI resolver. It visits app TSX/CSS,
 keeps base/element/custom classes, and skips dependency copies, generated output and symlinks.

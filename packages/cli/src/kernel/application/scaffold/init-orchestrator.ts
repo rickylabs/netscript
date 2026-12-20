@@ -12,7 +12,6 @@ import type { ScaffoldResult } from '../../domain/core-types.ts';
 import type { InitPipelineContext } from './context.ts';
 import { validateOptions } from './validate-init.ts';
 import { runInitPipeline } from './init-pipeline.ts';
-import { SHOWCASE_PRESET } from '../../domain/scaffold/showcase-preset.ts';
 import { renderInitJson } from '../output/renderers/init-json-renderer.ts';
 
 /** Execute the public init use case. */
@@ -101,8 +100,8 @@ function databaseEnvVar(dbEngine: ValidatedInitOptions['dbEngine']): string {
 }
 
 export function initNextSteps(options: ValidatedInitOptions): string[] {
-  if (options.from === SHOWCASE_PRESET) {
-    return [`cd ${options.name}`, 'deno task showcase:setup', 'deno task aspire:start'];
+  if (options.from !== undefined) {
+    return [`cd ${options.name}`, 'deno task setup', 'deno task aspire:start'];
   }
   const steps: string[] = [`cd ${options.name}`];
   const dbCommand = options.importMode === 'local'

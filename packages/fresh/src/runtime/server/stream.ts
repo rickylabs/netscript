@@ -74,9 +74,67 @@ export interface IncrementalStreamChunk {
   render: () => Promise<string>;
 }
 
-const defaultStreamingRenderer: StreamingRenderer = (vnode, context) => {
-  return renderToReadableStream(vnode as VNode, {}, context) as StreamingRenderStream;
-};
+// The consumer may already hold the response lock. Only cancel through the
+// reader we own, or directly on the renderer before the first pull.
+function forwardStream(
+  source: StreamingRenderStream,
+  options: StreamRenderOptions,
+  producer?: AbortController,
+): ReadableStream<Uint8Array> {
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let stopped = false;
+  const { signal } = options;
+  let destination: ReadableStreamDefaultController<Uint8Array>;
+
+  function detach() {
+    stopped = true;
+    signal?.removeEventListener('abort', abort);
+  }
+
+  async function cancel(reason: unknown) {
+    detach();
+    producer?.abort(reason);
+    try {
+      if (reader) await reader.cancel(reason);
+      else await source.cancel(reason);
+    } finally {
+      reader?.releaseLock();
+    }
+  }
+
+  function abort() {
+    destination.close();
+    void cancel(signal?.reason).catch((error) => options.onError?.(error));
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      destination = controller;
+      if (signal?.aborted) abort();
+      else signal?.addEventListener('abort', abort, { once: true });
+    },
+    async pull(controller) {
+      reader ??= source.getReader();
+      try {
+        const result = await reader.read();
+        if (stopped) return;
+        if (!result.done) {
+          controller.enqueue(result.value);
+          return;
+        }
+        detach();
+        reader.releaseLock();
+        controller.close();
+      } catch (error) {
+        if (stopped) return;
+        detach();
+        reader.releaseLock();
+        throw error;
+      }
+    },
+    cancel,
+  }, { highWaterMark: 0 });
+}
 
 // ============================================================================
 // STREAMING RENDERER
@@ -103,31 +161,22 @@ export function renderToStream(
   vnode: StreamingRenderable,
   options: StreamRenderOptions = {},
 ): StreamRenderResult {
-  const renderStream = (options.renderer ?? defaultStreamingRenderer)(vnode, options.context);
-
-  // Wire the allReady notification.
-  const allReady = renderStream.allReady.then(() => {
-    options.onAllReady?.();
+  const producer = options.renderer ? undefined : new AbortController();
+  const onError = (error: unknown) => {
+    if (!producer?.signal.aborted) (options.onError ?? console.error)(error);
+  };
+  const source = options.renderer
+    ? options.renderer(vnode, options.context)
+    : renderToReadableStream(
+      vnode as VNode,
+      { signal: producer?.signal, onError },
+      options.context,
+    );
+  const allReady = source.allReady.then(() => {
+    if (!producer?.signal.aborted && !options.signal?.aborted) options.onAllReady?.();
   });
-
-  // If an AbortSignal is provided, cancel the stream on abort.
-  if (options.signal) {
-    const onAbort = () => {
-      try {
-        renderStream.cancel();
-      } catch {
-        // Stream may already be closed.
-      }
-    };
-
-    if (options.signal.aborted) {
-      onAbort();
-    } else {
-      options.signal.addEventListener('abort', onAbort, { once: true });
-    }
-  }
-
-  return { stream: renderStream, allReady };
+  const stream = producer || options.signal ? forwardStream(source, options, producer) : source;
+  return { stream, allReady };
 }
 
 // ============================================================================

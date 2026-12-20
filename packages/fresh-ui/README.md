@@ -279,13 +279,27 @@ for native, pseudo-element and planned-part representations.
 
 ## Compatibility
 
-Runs on Deno 2.x with Preact; the runtime helpers are pure functions and render in any modern
-browser. Registry copy commands (`netscript ui:*`) require the NetScript CLI.
+Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
+pure functions and render in any modern browser. Registry copy commands (`netscript ui:*`) and
+migration codemods (`netscript ui:migrate preact11`, `netscript ui:migrate fresh3`) require the
+NetScript CLI.
 
 ## License
 
 Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
+
+Use `@netscript/fresh-ui/theme` to edit a theme without loading a compiler or an app.
+`listThemeDocuments()` returns the built-in starting documents. `readThemeJson(text)`
+validates an imported file, and `themeDocumentSchema()` returns the schema for editors.
+
+```ts
+import { buildTheme, formatThemeCode, writeThemeJson } from '@netscript/fresh-ui/theme';
+
+const document = buildTheme('studio-cloud', { primary: '#0f7a5a', icons: 'sharp' });
+console.log(writeThemeJson(document));
+console.log(formatThemeCode(document));
+```
 
 Token build metadata is available from `@netscript/fresh-ui/token-config` without
 loading Style Dictionary or the source corpus. See [token contribution and output
@@ -584,7 +598,7 @@ Install message-scroller or questionnaire with ui:add and import the copied
 component from `@app/components/ui/`. MessageScroller requires a nonblank label and a
 finite height, or a parent with a constrained flex/grid track:
 
-    <MessageScroller label='Conversation' style={{ height: 320 }}>
+    <MessageScroller label='Conversation' style={{ height: '320px' }}>
       <MessageScroller.Item>
         <p>Caller-owned message content.</p>
         <a href='/sources'>Read sources</a>
