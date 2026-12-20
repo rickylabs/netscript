@@ -264,7 +264,9 @@ const LINE_CONTRAST_TARGETS: Readonly<
 
 /** Declarations produced for one scheme, split into sRGB base and `oklch()` layers. */
 export interface ShapeColorLayers {
+  /** Hex or length declarations for the base rule. */
   readonly base: Readonly<Record<string, string>>;
+  /** Corresponding `oklch()` declarations for the `@supports` color layer. */
   readonly oklch: Readonly<Record<string, string>>;
 }
 
@@ -467,7 +469,7 @@ export function deriveLineColors(input: {
   readonly gray?: string;
   readonly tint?: ThemeTintLevel;
   readonly roles: readonly string[];
-  readonly currentColor: ColorOfRole;
+  readonly currentColor: (role: string) => Color | undefined;
   readonly referenceOf: (role: string) => string | undefined;
 }): ShapeColorLayers {
   const { scheme, language, lines, gray, tint, roles, currentColor, referenceOf } = input;
@@ -556,7 +558,7 @@ export function deriveShadowDeclarations(input: {
   readonly gray?: string;
   readonly tint?: ThemeTintLevel;
   readonly theme: Readonly<Record<string, string>>;
-  readonly currentColor: ColorOfRole;
+  readonly currentColor: (role: string) => Color | undefined;
 }): ShapeColorLayers {
   const { scheme, language, shadows, gray, tint, theme, currentColor } = input;
   const bg = currentColor('bg') ?? new Color(scheme === 'dark' ? 'black' : 'white');
@@ -576,7 +578,11 @@ export function deriveShadowDeclarations(input: {
     )
     : 0;
   const blurColor = toSrgb(
-    new Color('oklch', [scheme === 'dark' ? 0.08 : 0.2, blurChroma, family.hue], scheme === 'dark' ? 0.45 : 0.12),
+    new Color(
+      'oklch',
+      [scheme === 'dark' ? 0.08 : 0.2, blurChroma, family.hue],
+      scheme === 'dark' ? 0.45 : 0.12,
+    ),
   );
 
   const ensureVisibleOnPage = (color: Color): Color => {

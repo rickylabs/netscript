@@ -19,10 +19,7 @@ import {
 import { oklchOf } from '../../src/tokens/theme/contrast-shades.ts';
 import { resolveCssSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
 import { resolveCustomProperty } from '../../src/tokens/theme/font-roles.ts';
-import {
-  BORDER_WIDTH_VALUES,
-  DENSITY_ROLE_TABLES,
-} from '../../src/tokens/theme/shape-roles.ts';
+import { BORDER_WIDTH_VALUES, DENSITY_ROLE_TABLES } from '../../src/tokens/theme/shape-roles.ts';
 import { generateBrandTheme, stripBrandThemeBlock } from '../../tokens.ts';
 import type { BrandThemeInput, CssTokenScheme } from '../../tokens.ts';
 
@@ -99,17 +96,20 @@ function isAllowedRoleForSetting(setting: string, prop: string): boolean {
     case 'corners':
       return /radius/.test(prop);
     case 'cardCorners':
-      return /^--ns-(?:radius-(?:card|lg|xl|2xl)|(?:studio-)?table-row-radius|(?:studio-)?topbar-radius|cupertino-radius-(?:container|sheet)|liquid-radius-(?:platter|window|sheet|group|row)|bloom-radius-(?:card|card-large|widget)|tonal-radius-(?:small|medium|large|extra-large))$/.test(
-        prop,
-      );
+      return /^--ns-(?:radius-(?:card|lg|xl|2xl)|(?:studio-)?table-row-radius|(?:studio-)?topbar-radius|cupertino-radius-(?:container|sheet)|liquid-radius-(?:platter|window|sheet|group|row)|bloom-radius-(?:card|card-large|widget)|tonal-radius-(?:small|medium|large|extra-large))$/
+        .test(
+          prop,
+        );
     case 'buttonCorners':
-      return /^--ns-(?:radius-(?:control|badge|sm)|(?:studio-)?nav-radius|(?:studio-)?tabs(?:-item)?-radius|bloom-radius-(?:capsule|small)|liquid-radius-item|tonal-radius-(?:tiny|minimum))$/.test(
-        prop,
-      );
+      return /^--ns-(?:radius-(?:control|badge|sm)|(?:studio-)?nav-radius|(?:studio-)?tabs(?:-item)?-radius|bloom-radius-(?:capsule|small)|liquid-radius-item|tonal-radius-(?:tiny|minimum))$/
+        .test(
+          prop,
+        );
     case 'fieldCorners':
-      return /^--ns-(?:radius-(?:input|checkbox|md)|studio-radius-checkbox|liquid-radius-field|tonal-radius-extra-small)$/.test(
-        prop,
-      );
+      return /^--ns-(?:radius-(?:input|checkbox|md)|studio-radius-checkbox|liquid-radius-field|tonal-radius-extra-small)$/
+        .test(
+          prop,
+        );
     case 'density':
       return prop in DENSITY_ROLE_TABLES.comfortable;
     case 'shadows':
@@ -155,7 +155,9 @@ async function getMatrixEntry(
   const allCss = await loadAllPresetCss();
   const baseCss = allCss.get(id)!;
   const before = resolveCssSchemeTokens(baseCss, id);
-  const res = generateBrandTheme({ existingCss: baseCss, preset: id, [key]: value } as BrandThemeInput);
+  const res = generateBrandTheme(
+    { existingCss: baseCss, preset: id, [key]: value } as BrandThemeInput,
+  );
   const entry: GeneratedEntry = {
     before,
     after: resolveCssSchemeTokens(res.css, id),
@@ -459,7 +461,9 @@ Deno.test('lines: quiet, clear, and ink scale border contrast while keeping inpu
       const ink = ratios.get(`${scheme}:ink`)!;
       assert(
         quiet >= 1.1 && quiet < clear && clear < ink,
-        `${id}/${scheme} expected quiet (${quiet.toFixed(2)}) < clear (${clear.toFixed(2)}) < ink (${ink.toFixed(2)})`,
+        `${id}/${scheme} expected quiet (${quiet.toFixed(2)}) < clear (${
+          clear.toFixed(2)
+        }) < ink (${ink.toFixed(2)})`,
       );
     }
   }
@@ -484,8 +488,12 @@ Deno.test('every setting value changes at least one component-read token except 
     const bRaw = resolveCustomProperty(prop, before[scheme].customProps);
     const aRaw = resolveCustomProperty(prop, after[scheme].customProps);
     if (normalizeLength(bRaw) === normalizeLength(aRaw)) return true;
-    const bCol = bRaw ? resolveCssColorExpression(bRaw, before[scheme].customProps, scheme) : undefined;
-    const aCol = aRaw ? resolveCssColorExpression(aRaw, after[scheme].customProps, scheme) : undefined;
+    const bCol = bRaw
+      ? resolveCssColorExpression(bRaw, before[scheme].customProps, scheme)
+      : undefined;
+    const aCol = aRaw
+      ? resolveCssColorExpression(aRaw, after[scheme].customProps, scheme)
+      : undefined;
     if (bCol && aCol && hexAlphaOf(bCol) === hexAlphaOf(aCol)) return true;
     return false;
   };

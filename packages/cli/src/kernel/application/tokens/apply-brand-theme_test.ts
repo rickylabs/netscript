@@ -587,8 +587,16 @@ Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned
     'Use --corners or --radius, not both.',
   );
   await assertRejects(() => run('--corners', 'pill'), Error, 'sharp, small, medium, large, round');
-  await assertRejects(() => run('--density', 'tight'), Error, 'dense, compact, comfortable, chunky, airy');
-  await assertRejects(() => run('--shadows', 'hard'), Error, 'none, menus, soft, float, deep, offset, block');
+  await assertRejects(
+    () => run('--density', 'tight'),
+    Error,
+    'dense, compact, comfortable, chunky, airy',
+  );
+  await assertRejects(
+    () => run('--shadows', 'hard'),
+    Error,
+    'none, menus, soft, float, deep, offset, block',
+  );
   await assertRejects(() => run('--borders', 'heavy'), Error, 'thin, medium, thick');
   await assertRejects(() => run('--lines', 'bold'), Error, 'quiet, clear, ink');
 
