@@ -1,9 +1,13 @@
-import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import type {
+  ThemeSettingName,
+  ThemeSettings,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import type { BrandOutcome } from './brand.ts';
 import { narrowLayout } from './builder-narrow.ts';
 import { settingsPanel } from './builder-panel.ts';
 import {
   changeSetting,
+  INITIAL_VALUES,
   type Look,
   type PartName,
   record,
@@ -21,10 +25,14 @@ import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
+  GRAY_CHOICES,
+  GROUND_CHOICES,
   ICON_LIBRARIES,
+  TINT_CHOICES,
 } from './catalog.ts';
 
-const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
+const FACETS = ['accent', 'radius', 'density', 'type'] as const;
+const SURFACES = ['gray', 'tint', 'ground'] as const;
 const FROM_THEME = 'Theme default';
 const docsScheme = (): 'light' | 'dark' =>
   document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
@@ -107,6 +115,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const themeColor = (theme: string, name: 'primary' | 'primary-dark'): string =>
     card(theme).dataset[name === 'primary' ? 'primary' : 'primaryDark']!;
   const iconsOf = (look: Look): string => look.settings.icons ?? DEFAULT_ICON_LIBRARY;
+  /** The settings that change the stylesheet: all but the icons. */
+  const styleOf = ({ settings: { icons: _icons, ...style } }: Look): ThemeSettings => style;
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
 
   const read = async (input: string): Promise<Look> => {
@@ -131,19 +141,20 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let colorPanel: typeof import('./brand-panel.ts') | undefined;
   /** The last checked colors. The same colors on the same theme need no second check. */
   let checked: { readonly key: string; readonly outcome: BrandOutcome } | undefined;
-  const keyOf = ({ theme, settings }: Look): string =>
-    [theme, settings.primary, settings['primary-dark']].join();
+  const keyOf = (look: Look): string => JSON.stringify([look.theme, styleOf(look)]);
   /** What a setting shows now. The icons do not depend on the theme. */
   const shown: ShownValue = (name) => {
     if (name === 'icons') return undefined;
     const { look } = history;
+    if (name === 'gray' || name === 'tint' || name === 'ground') {
+      return look.settings[name] ?? card(look.theme).dataset[name];
+    }
     const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
     const color = outcome?.[name === 'primary' ? 'light' : 'dark'];
     // Only the check knows which shade of an own color dark mode takes.
     if (!color && name === 'primary-dark' && look.settings.primary) return undefined;
     return color ?? look.settings.primary ?? themeColor(look.theme, name);
   };
-  const noColors = { primary: '', primaryDark: '' };
 
   const COLORS = ['primary', 'primary-dark'] as const;
   const colorField = (name: typeof COLORS[number]): HTMLInputElement =>
@@ -178,34 +189,30 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     );
   };
 
-  /** Apply the colors to the selected theme. Their module loads with the first color. */
-  const checkColor = async (
+  /** Apply the settings to the selected theme. Their module loads with the first own value. */
+  const checkStyle = async (
     id: number,
     look: Look,
-  ): Promise<{ accepted: typeof noColors; css: string; settings: ThemeSettings }> => {
-    const { theme, settings } = look;
-    const colors = {
-      primary: settings.primary ?? '',
-      primaryDark: settings['primary-dark'] ?? '',
-    };
+  ): Promise<{ css: string; settings: ThemeSettings }> => {
+    const { theme } = look;
+    const style = styleOf(look);
     let own: ThemeSettings = {};
     let css = '';
     let failed = false;
     try {
-      if (colors.primary || colors.primaryDark || pairs.open || checked) {
+      if (Object.keys(style).length || pairs.open || checked) {
         const key = keyOf(look);
         if (checked?.key !== key) {
           const outcome = await (await loadColors())
-            .showColors(root, theme, colors, () => id === renders);
+            .showColors(root, theme, style, () => id === renders);
           if (id === renders) checked = { key, outcome };
           ({ css, settings: own } = outcome);
         } else ({ css, settings: own } = checked.outcome);
       }
     } catch {
-      // The theme still applies. The code keeps the colors, so a reload can check them.
+      // The theme still applies. The code keeps the settings, so a reload can check them.
       failed = true;
-      const { icons: _icons, ...kept } = settings;
-      own = kept;
+      own = style;
     }
     if (id === renders) {
       if (failed) {
@@ -230,27 +237,60 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
       }
     }
-    const accepted = css
-      ? { primary: own.primary ?? '', primaryDark: own['primary-dark'] ?? '' }
-      : noColors;
-    return { accepted, css, settings: own };
+    return { css, settings: own };
   };
 
-  const stateOf = (look: Look, accepted: typeof noColors) => ({
+  const stateOf = (look: Look) => ({
     theme: look.theme,
     scheme: scheme(),
     icons: iconsOf(look),
     component: screen,
-    ...accepted,
   });
-  /** The last complete state. A preview that gets ready during a color check receives this one. */
-  let settled: ReturnType<typeof stateOf> & { brandCss: string } | undefined;
+  /** The last complete state. A preview that gets ready during a check receives this one. */
+  let settled:
+    | ReturnType<typeof stateOf> & { settings: ThemeSettings; brandCss: string }
+    | undefined;
   const post = (): void => {
     if (!settled) return;
     frame.contentWindow?.postMessage(
       { type: 'ns-builder-state', state: settled },
       location.origin,
     );
+  };
+
+  /** The value that the row of a setting shows. */
+  const current = (name: string): string => q(`[data-current="${name}"]`).textContent!;
+
+  const hue = q<HTMLInputElement>('[data-gray-hue]');
+  const showHue = (): void => {
+    q('[data-hue-value]').textContent = `${hue.value}°`;
+    root.style.setProperty('--gray-hue', hue.value);
+  };
+  /** The choices of the gray, its tint and the page. The slider follows the gray that shows. */
+  const showSurfaces = (look: Look): void => {
+    for (const name of SURFACES) {
+      const value = look.settings[name] ?? INITIAL_VALUES[name];
+      for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) {
+        input.checked = input.value === value;
+      }
+      const label = value && radio(name, value)?.dataset.label;
+      text(`[data-current="${name}"]`, label ?? value?.replace('hue-', 'Hue ') ?? FROM_THEME);
+    }
+    const gray = shown('gray')!;
+    const named = radio('gray', gray)?.dataset;
+    const chroma = named?.chroma ?? hue.dataset.chroma!;
+    // Neutral has no hue, so the slider stays where it is.
+    if (chroma !== '0') hue.value = named?.hue ?? gray.slice('hue-'.length);
+    showHue();
+    root.style.setProperty('--gray-chroma', chroma);
+    root.dataset.tint = shown('tint');
+    const page = radio('ground', shown('ground')!)!.parentElement!;
+    q('[data-page-chip]').style.cssText = page.querySelector<HTMLElement>('.ns-ground')!.style
+      .cssText;
+    const hint = q('[data-page-hint]');
+    hint.textContent = look.settings.ground ? `${page.title}.` : hint.dataset.pageHint!;
+    q('[data-gray-own]').toggleAttribute('data-chosen', !named && !!look.settings.gray);
+    q<HTMLElement>('[data-no-tint]').hidden = chroma !== '0';
   };
 
   /** Show which settings differ from the theme, in their rows and in the header of their group. */
@@ -277,11 +317,16 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           .filter(Boolean).join(', '),
       );
     }
-    const { primary, 'primary-dark': dark } = look.settings;
+    const { primary, 'primary-dark': dark, gray, tint, ground } = look.settings;
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
     text(
       '[data-group-values="color"]',
-      !primary && dark ? `Dark mode ${dark}` : q('[data-current="primary"]').textContent!,
+      [
+        primary ? current('primary') : dark ? `Dark mode ${dark}` : '',
+        gray ? `${current('gray')} gray` : '',
+        tint ? `${current('tint')} tint` : '',
+        ground ? `${current('ground')} page` : '',
+      ].filter(Boolean).join(', ') || FROM_THEME,
     );
     text('[data-group-values="icons"]', iconLabel(iconsOf(look)));
     const off = (selector: string, disabled: boolean): void => {
@@ -297,7 +342,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let written = history;
   const sync = async (): Promise<void> => {
     const id = ++renders;
-    const color = await checkColor(id, history.look);
+    const color = await checkStyle(id, history.look);
     if (id !== renders) return;
     const { look } = history;
     const icons = iconsOf(look);
@@ -335,17 +380,19 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     for (const input of all<HTMLInputElement>('input[name="primary"]')) {
       input.checked = input.value === color.settings.primary;
     }
+    showSurfaces(look);
     showChoice('icons', icons);
     showChoice('screen', screen);
     showChoice('scheme', scheme());
     root.dataset.scheme = scheme();
     showChanges(look);
-    const state = stateOf(look, color.accepted);
-    settled = { ...state, brandCss: color.css };
+    const state = stateOf(look);
+    const settings = color.css ? color.settings : {};
+    settled = { ...state, settings, brandCss: color.css };
     post();
     const url = new URL(previewUrl);
-    for (const [key, value] of Object.entries(state)) {
-      if (value) url.searchParams.set(key, value);
+    for (const [key, value] of Object.entries({ ...state, ...settings })) {
+      url.searchParams.set(key, value);
     }
     full.href = url.href;
     text('[data-written-preset]', `"preset": "${look.theme}"`);
@@ -390,18 +437,21 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       say(status.dataset.noColor!);
     }
     reading = setTimeout(() => {
-      const current = (key: string): string => q(`[data-current="${key}"]`).textContent!;
       text(
         '[data-builder-result]',
         `${card(history.look.theme).dataset.label}. Brand color: ${
           current('primary')
-        }. In dark mode: ${current('primary-dark')}. Icons: ${iconLabel(iconsOf(history.look))}${
+        }. In dark mode: ${current('primary-dark')}. ${
+          SURFACES.filter((name) => history.look.settings[name]).map((name) =>
+            `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
+          ).join('')
+        }Icons: ${iconLabel(iconsOf(history.look))}${
           iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
         }.`,
       );
     }, 500);
   };
-  const apply = (look: Look, dragged?: 'primary' | 'primary-dark'): void => {
+  const apply = (look: Look, dragged?: ThemeSettingName): void => {
     history = record(history, look, dragged);
     updateAndRead().catch(fail);
   };
@@ -412,13 +462,16 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     history = next;
     updateAndRead().catch(fail);
   };
-  const change = (name: 'primary' | 'primary-dark' | 'icons', value: string): Look =>
+  const change = (name: ThemeSettingName, value: string): Look =>
     changeSetting(history.look, name, value, locks, shown);
   const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
   const takeShuffle = (): void => {
     const look = shuffle(history.look, locks, {
       themes: themes.map(({ value }) => value),
       colors: BRAND_CHOICES.map(({ color }) => color),
+      grays: GRAY_CHOICES.map(({ id }) => id),
+      tints: TINT_CHOICES.map(({ id }) => id),
+      grounds: GROUND_CHOICES.map(({ id }) => id),
       icons: ICON_LIBRARIES.map(({ id }) => id),
     }, shown);
     say(sameLook(look, history.look) ? 'The locks leave nothing for shuffle to change.' : '');
@@ -465,8 +518,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const { name, value } = input;
     say('');
     if (name === 'theme') takeTheme(value);
-    else if (name === 'primary' || name === 'icons') {
-      apply(change(name, value));
+    else if (['primary', ...SURFACES, 'icons'].includes(name)) {
+      apply(change(name as ThemeSettingName, value));
     } else if (name === 'screen') {
       screen = value;
       update();
@@ -530,6 +583,15 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     picker.addEventListener('change', () => apply(change(name, picker.value)));
     colorField(name).addEventListener('change', () => enterColor(name).catch(fail));
   }
+  // The check of all colors takes a moment, so the look follows when the slider stands still. All
+  // moves from one press are one step.
+  let sliding: ReturnType<typeof setTimeout> | undefined;
+  hue.addEventListener('pointerdown', () => history = record(history, history.look));
+  hue.addEventListener('input', () => {
+    showHue();
+    clearTimeout(sliding);
+    sliding = setTimeout(() => apply(change('gray', `hue-${hue.value}`), 'gray'), 120);
+  });
   pairs.addEventListener('toggle', () => pairs.open && update());
   const onClick = (selector: string, action: (button: HTMLElement) => void): void => {
     for (const button of all(selector)) {
@@ -537,7 +599,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
   };
   onClick('[data-back]', (button) => {
-    apply(change(button.dataset.back as 'icons', ''));
+    apply(change(button.dataset.back as ThemeSettingName, ''));
     // The button goes away, so the focus moves to the row that it belongs to, or to its choice.
     button.closest('[data-setting]')!.querySelector<HTMLElement>('summary, input:checked')!.focus();
   });
@@ -569,7 +631,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   root.addEventListener('keydown', (event) => {
     const target = event.target as HTMLElement;
     const typing = target.matches(
-      'textarea, select, input:not([type="radio"], [type="color"])',
+      'textarea, select, input:not([type="radio"], [type="color"], [type="range"])',
     );
     if (typing || waiting || event.altKey || event.defaultPrevented) return;
     const key = event.key.toLowerCase();

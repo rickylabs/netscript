@@ -23,13 +23,19 @@ const COLORS: Readonly<Record<string, string>> = {
   'studio-signal': '#c8f04b',
 };
 /** The value that a setting shows: the one of the theme, or a dark color made from an own one. */
+const SURFACES: Readonly<Record<string, string>> = { gray: 'slate', tint: 'high', ground: 'soft' };
 const shown = (look: Look) => (name: string): string | undefined =>
   name === 'icons'
     ? undefined
+    : name in SURFACES
+    ? look.settings[name as 'gray'] ?? SURFACES[name]
     : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
 const CHOICES = {
   themes: Object.keys(COLORS),
   colors: ['#2563eb', '#dc2626', '#16a34a'],
+  grays: ['neutral', 'sand', 'mist'],
+  tints: ['low', 'medium', 'high'],
+  grounds: ['white', 'soft', 'paper'],
   icons: ['lucide', 'sharp', 'geometric'],
 };
 /** The same numbers in each run. */
@@ -100,6 +106,36 @@ Deno.test('another theme keeps own settings, and a lock keeps the value that sho
   });
 });
 
+Deno.test('a locked gray takes its tint along, and a locked tint alone writes nothing', () => {
+  const into = (look: Look, ...locks: PartName[]) =>
+    switchTheme(look, 'studio-signal', new Set(locks), shown(look)).settings;
+  assertEquals(into(cloud, 'gray'), { gray: 'slate', tint: 'high' });
+  assertEquals(into(cloud, 'tint'), {});
+  assertEquals(into(cloud, 'ground'), { ground: 'soft' });
+  // With an own gray the tint is what the reader sees in its row.
+  const sand = withSetting(cloud, 'gray', 'sand');
+  assertEquals(into(sand, 'gray'), { gray: 'sand' });
+  assertEquals(into(withSetting(sand, 'tint', 'low'), 'gray'), { gray: 'sand', tint: 'low' });
+});
+
+Deno.test('shuffle gives a tint only to a gray with a color', () => {
+  const random = numbers(7);
+  let look = cloud;
+  const seen = { gray: 0, tint: 0, ground: 0 };
+  for (let round = 0; round < 300; round++) {
+    look = shuffle(look, new Set(), CHOICES, shown(look), random);
+    const { gray, tint, ground } = look.settings;
+    if (tint) assert(gray && gray !== 'neutral', `${gray} ${tint}`);
+    for (const [name, value] of Object.entries({ gray, tint, ground })) {
+      if (value) seen[name as 'gray']++;
+    }
+  }
+  // Most results keep what the theme was designed with, so the themes stay recognizable.
+  assert(seen.gray > 80 && seen.gray < 160, `${seen.gray}`);
+  assert(seen.ground > 60 && seen.ground < 130, `${seen.ground}`);
+  assert(seen.tint > 20, `${seen.tint}`);
+});
+
 Deno.test('another brand color leaves a locked color for dark mode alone', () => {
   const change = (look: Look, value: string, ...locks: PartName[]) =>
     changeSetting(look, 'primary', value, new Set(locks), shown(look)).settings;
@@ -114,7 +150,7 @@ Deno.test('another brand color leaves a locked color for dark mode alone', () =>
 
 Deno.test('shuffle changes the look each time and leaves locked parts alone', () => {
   const start = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
-  const parts: PartName[] = ['theme', 'primary', 'primary-dark', 'icons'];
+  const parts: PartName[] = ['theme', 'primary', 'primary-dark', 'gray', 'tint', 'ground', 'icons'];
   for (let mask = 0; mask < 2 ** parts.length; mask++) {
     const locks = new Set(parts.filter((_, index) => mask & (1 << index)));
     const random = numbers(mask + 1);
@@ -127,6 +163,14 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
       if (locks.has('primary-dark')) {
         const before = look.settings['primary-dark'] ?? shown(look)('primary-dark');
         assertEquals(next.settings['primary-dark'] ?? shown(next)('primary-dark'), before);
+      }
+      for (const name of ['gray', 'ground'] as const) {
+        if (!locks.has(name)) continue;
+        const before = look.settings[name] ?? shown(look)(name);
+        assertEquals(next.settings[name] ?? shown(next)(name), before);
+      }
+      if (locks.has('tint') && !locks.has('gray')) {
+        assertEquals(next.settings.tint, look.settings.tint);
       }
       if (locks.has('icons')) assertEquals(next.settings.icons, look.settings.icons);
       else assertNotEquals(next.settings.icons ?? 'lucide', look.settings.icons ?? 'lucide');

@@ -1,4 +1,5 @@
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 
 /** Build-time metadata; previews and visible examples share the same JSX expression. */
 export interface ComponentPage {
@@ -42,7 +43,6 @@ export interface PresetSwatch {
   readonly primaryFg: string;
   readonly accent: string;
   readonly chart: readonly string[];
-  readonly gray: readonly string[];
 }
 
 /** Form of the figure cards, as `StatsGrid` draws them. */
@@ -70,8 +70,8 @@ export interface PresetChoice {
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
-  /** Base gray ramp the preset is built on. */
-  readonly gray?: string;
+  /** Build-only: the settings that come closest to the gray and the page of the theme. */
+  readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
   /** Resolved control radius, for example `0px` or `999px`. */
   readonly radius?: string;
   /** First heading and body font families. */
@@ -90,6 +90,23 @@ export interface ComponentCatalog {
   readonly presets: readonly PresetChoice[];
   /** Build-time icon picker samples keyed by icon set id. */
   readonly icons?: Readonly<Record<string, readonly string[]>>;
+  readonly surfaces?: SurfaceSamples;
+}
+
+/** Build-time pictures of the gray and page settings, with real colors of the theme function. */
+export interface SurfaceSamples {
+  /** Hue and chroma of each gray, and its steps from the page to the text. */
+  readonly grays: Readonly<
+    Record<string, { readonly hue: number; readonly chroma: number; readonly steps: string[] }>
+  >;
+  /** Page, card and line of each page setting. */
+  readonly grounds: Readonly<
+    Record<string, { readonly light: string[]; readonly dark: string[] }>
+  >;
+  /** A color for every 30 degrees of hue, from 0 to 360. */
+  readonly hues: readonly string[];
+  /** The chroma of a gray with an own hue. */
+  readonly ownChroma: number;
 }
 
 /** Add an implemented anatomy here when its registry style item is available. */
@@ -109,6 +126,36 @@ export const ICON_LIBRARIES = [
   { id: 'minimal', label: 'Minimal', detail: 'Fewer strokes, no containers' },
 ] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
+
+/** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
+export const STYLE_SETTINGS = ['primary', 'primary-dark', 'gray', 'tint', 'ground'] as const;
+
+/** Grays to choose from in the builder. A slider takes every other hue. */
+export const GRAY_CHOICES = [
+  { id: 'neutral', label: 'Neutral' },
+  { id: 'slate', label: 'Slate' },
+  { id: 'zinc', label: 'Zinc' },
+  { id: 'stone', label: 'Stone' },
+  { id: 'sand', label: 'Sand' },
+  { id: 'mauve', label: 'Mauve' },
+  { id: 'olive', label: 'Olive' },
+  { id: 'mist', label: 'Mist' },
+  { id: 'rose', label: 'Rose' },
+] as const;
+/** How much of its color a gray shows. */
+export const TINT_CHOICES = [
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+] as const;
+/** The page, and the cards on it. */
+export const GROUND_CHOICES = [
+  { id: 'white', label: 'White', detail: 'A white page with white cards' },
+  { id: 'soft', label: 'Soft', detail: 'A light gray page with white cards' },
+  { id: 'tinted', label: 'Tinted', detail: 'A gray page with light gray cards' },
+  { id: 'paper', label: 'Paper', detail: 'Page and cards in the same light gray' },
+  { id: 'deep', label: 'Deep', detail: 'The darkest page, with lighter cards' },
+] as const;
 
 /** Brand colors to choose from in the builder. A color picker and a field take every other color. */
 export const BRAND_CHOICES = [
@@ -182,7 +229,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
         fonts: _fonts,
         label: _label,
         group: _group,
-        gray: _gray,
+        surfaces: _surfaces,
         ...preset
       },
     ) => ({

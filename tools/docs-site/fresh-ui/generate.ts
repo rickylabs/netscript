@@ -206,7 +206,6 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
     primaryFg: token('primary-fg'),
     accent: token('accent'),
     chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
-    gray: [3, 6, 9, 12].map((step) => token(`gray-${step}`)),
   };
 }
 
@@ -266,6 +265,8 @@ const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 /** Builder choices for every shipped token preset, with resolved thumbnail colors. */
 export async function presetChoices(): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
+  // The check of a finished build imports this file without the rights that Color.js asks for.
+  const { closestSurfaces } = await import('./surface-samples.ts');
   return TOKEN_PRESETS.map((preset) => {
     const schemes = manifest.presets[preset.id].schemes;
     const token = tokenResolver(schemes.light);
@@ -281,7 +282,7 @@ export async function presetChoices(): Promise<PresetChoice[]> {
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
-      gray: preset.grayMode,
+      surfaces: closestSurfaces({ light: token, dark: tokenResolver(schemes.dark) }),
       radius: token('radius-control'),
       fonts: {
         heading: fontFamily(token('font-heading')),
@@ -394,6 +395,7 @@ export async function generate(): Promise<ComponentCatalog> {
     components,
     presets: await presetChoices(),
     icons: iconSamples(),
+    surfaces: (await import('./surface-samples.ts')).surfaceSamples(),
   };
   await Deno.writeTextFile(join(OUTPUT, 'catalog.json'), JSON.stringify(catalog));
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));

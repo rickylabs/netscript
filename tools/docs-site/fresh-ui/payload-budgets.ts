@@ -76,7 +76,9 @@ export const PAYLOAD_BUDGETS = {
   //   120,000 raw / 38,600 gzip.
   // + The builder has setting groups, search, undo, locks, shuffle and three kinds of command:
   //   browser-measured 32,885 raw / 12,856 gzip, of which the docs shell is 9,360 / 2,810.
-  builderJavaScript: { raw: 33_000, gzip: 12_900 },
+  // + Rows for gray, tint and page, with a slider for a gray of its own: browser-measured
+  //   35,214 raw / 13,777 gzip.
+  builderJavaScript: { raw: 35_400, gzip: 13_900 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   previewJavaScript: { raw: 120_000, gzip: 38_600 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.

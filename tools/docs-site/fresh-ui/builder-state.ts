@@ -24,7 +24,7 @@ export type PartName = 'theme' | ThemeSettingName;
 export type ShownValue = (name: ThemeSettingName) => string | undefined;
 
 /** Values that every theme starts with. The theme code leaves them out too. */
-export const INITIAL_VALUES: ThemeSettings = { icons: DEFAULT_ICON_LIBRARY };
+export const INITIAL_VALUES: ThemeSettings = { tint: 'medium', icons: DEFAULT_ICON_LIBRARY };
 
 /** Change one setting. An empty value gives it back to the theme. */
 export function withSetting(look: Look, name: ThemeSettingName, value: string | undefined): Look {
@@ -89,9 +89,12 @@ export function switchTheme(
   shown: ShownValue,
 ): Look {
   let next: Look = { theme, settings: look.settings };
-  for (const name of locks) {
-    if (name !== 'theme' && !look.settings[name]) next = withSetting(next, name, shown(name));
-  }
+  const keep = (name: ThemeSettingName): void => {
+    if (!look.settings[name]) next = withSetting(next, name, shown(name));
+  };
+  for (const name of locks) if (name !== 'theme' && name !== 'tint') keep(name);
+  // The tint belongs to the gray. Alone it changes the gray of any theme, and has nothing to keep.
+  if (locks.has('gray') && !look.settings.gray) keep('tint');
   return next;
 }
 
@@ -116,10 +119,13 @@ export function changeSetting(
 export interface ShuffleChoices {
   readonly themes: readonly string[];
   readonly colors: readonly string[];
+  readonly grays: readonly string[];
+  readonly tints: readonly string[];
+  readonly grounds: readonly string[];
   readonly icons: readonly string[];
 }
 
-/** Another theme, brand color and icon set. Locked parts stay as they are. */
+/** Another theme with other colors and icons. Locked parts stay as they are. */
 export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,
@@ -142,6 +148,20 @@ export function shuffle(
     next = changeSetting(next, 'primary', color, locks, shown);
   }
   if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
+  /** Some results have an own value, the others the one of the theme. */
+  const sometimes = (
+    name: 'gray' | 'tint' | 'ground',
+    values: readonly string[],
+    share: number,
+  ) => {
+    if (locks.has(name)) return;
+    next = withSetting(next, name, random() < share ? pick(values, look.settings[name]) : '');
+  };
+  sometimes('gray', choices.grays, 0.4);
+  sometimes('ground', choices.grounds, 0.3);
+  // A tint shows only in a gray that has a color. A locked gray keeps the tint that it has.
+  const { gray } = next.settings;
+  if (!locks.has('gray')) sometimes('tint', choices.tints, gray && gray !== 'neutral' ? 0.5 : 0);
   if (!locks.has('icons')) {
     const icons = look.settings.icons ?? INITIAL_VALUES.icons;
     next = withSetting(next, 'icons', pick(choices.icons, icons));

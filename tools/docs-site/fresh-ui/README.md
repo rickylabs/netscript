@@ -51,7 +51,14 @@ default page and the link of a theme therefore need no catalog request.
 - **Rows.** A row shows its current value. A button puts a changed setting back to the value of the
   theme, and the header of a group with more settings counts its changes. A new setting needs an entry in
   `SETTING_GROUPS`. `generate_test.ts` fails when a setting of the theme code has no row.
-- **Locks and shuffle.** Shuffle draws a theme, a brand color and an icon set at random. A locked row
+- **Gray, tint and page.** These rows hold the settings `gray`, `tint` and `ground` of the theme
+  code. The slider writes a gray of its own as `hue-0` to `hue-359`. The pictures of the choices come
+  from `deriveSurfaceColors`, the function that also computes the theme: the generator calls it and
+  stores the colors in the catalog (`surface-samples.ts`). For each theme it also stores the choices
+  that come closest to the grays of that theme. A lock needs them, because a theme has no such
+  setting of its own.
+- **Locks and shuffle.** Shuffle draws a theme, a brand color and an icon set at random, and often a
+  gray, a tint and a page with them. A locked row
   keeps the value that it shows, also when that value came from the theme or follows from the brand
   color. The lock writes it into the code as soon as another theme or brand color would change it.
   This holds for a theme card, shuffle, a theme id and an earlier `ns1_` code. A full theme code
@@ -59,10 +66,11 @@ default page and the link of a theme therefore need no catalog request.
 - **Invalid colors.** `readColor` reads a color before it becomes a setting, so a setting always
   holds a hex value. Text that is not a color stays in its field with a message, and the look, the
   code and the history do not change.
-- **Undo.** The history holds the theme and its settings. Moves of a color picker are one step.
+- **Undo.** The history holds the theme and its settings. Moves of a color picker and of the hue slider
+  are one step.
   Light or dark, the screen and the width belong to the preview. They have no step, and a shared link
   leaves them out.
-- **Facets.** Color, gray, corners, density and fonts are properties of the shipped themes. These
+- **Facets.** Color, corners, density and fonts are properties of the shipped themes. These
   rows select the closest theme with the chosen value: the same design language first, then the most
   matching facets. The theme code cannot hold these values on their own.
 - **Contrast.** "Check the contrast" measures the color pairs of the theme. The line then says how
@@ -73,7 +81,7 @@ default page and the link of a theme therefore need no catalog request.
 
 One theme code holds the theme, the colors and the icon set, so every command on the page has one
 argument. `src/tokens/theme/theme-code.ts` of Fresh UI defines its format for the builder and the CLI.
-A code replaces every choice; a theme card or a theme id keeps the colors. `preset.ts` loads with the
+A code replaces every choice; a theme card or a theme id keeps the other settings. `preset.ts` loads with the
 first own setting, and the CLI's codec of the earlier `ns1_` codes only for such a code.
 
 The preview loads the fonts of the chosen theme from `docs/site/assets/fonts/themes/`, with the
@@ -82,15 +90,15 @@ downloads the files and writes one stylesheet per theme; run it after `registry/
 changes. A test compares the two. Native desktop and MCP host actions are represented by explicit
 browser examples, with their host boundary documented.
 
-A brand color runs `generateBrandTheme`, the function behind `netscript ui:theme`, so the preview
-shows the block that the command writes. `brand.ts` holds it together with Color.js, about 95 KB of
-JavaScript, and loads with the first color, together with `brand-panel.ts`, which shows the result
+Every setting of the color group runs `generateBrandTheme`, the function behind `netscript ui:theme`,
+so the preview shows the block that the command writes. `brand.ts` holds it together with Color.js,
+about 130 KB of JavaScript (57 KB compressed), and loads with the first own setting, together with `brand-panel.ts`, which shows the result
 in the panel. The function reads the stylesheet that an app starts with, so the build also publishes each preset as `presets/<id>.source.txt`, before the site compiles
 it. The builder sends the accepted block to the preview, so the two cannot differ. It
 accepts every opaque color that is written as a value, so no `var()`, `calc()` or `color-mix()`.
 Where the color has too little contrast, the function takes the closest shade that passes, and the
-panel lists these shades. If the function does not load, the theme applies without the color. The
-code holds the color in hex, however it was entered.
+panel lists these shades. If the function does not load, the theme applies without these settings,
+and the code keeps them. The code holds a color in hex, however it was entered.
 
 The commands run the CLI with `deno run`, at the newest published version of the docs channel.
 
