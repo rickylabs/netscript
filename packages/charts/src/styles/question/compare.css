@@ -127,9 +127,9 @@
     --before: calc(var(--digits) * 1ch + 0.5rem);
     --room: clamp(9rem, 44cqi, 18rem);
   }
-  @container ns-plot (inline-size < 28rem) {
+  @container ns-plot (20rem <= inline-size < 28rem) {
     &[data-form='slope'] > [data-part='frame'] {
-      --room: clamp(13rem, 64cqi, 18rem);
+      --room: clamp(9rem, 64cqi, 18rem);
     }
   }
   [data-part='slope'] {
