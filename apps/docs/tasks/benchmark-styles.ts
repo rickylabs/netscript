@@ -1,5 +1,10 @@
 import { join } from '@std/path';
 import { preprocessCSS, resolveConfig } from 'vite';
+import {
+  assertBenchmarkHtml,
+  shouldStripBenchmarkAtRule,
+  shouldStripBenchmarkSelector,
+} from './benchmark-styles-policy.ts';
 import { removeUnusedValues } from './styles.ts';
 
 const THEME = new URL(
@@ -56,19 +61,12 @@ export async function benchmarkStyles(
         plugins: [{
           postcssPlugin: 'docs:benchmark',
           AtRule(rule) {
-            if (rule.name === 'scope' && rule.params.includes('data-chart-marks')) rule.remove();
+            if (shouldStripBenchmarkAtRule(rule.name, rule.params)) rule.remove();
           },
           Rule(rule) {
-            rule.selectors = rule.selectors.filter((selector) => {
-              if (
-                /\.(?:code-|ns-(?:alert|card|surface|file-tree)|docs-(?:tree|related|recoveries|callout|step))/
-                  .test(selector)
-              ) return false;
-              return !/\[data-(?:chart=trend|form=(?!bar\]|bars\]|bump\]|range\])|status=(?!ready))/
-                .test(
-                  selector,
-                );
-            });
+            rule.selectors = rule.selectors.filter((selector) =>
+              !shouldStripBenchmarkSelector(selector)
+            );
             if (!rule.selector) rule.remove();
           },
         }],
@@ -85,20 +83,7 @@ export async function benchmarkStyles(
   await Deno.writeTextFile(join(dir, 'benchmarks.css'), output);
   const link = (file: string) => `<link rel="stylesheet" href="${base}assets/${file}"/>`;
   return (html, benchmark) => {
-    if (benchmark) {
-      for (const [, attr, value] of html.matchAll(/\bdata-(form|status)="([^"]+)"/g)) {
-        if (attr === 'form' && !['bar', 'bars', 'bump', 'range'].includes(value)) {
-          throw new Error(
-            `benchmarks.css strips data-form="${value}"; update benchmark-styles.ts.`,
-          );
-        }
-        if (attr === 'status' && value !== 'ready') {
-          throw new Error(
-            `benchmarks.css strips data-status="${value}"; update benchmark-styles.ts.`,
-          );
-        }
-      }
-    }
+    if (benchmark) assertBenchmarkHtml(html);
     let out = html;
     for (const sheet of chartSheets) out = out.replace(link(sheet.name), '');
     return out.replace(
