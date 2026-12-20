@@ -153,7 +153,7 @@ import { Resizable } from './components/ui/resizable.tsx';
 <Resizable
   label='Contents'
   endLabel='Document'
-  style={{ height: 240 }}
+  style={{ height: '240px' }}
   startContent={<a href='#chapter'>Chapter one</a>}
   endContent={<article id='chapter'>Chapter content</article>}
 />;

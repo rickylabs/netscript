@@ -116,6 +116,7 @@ export const renderFreshTable: A2uiComponentRenderer = (props, ctx) => {
       class: 'ns-responsive-table ns-data-table',
       ...dp('table', 'root', {
         'data-variant': 'default',
+        'data-layout': props.layout === 'row' ? 'row' : undefined,
         'data-a2ui-component': ctx.node.component,
       }),
       ...extractAccessibilityProps(ctx),
