@@ -21,7 +21,7 @@ export function legend(
   toggle: (key: string) => void,
 ): VNode | null {
   const keys: readonly Key[] = [
-    ...columns.filter(({ below }) => !below),
+    ...columns.filter(({ unkeyed }) => !unkeyed),
     ...rules.map(({ label }, i) => ({ key: `rule ${i}`, label, tone: 'ink', kind: 'rule' })),
   ];
   if (keys.length < 2) return null;
@@ -50,7 +50,7 @@ export function legend(
               />
             )}
             <i data-part='swatch' />
-            {label}
+            <bdi>{label}</bdi>
           </Name>
         );
       })}

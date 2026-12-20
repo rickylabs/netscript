@@ -90,6 +90,9 @@
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
     inset-inline: 0;
     border-block-start: 1.25px dashed var(--plot-ink);
+    /* A bar can be as dark as the line, so the line has edges in the colour of the surface. */
+    background: var(--plot-surface);
+    box-shadow: 0 1px var(--plot-surface), 0 -1px var(--plot-surface);
     translate: 0 50%;
     pointer-events: none;
   }

@@ -17,7 +17,9 @@ function upright(
     ? null
     : (
       <div data-part={part} data-way='x' style={variables({ '--u': u, '--row': above })}>
-        <span data-part='text'>{text}</span>
+        <span data-part='text'>
+          <bdi>{text}</bdi>
+        </span>
       </div>
     );
 }

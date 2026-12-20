@@ -2,11 +2,16 @@
 .ns-plot:where([data-chart='axes']) {
   :is([data-part='bar'], [data-part='track'], [data-part='was'], [data-part='label'], [data-part='units']) {
     --band: calc((var(--u1) - var(--u0)) * var(--kx) * 100%);
-    --wide: max(1px, min(var(--band) * var(--plot-bar) / var(--of, 1), 3rem));
+    --space: calc(var(--band) / var(--of, 1));
+    /* Where the space gets small, the gap goes first. A bar never has more than its space. */
+    --wide: min(max(1px, var(--space) * var(--plot-bar)), var(--space), var(--widest, 3rem));
     position: absolute;
-    inset-inline-start: calc((var(--u0) - var(--x0)) * var(--kx) * 100% + var(--band) / 2);
+    inset-inline-start: calc(
+      (var(--u0) - var(--x0)) * var(--kx) * 100% + var(--band) / 2 +
+      var(--slot, 0) * min(var(--wide) * 1.08, var(--space))
+    );
     inline-size: var(--wide);
-    translate: calc(var(--flow) * (var(--slot, 0) * 1.08 - 0.5) * 100%) 0;
+    translate: calc(var(--flow) * -50%) 0;
   }
   [data-part='bar'] {
     /* `--a` and `--b` are the curves of the spring. A bar holds its own distance and speed. */
@@ -20,12 +25,19 @@
       0px,
       max(var(--low) - var(--high), var(--high) - var(--low)) * var(--ky) * 100% - var(--seam, 0px)
     );
-    inset-block-end: calc((min(var(--low), var(--high)) - var(--y0)) * var(--ky) * 100%);
+    inset-block-end: calc(
+      (min(var(--low), var(--high)) - var(--y0)) * var(--ky) * 100% + var(--lift, 0px)
+    );
     block-size: var(--tall);
 
+    /* The space to the next part of a stack. A part below zero has it at its lower end. */
     &:not([data-top]) {
       --seam: 2px;
       --r: 0px;
+
+      &[data-fill='down'] {
+        --lift: var(--seam);
+      }
     }
     &[data-on] {
       --ink: var(--tone);
@@ -49,13 +61,13 @@
     border-radius: var(--plot-radius);
     background: var(--plot-track);
   }
-  /* The edge in the colour of the surface separates the line from the bar behind it. */
+  /* The edges in the colour of the surface separate the line from the bar behind it. */
   [data-part='was'] {
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
-    inline-size: max(1px, min(var(--wide) + 4px, var(--band) - 3px));
+    inline-size: max(min(1px, var(--space)), min(var(--wide) + 4px, var(--space) - 3px));
     block-size: 2px;
     background: var(--plot-ink);
-    box-shadow: 0 0 0 1.5px var(--plot-surface);
+    box-shadow: 0 1.5px var(--plot-surface), 0 -1.5px var(--plot-surface);
     translate: calc(var(--flow) * -50%) 50%;
   }
   [data-part='label'] {
@@ -72,40 +84,53 @@
     }
   }
 
-  /* A thin stem with a round head. */
+  /* A thin stem with a round head at its value. The box is as wide as the head. */
   [data-shape='slim'] > [data-part='bar'] {
+    --stem: linear-gradient(var(--ink) 0 0) 50% / min(2px, 100%) 100% no-repeat;
     inset-inline-start: round(
       calc((var(--u0) - var(--x0)) * var(--kx) * 100% + var(--band) / 2),
       1px
     );
-    inline-size: 2px;
+    /* An even width puts the stem on whole pixels. */
+    inline-size: max(round(down, min(6px, var(--space)), 2px), min(2px, var(--space)));
     border-radius: 0;
+    background: var(--stem);
 
     &::before {
       content: '';
       position: absolute;
-      inset-block-start: 0;
-      inset-inline-start: 50%;
-      inline-size: 6px;
-      block-size: 6px;
+      inset: 0 0 auto;
+      aspect-ratio: 1;
       border-radius: 50%;
-      background: inherit;
-      translate: calc(var(--flow) * -50%) -50%;
+      background: var(--ink);
+      translate: 0 -50%;
+    }
+    &[data-fill='down']::before {
+      inset-block: auto 0;
+      translate: 0 50%;
     }
   }
   [data-shape='pill'] > :is([data-part='bar'], [data-part='track']) {
-    --wide: min(var(--band) * 0.7, 1.25rem);
+    --plot-bar: 0.7;
+    --widest: 1.25rem;
     --r: min(var(--plot-radius) * 99, 99px);
     border-radius: var(--r);
   }
-  [data-shape='pill'] > [data-part='bar']::before {
-    content: '';
-    position: absolute;
-    inset: 3px 3px auto;
-    aspect-ratio: 1;
-    border-radius: inherit;
-    background: var(--plot-surface);
-    opacity: 0.8;
+  /* A light dot at the value. A bar that is too short for it has none. */
+  [data-shape='pill'] > [data-part='bar'] {
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 3px 3px auto;
+      aspect-ratio: 1;
+      max-block-size: calc((100% - 1.25rem) * 999);
+      border-radius: inherit;
+      background: var(--plot-surface);
+      opacity: 0.8;
+    }
+    &[data-fill='down']::before {
+      inset-block: auto 3px;
+    }
   }
 
   /* Dots in columns of two. The box of a column is the ruler for its dots. */
@@ -116,7 +141,10 @@
     container-type: size;
 
     > b {
-      --z: round(down, min((100cqi - 3px) / 2, 100cqb / var(--most)), 0.5px);
+      --z: max(
+        round(down, min((100cqi - 3px) / 2, 100cqb / var(--most)), 0.5px),
+        min(1px, 50cqi, 100cqb / var(--most))
+      );
       position: absolute;
       inset-block-end: 2px;
       inset-inline-start: calc(50cqi - var(--z));
@@ -139,8 +167,9 @@
 @scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
   /* A bar ends with a whole square in both directions. */
   :scope .ns-plot [data-part='bar'] {
-    --wide: calc(
-      max(7.5px, round(down, min(var(--band) * 0.84 / var(--of, 1), 3rem), 7.5px)) - 1.5px
+    --wide: min(
+      max(7.5px, round(down, min(var(--space) * 0.84, 3rem), 7.5px)) - 1.5px,
+      var(--space)
     );
     block-size: round(nearest, var(--tall), 7.5px);
   }
@@ -160,7 +189,7 @@
 @scope ([data-chart-marks]:not([data-chart-marks='solid'])) to (:scope [data-chart-marks]) {
   :scope .ns-plot {
     [data-shape='slim'] > [data-part='bar'] {
-      background: var(--ink);
+      background: var(--stem);
       box-shadow: none;
       mask: none;
     }

@@ -11,16 +11,16 @@ function StripBars(
   { chart: { model }, y, label, focus }: StripProps<LooseRow> & { readonly chart: AxisContext },
 ): VNode {
   const [first, last] = model.shown;
-  const values = model.rows.map((row) => readAmount(row, y) ?? 0);
+  const values = model.rows.map((row) => readAmount(row, y));
   // Negative values hang below a line at zero.
   const { low, size } = extentOf(values);
   return (
     <div data-part='strip' data-tone='1' aria-hidden='true'>
-      <span>{label}</span>
+      <bdi>{label}</bdi>
       <div data-part='strip-bars' style={variables({ '--l': -low / size })}>
         {values.slice(first, last + 1).map((value, i) => {
           const row = first + i;
-          return (
+          return value !== null && (
             <i
               key={model.keys[row]}
               data-part='bar'

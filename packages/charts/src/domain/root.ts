@@ -34,8 +34,9 @@ export interface ChartProps {
   /** The name of the chart. Screen readers announce it. */
   readonly title: string;
   /**
-   * The id of the figure, with letters, digits and hyphens. Two charts of a page need their own ones
-   * when they have the same title, the same form and the same values.
+   * The id of the figure, with letters, digits, `_` and `-`. Every other character becomes `-`. Two
+   * charts of a page need their own ones when they have the same title, the same form and the same
+   * values.
    */
   readonly id?: string;
   /** A sentence under the title. */

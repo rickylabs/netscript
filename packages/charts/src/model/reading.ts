@@ -1,30 +1,47 @@
 import type { AxisRange, ChartModel, Series } from './chart-model.ts';
 import { stackOf } from './series.ts';
 
-/** The index of the number that is nearest to another one, or -1 without numbers. */
-function nearest(values: readonly number[], goal: number, first: number, last: number): number {
+/** The row with the smallest distance, or -1 without rows. */
+function nearest(first: number, last: number, distance: (row: number) => number): number {
   let best = last < first ? -1 : first;
-  for (let i = first; i <= last; i++) {
-    if (Math.abs(values[i] - goal) < Math.abs(values[best] - goal)) best = i;
+  for (let row = first; row <= last; row++) {
+    if (distance(row) < distance(best)) best = row;
   }
   return best;
 }
 
-/** The visible row that is nearest to a place on the axis, or -1 without rows. */
-export function closestRow({ at, shown: [first, last] }: ChartModel, place: number): number {
-  return nearest(at, place, first, last);
+/**
+ * The visible row at a place on the axis, or -1 without rows. The bar that contains the place wins.
+ * Bars can differ in width, so the nearest middle only counts between them.
+ */
+export function closestRow(
+  { at, from, to, band, shown: [first, last] }: ChartModel,
+  place: number,
+): number {
+  return nearest(
+    first,
+    last,
+    (row) => band && place >= from[row] && place < to[row] ? 0 : Math.abs(at[row] - place),
+  );
 }
 
 /**
- * Find the row of a key. Linked charts have other rows, so the nearest moment or number counts.
+ * Find the row of a key. Linked charts have other rows, so the row at that moment or number counts.
  *
  * @returns The row, or -1 when the chart has none.
  */
-export function rowOf({ keys, kind }: ChartModel, key: string | undefined): number {
+export function rowOf(model: ChartModel, key: string | undefined): number {
+  const { keys, kind, half } = model;
   if (key === undefined) return -1;
   const exact = keys.indexOf(key);
-  if (exact >= 0 || kind === 'name' || Number.isNaN(Number(key))) return exact;
-  return nearest(keys.map(Number), Number(key), 0, keys.length - 1);
+  const wish = Number(key);
+  if (exact >= 0 || kind === 'name' || Number.isNaN(wish)) return exact;
+  const last = keys.length - 1;
+  const place = model.toX(wish);
+  return Number.isNaN(place)
+    // Grouped rows follow each other without a distance, so only their keys tell the moment.
+    ? nearest(0, last, (row) => Math.abs(Number(keys[row]) + half - wish))
+    : closestRow({ ...model, shown: [0, last] }, place);
 }
 
 /** Where the plot shows a value of a series. A mirrored shape starts in the middle. */

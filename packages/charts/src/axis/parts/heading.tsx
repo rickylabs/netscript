@@ -21,15 +21,21 @@ export function Heading(props: HeadingProps): VNode {
   return (
     <figcaption data-part='header'>
       <div data-part='titles'>
-        <strong id={`${id}t`} data-part='title'>{title}</strong>
-        {description && <span data-part='description'>{description}</span>}
+        <strong id={`${id}t`} data-part='title'>
+          <bdi>{title}</bdi>
+        </strong>
+        {description && (
+          <span data-part='description'>
+            <bdi>{description}</bdi>
+          </span>
+        )}
       </div>
       {(actions || pause) && <div data-part='actions'>{actions}{pause}</div>}
       {(figure !== undefined || note) && (
         <p data-part='total'>
           <strong data-part='value'>{blank ? DASH : figure}</strong>
           {change && !blank && <b data-part='change'>{change}</b>}
-          {note && <span>{note}</span>}
+          {note && <bdi>{note}</bdi>}
         </p>
       )}
     </figcaption>

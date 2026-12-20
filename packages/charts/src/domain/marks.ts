@@ -195,7 +195,8 @@ export interface BetweenProps<Row> {
 }
 
 /**
- * Names for groups of rows under the axis, such as the weeks of a month.
+ * Names for groups of rows under the axis, such as the weeks of a month. A name or a total without
+ * enough room is left out, and the table has both.
  *
  * @example
  * ```ts

@@ -70,7 +70,8 @@ function Overview(
         {...inBrowser({
           onPointerDown({ currentTarget, pointerId, clientX }: TargetedPointerEvent<HTMLElement>) {
             currentTarget.setPointerCapture(pointerId);
-            const { width } = currentTarget.parentElement!.getBoundingClientRect();
+            // Without a width, for example in a closed panel, no distance moves the window.
+            const width = currentTarget.parentElement!.getBoundingClientRect().width || Infinity;
             const way = getComputedStyle(currentTarget).direction === 'rtl' ? -end : end;
             let before = 0;
             drag.current = (x) => {

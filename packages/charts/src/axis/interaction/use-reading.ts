@@ -60,11 +60,20 @@ export function useReading(options: ReadingOptions): Reading {
   const fromRight = useRef(false);
 
   useEffect(() => {
-    const away = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) link.send({ type: 'escape' });
+    const { current } = root;
+    // In a narrow chart, the values lie over the key. A click on the chart itself removes them, and
+    // only a click: after a press, the key would be back in time to get the click.
+    const away = ({ type, target }: Event) => {
+      if (type === 'click' ? target === current : !current?.contains(target as Node)) {
+        link.send({ type: 'escape' });
+      }
     };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    current?.addEventListener('click', away);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      current?.removeEventListener('click', away);
+    };
   }, [link]);
 
   // The figure around the plot is not rendered again.

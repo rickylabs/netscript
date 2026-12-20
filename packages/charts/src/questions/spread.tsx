@@ -82,7 +82,9 @@ const Bands = createMark<{ readonly at: Parts; readonly texts: readonly string[]
       <i data-part='span' style={chart.range(quarter, threeQuarters)} />
       <i data-part='span' style={chart.range(low, high)} />
       {[median, (quarter + threeQuarters) / 2, (low + high) / 2].map((middle, i) => (
-        <span key={i} data-part='text' style={chart.place(middle)}>{texts[i]}</span>
+        <span key={i} data-part='text' style={chart.place(middle)}>
+          <bdi>{texts[i]}</bdi>
+        </span>
       ))}
     </div>
   ),
@@ -190,7 +192,7 @@ export function Spread(props: SpreadProps): ChartContent {
       name={({ from, to }) =>
         to === Infinity
           ? fill(messages.lastStep, { value: full(from) })
-          : range(messages.step, from, to)}
+          : fill(messages.step, { from: full(from), to: full(to) })}
       form={form}
       curve='smooth'
       figure={figure ?? (counted ? read(median) : undefined)}

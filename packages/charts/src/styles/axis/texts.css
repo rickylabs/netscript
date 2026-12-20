@@ -19,18 +19,23 @@
     position: absolute;
     inset-block-end: calc(100% + var(--lift));
     inset-inline-start: calc(var(--at) * 100%);
+    display: flex;
+    gap: 0.25rem;
+    align-items: baseline;
     box-sizing: border-box;
     max-inline-size: 100%;
     padding-inline: 0.25rem;
-    overflow: hidden;
     background: var(--plot-surface);
     line-height: 1.25rem;
-    text-overflow: ellipsis;
     white-space: nowrap;
     translate: calc(
       var(--flow) * -1 * max(min(50%, var(--at) * 100cqi), 100% - (1 - var(--at)) * 100cqi)
     )
       0;
+  }
+  [data-part='text'] > bdi {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* From the text down to the axis, or to the marked value. */
   :is([data-part='marked'][data-line], [data-way='x'])::before {

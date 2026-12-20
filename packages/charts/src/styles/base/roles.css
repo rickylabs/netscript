@@ -155,11 +155,42 @@
     --plot-7: LinkText;
     --plot-8: GrayText;
 
-    :is([data-fill], [data-half], [data-part='track'], [data-part='area'], [data-part='dot'], [data-part='swatch'], [data-part='column']) {
+    /* These marks only use the colours above. An edge between two of them is a shadow or a fill. */
+    :is([data-part='plot'], [data-part='strip-bars'], [data-part='swatch']) {
       forced-color-adjust: none;
     }
     [data-part='track'] {
       box-shadow: inset 0 0 0 1px GrayText;
     }
+  }
+}
+
+/* Browsers leave out every background on paper, and the marks are backgrounds. */
+@media print {
+  .ns-plot {
+    :is([data-part='frame'], [data-part='swatch']) {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+  /* Paper is white, also for a dark page. So its light marks turn dark and keep their colour. */
+  :where([data-theme='dark'], [data-scheme='dark']) .ns-plot {
+    color-scheme: light;
+    --plot-surface: Canvas;
+    --plot-ink: CanvasText;
+    --plot-label: color-mix(in oklab, CanvasText 70%, Canvas);
+    --plot-grid: color-mix(in oklab, CanvasText 14%, Canvas);
+    --plot-axis: color-mix(in oklab, CanvasText 40%, Canvas);
+    --plot-track: color-mix(in oklab, CanvasText 9%, Canvas);
+    --plot-up: oklch(from var(--ns-chart-up, var(--ns-success-text, Canvas)) calc(1.1 - l) c h);
+    --plot-down: oklch(from var(--ns-chart-down, var(--ns-destructive-text, Canvas)) calc(1.1 - l) c h);
+    --plot-1: oklch(from var(--ns-chart-1, Canvas) calc(1.1 - l) c h);
+    --plot-2: oklch(from var(--ns-chart-2, Canvas) calc(1.1 - l) c h);
+    --plot-3: oklch(from var(--ns-chart-3, Canvas) calc(1.1 - l) c h);
+    --plot-4: oklch(from var(--ns-chart-4, Canvas) calc(1.1 - l) c h);
+    --plot-5: oklch(from var(--ns-chart-5, Canvas) calc(1.1 - l) c h);
+    --plot-6: oklch(from var(--ns-chart-6, Canvas) calc(1.1 - l) c h);
+    --plot-7: oklch(from var(--ns-chart-7, Canvas) calc(1.1 - l) c h);
+    --plot-8: oklch(from var(--ns-chart-8, Canvas) calc(1.1 - l) c h);
   }
 }

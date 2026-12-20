@@ -23,7 +23,7 @@ function isQuiet(model: ChartModel, { props: { focus } }: Series, row: number): 
 
 /** Columns of two dots. One dot stands for `unit` of them. */
 function dots(model: ChartModel, series: Series, row: number, unit: number): VNode {
-  const count = Math.max(0, Math.round((series.values[row] ?? 0) / unit));
+  const count = Math.max(0, Math.round(Number(series.values[row]) / unit));
   return (
     <i
       data-part='units'
@@ -37,9 +37,8 @@ function dots(model: ChartModel, series: Series, row: number, unit: number): VNo
   );
 }
 
-function bar(model: ChartModel, series: Series, row: number): VNode {
+function bar(model: ChartModel, series: Series, row: number, high: number): VNode {
   const low = series.low[row];
-  const high = series.high[row] ?? low;
   const level = model.toY(series.props.split ?? NaN);
   return (
     <i
@@ -129,13 +128,21 @@ export function bars(model: ChartModel, series: Series): VNode {
         '--narrow': units && narrowest(model),
       })}
     >
-      {model.keys.map((key, row) => (
-        <Fragment key={key}>
-          {track && <i data-part='track' style={rowStyle(model, row)} />}
-          {units ? dots(model, series, row, units) : bar(model, series, row)}
-          {earlier(model, series, row)}
-        </Fragment>
-      ))}
+      {model.keys.map((key, row) => {
+        const high = series.high[row];
+        return (
+          <Fragment key={key}>
+            {/* A missing value is not zero, so nothing stands at its row. */}
+            {high !== null && (
+              <>
+                {track && <i data-part='track' style={rowStyle(model, row)} />}
+                {units ? dots(model, series, row, units) : bar(model, series, row, high)}
+              </>
+            )}
+            {earlier(model, series, row)}
+          </Fragment>
+        );
+      })}
       {values && labels(model, series)}
     </div>
   );

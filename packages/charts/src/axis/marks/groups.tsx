@@ -22,33 +22,52 @@ function GroupNames(
           data-row={rows.join(' ')}
           style={variables({ '--u0': model.from[rows[0]], '--u1': model.to[lastOf(rows)] })}
         >
-          {total !== undefined && <b>{model.short(total)}</b>}
-          <em>{label}</em>
-          {short && <small>{short}</small>}
+          {total !== undefined && (
+            <b>
+              <bdi>{model.short(total)}</bdi>
+            </b>
+          )}
+          <em>
+            <bdi>{label}</bdi>
+          </em>
+          {short && (
+            <small>
+              <bdi>{short}</bdi>
+            </small>
+          )}
         </span>
       ))}
     </div>
   );
 }
 
-/** A row of the table with the sum of each group, in the column that it adds up. */
-function groupSums(
+/**
+ * A row of the table for each group, because the drawing leaves out what does not fit: the sum
+ * after its rows, in the column that it adds up, or the name alone before them.
+ */
+function groupRows(
   props: GroupsProps<LooseRow>,
   { model, columns, messages }: TableContext,
 ): ReadonlyMap<number, VNode> {
   const own = columns.findIndex(({ y }) => y === props.total);
+  const [first] = model.shown;
   return new Map(
-    readGroups(model.rows, props).filter(({ total }) => total !== undefined).map((
+    readGroups(model.rows, props).filter(({ rows }) => lastOf(rows) >= first).map((
       { key, label, total, rows },
-    ) => [
-      lastOf(rows),
-      <tr key={key} data-part='sum'>
-        <th scope='row'>{fill(messages.totalOf, { name: label })}</th>
-        {own < 0
-          ? <td colSpan={columns.length}>{model.full(total)}</td>
-          : columns.map(({ key }, i) => <td key={key}>{i === own && model.full(total)}</td>)}
-      </tr>,
-    ]),
+    ) => {
+      const sum = total !== undefined && <bdi>{model.full(total)}</bdi>;
+      return [
+        sum ? lastOf(rows) : Math.max(rows[0], first) - 1,
+        <tr key={key} data-part='sum'>
+          <th scope='row'>
+            <bdi>{sum ? fill(messages.totalOf, { name: label }) : label}</bdi>
+          </th>
+          {own < 0
+            ? <td colSpan={columns.length}>{sum}</td>
+            : columns.map(({ key }, i) => <td key={key}>{i === own && sum}</td>)}
+        </tr>,
+      ];
+    }),
   );
 }
 
@@ -82,5 +101,5 @@ export const Groups: <Row>(props: GroupsProps<Row>) => ChartContent = /* @__PURE
   GroupNames,
   'below',
   'groups',
-  groupSums,
+  groupRows,
 );

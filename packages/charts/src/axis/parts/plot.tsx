@@ -9,7 +9,7 @@ import { useRedraw } from '../../runtime/use-redraw.ts';
 import type { LeavingTick } from '../interaction/use-leaving.ts';
 import { type LiveWindowOptions, useLiveWindow } from '../interaction/use-live-window.ts';
 import { type ReadingOptions, useReading } from '../interaction/use-reading.ts';
-import { Readout, type ReadoutContent } from './readout.tsx';
+import { readout, type ReadoutContent } from './readout.tsx';
 
 interface PlotProps extends ReadingOptions, LiveWindowOptions {
   readonly messages: AxisMessages;
@@ -67,7 +67,9 @@ function cross(model: ChartModel, row: number): VNode {
       style={rowStyle(model, row, { '--v': topOf(model, row) })}
     >
       {value !== null && <b>{model.short(value)}</b>}
-      <span>{model.label(row)}</span>
+      <span>
+        <bdi>{model.label(row)}</bdi>
+      </span>
     </div>
   );
 }
@@ -109,7 +111,7 @@ export function Plot(props: PlotProps): VNode {
         )}
       </div>
       {props.below}
-      {awake && <Readout {...{ model, messages, row, point }} custom={props.custom} />}
+      {awake && readout(model, messages, row, point, props.custom)}
     </>
   );
 }

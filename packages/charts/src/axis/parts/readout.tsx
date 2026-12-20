@@ -1,11 +1,11 @@
 import type { VNode } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
 import type { ChartContent } from '../../domain/content.ts';
 import { type AxisMessages, fill } from '../../domain/messages.ts';
 import type { ReadoutPoint } from '../../domain/root.ts';
 import type { LooseRow } from '../../domain/rows.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
-import { variables } from '../../runtime/style.ts';
+import { highest } from '../../model/reading.ts';
+import { rowStyle } from '../../runtime/style.ts';
 
 /** The values of a position, as the package shows them. */
 function contentOf(
@@ -14,16 +14,18 @@ function contentOf(
 ): VNode {
   return (
     <>
-      <strong>{label}</strong>
+      <strong>
+        <bdi>{label}</bdi>
+      </strong>
       <dl>
         {rows.map((row, i) => (
           <div key={i} data-tone={row.tone || undefined} data-total={!row.tone || undefined}>
             <dt data-kind={row.kind || undefined}>
               {row.tone && <i data-part='swatch' />}
-              <span>{row.label}</span>
+              <bdi>{row.label}</bdi>
             </dt>
             <dd>
-              {row.text}
+              <bdi>{row.text}</bdi>
               {since && <small>{row.change}</small>}
             </dd>
           </div>
@@ -31,7 +33,9 @@ function contentOf(
       </dl>
       {pinned && (
         <span data-part='hint'>
-          {since ? fill(messages.changeSince, { date: since.label }) : messages.pinned}
+          <bdi>
+            {since ? fill(messages.changeSince, { date: since.label }) : messages.pinned}
+          </bdi>
         </span>
       )}
     </>
@@ -41,35 +45,29 @@ function contentOf(
 /** Draws the values in place of the package. */
 export type ReadoutContent = (point: ReadoutPoint<LooseRow>) => ChartContent;
 
-interface ReadoutProps {
-  readonly model: ChartModel;
-  readonly messages: AxisMessages;
-  readonly row: number;
-  /** The values that a reader looks at. Without them, the box is closed. */
-  readonly point: ReadoutPoint<LooseRow> | undefined;
-  /** The app draws the values itself. */
-  readonly custom?: ReadoutContent;
-}
-
-/** The box with the values beside the position that a reader looks at. */
-export function Readout({ model, messages, row, point, custom }: ReadoutProps): VNode {
-  const box = useRef<HTMLDivElement>(null);
-  const open = point !== undefined;
-  useEffect(() => {
-    const { current } = box;
-    // The top layer lets the box leave the chart. Only anchor positioning can place it there.
-    if (!current || !CSS.supports('position-area: top')) return;
-    current.popover = 'manual';
-    current.togglePopover(open);
-  }, [open]);
+/**
+ * The box with the values of the position that a reader looks at. The stylesheet places it: beside
+ * the position in a wide chart, and above the plot in a narrow one.
+ *
+ * @param point The values. Without them, the box is closed.
+ * @param custom The app draws the values itself.
+ */
+export function readout(
+  model: ChartModel,
+  messages: AxisMessages,
+  row: number,
+  point: ReadoutPoint<LooseRow> | undefined,
+  custom?: ReadoutContent,
+): VNode {
+  // The box starts beside all bars of the row. A line has no width of its own.
+  const bars = model.series.map(({ kind, slot }) => kind === 'bar' ? slot?.[1] ?? 1 : 0);
   return (
     <div
-      ref={box}
       data-part='readout'
-      data-open={open || undefined}
-      data-side={open && model.at[row] * 2 > model.x[0] + model.x[1] ? 'start' : 'end'}
+      data-open={point && ''}
+      data-side={model.at[row] * 2 > model.x[0] + model.x[1] ? 'start' : 'end'}
       aria-hidden='true'
-      style={point && variables({ '--u': model.at[row] })}
+      style={point && rowStyle(model, row, { '--of': highest(bars) })}
     >
       {point && (custom ? custom(point) : contentOf(point, messages))}
     </div>

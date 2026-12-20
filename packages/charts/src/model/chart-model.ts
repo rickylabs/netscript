@@ -70,6 +70,8 @@ export interface ChartModel {
   readonly to: readonly number[];
   /** A row covers a part of the axis, like a bar. */
   readonly band: boolean;
+  /** From the start to the middle of the narrowest row, in the unit of the data. */
+  readonly half: number;
   readonly series: readonly Series[];
   /** The series that a reader looks at first, or the visible parts of its stack. */
   readonly lead: readonly Series[];
@@ -258,6 +260,7 @@ export function chartModel(
     at: starts.map((_, row) => middle(row)),
     to: ends.map(toU),
     band,
+    half: band ? step / 2 : 0,
     series,
     lead,
     strips: propsOf(marks, 'strip'),

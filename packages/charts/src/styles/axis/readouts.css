@@ -39,6 +39,7 @@
       gap: 0.5rem;
     }
     strong {
+      min-inline-size: 0;
       font-weight: 400;
     }
     :is(dt, small, [data-part='hint']) {
@@ -64,31 +65,11 @@
 }
 @scope ([data-chart-readout='note']) to (:scope [data-chart-readout]) {
   :scope .ns-plot [data-part='readout'] {
-    margin-inline-start: 1rem;
-    padding: 0 0.25rem;
-    border: 0;
-    background: none;
+    --away: 1rem;
+    padding-inline: 0.25rem;
+    border-color: transparent;
     box-shadow: none;
-    text-align: start;
-    -webkit-text-stroke: var(--plot-halo);
-    paint-order: stroke fill;
 
-    /* A short line from the value to its text. */
-    &::before {
-      content: '';
-      position: absolute;
-      inset-block-start: 0.75rem;
-      inset-inline: -1rem auto;
-      inline-size: 0.75rem;
-      border-block-start: 1px solid currentColor;
-    }
-    &[data-side='start'] {
-      text-align: end;
-
-      &::before {
-        inset-inline: auto -1rem;
-      }
-    }
     strong {
       font-size: var(--plot-title);
       font-weight: 500;
@@ -100,6 +81,34 @@
       color: var(--plot-label);
       font-weight: 400;
       text-align: inherit;
+    }
+  }
+  @container ns-plot (inline-size >= 480px) {
+    :scope .ns-plot [data-part='readout'] {
+      padding-block: 0;
+      background: none;
+      -webkit-text-stroke: var(--plot-halo);
+      paint-order: stroke fill;
+
+      /* A short line from the value to its text. */
+      &::before {
+        content: '';
+        position: absolute;
+        inset-block-start: 0.75rem;
+        inset-inline: -1rem auto;
+        inline-size: 0.75rem;
+        border-block-start: 1px solid currentColor;
+      }
+      &[data-side='start'] {
+        text-align: end;
+
+        &::before {
+          inset-inline: auto -1rem;
+        }
+        strong > bdi {
+          margin-inline-start: auto;
+        }
+      }
     }
   }
 }
@@ -122,13 +131,28 @@
     }
   }
 }
+/* In a narrow chart, the values stand above the plot as in every other way, and the lines stay. */
 @scope ([data-chart-readout='cross']) to (:scope [data-chart-readout]) {
   :scope .ns-plot {
-    :is([data-part='readout'], [data-part='cursor'], [data-part='column']) {
+    :is([data-part='cursor'], [data-part='column']) {
       display: none;
     }
     [data-part='cross'] {
       display: block;
+    }
+    /* The values on the axis have room for their padding. */
+    [data-part='axis-y'] {
+      min-inline-size: 3rem;
+    }
+  }
+  @container ns-plot (inline-size >= 480px) {
+    :scope .ns-plot [data-part='readout'] {
+      display: none;
+    }
+  }
+  @container ns-plot (inline-size < 480px) {
+    :scope .ns-plot [data-part='cross'] > :is(b, span) {
+      display: none;
     }
   }
 }

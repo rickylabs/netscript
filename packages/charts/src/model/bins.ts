@@ -34,8 +34,8 @@ const MOST_STEPS = 1000;
  * @param values The values. A value that is not a finite number of zero or more is left out.
  * @param step The width of one step.
  * @param max Counts every value from here on in one last step without an end. The step before it is
- * narrower when `max` is not a multiple of `step`. Without `max`, the last step of this kind follows
- * after 1,000 steps, so one very large value cannot fill the memory.
+ * narrower when `max` is not a multiple of `step`. Without `max`, or with `NaN`, the last step of
+ * this kind follows after 1,000 steps, so one very large value cannot fill the memory.
  * @returns The steps in order.
  */
 export function bin(values: readonly number[], step: number, max: number = Infinity): Bin[] {
@@ -45,7 +45,7 @@ export function bin(values: readonly number[], step: number, max: number = Infin
     );
   }
   const usable = values.filter((value) => Number.isFinite(value) && value >= 0);
-  const end = Math.min(Math.max(max, 0), MOST_STEPS * step);
+  const end = Math.min(Number.isNaN(max) ? Infinity : Math.max(max, 0), MOST_STEPS * step);
   const top = usable.reduce((high, value) => Math.max(high, value), 0);
   // 0.3 / 0.1 is 2.9999999999999996. The small part puts 0.3 into the step that starts there.
   const stepOf = (value: number) => Math.floor(value / step + 1e-9);

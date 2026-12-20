@@ -63,7 +63,7 @@
   }
 
   /* A number keeps its own direction, so "+7%" does not become "7%+" from right to left. */
-  :is([data-part='value'], [data-part='change'], [data-part='axis-x'] > span, [data-part='axis-y'] > span, b, small) {
+  :is([data-part='value'], [data-part='change'], [data-part='axis-x'] > span, [data-part='axis-y'] > span, [data-part='label'], b, small) {
     unicode-bidi: plaintext;
   }
 }

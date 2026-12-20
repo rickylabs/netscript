@@ -199,9 +199,11 @@
     [data-part='axis-y'] {
       display: none;
     }
+    /* Inside the plot, the value stands at the end that is further from the position. */
     [data-part='cross'] > b {
-      inset-inline: 0 auto;
-      translate: 0 50%;
+      --end: clamp(0, (0.5 - (var(--u) - var(--x0)) * var(--kx)) * 9999, 1);
+      inset-inline: calc(var(--end) * 100%) auto;
+      translate: calc(var(--flow) * var(--end) * -100%) 50%;
     }
   }
 }

@@ -42,7 +42,6 @@
       padding-block-start: 0.5rem;
       overflow: hidden;
       line-height: 1.25rem;
-      text-align: center;
       white-space: nowrap;
 
       &::before {
@@ -57,10 +56,19 @@
         border-color: var(--plot-ink);
       }
     }
+    /* A text that does not fit wraps under the empty box before it, where nothing shows. */
     :is(b, em, small) {
+      display: flex;
       flex: 1 0 100%;
+      flex-wrap: wrap;
+      justify-content: center;
+      block-size: 1.25rem;
       overflow: hidden;
-      text-overflow: ellipsis;
+
+      &::before {
+        content: '';
+        block-size: 100%;
+      }
     }
     :is(em, small) {
       color: var(--plot-label);

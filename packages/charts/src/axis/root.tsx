@@ -90,7 +90,8 @@ export function Root(props: RootProps<LooseRow>): VNode {
   // The constant never changes while a page runs, so the order of the hooks stays the same.
   if (DEVELOPMENT) {
     useMemo(() => {
-      for (const problem of findProblems(props, marks)) {
+      const [first, last] = model.shown;
+      for (const problem of findProblems(props, marks, last - first + 1)) {
         warnInDevelopment(title, problemText(problem));
       }
     }, [props.data, props.x, props.scale, marks, title]);
@@ -131,7 +132,7 @@ export function Root(props: RootProps<LooseRow>): VNode {
   const xTicks = useLeaving(model.xTicks, model.units.name);
   const yTicks = useLeaving(model.yTicks, model.units.name);
   const resting = !rest || blank ? -1 : restingRow(model, rest);
-  const columns = columnsOf(model);
+  const columns = columnsOf(model, model.series, messages);
   const toggle = (key: string) =>
     setHidden((before) => {
       const next = new Set(before);
@@ -145,7 +146,7 @@ export function Root(props: RootProps<LooseRow>): VNode {
   return (
     <figure
       ref={root}
-      id={props.id}
+      id={props.id && id}
       class='ns-plot'
       data-scope='plot'
       data-part='root'
@@ -197,7 +198,7 @@ export function Root(props: RootProps<LooseRow>): VNode {
             resting,
             rows.marked,
             <>
-              <b>{leadText(model, resting)}</b> {model.label(resting)}
+              <b>{leadText(model, resting)}</b> <bdi>{model.label(resting)}</bdi>
             </>,
           )}
           below={drawn('below')}
@@ -209,10 +210,14 @@ export function Root(props: RootProps<LooseRow>): VNode {
       )}
       {status !== 'ready' && (
         <div data-part='message' role={status === 'unavailable' ? 'alert' : 'status'}>
-          {props.message ?? messages[status]}
+          <bdi>{props.message ?? messages[status]}</bdi>
         </div>
       )}
-      {props.footer && <div data-part='footer'>{props.footer}</div>}
+      {props.footer && (
+        <div data-part='footer'>
+          <bdi>{props.footer}</bdi>
+        </div>
+      )}
       {!blank && (
         <ValueTable
           {...{ id, marks, model, columns, messages, locale }}
