@@ -77,7 +77,7 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
   language('filigrane', 'Filigrane', 'Sand', 'Tomato'),
   language('terminal', 'Terminal', 'Neutral', 'Lime', 'compact', 'B'),
   language('pixel', 'Pixel', 'Sand', 'Orange'),
-  language('tactile', 'Tactile', 'Slate', 'Blue'),
+  { ...language('tactile', 'Tactile', 'Slate', 'Blue'), style: 'style-tactile' },
 ];
 
 /** Reject unknown presets instead of silently changing a visual language. */

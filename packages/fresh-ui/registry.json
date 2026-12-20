@@ -1231,7 +1231,8 @@
           "language": "tactile",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-tactile"
         },
         "netscript": {
           "kind": "theme",
@@ -4595,6 +4596,159 @@
           "stepper": "packages/fresh-ui/registry/styles/brutal/stepper.css",
           "switch": "packages/fresh-ui/registry/styles/brutal/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/brutal/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-tactile",
+      "type": "registry:style",
+      "title": "Tactile",
+      "description": "Raised buttons, recessed fields and small lights beside status labels. Selected controls press into the surface.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/alert-dialog.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/calendar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/empty-state.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/inline-notice.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/item.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/menu-items.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/pagination.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/progress.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/radio-group.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/slider.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/stepper.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tactile/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/tactile/alert.css",
+          "alert-dialog": "packages/fresh-ui/registry/styles/tactile/alert-dialog.css",
+          "avatar": "packages/fresh-ui/registry/styles/tactile/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/tactile/badge.css",
+          "button": "packages/fresh-ui/registry/styles/tactile/button.css",
+          "calendar": "packages/fresh-ui/registry/styles/tactile/calendar.css",
+          "card": "packages/fresh-ui/registry/styles/tactile/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/tactile/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/tactile/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/tactile/choice-styles.css",
+          "empty-state": "packages/fresh-ui/registry/styles/tactile/empty-state.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/tactile/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/tactile/form-field.css",
+          "inline-notice": "packages/fresh-ui/registry/styles/tactile/inline-notice.css",
+          "item": "packages/fresh-ui/registry/styles/tactile/item.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/tactile/layout-objects.css",
+          "menu-items": "packages/fresh-ui/registry/styles/tactile/menu-items.css",
+          "page-header": "packages/fresh-ui/registry/styles/tactile/page-header.css",
+          "pagination": "packages/fresh-ui/registry/styles/tactile/pagination.css",
+          "progress": "packages/fresh-ui/registry/styles/tactile/progress.css",
+          "radio-group": "packages/fresh-ui/registry/styles/tactile/radio-group.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/tactile/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/tactile/search.css",
+          "slider": "packages/fresh-ui/registry/styles/tactile/slider.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/tactile/stats-grid.css",
+          "stepper": "packages/fresh-ui/registry/styles/tactile/stepper.css",
+          "switch": "packages/fresh-ui/registry/styles/tactile/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/tactile/toggle-group.css"
         }
       }
     },

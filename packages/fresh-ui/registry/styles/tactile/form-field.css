@@ -1,0 +1,32 @@
+.ns-field:not([data-form-fields] *) {
+  row-gap: var(--ns-space-2);
+  & > .ns-label {
+    font: var(--ns-weight-strong) 15px/1.33 var(--ns-font-label);
+    color: var(--ns-tactile-text-strong);
+  }
+  & .ns-field__error {
+    color: var(--ns-tactile-text-danger);
+  }
+  &[data-state='invalid'] > .ns-field__control:has(> .ns-input:only-child:enabled) {
+    position: relative;
+    & .ns-input {
+      --ns-input-pad-end: var(--ns-space-10);
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-end: var(--ns-space-4);
+      translate: 0 -50%;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--ns-tactile-led-red);
+      box-shadow: 0 0 10px var(--ns-tactile-glow-red);
+      pointer-events: none;
+    }
+  }
+}
+.ns-field-group:not([data-form-fields] *) {
+  gap: var(--ns-space-6);
+}
