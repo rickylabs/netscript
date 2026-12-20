@@ -27,6 +27,12 @@ export default defineConfig({
 | `@netscript/charts` | `./mod.ts` | [Compose a chart](#compose-a-chart), [own marks](#own-marks) and [settings](#settings-and-texts) |
 | `@netscript/charts/over-time` | `./src/questions/over-time.tsx` | [`OverTime`](#overtime): one measure over time |
 | `@netscript/charts/spread` | `./src/questions/spread.tsx` | [`Spread`](#spread): how values are distributed |
+| `@netscript/charts/trend` | `./src/questions/trend.tsx` | [`Trend`](#trend): a small drawing beside a number |
+| `@netscript/charts/share` | `./src/questions/share.tsx` | [`Share`](#share): the parts of a whole |
+| `@netscript/charts/goal` | `./src/questions/goal.tsx` | [`Goal`](#goal): a value against its goal |
+| `@netscript/charts/ranking` | `./src/questions/ranking.tsx` | [`Ranking`](#ranking): the rows of a list against each other |
+| `@netscript/charts/funnel` | `./src/questions/funnel.tsx` | [`Funnel`](#funnel): how many stay at each step |
+| `@netscript/charts/scatter` | `./src/plots/scatter.tsx` | [`Scatter`](#scatter): two measures of many things |
 | `@netscript/charts/marks` | `./src/axis/marks/mod.ts` | [Extra marks](#extra-marks) for a composed chart |
 | `@netscript/charts/questions` | `./src/domain/mod.ts` | [Forms, settings and the state machine](#forms-and-the-state-machine), without Preact |
 
@@ -83,6 +89,97 @@ instead. The goal has its label in the legend.
 Steps can have different widths. A bar is as wide as its step, and its height is the number of
 values.
 
+## Trend
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Trend` | function | Draws a few values in one of six forms. `none` draws nothing |
+| `TrendProps` | interface | The values, the earlier period, the form that suits the number, a text for screen readers and the color |
+
+The drawing is as wide as its container. It has no heading, no table and no `title`. Without
+`label`, screen readers skip it, because the number beside it is text.
+
+`ruler` and `meter` fill the part that `part` names. Without `part`, they show the last value on a
+scale from zero to the highest one.
+
+## Share
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Share` | function | Draws the parts of a whole in one of nine forms, with a list of all values |
+| `ShareProps` | interface | The rows, their names and values, the unit, the total and the links |
+
+A value below zero has no area. Its row in the list has the number and a dash, and the total
+contains it. `total` replaces the sum that the chart computes, for example with the exact sum from a
+database.
+
+## Goal
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Goal` | function | Draws a value against its goal in one of eight forms |
+| `GoalProps` | interface | The value, the goal, the end of the scale, the totals on the way and the form |
+
+`max` sets the end of the scale in `ruler` and `dial`. `pace` holds the total after each step until
+the goal is due, with `null` for the steps ahead. Without it, the form `pace` draws `arc`.
+
+## Ranking
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Ranking` | function | Draws the rows of a list in one of nine forms |
+| `RankingProps` | interface | The rows, an earlier value, the values over time, the confirmed part, the colors and the links |
+
+Rows keep their order. `range` and `table` need `before`, and `bump` and `trends` need `history`.
+Without the property, the chart draws `bars`. `replay` adds a button that lets the bars grow again.
+It stands only in an island.
+
+## Funnel
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Funnel` | function | Draws the steps of a process in one of six forms |
+| `FunnelProps` | interface | The steps, their names and values, and the links |
+
+Every step has its value and the part that stayed from the step before. `lost` also shows how many
+left.
+
+## Scatter
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Scatter` | function | Draws one point for each row on two axes |
+| `ScatterProps` | interface | The rows, the two measures with their names, the scale, the groups, the colors and the lines of a ratio |
+
+```tsx
+import { Scatter } from '@netscript/charts/scatter';
+
+interface Benchmark {
+  name: string;
+  milliseconds: number;
+  megabytes: number;
+}
+
+export function Benchmarks({ rows }: { rows: Benchmark[] }) {
+  return (
+    <Scatter
+      title='Time and memory'
+      data={rows}
+      name='name'
+      x='milliseconds'
+      y='megabytes'
+      xLabel='Time in ms'
+      yLabel='Memory in MB'
+      scale='log'
+    />
+  );
+}
+```
+
+The chart draws every point. With more than 2,000 it warns in development, because each point is an
+element of the page. A name stands beside its point as long as it has room. In an island, the
+pointer, a finger and the arrow keys read the others. The table has the first 500 rows.
+
 ## Compose a chart
 
 | Symbol | Kind | Description |
@@ -106,6 +203,9 @@ values.
 | `Amount` | type | A `number`, or a decimal number as text |
 | `PositionColumn` | type | The columns of a row that can be the horizontal axis |
 | `NumberColumn` | type | The columns of a row that hold numbers. `./marks` exports the type too |
+| `NameColumn` | type | The columns of a row that hold a name |
+| `RowName` | type | A column with names, or a function that returns the name of a row |
+| `RowAmount` | type | A column with numbers, or a function that returns the value of a row |
 | `useChartLink` | function | Connects charts in an island, so that they mark the same position |
 
 The ids of a chart come from its title, its form and its values. Two charts of a page that have all

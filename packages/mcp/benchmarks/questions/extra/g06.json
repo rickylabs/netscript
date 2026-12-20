@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g06-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I load data on the server befor sending the page?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/sdk"
+        ],
+        "next": [
+          "web-layer/how-to/build-a-server-validated-form"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/apis/call-a-service/"
+        ],
+        "next": [
+          "/guides/pages/submit-a-form/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g06-q02",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "How do I keep the fields after a failed POST like a SvelteKit form action?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "web-layer/builders"
+        ],
+        "next": [
+          "identity-access/auth"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/pages/build-a-page/"
+        ],
+        "next": [
+          "/guides/auth/protect-an-operation/"
+        ]
+      }
+    }
+  }
+]

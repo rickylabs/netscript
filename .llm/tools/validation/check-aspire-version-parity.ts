@@ -7,6 +7,7 @@
  * repository surface. Recorded evidence keeps the version it was captured at
  * (17.0.0), while public docs may only name the current pins.
  */
+import { isDocsPath } from '../docs/docs-root.ts';
 import { SCAFFOLD_VERSIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts';
 import type { capabilities } from '../../../tools/docs-site/capabilities.ts';
 import { buildAspireSurfaceManifest } from './aspire-surface-manifest.ts';
@@ -214,7 +215,7 @@ function normalizeContextualSeventeenToken(token: string): string {
 
 function allowedSeventeenVersions(row: ManifestRow): readonly string[] {
   // Comparison pages record the versions a benchmark ran with, so they keep them.
-  const currentOnly = row.path.startsWith('docs/site/') && row.path !== ASPIRE_UPGRADE_GUIDE &&
+  const currentOnly = isDocsPath(row.path) && row.path !== ASPIRE_UPGRADE_GUIDE &&
     !row.path.startsWith('docs/site/comparisons/');
   return currentOnly
     ? CURRENT_ASPIRE_17_VERSIONS

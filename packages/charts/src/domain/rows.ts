@@ -65,6 +65,48 @@ export type PositionColumn<Row> =
   & string;
 
 /**
+ * The columns of a row that hold a name.
+ *
+ * @example
+ * ```ts
+ * import type { NameColumn } from '@netscript/charts';
+ *
+ * interface Source {
+ *   source: string;
+ *   members: number;
+ * }
+ * const column: NameColumn<Source> = 'source';
+ * ```
+ */
+export type NameColumn<Row> =
+  & { [Key in keyof Row]-?: Row[Key] extends string ? Key : never }[keyof Row]
+  & string;
+
+/**
+ * Where a chart without a time axis finds the name of a row: a column, or a function.
+ *
+ * @example
+ * ```ts
+ * import type { RowName } from '@netscript/charts';
+ *
+ * const name: RowName<{ first: string; last: string }> = (row) => `${row.first} ${row.last}`;
+ * ```
+ */
+export type RowName<Row> = NameColumn<Row> | ((row: Row) => string);
+
+/**
+ * Where a chart without a time axis finds the value of a row: a column, or a function.
+ *
+ * @example
+ * ```ts
+ * import type { RowAmount } from '@netscript/charts';
+ *
+ * const value: RowAmount<{ paid: number; refunded: number }> = (row) => row.paid - row.refunded;
+ * ```
+ */
+export type RowAmount<Row> = NumberColumn<Row> | ((row: Row) => Amount | null | undefined);
+
+/**
  * A row inside the package. The types of the components have checked the columns before, so here
  * every name is a column. A value can still be anything, because rows often come from a network.
  */

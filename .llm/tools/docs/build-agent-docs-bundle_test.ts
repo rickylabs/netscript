@@ -85,6 +85,34 @@ Deno.test('site rebuild preserves external entries and freshness rejects input o
   }
 });
 
+Deno.test('a site from docs/content needs no llms-full.txt, because the corpus derives it', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const original = join(root, 'bundle');
+    const site = join(root, 'site');
+    const output = join(root, 'output');
+    await bundle(original);
+    await buildAgentDocsProse(original, output);
+    await Deno.mkdir(site);
+    await Deno.writeTextFile(join(site, 'llms.txt'), '## Task router\n');
+    await Deno.writeTextFile(join(site, 'index.md'), '# Home\n');
+    const path = join(output, 'agent-docs-prose.generated.ts');
+    const metadata = { version: '0.0.7', preservedCorpusPath: path };
+    await assertRejects(
+      () => buildAgentDocsProseFromSite(site, metadata, output),
+      Error,
+      'llms-full.txt',
+    );
+    const content = { ...metadata, docsRoot: 'docs/content' as const };
+    await buildAgentDocsProseFromSite(site, content, output);
+    const files = await readAgentDocsPages(path, metadata.version);
+    assertEquals(files['pages/index.md'], '# Home\n');
+    assertEquals((await checkAgentDocsProseFromSite(site, content, output)).fresh, true);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
 Deno.test('page check and write preserve a different valid gzip encoding of unchanged decoded text', async () => {
   const root = await Deno.makeTempDir();
   try {
@@ -124,6 +152,36 @@ Deno.test('page check and write preserve a different valid gzip encoding of unch
       agentDocsFullCorpus({ 'pages/index.md': '# Changed\n' }, '0.0.7'),
     );
     assertEquals((await checkAgentDocsProseFromSite(site, metadata, output)).fresh, false);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('CLI refuses --bundle-dir with --check so production assets cannot be overwritten', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const dir = join(root, 'bundle');
+    await bundle(dir);
+    const command = new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        '--allow-write',
+        '.llm/tools/docs/build-agent-docs-bundle.ts',
+        '--docs-root',
+        'docs/content',
+        '--bundle-dir',
+        dir,
+        '--check',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    });
+    const result = await command.output();
+    assertEquals(result.success, false);
+    const stderr = new TextDecoder().decode(result.stderr);
+    assertEquals(stderr.includes('--check is only supported with --site-dir'), true);
   } finally {
     await Deno.remove(root, { recursive: true });
   }

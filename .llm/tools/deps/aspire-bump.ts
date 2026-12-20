@@ -10,6 +10,7 @@
  *   deno task aspire:bump [--pretty|--json] [--offline]
  *   deno task aspire:bump --version <version> --browsers-version <browsers-preview-version> --apply
  */
+import { DOCS_ROOT_HELP, type DocsRoot, takeDocsRoot } from '../docs/docs-root.ts';
 import { join } from 'jsr:@std/path@^1';
 
 export const ASPIRE_STABLE_PACKAGES = [
@@ -61,16 +62,27 @@ export interface AspireBumpOptions {
   readonly offline?: boolean;
   readonly targetVersion?: string;
   readonly targetBrowsersVersion?: string;
+  /** Folder whose pages the manual steps name. The default is `docs/site`. */
+  readonly docsRoot?: DocsRoot;
   readonly fetchPackageVersions?: (packageId: string) => Promise<readonly string[]>;
 }
 
 const STABLE_SEMVER_RE = /^\d+\.\d+\.\d+$/;
 const ANY_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-const MANUAL_CHECKLIST: readonly string[] = [
+/** The pages with a typed Aspire version. `docs/content` fills in `{{version.aspire}}` instead. */
+const PAGES_TO_UPDATE: Readonly<Record<DocsRoot, string>> = {
+  'docs/site':
+    'docs/site/explanation/aspire.md, docs/site/orchestration-runtime/how-to/deploy-local-aspire.md, and ',
+  'docs/content': '',
+};
+
+const manualChecklist = (docsRoot: DocsRoot): readonly string[] => [
   'Re-capture packages/cli/src/kernel/templates/aspire/helpers/tests/fixtures/aspire-sdk-<version>.json.gz from live `aspire restore`',
   'Re-capture live `aspire doctor`, `aspire describe`, `aspire ps`, `aspire agent mcp`, and `/api/telemetry` fixtures',
-  'Update docs/site/explanation/aspire.md, docs/site/orchestration-runtime/how-to/deploy-local-aspire.md, and .llm/tools/validation/check-aspire-version-parity.ts allowed/required pins',
+  `Update ${
+    PAGES_TO_UPDATE[docsRoot]
+  }.llm/tools/validation/check-aspire-version-parity.ts allowed/required pins`,
   'Regenerate carriers (gen:agent-docs-prose, gen:mcp-export-corpus, gen:assets-barrel, gen:publish-assets, aspire-surface-manifest.ts, maint:dogfood-skills)',
   'Run `deno task check:scaffold-versions`, `deno task check:aspire-version-parity`, `deno task check:aspire-version-parity --phase 2`, `deno test --allow-read .github/scripts/aspire-nuget-cache-policy.test.ts`, and `deno task docs:accuracy`',
 ];
@@ -423,7 +435,7 @@ export async function planOrApplyAspireBump(
     allowlist: ASPIRE_BUMP_ALLOWLIST,
     updates,
     changedFiles: updates.filter((u) => u.changed).map((u) => u.path),
-    manualChecklist: MANUAL_CHECKLIST,
+    manualChecklist: manualChecklist(options.docsRoot ?? 'docs/site'),
   };
 }
 
@@ -491,7 +503,8 @@ function printPretty(report: AspireBumpReport): void {
 }
 
 if (import.meta.main) {
-  const args = parseCliArgs(Deno.args);
+  const { docsRoot, rest } = takeDocsRoot(Deno.args);
+  const args = parseCliArgs(rest);
   if (args.help) {
     console.log(
       [
@@ -499,6 +512,7 @@ if (import.meta.main) {
         '',
         'Usage:',
         '  deno task aspire:bump [--apply] [--offline] [--version X.Y.Z] [--browsers-version X.Y.Z-preview.N] [--pretty|--json]',
+        DOCS_ROOT_HELP,
       ].join('\n'),
     );
     Deno.exit(0);
@@ -508,6 +522,7 @@ if (import.meta.main) {
     offline: args.offline,
     targetVersion: args.targetVersion,
     targetBrowsersVersion: args.targetBrowsersVersion,
+    docsRoot,
   });
   if (args.json) {
     console.log(

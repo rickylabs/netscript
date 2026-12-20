@@ -72,6 +72,26 @@ export interface ChartMessages {
   readonly notDrawn: string;
   /** Below a spread whose last column has no end. Placeholder: `{value}`. */
   readonly lastColumn: string;
+  /** Label at the place of a goal. */
+  readonly goal: string;
+  /** The goal after the part that is reached. Placeholder: `{goal}`. */
+  readonly ofGoal: string;
+  /** A goal that is read aloud. Placeholders: `{percent}`, `{value}` and `{goal}`. */
+  readonly reached: string;
+  /** Name of the line of values on the way to a goal. */
+  readonly soFar: string;
+  /** Name of the line that reaches a goal in equal steps. */
+  readonly evenPace: string;
+  /** Name of the earlier one of two moments in a ranking. */
+  readonly before: string;
+  /** Name of the later one of two moments in a ranking. */
+  readonly now: string;
+  /** Column of a ranking with the change between two moments. */
+  readonly change: string;
+  /** The row with the sums below a ranking. An empty text leaves it out. Placeholder: `{count}`. */
+  readonly all: string;
+  /** Below the table of a scatter plot. Placeholders: `{shown}` and `{total}`. */
+  readonly pointLimit: string;
 }
 
 /** The texts that only a spread has. */
@@ -89,15 +109,44 @@ export type SpreadMessages = Pick<
   | 'lastColumn'
 >;
 
-/** The texts of every chart with axes. */
-export type AxisMessages = Omit<ChartMessages, keyof SpreadMessages>;
+/** The texts of the states that a chart without data shows. */
+export type StateMessages = Pick<ChartMessages, 'loading' | 'empty' | 'unavailable' | 'partial'>;
 
-/** The English texts of every chart with axes. */
-export const ENGLISH: AxisMessages = {
+/** The texts that only a goal has. */
+export type GoalMessages = Pick<
+  ChartMessages,
+  'goal' | 'ofGoal' | 'reached' | 'soFar' | 'evenPace'
+>;
+
+/** The texts that only a ranking has. */
+export type RankingMessages = Pick<ChartMessages, 'name' | 'before' | 'now' | 'change' | 'all'>;
+
+/** The texts that only a scatter plot has. */
+export type ScatterMessages = Pick<
+  ChartMessages,
+  'name' | 'table' | 'missing' | 'values' | 'pointLimit'
+>;
+
+/** The texts of every chart with axes. */
+export type AxisMessages = Omit<
+  ChartMessages,
+  | keyof SpreadMessages
+  | keyof GoalMessages
+  | Exclude<keyof RankingMessages, 'name'>
+  | 'pointLimit'
+>;
+
+/** The English texts of the states. A chart without an axis loads no other text of one with axes. */
+export const STATES_ENGLISH: StateMessages = {
   loading: 'Loading',
   empty: 'No data yet',
   unavailable: 'The data could not be loaded. Reload the page to try again.',
   partial: 'Some data is missing',
+};
+
+/** The English texts of every chart with axes. */
+export const ENGLISH: AxisMessages = {
+  ...STATES_ENGLISH,
   table: 'Values as a table',
   tableLimit: 'The first {shown} of {total} rows. Show a shorter period to see the others.',
   time: 'Time',
@@ -128,6 +177,33 @@ export const SPREAD_ENGLISH: SpreadMessages = {
   dotUnit: '{label}: one dot stands for {count}',
   notDrawn: 'Values of {value} or more that are not drawn: {count}',
   lastColumn: 'The last column counts all values of {value} or more',
+};
+
+/** The English texts of a goal. */
+export const GOAL_ENGLISH: GoalMessages = {
+  goal: 'Goal',
+  ofGoal: 'of {goal}',
+  reached: '{percent} of the goal, {value} of {goal}',
+  soFar: 'So far',
+  evenPace: 'Even pace',
+};
+
+/** The English texts of a ranking. */
+export const RANKING_ENGLISH: RankingMessages = {
+  name: 'Name',
+  before: 'Before',
+  now: 'Now',
+  change: 'Change',
+  all: 'All {count}',
+};
+
+/** The English texts of a scatter plot. */
+export const SCATTER_ENGLISH: ScatterMessages = {
+  name: 'Name',
+  table: 'Values as a table',
+  missing: 'no value',
+  values: '{title}, values',
+  pointLimit: 'The first {shown} of {total} rows',
 };
 
 /** Put values into the placeholders of a text. */
