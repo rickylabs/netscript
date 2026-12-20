@@ -39,6 +39,9 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
       : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
+    const effectivePermissions = entryPermissions ?? defaultPermissions;
+    const isWatched = watchMode ||
+      effectivePermissions.some((flag) => flag === '--watch-hmr' || flag === '--watch');
 
     const lines: string[] = [];
     lines.push(`  // --- ${name} ---`);
@@ -99,6 +102,10 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
       `      await resource.withEnvironment('NETSCRIPT_INSTALLATION_SECRET_FILE', installationSecretFile);`,
     );
     lines.push(`    }`);
+    if (isWatched) {
+      lines.push(`    // Lets the service end the Deno watcher when Aspire stops it.`);
+      lines.push(`    await resource.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');`);
+    }
 
     // OTEL telemetry — Aspire 17 AddDenoApp registers an optional HTTP OTLP exporter
     // and preserves service.instance.id alongside service.version.

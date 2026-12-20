@@ -153,6 +153,33 @@ describe('generateRegisterServices', () => {
     assertStringIncludes(output, "'--watch-hmr'");
   });
 
+  it('should set NETSCRIPT_WATCH_MODE only for watched services', () => {
+    const watchEnv = "withEnvironment('NETSCRIPT_WATCH_MODE', 'true')";
+    const unwatched = generateRegisterServices({
+      ...emptyOptions,
+      services: { users: fixtures.MINIMAL_SERVICE },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByDefault = generateRegisterServices({
+      ...emptyOptions,
+      services: { users: fixtures.MINIMAL_SERVICE },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: true },
+    });
+    const watchedByPermission = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-net', '--watch-hmr'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    assertEquals(unwatched.includes(watchEnv), false);
+    assertStringIncludes(watchedByDefault, watchEnv);
+    assertStringIncludes(watchedByPermission, watchEnv);
+  });
+
   it('should emit FFI permission only for SQLite-backed service commands', () => {
     const engines = [undefined, 'Postgres', 'Mysql', 'Mssql', 'Sqlite'] as const;
 
@@ -349,6 +376,11 @@ describe('generateRegisterPlugins', () => {
     );
     assertStringIncludes(output, "'--unstable-no-legacy-abort'");
     assertStringIncludes(output, "await resource.withHttpEndpoint({ port: 4400, env: 'PORT' });");
+    assertStringIncludes(
+      output,
+      "if (perms.includes('--watch-hmr') || perms.includes('--watch')) {",
+    );
+    assertStringIncludes(output, "await resource.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');");
     assertStringIncludes(output, 'plugins.set("auth"');
   });
 

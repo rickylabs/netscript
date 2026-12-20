@@ -37,7 +37,7 @@ import {
   readNofileLimits,
 } from './runtime-limits.ts';
 import { ClusterListeners } from '../runtime/cluster-listener.ts';
-import { ServiceShutdownCoordinator } from './service-shutdown.ts';
+import { exitProcessAfterSignal, ServiceShutdownCoordinator } from './service-shutdown.ts';
 
 const POSIX_SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 const WINDOWS_SHUTDOWN_SIGNALS = ['SIGINT', 'SIGBREAK'] as const;
@@ -190,6 +190,7 @@ export async function startServiceListener(
   let removeExternalAbortListener: (() => void) | undefined;
   let listenersRemoved = false;
   let shutdownLogged = false;
+  let signalAt: number | undefined;
 
   const onListen = ({ hostname, port }: Deno.NetAddr): void => {
     serviceLogger.info('Service listening', {
@@ -374,7 +375,10 @@ export async function startServiceListener(
       logShutdownReport(serviceLogger, serviceName, report);
     }
     if (reason === 'signal' && options?.exitOnSignal !== false) {
-      Deno.exit(report.timedOut ? 2 : report.hooks.some((hook) => !hook.ok) ? 1 : 0);
+      await exitProcessAfterSignal(
+        report.timedOut ? 2 : report.hooks.some((hook) => !hook.ok) ? 1 : 0,
+        signalAt,
+      );
     }
   };
 
@@ -393,13 +397,17 @@ export async function startServiceListener(
   if (options?.handleSignals !== false) {
     for (const signal of shutdownSignalsForCurrentPlatform()) {
       const handler = (): void => {
-        void stopAndLog('signal', signal).catch((error: unknown) => {
+        if (signalAt !== undefined) return;
+        const stopping = stopAndLog('signal', signal);
+        // After synchronous abort listeners in runShutdown, so their work does not consume the reload wait.
+        signalAt = performance.now();
+        void stopping.catch(async (error: unknown) => {
           serviceLogger.error('Service shutdown failed', {
             service: serviceName,
             signal,
             error,
           });
-          if (options?.exitOnSignal !== false) Deno.exit(1);
+          if (options?.exitOnSignal !== false) await exitProcessAfterSignal(1, signalAt);
         });
       };
       Deno.addSignalListener(signal, handler);
