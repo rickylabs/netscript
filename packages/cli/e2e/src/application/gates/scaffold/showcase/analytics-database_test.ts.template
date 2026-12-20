@@ -1,0 +1,307 @@
+/**
+ * The analytics stores on a real database with the sample data. The walk-through of the starter
+ * copies this file into the service of a generated app, and runs it on a copy of the database.
+ */
+import { assert, assertEquals } from 'jsr:@std/assert@^1';
+import { db } from '@database';
+import { createPrismaEventStore, createPrismaSaltStore } from './adapters/prisma-events.ts';
+import { createPrismaFunnelStore, createPrismaReportStore } from './adapters/prisma-reports.ts';
+import { createPrismaSiteStore } from './adapters/prisma-sites.ts';
+import { createPrismaTotalsStore } from './adapters/prisma-totals.ts';
+import { createPrismaWorkspaceStore } from './adapters/prisma-workspaces.ts';
+import { createReports } from './application/reports.ts';
+import { createWorkspaces } from './application/workspaces.ts';
+
+const database = await db.getClient();
+const events = createPrismaEventStore(database);
+const totals = createPrismaTotalsStore(database);
+const sites = createPrismaSiteStore(database);
+const store = createPrismaReportStore(database);
+const reports = createReports(store);
+const workspaces = createWorkspaces(createPrismaWorkspaceStore(database));
+
+const DAY = '2026-03-10';
+const DAY_MS = 86_400_000;
+
+/** The connection stays open between the tests. */
+function test(name: string, fn: () => Promise<void>) {
+  Deno.test({ name, fn, sanitizeOps: false, sanitizeResources: false });
+}
+
+const eventOf = (siteId: number, visitor = 'a') => ({
+  siteId,
+  eventId: crypto.randomUUID(),
+  occurredAt: `${DAY}T10:00:00.000Z`,
+  day: DAY,
+  visitorHash: visitor.padStart(32, '0'),
+  kind: 'pageview' as const,
+  path: '/',
+  name: null,
+  source: null,
+  country: null,
+  device: 'desktop' as const,
+  browser: 'Chrome',
+  properties: null,
+});
+
+async function newSite() {
+  const key = crypto.randomUUID().slice(0, 8);
+  const workspace = await database.workspace.create({ data: { slug: key, name: key } });
+  const site = await database.site.create({
+    data: { workspaceId: workspace.id, name: key, domain: `${key}.example`, publicKey: key },
+  });
+  return { workspace, site };
+}
+
+async function newPerson() {
+  const id = crypto.randomUUID();
+  const person = { id, name: id, email: `${id}@example.com` };
+  await database.authUser.create({ data: person });
+  return person;
+}
+
+async function newOwners(count: number) {
+  const { workspace } = await newSite();
+  const owners = await Promise.all(Array.from({ length: count }, newPerson));
+  for (const { id: userId } of owners) {
+    await database.workspaceMember.create({
+      data: { workspaceId: workspace.id, userId, role: 'owner' },
+    });
+  }
+  return { workspace, owners: owners.map(({ id }) => id) };
+}
+
+const sampleOf = (slug: string) =>
+  database.workspace.findUniqueOrThrow({
+    where: { slug },
+    include: { sites: true, funnels: true },
+  });
+
+/** A job that fails runs again. A race may cost another run, but no event. */
+async function asJob<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1;; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt === 4) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 30 * attempt));
+    }
+  }
+}
+
+/** The kinds of errors of tasks that run at the same time. */
+async function errorsOf(tasks: Promise<unknown>[]): Promise<string[]> {
+  const results = await Promise.allSettled(tasks);
+  return results.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason?.constructor?.name ?? 'unknown'] : []
+  );
+}
+
+test('three deliveries of one event at the same time are stored once', async () => {
+  const { site } = await newSite();
+  for (let round = 0; round < 20; round++) {
+    const event = eventOf(site.id);
+    const stored = await Promise.all([1, 2, 3].map(() => events.store(event)));
+    assertEquals(stored.filter(Boolean).length, 1);
+  }
+  assertEquals(await database.analyticsEvent.count({ where: { siteId: site.id } }), 20);
+});
+
+test('a late delivery does not change the day, and an event without a site does nothing', async () => {
+  const { site } = await newSite();
+  const event = eventOf(site.id);
+  assertEquals(await events.store(event), true);
+  assertEquals(await totals.rebuild(site.id, DAY), true);
+  assertEquals(await events.store(event), false);
+  assertEquals(await database.changedDay.count({ where: { siteId: site.id } }), 0);
+  assertEquals(await events.store(eventOf(2_000_000_000)), false);
+});
+
+test('the totals have every event that arrives while they are built', async () => {
+  const { site } = await newSite();
+  for (let round = 1; round <= 20; round++) {
+    const tasks = Array.from({ length: 6 }, () => [
+      asJob(() => events.store(eventOf(site.id))),
+      totals.rebuild(site.id, DAY),
+    ]);
+    assertEquals(await errorsOf(tasks.flat()), []);
+    for (const changed of await totals.changedDays()) {
+      if (changed.siteId === site.id) await totals.rebuild(site.id, DAY);
+    }
+    const day = await database.dailyTotal.findFirst({ where: { siteId: site.id, day: DAY } });
+    assertEquals(day?.pageViews, round * 6);
+  }
+});
+
+test('a report during a build shows one moment', async () => {
+  const { workspace, site } = await newSite();
+  const seen = new Set<number>();
+  let writing = true;
+  const write = async () => {
+    for (let visitor = 0; visitor < 40; visitor++) {
+      await asJob(() => events.store(eventOf(site.id, String(visitor))));
+      await asJob(() => totals.rebuild(site.id, DAY));
+    }
+    writing = false;
+  };
+  const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
+  const read = async () => {
+    while (writing) {
+      const { daily, hourly, breakdowns } = await store.periodTotals(
+        workspace.id,
+        site.id,
+        DAY,
+        DAY,
+        true,
+      );
+      const views = sum(daily.map((row) => row.pageViews));
+      const pages = breakdowns.filter((row) => row.dimension === 'page');
+      assertEquals(sum(hourly.map((row) => row.pageViews)), views);
+      assertEquals(sum(pages.map((row) => row.count)), views);
+      seen.add(views);
+    }
+  };
+  await Promise.all([write(), read(), read()]);
+  assert(seen.size > 5, 'The reports did not run during the builds');
+});
+
+test('a workspace keeps an owner, whoever is faster', async () => {
+  for (let round = 0; round < 20; round++) {
+    const { workspace: { id }, owners } = await newOwners(2);
+    const [first, second] = owners as [string, string];
+    const tasks = [
+      () => [
+        workspaces.removeMember(id, first, first),
+        workspaces.removeMember(id, second, second),
+      ],
+      () => [
+        workspaces.removeMember(id, first, second),
+        workspaces.removeMember(id, second, first),
+      ],
+      () => [
+        workspaces.changeRole(id, first, second, 'member'),
+        workspaces.changeRole(id, second, first, 'member'),
+      ],
+      () => [
+        workspaces.changeRole(id, first, first, 'member'),
+        workspaces.removeMember(id, second, second),
+      ],
+    ][round % 4]!();
+    const errors = await errorsOf(tasks);
+    assertEquals(errors.length, 1);
+    assert(['AnalyticsForbiddenError', 'AnalyticsValidationError'].includes(errors[0]!));
+    const where = { workspaceId: id, role: 'owner' };
+    assertEquals(await database.workspaceMember.count({ where }), 1);
+  }
+});
+
+test('an invitation works once, and a later change of its role counts', async () => {
+  for (let round = 0; round < 20; round++) {
+    const { workspace: { id }, owners: [owner] } = await newOwners(1);
+    const person = await newPerson();
+    const invite = (role: 'owner' | 'member') =>
+      workspaces.createInvitation(id, owner!, person.email, role);
+    const { id: invitation } = await invite('owner');
+    const [changed, ...accepted] = await Promise.allSettled([
+      invite('member'),
+      workspaces.acceptInvitation(invitation, person),
+      workspaces.acceptInvitation(invitation, person),
+    ]);
+    const joined = accepted.filter((result) => result.status === 'fulfilled' && result.value);
+    assertEquals(joined.length, 1);
+    assertEquals(
+      await workspaces.memberRole(id, person.id),
+      changed.status === 'fulfilled' ? 'member' : 'owner',
+    );
+    assertEquals(await database.workspaceInvitation.count({ where: { workspaceId: id } }), 0);
+  }
+});
+
+test('nothing is left of a site that goes while its events arrive', async () => {
+  for (let round = 0; round < 15; round++) {
+    const { workspace, site } = await newSite();
+    await events.store(eventOf(site.id));
+    await totals.rebuild(site.id, DAY);
+    const tasks: Promise<unknown>[] = [
+      ...Array.from({ length: 4 }, () => asJob(() => events.store(eventOf(site.id)))),
+      asJob(() => totals.rebuild(site.id, DAY)),
+      sites.remove(workspace.id, site.id),
+      asJob(() => totals.rebuild(site.id, DAY)),
+    ];
+    assertEquals(await errorsOf(tasks), []);
+    await totals.rebuild(site.id, DAY);
+    const where = { siteId: site.id };
+    assertEquals(
+      await Promise.all([
+        database.site.count({ where: { id: site.id } }),
+        database.analyticsEvent.count({ where }),
+        database.dailyTotal.count({ where }),
+        database.hourlyTotal.count({ where }),
+        database.dailyBreakdown.count({ where }),
+        database.changedDay.count({ where }),
+      ]),
+      [0, 0, 0, 0, 0, 0],
+    );
+  }
+});
+
+test('a site of another workspace does not exist in any store', async () => {
+  const acme = await sampleOf('acme');
+  const harbor = await sampleOf('harbor-studio');
+  const [own, foreign, funnel] = [acme.sites[0]!, harbor.sites[0]!, harbor.funnels[0]!];
+  const funnels = createPrismaFunnelStore(database);
+  const change = {
+    name: 'x',
+    steps: ['/', '/x'].map((match) => ({ kind: 'pageview' as const, match })),
+  };
+  const nothing = await Promise.all([
+    reports.overview(acme.id, foreign.id, 7),
+    reports.live(acme.id, foreign.id),
+    reports.listEvents({ workspaceId: acme.id, siteId: foreign.id, limit: 5 }),
+    reports.funnel(acme.id, foreign.id, funnel.id, 7),
+    reports.funnel(acme.id, own.id, funnel.id, 7),
+    funnels.list(acme.id, foreign.id),
+    funnels.create(acme.id, foreign.id, change),
+    funnels.update(acme.id, own.id, funnel.id, change),
+  ]);
+  assertEquals(nothing, Array(nothing.length).fill(null));
+  assertEquals(await funnels.remove(acme.id, foreign.id, funnel.id), false);
+  assertEquals(await sites.remove(acme.id, foreign.id), false);
+  assertEquals(await sites.update(acme.id, foreign.id, { name: 'x', domain: 'x.example' }), {
+    ok: false,
+    reason: 'not-found',
+  });
+  assertEquals((await store.eventsSince(acme.id, foreign.id, new Date(0))).length, 0);
+  assert((await store.eventsSince(harbor.id, foreign.id, new Date(0))).length > 0);
+});
+
+test('reports count the events of their period and of the period before', async () => {
+  const { id, sites: [site] } = await sampleOf('acme');
+  const viewsBetween = (from: number, to: number) =>
+    database.analyticsEvent.count({
+      where: {
+        siteId: site!.id,
+        kind: 'pageview',
+        occurredAt: { gte: new Date(from), lte: new Date(to) },
+      },
+    });
+  for (const days of [1, 7, 30, 90] as const) {
+    const report = (await reports.overview(id, site!.id, days))!;
+    const [from, to, length] = [Date.parse(report.from), Date.parse(report.to), days * DAY_MS];
+    assertEquals(report.pageViews.value, await viewsBetween(from, to));
+    assertEquals(report.pageViews.before, await viewsBetween(from - length, to - length));
+    assertEquals(report.series.length, days === 1 ? 24 : days);
+  }
+});
+
+test('every visitor of a day gets the same salt', async () => {
+  const salts = createPrismaSaltStore(database);
+  for (const day of ['2001-01-01', '2001-01-02']) {
+    const all = await Promise.all(
+      Array.from({ length: 8 }, () => salts.getOrCreate(day, () => crypto.randomUUID())),
+    );
+    assertEquals(new Set(all).size, 1);
+  }
+  assertEquals(await salts.deleteBefore('2001-01-02'), 1);
+  assertEquals(await salts.deleteBefore('2001-01-03'), 1);
+});

@@ -1,0 +1,25 @@
+/** The reports of a site. Server only. */
+import { type ReportDays, reportDays } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { analyticsClient } from './analytics.ts';
+import { read } from './calls.ts';
+
+/** The length of the report that the address asks for. */
+export function reportDaysOf(request: Request): ReportDays {
+  const days = Number(new URL(request.url).searchParams.get('days'));
+  return reportDays.find((length) => length === days) ?? 30;
+}
+
+export function loadOverview(
+  request: Request,
+  workspaceId: number,
+  siteId: number,
+  days: ReportDays,
+) {
+  const { client, context } = analyticsClient(request);
+  return read('Report', () => client.reports.overview({ workspaceId, siteId, days }, { context }));
+}
+
+export function loadSiteFigures(request: Request, workspaceId: number) {
+  const { client, context } = analyticsClient(request);
+  return read('Figures', () => client.reports.sites({ workspaceId }, { context }));
+}

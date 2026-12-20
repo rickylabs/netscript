@@ -1,0 +1,53 @@
+/** Funnel management use cases, scoped to one workspace and site. */
+import type {
+  Funnel,
+  FunnelStepInput,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+
+/** Funnel storage port. Every call takes `workspaceId` and verifies site ownership. */
+export interface FunnelStore {
+  list(workspaceId: number, siteId: number): Promise<readonly Funnel[] | null>;
+  create(
+    workspaceId: number,
+    siteId: number,
+    input: { readonly name: string; readonly steps: readonly FunnelStepInput[] },
+  ): Promise<Funnel | null>;
+  update(
+    workspaceId: number,
+    siteId: number,
+    funnelId: number,
+    input: { readonly name: string; readonly steps: readonly FunnelStepInput[] },
+  ): Promise<Funnel | null>;
+  remove(workspaceId: number, siteId: number, funnelId: number): Promise<boolean>;
+}
+
+export function createFunnels(store: FunnelStore) {
+  return {
+    list(workspaceId: number, siteId: number): Promise<readonly Funnel[] | null> {
+      return store.list(workspaceId, siteId);
+    },
+
+    create(
+      workspaceId: number,
+      siteId: number,
+      input: { readonly name: string; readonly steps: readonly FunnelStepInput[] },
+    ): Promise<Funnel | null> {
+      return store.create(workspaceId, siteId, input);
+    },
+
+    update(
+      workspaceId: number,
+      siteId: number,
+      funnelId: number,
+      input: { readonly name: string; readonly steps: readonly FunnelStepInput[] },
+    ): Promise<Funnel | null> {
+      return store.update(workspaceId, siteId, funnelId, input);
+    },
+
+    remove(workspaceId: number, siteId: number, funnelId: number): Promise<boolean> {
+      return store.remove(workspaceId, siteId, funnelId);
+    },
+  };
+}
+
+export type Funnels = ReturnType<typeof createFunnels>;

@@ -1,6 +1,10 @@
 import { assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 
-function spawn(mode: string, watch = false, permissions: readonly string[] = ['--allow-all']) {
+function spawn(
+  mode: string,
+  watch: boolean | string = false,
+  permissions: readonly string[] = ['--allow-all'],
+) {
   return new Deno.Command(Deno.execPath(), {
     args: [
       'run',
@@ -8,7 +12,7 @@ function spawn(mode: string, watch = false, permissions: readonly string[] = ['-
       '--no-prompt',
       ...permissions,
       '--unstable-kv',
-      ...(watch ? ['--watch'] : []),
+      ...(watch ? [typeof watch === 'string' ? `--watch=${watch}` : '--watch'] : []),
       new URL('./fixtures/child-process.ts', import.meta.url).pathname,
       mode,
     ],
@@ -25,8 +29,8 @@ async function bounded<T>(operation: Promise<T>): Promise<T> {
       operation,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () => reject(new Error('Child operation exceeded three seconds.')),
-          3_000,
+          () => reject(new Error('Child operation exceeded ten seconds.')),
+          10_000,
         );
       }),
     ]);
@@ -140,6 +144,28 @@ Deno.test({
     } finally {
       reader.releaseLock();
       await cleanup(child);
+    }
+  },
+});
+
+// Before a reload, the watcher sends the same signal that Aspire uses to stop the child.
+Deno.test({
+  name: 'a watched child runs again after a file change and still stops on SIGTERM',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    const watched = await Deno.makeTempFile({ suffix: '.ts' });
+    const child = spawn('ready', watched);
+    const reader = child.stderr.getReader();
+    try {
+      await readUntil(reader, /fixture-ready/);
+      await Deno.writeTextFile(watched, 'export {};\n');
+      await readUntil(reader, /fixture-ready/);
+      child.kill('SIGTERM');
+      assertEquals((await bounded(child.status)).signal, 'SIGKILL');
+    } finally {
+      reader.releaseLock();
+      await cleanup(child);
+      await Deno.remove(watched);
     }
   },
 });

@@ -1,6 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img">
-<title>Moss throw of merino wool</title>
-<path fill="#e5e5de" d="M0 0h800v1000H0z"/>
-<path fill="#d6d6cc" d="M0 760h800v240H0z"/>
-<ellipse cx="400" cy="858" rx="270" ry="20" fill="#bfbfb3"/><path fill="#78815a" d="M200 700 H606 C656 700 656 848 606 848 H200 C148 848 148 700 200 700 Z"/><path fill="none" stroke="#586040" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M190 774.0 H580"/><path fill="#586040" d="M606 700 C656 700 656 848 606 848 C636 832 636 716 606 700 Z"/><path fill="#919a72" d="M210 566 H596 C646 566 646 700 596 700 H210 C158 700 158 566 210 566 Z"/><path fill="none" stroke="#586040" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M200 633.0 H570"/><path fill="#586040" d="M596 566 C646 566 646 700 596 700 C626 684 626 582 596 566 Z"/><path fill="#78815a" d="M222 446 H584 C634 446 634 566 584 566 H222 C170 566 170 446 222 446 Z"/><path fill="none" stroke="#586040" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M212 506.0 H558"/><path fill="#586040" d="M584 446 C634 446 634 566 584 566 C614 550 614 462 584 446 Z"/><path fill="#919a72" d="M250 446 H432 V690 H250 Z"/><path fill="#78815a" d="M250 446 H268 V690 H250 Z"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M256 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M272 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M288 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M304 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M320 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M336 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M352 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M368 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M384 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M400 692 V726"/><path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M416 692 V726"/><path fill="none" stroke="#586040" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" d="M250 640 H432"/><path fill="none" stroke="#586040" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round" d="M250 658 H432"/>
+  <title>Moss throw of merino wool</title>
+  <path fill="#e5e5de" d="M0 0h800v1000H0z" />
+  <path fill="#d6d6cc" d="M0 760h800v240H0z" />
+  <ellipse cx="400" cy="858" rx="270" ry="20" fill="#bfbfb3" />
+  <path fill="#78815a" d="M200 700 H606 C656 700 656 848 606 848 H200 C148 848 148 700 200 700 Z" />
+  <path fill="none" stroke="#586040" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"
+    d="M190 774.0 H580" />
+  <path fill="#586040" d="M606 700 C656 700 656 848 606 848 C636 832 636 716 606 700 Z" />
+  <path fill="#919a72" d="M210 566 H596 C646 566 646 700 596 700 H210 C158 700 158 566 210 566 Z" />
+  <path fill="none" stroke="#586040" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"
+    d="M200 633.0 H570" />
+  <path fill="#586040" d="M596 566 C646 566 646 700 596 700 C626 684 626 582 596 566 Z" />
+  <path fill="#78815a" d="M222 446 H584 C634 446 634 566 584 566 H222 C170 566 170 446 222 446 Z" />
+  <path fill="none" stroke="#586040" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"
+    d="M212 506.0 H558" />
+  <path fill="#586040" d="M584 446 C634 446 634 566 584 566 C614 550 614 462 584 446 Z" />
+  <path fill="#919a72" d="M250 446 H432 V690 H250 Z" />
+  <path fill="#78815a" d="M250 446 H268 V690 H250 Z" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M256 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M272 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M288 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M304 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M320 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M336 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M352 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M368 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M384 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M400 692 V726" />
+  <path fill="none" stroke="#78815a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+    d="M416 692 V726" />
+  <path fill="none" stroke="#586040" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round"
+    d="M250 640 H432" />
+  <path fill="none" stroke="#586040" stroke-width="4" stroke-linecap="butt" stroke-linejoin="round"
+    d="M250 658 H432" />
 </svg>

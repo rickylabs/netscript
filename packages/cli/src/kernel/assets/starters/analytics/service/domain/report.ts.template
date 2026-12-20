@@ -1,0 +1,308 @@
+/** The overview and the live view, built from plain rows. */
+import {
+  type BreakdownDimension,
+  DeviceKindSchema,
+  type LiveReport,
+  MAX_BREAKDOWN_ROWS,
+  type OverviewReport,
+  type ReportDays,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { utcDay } from './visitor.ts';
+import type { BreakdownRow, DayTotalRow, HourlyTotalRow, StoredEventRecord } from './visits.ts';
+
+const DAY_MS = 24 * 60 * 60_000;
+const MINUTE_MS = 60_000;
+const LIVE_WINDOW_MINUTES = 30;
+const ACTIVE_WINDOW_MINUTES = 5;
+const RECENT_EVENTS_LIMIT = 20;
+
+export interface Period {
+  readonly from: Date;
+  readonly to: Date;
+  readonly fromDay: string;
+  readonly toDay: string;
+}
+
+export interface PeriodTotalsData {
+  readonly daily: readonly DayTotalRow[];
+  readonly hourly: readonly HourlyTotalRow[];
+  readonly breakdowns: readonly BreakdownRow[];
+}
+
+/** Order texts in the same way on every computer. */
+const byText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+
+/** Whole days up to now, and the same number of days before them, up to the same time of the day. */
+export function reportPeriods(days: ReportDays, now: Date): {
+  readonly current: Period;
+  readonly before: Period;
+} {
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const period = (shiftDays: number): Period => {
+    const from = new Date(midnight - (days - 1 + shiftDays) * DAY_MS);
+    const to = new Date(now.getTime() - shiftDays * DAY_MS);
+    return { from, to, fromDay: utcDay(from), toDay: utcDay(to) };
+  };
+  return { current: period(0), before: period(days) };
+}
+
+function sumFigures(rows: readonly DayTotalRow[]) {
+  let dailyVisitors = 0;
+  let visits = 0;
+  let pageViews = 0;
+  let bounces = 0;
+  let durationSeconds = 0;
+  for (const row of rows) {
+    dailyVisitors += row.visitors;
+    visits += row.visits;
+    pageViews += row.pageViews;
+    bounces += row.bounces;
+    durationSeconds += row.visitDurationSeconds;
+  }
+  return {
+    dailyVisitors,
+    visits,
+    pageViews,
+    bounceRate: visits > 0 ? bounces / visits : null,
+    averageVisitSeconds: visits > 0 ? Math.round(durationSeconds / visits) : null,
+  };
+}
+
+function rankDimension(
+  dimension: BreakdownDimension,
+  currentRows: readonly BreakdownRow[],
+  beforeRows: readonly BreakdownRow[],
+): readonly {
+  readonly value: string;
+  readonly count: number;
+  readonly countBefore: number;
+  readonly dailyVisitors: number;
+  readonly dailyVisitorsBefore: number;
+}[] {
+  const aggregate = (rows: readonly BreakdownRow[]) => {
+    const totals = new Map<string, { count: number; visitors: number }>();
+    for (const row of rows) {
+      if (row.dimension !== dimension) continue;
+      const existing = totals.get(row.value) ?? { count: 0, visitors: 0 };
+      existing.count += row.count;
+      existing.visitors += row.visitors;
+      totals.set(row.value, existing);
+    }
+    return totals;
+  };
+  const current = aggregate(currentRows);
+  const before = aggregate(beforeRows);
+  return [...new Set([...current.keys(), ...before.keys()])]
+    .map((value) => {
+      const now = current.get(value) ?? { count: 0, visitors: 0 };
+      const then = before.get(value) ?? { count: 0, visitors: 0 };
+      return {
+        value,
+        count: now.count,
+        countBefore: then.count,
+        dailyVisitors: now.visitors,
+        dailyVisitorsBefore: then.visitors,
+      };
+    })
+    .sort((a, b) => b.count - a.count || b.countBefore - a.countBefore || byText(a.value, b.value))
+    .slice(0, MAX_BREAKDOWN_ROWS);
+}
+
+function buildSeries(
+  days: ReportDays,
+  periods: { readonly current: Period; readonly before: Period },
+  current: PeriodTotalsData,
+  before: PeriodTotalsData,
+): OverviewReport['series'] {
+  if (days === 1) {
+    const currentByHour = new Map(current.hourly.map((row) => [row.hour, row]));
+    const beforeByHour = new Map(before.hourly.map((row) => [row.hour, row]));
+    return Array.from({ length: 24 }, (_, hour) => {
+      const now = currentByHour.get(hour);
+      const then = beforeByHour.get(hour);
+      return {
+        bucket: `${periods.current.fromDay}T${String(hour).padStart(2, '0')}:00:00Z`,
+        dailyVisitors: now?.visitors ?? 0,
+        dailyVisitorsBefore: then?.visitors ?? 0,
+        visits: now?.visits ?? 0,
+        visitsBefore: then?.visits ?? 0,
+        pageViews: now?.pageViews ?? 0,
+        pageViewsBefore: then?.pageViews ?? 0,
+      };
+    });
+  }
+
+  const currentByDay = new Map(current.daily.map((row) => [row.day, row]));
+  const beforeByDay = new Map(before.daily.map((row) => [row.day, row]));
+  return Array.from({ length: days }, (_, index) => {
+    const currentDay = utcDay(new Date(periods.current.from.getTime() + index * DAY_MS));
+    const beforeDay = utcDay(new Date(periods.before.from.getTime() + index * DAY_MS));
+    const now = currentByDay.get(currentDay);
+    const then = beforeByDay.get(beforeDay);
+    return {
+      bucket: currentDay,
+      dailyVisitors: now?.visitors ?? 0,
+      dailyVisitorsBefore: then?.visitors ?? 0,
+      visits: now?.visits ?? 0,
+      visitsBefore: then?.visits ?? 0,
+      pageViews: now?.pageViews ?? 0,
+      pageViewsBefore: then?.pageViews ?? 0,
+    };
+  });
+}
+
+/** Put the overview together from the totals of both periods. */
+export function buildOverviewReport(input: {
+  readonly siteId: number;
+  readonly days: ReportDays;
+  readonly periods: { readonly current: Period; readonly before: Period };
+  readonly current: PeriodTotalsData;
+  readonly before: PeriodTotalsData;
+}): OverviewReport {
+  const now = sumFigures(input.current.daily);
+  const then = sumFigures(input.before.daily);
+  const rank = (dimension: BreakdownDimension) =>
+    rankDimension(dimension, input.current.breakdowns, input.before.breakdowns);
+
+  return {
+    siteId: input.siteId,
+    days: input.days,
+    granularity: input.days === 1 ? 'hour' : 'day',
+    from: input.periods.current.from.toISOString(),
+    to: input.periods.current.to.toISOString(),
+    dailyVisitors: { value: now.dailyVisitors, before: then.dailyVisitors },
+    visits: { value: now.visits, before: then.visits },
+    pageViews: { value: now.pageViews, before: then.pageViews },
+    bounceRate: { value: now.bounceRate, before: then.bounceRate },
+    averageVisitSeconds: { value: now.averageVisitSeconds, before: then.averageVisitSeconds },
+    series: buildSeries(input.days, input.periods, input.current, input.before),
+    pages: rank('page').map((row) => ({
+      path: row.value,
+      pageViews: row.count,
+      pageViewsBefore: row.countBefore,
+      dailyVisitors: row.dailyVisitors,
+      dailyVisitorsBefore: row.dailyVisitorsBefore,
+    })),
+    entryPages: rank('entry_page').map((row) => ({
+      path: row.value,
+      visits: row.count,
+      visitsBefore: row.countBefore,
+    })),
+    sources: rank('source').map((row) => ({
+      source: row.value || null,
+      visits: row.count,
+      visitsBefore: row.countBefore,
+    })),
+    countries: rank('country').map((row) => ({
+      country: row.value || null,
+      visits: row.count,
+      visitsBefore: row.countBefore,
+    })),
+    devices: rank('device').map((row) => ({
+      device: DeviceKindSchema.parse(row.value),
+      visits: row.count,
+      visitsBefore: row.countBefore,
+    })),
+    browsers: rank('browser').map((row) => ({
+      browser: row.value,
+      visits: row.count,
+      visitsBefore: row.countBefore,
+    })),
+    events: rank('event').map((row) => ({
+      name: row.value,
+      count: row.count,
+      countBefore: row.countBefore,
+      dailyVisitors: row.dailyVisitors,
+      dailyVisitorsBefore: row.dailyVisitorsBefore,
+    })),
+  };
+}
+
+/** The live view starts with a full minute, so that its rows and its events cover the same time. */
+export function liveWindowStart(now: Date): Date {
+  const minute = Math.floor(now.getTime() / MINUTE_MS);
+  return new Date((minute - LIVE_WINDOW_MINUTES + 1) * MINUTE_MS);
+}
+
+/** Put the live view together from the events since `liveWindowStart`. */
+export function buildLiveReport(
+  siteId: number,
+  now: Date,
+  events: readonly StoredEventRecord[],
+): LiveReport {
+  const nowMs = now.getTime();
+  const firstMinuteMs = liveWindowStart(now).getTime();
+  const fiveMinutesAgoMs = nowMs - ACTIVE_WINDOW_MINUTES * MINUTE_MS;
+
+  const inWindow = events.filter((event) => {
+    const time = event.occurredAt.getTime();
+    return time >= firstMinuteMs && time <= nowMs;
+  });
+
+  const activeVisitors = new Set<string>();
+  const activePagesMap = new Map<string, { visitors: Set<string>; pageViews: number }>();
+  const minuteCounts = new Map<number, number>();
+
+  for (const event of inWindow) {
+    const time = event.occurredAt.getTime();
+    if (event.kind === 'pageview') {
+      const bucket = Math.floor(time / MINUTE_MS) * MINUTE_MS;
+      minuteCounts.set(bucket, (minuteCounts.get(bucket) ?? 0) + 1);
+    }
+    if (time >= fiveMinutesAgoMs) {
+      activeVisitors.add(event.visitorHash);
+      if (event.kind === 'pageview') {
+        let entry = activePagesMap.get(event.path);
+        if (!entry) {
+          entry = { visitors: new Set(), pageViews: 0 };
+          activePagesMap.set(event.path, entry);
+        }
+        entry.visitors.add(event.visitorHash);
+        entry.pageViews += 1;
+      }
+    }
+  }
+
+  const perMinute = Array.from({ length: LIVE_WINDOW_MINUTES }, (_, index) => {
+    const bucketMs = firstMinuteMs + index * MINUTE_MS;
+    return {
+      minute: new Date(bucketMs).toISOString(),
+      pageViews: minuteCounts.get(bucketMs) ?? 0,
+    };
+  });
+
+  const activePages = [...activePagesMap.entries()]
+    .map(([path, entry]) => ({
+      path,
+      visitors: entry.visitors.size,
+      pageViews: entry.pageViews,
+    }))
+    .sort((a, b) => b.visitors - a.visitors || b.pageViews - a.pageViews || byText(a.path, b.path))
+    .slice(0, MAX_BREAKDOWN_ROWS);
+
+  const recentEvents = inWindow
+    .toSorted((a, b) =>
+      b.occurredAt.getTime() - a.occurredAt.getTime() || byText(b.eventId, a.eventId)
+    )
+    .slice(0, RECENT_EVENTS_LIMIT)
+    .map((event) => ({
+      eventId: event.eventId,
+      occurredAt: event.occurredAt.toISOString(),
+      kind: event.kind,
+      path: event.path,
+      name: event.name,
+      source: event.source,
+      country: event.country,
+      device: event.device,
+      browser: event.browser,
+    }));
+
+  return {
+    siteId,
+    asOf: now.toISOString(),
+    activeVisitors: activeVisitors.size,
+    perMinute,
+    activePages,
+    recentEvents,
+  };
+}
