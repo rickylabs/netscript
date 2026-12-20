@@ -3,13 +3,14 @@
     "/",
     "/start/create-a-project/",
     "/starters/shop/",
+    "/starters/assistant/",
+    "/starters/analytics/",
     "/guides/ui/change-the-theme/",
     "/guides/apis/define-a-contract/",
     "/guides/apis/handle-a-missing-record/",
     "/guides/jobs/run-a-job/",
     "/concepts/durability/",
     "/benchmarks/",
-    "/compare/",
     "/start/project-structure/",
     "/guides/jobs/",
     "/guides/jobs/run-a-python-task/",
@@ -30,6 +31,7 @@
     "/guides/notifications/send-push/",
     "/guides/ui/",
     "/guides/ui/add-a-component/",
+    "/guides/ui/add-a-chart/",
     "/guides/ui/change-a-component/",
     "/guides/ui/make-your-own-theme/",
     "/guides/ops/",
@@ -81,7 +83,7 @@
     "/learn/with-an-agent/02/",
     "/learn/with-an-agent/03/",
     "/why/",
-    "/compare/methodology/",
+    "/benchmarks/methodology/",
     "/status/",
     "/upgrade/",
     "/glossary/",
@@ -92,6 +94,8 @@
     "/design-system/components/"
   ],
   "starters": [
-    "shop"
+    "shop",
+    "assistant",
+    "analytics"
   ]
 }

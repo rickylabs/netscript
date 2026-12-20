@@ -23,8 +23,9 @@ The path of a Markdown file is its address: `docs/content/guides/ui/change-the-t
   name that starts with `version` is an error with spaces too.
 - **Links.** Link to a page by its address or by its Markdown file. A planned page without a file is
   listed in `docs/content/_data/planned-pages.json`, with its address on the current site.
-- **Contents list.** Each page is in one group of `docs/content/_data/contents.json`. A group
-  without a page does not appear, and a section without a page is plain text in the header.
+- **Contents list.** List each written page except the home page in one group of
+  `docs/content/_data/contents.json`. The header skips empty sections. The build adds the reference
+  index, packages, commands and components to the Reference section.
 - **Blocks.** A comment such as `<!-- role: lede -->` names the role of the block below it, and the
   layout places the block. The roles are in [`content/roles.ts`](./content/roles.ts). Guides, start
   pages and tutorials also have the role `step`, which numbers a section.
@@ -133,9 +134,10 @@ The build writes files for coding agents beside the HTML:
 The build compares each copy with its HTML. A heading, a code block, a link or a name in code that
 only one of them has stops the build.
 
-The reference has one page for each exported module and one for each command. It comes from
-`deno doc` and from the command definitions of the CLI, so correct a text in the JSDoc comment or in
-the command. When a written page has the same address, the complete module stays available under
+The index at `/reference/` links directly to every module, command and Fresh UI component. The build
+generates one page per exported module of a published package and one per command. It reads
+`deno doc` output and the CLI command definitions. Edit the JSDoc comment or the command to change
+its description. When a written page has the same address, the complete module stays available under
 `/exports/` and the complete command under `/generated/`. Each address serves HTML and has an
 `index.md` copy.
 

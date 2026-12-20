@@ -5,18 +5,16 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
-import { generate } from '../../../tools/docs-site/fresh-ui/generate.ts';
-import { componentPages } from '../reference/components.ts';
 import { pageSheets } from './benchmark-styles.ts';
-import { themeBuilder, writePreviews } from './fresh-ui.ts';
-import { REPO_ROOT, sourceAddress } from './options.ts';
+import { writePreviews } from './fresh-ui.ts';
+import { REPO_ROOT } from './options.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress, typesAddress } from '../content/links.ts';
-import { withReference } from '../reference/site.ts';
-import { assertUses, generatedPages, readRecords, writeAgentFiles } from './agent-files.ts';
-import { APP_ROOT, readWrittenSite, writeSite } from './app.ts';
+import { writeAgentFiles } from './agent-files.ts';
+import { assembleSite } from './assemble.ts';
+import { APP_ROOT } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
 import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
 
@@ -27,15 +25,7 @@ const PAGE_LIMIT_MS = 30_000;
 const STOP_LIMIT_MS = 5_000;
 
 const started = performance.now();
-const [reference, catalog] = await Promise.all([readRecords(), generate()]);
-const written = await readWrittenSite(new Set(['create']));
-assertUses(written.pages, reference);
-const generated = [
-  ...generatedPages(written, reference),
-  ...componentPages(catalog, written.baseUrl, sourceAddress(written.version)),
-];
-const input = { ...written, pages: [...written.pages, themeBuilder(catalog, written)] };
-const site = await writeSite(withReference(input, generated));
+const { site, reference, catalog, generated } = await assembleSite();
 await (await createBuilder({ root: APP_ROOT })).buildApp();
 
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
@@ -58,7 +48,7 @@ for (const key of keys) {
   }
 }
 
-const agentFiles = await writeAgentFiles(input, DIST_DIR, reference, generated);
+const agentFiles = await writeAgentFiles(site, DIST_DIR, reference, generated);
 
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);

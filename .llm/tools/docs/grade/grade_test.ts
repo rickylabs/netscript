@@ -138,14 +138,14 @@ Deno.test('R1 Code compiles top-level, blockquoted, and list-nested TS blocks an
 Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext headings, and fallback anchors', async () => {
   await withTempSite({
     'docs/content/_data/planned-pages.json': JSON.stringify({
-      create: '/create/',
       theme: '/theme-fallback/',
     }),
     'docs/site/theme-fallback.md': '# Theme\n\n## Known heading\n\nText.\n',
     'docs/content/guides/jobs/run.md': VALID_GUIDE,
   }, async (root) => {
     // Setext heading must resolve #hello via shared headingId.
-    const withSetext = VALID_GUIDE + '\nHello\n=====\n\nSee [go](#hello).\n';
+    const withSetext = VALID_GUIDE +
+      '\nHello\n=====\n\nSee [go](#hello) and [Reference](/reference/).\n';
     const pass = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: withSetext,

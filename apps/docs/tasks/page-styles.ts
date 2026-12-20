@@ -41,6 +41,7 @@ export function partsOf(page: Page): readonly string[] {
     ['order', drawings.has('order')],
     ['drawing', ['crash', 'placement', 'benchmark'].some((name) => drawings.has(name))],
     ['home', isHome],
+    ['reference-hub', page.key === 'reference'],
   ];
   return needed.flatMap(([file, needed]) => needed ? [file] : []);
 }

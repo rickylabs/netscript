@@ -372,6 +372,7 @@ Deno.test('withReference separates @netscript/cli modules from CLI commands', as
   const combined = withReference(
     { ...site, contents: [{ title: 'Reference', groups: [] }] },
     generated,
+    'https://example.com/source/',
   );
   const reference = combined.contents.find((section) => section.title === 'Reference')!;
   const cliCommands = reference.groups.find((group) => group.title === 'CLI')!;

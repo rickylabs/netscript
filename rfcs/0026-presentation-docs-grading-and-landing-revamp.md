@@ -114,16 +114,16 @@ A word is a token in the prose of the built page. Front matter, code, tables and
 | `type` | Pages | Word limit | Required sections |
 | --- | ---: | ---: | --- |
 | `home` | 1 | 900 | Command, one feature in code, included parts, limits, next pages |
-| `start` | 3 | 650 | First project and starter: command, expected output, errors. Project structure: one diagram |
+| `start` | 5 | 650 | First project and starters: command, expected output, errors. Project structure: one diagram |
 | `tutorial` | 7 | 900 | Goal, steps, check, errors, files created |
 | `overview` | 12 | 400 | Definition, when to use it, smallest example, guides |
-| `guide` | 47 | 600 | Result, steps, check, errors, limits |
+| `guide` | 48 | 600 | Result, steps, check, errors, limits |
 | `concept` | 8 | 900 | Answer, one diagram, consequences |
 | `decision` | 2 | 700 | Reasons to choose something else, method |
 | `utility` | 5 | 800 | One table or a list of steps |
 | `reference` | Generated | 1,200 per module | Signature, parameters, errors, related guides |
 
-This plan has 85 pages and at most 54,750 words. The limit for the whole site is 92 pages and 57,000
+This plan has 88 pages and at most 56,650 words. The limit for the whole site is 92 pages and 57,000
 words. After that, a new page replaces an old one.
 
 ```text
@@ -132,16 +132,17 @@ words. After that, a new page replaces an old one.
 /start/project-structure/
 /starters/<id>/                   One page for each starter that the CLI ships
 /why/                             Trade-offs and reasons to choose something else
-/compare/                         Benchmarks
-/compare/methodology/
+/benchmarks/                      Benchmarks
+/benchmarks/methodology/
 /learn/members/01..04/            Page, invitation, sign-in and roles, live activity
-/learn/with-an-agent/01..03/      Two people or an agent divide a feature at the contract
+/learn/with-an-agent/01..03/      One person and an agent build one feature, split at the contract: one writes the service, the other the page.
 /guides/<group>/                  apis, data, pages, ui, live-data, jobs, workflows, auth,
                                   notifications, ai, plugins, ops
 /guides/external-stores/          Keep an existing database or identity provider
 /guides/time-and-locale/
 /concepts/<idea>/                 contracts, ownership, durability, observability, plugins,
                                   process-isolation, portability, mcp
+/reference/                       Packages, CLI commands and Fresh UI components
 /reference/<package>/<module>/
 /reference/cli/<command>/
 /design-system/components/<name>/ Generated, with a live example
@@ -161,7 +162,7 @@ its content with the product it shows.
 
 The list of starters on the home, in the contents and at `/create/` is read from the registry of
 `netscript init --from`. A new starter appears when it ships, with one page of type `start`. Renaming a
-starter changes one entry and its page. Today the registry has one starter, the order application.
+starter changes one entry and its page. The registry ships three starters: `shop`, `assistant` and `analytics`.
 
 The pictures in the theme picker are screenshots of the example project. The build takes them for each
 theme in light and dark, so they show the components that the command installs. The look of single themes
@@ -235,10 +236,10 @@ to change is written twice.
 
 | # | Group | Pages | Waits for |
 | ---: | --- | ---: | --- |
-| 0 | Docs home, first project, order starter, four guides, one concept, benchmarks | 9 | Steps 1 to 9, and the two defects below |
+| 0 | Docs home, first project, shop, assistant and analytics starters, four guides, one concept, benchmarks | 11 | Steps 1 to 9, and the two defects below |
 | 1 | Project structure, jobs, tasks, webhooks, schedules | 7 | |
 | 2 | Workflows, live data, short-lived state | 7 | |
-| 3 | Notifications, components, own theme | 8 | |
+| 3 | Notifications, components, own theme, `@netscript/charts` and its `./a2ui` entry point (`/guides/ui/add-a-chart/`) | 9 | |
 | 4 | Operations, traces, deployment, file ownership | 8 | |
 | 5 | AI tools, agent loop, chat | 6 | |
 | 6 | Pages, islands, forms, desktop window | 6 | [#2814](https://github.com/rickylabs/netscript/issues/2814) |
@@ -249,7 +250,7 @@ to change is written twice.
 | 11 | Members tutorial | 4 | Groups 6, 7 and 9 |
 | 12 | Agent pages and the tutorial with an agent | 5 | [#2712](https://github.com/rickylabs/netscript/issues/2712), group 7 |
 | 13 | Trade-offs, benchmark method, status, upgrade, glossary, portability | 6 | Groups 1 to 12 |
-| | **Total** | **85** | |
+| | **Total** | **88** | |
 
 [#2800](https://github.com/rickylabs/netscript/issues/2800) and
 [#2815](https://github.com/rickylabs/netscript/issues/2815) plan to rewrite current pages for Drizzle and
@@ -269,7 +270,7 @@ when both are closed.
 
 Four finished pages use `.route()`, the result of `safe()` or the error body that RFC 0013 changes: the
 docs home, "Define a contract operation", "Handle a missing record" and the service client reference. The
-same two guides, the docs home, the order starter, "Background jobs and crash recovery" and the example
+same two guides, the docs home, the shop starter, "Background jobs and crash recovery" and the example
 project use Prisma in a few lines. Group 0 publishes them in the preview as they are. Groups 7 and 9
 revise them, and a revision does not count as a page.
 
