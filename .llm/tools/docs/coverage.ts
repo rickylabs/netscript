@@ -1,14 +1,16 @@
 /**
  * Build and validate the documentation coverage map at `docs/content/_data/coverage.json`.
  *
- * Usage:
- *   deno task docs:coverage                  validate every row against the baseline commit
- *   deno task docs:coverage --group <n>      also require every row of group <n> to have a target
- *   deno task docs:coverage --init           write the initial coverage map from the baseline commit
- *   deno task docs:coverage --json           print the validation report as JSON
- *   deno task docs:coverage --help           print usage
+ * Normal validation compares `coverage.json` against the counts and canonical checksums stored in
+ * `docs/content/_data/baseline.json`, requiring no Git history (shallow-clone safe).
+ * `--init` and `--verify-git` read the pinned baseline commit from Git.
  *
- * Exit codes: 0 = valid; 1 = validation error; 2 = wrong usage.
+ * Usage:
+ *   deno task docs:coverage [--group <n>] [--file <path>] [--json]
+ *   deno task docs:coverage --verify-git [--commit <sha>] [--rendered-site <dir>]
+ *   deno task docs:coverage --init [--out <path>] [--force]
+ *
+ * Exit codes: 0 = valid; 1 = validation or Git error; 2 = wrong usage.
  */
 import { fromFileUrl, join, relative, resolve } from 'jsr:@std/path@^1';
 
@@ -38,6 +40,8 @@ export interface CoverageRow {
   readonly target?: string;
   /** Required for `dropped`. */
   readonly reason?: string;
+  /** Optional one-to-many rendered anchor aliases (e.g. Vento loop headings). */
+  readonly renderedAnchors?: readonly string[];
 }
 
 export interface CoverageProblem {
@@ -56,6 +60,26 @@ export interface BaselineInventory {
   readonly sources: readonly string[];
 }
 
+export interface CoverageBaselineManifest {
+  readonly commit: string;
+  readonly files: number;
+  readonly markdown: number;
+  readonly vento: number;
+  readonly pageTs: number;
+  readonly headings: number;
+  readonly rows: number;
+  readonly sourcesSha256: string;
+  readonly sourceGroupSha256: string;
+}
+
+export interface KnownTargets {
+  readonly pages: ReadonlySet<string>;
+  readonly starters: ReadonlySet<string>;
+  readonly components: ReadonlySet<string>;
+  readonly modules: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly cliCommands: ReadonlySet<string>;
+}
+
 export interface CoverageValidationResult {
   readonly ok: boolean;
   readonly commit: string;
@@ -63,125 +87,31 @@ export interface CoverageValidationResult {
   readonly baselineCount: number;
   readonly group?: number;
   readonly mappedCount: number;
+  readonly sourcesSha256: string;
+  readonly sourceGroupSha256: string;
   readonly problems: readonly CoverageProblem[];
 }
 
 const VALID_KINDS = new Set<string>(['page', 'reference', 'merged', 'dropped']);
 const MAX_GROUP = 13;
 
-/** Planned page addresses from the 14 groups in `docs/site/_plan/16-docs-engine-plan.md`. */
-export const PLANNED_PAGE_ADDRESSES: readonly string[] = [
-  // Group 0
-  '/',
-  '/start/create-a-project/',
-  '/starters/shop/',
-  '/guides/ui/change-the-theme/',
-  '/guides/apis/define-a-contract/',
-  '/guides/apis/handle-a-missing-record/',
-  '/guides/jobs/run-a-job/',
-  '/concepts/durability/',
-  '/compare/',
-  // Group 1
-  '/start/project-structure/',
-  '/guides/jobs/',
-  '/guides/jobs/run-a-python-task/',
-  '/guides/jobs/receive-a-webhook/',
-  '/guides/jobs/run-on-a-schedule/',
-  '/concepts/process-isolation/',
-  '/guides/time-and-locale/',
-  // Group 2
-  '/guides/workflows/',
-  '/guides/workflows/coordinate-steps/',
-  '/guides/workflows/undo-and-time-out/',
-  '/guides/live-data/',
-  '/guides/live-data/publish-changes/',
-  '/guides/live-data/show-live-rows/',
-  '/guides/data/keep-short-lived-state/',
-  // Group 3
-  '/guides/notifications/',
-  '/guides/notifications/define-a-notification/',
-  '/guides/notifications/send-email-and-sms/',
-  '/guides/notifications/send-push/',
-  '/guides/ui/',
-  '/guides/ui/add-a-component/',
-  '/guides/ui/change-a-component/',
-  '/guides/ui/make-your-own-theme/',
-  // Group 4
-  '/guides/ops/',
-  '/guides/ops/start-the-workspace/',
-  '/guides/ops/follow-a-trace/',
-  '/guides/ops/tune-throughput/',
-  '/guides/ops/deploy-with-containers/',
-  '/guides/ops/deploy-to-deno/',
-  '/concepts/observability/',
-  '/concepts/ownership/',
-  // Group 5
-  '/guides/ai/',
-  '/guides/ai/define-a-tool/',
-  '/guides/ai/run-an-agent/',
-  '/guides/ai/cite-your-documents/',
-  '/guides/ai/build-a-chat/',
-  '/guides/ai/render-generated-ui/',
-  // Group 6
-  '/guides/pages/',
-  '/guides/pages/build-a-page/',
-  '/guides/pages/add-an-island/',
-  '/guides/pages/defer-a-slow-region/',
-  '/guides/pages/submit-a-form/',
-  '/guides/pages/open-a-desktop-window/',
-  // Group 7
-  '/guides/apis/',
-  '/guides/apis/inspect-a-contract/',
-  '/guides/apis/call-a-service/',
-  '/guides/apis/share-cached-reads/',
-  '/concepts/contracts/',
-  // Group 8
-  '/guides/auth/',
-  '/guides/auth/sign-in-users/',
-  '/guides/auth/protect-an-operation/',
-  '/guides/auth/check-a-directory-group/',
-  // Group 9
-  '/guides/data/',
-  '/guides/data/add-a-model/',
-  '/guides/data/migrate-a-database/',
-  '/guides/data/use-a-second-database/',
-  '/guides/external-stores/',
-  '/guides/apis/accept-retries-safely/',
-  // Group 10
-  '/guides/plugins/',
-  '/guides/plugins/install-a-plugin/',
-  '/guides/plugins/author-a-plugin/',
-  '/concepts/plugins/',
-  // Group 11
-  '/learn/members/01/',
-  '/learn/members/02/',
-  '/learn/members/03/',
-  '/learn/members/04/',
-  // Group 12
-  '/agents/',
-  '/concepts/mcp/',
-  '/learn/with-an-agent/01/',
-  '/learn/with-an-agent/02/',
-  '/learn/with-an-agent/03/',
-  // Group 13
-  '/why/',
-  '/compare/methodology/',
-  '/status/',
-  '/upgrade/',
-  '/glossary/',
-  '/concepts/portability/',
-  // Interactive builder and reference indexes
-  '/create/',
-  '/reference/',
-  '/reference/cli/',
-  '/design-system/components/',
-];
+/** Known one-to-many rendered anchor aliases for template-expanded headings in the baseline build. */
+export const TEMPLATE_RENDERED_ANCHORS: Readonly<Record<string, readonly string[]>> = {
+  'how-to/index.md#-areadatatitle-areadataurl-': [
+    'web-layer',
+    'services-sdk',
+    'background-processing',
+    'durable-workflows',
+    'ai',
+    'data-persistence',
+    'identity-access',
+    'orchestration-runtime',
+    'observability',
+  ],
+};
 
-const PLANNED_PAGE_SET = new Set<string>(PLANNED_PAGE_ADDRESSES);
-
-/** Exact file-to-group overrides where a file belongs to a different group than its folder. */
+/** Exact file-to-group overrides used by `--init` where a file differs from its folder group. */
 const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
-  // Group 0: docs home, first project, theme guide, handle missing record, run a job, durability, benchmarks
   'index.vto': 0,
   'quickstart.vto': 0,
   'web-layer/how-to/theme-your-app.md': 0,
@@ -189,8 +119,6 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'explanation/durability-model.md': 0,
   'comparisons/benchmarks.page.ts': 0,
   'services-sdk/how-to/handle-sdk-errors.md': 0,
-
-  // Group 1: project structure, jobs overview, python tasks, webhooks, schedules, process isolation
   'explanation/architecture.md': 1,
   'explanation/index.vto': 1,
   'capabilities/background-jobs.md': 1,
@@ -203,8 +131,6 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'reference/triggers/index.md': 1,
   'reference/plugin-triggers-core/index.md': 1,
   'reference/watchers/index.md': 1,
-
-  // Group 2: workflows, live data, short-lived state
   'capabilities/durable-sagas.md': 2,
   'capabilities/streams.md': 2,
   'capabilities/kv-queues-cron.md': 2,
@@ -218,8 +144,6 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'reference/kv/index.md': 2,
   'reference/queue/index.md': 2,
   'reference/cron/index.md': 2,
-
-  // Group 3: notifications, components, own theme
   'capabilities/fresh-ui.md': 3,
   'web-layer/fresh-ui.md': 3,
   'web-layer/how-to/customize-fresh-ui.md': 3,
@@ -233,8 +157,6 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'reference/push-webpush/index.md': 3,
   'reference/plugin-notifications/index.md': 3,
   'reference/plugin-notifications-core/index.md': 3,
-
-  // Group 4: ops, traces, deployment, file ownership
   'background-processing/how-to/tune-worker-runtime.md': 4,
   'explanation/observability.md': 4,
   'explanation/aspire.md': 4,
@@ -251,30 +173,22 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'reference/telemetry/index.md': 4,
   'reference/telemetry/convention.md': 4,
   'reference/devtools-core/index.md': 4,
-
-  // Group 5: AI tools, agent loop, chat, generated UI
   'capabilities/ai.md': 5,
   'web-layer/how-to/customize-a2ui-and-mcp-apps.md': 5,
   'reference/ai/index.md': 5,
   'reference/ai/skills.md': 5,
   'reference/plugin-ai/index.md': 5,
   'reference/plugin-ai-core/index.md': 5,
-
-  // Group 6: pages, islands, forms, desktop
   'capabilities/fresh-framework.md': 6,
   'reference/fresh/index.md': 6,
   'reference/fresh-runtime/index.md': 6,
   'reference/plugin-frontend-core/index.md': 6,
-
-  // Group 7: contracts, service client, cached reads
   'capabilities/sdk.md': 7,
   'capabilities/services.md': 7,
   'explanation/contracts.md': 7,
   'reference/contracts/index.md': 7,
   'reference/sdk/index.md': 7,
   'reference/service/index.md': 7,
-
-  // Group 8: sign-in, access rules, directory
   'capabilities/auth.md': 8,
   'explanation/auth-model.md': 8,
   'services-sdk/how-to/protect-an-anonymous-route.md': 8,
@@ -285,8 +199,6 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'reference/plugin-auth/index.md': 8,
   'reference/plugin-auth-core/index.md': 8,
   'reference/plugin-directory-core/index.md': 8,
-
-  // Group 9: database, external stores, safe retries
   'capabilities/database.md': 9,
   'services-sdk/commands.md': 9,
   'services-sdk/command-compatibility.md': 9,
@@ -295,22 +207,16 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'services-sdk/command-security.md': 9,
   'reference/database/index.md': 9,
   'reference/prisma-adapter-mysql/index.md': 9,
-
-  // Group 10: plugins
   'explanation/plugin-system.md': 10,
   'orchestration-runtime/how-to/add-a-plugin.md': 10,
   'orchestration-runtime/how-to/author-a-plugin.md': 10,
   'services-sdk/how-to/host-plugin-services.md': 10,
   'reference/plugin/index.md': 10,
-
-  // Group 12: agent pages and MCP
   'ai/agent-tooling.md': 12,
   'ai/mcp.md': 12,
   'how-to/deno-lsp-code-intelligence.md': 12,
   'orchestration-runtime/how-to/deno-lsp-code-intelligence.md': 12,
   'reference/mcp/index.md': 12,
-
-  // Group 13: trade-offs, benchmark method, status, upgrade, glossary, portability
   'why.vto': 13,
   'glossary.md': 13,
   'versions.page.ts': 13,
@@ -318,181 +224,7 @@ const FILE_GROUP_OVERRIDES: Readonly<Record<string, number>> = {
   'reference/index.md': 13,
 };
 
-/** Default targets for Group 0 rows. Targets of groups 1 to 13 stay empty until their group plan. */
-export const GROUP_0_TARGETS: Readonly<
-  Record<string, Pick<CoverageRow, 'to' | 'target' | 'reason'>>
-> = {
-  'index.vto': { to: 'page', target: '/' },
-  'quickstart.vto': { to: 'page', target: '/start/create-a-project/' },
-  'comparisons/benchmarks.page.ts': { to: 'page', target: '/compare/' },
-
-  'web-layer/how-to/theme-your-app.md': { to: 'page', target: '/guides/ui/change-the-theme/' },
-  'web-layer/how-to/theme-your-app.md#how-the-theme-reaches-every-page': {
-    to: 'merged',
-    target: '/guides/ui/change-the-theme/',
-  },
-  'web-layer/how-to/theme-your-app.md#pick-a-preset': {
-    to: 'page',
-    target: '/guides/ui/change-the-theme/',
-  },
-  'web-layer/how-to/theme-your-app.md#fine-tune-a-preset': {
-    to: 'merged',
-    target: '/guides/ui/change-the-theme/',
-  },
-  'web-layer/how-to/theme-your-app.md#registry-theme-items': {
-    to: 'merged',
-    target: '/guides/ui/make-your-own-theme/',
-  },
-  'web-layer/how-to/theme-your-app.md#add-a-page-that-inherits-the-chrome-and-theme': {
-    to: 'merged',
-    target: '/guides/pages/build-a-page/',
-  },
-  'web-layer/how-to/theme-your-app.md#sandboxed-guest-tokens-and-mcp-apps-styles': {
-    to: 'merged',
-    target: '/guides/ai/render-generated-ui/',
-  },
-  'web-layer/how-to/theme-your-app.md#upgrade-an-older-app': {
-    to: 'merged',
-    target: '/upgrade/',
-  },
-  'web-layer/how-to/theme-your-app.md#check-your-work': {
-    to: 'merged',
-    target: '/guides/ui/change-the-theme/',
-  },
-  'web-layer/how-to/theme-your-app.md#next-steps': {
-    to: 'dropped',
-    reason: 'Each guide writes its own next-page links.',
-  },
-
-  'background-processing/workers.md': { to: 'page', target: '/guides/jobs/run-a-job/' },
-  'background-processing/workers.md#when-to-use-a-job': {
-    to: 'merged',
-    target: '/guides/jobs/',
-  },
-  'background-processing/workers.md#payloads-and-side-effects': {
-    to: 'merged',
-    target: '/guides/jobs/run-a-job/',
-  },
-  'background-processing/workers.md#minimal-example': {
-    to: 'merged',
-    target: '/guides/jobs/run-a-job/',
-  },
-  'background-processing/workers.md#handler-context-and-result': {
-    to: 'reference',
-    target: '/reference/plugin-workers-core/',
-  },
-  'background-processing/workers.md#delivery-and-idempotency': {
-    to: 'merged',
-    target: '/guides/jobs/run-a-job/',
-  },
-  'background-processing/workers.md#worker-runtime-modes-worker_runtimes': {
-    to: 'merged',
-    target: '/guides/ops/tune-throughput/',
-  },
-  'background-processing/workers.md#enqueue-from-a-trigger': {
-    to: 'merged',
-    target: '/guides/jobs/receive-a-webhook/',
-  },
-  'background-processing/workers.md#trigger-a-job-from-a-typed-client': {
-    to: 'merged',
-    target: '/guides/jobs/run-a-job/',
-  },
-  'background-processing/workers.md#observe-cancellation-and-deadlines': {
-    to: 'merged',
-    target: '/guides/jobs/run-a-job/',
-  },
-  'background-processing/workers.md#graceful-shutdown': {
-    to: 'merged',
-    target: '/guides/ops/tune-throughput/',
-  },
-  'background-processing/workers.md#workers-api-and-job-discovery': {
-    to: 'reference',
-    target: '/reference/plugin-workers-core/',
-  },
-  'background-processing/workers.md#lifecycle-logging': {
-    to: 'merged',
-    target: '/guides/ops/follow-a-trace/',
-  },
-  'background-processing/workers.md#tracing': {
-    to: 'merged',
-    target: '/guides/ops/follow-a-trace/',
-  },
-  'background-processing/workers.md#how-it-compares': {
-    to: 'merged',
-    target: '/guides/jobs/',
-  },
-  'background-processing/workers.md#production-notes': {
-    to: 'merged',
-    target: '/guides/ops/tune-throughput/',
-  },
-  'background-processing/workers.md#next-steps': {
-    to: 'dropped',
-    reason: 'Each guide writes its own next-page links.',
-  },
-
-  'explanation/durability-model.md': { to: 'page', target: '/concepts/durability/' },
-  'explanation/durability-model.md#what-durable-means': {
-    to: 'merged',
-    target: '/concepts/durability/',
-  },
-  'explanation/durability-model.md#the-saga-builder': {
-    to: 'merged',
-    target: '/guides/workflows/coordinate-steps/',
-  },
-  'explanation/durability-model.md#durability-tiers': {
-    to: 'merged',
-    target: '/concepts/durability/',
-  },
-  'explanation/durability-model.md#the-durable-store': {
-    to: 'merged',
-    target: '/concepts/durability/',
-  },
-  'explanation/durability-model.md#compensation': {
-    to: 'merged',
-    target: '/guides/workflows/undo-and-time-out/',
-  },
-  'explanation/durability-model.md#correlation': {
-    to: 'merged',
-    target: '/guides/workflows/coordinate-steps/',
-  },
-  'explanation/durability-model.md#worked-example-user-onboarding': {
-    to: 'dropped',
-    reason:
-      'Replaced by the members invitation workflow across group 2 and the durability concept.',
-  },
-  'explanation/durability-model.md#what-a-crash-preserves': {
-    to: 'merged',
-    target: '/concepts/durability/',
-  },
-  'explanation/durability-model.md#design-trade-offs': {
-    to: 'merged',
-    target: '/concepts/durability/',
-  },
-
-  'services-sdk/how-to/handle-sdk-errors.md': {
-    to: 'page',
-    target: '/guides/apis/handle-a-missing-record/',
-  },
-  'services-sdk/how-to/handle-sdk-errors.md#1-narrow-declared-errors-then-inspect-http-status': {
-    to: 'merged',
-    target: '/guides/apis/handle-a-missing-record/',
-  },
-  'services-sdk/how-to/handle-sdk-errors.md#2-how-the-x-netscript-rpc-protocol-readiness-signal-works':
-    {
-      to: 'merged',
-      target: '/guides/apis/call-a-service/',
-    },
-  'services-sdk/how-to/handle-sdk-errors.md#3-understand-the-sdk-redirect-guard': {
-    to: 'merged',
-    target: '/guides/apis/call-a-service/',
-  },
-  'services-sdk/how-to/handle-sdk-errors.md#next-steps': {
-    to: 'dropped',
-    reason: 'Each guide writes its own next-page links.',
-  },
-};
-
-/** Assign the owning group (0 to 13) for a baseline file under `docs/site/`. */
+/** Assign the initial owning group (0 to 13) for a baseline file under `docs/site/`. */
 export function groupForSource(source: string): number {
   const file = source.split('#', 1)[0];
   if (Object.hasOwn(FILE_GROUP_OVERRIDES, file)) return FILE_GROUP_OVERRIDES[file];
@@ -521,11 +253,16 @@ export function slugifyBaselineHeading(heading: string): string {
     .replace(/\s+/g, '-');
 }
 
-/** Extract `## ` heading anchors outside fenced code blocks in source order. */
+/**
+ * Extract `## ` heading anchors outside fenced code blocks in source order, matching
+ * `markdown-it-anchor` (`level: [1, 2, 3, 4]`) with one shared collision set across heading levels
+ * and honoring explicit `{#id}` attributes.
+ */
 export function extractSecondLevelAnchors(markdown: string): string[] {
   const anchors: string[] = [];
-  const counts = new Map<string, number>();
+  const used = new Set<string>();
   let fence = '';
+
   for (const line of markdown.split(/\r?\n/)) {
     if (!fence) {
       const open = /^\s*(`{3,}|~{3,})/.exec(line);
@@ -533,18 +270,31 @@ export function extractSecondLevelAnchors(markdown: string): string[] {
         fence = open[1];
         continue;
       }
-      if (line.startsWith('## ')) {
-        const base = slugifyBaselineHeading(line.slice(3));
+      const heading = /^(#{1,4})\s+(.+?)\s*$/.exec(line);
+      if (!heading) continue;
+      const level = heading[1].length;
+      const rawText = heading[2];
+      const explicit = /\s*\{#([A-Za-z0-9_-]+)\}\s*$/.exec(rawText);
+      let id: string;
+      if (explicit) {
+        id = explicit[1];
+      } else {
+        const base = slugifyBaselineHeading(rawText);
         if (!base) continue;
-        const count = counts.get(base) ?? 0;
-        counts.set(base, count + 1);
-        anchors.push(count === 0 ? base : `${base}-${count}`);
+        id = base;
+        let suffix = 1;
+        while (used.has(id)) {
+          id = `${base}-${suffix++}`;
+        }
       }
+      used.add(id);
+      if (level === 2) anchors.push(id);
       continue;
     }
     const close = new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`);
     if (close.test(line)) fence = '';
   }
+
   return anchors;
 }
 
@@ -556,7 +306,29 @@ export function isBaselinePageSource(relativePath: string): boolean {
     relativePath.endsWith('.page.ts');
 }
 
-async function runGit(repoRoot: string, args: readonly string[]): Promise<string> {
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Canonical SHA-256 of the sorted baseline source list. */
+export function computeSourcesSha256(sources: readonly string[]): Promise<string> {
+  const canonical = [...sources].sort().join('\n') + '\n';
+  return sha256Hex(canonical);
+}
+
+/** Canonical SHA-256 of all `(source, group)` ownership pairs sorted by `source`. */
+export function computeSourceGroupSha256(
+  rows: ReadonlyArray<{ readonly source: string; readonly group: number }>,
+): Promise<string> {
+  const canonical = [...rows]
+    .sort((a, b) => (a.source < b.source ? -1 : a.source > b.source ? 1 : 0))
+    .map((r) => `${r.source}\t${r.group}`)
+    .join('\n') + '\n';
+  return sha256Hex(canonical);
+}
+
+async function runGit(repoRoot: string, args: readonly string[], commit: string): Promise<string> {
   const output = await new Deno.Command('git', {
     args: [...args],
     cwd: repoRoot,
@@ -566,8 +338,8 @@ async function runGit(repoRoot: string, args: readonly string[]): Promise<string
   if (!output.success) {
     const stderr = new TextDecoder().decode(output.stderr).trim();
     throw new Error(
-      `git ${args.join(' ')} failed with exit code ${output.code}: ${stderr || 'no output'}. ` +
-        'Fetch the baseline commit before running docs:coverage.',
+      `git ${args.join(' ')} failed (${stderr || `exit ${output.code}`}). ` +
+        `Fetch the baseline commit first: git fetch --depth=1 origin ${commit}`,
     );
   }
   return new TextDecoder().decode(output.stdout);
@@ -578,7 +350,11 @@ export async function readBaselineInventory(
   repoRoot: string,
   commit: string = BASELINE_COMMIT,
 ): Promise<BaselineInventory> {
-  const tree = await runGit(repoRoot, ['ls-tree', '-r', '--name-only', commit, '--', 'docs/site/']);
+  const tree = await runGit(
+    repoRoot,
+    ['ls-tree', '-r', '--name-only', commit, '--', 'docs/site/'],
+    commit,
+  );
   const files = tree
     .split('\n')
     .filter((line) => line.startsWith('docs/site/'))
@@ -596,7 +372,7 @@ export async function readBaselineInventory(
     sources.push(file);
     if (file.endsWith('.md')) {
       markdown++;
-      const text = await runGit(repoRoot, ['show', `${commit}:docs/site/${file}`]);
+      const text = await runGit(repoRoot, ['show', `${commit}:docs/site/${file}`], commit);
       const anchors = extractSecondLevelAnchors(text);
       headings += anchors.length;
       for (const anchor of anchors) sources.push(`${file}#${anchor}`);
@@ -610,58 +386,13 @@ export async function readBaselineInventory(
   return { commit, files, markdown, vento, pageTs, headings, sources };
 }
 
-/** Build the initial coverage rows from the baseline inventory. */
-export function buildInitialCoverageRows(
-  sources: readonly string[],
-  includeGroup0Targets = true,
-): CoverageRow[] {
+/** Build unmapped initial coverage rows from the baseline inventory. */
+export function buildInitialCoverageRows(sources: readonly string[]): CoverageRow[] {
   return sources.map((source) => {
     const group = groupForSource(source);
-    const preset = includeGroup0Targets && group === 0 ? GROUP_0_TARGETS[source] : undefined;
-    if (!preset) return { source, group };
-    return {
-      source,
-      group,
-      ...(preset.to ? { to: preset.to } : {}),
-      ...(preset.target ? { target: preset.target } : {}),
-      ...(preset.reason ? { reason: preset.reason } : {}),
-    };
+    const aliases = TEMPLATE_RENDERED_ANCHORS[source];
+    return aliases ? { source, group, renderedAnchors: aliases } : { source, group };
   });
-}
-
-/** Collect workspace package and plugin short names for reference target validation. */
-export async function readWorkspaceModules(repoRoot: string): Promise<ReadonlySet<string>> {
-  const names = new Set<string>(['cli']);
-  for (const folder of ['packages', 'plugins']) {
-    const dir = join(repoRoot, folder);
-    try {
-      for await (const entry of Deno.readDir(dir)) {
-        if (!entry.isDirectory || entry.name.startsWith('.')) continue;
-        names.add(entry.name);
-        if (folder === 'plugins') names.add(`plugin-${entry.name}`);
-      }
-    } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
-    }
-  }
-  return names;
-}
-
-/** Collect written page addresses from `docs/content/` and planned pages from `planned-pages.json`. */
-export async function readKnownPageAddresses(repoRoot: string): Promise<ReadonlySet<string>> {
-  const addresses = new Set<string>(PLANNED_PAGE_SET);
-  const contentDir = join(repoRoot, 'docs/content');
-  const plannedPath = join(contentDir, '_data/planned-pages.json');
-  try {
-    const planned = JSON.parse(await Deno.readTextFile(plannedPath)) as Record<string, string>;
-    for (const key of Object.keys(planned)) {
-      addresses.add(key ? `/${key.replace(/^\/|\/$/g, '')}/` : '/');
-    }
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
-  }
-  await walkContentAddresses(contentDir, contentDir, addresses);
-  return addresses;
 }
 
 async function walkContentAddresses(
@@ -688,27 +419,145 @@ async function walkContentAddresses(
   }
 }
 
-/** Decide whether a target string is a known planned page or workspace reference module. */
+/**
+ * Collect every valid target in the repository: written pages, `planned-pages.json`,
+ * `planned-routes.json`, starters, Fresh UI registry items, exported package/plugin modules,
+ * and CLI commands.
+ */
+export async function readKnownTargets(repoRoot: string): Promise<KnownTargets> {
+  const pages = new Set<string>();
+  const starters = new Set<string>();
+  const components = new Set<string>();
+  const modules = new Map<string, Set<string>>();
+  const cliCommands = new Set<string>(['commands', 'plugin']);
+
+  const contentDir = join(repoRoot, 'docs/content');
+
+  // 1. Plan manifest: docs/content/_data/planned-routes.json
+  try {
+    const raw = JSON.parse(
+      await Deno.readTextFile(join(contentDir, '_data/planned-routes.json')),
+    ) as { routes?: string[]; starters?: string[] };
+    for (const route of raw.routes ?? []) pages.add(route);
+    for (const starter of raw.starters ?? []) starters.add(starter);
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+
+  // 2. Planned fallback pages: docs/content/_data/planned-pages.json
+  try {
+    const planned = JSON.parse(
+      await Deno.readTextFile(join(contentDir, '_data/planned-pages.json')),
+    ) as Record<string, string>;
+    for (const key of Object.keys(planned)) {
+      pages.add(key ? `/${key.replace(/^\/|\/$/g, '')}/` : '/');
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+
+  // 3. Written Markdown pages under docs/content/
+  await walkContentAddresses(contentDir, contentDir, pages);
+
+  // 4. Fresh UI registry items (packages/fresh-ui/registry.json)
+  try {
+    const registry = JSON.parse(
+      await Deno.readTextFile(join(repoRoot, 'packages/fresh-ui/registry.json')),
+    ) as { items?: Array<{ name?: string }> };
+    for (const item of registry.items ?? []) {
+      if (typeof item.name === 'string' && item.name.length > 0) components.add(item.name);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+
+  // 5. Workspace packages and plugins + their exported subpaths from deno.json
+  for (const folder of ['packages', 'plugins']) {
+    const dir = join(repoRoot, folder);
+    try {
+      for await (const entry of Deno.readDir(dir)) {
+        if (!entry.isDirectory || entry.name.startsWith('.')) continue;
+        const pkgDir = join(dir, entry.name);
+        const subpaths = new Set<string>();
+        let shortName = entry.name;
+        try {
+          const pkgJson = JSON.parse(
+            await Deno.readTextFile(join(pkgDir, 'deno.json')),
+          ) as { name?: string; exports?: string | Record<string, string> };
+          if (typeof pkgJson.name === 'string' && pkgJson.name.startsWith('@netscript/')) {
+            shortName = pkgJson.name.slice('@netscript/'.length);
+          }
+          if (pkgJson.exports && typeof pkgJson.exports === 'object') {
+            for (const key of Object.keys(pkgJson.exports)) {
+              const normalized = key.replace(/^\.\/?/, '');
+              if (normalized) subpaths.add(normalized);
+            }
+          }
+        } catch (error) {
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
+        }
+        modules.set(shortName, subpaths);
+        if (shortName !== entry.name) modules.set(entry.name, subpaths);
+        if (folder === 'plugins' && !shortName.startsWith('plugin-')) {
+          modules.set(`plugin-${entry.name}`, subpaths);
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+
+  // 6. CLI top-level commands from packages/cli/src/public/features/
+  try {
+    for await (const entry of Deno.readDir(join(repoRoot, 'packages/cli/src/public/features'))) {
+      if (entry.isDirectory && !entry.name.startsWith('.')) cliCommands.add(entry.name);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+
+  return { pages, starters, components, modules, cliCommands };
+}
+
+/** Decide whether a target string resolves to a valid page, starter, component, module, or command. */
 export function isValidCoverageTarget(
   target: string,
   to: CoverageTargetKind,
-  knownPages: ReadonlySet<string>,
-  knownModules: ReadonlySet<string>,
+  known: KnownTargets,
 ): boolean {
   const base = target.split('#', 1)[0];
-  if (knownPages.has(base)) return true;
+  if (known.pages.has(base)) return true;
 
-  const refPath = /^\/reference\/([a-z0-9-]+)(?:\/[a-z0-9/_-]+)?\/$/.exec(base);
-  if (refPath) {
-    return knownModules.has(refPath[1]);
+  const starterMatch = /^\/starters\/([a-z0-9-]+)\/$/.exec(base);
+  if (starterMatch) return known.starters.has(starterMatch[1]!);
+
+  const componentMatch = /^\/design-system\/components\/([a-z0-9-]+)\/$/.exec(base);
+  if (componentMatch) return known.components.has(componentMatch[1]!);
+
+  const refMatch = /^\/reference\/([a-z0-9-]+)(?:\/([a-z0-9/_-]+))?\/$/.exec(base);
+  if (refMatch) {
+    const pkg = refMatch[1]!;
+    const subpath = refMatch[2];
+    if (pkg === 'cli') {
+      if (!subpath) return known.modules.has('cli');
+      return known.cliCommands.has(subpath) || (known.modules.get('cli')?.has(subpath) ?? false);
+    }
+    const subpaths = known.modules.get(pkg);
+    if (!subpaths) return false;
+    return subpath === undefined ? true : subpaths.has(subpath);
   }
-  if (/^\/design-system\/components\/[a-z0-9-]+\/$/.test(base)) return true;
-  if (/^\/starters\/[a-z0-9-]+\/$/.test(base)) return true;
 
   if (to === 'reference') {
-    const moduleMatch = /^@netscript\/([a-z0-9-]+)(?:\/[a-z0-9/_-]+)?$/.exec(base);
-    if (moduleMatch) return knownModules.has(moduleMatch[1]);
+    const modMatch = /^@netscript\/([a-z0-9-]+)(?:\/([a-z0-9/_-]+))?$/.exec(base);
+    if (modMatch) {
+      const pkg = modMatch[1]!;
+      const subpath = modMatch[2];
+      const subpaths = known.modules.get(pkg);
+      if (!subpaths) return false;
+      return subpath === undefined ? true : subpaths.has(subpath);
+    }
   }
+
   return false;
 }
 
@@ -720,30 +569,102 @@ export function findSourceLine(rawJson: string, source: string): number {
   return index >= 0 ? index + 1 : 1;
 }
 
-/** Validate parsed coverage rows against the baseline sources, known targets, and optional group. */
-export function validateCoverageRows(options: {
+/** Find the 1-based line number of the Nth top-level object element in a JSON array. */
+function findRowLine(rawJson: string, rowIndex: number): number {
+  const lines = rawJson.split('\n');
+  let seen = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s{2}\{/.test(lines[i]!)) {
+      seen++;
+      if (seen === rowIndex) return i + 1;
+    }
+  }
+  return 1;
+}
+
+/** Verify rendered anchor IDs of coverage rows against a built baseline HTML directory. */
+export async function verifyRenderedAnchors(
+  rows: readonly CoverageRow[],
+  renderedSiteDir: string,
+  file: string,
+  rawJson: string,
+): Promise<CoverageProblem[]> {
+  const problems: CoverageProblem[] = [];
+  const idCache = new Map<string, ReadonlySet<string> | null>();
+
+  async function idsForFile(sourceFile: string): Promise<ReadonlySet<string> | null> {
+    const slug = sourceFile.replace(/\.(?:md|vto|page\.ts)$/, '').replace(/(^|\/)index$/, '');
+    const htmlPath = slug ? join(renderedSiteDir, slug, 'index.html') : join(
+      renderedSiteDir,
+      'index.html',
+    );
+    if (idCache.has(htmlPath)) return idCache.get(htmlPath)!;
+    try {
+      const html = await Deno.readTextFile(htmlPath);
+      const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]!));
+      idCache.set(htmlPath, ids);
+      return ids;
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) {
+        idCache.set(htmlPath, null);
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  for (const row of rows) {
+    const hash = row.source.indexOf('#');
+    if (hash < 0) continue;
+    const sourceFile = row.source.slice(0, hash);
+    const fragment = row.source.slice(hash + 1);
+    const ids = await idsForFile(sourceFile);
+    if (!ids) continue;
+
+    const anchorsToCheck = row.renderedAnchors && row.renderedAnchors.length > 0
+      ? row.renderedAnchors
+      : [fragment];
+    for (const anchor of anchorsToCheck) {
+      if (!ids.has(anchor)) {
+        problems.push({
+          file,
+          line: findSourceLine(rawJson, row.source),
+          message:
+            `Rendered anchor "#${anchor}" for "${row.source}" was not found in built HTML. ` +
+            'Update the anchor or add renderedAnchors matching the pinned build.',
+        });
+      }
+    }
+  }
+
+  return problems;
+}
+
+/** Validate parsed coverage rows against baseline manifest (or Git sources), known targets, and group. */
+export async function validateCoverageRows(options: {
   readonly rows: readonly unknown[];
   readonly rawJson: string;
   readonly file: string;
-  readonly baselineSources: readonly string[];
-  readonly knownPages: ReadonlySet<string>;
-  readonly knownModules: ReadonlySet<string>;
+  readonly knownTargets: KnownTargets;
+  readonly baselineSources?: readonly string[];
+  readonly baselineManifest?: CoverageBaselineManifest;
   readonly group?: number;
   readonly commit?: string;
-}): CoverageValidationResult {
+}): Promise<CoverageValidationResult> {
   const {
     rows,
     rawJson,
     file,
+    knownTargets,
     baselineSources,
-    knownPages,
-    knownModules,
+    baselineManifest,
     group,
-    commit = BASELINE_COMMIT,
+    commit = baselineManifest?.commit ?? BASELINE_COMMIT,
   } = options;
   const problems: CoverageProblem[] = [];
-  const baselineSet = new Set(baselineSources);
+  const baselineSet = baselineSources ? new Set(baselineSources) : undefined;
   const seenSources = new Set<string>();
+  const validPairs: Array<{ source: string; group: number }> = [];
   let mappedCount = 0;
 
   for (let i = 0; i < rows.length; i++) {
@@ -751,7 +672,7 @@ export function validateCoverageRows(options: {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       problems.push({
         file,
-        line: 1,
+        line: findRowLine(rawJson, i),
         message: `Row ${i} has value ${
           JSON.stringify(raw)
         }. Write an object with "source" and "group".`,
@@ -760,7 +681,7 @@ export function validateCoverageRows(options: {
     }
     const row = raw as Record<string, unknown>;
     const source = typeof row.source === 'string' ? row.source : '';
-    const line = source ? findSourceLine(rawJson, source) : 1;
+    const line = source ? findSourceLine(rawJson, source) : findRowLine(rawJson, i);
 
     if (!source) {
       problems.push({
@@ -782,19 +703,18 @@ export function validateCoverageRows(options: {
     }
     seenSources.add(source);
 
-    if (!baselineSet.has(source)) {
+    if (baselineSet && !baselineSet.has(source)) {
       problems.push({
         file,
         line,
         message:
-          `The source "${source}" is not in docs/site/ at baseline commit ${commit}. Remove this row or regenerate with "deno task docs:coverage --init".`,
+          `The source "${source}" is not in docs/site/ at baseline commit ${commit}. Remove this row or restore it from Git.`,
       });
     }
 
-    if (
-      typeof row.group !== 'number' || !Number.isInteger(row.group) || row.group < 0 ||
-      row.group > MAX_GROUP
-    ) {
+    const validGroup = typeof row.group === 'number' && Number.isInteger(row.group) &&
+      row.group >= 0 && row.group <= MAX_GROUP;
+    if (!validGroup) {
       problems.push({
         file,
         line,
@@ -802,6 +722,23 @@ export function validateCoverageRows(options: {
           JSON.stringify(row.group)
         }. Use an integer from 0 to ${MAX_GROUP}.`,
       });
+    } else {
+      validPairs.push({ source, group: row.group as number });
+    }
+
+    if (row.renderedAnchors !== undefined) {
+      if (
+        !Array.isArray(row.renderedAnchors) ||
+        row.renderedAnchors.length === 0 ||
+        !row.renderedAnchors.every((a) => typeof a === 'string' && a.trim().length > 0)
+      ) {
+        problems.push({
+          file,
+          line,
+          message:
+            `The row "${source}" has invalid "renderedAnchors". Provide a non-empty list of anchor IDs.`,
+        });
+      }
     }
 
     const to = row.to;
@@ -843,14 +780,14 @@ export function validateCoverageRows(options: {
               line,
               message: `The row "${source}" has "to" set to "${kind}" with target ${
                 JSON.stringify(row.target)
-              }. Set "target" to a planned page address or reference module.`,
+              }. Set "target" to a planned page address or exported reference module.`,
             });
-          } else if (!isValidCoverageTarget(row.target, kind, knownPages, knownModules)) {
+          } else if (!isValidCoverageTarget(row.target, kind, knownTargets)) {
             problems.push({
               file,
               line,
               message: `The row "${source}" points to unknown target "${row.target}". ` +
-                'Use a planned page address from docs/site/_plan/16-docs-engine-plan.md or a workspace reference module.',
+                'Use a written or planned route, a real starter or registry component, or an exported workspace module or CLI command.',
             });
           }
         }
@@ -875,13 +812,46 @@ export function validateCoverageRows(options: {
     }
   }
 
-  for (const source of baselineSources) {
-    if (!seenSources.has(source)) {
+  if (baselineSources) {
+    for (const source of baselineSources) {
+      if (!seenSources.has(source)) {
+        problems.push({
+          file,
+          line: 1,
+          message: `The baseline source "${source}" is missing from ${file}. ` +
+            'Restore the missing row without overwriting existing mappings.',
+        });
+      }
+    }
+  }
+
+  const sourcesSha256 = await computeSourcesSha256([...seenSources]);
+  const sourceGroupSha256 = await computeSourceGroupSha256(validPairs);
+
+  if (baselineManifest) {
+    if (seenSources.size !== baselineManifest.rows) {
       problems.push({
         file,
         line: 1,
-        message: `The baseline source "${source}" is missing from ${file}. ` +
-          'Add the row or run "deno task docs:coverage --init".',
+        message:
+          `Found ${seenSources.size} unique coverage sources, expected ${baselineManifest.rows} ` +
+          `from docs/content/_data/baseline.json. Restore missing or remove extra rows without overwriting approved mappings.`,
+      });
+    }
+    if (sourcesSha256 !== baselineManifest.sourcesSha256) {
+      problems.push({
+        file,
+        line: 1,
+        message: `Coverage source inventory digest "${sourcesSha256}" differs from baseline.json ` +
+          `"${baselineManifest.sourcesSha256}". Run "deno task docs:coverage --verify-git" to pinpoint changed sources.`,
+      });
+    }
+    if (sourceGroupSha256 !== baselineManifest.sourceGroupSha256) {
+      problems.push({
+        file,
+        line: 1,
+        message: `Coverage (source, group) ownership digest "${sourceGroupSha256}" differs from ` +
+          `baseline.json "${baselineManifest.sourceGroupSha256}". Reassigning a row to another group requires updating the reviewed checksum in docs/content/_data/baseline.json.`,
       });
     }
   }
@@ -890,30 +860,53 @@ export function validateCoverageRows(options: {
     ok: problems.length === 0,
     commit,
     rowCount: rows.length,
-    baselineCount: baselineSources.length,
+    baselineCount: baselineSources?.length ?? baselineManifest?.rows ?? rows.length,
     ...(group !== undefined ? { group } : {}),
     mappedCount,
+    sourcesSha256,
+    sourceGroupSha256,
     problems,
   };
+}
+
+/** Read the coverage manifest embedded in `docs/content/_data/baseline.json`. */
+export async function readBaselineCoverageManifest(
+  repoRoot: string,
+): Promise<CoverageBaselineManifest> {
+  const path = join(repoRoot, 'docs/content/_data/baseline.json');
+  const parsed = JSON.parse(await Deno.readTextFile(path)) as {
+    coverage?: CoverageBaselineManifest;
+  };
+  if (!parsed.coverage?.sourcesSha256 || !parsed.coverage?.sourceGroupSha256) {
+    throw new Error(
+      'docs/content/_data/baseline.json:1 Missing "coverage" counts and digests. ' +
+        'Run "deno task docs:coverage --verify-git" and update baseline.json.',
+    );
+  }
+  return parsed.coverage;
 }
 
 function printHelp(): void {
   console.log(
     [
-      'Check or initialize docs/content/_data/coverage.json against the baseline docs/site/ commit.',
+      'Check or initialize docs/content/_data/coverage.json.',
       '',
       'Usage:',
       '  deno task docs:coverage [--group <n>] [--file <path>] [--json]',
-      '  deno task docs:coverage --init [--out <path>]',
+      '  deno task docs:coverage --verify-git [--commit <sha>] [--rendered-site <dir>]',
+      '  deno task docs:coverage --init [--out <path>] [--force]',
       '',
       'Options:',
-      '  --init           Write the coverage map from the baseline commit',
-      '  --group <n>      Fail when any row in group <n> (0 to 13) has no "to" field',
-      '  --file <path>    Coverage JSON file to validate (default: docs/content/_data/coverage.json)',
-      '  --out <path>     Output path for --init (default: docs/content/_data/coverage.json)',
-      '  --commit <sha>   Baseline commit hash (default: pinned baseline commit)',
-      '  --json           Print the result as JSON',
-      '  --help, -h       Print this help',
+      '  --group <n>            Fail when any row in group <n> (0 to 13) has no "to" field',
+      '  --file <path>          Coverage JSON file to validate (default: docs/content/_data/coverage.json)',
+      '  --verify-git           Re-read docs/site/ from the pinned baseline Git commit',
+      '  --rendered-site <dir>  Verify every row anchor exists in the built baseline HTML',
+      '  --init                 Write an initial unmapped coverage map from the baseline commit',
+      '  --out <path>           Output path for --init (default: docs/content/_data/coverage.json)',
+      '  --force                Allow --init to overwrite an existing file',
+      '  --commit <sha>         Baseline commit hash for --init / --verify-git',
+      '  --json                 Print the result as JSON',
+      '  --help, -h             Print this help',
     ].join('\n'),
   );
 }
@@ -928,16 +921,24 @@ async function main(args: readonly string[]): Promise<number> {
   }
 
   let init = false;
+  let force = false;
+  let verifyGit = false;
   let json = false;
   let group: number | undefined;
   let fileArg = DEFAULT_FILE;
   let outArg = DEFAULT_FILE;
+  let renderedSite: string | undefined;
   let commit = BASELINE_COMMIT;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
+    if (arg === '--') continue;
     if (arg === '--init') {
       init = true;
+    } else if (arg === '--force') {
+      force = true;
+    } else if (arg === '--verify-git') {
+      verifyGit = true;
     } else if (arg === '--json') {
       json = true;
     } else if (arg === '--group') {
@@ -964,6 +965,15 @@ async function main(args: readonly string[]): Promise<number> {
         return 2;
       }
       outArg = value;
+    } else if (arg === '--rendered-site') {
+      const value = args[++i];
+      if (!value) {
+        console.error(
+          'Missing directory path after --rendered-site. Pass the built baseline directory.',
+        );
+        return 2;
+      }
+      renderedSite = value;
     } else if (arg === '--commit') {
       const value = args[++i];
       if (!value) {
@@ -977,12 +987,27 @@ async function main(args: readonly string[]): Promise<number> {
     }
   }
 
-  const inventory = await readBaselineInventory(REPO_ROOT, commit);
-
   if (init) {
-    const rows = buildInitialCoverageRows(inventory.sources, true);
     const outPath = resolve(REPO_ROOT, outArg);
+    if (!force) {
+      try {
+        await Deno.stat(outPath);
+        console.error(
+          `${outArg}:1 File already exists and may contain approved group mappings. ` +
+            'Pass --force to overwrite it, or write to a temporary path with --out.',
+        );
+        return 1;
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+    }
+    const inventory = await readBaselineInventory(REPO_ROOT, commit);
+    const rows = buildInitialCoverageRows(inventory.sources);
     await Deno.writeTextFile(outPath, JSON.stringify(rows, null, 2) + '\n');
+    const [sourcesSha256, sourceGroupSha256] = await Promise.all([
+      computeSourcesSha256(inventory.sources),
+      computeSourceGroupSha256(rows),
+    ]);
     if (json) {
       console.log(
         JSON.stringify(
@@ -996,6 +1021,8 @@ async function main(args: readonly string[]): Promise<number> {
             pageTs: inventory.pageTs,
             headings: inventory.headings,
             rows: rows.length,
+            sourcesSha256,
+            sourceGroupSha256,
           },
           null,
           2,
@@ -1018,7 +1045,7 @@ async function main(args: readonly string[]): Promise<number> {
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) {
       console.error(
-        `${relFile}:1 File not found. Generate it with "deno task docs:coverage --init".`,
+        `${relFile}:1 File not found. Restore ${relFile} from Git or initialize a new file with --init.`,
       );
       return 1;
     }
@@ -1030,55 +1057,78 @@ async function main(args: readonly string[]): Promise<number> {
     parsed = JSON.parse(rawJson);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    console.error(
-      `${relFile}:1 Invalid JSON: ${reason}. Fix the syntax or regenerate with --init.`,
-    );
+    console.error(`${relFile}:1 Invalid JSON: ${reason}. Correct the syntax and run again.`);
     return 1;
   }
 
   if (!Array.isArray(parsed)) {
     console.error(
-      `${relFile}:1 Expected a JSON array of coverage rows. Regenerate with "deno task docs:coverage --init".`,
+      `${relFile}:1 Expected a JSON array of coverage rows. Restore the array structure.`,
     );
     return 1;
   }
 
-  const [knownPages, knownModules] = await Promise.all([
-    readKnownPageAddresses(REPO_ROOT),
-    readWorkspaceModules(REPO_ROOT),
-  ]);
+  const knownTargets = await readKnownTargets(REPO_ROOT);
+  let baselineSources: readonly string[] | undefined;
+  let baselineManifest: CoverageBaselineManifest | undefined;
 
-  const result = validateCoverageRows({
+  if (verifyGit) {
+    const inventory = await readBaselineInventory(REPO_ROOT, commit);
+    baselineSources = inventory.sources;
+  }
+  baselineManifest = await readBaselineCoverageManifest(REPO_ROOT);
+
+  const result = await validateCoverageRows({
     rows: parsed,
     rawJson,
     file: relFile,
-    baselineSources: inventory.sources,
-    knownPages,
-    knownModules,
+    knownTargets,
+    baselineSources,
+    baselineManifest,
     group,
     commit,
   });
 
-  if (json) {
-    console.log(JSON.stringify(result, null, 2));
-  } else if (result.ok) {
-    const scope = group !== undefined ? ` (group ${group} complete)` : '';
-    console.log(
-      `PASS: ${result.rowCount} coverage rows match baseline ${commit.slice(0, 9)}` +
-        `, ${result.mappedCount} mapped${scope}.`,
-    );
-  } else {
-    for (const problem of result.problems.slice(0, 50)) {
-      console.error(`${problem.file}:${problem.line} ${problem.message}`);
-    }
-    if (result.problems.length > 50) {
-      console.error(`... and ${result.problems.length - 50} more errors.`);
-    }
-    console.error(
-      `FAIL: ${result.problems.length} coverage errors across ${result.rowCount} rows.`,
+  const extraProblems: CoverageProblem[] = [];
+  if (renderedSite) {
+    extraProblems.push(
+      ...await verifyRenderedAnchors(
+        parsed as CoverageRow[],
+        resolve(REPO_ROOT, renderedSite),
+        relFile,
+        rawJson,
+      ),
     );
   }
-  return result.ok ? 0 : 1;
+
+  const allProblems = [...result.problems, ...extraProblems];
+  const finalResult: CoverageValidationResult = {
+    ...result,
+    ok: allProblems.length === 0,
+    problems: allProblems,
+  };
+
+  if (json) {
+    console.log(JSON.stringify(finalResult, null, 2));
+  } else if (finalResult.ok) {
+    const scope = group !== undefined ? ` (group ${group} complete)` : '';
+    const gitNote = verifyGit ? ' [verified against Git]' : '';
+    console.log(
+      `PASS: ${finalResult.rowCount} coverage rows match baseline ${commit.slice(0, 9)}` +
+        `, ${finalResult.mappedCount} mapped${scope}${gitNote}.`,
+    );
+  } else {
+    for (const problem of finalResult.problems.slice(0, 50)) {
+      console.error(`${problem.file}:${problem.line} ${problem.message}`);
+    }
+    if (finalResult.problems.length > 50) {
+      console.error(`... and ${finalResult.problems.length - 50} more errors.`);
+    }
+    console.error(
+      `FAIL: ${finalResult.problems.length} coverage errors across ${finalResult.rowCount} rows.`,
+    );
+  }
+  return finalResult.ok ? 0 : 1;
 }
 
 if (import.meta.main) {

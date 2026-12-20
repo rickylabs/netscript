@@ -1165,5 +1165,16 @@
       "baselineFallbackProxyRate": 1,
       "fullReconstruction": "pass"
     }
+  },
+  "coverage": {
+    "commit": "3b6381ac211b96cfc1038aa81820c6c781ef00d2",
+    "files": 243,
+    "markdown": 234,
+    "vento": 4,
+    "pageTs": 5,
+    "headings": 1555,
+    "rows": 1798,
+    "sourcesSha256": "f165436fd5713d2050e1813561a5bd5af3d28b0e658d92e9ee6068e032a9bb44",
+    "sourceGroupSha256": "56f6b651ceb5d9a325717d195237aab48033a2365614576084222bce9b26fb10"
   }
 }

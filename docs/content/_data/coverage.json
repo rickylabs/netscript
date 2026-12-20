@@ -1693,7 +1693,7 @@
     "source": "explanation/durability-model.md#worked-example-user-onboarding",
     "group": 0,
     "to": "dropped",
-    "reason": "Replaced by the members invitation workflow across group 2 and the durability concept."
+    "reason": "Replaced by the members invitation workflow and the durability concept page."
   },
   {
     "source": "explanation/durability-model.md#what-a-crash-preserves",
@@ -1797,7 +1797,18 @@
   },
   {
     "source": "how-to/index.md#-areadatatitle-areadataurl-",
-    "group": 4
+    "group": 4,
+    "renderedAnchors": [
+      "web-layer",
+      "services-sdk",
+      "background-processing",
+      "durable-workflows",
+      "ai",
+      "data-persistence",
+      "identity-access",
+      "orchestration-runtime",
+      "observability"
+    ]
   },
   {
     "source": "how-to/index.md#preferred-netscript-paths",
@@ -2908,15 +2919,15 @@
     "group": 4
   },
   {
-    "source": "reference/config/index.md#netscriptconfigmerge-sub-path-config-merge",
+    "source": "reference/config/index.md#sub-path-config-merge",
     "group": 4
   },
   {
-    "source": "reference/config/index.md#netscriptconfigpaths-sub-path-config-paths",
+    "source": "reference/config/index.md#sub-path-config-paths",
     "group": 4
   },
   {
-    "source": "reference/config/index.md#netscriptconfigschemaplugins-sub-path-config-schema-plugins",
+    "source": "reference/config/index.md#sub-path-config-schema-plugins",
     "group": 4
   },
   {
@@ -4320,7 +4331,7 @@
     "group": 2
   },
   {
-    "source": "reference/streams/index.md#netscriptplugin-streamsservice-sub-path-service",
+    "source": "reference/streams/index.md#sub-path-service",
     "group": 2
   },
   {
@@ -4332,19 +4343,19 @@
     "group": 2
   },
   {
-    "source": "reference/streams/index.md#netscriptplugin-streamscli-sub-path-cli",
+    "source": "reference/streams/index.md#sub-path-cli",
     "group": 2
   },
   {
-    "source": "reference/streams/index.md#netscriptplugin-streamsscaffold-sub-path-scaffolding",
+    "source": "reference/streams/index.md#sub-path-scaffolding",
     "group": 2
   },
   {
-    "source": "reference/streams/index.md#netscriptplugin-streamse2e-sub-path-e2e",
+    "source": "reference/streams/index.md#sub-path-e2e",
     "group": 2
   },
   {
-    "source": "reference/streams/index.md#netscriptplugin-streamsaspire-sub-path-aspire",
+    "source": "reference/streams/index.md#sub-path-aspire",
     "group": 2
   },
   {
@@ -4536,7 +4547,7 @@
     "group": 1
   },
   {
-    "source": "reference/workers/index.md#netscriptplugin-workersservice-sub-path-service",
+    "source": "reference/workers/index.md#sub-path-service",
     "group": 1
   },
   {
