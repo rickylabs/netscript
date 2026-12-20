@@ -65,7 +65,9 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && !page.builder && page.frontMatter.type !== 'home' && <PageBar page={page} />}
+      {page && !page.builder && page.frontMatter.type !== 'home' && (
+        <PageBar site={site} page={page} />
+      )}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
         <main aria-label='Documentation' data-pagefind-body='' id='main-content' tabIndex={-1}>
@@ -143,7 +145,13 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   if (page.frontMatter.type === 'home') return <HomePage page={page} />;
   if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
-  const rows = readRows(page.blocks);
+  const chapter = findGroup(site.contents, page.key)?.section.title === 'Architecture';
+  const path = chapter ? page.blocks.find((b) => b.role === 'meta') : undefined;
+  const paragraph = path?.nodes[0];
+  const link = paragraph?.type === 'paragraph' ? paragraph.children[0] : undefined;
+  const rows = readRows(
+    link?.type === 'link' ? page.blocks.filter((b) => b !== path) : page.blocks,
+  );
   const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
@@ -188,6 +196,15 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
         style={{ gridRow: `1 / ${nextTaken(1)}` }}
       >
         <PageSections page={page} />
+        {link?.type === 'link' && (
+          <div class='system-path'>
+            <span>System path</span>
+            <strong>
+              <Markdown nodes={link.children} />
+            </strong>
+            <a href={link.url}>Open in System explorer →</a>
+          </div>
+        )}
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
         <>
@@ -208,7 +225,14 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
                 src={row.blocks[0].preview}
               />
             )}
-            <RowContent {...row} />
+            {chapter && row.blocks[0].role === 'next'
+              ? (
+                <nav class='chapter-next' aria-label='Next'>
+                  <span>Next</span>
+                  <Markdown nodes={row.blocks[0].nodes} />
+                </nav>
+              )
+              : <RowContent {...row} />}
           </div>
           {notes.length > 0 && (
             <div
@@ -256,7 +280,8 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
     ...row,
     wide: row.notes.length === 0 &&
       (columnsOf(row.blocks[0]) > 3 || isWideFigure(row.blocks[0]) ||
-        'drawing' in (row.blocks[0].part ?? {})),
+        (!!row.blocks[0].part && 'drawing' in row.blocks[0].part &&
+          row.blocks[0].part.drawing.name !== 'architecture')),
   }));
 }
 
@@ -362,6 +387,15 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
   const place = findGroup(site.contents, page.key);
   if (!place || page.key === 'reference') return null;
   const { section, group } = place;
+  if (section.title === 'Architecture') {
+    const index = group.pages.findIndex((p) => p.key === page.key);
+    return (
+      <nav class='docs-breadcrumb' data-chapter='' aria-label='Breadcrumb'>
+        <a href={pageAddress(site.baseUrl, group.pages[0].key)}>{section.title}</a> /{' '}
+        {String(index + 1).padStart(2, '0')}
+      </nav>
+    );
+  }
   return (
     <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
       <ol>

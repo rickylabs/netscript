@@ -1,9 +1,12 @@
 ---
-type: overview
+type: concept
 title: Plugins and generated code
-status: planned
-task: Identify the files a plugin contributes
-when: You are choosing where to start in the documentation
+status: shipped
+task: Trace a plugin contribution from its manifest to the host
+when: A plugin needs to expose a service or a generated registration conflicts
+symbols:
+  - '@netscript/plugin#definePlugin'
+  - '@netscript/plugin/config#validatePluginComposition'
 ---
 
 <!-- role: title -->
@@ -12,13 +15,99 @@ when: You are choosing where to start in the documentation
 
 <!-- role: lede -->
 
-A plugin manifest lists contributions such as services. The CLI reads the manifest when it generates
-the workspace. Keep changes to application logic in the source files that you own.
+A plugin declares what the host can load. The generator checks those declarations before a process
+starts.
+
+<!-- role: meta -->
+
+[Plugin contributions](/explore/?path=plugin-contributions)
 
 <!-- role: section -->
 
-## Related pages
+## Core and connector
 
 <!-- role: body -->
 
-- [Add a service](/reference/cli/service-add/)
+Keep domain code and ports in `packages/plugin-<name>-core`. The thin connector in `plugins/<name>`
+supplies the manifest and deployment entry points. For example, `@netscript/plugin-frontend-core`
+defines the frontend contracts that a host can consume.
+
+<!-- role: figure -->
+<!-- drawing: plugin-install -->
+
+The host loads the registry after the validator checks contribution names.
+
+<!-- role: section -->
+
+## Contribution axes
+
+<!-- role: body -->
+
+`definePlugin()` returns a `PluginBuilder` with 13 contribution methods whose names start with
+`with`. The validator groups contributions along 12 core axes in `CONTRIBUTION_AXES`. The
+`PluginContributions` type has 14 fields. For example, `withDoctor` registers checks under
+`cli.doctorChecks`.
+
+<!-- role: code -->
+<!-- file: plugins/billing/manifest.ts -->
+
+```ts
+import { definePlugin } from '@netscript/plugin';
+export function billingPlugin(version: string) {
+  return definePlugin('@example/billing', version)
+    .withDisplayName('Billing')
+    .withType('background-processor')
+    .build();
+}
+```
+
+<!-- role: body -->
+
+The workers connector exports its completed manifest as `workersPlugin`.
+
+<!-- role: section -->
+
+## Composition errors
+
+<!-- role: body -->
+
+The CLI and runtime bootstrap both call `validatePluginComposition`. If two plugins register the
+same service name, the result has `ok: false`. Its `diagnostics` array identifies the second plugin
+and the first owner. Rename one service before generating the registry again.
+
+<!-- role: code -->
+<!-- file: Composition diagnostic -->
+
+```text
+{
+  code: 'duplicate-contribution',
+  plugin: '@example/b',
+  axis: 'services',
+  identity: 'api',
+  conflictsWith: '@example/a',
+  message: 'Plugin "@example/b" declares "services" identity "api" but plugin "@example/a" already owns it on the root-owned axis.'
+}
+```
+
+<!-- role: section -->
+
+## Host registry
+
+<!-- role: body -->
+
+The CLI reads JSON manifests, uses regular expressions to extract declarations and runs
+child-process probes for plugin metadata. The generator writes static imports in deterministic
+order. Add a declaration to the connector and regenerate. Edits to the generated registry disappear
+on the next run.
+
+<!-- role: code -->
+<!-- file: Terminal -->
+
+```bash
+netscript plugin new billing
+netscript plugin doctor
+```
+
+<!-- role: next -->
+
+- [Jobs, workflows and streams](/architecture/jobs-workflows-and-streams/)

@@ -1,9 +1,12 @@
 ---
-type: overview
+type: concept
 title: Jobs, workflows and streams
-status: planned
-task: Choose how to run background work
-when: You are choosing where to start in the documentation
+status: shipped
+task: Choose who retries work and what a reconnecting client can replay
+when: Work outlives the request that started it
+symbols:
+  - '@netscript/plugin-workers-core/executor#MultiRuntimeTaskExecutor'
+  - '@netscript/plugin-streams-core#createDurableStream'
 ---
 
 <!-- role: title -->
@@ -12,15 +15,114 @@ when: You are choosing where to start in the documentation
 
 <!-- role: lede -->
 
-Workers run jobs and launch tasks in other runtimes. Sagas record workflow steps and compensation.
-Streams let a reader resume from an offset. Triggers can start work on a schedule or when a watched
-source changes.
+Workers retry a unit of work. Sagas record progress across steps. Streams let readers replay events
+from an offset.
+
+<!-- role: meta -->
+
+[Polyglot task](/explore/?path=polyglot-task)
 
 <!-- role: section -->
 
-## Related pages
+## Polyglot tasks
 
 <!-- role: body -->
 
-- [Run a job](/guides/jobs/run-a-job/)
-- [Durability](/concepts/durability/)
+Use `defineTask` in `@netscript/plugin-workers-core` when a
+[background job](/guides/jobs/run-a-job/) needs a subprocess. `MultiRuntimeTaskExecutor` selects one
+of seven built-in adapters, `deno`, `python`, `dotnet`, `shell`, `powershell`, `cmd` or
+`executable`. Use `executable` for a compiled Go, Rust or C++ program. Register a custom
+`TaskRuntimeAdapter` for another runtime.
+
+<!-- role: figure -->
+<!-- drawing: polyglot-task -->
+
+Send diagnostics to stderr. Write the result on the last line of stdout.
+
+<!-- role: body -->
+
+The runner passes `TRACEPARENT`, `TRACESTATE` and `CORRELATION_ID` when present. The child inherits
+the host environment. Only Deno tasks accept permission flags. Omitting permissions defaults to
+`--allow-all`. Restrict other runtimes with operating system controls.
+
+<!-- role: section -->
+
+## Durable work
+
+<!-- role: body -->
+
+A worker in `plugins/workers` claims a job under a lease. If the worker stops renewing it, another
+worker can repeat the job. Use an idempotency key for external effects and configure persistence for
+the queue and run store.
+
+<!-- role: body -->
+
+Use `plugins/sagas` when a failure should resume at a recorded step. A saga persists timers and
+compensation steps. The `./agent` entry point of `@netscript/plugin-sagas-core` handles
+`agent-action` sagas.
+
+<!-- role: section -->
+
+## Replayable streams
+
+<!-- role: body -->
+
+`plugins/streams` validates writes and serves authorized readers over HTTP and server-sent events
+(SSE). Use `@netscript/plugin-streams-core/tcp-sse` for dedicated HTTP/1.1 fanout. A reader can
+replay only the events the stream still retains.
+
+<!-- role: body -->
+
+An Expo client can resume at a saved offset with `@netscript/sdk/streams/consumer`. Use
+`./collections` and `./react` under the same streams entry point to update TanStack DB collections
+and render live rows.
+
+<!-- role: section -->
+
+## Triggers and delivery
+
+<!-- role: body -->
+
+Verify inbound webhook signatures with HMAC in `plugins/triggers`. Use `@netscript/cron` for
+schedules tied to a time zone and `@netscript/watchers` for file changes.
+
+<!-- role: body -->
+
+For an outbound webhook, commit the delivery request in the
+[command outbox](/architecture/services-and-contracts/#transactional-commands). Have the relay
+enqueue a worker delivery job.
+
+<!-- role: section -->
+
+## Storage and queues
+
+<!-- role: body -->
+
+`@netscript/database` supports `postgres`, `mssql`, `mysql` and `sqlite`. For PostgreSQL, use
+`./pg-fast` for the fast path and `./commands/postgres` for the command store.
+
+<!-- role: body -->
+
+`@netscript/kv` exposes `./kvdex` for collections, `./singleflight` to share a pending lookup,
+`./quota` for usage limits and `./redis` for Redis. Choose a `@netscript/queue` provider
+independently.
+
+<!-- role: code -->
+<!-- file: Queue providers -->
+
+```text
+deno-kv     redis     amqp     postgres
+```
+
+<!-- role: section -->
+
+## Dead letters
+
+<!-- role: body -->
+
+Choose a KV, PostgreSQL or Redis dead letter store. Inspect the last failure and
+[check the retry history](/concepts/durability/) before replaying a job with its original key.
+
+<!-- role: next -->
+
+- [AI agents and interfaces](/architecture/ai-agents-and-interfaces/)
