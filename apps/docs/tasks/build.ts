@@ -8,6 +8,7 @@
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress } from '../content/links.ts';
+import { writeAgentFiles } from './agent-files.ts';
 import { APP_ROOT, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
 import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
@@ -38,6 +39,8 @@ for (const key of keys) {
   }
 }
 
+const agentFiles = await writeAgentFiles(site, DIST_DIR);
+
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
 const styles = await measure(DIST_DIR, /\.css$/);
@@ -45,7 +48,9 @@ console.log(
   `Built ${keys.size} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
     `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}\n` +
     `  The most that one page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
-    `${kilobytes(heaviest.styles)} of styles with gzip, ${kilobytes(heaviest.fonts)} of fonts`,
+    `${kilobytes(heaviest.styles)} of styles with gzip, ${
+      kilobytes(heaviest.fonts)
+    } of fonts\n${agentFiles}`,
 );
 
 /** Request each page from the built server and write its HTML. */

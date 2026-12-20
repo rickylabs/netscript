@@ -1,3 +1,4 @@
+import { type CliCommand, loadPublicCommandTree } from './cli-command-tree.ts';
 import { checkResolvedPluginCaveats } from './plugin-caveat-policy.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './agent-docs-page-carrier.ts';
 import { resolve } from '@std/path';
@@ -465,60 +466,20 @@ async function readShippedAgentDocsCorpus(): Promise<{
 
 /** Materialize the live public CLI registry through its recursive catalog adapter. */
 export async function listPublicCommandPaths(): Promise<readonly string[]> {
-  interface PublicCliHost {
-    readonly cwd: () => string;
-    readonly resolvePath: (path?: string) => string;
-  }
-  interface EnumerableCommand {
-    readonly getName: () => string;
-    readonly getDescription: () => string;
-    readonly getCommands: () => readonly EnumerableCommand[];
-    readonly getOptions: () => readonly { readonly flags: readonly string[] }[];
-  }
-  interface PublicTreeModule {
-    readonly createPublicCommandRegistry: () => {
-      readonly program: (input: Record<string, unknown>) => EnumerableCommand;
-    };
-  }
-  interface PublicDependenciesModule {
-    readonly createPublicCommandDependencies: (host: PublicCliHost) => unknown;
-  }
   interface PublicCatalogModule {
-    readonly PublicCliCommandCatalog: new (root: EnumerableCommand) => {
+    readonly PublicCliCommandCatalog: new (root: CliCommand) => {
       readonly listCommands: () => Promise<readonly { readonly path: string }[]>;
     };
   }
 
-  const treeUrl = new URL(
-    '../../../packages/cli/src/public/features/root/public-command-tree.ts',
-    import.meta.url,
-  ).href;
-  const dependenciesUrl = new URL(
-    '../../../packages/cli/src/public/features/root/public-command-dependencies.ts',
-    import.meta.url,
-  ).href;
   const catalogUrl = new URL(
     '../../../packages/cli/src/public/features/agent/mcp/cli-mcp-adapters.ts',
     import.meta.url,
   ).href;
-  const [treeModule, dependenciesModule, catalogModule] = await Promise.all([
-    import(treeUrl) as Promise<PublicTreeModule>,
-    import(dependenciesUrl) as Promise<PublicDependenciesModule>,
+  const [rootCommand, catalogModule] = await Promise.all([
+    loadPublicCommandTree(),
     import(catalogUrl) as Promise<PublicCatalogModule>,
   ]);
-  const host: PublicCliHost = {
-    cwd: () => Deno.cwd(),
-    resolvePath: (path) => resolve(Deno.cwd(), path ?? '.'),
-  };
-  const rootCommand = treeModule.createPublicCommandRegistry().program({
-    name: 'netscript',
-    version: 'docs-accuracy',
-    description: 'Public command documentation accuracy check',
-    context: {
-      host,
-      dependencies: dependenciesModule.createPublicCommandDependencies(host),
-    },
-  });
   for (const option of RATIFIED_UI_PRESET_OPTIONS) {
     const command = rootCommand.getCommands().find((entry) => entry.getName() === option.command);
     if (!command?.getOptions().some((entry) => entry.flags.includes(option.flag))) {
