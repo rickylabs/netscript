@@ -3,12 +3,24 @@ import {
   type BrandRadiusPreset,
   findCatalogFont,
   isThemeGray,
+  radiusToCorners,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
+  type ThemeBorderPreset,
+  type ThemeCornerPreset,
+  type ThemeDensityPreset,
   type ThemeGroundPreset,
+  type ThemeLinePreset,
+  type ThemeShadowPreset,
   type ThemeTintLevel,
+  TOKEN_PRESETS,
 } from '@netscript/fresh-ui/token-config';
 import type { BrandThemeResult } from '@netscript/fresh-ui/tokens';
 import { TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
@@ -40,6 +52,14 @@ export interface ApplyBrandThemeInput {
   readonly heading?: string;
   readonly labelFont?: string;
   readonly numberFont?: string;
+  readonly corners?: ThemeCornerPreset;
+  readonly cardCorners?: ThemeCornerPreset;
+  readonly buttonCorners?: ThemeCornerPreset;
+  readonly fieldCorners?: ThemeCornerPreset;
+  readonly density?: ThemeDensityPreset;
+  readonly shadows?: ThemeShadowPreset;
+  readonly borders?: ThemeBorderPreset;
+  readonly lines?: ThemeLinePreset;
   readonly radius?: BrandRadiusPreset;
   readonly font?: string;
   /** Start from the theme instead of the settings that the app already has. */
@@ -103,6 +123,64 @@ export function parseBrandRadiusPreset(value: string): BrandRadiusPreset {
   }
   throw new Error(
     `Invalid --radius "${value}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate a CLI corner argument (`--corners`, `--card-corners`, `--button-corners`, `--field-corners`). */
+export function parseBrandCornerPreset(
+  value: string,
+  option: '--corners' | '--card-corners' | '--button-corners' | '--field-corners' = '--corners',
+): ThemeCornerPreset {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_CORNER_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeCornerPreset;
+  }
+  throw new Error(
+    `Invalid ${option} "${value}": expected one of ${THEME_CORNER_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate a CLI `--density` argument against Fresh UI's density presets. */
+export function parseBrandDensityPreset(value: string): ThemeDensityPreset {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_DENSITY_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeDensityPreset;
+  }
+  throw new Error(
+    `Invalid --density "${value}": expected one of ${THEME_DENSITY_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate a CLI `--shadows` argument against Fresh UI's shadow presets. */
+export function parseBrandShadowPreset(value: string): ThemeShadowPreset {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_SHADOW_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeShadowPreset;
+  }
+  throw new Error(
+    `Invalid --shadows "${value}": expected one of ${THEME_SHADOW_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate a CLI `--borders` argument against Fresh UI's border-width presets. */
+export function parseBrandBorderPreset(value: string): ThemeBorderPreset {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_BORDER_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeBorderPreset;
+  }
+  throw new Error(
+    `Invalid --borders "${value}": expected one of ${THEME_BORDER_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate a CLI `--lines` argument against Fresh UI's line-contrast presets. */
+export function parseBrandLinePreset(value: string): ThemeLinePreset {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_LINE_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeLinePreset;
+  }
+  throw new Error(
+    `Invalid --lines "${value}": expected one of ${THEME_LINE_PRESETS.join(', ')}.`,
   );
 }
 
@@ -181,7 +259,15 @@ export async function writeBrandTheme(
     heading: wanted.heading,
     labelFont: wanted['label-font'],
     numberFont: wanted['number-font'],
-    radius: wanted.radius,
+    corners: wanted.corners,
+    cardCorners: wanted['card-corners'],
+    buttonCorners: wanted['button-corners'],
+    fieldCorners: wanted['field-corners'],
+    density: wanted.density,
+    shadows: wanted.shadows,
+    borders: wanted.borders,
+    lines: wanted.lines,
+    ...(wanted.corners === undefined && wanted.radius ? { radius: wanted.radius } : {}),
     font: wanted.font,
   };
   const brand = tokenEngine?.generateBrandTheme
@@ -195,11 +281,23 @@ export async function writeBrandTheme(
   );
   let presetChanged = false;
   if (await fs.exists(presetPath)) {
-    const { fontImports: earlier, ...recorded } = JSON.parse(await fs.readFile(presetPath));
+    const parsed = JSON.parse(await fs.readFile(presetPath)) as Record<string, unknown>;
+    const { fontImports: _earlierFonts, ...recorded } = parsed;
     const { fontImports } = brand;
-    presetChanged = JSON.stringify(earlier) !== JSON.stringify(fontImports);
+    const next: Record<string, unknown> = {
+      ...recorded,
+      ...(fontImports ? { fontImports } : {}),
+    };
+    const presetMeta = typeof recorded.id === 'string'
+      ? TOKEN_PRESETS.find((entry) => entry.id === recorded.id)
+      : undefined;
+    if (brand.density) {
+      if ('density' in next || presetMeta) next.density = brand.density;
+    } else if (presetMeta && 'density' in next && next.density !== presetMeta.density) {
+      next.density = presetMeta.density;
+    }
+    presetChanged = JSON.stringify(parsed) !== JSON.stringify(next);
     if (presetChanged) {
-      const next = { ...recorded, ...(fontImports ? { fontImports } : {}) };
       await fs.writeFile(presetPath, `${JSON.stringify(next, null, 2)}\n`);
     }
   }
@@ -223,7 +321,14 @@ export async function writeBrandTheme(
       ...(brand.heading ? { heading: brand.heading } : {}),
       ...(brand.labelFont ? { 'label-font': brand.labelFont } : {}),
       ...(brand.numberFont ? { 'number-font': brand.numberFont } : {}),
-      ...(brand.radius ? { radius: brand.radius } : {}),
+      ...(brand.corners ? { corners: brand.corners } : {}),
+      ...(brand.cardCorners ? { 'card-corners': brand.cardCorners } : {}),
+      ...(brand.buttonCorners ? { 'button-corners': brand.buttonCorners } : {}),
+      ...(brand.fieldCorners ? { 'field-corners': brand.fieldCorners } : {}),
+      ...(brand.density ? { density: brand.density } : {}),
+      ...(brand.shadows ? { shadows: brand.shadows } : {}),
+      ...(brand.borders ? { borders: brand.borders } : {}),
+      ...(brand.lines ? { lines: brand.lines } : {}),
       ...(brand.font ? { font: brand.font } : {}),
     },
     brand,
@@ -246,16 +351,23 @@ export async function applyBrandTheme(
     input.gray === undefined && input.tint === undefined && input.ground === undefined &&
     input.body === undefined && input.heading === undefined &&
     input.labelFont === undefined && input.numberFont === undefined &&
+    input.corners === undefined && input.cardCorners === undefined &&
+    input.buttonCorners === undefined && input.fieldCorners === undefined &&
+    input.density === undefined && input.shadows === undefined &&
+    input.borders === undefined && input.lines === undefined &&
     input.radius === undefined && input.font === undefined && !input.reset
   ) {
     throw new Error(
-      'Specify at least one setting: --primary <color>, --primary-dark <color>, --gray <family|hue-N>, --tint low|medium|high, --ground white|soft|tinted|paper|deep, --body <font>, --heading <font>, --label-font <font>, --number-font <font>, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
+      'Specify at least one setting: --primary <color>, --primary-dark <color>, --gray <family|hue-N>, --tint low|medium|high, --ground white|soft|tinted|paper|deep, --body <font>, --heading <font>, --label-font <font>, --number-font <font>, --corners sharp|small|medium|large|round, --card-corners, --button-corners, --field-corners, --density dense|compact|comfortable|chunky|airy, --shadows none|menus|soft|float|deep|offset|block, --borders thin|medium|thick, --lines quiet|clear|ink, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
     );
   }
   if (input.font !== undefined && input.body !== undefined) {
     throw new Error(
       'Use --body for a font of the catalog or --font for another font, not both.',
     );
+  }
+  if (input.corners !== undefined && input.radius !== undefined) {
+    throw new Error('Use --corners or --radius, not both.');
   }
   const gray = input.gray !== undefined ? parseBrandGrayPreset(input.gray) : undefined;
   const tint = input.tint !== undefined ? parseBrandTintPreset(input.tint) : undefined;
@@ -270,6 +382,22 @@ export async function applyBrandTheme(
   const numberFont = input.numberFont !== undefined
     ? parseBrandFontPreset(input.numberFont, '--number-font')
     : undefined;
+  const corners = input.corners !== undefined
+    ? parseBrandCornerPreset(input.corners, '--corners')
+    : undefined;
+  const cardCorners = input.cardCorners !== undefined
+    ? parseBrandCornerPreset(input.cardCorners, '--card-corners')
+    : undefined;
+  const buttonCorners = input.buttonCorners !== undefined
+    ? parseBrandCornerPreset(input.buttonCorners, '--button-corners')
+    : undefined;
+  const fieldCorners = input.fieldCorners !== undefined
+    ? parseBrandCornerPreset(input.fieldCorners, '--field-corners')
+    : undefined;
+  const density = input.density !== undefined ? parseBrandDensityPreset(input.density) : undefined;
+  const shadows = input.shadows !== undefined ? parseBrandShadowPreset(input.shadows) : undefined;
+  const borders = input.borders !== undefined ? parseBrandBorderPreset(input.borders) : undefined;
+  const lines = input.lines !== undefined ? parseBrandLinePreset(input.lines) : undefined;
   if (input.radius !== undefined) {
     parseBrandRadiusPreset(input.radius);
   }
@@ -278,10 +406,22 @@ export async function applyBrandTheme(
   await assertTokenApp(input.root, fs);
   const config = await readUiConfig(input.root, fs);
   const state = input.reset ? {} : await readAppThemeState(input.root, config, fs);
-  const { font: earlierFont, body: earlierBody, ...others } = state.settings ?? {};
+  const {
+    font: earlierFont,
+    body: earlierBody,
+    radius: earlierRadius,
+    corners: earlierCorners,
+    ...others
+  } = state.settings ?? {};
   // --font and --body set the same font, so the new one takes the place of the other.
+  // Legacy `radius` in components.json is read as `corners`.
+  const normalizedEarlierCorners = earlierCorners ??
+    (earlierRadius ? radiusToCorners(earlierRadius) : undefined);
   const earlier: UiThemeSettings = {
     ...others,
+    ...(normalizedEarlierCorners && corners === undefined && input.radius === undefined
+      ? { corners: normalizedEarlierCorners }
+      : {}),
     ...(earlierFont && !input.body ? { font: earlierFont } : {}),
     ...(earlierBody && !input.font ? { body: earlierBody } : {}),
   };
@@ -295,6 +435,14 @@ export async function applyBrandTheme(
     heading,
     'label-font': labelFont,
     'number-font': numberFont,
+    corners,
+    'card-corners': cardCorners,
+    'button-corners': buttonCorners,
+    'field-corners': fieldCorners,
+    density,
+    shadows,
+    borders,
+    lines,
     radius: input.radius,
     font: input.font,
   }).filter(([, value]) => value !== undefined);

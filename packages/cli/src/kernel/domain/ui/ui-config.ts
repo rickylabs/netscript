@@ -1,9 +1,14 @@
 import {
   BRAND_RADIUS_PRESETS,
   isThemeGray,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
 } from '@netscript/fresh-ui/token-config';
 import { z } from 'zod';
@@ -78,6 +83,14 @@ export const UiThemeSettingsSchema = z.object({
   heading: catalogFontId.optional(),
   'label-font': catalogFontId.optional(),
   'number-font': catalogFontId.optional(),
+  corners: z.enum(THEME_CORNER_PRESETS).optional(),
+  'card-corners': z.enum(THEME_CORNER_PRESETS).optional(),
+  'button-corners': z.enum(THEME_CORNER_PRESETS).optional(),
+  'field-corners': z.enum(THEME_CORNER_PRESETS).optional(),
+  density: z.enum(THEME_DENSITY_PRESETS).optional(),
+  shadows: z.enum(THEME_SHADOW_PRESETS).optional(),
+  borders: z.enum(THEME_BORDER_PRESETS).optional(),
+  lines: z.enum(THEME_LINE_PRESETS).optional(),
   radius: z.enum(BRAND_RADIUS_PRESETS).optional(),
   font: z.string().min(1).optional(),
 }).strict();

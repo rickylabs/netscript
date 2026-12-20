@@ -1,5 +1,5 @@
 import { resolve } from '@std/path';
-import { formatThemeCode, THEME_SETTINGS } from '@netscript/fresh-ui/token-config';
+import { formatThemeCode, radiusToCorners, THEME_SETTINGS } from '@netscript/fresh-ui/token-config';
 import type { FileSystemPort } from '../../../../ports/file-system-port.ts';
 import {
   assertTokenApp,
@@ -36,14 +36,18 @@ export async function readAppThemeCode(root: string, fs: FileSystemPort): Promis
     );
   }
   const { radius, font, ...brand } = settings ?? {};
-  if (radius) notes.push(`A code cannot hold the corner radius yet: ${radius}.`);
+  const corners = brand.corners ?? (radius ? radiusToCorners(radius) : undefined);
   if (font) notes.push(`A code cannot hold a custom font stack: ${font}.`);
   const icons = THEME_SETTINGS.find(({ name }) => name === 'icons')?.values?.includes(iconLibrary);
   if (!icons) notes.push(`A code cannot hold the icon set "${iconLibrary}".`);
   return {
     code: formatThemeCode({
       theme,
-      settings: { ...brand, ...(icons ? { icons: iconLibrary } : {}) },
+      settings: {
+        ...brand,
+        ...(corners ? { corners } : {}),
+        ...(icons ? { icons: iconLibrary } : {}),
+      },
     }),
     notes,
   };

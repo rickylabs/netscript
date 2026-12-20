@@ -1,3 +1,4 @@
+import { THEME_DENSITY_PRESETS } from '@netscript/fresh-ui/token-config';
 import { join } from '@std/path';
 import {
   TOKEN_ASSET_DIR,
@@ -142,16 +143,29 @@ export async function buildAppTokens(
       const existingPreset = JSON.parse(await fs.readFile(resolvedOutputs[presetIndex].path)) as {
         readonly id?: unknown;
         readonly fontImports?: unknown;
+        readonly density?: unknown;
       };
-      if (
-        existingPreset.id === result.preset &&
-        Array.isArray(existingPreset.fontImports) &&
-        existingPreset.fontImports.every((entry) => typeof entry === 'string')
-      ) {
+      if (existingPreset.id === result.preset) {
         const rebuiltPreset = JSON.parse(contents[presetIndex]) as Record<string, unknown>;
-        contents[presetIndex] = `${
-          JSON.stringify({ ...rebuiltPreset, fontImports: existingPreset.fontImports }, null, 2)
-        }\n`;
+        let changed = false;
+        if (
+          Array.isArray(existingPreset.fontImports) &&
+          existingPreset.fontImports.every((entry) => typeof entry === 'string')
+        ) {
+          rebuiltPreset.fontImports = existingPreset.fontImports;
+          changed = true;
+        }
+        if (
+          typeof existingPreset.density === 'string' &&
+          (THEME_DENSITY_PRESETS as readonly string[]).includes(existingPreset.density) &&
+          existingPreset.density !== rebuiltPreset.density
+        ) {
+          rebuiltPreset.density = existingPreset.density;
+          changed = true;
+        }
+        if (changed) {
+          contents[presetIndex] = `${JSON.stringify(rebuiltPreset, null, 2)}\n`;
+        }
       }
     } catch {
       // Malformed theme-preset.json is replaced cleanly by the fresh build output.

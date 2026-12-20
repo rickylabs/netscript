@@ -1,10 +1,15 @@
 import { Command } from '@cliffy/command';
 import {
   applyBrandTheme,
+  parseBrandBorderPreset,
+  parseBrandCornerPreset,
+  parseBrandDensityPreset,
   parseBrandFontPreset,
   parseBrandGrayPreset,
   parseBrandGroundPreset,
+  parseBrandLinePreset,
   parseBrandRadiusPreset,
+  parseBrandShadowPreset,
   parseBrandTintPreset,
 } from '../../../../kernel/application/tokens/apply-brand-theme.ts';
 import type { UiRegistryDependencies } from '../../../../kernel/application/ui/v2/registry-client.ts';
@@ -28,6 +33,14 @@ interface UiThemeCommandOptions {
   readonly heading?: string;
   readonly labelFont?: string;
   readonly numberFont?: string;
+  readonly corners?: string;
+  readonly cardCorners?: string;
+  readonly buttonCorners?: string;
+  readonly fieldCorners?: string;
+  readonly density?: string;
+  readonly shadows?: string;
+  readonly borders?: string;
+  readonly lines?: string;
   readonly radius?: string;
   readonly font?: string;
   readonly reset?: boolean;
@@ -43,7 +56,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   return new Command()
     .name('ui:theme')
     .description(
-      'Set the colors, grays, fonts and corner radius of an app, with a WCAG AA contrast check',
+      'Set the colors, grays, fonts, corners, density, shadows, borders and lines of an app, with a WCAG AA contrast check',
     )
     .option(
       '--primary <color:string>',
@@ -69,7 +82,36 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     .option('--heading <font:string>', 'Font for headings, for example newsreader')
     .option('--label-font <font:string>', 'Font for buttons, labels and badges')
     .option('--number-font <font:string>', 'Font for numbers in tables and charts')
-    .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
+    .option(
+      '--corners <scale:string>',
+      'Corner radius scale for every role (sharp, small, medium, large, or round)',
+    )
+    .option(
+      '--card-corners <scale:string>',
+      'Corner radius scale for cards, dialogs, sheets and menus (wins over --corners)',
+    )
+    .option(
+      '--button-corners <scale:string>',
+      'Corner radius scale for buttons, navigation items, tabs and badges (wins over --corners)',
+    )
+    .option(
+      '--field-corners <scale:string>',
+      'Corner radius scale for inputs, selects and text areas (wins over --corners)',
+    )
+    .option(
+      '--density <level:string>',
+      'Heights, paddings and gaps (dense, compact, comfortable, chunky, or airy)',
+    )
+    .option(
+      '--shadows <style:string>',
+      'Shadows of cards, controls, menus and top bars (none, menus, soft, float, deep, offset, or block)',
+    )
+    .option('--borders <width:string>', 'Border width (thin: 1px, medium: 1.5px, or thick: 2px)')
+    .option(
+      '--lines <contrast:string>',
+      'Contrast of card borders and rules (quiet, clear, or ink)',
+    )
+    .option('--radius <scale:string>', 'Alias of --corners (sharp, default, or soft)')
     .option(
       '--font <family:string>',
       'Font for text that is not in the catalog, as a family or a CSS font stack',
@@ -105,6 +147,28 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       const numberFont = options.numberFont !== undefined
         ? parseBrandFontPreset(options.numberFont, '--number-font')
         : undefined;
+      const corners = options.corners !== undefined
+        ? parseBrandCornerPreset(options.corners, '--corners')
+        : undefined;
+      const cardCorners = options.cardCorners !== undefined
+        ? parseBrandCornerPreset(options.cardCorners, '--card-corners')
+        : undefined;
+      const buttonCorners = options.buttonCorners !== undefined
+        ? parseBrandCornerPreset(options.buttonCorners, '--button-corners')
+        : undefined;
+      const fieldCorners = options.fieldCorners !== undefined
+        ? parseBrandCornerPreset(options.fieldCorners, '--field-corners')
+        : undefined;
+      const density = options.density !== undefined
+        ? parseBrandDensityPreset(options.density)
+        : undefined;
+      const shadows = options.shadows !== undefined
+        ? parseBrandShadowPreset(options.shadows)
+        : undefined;
+      const borders = options.borders !== undefined
+        ? parseBrandBorderPreset(options.borders)
+        : undefined;
+      const lines = options.lines !== undefined ? parseBrandLinePreset(options.lines) : undefined;
       const radius = options.radius !== undefined
         ? parseBrandRadiusPreset(options.radius)
         : undefined;
@@ -120,6 +184,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           heading,
           labelFont,
           numberFont,
+          corners,
+          cardCorners,
+          buttonCorners,
+          fieldCorners,
+          density,
+          shadows,
+          borders,
+          lines,
           radius,
           font: options.font,
           reset: options.reset,
@@ -153,6 +225,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               labelFont: result.brand.labelFont,
               numberFont: result.brand.numberFont,
               fontImports: result.brand.fontImports,
+              corners: result.brand.corners,
+              cardCorners: result.brand.cardCorners,
+              buttonCorners: result.brand.buttonCorners,
+              fieldCorners: result.brand.fieldCorners,
+              density: result.brand.density,
+              shadows: result.brand.shadows,
+              borders: result.brand.borders,
+              lines: result.brand.lines,
               radius: result.brand.radius,
               font: result.brand.font,
               adjustments: result.brand.adjustments,
@@ -209,6 +289,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.brand.heading) print(`  heading: ${result.brand.heading}`);
       if (result.brand.labelFont) print(`  label-font: ${result.brand.labelFont}`);
       if (result.brand.numberFont) print(`  number-font: ${result.brand.numberFont}`);
+      if (result.brand.corners) print(`  corners: ${result.brand.corners}`);
+      if (result.brand.cardCorners) print(`  card-corners: ${result.brand.cardCorners}`);
+      if (result.brand.buttonCorners) print(`  button-corners: ${result.brand.buttonCorners}`);
+      if (result.brand.fieldCorners) print(`  field-corners: ${result.brand.fieldCorners}`);
+      if (result.brand.density) print(`  density: ${result.brand.density}`);
+      if (result.brand.shadows) print(`  shadows: ${result.brand.shadows}`);
+      if (result.brand.borders) print(`  borders: ${result.brand.borders}`);
+      if (result.brand.lines) print(`  lines: ${result.brand.lines}`);
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
       print(
