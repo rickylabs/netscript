@@ -50,8 +50,9 @@ export const PAYLOAD_BUDGETS = {
   //   top bar: measured 404,936 -> 413,598 raw and 57,506 gzip.
   // + #3070 shop parts (product-card, price, quantity, facts), the filters above a list with their
   //   sheet on a phone (filter-form), and page numbers in one row, aligned labels of the table and
-  //   smaller page margins on a phone: measured 413,598 -> 425,792 raw and 57,506 -> 59,951 gzip.
-  componentCss: { raw: 426_000, gzip: 60_000 },
+  //   smaller page margins on a phone, hover and press of plain buttons (button): measured
+  //   413,598 -> 426,544 raw and 57,506 -> 60,096 gzip.
+  componentCss: { raw: 427_000, gzip: 60_200 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
