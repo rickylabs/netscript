@@ -5,6 +5,10 @@ function openSearch() {
 for (const button of document.querySelectorAll('.docs-search')) {
   button.addEventListener('focus', load);
   button.addEventListener('click', openSearch);
+  const key = button.querySelector('kbd');
+  if (key) {
+    key.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+  }
 }
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing || event.altKey) return;

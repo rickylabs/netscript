@@ -66,6 +66,8 @@ function Edge({ label }: { label: string }): VNode {
 function Placement({ heading, blocks }: Part): VNode {
   const caller = blocks[0].nodes[0];
   if (caller.type !== 'code') throw new Error('Expected the service caller');
+  const callerFile = blocks[0].notes.file?.replace(/\s*\(excerpt\)$/, '');
+  if (!callerFile) throw new Error('Expected the service caller file path');
   const [inside, unified, separate, remote, more] = blocks[1].nodes;
   return (
     <section class='placement panel' data-switch=''>
@@ -79,7 +81,8 @@ function Placement({ heading, blocks }: Part): VNode {
       </div>
       <div class='caller'>
         <span>
-          <Icon name='file-code' size={16} />apps/web/routes/members.tsx
+          <Icon name='file-code' size={16} />
+          {callerFile}
         </span>
         <pre><code>{caller.value}</code></pre>
       </div>

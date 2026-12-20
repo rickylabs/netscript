@@ -96,7 +96,7 @@ deno task build
 - [Polyglot tasks](/#run-a-python-task) _Deno, Python, .NET, shell, PowerShell, cmd, executables and
   custom adapters_
 - [Durable sagas](/reference/plugin-sagas/)
-- [Replayable streams and Expo](/reference/plugin-streams/)
+- [Replayable streams](/reference/plugin-streams/)
 - [Triggers, cron and watchers](/reference/plugin-triggers/)
 - [Databases, KV and queues](/concepts/durability/)
 

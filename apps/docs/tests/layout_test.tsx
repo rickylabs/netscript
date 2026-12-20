@@ -272,6 +272,8 @@ Deno.test('the home index, interactive examples, links and Markdown share one so
   assertHomeHtml(home);
   assertBenchmarkHtml(render(site, 'benchmarks'));
   assertStringIncludes(home, `${TOOL_NAMES.length} tools for docs`);
+  assertStringIncludes(home, 'apps/my-app-web/routes/members/invite.tsx');
+  assert(!home.includes('apps/web/routes/members.tsx'));
   assertStringIncludes(home, '/docs/preview/explore/?path=service-placement&amp;edge=sdk-service');
   assertEquals(home.match(/role="tabpanel"/g)?.length, 11);
   assertEquals(home.match(/data-switch=/g)?.length, 3);
