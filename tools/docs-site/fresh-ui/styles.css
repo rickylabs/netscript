@@ -167,8 +167,8 @@
 .ns-parts .ns-chip { inline-size: 12px; block-size: 12px; }
 .ns-pairs > summary { display: flex; align-items: center; gap: var(--ns-space-2); min-height: 44px; font-size: var(--ns-text-sm); }
 .ns-pairs > summary > .ns-chevron { margin-inline-start: auto; }
-.ns-pairs:not([data-result='passed']) > summary > .ns-glyph { display: none; }
-.ns-pairs[data-result='failed'] > summary { color: var(--ns-destructive-text); font-weight: var(--ns-weight-strong); }
+.ns-pairs:not([data-state='passed']) > summary > .ns-glyph { display: none; }
+.ns-pairs[data-state='error'] > summary { color: var(--ns-destructive-text); font-weight: var(--ns-weight-strong); }
 .ns-pairs [data-pairs-body] { max-height: 340px; overflow: auto; }
 .ns-builder .ns-pair-table { display: table; width: 100%; margin: var(--ns-space-2) 0 0; border-collapse: collapse; font-size: var(--ns-text-caption); }
 .ns-builder .ns-pair-table :is(th, td) { padding: 6px var(--ns-space-2) 6px 0; border: 0; border-bottom: 1px solid var(--ns-border-subtle); background: none; font-size: inherit; text-align: start; vertical-align: middle; overflow-wrap: anywhere; }

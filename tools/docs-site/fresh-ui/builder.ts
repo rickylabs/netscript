@@ -156,13 +156,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const showCheck = (unavailable: boolean): void => {
     const results = unavailable ? undefined : checked?.outcome.pairs;
     const failed = results?.filter((pair) => !pair.passed).length;
-    pairs.dataset.result = unavailable
-      ? 'unavailable'
-      : !results
-      ? ''
-      : failed
-      ? 'failed'
-      : 'passed';
+    pairs.dataset.state = unavailable ? 'unavailable' : !results ? '' : failed ? 'error' : 'passed';
     text(
       '[data-pairs-title]',
       unavailable
@@ -565,7 +559,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     showCodeError('');
     say(
       'Theme code opened.' +
-        (pairs.dataset.result === 'unavailable' ? status.dataset.noColor! : ''),
+        (pairs.dataset.state === 'unavailable' ? status.dataset.noColor! : ''),
     );
   };
   let opening = Promise.resolve();

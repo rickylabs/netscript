@@ -226,7 +226,9 @@ Deno.test('the commands create, change and describe an app at the release of the
 Deno.test('every setting of a theme code has a row that can go back and stay', () => {
   const html = builderPage(catalog).content;
   for (const { name, values } of THEME_SETTINGS) {
-    for (const part of ['setting', 'pick', 'current', 'back', 'lock']) {
+    // A group with one setting shows its choices at once, without a row that opens.
+    const alone = Object.values(SETTING_GROUPS).some((group) => group.join() === name);
+    for (const part of ['setting', 'back', 'lock', ...(alone ? [] : ['pick', 'current'])]) {
       assertEquals(html.split(`data-${part}="${name}"`).length, 2, `${name} ${part}`);
     }
     for (const value of values ?? []) assert(html.includes(`name="${name}" value="${value}"`));
