@@ -24,8 +24,9 @@ import { Stepper } from '@app/components/ui/stepper.tsx';
 import { Switch } from '@app/components/ui/switch.tsx';
 import { Textarea } from '@app/components/ui/textarea.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+import { Pages } from './pages.tsx';
 import { money, ORDER_LINES, PRODUCT_COUNTS, PRODUCT_STATUS, PRODUCTS } from './shop.ts';
-import { Count, Facts, Pages, Person, screenHref, ShopShell, Tile, Widget } from './shell.tsx';
+import { Count, Facts, Person, screenHref, ShopShell, Tile, Widget } from './shell.tsx';
 
 const choices = (...labels: string[]) => labels.map((label) => ({ value: label, label }));
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
+  In Orders, a ring shows the refund rate against the shop’s limit.
+
 - Brutal adds black outlines and offset shadows in both light and dark mode. In Orders,
   the bars below each figure show five weeks of data. Selected rows turn yellow.
 

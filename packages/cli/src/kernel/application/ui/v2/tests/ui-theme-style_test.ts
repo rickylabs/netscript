@@ -96,6 +96,7 @@ function testTokens(): TokenEnginePort {
           'liquid',
           'bloom',
           'brutal',
+          'tactile',
           'ledger',
         ],
         sources: {},
@@ -276,6 +277,7 @@ Deno.test('the built-in styles add their rules to the installed files and switch
     const style of [
       'style-bloom',
       'style-brutal',
+      'style-tactile',
       'style-cupertino',
       'style-fluent',
       'style-liquid',
@@ -296,7 +298,10 @@ Deno.test('the built-in styles add their rules to the installed files and switch
       "[data-state='selected']",
     );
     const styledButton = await fs.readFile(CSS);
-    if (style === 'style-brutal') {
+    if (style === 'style-tactile') {
+      assertStringIncludes(installed, '--ns-tactile-inset-shade');
+      assertStringIncludes(styledButton, '--ns-tactile-convex-start');
+    } else if (style === 'style-brutal') {
       assertStringIncludes(installed, '--ns-block-yellow');
       assertStringIncludes(styledButton, '--ns-ink-fg');
     } else if (style === 'style-bloom') {
