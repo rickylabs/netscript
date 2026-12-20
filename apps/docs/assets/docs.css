@@ -6,7 +6,7 @@
   --docs-notes: 22.5rem;
   --docs-text: calc(var(--ns-prose-measure) + var(--ns-space-4));
   --docs-contents: var(--ns-sidebar-width);
-  --docs-header: var(--ns-topbar-height);
+  --docs-header: 72px;
   --docs-page: var(--ns-page-padding-x);
 
   scroll-padding-top: calc(var(--docs-header) + var(--ns-space-6));

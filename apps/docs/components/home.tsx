@@ -1,206 +1,309 @@
-/**
- * The home page: a command beside the title, and sections that each have their own layout.
- *
- * The Markdown file names the layout of a section in a note, such as `<!-- layout: rows -->`. The
- * section then has the blocks below its heading, and the parts with a heading of their own.
- */
-import { Icon, type IconProps } from '@netscript/fresh-ui/primitives';
-import { NETSCRIPT_MARKS } from '@registry/lib/netscript-icons.ts';
-import type { Code, Link, Paragraph } from 'mdast';
-import type { ComponentChildren, VNode } from 'preact';
+/** Home sections share their headings, links and checked code with the Markdown copy. */
+import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
+import type { Link, RootContent } from 'mdast';
+import type { VNode } from 'preact';
 import { type Block, type Page, textOf } from '../content/page.ts';
-import type { Role } from '../content/roles.ts';
-import { ButtonLink } from './button.tsx';
-import { CodeBlock, CopyButton } from './code/block.tsx';
-import { FigureDrawing } from './drawings/mod.tsx';
+import { CopyButton } from './code/block.tsx';
 import { Markdown } from './markdown.tsx';
 
-/** A heading with the blocks below it. */
 interface Part {
-  readonly heading: Block;
-  readonly blocks: readonly Block[];
+  heading: Block;
+  blocks: readonly Block[];
 }
 
-interface Section extends Part {
-  readonly parts: readonly Part[];
-}
-
-export function HomePage({ page }: { page: Page }): VNode {
-  const first = page.blocks.findIndex(({ role }) => role === 'section');
-  const hero = page.blocks.slice(0, first < 0 ? undefined : first);
-  const sections = first < 0 ? [] : split(page.blocks.slice(first), 'section').map(readSection);
-  return (
-    <article class='home'>
-      <header class='home-hero'>
-        <div>{hero.filter(({ role }) => role === 'title' || role === 'lede').map(renderBlock)}</div>
-        <div>{hero.filter(({ role }) => role !== 'title' && role !== 'lede').map(renderBlock)}</div>
-      </header>
-      {sections.map((section) => (
-        <section
-          key={section.heading.line}
-          class={`home-section home-${section.heading.notes.layout ?? 'files'}`}
-        >
-          <SectionContent {...section} />
-        </section>
-      ))}
-    </article>
-  );
-}
-
-/** The blocks of each part, which begins at a block with the role. */
-function split(blocks: readonly Block[], role: Role): readonly Part[] {
-  const starts = blocks.flatMap((block, index) => block.role === role ? [index] : []);
-  return starts.map((start, index) => ({
+function split(blocks: readonly Block[], role: Block['role']): Part[] {
+  const starts = blocks.flatMap((b, i) => b.role === role ? [i] : []);
+  return starts.map((start, i) => ({
     heading: blocks[start],
-    blocks: blocks.slice(start + 1, starts[index + 1]),
+    blocks: blocks.slice(start + 1, starts[i + 1]),
   }));
 }
 
-function readSection({ heading, blocks }: Part): Section {
-  const first = blocks.findIndex(({ role }) => role === 'subsection');
-  return first < 0 ? { heading, blocks, parts: [] } : {
-    heading,
-    blocks: blocks.slice(0, first),
-    parts: split(blocks.slice(first), 'subsection'),
-  };
+function links(node: RootContent): Link[] {
+  if (node.type !== 'paragraph') throw new Error('Expected a paragraph of home links');
+  return node.children.filter((child): child is Link => child.type === 'link');
 }
 
-function SectionContent({ heading, blocks, parts }: Section): VNode {
-  const intro = blocks.filter(({ role }) => role === 'body');
-  const rest = blocks.filter(({ role }) => role !== 'body');
-  const head = (
-    <div class='home-section__head'>
-      <Markdown nodes={heading.nodes} />
-      {intro.map(renderBlock)}
+function Links({ node }: { node: RootContent }): VNode {
+  return (
+    <>
+      {links(node).map((link) => (
+        <a key={link.url} href={link.url}>
+          {textOf(link.children)}
+          <Icon name='arrow-right' size={13} />
+        </a>
+      ))}
+    </>
+  );
+}
+
+function Command({ node }: { node: RootContent }): VNode {
+  if (node.type !== 'code') throw new Error('Expected a shell command');
+  return (
+    <div data-copy-block='' class='home-command'>
+      <Icon name='terminal' size={18} />
+      <pre><code>{node.value}</code></pre>
+      <CopyButton />
     </div>
   );
-  switch (heading.notes.layout) {
-    case 'rows':
-      return (
-        <>
-          {head}
-          <div>{parts.map((part) => <IncludedRow key={part.heading.line} {...part} />)}</div>
-        </>
-      );
-    case 'placement':
-      return (
-        <>
-          {head}
-          <div class='home-placement__places'>
-            {parts.map(({ heading, blocks }) => (
-              <div key={heading.line}>
-                <Markdown nodes={heading.nodes} />
-                {blocks.filter(({ role }) => role !== 'caption').map(renderBlock)}
+}
+
+function Edge({ label }: { label: string }): VNode {
+  return (
+    <>
+      <span>{label}</span>
+      <svg aria-hidden='true' width='100%' height='14'>
+        <line x1='0' x2='100%' y1='7' y2='7' />
+        <svg x='100%' overflow='visible'>
+          <path d='M-7 2l6 5-6 5' />
+        </svg>
+      </svg>
+    </>
+  );
+}
+
+/** The caller stays outside both switchable panels. */
+function Placement({ heading, blocks }: Part): VNode {
+  const caller = blocks[0].nodes[0];
+  if (caller.type !== 'code') throw new Error('Expected the service caller');
+  const [inside, unified, separate, remote, more] = blocks[1].nodes;
+  return (
+    <section class='placement panel' data-switch=''>
+      <div class='place-head'>
+        <Markdown nodes={heading.nodes} />
+        <Tabs
+          id='placement'
+          label='Service placement'
+          names={[textOf([inside]), textOf([separate])]}
+        />
+      </div>
+      <div class='caller'>
+        <span>
+          <Icon name='file-code' size={16} />apps/web/routes/members.tsx
+        </span>
+        <pre><code>{caller.value}</code></pre>
+      </div>
+      {[unified, remote].map((command, i) => (
+        <div
+          key={i}
+          role='tabpanel'
+          id={'placement-' + i}
+          aria-labelledby={'placement-tab-' + i}
+          hidden={i !== 0}
+        >
+          <div class='place-diagram' data-separate={i === 1 || undefined}>
+            <div class='enclosure'>
+              <span>WEB APP</span>
+              <div class='node'>
+                <Icon name='globe' size={16} />SDK client
+              </div>
+            </div>
+            <div class='edge active'>
+              <Edge label={i ? 'HTTP' : 'In process'} />
+            </div>
+            <div class='enclosure'>
+              {i === 1 && <span>MEMBERS SERVICE</span>}
+              <div class='node active'>
+                <Icon name='server' size={16} />Members
+              </div>
+            </div>
+          </div>
+          <Command node={command} />
+        </div>
+      ))}
+      <Links node={more} />
+    </section>
+  );
+}
+
+const areas = ['terminal', 'layers', 'workflow', 'bot', 'shield', 'globe', 'activity'] as const;
+function Index({ parts }: { parts: Part[] }): VNode {
+  return (
+    <div class='areas'>
+      {parts.map(({ heading, blocks }, i) => (
+        <section key={heading.line}>
+          <div>
+            <Icon name={areas[i]} size={22} />
+            <Markdown nodes={heading.nodes} />
+          </div>
+          <Markdown nodes={blocks[0].nodes} />
+        </section>
+      ))}
+    </div>
+  );
+}
+
+interface TabProps {
+  id: string;
+  label: string;
+  names: string[];
+}
+function Tabs({ id, label, names }: TabProps): VNode {
+  return (
+    <>
+      <div role='tablist' aria-label={label}>
+        {names.map((name, i) => (
+          <button
+            key={name}
+            type='button'
+            role='tab'
+            id={id + '-tab-' + i}
+            aria-controls={id + '-' + i}
+            aria-selected={i === 0}
+            tabIndex={i === 0 ? 0 : -1}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {id !== 'placement' && (
+        <label class='path-choice'>
+          <select aria-label={label}>
+            {names.map((name, i) => <option key={name} value={i}>{name}</option>)}
+          </select>
+          <Icon name='chevron-down' size={16} />
+        </label>
+      )}
+    </>
+  );
+}
+
+const icons: Record<string, IconName> = {
+  'Web page': 'globe',
+  'SDK client': 'code',
+  Service: 'server',
+  Database: 'database',
+  Worker: 'workflow',
+  Agent: 'bot',
+  Directory: 'database',
+  Session: 'shield',
+  Stream: 'activity',
+};
+function Path({ heading, blocks }: Part): VNode {
+  const [path, caption, views] = blocks[0].nodes;
+  return (
+    <>
+      <div class='path'>
+        <div class='docs-sr'>
+          <Markdown nodes={heading.nodes} />
+        </div>
+        {links(path).map((link, i) => {
+          const label = textOf(link.children);
+          return (
+            <a
+              key={link.url}
+              href={link.url}
+              class={(i % 2 ? 'edge' : 'node') + (i === 3 || i === 4 ? ' active' : '')}
+            >
+              {i % 2 ? <Edge label={label} /> : (
+                <>
+                  <Icon name={icons[label] ?? 'layers'} size={16} />
+                  {label}
+                </>
+              )}
+            </a>
+          );
+        })}
+      </div>
+      <div class='views'>
+        <Markdown nodes={[caption]} />
+        <Links node={views} />
+      </div>
+    </>
+  );
+}
+
+function Example({ heading, blocks }: Part): VNode {
+  const code = blocks[0].nodes[0];
+  if (code.type !== 'code') throw new Error('Expected an example');
+  const block = code.data?.block;
+  if (block?.type !== 'files') throw new Error('Expected a checked home example');
+  const lines = block.files[0].lines;
+  const [first, second, more] = blocks[1].nodes;
+  const source = lines.map(({ tokens, focus }, i) => (
+    <span key={i} data-line={i + 1} data-focus={focus || undefined}>
+      {tokens.map(([text, kind], j) =>
+        kind && ['string', 'function', 'keyword'].includes(kind)
+          ? <span key={j} class={'code-' + kind}>{text}</span>
+          : text
+      )}
+      {i < lines.length - 1 ? '\n' : ''}
+    </span>
+  ));
+  return (
+    <div class='example'>
+      <pre tabIndex={0}><code>{source}</code></pre>
+      <div>
+        <Markdown nodes={[...heading.nodes, first, second]} />
+        <Links node={more} />
+      </div>
+    </div>
+  );
+}
+
+function Section({ heading, blocks }: Part): VNode {
+  const id = heading.notes.layout;
+  const [more, intro] = blocks[0].nodes;
+  const parts = split(blocks, 'subsection');
+  const examples = id === 'examples';
+  return (
+    <section class={'home-section ' + id}>
+      <Markdown nodes={heading.nodes} />
+      <Links node={more} />
+      {intro && <Markdown nodes={[intro]} />}
+      {id === 'index'
+        ? <Index parts={parts} />
+        : id !== 'links' && (
+          <div class='panel' data-switch='' data-copy-block={examples ? '' : undefined}>
+            <div class='tab-bar'>
+              <Tabs
+                id={id}
+                label={textOf(heading.nodes)}
+                names={parts.map(({ heading }) =>
+                  heading.notes.tab ?? textOf(heading.nodes)
+                )}
+              />
+              {examples && (
+                <>
+                  <span>TypeScript excerpt</span>
+                  <CopyButton />
+                </>
+              )}
+            </div>
+            {parts.map((part, i) => (
+              <div
+                key={i}
+                role='tabpanel'
+                id={id + '-' + i}
+                aria-labelledby={id + '-tab-' + i}
+                hidden={i !== 0}
+              >
+                {examples ? <Example {...part} /> : <Path {...part} />}
               </div>
             ))}
           </div>
-          {parts.flatMap(({ blocks }) => blocks).filter(({ role }) => role === 'caption')
-            .map(renderBlock)}
-        </>
-      );
-    case 'terms':
-      // The text with the link belongs to the list and not to the heading.
-      return (
-        <>
-          <div class='home-section__head'>
-            <Markdown nodes={heading.nodes} />
+        )}
+    </section>
+  );
+}
+
+export function HomePage({ page }: { page: Page }): VNode {
+  const [title, lede, command, buttons] = page.blocks;
+  const [placement, ...sections] = split(page.blocks, 'section');
+  return (
+    <article class='home'>
+      <header class='home-hero'>
+        <div>
+          <span>DOCUMENTATION</span>
+          <Markdown nodes={[...title.nodes, ...lede.nodes]} />
+          <Command node={command.nodes[0]} />
+          <div class='actions'>
+            <Links node={buttons.nodes[0]} />
           </div>
-          <div>{blocks.map(renderBlock)}</div>
-        </>
-      );
-    case 'links':
-      return (
-        <>
-          {head}
-          <ul role='list'>
-            {parts.map(({ heading, blocks }) => (
-              <li key={heading.line}>
-                <Markdown nodes={heading.nodes} />
-                <Icon name='arrow-right' size={18} />
-                {blocks.map(renderBlock)}
-              </li>
-            ))}
-          </ul>
-        </>
-      );
-    default:
-      return (
-        <>
-          {head}
-          {rest.map(renderBlock)}
-          {parts.map((part) => <ExampleRow key={part.heading.line} {...part} />)}
-        </>
-      );
-  }
-}
-
-const BESIDE: ReadonlySet<Role> = new Set(['body', 'margin-note']);
-
-/** A text beside the code that it is about. */
-function ExampleRow({ heading, blocks }: Part): VNode {
-  return (
-    <div class='home-example'>
-      <div>
-        <div class='home-example__head' data-number={heading.notes.number}>
-          <Markdown nodes={heading.nodes} />
         </div>
-        {blocks.filter(({ role }) => BESIDE.has(role)).map(renderBlock)}
-      </div>
-      <div>{blocks.filter(({ role }) => !BESIDE.has(role)).map(renderBlock)}</div>
-    </div>
+        <Placement {...placement} />
+      </header>
+      {sections.map((section) => <Section key={section.heading.line} {...section} />)}
+    </article>
   );
-}
-
-/** A part of NetScript with the command that adds it. */
-function IncludedRow({ heading, blocks }: Part): VNode {
-  const code = blocks.find(({ role }) => role === 'code')?.nodes[0] as Code | undefined;
-  const [program, ...options] = code?.value.split(' ') ?? [];
-  return (
-    <div class='home-row'>
-      <Icon name={heading.notes.mark as IconProps['name']} size={28} iconSet={NETSCRIPT_MARKS} />
-      <Markdown nodes={heading.nodes} />
-      {blocks.filter(({ role }) => role !== 'code').map(renderBlock)}
-      {code && (
-        <div class='code-command'>
-          <code class='code-block__line'>
-            <span>{program}</span> {options.join(' ')}
-          </code>
-          <CopyButton />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function renderBlock({ role, nodes, part, line }: Block): VNode {
-  return <div key={line} class={`docs-${role}`}>{contentOf({ role, nodes, part })}</div>;
-}
-
-function contentOf(
-  { role, nodes, part }: Pick<Block, 'role' | 'nodes' | 'part'>,
-): ComponentChildren {
-  if (role === 'code') {
-    const choices = part && 'choices' in part ? part.choices : undefined;
-    return <CodeBlock node={nodes[0] as Code} choices={choices} />;
-  }
-  if (part && 'drawing' in part) {
-    return (
-      <>
-        <FigureDrawing drawing={part.drawing} full />
-        <Markdown nodes={nodes} />
-      </>
-    );
-  }
-  return nodes.map((node, index) => {
-    const link = node.type === 'paragraph' ? onlyLink(node) : undefined;
-    return link
-      ? <ButtonLink key={index} text={textOf(link.children)} icon='arrow-right' href={link.url} />
-      : <Markdown key={index} nodes={[node]} />;
-  });
-}
-
-/** A link that is alone in its paragraph is a button. */
-function onlyLink({ children }: Paragraph): Link | undefined {
-  const [link, ...others] = children;
-  return others.length === 0 && link?.type === 'link' ? link : undefined;
 }

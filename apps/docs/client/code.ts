@@ -13,7 +13,7 @@ const CLOSE_MS = 200;
 const ANSWER_MS = 4_000;
 const CHOSEN_FILES = 'ns-docs-files';
 /** A code block, or a single command on the home page. */
-const BLOCK = '.code-block, .code-command';
+const BLOCK = '.code-block, .code-command, [data-copy-block]';
 const PHONE = matchMedia('(width < 768px)');
 
 type Tokens = readonly (readonly Token[])[];
@@ -405,6 +405,9 @@ function press(button: HTMLElement): void {
 
 /** The text of the code that the reader sees, as it belongs in a file or a terminal. */
 function textOf(block: HTMLElement): string {
+  if (block.hasAttribute('data-copy-block')) {
+    return block.querySelector('pre code:not([hidden] *)')!.textContent;
+  }
   return select<HTMLElement>(block, '.code-block__line')
     .filter((line) =>
       line.getClientRects().length > 0 &&

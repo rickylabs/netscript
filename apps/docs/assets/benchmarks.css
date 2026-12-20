@@ -1388,3 +1388,34 @@ footer h2 {
     max-height: none;
   }
 }
+
+/* Leave the top of the viewport to the comparison controls as the reader scrolls. */
+body > .docs-header {
+  position: static;
+  margin-inline: calc(-1 * var(--gutter));
+}
+.docs-sr {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.docs-sheet {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: var(--ns-bg);
+  color: inherit;
+  border: 0;
+}
+.docs-sheet__head,
+.docs-theme-choice {
+  display: flex;
+  justify-content: space-between;
+}
+.docs-theme-choice input {
+  appearance: auto;
+}
+.docs-menu__groups :is(summary,a) {
+  display: block;
+  padding: 10px;
+}

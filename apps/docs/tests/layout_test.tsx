@@ -1,5 +1,6 @@
 import { componentPages } from '../reference/components.ts';
 import { withReference } from '../reference/site.ts';
+import { GENERATED_KEYS } from '../content/links.ts';
 import { writeCopy } from '../content/copies.ts';
 import { compareCopy } from '../content/compare-copies.ts';
 import { entries } from '../tasks/search.ts';
@@ -10,7 +11,7 @@ import type { FrontMatter } from '../content/front-matter.ts';
 import { readSite, type Site } from '../content/site.ts';
 import { siteOptions } from '../tasks/options.ts';
 import { TOOL_NAMES } from '@netscript/mcp';
-import marks from '../../../docs/site/_plan/samples/design-system/marks.json' with { type: 'json' };
+import { assertBenchmarkHtml, assertHomeHtml } from '../tasks/benchmark-styles-policy.ts';
 import { removeUnusedValues } from '../tasks/styles.ts';
 import { FRONT_MATTER, read } from './read-site.ts';
 
@@ -151,103 +152,7 @@ for (const type of TYPES) {
   });
 }
 
-const HOME = `
-<!-- role: title -->
-# A title
-
-<!-- role: lede -->
-A lede.
-
-<!-- role: code -->
-<!-- file: Terminal -->
-\`\`\`bash
-netscript generate
-\`\`\`
-
-<!-- role: section -->
-## Four files
-
-<!-- role: body -->
-An introduction.
-
-<!-- role: subsection -->
-<!-- number: 1 -->
-### Write the handler
-
-<!-- role: margin-note -->
-Runs in the service
-
-<!-- role: code -->
-<!-- file: src/main.ts -->
-\`\`\`ts
-start();
-\`\`\`
-
-<!-- role: section -->
-<!-- layout: rows -->
-## Included
-
-<!-- role: subsection -->
-<!-- mark: database -->
-### Database
-
-<!-- role: body -->
-Tables.
-
-<!-- role: code -->
-\`\`\`bash
-netscript db add postgres
-\`\`\`
-
-<!-- role: section -->
-<!-- layout: terms -->
-## Terms
-
-<!-- role: table -->
-| Name | Use |
-| --- | --- |
-| one | two |
-
-<!-- role: section -->
-<!-- layout: links -->
-## Start here
-
-<!-- role: subsection -->
-### [The other page](/b/)
-
-<!-- role: body -->
-[Open it](/b/)
-`;
-
-Deno.test('the home page gives each section its layout', async () => {
-  const site = await read({
-    'index.md': source('home', HOME),
-    'b.md': source('reference', BLOCKS),
-  });
-  const html = render(site, '');
-  for (
-    const part of [
-      '<header class="home-hero">',
-      'class="home-section home-files"',
-      '<div class="home-example__head" data-number="1">',
-      'Runs in the service',
-      'class="home-section home-rows"',
-      '<span>netscript</span> db add postgres',
-      'class="home-section home-terms"',
-      'class="docs-table"',
-      'class="home-section home-links"',
-      '<a class="docs-button docs-raised" href="/docs/preview/b/">Open it',
-    ]
-  ) assertStringIncludes(html, part);
-  const headings = [...html.slice(html.indexOf('<article')).matchAll(/<h([1-3])/g)].map((
-    [, level],
-  ) => level);
-  assertEquals(headings.slice(0, 3), ['1', '2', '3']);
-  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
-  assertEquals(ids.length, new Set(ids).size, 'Two elements of a page have the same id');
-});
-
-Deno.test('the frame marks the page and its section, and links to existing pages only', async () => {
+Deno.test('the frame marks the page and its global section', async () => {
   const site = await read({
     'a.md': source('guide', BLOCKS),
     'b.md': source('reference', BLOCKS),
@@ -263,16 +168,28 @@ Deno.test('the frame marks the page and its section, and links to existing pages
   const html = render(site, 'a');
   assert(!html.includes('>Start<'));
   assert(!html.includes('>Learn<'));
-  assertStringIncludes(html, '<a href="/docs/preview/a/" aria-current="true">Guides</a>');
+  assertStringIncludes(html, '<a href="/docs/preview/guides/" aria-current="true">Guides</a>');
   assertStringIncludes(html, '<h2 aria-current="true">Jobs</h2>');
   assertStringIncludes(
     html,
-    '<a href="/docs/preview/a/" aria-current="page" class="docs-raised">Run a job</a>',
+    '<a href="/docs/preview/a/" aria-current="page">Run a job</a>',
   );
   const inside = [...html.matchAll(/href="(\/[^"#]*)/g)].map(([, address]) => address);
   assertEquals(
     new Set(inside),
-    new Set(['/docs/preview/', '/docs/preview/a/', '/docs/preview/b/']),
+    new Set(
+      [
+        '',
+        'a/',
+        'b/',
+        'guides/',
+        'architecture/',
+        'explore/',
+        'reference/',
+        'benchmarks/',
+        'create/',
+      ].map((path) => '/docs/preview/' + path),
+    ),
   );
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
   assertEquals(ids.length, new Set(ids).size, 'Two elements of a page have the same id');
@@ -343,7 +260,7 @@ Deno.test('a registry example precedes its signature and shares its links with M
   );
 });
 
-Deno.test('the home page uses the registered tool count and the charts and notification marks', async () => {
+Deno.test('the home index, interactive examples, links and Markdown share one source', async () => {
   const written = await readSite({
     ...await siteOptions(),
     baseUrl: 'https://example.com/docs/preview/',
@@ -352,15 +269,21 @@ Deno.test('the home page uses the registered tool count and the charts and notif
   });
   const site = withReference(written, [], 'https://example.com/source/');
   const home = render(site, '');
-  assertStringIncludes(home, `and ${TOOL_NAMES.length} MCP tools.`);
-  for (
-    const [title, paths] of [['Charts', marks.charts], ['Notifications', marks.notify]] as const
-  ) {
-    const row = home.split('class="home-row"').find((part) => part.includes('>' + title + '</h3>'));
-    assert(row, title);
-    for (const path of paths) assertStringIncludes(row, `d="${path}"`);
+  assertHomeHtml(home);
+  assertBenchmarkHtml(render(site, 'benchmarks'));
+  assertStringIncludes(home, `${TOOL_NAMES.length} tools for docs`);
+  assertStringIncludes(home, '/docs/preview/explore/?path=service-placement&amp;edge=sdk-service');
+  assertEquals(home.match(/role="tabpanel"/g)?.length, 11);
+  assertEquals(home.match(/data-switch=/g)?.length, 3);
+  const ids = [...home.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+  assertEquals(ids.length, new Set(ids).size);
+  const page = site.pages.find(({ key }) => key === '')!;
+  assertEquals(compareCopy(home, writeCopy(page, site.baseUrl), site.baseUrl), []);
+  for (const [, href] of home.matchAll(/href="(\/[^"]*)"/g)) {
+    const url = new URL(href, site.baseUrl);
+    const key = url.pathname.slice(new URL(site.baseUrl).pathname.length).replace(/\/$/, '');
+    assert(GENERATED_KEYS.has(key) || site.pages.some((p) => p.key === key), href);
   }
-  assertEquals(home.match(/href="\/docs\/preview\/reference\/"\s*>Reference<\/a>/g)?.length, 2);
   assertStringIncludes(home, 'href="/docs/preview/create/"');
   assert(!home.includes('>Learn<'));
   assertStringIncludes(render(site, 'benchmarks'), 'aria-label="Pages in Start"');

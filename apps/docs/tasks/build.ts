@@ -11,7 +11,13 @@ import { REPO_ROOT } from './options.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
-import { pageAddress, typesAddress } from '../content/links.ts';
+import {
+  aliases,
+  GENERATED_KEYS,
+  linkTarget,
+  pageAddress,
+  typesAddress,
+} from '../content/links.ts';
 import { writeAgentFiles } from './agent-files.ts';
 import { assembleSite } from './assemble.ts';
 import { APP_ROOT } from './app.ts';
@@ -31,7 +37,26 @@ await (await createBuilder({ root: APP_ROOT })).buildApp();
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
 await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 const keys = site.pages.map((page) => page.key);
+for (const key of GENERATED_KEYS) {
+  if (!keys.includes(key)) throw new Error('Missing generated destination: ' + key);
+}
 await savePages(keys);
+for (const [from, to] of aliases) {
+  if (keys.includes(from)) throw new Error('Alias shadows a page: ' + from);
+  const address = pageAddress(site.baseUrl, to);
+  const hash = linkTarget(from, '', '').suffix;
+  const target = address + hash;
+  if (!keys.includes(to)) throw new Error('Missing target: ' + target);
+  await Deno.mkdir(join(DIST_DIR, from), { recursive: true });
+  await Deno.writeTextFile(
+    join(DIST_DIR, from, 'index.html'),
+    `<!doctype html><html lang="en"><meta charset="utf-8"><title>NetScript</title>` +
+      `<script>location.replace(${JSON.stringify(address)}+location.search+(location.hash||${
+        JSON.stringify(hash)
+      }))</script>` +
+      `<meta http-equiv="refresh" content="0;url=${target}"><a href="${target}">Continue</a></html>`,
+  );
+}
 await writePreviews(catalog, site, DIST_DIR);
 await copyAssets(join(REPO_ROOT, 'docs/site/assets/fonts'), join(DIST_DIR, 'assets/fonts'));
 await buildSearch(site, DIST_DIR);

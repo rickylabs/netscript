@@ -79,8 +79,7 @@ Deno.test('facts have a name, a value and a detail, and a symptom is not a messa
 Deno.test('a layout or a drawing that the site does not have stops the build', async () => {
   const layout = '<!-- role: section -->\n<!-- layout: spiral -->\n## Two\n';
   assertEquals(await errorsOf({ 'a.md': `${REFERENCE}\n${layout}` }), [
-    'a.md:9 The site has no layout "spiral". Use one of files, rows, themes, placement, crash, ' +
-    'benchmark, terms, links.',
+    'a.md:9 The site has no layout "spiral". Use one of placement, index, explorer, examples, links.',
   ]);
   const drawing = '<!-- role: figure -->\n<!-- drawing: spiral -->\nA caption.\n';
   assertEquals(await errorsOf({ 'a.md': `${REFERENCE}\n${drawing}` }), [

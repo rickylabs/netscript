@@ -47,7 +47,7 @@ const HOME_ROLES: readonly Role[] = [
 ];
 
 /** The layouts of a section on the home page. `components/home.tsx` has each one. */
-const LAYOUTS = ['files', 'rows', 'themes', 'placement', 'crash', 'benchmark', 'terms', 'links'];
+const LAYOUTS = ['placement', 'index', 'explorer', 'examples', 'links'];
 
 /** The roles that have a place on a page of this type. */
 export function rolesOf(type: PageType): readonly Role[] {

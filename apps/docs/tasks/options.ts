@@ -36,6 +36,7 @@ export async function siteOptions(): Promise<SiteOptions> {
   const toolchain = await Deno.readTextFile(join(REPO_ROOT, '.github', 'toolchain.env'));
   return {
     repoRoot: REPO_ROOT,
+    channel,
     generatedKeys: GENERATED_KEYS,
     baseUrl: siteAddress().href,
     preview: Deno.env.get('DOCS_PREVIEW') === '1',

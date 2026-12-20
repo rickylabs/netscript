@@ -145,7 +145,7 @@ Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext he
   }, async (root) => {
     // Setext heading must resolve #hello via shared headingId.
     const withSetext = VALID_GUIDE +
-      '\nHello\n=====\n\nSee [go](#hello) and [Reference](/reference/).\n';
+      '\nHello\n=====\n\nSee [go](?path=test#hello), [relative](./run.md?x=y#hello), [fallback](/theme/?view=map#known-heading) and [Reference](/reference/?q=api).\n';
     const pass = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: withSetext,
@@ -156,7 +156,7 @@ Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext he
 
     // Single-quoted title link to missing page, missing same-file anchor, and missing fallback anchor must fail.
     const broken = VALID_GUIDE +
-      "\nSee [x](/missing/ 'go'), [Bad](#no-heading), and [Fallback](/theme/#missing-fallback).\n";
+      "\nSee [x](/missing/ 'go'), [Bad](./run.md?view=system#no-heading), and [Fallback](/theme/?path=demo#missing-fallback).\n";
     const fail = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: broken,

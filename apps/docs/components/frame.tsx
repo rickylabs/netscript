@@ -32,17 +32,17 @@ export function Header({ site, page }: FrameProps): VNode {
       data-base={pageAddress(site.baseUrl, '')}
     >
       <div class='docs-header__inner'>
-        <a href={pageAddress(site.baseUrl, '')} class='docs-header__home'>
+        <a
+          href={pageAddress(site.baseUrl, '')}
+          class='docs-header__home'
+          aria-label='NetScript documentation'
+        >
           <Logo />
-          <span class='docs-sr'>NetScript documentation</span>
         </a>
         <Sections site={site} page={page} />
         <SearchButton />
         <div class='docs-header__tools'>
           <Version site={site} />
-          <a href={REPOSITORY} class='docs-icon-button' aria-label='NetScript on GitHub'>
-            <Icon name='repo' size={20} />
-          </a>
           <ThemeButton />
         </div>
         <SiteMenu site={site} page={page} />
@@ -51,25 +51,27 @@ export function Header({ site, page }: FrameProps): VNode {
   );
 }
 
-/** Show a section once it has a destination. */
-function Sections({ site, page }: FrameProps): VNode {
-  // The home page belongs to the first section.
-  const current = page?.key === ''
-    ? site.contents[0]
-    : findGroup(site.contents, page?.key)?.section;
+const destinations = [
+  ['Guides', 'guides'],
+  ['Architecture', 'architecture'],
+  ['Explorer', 'explore'],
+  ['Reference', 'reference'],
+  ['Benchmarks', 'benchmarks'],
+  ['Themes', 'create'],
+] as const;
+
+export function Sections({ site, page }: FrameProps): VNode {
+  const section = findGroup(site.contents, page?.key)?.section.title;
   return (
     <nav class='docs-sections' aria-label='Sections'>
       <ul>
-        {site.contents.map((section) => {
-          const first = section.groups[0]?.pages[0];
-          if (!first) return null;
+        {destinations.map(([label, key]) => {
+          const current = page?.key === key || page?.key.startsWith(key + '/') ||
+            section === label;
           return (
-            <li key={section.title}>
-              <a
-                href={pageAddress(site.baseUrl, first.key)}
-                aria-current={section === current ? 'true' : undefined}
-              >
-                {section.title}
+            <li key={key}>
+              <a href={pageAddress(site.baseUrl, key)} aria-current={current ? 'true' : undefined}>
+                {label}
               </a>
             </li>
           );
@@ -80,10 +82,17 @@ function Sections({ site, page }: FrameProps): VNode {
 }
 
 function Version({ site }: { site: Site }): VNode {
+  const base = new URL(site.baseUrl);
+  const root = base.pathname.replace(/\/(?:(?:next|canary)\/)?(?:preview\/)?$/, '/');
+  const stable = site.channel === 'stable';
   return (
-    <p class='docs-version'>
-      <span class='docs-sr'>Version</span> {site.version}
-    </p>
+    <label class='docs-version'>
+      <select aria-label='Documentation channel' title={site.version}>
+        <option selected={!stable} value={root + 'next/preview/'}>preview</option>
+        <option selected={stable} value={root}>stable</option>
+      </select>
+      <Icon name='chevron-down' size={16} />
+    </label>
   );
 }
 
@@ -120,7 +129,6 @@ function PageLinks({ site, page, group }: FrameProps & { group: ContentsGroup })
           <a
             href={pageAddress(site.baseUrl, key)}
             aria-current={key === page?.key ? 'page' : undefined}
-            class={key === page?.key ? 'docs-raised' : undefined}
           >
             {title}
           </a>
@@ -138,19 +146,14 @@ function SiteMenu({ site, page }: FrameProps): VNode {
       href='#site-links'
       title='Menu'
       heading={<Logo />}
-      link={
-        <>
-          <Icon name='menu' size={20} />
-          <span class='docs-sr'>Menu</span>
-        </>
-      }
+      link='Menu'
     >
       <Sections site={site} page={page} />
       <SearchButton />
       <MenuGroups site={site} page={page} />
       <div class='docs-menu__end'>
         <ThemeChoice />
-        <Version site={site} />
+        <a href={REPOSITORY}>GitHub</a>
       </div>
     </BottomSheet>
   );
@@ -290,7 +293,7 @@ function SearchButton(): VNode {
     >
       <Icon name='search' size={20} />
       <span>Search</span>
-      <kbd>/</kbd>
+      <kbd>⌘K</kbd>
     </button>
   );
 }

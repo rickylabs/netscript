@@ -15,7 +15,7 @@ import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
 import { CodeBlock } from './code/block.tsx';
 import { ProjectFiles } from './file-tree.tsx';
-import { ContentsList, Footer, Header, PageBar, PageSections } from './frame.tsx';
+import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
 import { FigureDrawing } from './drawings/mod.tsx';
 import { HomePage } from './home.tsx';
@@ -32,13 +32,14 @@ export interface LayoutProps {
 export function Layout({ site, page, children }: LayoutProps): VNode {
   if (page?.key === 'benchmarks') {
     return (
-      <>
+      <IconProvider iconSet={NETSCRIPT_ICONS}>
+        <Header site={site} page={page} />
         <main id='main-content' data-pagefind-body='' tabIndex={-1}>{children}</main>
-        <footer>
+        <footer id='site-links'>
           <a href={pageAddress(site.baseUrl, '')}>NetScript docs</a>
           <ContentsList site={site} page={page} />
         </footer>
-      </>
+      </IconProvider>
     );
   }
   return (
@@ -58,7 +59,15 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
           {children}
         </main>
       </div>
-      <Footer site={site} page={page} />
+      {page?.key === ''
+        ? (
+          <noscript>
+            <div id='site-links' class='docs-sheet--menu'>
+              <Sections site={site} page={page} />
+            </div>
+          </noscript>
+        )
+        : <Footer site={site} page={page} />}
     </IconProvider>
   );
 }

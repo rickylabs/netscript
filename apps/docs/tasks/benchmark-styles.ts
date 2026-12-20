@@ -112,8 +112,9 @@ export async function pageSheets(
   );
   const fonts = docs.css.match(/@font-face\s*\{[^}]+\}/g)?.join('') ?? '';
   const layout = await Deno.readTextFile(new URL('../assets/benchmarks.css', import.meta.url));
+  const header = await Deno.readTextFile(new URL('../assets/header.css', import.meta.url));
   const result = await preprocessCSS(
-    fonts + themeTokens.code + geometry.code + layout,
+    fonts + themeTokens.code + geometry.code + layout + header,
     join(dir, 'benchmarks.css'),
     await sheetConfig('benchmark'),
   );

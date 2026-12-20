@@ -67,9 +67,11 @@ command and the address of the page, such as `/?theme=cupertino&from=shop`.
 
 ## Change the home page
 
-Each section of `docs/content/index.md` names its layout in a note such as `<!-- layout: rows -->`.
-[`components/home.tsx`](./components/home.tsx) has the layouts. `number: 1` puts a number before a
-heading, and `mark: database` names the mark of a row.
+The sections in `docs/content/index.md` use the layouts `placement`, `index`, `explorer`, `examples`
+and `links`. Each Explorer path has four node links interleaved with three connection links, a
+caption and three view links. Each example has a `tab` label, a heading, a checked code block, two
+paragraphs and a link. [The renderer](./components/home.tsx) reads the same blocks as the Markdown
+export.
 
 ## Show code
 
