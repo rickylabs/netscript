@@ -1,5 +1,6 @@
 /** The starters and themes that a command on a page offers. The CLI defines both. */
 import { TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
+import { dirname, fromFileUrl, join } from '@std/path';
 
 /** An entry of a list. Its id is the value of the option in the command. */
 export interface Choice {
@@ -18,20 +19,32 @@ export interface Choices {
   readonly themes: readonly Theme[];
 }
 
+/** Resolve a workspace-relative path from either source files or the built Nitro SSR bundle. */
+function readRepoFile(relativePath: string): string {
+  let dir = dirname(fromFileUrl(import.meta.url));
+  while (true) {
+    try {
+      return Deno.readTextFileSync(join(dir, relativePath));
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      const parent = dirname(dir);
+      if (parent === dir) {
+        throw new Error(`Could not locate "${relativePath}" above "${import.meta.url}".`);
+      }
+      dir = parent;
+    }
+  }
+}
+
 /**
  * Read the shipped starters in registration order from the CLI source files without pulling private
  * CLI kernel modules into the workspace's isolated-declarations type graph.
  */
 function readCliStarters(): readonly Choice[] {
-  const registryText = Deno.readTextFileSync(
-    new URL(
-      '../../../packages/cli/src/kernel/application/registries/starter-registry.ts',
-      import.meta.url,
-    ),
+  const registryText = readRepoFile(
+    'packages/cli/src/kernel/application/registries/starter-registry.ts',
   );
-  const startersText = Deno.readTextFileSync(
-    new URL('../../../packages/cli/src/kernel/domain/scaffold/starters.ts', import.meta.url),
-  );
+  const startersText = readRepoFile('packages/cli/src/kernel/domain/scaffold/starters.ts');
   const orderMatch = /for\s*\(\s*const\s+\w+\s+of\s*\[([^\]]+)\]\s*\)/.exec(registryText);
   if (!orderMatch) {
     throw new Error('Could not read starter registration order from starter-registry.ts.');
@@ -57,9 +70,7 @@ function readCliStarters(): readonly Choice[] {
 }
 
 function readCliDefaultTheme(): string {
-  const configText = Deno.readTextFileSync(
-    new URL('../../../packages/cli/src/kernel/domain/ui/ui-config.ts', import.meta.url),
-  );
+  const configText = readRepoFile('packages/cli/src/kernel/domain/ui/ui-config.ts');
   const match = /export const UI_DEFAULT_THEME\s*=\s*'([^']+)'/.exec(configText);
   if (!match) throw new Error('Could not read UI_DEFAULT_THEME from ui-config.ts.');
   return match[1];
