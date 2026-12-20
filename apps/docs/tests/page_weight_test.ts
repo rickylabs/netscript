@@ -11,7 +11,7 @@ Deno.test('a page weighs the scripts, styles and fonts that load with it', async
       <link rel="stylesheet" href="/docs/assets/entry.css"/><style data-page>p{top:0}</style><img src="/docs/image.png"/>
       <script type="module" src="/docs/assets/entry.js"></script>
       <script type="module">import {boot} from "/docs/assets/boot.js";boot()</script>
-      <script src="https://example.org/other.js"></script>`,
+      <script src="https://example.org/other.js"></script><style>ol{color:red}</style>`,
     'assets/entry.css':
       `@font-face{src:url(/docs/fonts/text.woff2)}@font-face{src:url("/docs/fonts/code.woff2")}`,
     'assets/entry.js': `import"./shared.js";`,
@@ -35,7 +35,7 @@ Deno.test('a page weighs the scripts, styles and fonts that load with it', async
     assertEquals(await weighPage(dist, 'guides/first/index.html', BASE_URL), {
       scripts: await size('assets/entry.js', 'assets/boot.js', 'assets/shared.js'),
       styles: await size('assets/entry.css') +
-        await gzipSize(new TextEncoder().encode('p{top:0}')),
+        await gzipSize(new TextEncoder().encode('p{top:0}ol{color:red}')),
       fonts: 500,
     });
   } finally {

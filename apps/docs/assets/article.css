@@ -130,7 +130,7 @@ h3 {
   padding-left: var(--ns-space-5);
 }
 
-:is(.docs-caption, .docs-figure) {
+.docs-caption {
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-small);
   line-height: var(--ns-leading-small);
