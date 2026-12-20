@@ -239,7 +239,19 @@ export const ai_6: readonly ComponentContract[] = [
     priority: 'P1',
     shipped: true,
     props: {
-      intentId: { kind: 'text', required: true },
+      intentId: {
+        kind: 'text',
+        description: 'Identifier of the intent. The card brings its two buttons with it.',
+      },
+      actions: {
+        kind: 'slot',
+        description:
+          'Controls of the app instead of the two buttons, for a card without intentId. The app disables them while the state is submitting.',
+      },
+      children: {
+        kind: 'slot',
+        description: 'More about the request, such as the text that will be saved.',
+      },
       operation: { kind: 'text', required: true },
       summary: {
         kind: 'text',
@@ -277,9 +289,10 @@ export const ai_6: readonly ComponentContract[] = [
       { name: 'status-badge' },
       { name: 'summary' },
       { name: 'code', when: 'summary contains technical identifiers or code segments' },
-      { name: 'meta' },
+      { name: 'content', when: 'children are supplied' },
+      { name: 'meta', when: 'resourceLabel, intentId or expiresAt is supplied' },
       { name: 'resource', when: 'resourceLabel is supplied' },
-      { name: 'intent-id' },
+      { name: 'intent-id', when: 'intentId is supplied' },
       { name: 'expires', when: 'expiresAt is supplied' },
       {
         name: 'resolution',
@@ -290,9 +303,9 @@ export const ai_6: readonly ComponentContract[] = [
       { name: 'resolution-time', when: 'resolution is shown and resolvedAt is supplied' },
       { name: 'resolution-audit', when: 'resolution is shown and auditId is supplied' },
       { name: 'actions', when: 'state is pending or submitting' },
-      { name: 'reject', when: 'state is pending or submitting' },
-      { name: 'approve', when: 'state is pending or submitting' },
-      { name: 'spinner', when: 'state is submitting' },
+      { name: 'reject', when: 'intentId is supplied and state is pending or submitting' },
+      { name: 'approve', when: 'intentId is supplied and state is pending or submitting' },
+      { name: 'spinner', when: 'intentId is supplied and state is submitting' },
       { name: 'footnote', when: 'footnote is supplied' },
     ],
     attributes: {
@@ -317,7 +330,7 @@ export const ai_6: readonly ComponentContract[] = [
       },
     },
     booleans: [],
-    slots: [],
+    slots: [{ name: 'actions', part: 'actions' }, { name: 'children', part: 'content' }],
     apg: 'named section with native buttons',
     keyboard: [
       { key: 'Tab', action: 'Move between enabled actions in document order.' },

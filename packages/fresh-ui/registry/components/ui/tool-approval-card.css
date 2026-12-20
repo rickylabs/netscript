@@ -99,6 +99,13 @@
   line-height: var(--ns-leading-body, var(--ns-leading-normal));
   text-wrap: pretty;
 }
+.ns-tool-approval-card__content {
+  display: grid;
+  gap: var(--ns-space-3);
+  min-width: 0;
+  font-size: var(--ns-text-body, var(--ns-text-sm));
+  line-height: var(--ns-leading-body, var(--ns-leading-normal));
+}
 .ns-tool-approval-card__meta {
   display: grid;
   gap: var(--ns-space-1-5);

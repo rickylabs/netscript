@@ -1,4 +1,5 @@
-import { assert } from '@std/assert';
+import { assert, assertMatch } from '@std/assert';
+import { render } from 'npm:preact-render-to-string@^6.8.3';
 import {
   Message,
   renderInline,
@@ -27,7 +28,7 @@ Deno.test('renderInline produces multiple nodes for bold/code/citation markup', 
   assert(json.includes('replay()'), 'code content');
 });
 
-Deno.test('Message renders assistant prose with author, model, body, follow-ups, actions', () => {
+Deno.test('Message renders assistant prose with author, model, body and follow-ups', () => {
   const v = Message({
     message: {
       role: 'assistant',
@@ -46,7 +47,20 @@ Deno.test('Message renders assistant prose with author, model, body, follow-ups,
   assert(json.includes('opus-5'), 'model');
   assert(json.includes('ns-message__body'), 'body');
   assert(json.includes('Show lineage'), 'follow-up chip');
-  assert(json.includes('ns-msg-action'), 'hover actions');
+  assert(!json.includes('ns-message__actions'), 'no actions without a slot');
+});
+
+Deno.test('Message places content of the caller in the body and its actions below', () => {
+  const html = render(
+    <Message
+      message={{ role: 'assistant', author: { name: 'Assistant' }, body: 'Done.' }}
+      actions={<button type='submit'>Try again</button>}
+    >
+      <p>Rendered Markdown</p>
+    </Message>,
+  );
+  assertMatch(html, /Done\.<\/p><p>Rendered Markdown<\/p><\/div><\/div>/);
+  assertMatch(html, /data-part="actions"[^>]*><button type="submit">Try again/);
 });
 
 Deno.test('Message exposes user + system role attributes', () => {
