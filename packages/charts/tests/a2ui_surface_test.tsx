@@ -124,6 +124,7 @@ Deno.test('dates and view endpoints start on the local day and preserve offsets'
       ['Europe/Zurich', '2026-03-29', '2026-03-28T23:00Z'],
       ['America/Havana', '2026-03-08', '2026-03-08T05:00Z'],
       ['UTC', '0050-06-01', '0050-06-01T00:00Z'],
+      ['UTC', '0000-02-29', '0000-02-29T00:00Z'],
     ] as const
   ) {
     const view = [date, '2026-06-01T14:30:00+02:00'];
@@ -155,9 +156,11 @@ Deno.test('dates and view endpoints start on the local day and preserve offsets'
   const earlyZurich = decode('Days', {
     ...samples.Days,
     timeZone: 'Europe/Zurich',
-    data: [{ date: '0050-06-01', value: 1 }],
+    data: [{ date: '0050-06-01', value: 1 }, { date: '0000-02-29', value: 2 }],
   }).data as { date: Date }[];
   assertEquals(earlyZurich[0].date.getUTCFullYear(), 50);
+  assertEquals(earlyZurich[1].date.getUTCFullYear(), 0);
+  assertEquals(earlyZurich[1].date.toISOString().slice(0, 10), '0000-02-28');
 });
 
 Deno.test('positional arrays preserve gaps and reject misaligned labels; live rejects nonpositive windows', () => {

@@ -1,11 +1,9 @@
 import { dateFormat } from './formats.ts';
 import { levelOf } from './ticks.ts';
 
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-const MONTH = 30.44 * DAY;
+const SECOND = 1e3;
+const HOUR = 36e5;
+const DAY = 864e5;
 
 /** What a step counts. Days and months have no fixed length on the clock of a time zone. */
 export type TimeUnit = 'time' | 'day' | 'month';
@@ -18,10 +16,10 @@ const steps = (unit: TimeUnit, length: number, sizes: readonly number[]): TimeSt
 
 const STEPS: readonly TimeStep[] = [
   ...steps('time', SECOND, [5, 10, 15, 30]),
-  ...steps('time', MINUTE, [1, 2, 5, 10, 15, 30]),
+  ...steps('time', 6e4, [1, 2, 5, 10, 15, 30]),
   ...steps('time', HOUR, [1, 2, 3, 6, 12]),
   ...steps('day', DAY, [1, 2, 7, 14]),
-  ...steps('month', MONTH, [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200]),
+  ...steps('month', 30.44 * DAY, [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200]),
 ];
 /** The first day of the clock was a Thursday. Weeks that start here start on a Monday. */
 const MONDAY = -3 * DAY;
@@ -32,6 +30,7 @@ function offsetAt(moment: number, timeZone: string): number {
   const clock = dateFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
+    era: 'short',
     year: n,
     month: n,
     day: n,
@@ -39,10 +38,11 @@ function offsetAt(moment: number, timeZone: string): number {
     minute: n,
     second: n,
   });
-  const p: Record<string, number> = {};
-  for (const { type, value } of clock.formatToParts(moment)) p[type] = +value;
-  const wall = new Date(Date.UTC(2000, 0, 1, p.hour, p.minute, p.second));
-  return wall.setUTCFullYear(p.year, p.month - 1, p.day) - Math.floor(moment / SECOND) * SECOND;
+  const p: Record<string, string> = {};
+  for (const { type, value } of clock.formatToParts(moment)) p[type] = value;
+  const wall = new Date(Date.UTC(2000, 0, 1, +p.hour, +p.minute, +p.second));
+  return wall.setUTCFullYear(p.era === 'BC' ? 1 - +p.year : +p.year, +p.month - 1, +p.day) -
+    Math.floor(moment / SECOND) * SECOND;
 }
 
 /**
