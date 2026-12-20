@@ -1,6 +1,6 @@
 ---
 name: repo-skills
-description: Load named project skills (netscript, netscript-operate, netscript-build, netscript-design, aspire, deno) from their authoritative .agents/skills tree.
+description: Load named project skills (netscript, netscript-operate, netscript-build, netscript-design, netscript-design-review, aspire, deno) from their authoritative .agents/skills tree.
 ---
 
 # consumer-skills repository skills
