@@ -165,6 +165,7 @@ Deno.test('top-level generation refreshes provenance before MCP reads it', async
         await generateMcpAssets(rootUrl, false, []);
       },
       generateCli: NOOP_GENERATOR,
+      generateAi: NOOP_GENERATOR,
       generateFreshUi: NOOP_GENERATOR,
       generateCorePackages: NOOP_GENERATOR,
       generatePlugins: NOOP_GENERATOR,
@@ -252,6 +253,7 @@ Deno.test('publish assets consume the genuinely rendered shared corpus without r
       refreshProvenance: () => refreshAgentDocsProvenance(rootUrl, false),
       generateMcp: () => generateMcpAssets(rootUrl, false, []),
       generateCli: NOOP_GENERATOR,
+      generateAi: NOOP_GENERATOR,
       generateFreshUi: NOOP_GENERATOR,
       generateCorePackages: NOOP_GENERATOR,
       generatePlugins: NOOP_GENERATOR,

@@ -8,6 +8,7 @@ import {
   type ReadinessCheckEvidence,
 } from './publish-readiness.ts';
 import { scanNetscriptJsrSpecifiers } from '../validation/check-netscript-jsr-specifiers.ts';
+import { scanHardcodedPackageVersions } from '../validation/check-hardcoded-package-versions.ts';
 import type { PublishSetAuditResult } from './preflight-release.ts';
 
 const MEMBER = { path: 'packages/new', name: '@netscript/new' } as const;
@@ -21,6 +22,7 @@ Deno.test('publish readiness emits ordered structured evidence for every compose
     { id: 'markdown-pins', status: 'PASS' },
     { id: 'lockstep-residue', status: 'PASS' },
     { id: 'versionless-specifiers', status: 'PASS' },
+    { id: 'hardcoded-package-versions', status: 'PASS' },
     { id: 'new-packages', status: 'PASS' },
     { id: 'first-publish', status: 'PASS' },
     { id: 'provisioning-dry-check', status: 'PASS' },
@@ -114,6 +116,26 @@ Deno.test('publish readiness preserves the seeded stale Markdown pin gate', asyn
     }),
   );
   assertFailed(report.checks, 'markdown-pins', 'README.md:4');
+});
+
+Deno.test('publish readiness fails when a published source file hardcodes a NetScript version', async () => {
+  const root = await versionFixture();
+  try {
+    await Deno.mkdir(`${root}/packages/new/src`, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/packages/new/src/mcp.ts`,
+      "export const clientInfo = { name: 'netscript-new', version: '0.0.1' };\n",
+    );
+    const report = await collectPublishReadiness(
+      root,
+      '0.0.2-canary.1',
+      dependencies({ scanHardcodedVersions: scanHardcodedPackageVersions }),
+    );
+    assertEquals(report.ok, false);
+    assertFailed(report.checks, 'hardcoded-package-versions', 'packages/new/src/mcp.ts:1');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });
 
 Deno.test('lockstep and residue audit fails on seeded manifest and internal specifier versions', async () => {
@@ -356,6 +378,12 @@ function dependencies(
         staleVersions: [],
         unknownExports: [],
         ranges: [],
+      }),
+    scanHardcodedVersions: () =>
+      Promise.resolve({
+        scannedFiles: 1,
+        findings: [],
+        allowances: [],
       }),
     auditReferencePages: () => Promise.resolve([]),
     readRegistryVersions: () => Promise.resolve([]),

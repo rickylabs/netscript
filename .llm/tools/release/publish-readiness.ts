@@ -4,6 +4,10 @@ import {
   type SpecifierScanResult,
 } from '../validation/check-netscript-jsr-specifiers.ts';
 import {
+  type HardcodedVersionScanResult,
+  scanHardcodedPackageVersions,
+} from '../validation/check-hardcoded-package-versions.ts';
+import {
   DESCRIPTION_MAX_BYTES,
   extractTagline,
   taglineBytes,
@@ -66,6 +70,10 @@ export interface PublishReadinessDependencies {
   readonly auditMarkdownPins: (root: string, version: string) => Promise<MarkdownPreflightResult>;
   readonly auditVersions: (root: string, version: string) => Promise<readonly VersionFinding[]>;
   readonly scanSpecifiers: (roots: readonly string[], root: string) => Promise<SpecifierScanResult>;
+  readonly scanHardcodedVersions: (
+    roots: readonly string[],
+    root: string,
+  ) => Promise<HardcodedVersionScanResult>;
   readonly auditReferencePages: (
     root: string,
     members: readonly PublishableMember[],
@@ -84,6 +92,7 @@ const defaultDependencies: PublishReadinessDependencies = {
   auditMarkdownPins,
   auditVersions: auditLockstepAndResidue,
   scanSpecifiers: scanNetscriptJsrSpecifiers,
+  scanHardcodedVersions: scanHardcodedPackageVersions,
   auditReferencePages,
   readRegistryVersions,
   auditFirstPublish: auditFirstPublishPackages,
@@ -191,6 +200,25 @@ export async function collectPublishReadiness(
     return {
       summary:
         `${result.scannedFiles} framework source files carry only versioned, current NetScript JSR specifiers`,
+      details: [
+        ...result.allowances.map((entry) => `${entry.path}:${entry.line} ALLOW ${entry.reason}`),
+      ],
+    };
+  });
+
+  await capture(checks, 'hardcoded-package-versions', async () => {
+    const roots = publishSet ? publishRoots(publishSet) : ['packages', 'plugins'];
+    const result = await dependencies.scanHardcodedVersions(roots, root);
+    if (result.findings.length > 0) {
+      throw new Error(
+        result.findings.map((finding) =>
+          `${finding.path}:${finding.line} [${finding.rule}] ${finding.message}`
+        ).join('; '),
+      );
+    }
+    return {
+      summary:
+        `${result.scannedFiles} published source files carry no fixed NetScript package version literals`,
       details: [
         ...result.allowances.map((entry) => `${entry.path}:${entry.line} ALLOW ${entry.reason}`),
       ],

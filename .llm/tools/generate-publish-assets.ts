@@ -27,6 +27,7 @@ export const PUBLISH_ASSET_OUTPUTS: readonly string[] = [
   'packages/service/src/primitives/scalar.generated.ts',
   'packages/mcp/src/publish-assets.generated.ts',
   'packages/cli/src/kernel/assets/publish-assets.generated.ts',
+  'packages/ai/src/package-metadata.generated.ts',
   'packages/fresh-ui/src/package-metadata.generated.ts',
   'packages/plugin-sagas-core/src/package-metadata.generated.ts',
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
@@ -423,6 +424,16 @@ export const PLUGIN_PACKAGE_VERSION: string = ${JSON.stringify(version)};
   }
 }
 
+async function generateAiMetadata(): Promise<void> {
+  const version = await readVersion('packages/ai/deno.json');
+  await write(
+    'packages/ai/src/package-metadata.generated.ts',
+    `/** Version of the published AI package. */
+export const AI_PACKAGE_VERSION: string = ${JSON.stringify(version)};
+`,
+  );
+}
+
 async function generateFreshUiMetadata(): Promise<void> {
   const version = await readVersion('packages/fresh-ui/deno.json');
   await write(
@@ -450,6 +461,7 @@ export interface PublishAssetGenerationSteps {
   readonly refreshProvenance: () => Promise<string | void>;
   readonly generateMcp: () => Promise<void>;
   readonly generateCli: () => Promise<void>;
+  readonly generateAi: () => Promise<void>;
   readonly generateFreshUi: () => Promise<void>;
   readonly generateCorePackages: () => Promise<void>;
   readonly generatePlugins: () => Promise<void>;
@@ -461,6 +473,7 @@ export async function generatePublishAssets(
     refreshProvenance: () => refreshAgentDocsProvenance(),
     generateMcp: () => generateMcpAssets(),
     generateCli: () => generateCliAssets(),
+    generateAi: () => generateAiMetadata(),
     generateFreshUi: () => generateFreshUiMetadata(),
     generateCorePackages: () => generateCorePackageMetadata(),
     generatePlugins: () => generatePluginMetadata(),
@@ -470,6 +483,7 @@ export async function generatePublishAssets(
   await Promise.all([
     steps.generateMcp(),
     steps.generateCli(),
+    steps.generateAi(),
     steps.generateFreshUi(),
     steps.generateCorePackages(),
     steps.generatePlugins(),
