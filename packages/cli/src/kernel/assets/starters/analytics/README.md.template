@@ -33,9 +33,28 @@ PostgreSQL, which Aspire then provides. Running the seed again keeps the existin
    compares them with the same number of days before. Below are the pages, sources, countries,
    devices and browsers with the highest numbers.
 
+Each site has more pages in the sidebar:
+
+- **Live** shows the visitors of the last five minutes and the latest events. It asks for new numbers
+  every five seconds.
+- **Events** shows how often your own events happened, and the latest ones with their properties.
+- **Funnels** shows how many visits get through a list of steps. The sample data has the steps Home,
+  Pricing and Sign up.
+
 The same person is a member of the second workspace, Harbor Studio. Nobody sees a workspace without
-being a member, and only an owner can add, change or remove a site. Sign in as
-`owner@harbor.example` to see Harbor Studio as its owner.
+being a member. Sign in as `owner@harbor.example` to see Harbor Studio as its owner.
+
+## Invite other people
+
+A workspace has owners and members. Members read the reports. Owners also add, change and remove
+sites and funnels, invite people, change roles, and rename the workspace.
+
+1. Open **Members**, enter an email address, and select a role.
+2. Tell the person about it. The application does not send an email for an invitation.
+3. The person signs in with this address and accepts the invitation on the page **Workspaces**.
+
+An invitation ends after seven days, and an owner can withdraw it before. Everybody can leave a
+workspace, but it always keeps one owner.
 
 ## Count the visits of your website
 
@@ -50,7 +69,19 @@ being a member, and only an owner can add, change or remove a site. Sign in as
 
 The script also counts the pages of an app that changes its address without loading a page. To count
 something else, such as a sign-up, call `analytics.track('sign_up', { plan: 'team' })`. An event has
-at most ten properties.
+at most ten properties. Page views and own events show up within seconds on **Live**, in the funnels
+and among the latest events. The other numbers come from totals, so they follow after about a minute.
+
+## Follow the way to a goal
+
+1. Open **Funnels** and select **Add funnel**.
+2. Enter two to eight steps. A step is the path of a page, such as `/pricing`, or the name of an own
+   event, such as `sign_up`.
+3. The report shows how many visits reached each step, as a share of the first step and of the step
+   before.
+
+A visit has to reach the steps in their order, and can open other pages in between. The report reads
+the events of each day, so a long period takes longer than the other reports.
 
 Some visits do not count: the ones of robots, of browsers that send Global Privacy Control or Do Not
 Track, and of pages with another domain than the one of the site.
@@ -94,7 +125,9 @@ start it less often in `triggers/totals-schedule.ts`.
 | How an event becomes a stored event | `services/analytics/src/application/intake.ts` |
 | What counts as a visit, and the totals of a day | `services/analytics/src/domain/visits.ts` |
 | The figures of a report | `services/analytics/src/domain/report.ts` and `services/analytics/src/application/reports.ts` |
+| What counts as a step of a funnel | `services/analytics/src/domain/funnel.ts` |
 | The words around these figures | `apps/{{appName}}/lib/report-texts.ts` |
+| How often the live page asks for new numbers | `apps/{{appName}}/islands/LiveReport.tsx` |
 | Workspaces, members and sites | `workspaces.ts` and `sites.ts` in `services/analytics/src/application/` |
 | How the service reads and saves data | the files `prisma-*.ts` in `services/analytics/src/adapters/` |
 | Sign-in, codes, sessions and their limits | `services/analytics/src/adapters/sign-in.ts` |
@@ -107,9 +140,6 @@ start it less often in `triggers/totals-schedule.ts`.
 Change the contract first, then the service, then the page. After a change to the tables, run
 `deno task netscript db migrate` and `deno task netscript db generate`.
 `deno task --cwd services/analytics test` runs the tests of the service.
-
-The service also has procedures for members, invitations, live visitors, own events and funnels. They
-have no page yet.
 
 ## Before you publish the application
 
