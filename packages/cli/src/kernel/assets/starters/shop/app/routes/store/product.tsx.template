@@ -5,7 +5,10 @@ import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { loadProduct, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { CatalogueProduct } from '../../../../contracts/versions/v1/shop.contract.ts';
+import {
+  type CatalogueProduct,
+  LOW_STOCK,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
 import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
 import { ProductGrid } from '../(_components)/store-products.tsx';
 
@@ -14,7 +17,12 @@ type Variant = CatalogueProduct['variants'][number];
 /** Say how many units are left only when there are few. */
 function availability({ available }: Variant): string {
   if (available === 0) return 'Sold out';
-  return available <= 5 ? `Only ${available} left` : 'In stock';
+  return available <= LOW_STOCK ? `Only ${available} left` : 'In stock';
+}
+
+function availabilityState({ available }: Variant): 'sold-out' | 'low' | 'in-stock' {
+  if (available === 0) return 'sold-out';
+  return available <= LOW_STOCK ? 'low' : 'in-stock';
 }
 
 function ProductDetails(
@@ -53,16 +61,24 @@ function ProductDetails(
         <h1>{product.name}</h1>
         <p class='store-product__price'>
           <Price amount={selected.price} currency={product.currency} locale={locale} />
-          <span class='store-availability'>{availability(selected)}</span>
+          <span class='store-availability' data-state={availabilityState(selected)}>
+            {availability(selected)}
+          </span>
         </p>
         <p>{product.description}</p>
         {product.variants.length > 1 && (
-          <nav class='store-variants' aria-label='Variants'>
+          <div class='store-options'>
+            <span class='store-options-head'>
+              <strong>{product.slug === 'form-oak-chair' ? 'Finish' : 'Choose an option'}</strong>
+              <span class='store-muted'>{selected.name}</span>
+            </span>
+            <nav class='store-variants' aria-label='Variants'>
             {product.variants.map((variant) => (
               <a
                 key={variant.id}
                 href={`${address}?variant=${variant.id}`}
                 aria-current={variant.id === selected.id ? 'true' : undefined}
+                data-option={variant.name}
                 data-sold-out={variant.available === 0}
               >
                 {variant.name}
@@ -70,6 +86,7 @@ function ProductDetails(
               </a>
             ))}
           </nav>
+          </div>
         )}
         <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
           <input type='hidden' name='mode' value='add' />
@@ -126,7 +143,7 @@ function ProductPage({ header, result, variant, locale }: ProductProps) {
     product.variants.find(({ available }) => available > 0) ?? product.variants[0]!;
   return (
     <StoreFrame header={header} current='catalogue' categories={result.data.categories} category={product.category}>
-      <nav class='store-crumb'><a href={appRoutes.home.href()}>Shop</a> / <a href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category: product.category })}`}>{product.category}</a> / {product.name}</nav>
+      <nav class='store-crumb'><a href={appRoutes.home.href()}>Shop</a> / <a href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category: product.category })}`}>{product.category}</a> / <span>{product.name}</span></nav>
       <ProductDetails product={product} selected={selected} locale={locale} />
       {others.length > 0 && (
         <section class='store-section'>

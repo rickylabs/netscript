@@ -19,7 +19,7 @@ function CartQuantity({ line }: { line: Line }) {
     <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
       <input type='hidden' name='mode' value='set' />
       <input type='hidden' name='variant' value={line.variantId} />
-      <Quantity mode='submit' min={0} max={line.available} value={line.quantity} label={name} />
+      <Quantity mode='submit' size='lg' min={0} max={line.available} value={line.quantity} label={name} />
       <Button type='submit' variant='link' size='sm' name='quantity' value='0' aria-label={`Remove ${name}`}>
         Remove
       </Button>

@@ -27,6 +27,8 @@ interface WorkspaceFrameProps {
   /** What the page search finds besides the navigation, and its name for a screen reader. */
   readonly commands?: readonly CommandGroup[];
   readonly searchLabel: string;
+  /** Optional summary above the signed-in account. */
+  readonly accessory?: Renderable;
   readonly account?: { readonly name: string; readonly email: string };
   readonly children: Renderable;
 }
@@ -50,7 +52,7 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export function WorkspaceFrame(
-  { pathname, navigation, path = [], commands = [], searchLabel, account, children }:
+  { pathname, navigation, path = [], commands = [], searchLabel, accessory, account, children }:
     WorkspaceFrameProps,
 ) {
   const current = navigation.flatMap(({ items }) => items).find((item) =>
@@ -96,7 +98,12 @@ export function WorkspaceFrame(
         />
       }
       topbarEnd={<ThemeToggle />}
-      footer={account && <SignedIn name={account.name} email={account.email} />}
+      footer={account && (
+        <>
+          {accessory}
+          <SignedIn name={account.name} email={account.email} />
+        </>
+      )}
     >
       {children}
     </SidebarShell>

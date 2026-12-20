@@ -21,7 +21,7 @@ function HomePage({ header, products, locale }: HomeProps) {
   const priority = (slug: string) => selection.includes(slug) ? selection.indexOf(slug) : selection.length;
   const productsInOrder = data.toSorted((a,b) => priority(a.slug) - priority(b.slug));
   return (
-    <StoreFrame header={header} categories={categories}>
+    <StoreFrame header={header} current='catalogue' categories={categories}>
       <section class='store-hero'>
         <div>
           <span class='store-kicker'>The winter edit　 /　 01</span>

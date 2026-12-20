@@ -122,6 +122,7 @@ export const TEMPLATE_KEYS = {
   assistantApprovalCount: 'starters/assistant/app/components/approval-count.tsx.template',
   assistantChatProblem: 'starters/assistant/app/components/chat-problem.tsx.template',
   assistantNoteForm: 'starters/assistant/app/components/note-form.tsx.template',
+  assistantNoteSidebar: 'starters/assistant/app/components/note-sidebar.tsx.template',
   assistantOlderEntries: 'starters/assistant/app/components/older-entries.tsx.template',
   assistantProposal: 'starters/assistant/app/components/proposal.tsx.template',
   assistantTaskForm: 'starters/assistant/app/components/task-form.tsx.template',

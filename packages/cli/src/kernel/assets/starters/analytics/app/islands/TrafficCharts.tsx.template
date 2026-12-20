@@ -2,7 +2,7 @@
 import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
 import { Share } from '@netscript/charts/share';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Figure } from '@app/lib/figures.ts';
 import { countryNames, DEVICES, type RankedList as RankedListData } from '@app/lib/report-texts.ts';
 import type { OverviewReport } from '../../../contracts/versions/v1/analytics.contract.ts';
@@ -79,6 +79,14 @@ export default function TrafficCharts({
   to,
   locale,
 }: Props) {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const query = matchMedia('(max-width: 40rem)');
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const [measure, setMeasure] = useState<Measure>('Visitors');
   const [form, setForm] = useState<ChartForm>('area');
   const [compare, setCompare] = useState(true);
@@ -292,7 +300,7 @@ export default function TrafficCharts({
             name='name'
             value='visits'
             unit='visits'
-            form='ring'
+            form={compact ? 'bar' : 'ring'}
             message='No visits in this period.'
           />
         </section>

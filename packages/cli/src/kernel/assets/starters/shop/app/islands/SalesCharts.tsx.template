@@ -1,25 +1,102 @@
 /** Revenue belongs to paid and shipped orders. The order count includes every state. */
 import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
+import { Trend } from '@netscript/charts/trend';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { useState } from 'preact/hooks';
+import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
+import type { Figure } from '@app/lib/figures.ts';
+import type { Renderable } from '@app/lib/public-types.ts';
 import { salesSeries } from '@app/lib/sales-series.ts';
 import type { SalesReport } from '../../../contracts/versions/v1/shop.contract.ts';
 import { MeasurePicker } from '../routes/(_components)/measure-picker.tsx';
 
 const measures = ['Revenue', 'Orders'] as const;
-type Props = Pick<SalesReport, 'currency' | 'daily' | 'categories'> & { locale?: string };
+type Measure = typeof measures[number];
+type Props = Pick<SalesReport, 'currency' | 'daily' | 'categories'> & {
+  figures: readonly Figure[];
+  locale?: string;
+};
 
-export default function SalesCharts({ currency, daily, categories, locale }: Props) {
-  const [measure, setMeasure] = useState<typeof measures[number]>('Revenue');
+function tabFor(label: string): Measure | undefined {
+  return label === 'Revenue' ? 'Revenue' : label === 'Orders' ? 'Orders' : undefined;
+}
+
+function shortMetricLabel(label: string): string {
+  if (label === 'Average paid order') return 'Avg';
+  if (label === 'Refund rate') return 'Refunds';
+  return label;
+}
+
+export default function SalesCharts({ figures, currency, daily, categories, locale }: Props) {
+  const [measure, setMeasure] = useState<Measure>('Revenue');
+  const [moreMetrics, setMoreMetrics] = useState(false);
   const sales = measure === 'Revenue';
-  const { values, size } = salesSeries({ currency, daily, categories }, measure, locale);
+  const revenueSeries = salesSeries({ currency, daily, categories }, 'Revenue', locale);
+  const ordersSeries = salesSeries({ currency, daily, categories }, 'Orders', locale);
+  const { values, size } = sales ? revenueSeries : ordersSeries;
+  const revenueTrend = revenueSeries.values.map((day) => day.current);
+  const ordersTrend = ordersSeries.values.map((day) => day.current);
+  const trends: Partial<Record<string, Renderable>> = {
+    ...(revenueTrend.some((value) => value > 0)
+      ? { Revenue: <Trend values={revenueTrend} form='area' curve='straight' /> }
+      : {}),
+    ...(ordersTrend.some((value) => value > 0)
+      ? { Orders: <Trend values={ordersTrend} form='bars' /> }
+      : {}),
+  };
+  const primary = figures.filter((fig) => tabFor(fig.label) !== undefined);
+  const secondary = figures.filter((fig) => tabFor(fig.label) === undefined);
+  const secondaryPreview = secondary
+    .map((fig) => `${shortMetricLabel(fig.label)} ${fig.value}`)
+    .join(' · ');
+  const renderFigure = (fig: Figure) => {
+    const tab = tabFor(fig.label);
+    const active = tab !== undefined && measure === tab;
+    const detail = fig.detail.startsWith('from ')
+      ? <span class='sales-kpi-from'>{fig.detail}</span>
+      : fig.detail;
+    return (
+      <StatsGrid.Card
+        key={fig.label}
+        {...fig}
+        label={tab
+          ? (
+            <button
+              type='button'
+              class='sales-kpi-tab'
+              aria-pressed={active}
+              onClick={() => setMeasure(tab)}
+            >
+              {fig.label}
+            </button>
+          )
+          : fig.label}
+        detail={detail}
+        badge={trends[fig.label]}
+        data-active={active ? 'true' : undefined}
+      />
+    );
+  };
   const scope = sales ? 'Paid and shipped orders' : 'All order states, including refunds';
   const format = { style: 'currency', currency } as const;
   return (
-    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'lines', curve: 'smooth', readout: 'dark' }}>
+    <ChartScope
+      locale={locale}
+      timeZone='UTC'
+      settings={{ grid: 'lines', curve: 'straight', readout: 'dark' }}
+    >
+      <div class='report-summary' data-more={moreMetrics ? 'open' : 'closed'}>
+        <StatsGrid class='workspace-stats sales-primary-stats'>
+          {primary.map(renderFigure)}
+        </StatsGrid>
         <div class='report-panel'>
           <OverTime
-            title={size === 5 ? `${measure} in five-day periods` : sales ? 'Daily revenue' : 'Daily orders'}
+            title={size === 5
+              ? `${measure} in five-day periods`
+              : sales
+              ? 'Daily revenue'
+              : 'Daily orders'}
             description={size === 5 ? `${scope}. Each date starts a five-day period.` : scope}
             actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
             data={values}
@@ -29,10 +106,32 @@ export default function SalesCharts({ currency, daily, categories, locale }: Pro
             format={sales ? format : undefined}
             before={{ y: 'previous', label: 'Previous period' }}
             form={sales ? 'area' : 'bars'}
+            curve='straight'
             status={values.some((day) => day.current || day.previous) ? 'ready' : 'empty'}
             message={sales ? 'No sales in either period.' : 'No orders in either period.'}
           />
         </div>
+        {secondary.length > 0 && (
+          <>
+            <div class='sales-more-bar'>
+              <button
+                type='button'
+                class='sales-more-toggle'
+                aria-expanded={moreMetrics}
+                aria-controls='sales-secondary-metrics'
+                onClick={() => setMoreMetrics((open) => !open)}
+              >
+                <span class='sales-more-label'>More metrics</span>
+                {!moreMetrics && <span class='sales-more-preview'>{secondaryPreview}</span>}
+                <Icon name={moreMetrics ? 'chevron-up' : 'chevron-down'} />
+              </button>
+            </div>
+            <StatsGrid id='sales-secondary-metrics' class='workspace-stats sales-secondary-stats'>
+              {secondary.map(renderFigure)}
+            </StatsGrid>
+          </>
+        )}
+      </div>
     </ChartScope>
   );
 }

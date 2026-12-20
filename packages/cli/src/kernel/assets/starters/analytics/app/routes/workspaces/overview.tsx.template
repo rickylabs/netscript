@@ -94,7 +94,9 @@ function SiteBanner({
                   {sites.map((entry) => (
                     <a
                       key={entry.id}
-                      href={siteAddress(workspace, entry)}
+                      href={isSources
+                        ? `${siteAddress(workspace, entry)}?days=${days}&view=sources`
+                        : `${siteAddress(workspace, entry)}?days=${days}`}
                       aria-current={entry.id === site.id ? 'true' : undefined}
                     >
                       <span>{entry.domain}</span>
@@ -118,6 +120,68 @@ function SiteBanner({
   );
 }
 
+interface HeatmapCell {
+  readonly row: string;
+  readonly col: string;
+  readonly visits: number | null;
+}
+
+/** Group daily buckets into ISO Monday–Sunday weekday columns × UTC calendar weeks. */
+function buildDailyHeatmap(
+  series: OverviewReport['series'],
+  locale?: string,
+): {
+  readonly cells: readonly HeatmapCell[];
+  readonly hasGaps: boolean;
+  readonly hasVisits: boolean;
+  readonly peak?: { readonly label: string; readonly visits: number };
+} {
+  const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const weekFmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const peakFmt = new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+  // 2026-01-05 is a Monday in UTC.
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    weekdayFmt.format(new Date(Date.UTC(2026, 0, 5 + i)))
+  );
+  const weeks = new Map<number, (number | null)[]>();
+  let peak: { date: Date; visits: number } | undefined;
+
+  for (const entry of series) {
+    const date = new Date(entry.bucket);
+    const dow = (date.getUTCDay() + 6) % 7;
+    const mondayMs = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - dow);
+    let slots = weeks.get(mondayMs);
+    if (!slots) {
+      slots = Array.from({ length: 7 }, () => null);
+      weeks.set(mondayMs, slots);
+    }
+    slots[dow] = entry.visits;
+    if (entry.visits > 0 && (!peak || entry.visits > peak.visits)) {
+      peak = { date, visits: entry.visits };
+    }
+  }
+
+  const cells: HeatmapCell[] = [];
+  for (const mondayMs of [...weeks.keys()].sort((a, b) => a - b)) {
+    const row = weekFmt.format(new Date(mondayMs));
+    const slots = weeks.get(mondayMs)!;
+    for (let dow = 0; dow < 7; dow++) {
+      cells.push({ row, col: weekdays[dow]!, visits: slots[dow]! });
+    }
+  }
+  return {
+    cells,
+    hasGaps: cells.some((cell) => cell.visits === null),
+    hasVisits: series.some((entry) => entry.visits > 0),
+    peak: peak ? { label: peakFmt.format(peak.date), visits: peak.visits } : undefined,
+  };
+}
+
 function SourcesView({
   address,
   days,
@@ -135,18 +199,51 @@ function SourcesView({
     visits: row.visits,
     before: row.visitsBefore,
   }));
+  // The range plot starts at 60% of the smallest positive count when all counts are positive.
+  const counts = sources.flatMap(({ visits, before }) => [visits, before]);
+  const high = Math.max(0, ...counts);
+  const low = high ? Math.min(...counts) * 0.6 : 0;
+  // Use whole visits, including on sites with just one or two visitors.
+  const step = Math.max(1, 10 ** Math.floor(Math.log10((high - low) / 2)));
+  const ticks = Array.from({ length: 5 }, (_, i) =>
+    Math.round((low + (high - low) * i / 4) / step) * step
+  ).filter((tick, i, all) => tick >= low && tick <= high && all.indexOf(tick) === i);
   const otherVisits = data.visits.value - sources.reduce((sum, row) => sum + row.visits, 0);
   const mix = sources.filter((row) => row.visits > 0);
   if (otherVisits > 0) mix.push({ name: 'Other', visits: otherVisits, before: 0 });
   const entryPages = overviewLists(data, locale).find((list) => list.title === 'First pages');
   const browsers = overviewLists(data, locale).find((list) => list.title === 'Browsers');
-  const hourData = data.granularity === 'hour'
+
+  const isHourly = data.granularity === 'hour';
+  const hourlyCells: HeatmapCell[] = isHourly
     ? data.series.map((row) => ({
-      day: 'Today',
-      hour: row.bucket.slice(11, 16),
+      row: 'Today',
+      col: row.bucket.slice(11, 16),
       visits: Date.parse(row.bucket) >= Date.parse(data.to) ? null : row.visits,
     }))
+    : [];
+  const hourlyPeak = isHourly
+    ? hourlyCells.reduce<{ label: string; visits: number } | undefined>((best, cell) => {
+      if (cell.visits === null || cell.visits <= 0) return best;
+      return !best || cell.visits > best.visits ? { label: `${cell.col} UTC`, visits: cell.visits } : best;
+    }, undefined)
     : undefined;
+  const dailyMap = isHourly ? undefined : buildDailyHeatmap(data.series, locale);
+  const heatmapCells = isHourly ? hourlyCells : dailyMap!.cells;
+  const heatmapHasGaps = isHourly
+    ? hourlyCells.some((cell) => cell.visits === null)
+    : dailyMap!.hasGaps;
+  const heatmapHasVisits = isHourly
+    ? hourlyCells.some((cell) => (cell.visits ?? 0) > 0)
+    : dailyMap!.hasVisits;
+  const heatmapPeak = isHourly ? hourlyPeak : dailyMap!.peak;
+  const heatmapTitle = isHourly ? 'When visitors arrive' : 'Visits by weekday and week';
+  const heatmapDescription = isHourly
+    ? `Visits by hour today in UTC.${heatmapHasGaps ? ' Dashed cells are hours later today.' : ''}`
+    : `Daily visits by weekday and week starting date in UTC.${
+      heatmapHasGaps ? ` Dashed cells are outside this ${days}-day period.` : ''
+    }`;
+  const heatmapGapLabel = isHourly ? 'Later today' : 'Outside period';
 
   return (
     <ChartScope
@@ -184,6 +281,29 @@ function SourcesView({
       </div>
 
       <section class='relay-card relay-card--padded relay-sources-card'>
+        {high > 0 && (
+          <div class='relay-card-head relay-source-heading'>
+            <div>
+              <h2>Visits by source</h2>
+              <p>{days === 1 ? 'Compared with yesterday' : `Compared with the previous ${days} days`}</p>
+            </div>
+          </div>
+        )}
+        {high > 0 && (
+          <div class='relay-source-axis' aria-hidden='true'>
+            <span>Source</span>
+            <span class='relay-source-scale'>
+              {ticks.map((tick) => (
+                <span key={tick} style={{ insetInlineStart: `${100 * (tick - low) / (high - low)}%` }}>
+                  {number.format(tick)}
+                </span>
+              ))}
+            </span>
+            <span>Previous</span>
+            <span>Current</span>
+            <span>Change</span>
+          </div>
+        )}
         <Compare
           title='Visits by source'
           description={days === 1 ? 'Compared with yesterday' : `Compared with the previous ${days} days`}
@@ -198,7 +318,62 @@ function SourcesView({
         />
       </section>
 
-      <div class='relay-source-bars'>
+      <section
+        class='relay-card relay-card--padded relay-hours-card'
+        data-granularity={isHourly ? 'hour' : 'day'}
+      >
+        <div class='relay-hours-card__summary'>
+          <div>
+            <h2>{heatmapTitle}</h2>
+            <p>{heatmapDescription}</p>
+          </div>
+          {heatmapPeak && (
+            <div class='relay-hours-card__peak'>
+              <strong>{heatmapPeak.label}</strong>
+              <span>
+                {number.format(heatmapPeak.visits)}{' '}
+                {heatmapPeak.visits === 1 ? 'visit' : 'visits'} ·{' '}
+                {isHourly ? 'Busiest hour' : 'Busiest day'}
+              </span>
+            </div>
+          )}
+          <div class='relay-hours-legend' aria-hidden='true'>
+            <span class='relay-hours-legend__scale'>
+              <span>Less</span>
+              <i data-tint='1' />
+              <i data-tint='2' />
+              <i data-tint='3' />
+              <i data-tint='4' />
+              <i data-tint='5' />
+              <i data-tint='6' />
+              <i data-tint='7' />
+              <span>More</span>
+            </span>
+            {heatmapHasGaps && (
+              <span class='relay-hours-legend__gap'>
+                <i data-none='' />
+                <span>{heatmapGapLabel}</span>
+              </span>
+            )}
+          </div>
+        </div>
+        <div class='relay-hours-card__matrix'>
+          <Hours
+            title={heatmapTitle}
+            description={heatmapDescription}
+            data={heatmapCells}
+            row='row'
+            column='col'
+            value='visits'
+            every={isHourly ? 4 : 1}
+            form='cells'
+            status={heatmapHasVisits ? 'ready' : 'empty'}
+            message='No visits in this period.'
+          />
+        </div>
+      </section>
+
+      <div class='relay-overview-trio'>
         <section class='relay-card relay-card--padded relay-breakdown-card'>
           <Share
             title='Share of visits by source'
@@ -210,41 +385,11 @@ function SourcesView({
             message='No visits in this period.'
           />
         </section>
-        {hourData
-          ? (
-            <section class='relay-card relay-card--padded'>
-              <Hours
-                title='When visitors arrive'
-                description='Visits by hour today in UTC'
-                data={hourData}
-                row='day'
-                column='hour'
-                value='visits'
-                every={4}
-                form='cells'
-              />
-            </section>
-          )
-          : browsers
-          ? (
-            <RankedList
-              {...browsers}
-              locale={locale}
-              variant='sources'
-              form='range'
-            />
-          )
-          : null}
+        {entryPages && <RankedList {...entryPages} locale={locale} variant='pages' />}
+        {browsers && (
+          <RankedList {...browsers} locale={locale} variant='sources' form='range' />
+        )}
       </div>
-
-      {entryPages && (
-        <div class='relay-secondary-grid'>
-          <RankedList {...entryPages} locale={locale} variant='pages' />
-          {hourData && browsers && (
-            <RankedList {...browsers} locale={locale} variant='sources' form='range' />
-          )}
-        </div>
-      )}
     </ChartScope>
   );
 }
@@ -272,52 +417,54 @@ function OverviewView({ workspace, sites, site, days, view, report, locale }: Ov
         isSources={isSources}
         range={data && rangeText(data, locale)}
       />
-      {!data
-        ? (
-          <EmptyState class='workspace-empty' heading='The report is not available'>
-            <p>Start the analytics service, then reload this page.</p>
-          </EmptyState>
-        )
-        : isSources
-        ? <SourcesView address={address} days={days} data={data} locale={locale} />
-        : (
-          <>
-            <TrafficCharts
-              key={`${site.id}:${days}`}
-              figures={overviewFigures(data, locale)}
-              series={data.series}
-              granularity={data.granularity}
-              devices={data.devices}
-              countries={data.countries}
-              browsers={data.browsers}
-              totalVisitors={data.dailyVisitors.value}
-              totalVisits={data.visits.value}
-              pagesList={pagesList!}
-              sourcesList={sourcesList!}
-              sourcesHref={`${address}?days=${days}&view=sources`}
-              to={data.to}
-              locale={locale}
-            />
-            <div id='all-breakdowns' class='relay-secondary-grid'>
-              {secondaryLists.map((list) => (
-                <RankedList
-                  key={list.title}
-                  locale={locale}
-                  variant={list.title === 'First pages'
-                    ? 'pages'
-                    : list.title === 'Browsers'
-                    ? 'sources'
-                    : 'default'}
-                  {...list}
-                />
-              ))}
-            </div>
-            <p class='report-note'>
-              The change compares with the same length of time before. A person who comes on two
-              days counts as two visitors, because nothing connects the days.
-            </p>
-          </>
-        )}
+      <div class='relay-page-body'>
+        {!data
+          ? (
+            <EmptyState class='workspace-empty' heading='The report is not available'>
+              <p>Start the analytics service, then reload this page.</p>
+            </EmptyState>
+          )
+          : isSources
+          ? <SourcesView address={address} days={days} data={data} locale={locale} />
+          : (
+            <>
+              <TrafficCharts
+                key={`${site.id}:${days}`}
+                figures={overviewFigures(data, locale)}
+                series={data.series}
+                granularity={data.granularity}
+                devices={data.devices}
+                countries={data.countries}
+                browsers={data.browsers}
+                totalVisitors={data.dailyVisitors.value}
+                totalVisits={data.visits.value}
+                pagesList={pagesList!}
+                sourcesList={sourcesList!}
+                sourcesHref={`${address}?days=${days}&view=sources`}
+                to={data.to}
+                locale={locale}
+              />
+              <div id='all-breakdowns' class='relay-secondary-grid'>
+                {secondaryLists.map((list) => (
+                  <RankedList
+                    key={list.title}
+                    locale={locale}
+                    variant={list.title === 'First pages'
+                      ? 'pages'
+                      : list.title === 'Browsers'
+                      ? 'sources'
+                      : 'default'}
+                    {...list}
+                  />
+                ))}
+              </div>
+              <p class='report-note'>
+                The change compares with the same length of time before. A person who comes on two
+                days counts as two visitors, because nothing connects the days.
+              </p>
+            </>
+          )}
+      </div>
     </div>
   );
 }

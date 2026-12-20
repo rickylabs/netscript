@@ -20,7 +20,7 @@ export default define.layout(async function RootLayout({ Component, req, state, 
       <WorkspaceFrame
         pathname={url.pathname}
         navigation={await openNavigation(req, state.account)}
-        path={isChat ? [{ label: 'All chats', href: appRoutes.chats.href() }] : []}
+        path={isChat ? [{ label: 'Chats', href: appRoutes.chats.href() }] : []}
         searchLabel='Search pages and chats'
         account={state.account}
       >

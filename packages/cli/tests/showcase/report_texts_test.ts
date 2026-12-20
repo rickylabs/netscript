@@ -7,6 +7,7 @@ interface Compared {
   readonly before: number | null;
 }
 interface Texts {
+  shortAmount(amount: number, currency: string, locale: string): string;
   reportFigures(
     report: Record<'revenue' | 'orders' | 'averageOrder' | 'refundRate', Compared> & {
       readonly currency: string;
@@ -29,7 +30,12 @@ interface Texts {
 
 Deno.test('the figures of a report say what changed', async () => {
   await using shop = await renderApp(['lib/figures.ts', 'lib/report-texts.ts']);
-  const { reportFigures } = await shop.load<Texts>('apps/web/lib/report-texts.ts');
+  const { reportFigures, shortAmount } = await shop.load<Texts>('apps/web/lib/report-texts.ts');
+  // Suppress only whole-unit fractions. The number of minor units depends on the currency.
+  assertEquals(shortAmount(2500, 'USD', 'en-US'), '$25');
+  assertEquals(shortAmount(2590, 'USD', 'en-US'), '$25.90');
+  assertEquals(shortAmount(2500, 'JPY', 'en-US'), '¥2,500');
+  assertEquals(shortAmount(2501, 'KWD', 'en-US'), 'KWD\u00a02.501');
   const report = { currency: 'USD', days: 30 };
   const figures = reportFigures({
     ...report,
@@ -41,7 +47,7 @@ Deno.test('the figures of a report say what changed', async () => {
   assertEquals(
     figures.map(({ label, value, change, detail }) => [label, value, change, detail]),
     [
-      ['Revenue', '$110.00', '+10%', 'from $100.00'],
+      ['Revenue', '$110', '+10%', 'from $100'],
       ['Orders', '9', '-25%', 'from 12'],
       ['Average paid order', '$12.50', undefined, 'None in the 30 days before'],
       ['Refund rate', '9.1%', '+4.7 points', 'from 4.4%'],
@@ -87,7 +93,7 @@ Deno.test('the figures of a report say what changed', async () => {
     refundRate: unknown,
   }, 'en');
   assertEquals(empty.map(({ value, detail }) => [value, detail]), [
-    ['$0.00', 'None in the 30 days before'],
+    ['$0', 'None in the 30 days before'],
     ['0', 'None in the 30 days before'],
     ['None', 'No paid order in this period'],
     ['None', 'No paid order in this period'],

@@ -24,14 +24,17 @@ export const PROPOSALS: Readonly<
 > = {
   save_note: { effect: 'Saves this text as a note.', risk: 'low' },
   delete_note: { effect: 'Deletes the note. You cannot undo it.', risk: 'high' },
-  plan_task: { effect: 'Sends this message to the assistant at the planned time.', risk: 'medium' },
+  plan_task: { effect: 'Runs automatically and uses your token budget. You can pause it in Tasks.', risk: 'medium' },
 };
 
 /** The name of a model. A model that is no longer in the list keeps its identifier. */
 export const modelName = (
   id: string,
   models: readonly { readonly id: string; readonly name: string }[],
-): string => models.find((model) => model.id === id)?.name ?? id.replace(/^[^:]+:/, '');
+): string => models.find((model) => model.id === id)?.name ?? (id === 'local:test'
+  ? 'Local test model'
+  : id.replace(/^[^:]+:/, '').replace(/^claude-([a-z]+)-(\d+)-(\d+)$/, (_, family: string, major: string, minor: string) =>
+    'Claude ' + family[0].toUpperCase() + family.slice(1) + ' ' + major + '.' + minor));
 
 export const WEEKDAYS = [
   'Monday',

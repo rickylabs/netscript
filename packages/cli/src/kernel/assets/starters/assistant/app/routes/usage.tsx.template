@@ -68,7 +68,7 @@ function UsageView({ days, usage, models, locale }: UsageProps) {
       <PageHeader
         class='workspace-heading'
         title='Usage'
-        description={report && `${rangeText(report, locale)} (UTC)`}
+        description={report && `${rangeText(report, locale)} (UTC) · Compared with the previous ${days} days`}
         actions={<ReportPeriod address={appRoutes.usage.href()} days={days} />}
       />
       {report

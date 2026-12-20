@@ -1,11 +1,11 @@
 import { Share } from '@netscript/charts/share';
-import { Goal } from '@netscript/charts/goal';
 import { salesSeries } from '@app/lib/sales-series.ts';
 import { Button, EmptyState, Item, PageHeader, ProductCard } from '@app/components/ui/mod.ts';
 import SalesCharts from '@app/islands/SalesCharts.tsx';
 import { developmentReferencesAvailable } from '@app/navigation.ts';
+import { changeOf } from '@app/lib/figures.ts';
 import { rangeText } from '@app/lib/format.ts';
-import { attentionItems, reportFigures } from '@app/lib/report-texts.ts';
+import { attentionItems, reportFigures, shortAmount } from '@app/lib/report-texts.ts';
 import { loadAttention, loadReport, reportDaysOf } from '@app/lib/reports.ts';
 import { readScaffoldCapabilities } from '@app/lib/scaffold-capabilities.ts';
 import {
@@ -21,11 +21,19 @@ import type { ReportDays } from '../../../../contracts/versions/v1/shop.contract
 import { ActivityPanel, JobsPanel } from '../(_components)/live-panels.tsx';
 import { RecordTable } from '../(_components)/record-table.tsx';
 import { NeedsAttention, OrderQueue } from '../(_components)/needs-attention.tsx';
-import { ReportFigures, ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportSection } from '../(_components)/report-parts.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
 
 const LATEST_ORDERS = 7;
 const BEST_SELLERS = 5;
+/** Existing product photography for the sample categories. */
+const CATEGORY_PICTURES: Readonly<Record<string, string>> = {
+  Textiles: '/pictures/merino-wool-throw-moss.svg',
+  Furniture: '/pictures/form-oak-chair.svg',
+  Lighting: '/pictures/arc-desk-lamp.svg',
+  Tableware: '/pictures/stoneware-mugs.svg',
+  Objects: '/pictures/ridge-ceramic-vase.svg',
+};
 
 interface OverviewProps {
   readonly days: ReportDays;
@@ -47,8 +55,9 @@ function OverviewView(
     )
     : undefined;
   const sales = report.state === 'ready' ? report.data : undefined;
-  const shipped = sales?.statuses.find((row) => row.status === 'shipped')?.orders ?? 0;
-  const paid = shipped + (sales?.statuses.find((row) => row.status === 'paid')?.orders ?? 0);
+  const categories = sales ? sales.categories.filter((row) => row.revenue > 0) : [];
+  const categoryTotal = categories.reduce((sum, row) => sum + row.revenue, 0);
+  const shareFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   return (
     <div class='workspace-page sales-overview'>
       <PageHeader class='workspace-heading'>
@@ -68,15 +77,13 @@ function OverviewView(
       {queue?.orders && <OrderQueue items={queue.orders} />}
       {sales
         ? (
-          <div class='report-summary'>
-            <ReportFigures figures={reportFigures(sales, locale)} />
-            <SalesCharts
-              currency={sales.currency}
-              daily={sales.daily}
-              categories={sales.categories}
-              locale={locale}
-            />
-          </div>
+          <SalesCharts
+            figures={reportFigures(sales, locale)}
+            currency={sales.currency}
+            daily={sales.daily}
+            categories={sales.categories}
+            locale={locale}
+          />
         )
         : (
           <EmptyState class='workspace-empty' heading='The figures are not available'>
@@ -98,6 +105,7 @@ function OverviewView(
           <div class='report-panel sales-mix'>
             <Share
               title='Revenue by category'
+              actions={<a class='sales-mix-link' href={appRoutes.products.href()}>All products</a>}
               data={salesSeries(sales, 'Revenue', locale).mix}
               name='category'
               value='amount'
@@ -105,6 +113,51 @@ function OverviewView(
               format={{ style: 'currency', currency: sales.currency }}
               message='No paid orders in this period.'
             />
+            {categories.length > 0 && (
+              <ul class='sales-categories'>
+                {categories.map((row, index) => {
+                  const picture = CATEGORY_PICTURES[row.category];
+                  const delta = row.revenueBefore > 0
+                    ? changeOf(row.revenue, row.revenueBefore, { locale })
+                    : undefined;
+                  return (
+                    <li key={row.category}>
+                      <i
+                        class='sales-category-swatch'
+                        data-tone={index < 8 ? index + 1 : 'quiet'}
+                        aria-hidden='true'
+                      />
+                      <span class='sales-category-name'>
+                        {picture && <ProductCard.Picture class='sales-category-art' src={picture} />}
+                        <a
+                          href={`${appRoutes.products.href()}?${
+                            new URLSearchParams({ search: row.category })
+                          }`}
+                        >
+                          {row.category}
+                        </a>
+                      </span>
+                      <span class='sales-category-share'>
+                        {categoryTotal > 0 ? shareFormat.format(row.revenue / categoryTotal) : '—'}
+                      </span>
+                      <strong class='sales-category-amount'>
+                        {shortAmount(row.revenue, sales.currency, locale)}
+                      </strong>
+                      <span
+                        class='sales-category-delta'
+                        data-tone={delta?.delta === 'up'
+                          ? 'success'
+                          : delta?.delta === 'down'
+                          ? 'destructive'
+                          : undefined}
+                      >
+                        {delta ? delta.change : '—'}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
         )}
       </div>
@@ -143,15 +196,7 @@ function OverviewView(
           </ReportSection>
         )}
       </div>
-      <div class='workspace-overview-grid'>
-        {streams && <ActivityPanel capability={streams} locale={locale} />}
-        {paid > 0 && (
-          <div class='report-panel'>
-            <Goal title='Fulfilment' form='arc' value={shipped} goal={paid}
-              description={`${shipped} of ${paid} paid orders shipped in this period`} />
-          </div>
-        )}
-      </div>
+      {streams && <ActivityPanel capability={streams} locale={locale} />}
       {workers && <JobsPanel capability={workers} locale={locale} />}
       {developmentReferencesAvailable() && (
         <footer class='workspace-reference'>
@@ -174,7 +219,7 @@ export const overviewPage = definePage().withRoute(appRoutes.dashboard)
         signal,
       });
       const [report, attention, records] = await Promise.all([
-        loadReport(ctx.req, days),
+        ctx.state.sales ?? loadReport(ctx.req, days),
         loadAttention(ctx.req),
         loadScaffoldRecords(latest),
       ]);

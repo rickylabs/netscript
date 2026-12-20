@@ -67,11 +67,18 @@ interface ProposalProps {
   readonly action: Action;
   readonly target: FormTarget;
   readonly locale?: string;
+  /** Optional link to the conversation turn that proposed this action. */
+  readonly chatHref?: string;
 }
 
-export function Proposal({ action, target, locale }: ProposalProps) {
+export function Proposal({ action, target, locale, chatHref }: ProposalProps) {
   const { risk, effect } = PROPOSALS[action.toolName];
   const result = resultAddress(action);
+  const openChat = chatHref && (
+    <Button type='link' size='sm' variant='ghost' class='proposal-chat-link' href={chatHref}>
+      Open chat <span aria-hidden='true'>→</span>
+    </Button>
+  );
   return (
     <ToolApprovalCard
       operation={action.title}
@@ -82,28 +89,34 @@ export function Proposal({ action, target, locale }: ProposalProps) {
         ? `You can decide until ${dateText(action.expiresAt, locale)}.`
         : undefined}
       actions={
-        <form {...formTarget(target)} class='form-actions'>
-          <Button type='submit' size='sm' variant='outline' name='refuse' value={action.id}>
-            Refuse
-          </Button>
-          <Button
-            type='submit'
-            size='sm'
-            variant={risk === 'high' ? 'destructive' : 'primary'}
-            name='approve'
-            value={action.id}
-          >
-            Approve
-          </Button>
-        </form>
+        <div class='proposal-actions'>
+          {openChat}
+          <form {...formTarget(target)} class='form-actions'>
+            <Button type='submit' size='sm' variant='outline' name='refuse' value={action.id}>
+              Refuse
+            </Button>
+            <Button
+              type='submit'
+              size='sm'
+              variant={risk === 'high' ? 'destructive' : 'primary'}
+              name='approve'
+              value={action.id}
+            >
+              Approve
+            </Button>
+          </form>
+        </div>
       }
     >
       <Details action={action} locale={locale} />
-      {result && (
-        <div>
-          <Button type='link' size='sm' variant='link' class='proposal-link' href={result}>
-            {action.toolName === 'plan_task' ? 'Open the task' : 'Open the note'}
-          </Button>
+      {(result || (action.status !== 'pending' && openChat)) && (
+        <div class='proposal-links'>
+          {result && (
+            <Button type='link' size='sm' variant='link' class='proposal-link' href={result}>
+              {action.toolName === 'plan_task' ? 'Open the task' : 'Open the note'}
+            </Button>
+          )}
+          {action.status !== 'pending' && openChat}
         </div>
       )}
     </ToolApprovalCard>

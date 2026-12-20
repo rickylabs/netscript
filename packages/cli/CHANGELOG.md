@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Each starter opens with its own theme. Use `init --preset` to choose another one. The shop shows
+  orders to ship, the assistant shows scheduled tasks alongside notes and analytics compares sources.
+- `agent init` includes `netscript-design-review` for comparing Figma frames and running apps with
+  reference screens.
+
 - `init --from` creates one of three complete applications: `shop`, `assistant` and `analytics`.
   `init --list-starters` prints them. The earlier name `showcase` still selects `shop`.
 - `init --preset`, `ui:init --preset` and `ui:apply --preset` accept a theme code, which holds a theme,

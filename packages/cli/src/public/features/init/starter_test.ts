@@ -284,6 +284,10 @@ Deno.test('init creates the complete shop under its current and its earlier name
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '>Forma</span>');
     assertStringIncludes(await read('apps/portal/routes/admin/index.tsx'), 'Overview | my-shop');
     assertStringIncludes(await read('apps/portal/static/pictures/studio.svg'), 'data:image/jpeg');
+    assertEquals(
+      JSON.parse(await read('apps/portal/components.json')).settings.primary,
+      '#a33b19',
+    );
     assertEquals(JSON.parse(await read('apps/portal/tokens.config.json')).preset, 'studio-utility');
     assertEquals(
       JSON.parse(
@@ -338,6 +342,10 @@ Deno.test('init creates the complete analytics app for both databases', async ()
       }
     }
 
+    assertEquals(
+      JSON.parse(await read('sqlite/apps/portal/components.json')).settings.primary,
+      '#4542c6',
+    );
     assertEquals(
       JSON.parse(await read('sqlite/apps/portal/tokens.config.json')).preset,
       'studio-ledger',
@@ -409,6 +417,10 @@ Deno.test('init creates the complete assistant app for both databases', async ()
       }
     }
 
+    assertEquals(
+      JSON.parse(await read('sqlite/apps/portal/components.json')).settings.primary,
+      '#08705b',
+    );
     assertEquals(
       JSON.parse(await read('sqlite/apps/portal/tokens.config.json')).preset,
       'studio-cloud',

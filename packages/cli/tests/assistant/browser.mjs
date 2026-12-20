@@ -70,9 +70,11 @@ try {
   await answers.waitFor();
   const plot = page.locator('figure[data-chart="axes"]');
   await plot.locator('input').first().waitFor({ state: 'attached' });
-  assert(await plot.locator('input').evaluateAll((inputs) =>
-    inputs.every((input) => getComputedStyle(input).opacity === '0')
-  ));
+  assert(
+    await plot.locator('input').evaluateAll((inputs) =>
+      inputs.every((input) => getComputedStyle(input).opacity === '0')
+    ),
+  );
   await answers.click();
   await page.locator('figure[data-form="area"]').waitFor();
   assert.equal(await answers.getAttribute('aria-pressed'), 'true');
@@ -80,6 +82,18 @@ try {
   await picker.getByRole('button', { name: 'Tokens' }).press('Enter');
   await page.locator('figure[data-form="stack"]').waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // An absolutely positioned chart label can escape its button without widening the page.
+  for (const button of await picker.getByRole('button').all()) {
+    assert(
+      await button.evaluate((element) => {
+        const label = element.querySelector('[data-part="label"]')?.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return label && label.width > 0 && label.left >= box.left && label.right <= box.right &&
+          label.top >= box.top && label.bottom <= box.bottom;
+      }),
+      'A measure label escaped its button on a narrow screen',
+    );
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

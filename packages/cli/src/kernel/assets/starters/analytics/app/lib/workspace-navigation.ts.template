@@ -9,6 +9,7 @@ const PAGE = 'M5 3h10l4 4v14H5z M9 12h6 M9 16h6';
 const ICONS: Readonly<Record<string, string>> = {
   Overview: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 9h18 M9 9v12',
   Live: 'M4.9 19.1C1 15.2 1 8.8 4.9 4.9 M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5 M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5 M19.1 4.9C23 8.8 23 15.2 19.1 19.1 M12 12h.01',
+  Sources: 'M3 18h4v3H3z M3 11h9v3H3z M3 4h17v3H3z M13 20l7-7 M14 13h6v6',
   Events: 'M13 2 4 14h7l-1 8 9-12h-7z',
   Funnels: 'M3 4h18l-7 9v7l-4-2v-5z',
   Sites: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M2 12h20 M12 2a15 15 0 0 1 0 20 M12 2a15 15 0 0 0 0 20',
@@ -26,7 +27,7 @@ const group = (label: string, items: readonly NavigationItem[]): NavigationGroup
 });
 
 export function openNavigation({ workspace, site }: State): NavigationGroup[] {
-  const groups = [group('{{projectName}}', visibleNavigation())];
+  const groups = [group('Account', visibleNavigation())];
   if (!workspace) return groups;
   const home = workspaceAddress(workspace);
   groups.unshift(group(workspace.name, [
@@ -40,6 +41,7 @@ export function openNavigation({ workspace, site }: State): NavigationGroup[] {
     const address = siteAddress(workspace, site);
     groups.unshift(group(site.domain, [
       { href: address, label: 'Overview', match: 'exact' },
+      { href: `${address}?view=sources`, label: 'Sources', match: 'exact' },
       { href: `${address}/live`, label: 'Live', match: 'exact' },
       { href: `${address}/events`, label: 'Events', match: 'exact' },
       { href: `${address}/funnels`, label: 'Funnels', match: 'prefix' },

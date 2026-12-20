@@ -1,22 +1,19 @@
 /** The notes of the person, with a search in their titles and texts. */
-import { Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
-import { loadTasks, taskAddress } from '@app/lib/tasks.ts';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Button, EmptyState, FilterForm, Input, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { loadTasks } from '@app/lib/tasks.ts';
 import { loadApprovals } from '@app/lib/chats.ts';
-import { nextRunText } from '@app/lib/chat-texts.ts';
+import { NoteSidebar, type NoteSidebarProps } from '../../(_components)/note-sidebar.tsx';
 import { dateText, localeOf } from '@app/lib/format.ts';
 import { listInput } from '@app/lib/lists.ts';
 import { loadNotes, noteAddress } from '@app/lib/notes.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import { ListSearch } from '../../(_components)/list-search.tsx';
 import { OlderEntries } from '../../(_components)/older-entries.tsx';
 
-interface NotesProps {
-  readonly tasks: Awaited<ReturnType<typeof loadTasks>>;
-  readonly approvals: Awaited<ReturnType<typeof loadApprovals>>;
+interface NotesProps extends NoteSidebarProps {
   readonly notes: Awaited<ReturnType<typeof loadNotes>>;
   readonly search?: string;
-  readonly locale?: string;
 }
 
 function NotesView({ notes, search, locale, tasks, approvals }: NotesProps) {
@@ -30,8 +27,27 @@ function NotesView({ notes, search, locale, tasks, approvals }: NotesProps) {
         actions={<Button type='link' href={appRoutes.newNote.href()}>New note</Button>}
       />
       <div class='notes-workspace'>
-      <div class='report-panel'>
-      <ListSearch address={address} label='Search notes' search={search} />
+      <div class='report-panel notes-list-panel'>
+      <div role='search'>
+        <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
+          <FilterForm.Body>
+            <span class='workspace-filter-search'>
+              <Input
+                type='search'
+                name='search'
+                aria-label='Search notes'
+                placeholder='Search notes'
+                value={search}
+                iconStart={<Icon name='search' />}
+              />
+            </span>
+            <FilterForm.Actions>
+              <Button type='submit' variant='outline'>Search</Button>
+              {search && <Button type='link' variant='ghost' href={address}>Reset</Button>}
+            </FilterForm.Actions>
+          </FilterForm.Body>
+        </FilterForm>
+      </div>
       {notes.state !== 'ready'
         ? (
           <EmptyState class='workspace-empty' heading='The notes are not available'>
@@ -57,7 +73,16 @@ function NotesView({ notes, search, locale, tasks, approvals }: NotesProps) {
               {notes.data.data.map((note) => (
                 <Item
                   key={note.id}
+                  media={
+                    <span class='notes-page-icon' aria-hidden='true'>
+                      <svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor'
+                        stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>
+                        <path d='M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M14 3v6h5 M8 12h7 M8 16h5'/>
+                      </svg>
+                    </span>
+                  }
                   title={<a href={noteAddress(note)}>{note.title}</a>}
+                  description={note.version > 1 ? `Revision ${note.version}` : 'Original note'}
                   time={<time dateTime={note.updatedAt}>{dateText(note.updatedAt, locale)}</time>}
                 />
               ))}
@@ -71,32 +96,7 @@ function NotesView({ notes, search, locale, tasks, approvals }: NotesProps) {
           </>
         )}
       </div>
-      <aside class='notes-sidebar'>
-        {approvals.state === 'ready' && (
-          <section class='report-panel'>
-            <h2><a href={appRoutes.approvals.href()}>Approvals</a></h2>
-            {approvals.data.data.length > 0
-              ? approvals.data.data.map((item) => (
-                <a key={item.id} class='chat-note-link' href={appRoutes.approvals.href()}>
-                  <strong>{item.title}</strong>Review proposal →
-                </a>
-              ))
-              : <p>You have no changes to review.</p>}
-          </section>
-        )}
-        {tasks.state === 'ready' && (
-          <section class='report-panel'>
-            <h2><a href={appRoutes.tasks.href()}>Tasks</a></h2>
-            {tasks.data.data.slice(0, 4).map((task) => (
-              <a key={task.id} class='chat-note-link' href={taskAddress(task)}>
-                <strong>{task.title}</strong>{nextRunText(task, locale)}
-              </a>
-            ))}
-            {tasks.data.data.length === 0 && <p>No tasks scheduled.</p>}
-          </section>
-        )}
-        <img src='/cove.svg' width='400' height='142' alt='' />
-      </aside>
+      <NoteSidebar tasks={tasks} approvals={approvals} locale={locale} />
       </div>
     </div>
   );

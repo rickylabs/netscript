@@ -197,8 +197,10 @@ function layout(source: string, projectName: string): string {
     [
       "import { define } from '@app/utils.ts';\n",
       "import { define } from '@app/utils.ts';\n" +
+      "import { Fulfilment } from './(_components)/needs-attention.tsx';\n" +
       "import { SignedIn } from './(_components)/signed-in.tsx';\n",
     ],
+    ['define.layout(function RootLayout', 'define.layout(async function RootLayout'],
     ['RootLayout({ Component, url })', 'RootLayout({ Component, state, url })'],
     // The shop opens its sign-in page by itself, and its overview has one address.
     ["  'Sign in': 'M14 4h6v16h-6 M3 12h12 M10 7l5 5-5 5',\n", ''],
@@ -218,7 +220,10 @@ function layout(source: string, projectName: string): string {
       'footer={',
       '      >',
       `footer={state.account && (
-          <SignedIn name={state.account.name} email={state.account.email} />
+          <>
+            {state.sales && <Fulfilment report={await state.sales} />}
+            <SignedIn name={state.account.name} email={state.account.email} />
+          </>
         )}
 `,
     ),
@@ -240,7 +245,8 @@ function accountState(source: string): string {
     ),
     'export interface State {\n',
     'export interface State {\n  /** The person who is signed in. Every page under `/admin` has one. */\n' +
-      '  account?: Account;\n',
+      '  account?: Account;\n' +
+      "  sales?: ReturnType<typeof import('@app/lib/reports.ts').loadReport>;\n",
   );
 }
 

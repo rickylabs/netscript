@@ -43,10 +43,10 @@ function Field(
   );
 }
 
-function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
+function CheckoutForm({ view }: { view: CheckoutView }) {
   const { method = PAYMENTS[0][0] } = view.values;
   return (
-    <form method='post' class='store-form' f-client-nav={false}>
+    <form id='checkout' method='post' class='store-form' f-client-nav={false}>
       <input type='hidden' name='token' value={view.token} />
       <input type='hidden' name='amount' value={view.cart.amount} />
       {view.problem && (
@@ -98,7 +98,6 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
           </label>
         ))}
       </fieldset>
-      <Button type='submit' size='lg'>Order for {total}</Button>
     </form>
   );
 }
@@ -122,15 +121,21 @@ function CheckoutPage({ header, view, locale }: CheckoutProps) {
     <StoreFrame header={header} current='cart'>
       <header class='store-heading'>
         <h1>Checkout</h1>
-        <nav class='store-progress' aria-label='Checkout steps'><a href={appRoutes.cart.href()}>✓ Bag</a><strong aria-current='step'>2　Checkout</strong><span>3　Confirmation</span></nav>
+        <nav class='store-progress' aria-label='Checkout steps'><a href={appRoutes.cart.href()}><b>✓</b> Bag</a><strong aria-current='step'><b>2</b> Checkout</strong><span><b>3</b> Confirmation</span></nav>
       </header>
       <div class='store-split'>
-        <CheckoutForm view={view} total={scaffoldAmount(amount, currency!, locale)} />
+        <CheckoutForm view={view} />
         <aside class='store-summary'>
-          <h2>Order summary</h2>
+          <header class='store-summary-head'>
+            <h2>Order summary</h2>
+            <a href={appRoutes.cart.href()}>Edit bag</a>
+          </header>
           <PurchaseLines lines={lines} currency={currency!} locale={locale} />
           <Totals amount={amount} currency={currency!} locale={locale} />
-          <a class='store-muted' href={appRoutes.cart.href()}>Edit bag</a>
+          <Button type='submit' form='checkout' size='lg'>
+            Place order · {scaffoldAmount(amount, currency!, locale)}
+          </Button>
+          <span class='store-muted'>Test checkout. You won’t be charged.</span>
         </aside>
       </div>
     </StoreFrame>

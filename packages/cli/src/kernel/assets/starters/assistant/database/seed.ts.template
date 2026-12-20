@@ -63,7 +63,7 @@ export async function seedAssistant(now = new Date()): Promise<void> {
       id: seedUuid(1, 1),
       title: 'Launch checklist',
       body:
-        '# Launch checklist\n\n- Finalize billing webhooks\n- Publish release notes\n- Verify smoke test script\n- Confirm support coverage for launch week',
+        '# Launch checklist\n\n- [x] Finalize billing webhooks\n- [ ] Publish release notes\n- [x] Verify smoke test script\n- [ ] Confirm support coverage for launch week',
       version: 2,
       days: 1,
     },

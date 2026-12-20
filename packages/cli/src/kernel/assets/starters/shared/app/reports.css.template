@@ -14,7 +14,7 @@
   --ns-chart-height: clamp(10rem, 17vw, 14rem);
   --ns-chart-title: max(var(--ns-text-body), 0.9375rem);
   --ns-chart-figure: 1.375rem;
-  --ns-chart-1: var(--ns-primary);
+  --ns-chart-1: var(--report-accent, var(--ns-primary));
 }
 /* A button in the actions slot also has a label. Keep it in the flow of the button. */
 .report-panel [data-scope='button'][data-part='label'] {
@@ -68,6 +68,35 @@ details.report-panel .workspace-section {
 }
 [data-scheme='dark'] .ns-dashboard, [data-theme='dark'] .ns-dashboard {
   --report-surface: var(--ns-card);
+  --report-accent: color-mix(in oklab, var(--ns-primary) 44%, var(--ns-fg));
+}
+:root[data-scheme='dark'] .ns-dashboard .ns-dashboard__nav-item[aria-current='page']:not([href='/chat']),
+:root[data-scheme='dark'] .ns-dashboard .workspace-record-link {
+  color: var(--report-accent);
+}
+/* Keep the existing close button above the drawer and dim only the page behind it. */
+.ns-dashboard [data-sidebar-backdrop][data-state='open'] {
+  background: rgb(9 17 26 / .42);
+}
+.ns-dashboard .ns-dashboard__topbar:has([data-scope='sidebar-toggle'][aria-expanded='true']) {
+  z-index: 31;
+  visibility: hidden;
+  pointer-events: none;
+}
+.ns-dashboard .ns-dashboard__topbar [data-scope='sidebar-toggle'][aria-expanded='true'] {
+  position: fixed;
+  inset-block-start: .625rem;
+  inset-inline-start: min(14.25rem, calc(100vw - 3.5rem));
+  width: 2.5rem;
+  height: 2.5rem;
+  display: inline-grid;
+  place-items: center;
+  visibility: visible;
+  pointer-events: auto;
+  color: var(--ns-fg);
+  background: var(--ns-card);
+  border: 1px solid var(--report-rule);
+  border-radius: .625rem;
 }
 .ns-dashboard .workspace-brand {
   display: inline-flex;

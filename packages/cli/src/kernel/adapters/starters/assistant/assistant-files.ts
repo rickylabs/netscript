@@ -124,6 +124,7 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['routes/(_components)/chat-problem.tsx', TEMPLATE_KEYS.assistantChatProblem],
   ['routes/(_components)/list-search.tsx', TEMPLATE_KEYS.starterListSearch],
   ['routes/(_components)/note-form.tsx', TEMPLATE_KEYS.assistantNoteForm],
+  ['routes/(_components)/note-sidebar.tsx', TEMPLATE_KEYS.assistantNoteSidebar],
   ['routes/(_components)/older-entries.tsx', TEMPLATE_KEYS.assistantOlderEntries],
   ['routes/(_components)/proposal.tsx', TEMPLATE_KEYS.assistantProposal],
   ['routes/(_components)/task-form.tsx', TEMPLATE_KEYS.assistantTaskForm],
