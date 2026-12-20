@@ -67,3 +67,17 @@ export {
   type ThemeSettingRule,
   type ThemeSettings,
 } from './src/tokens/theme/theme-code.ts';
+export {
+  buildTheme,
+  listThemeDocuments,
+  parseThemeDocument,
+  readThemeFragment,
+  readThemeJson,
+  THEME_BUILDER_URL,
+  THEME_JSON_LIMIT,
+  type ThemeDocument,
+  themeDocumentSchema,
+  themePreviewFragment,
+  themeSettingsSchema,
+  writeThemeJson,
+} from './src/tokens/theme/theme-document.ts';
