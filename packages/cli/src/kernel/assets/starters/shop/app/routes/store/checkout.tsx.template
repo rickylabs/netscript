@@ -1,5 +1,5 @@
 /** Contact, delivery and payment on one page. The page works without JavaScript. */
-import { Alert, Button, type Input } from '@app/components/ui/mod.ts';
+import { Alert, Button } from '@app/components/ui/mod.ts';
 import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import {
   type CheckoutField,
@@ -12,7 +12,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { StoreFrame, StoreUnavailable } from './(_components)/store-frame.tsx';
 import { PurchaseLines, Totals } from './(_components)/store-lines.tsx';
-import { TextField } from './(_components)/text-field.tsx';
+import { TextField, type TextFieldInput } from './(_components)/text-field.tsx';
 
 /** Test payments. A real payment provider replaces this list with its own form. */
 const PAYMENTS = [
@@ -26,7 +26,7 @@ function Field(
     name: CheckoutField;
     label: string;
     help?: string;
-    input: Parameters<typeof Input>[0];
+    input: TextFieldInput;
   },
 ) {
   return (

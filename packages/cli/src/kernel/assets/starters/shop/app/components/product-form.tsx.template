@@ -15,12 +15,10 @@ import { hasNewVariant, NEW_ROW, variantRows } from '@app/lib/product-form.ts';
 import type { ProductForm, ProductFormState } from '@app/lib/products.ts';
 import { appRoutes } from '@app/router.ts';
 import { ProductPicture } from './store-products.tsx';
-import { TextField } from './text-field.tsx';
-
-type InputProps = Parameters<typeof Input>[0];
+import { TextField, type TextFieldInput } from './text-field.tsx';
 
 /** What each field of a variant accepts. The contract of the shop checks it again. */
-const VARIANT_INPUTS: Readonly<Record<'name' | 'sku' | 'price' | 'stock', InputProps>> = {
+const VARIANT_INPUTS: Readonly<Record<'name' | 'sku' | 'price' | 'stock', TextFieldInput>> = {
   name: { maxLength: 80 },
   sku: { maxLength: 64, autoCapitalize: 'off', spellcheck: false },
   price: { inputMode: 'decimal', maxLength: 12 },
@@ -37,7 +35,7 @@ function Field(
     name: string;
     label: string;
     help?: string;
-    input?: InputProps;
+    input?: TextFieldInput;
   },
 ) {
   return (

@@ -1,16 +1,31 @@
 /** One line of a form. Its message belongs to the input, so a screen reader reads both. */
-import type { InputHTMLAttributes } from 'preact';
+import type { PartialInputHTMLAttributes } from 'preact';
 import { FormField, Input } from '@app/components/ui/mod.ts';
 
-type InputOptions = Pick<
-  InputHTMLAttributes<HTMLInputElement>,
-  'autoComplete' | 'autoFocus' | 'inputMode' | 'maxLength' | 'placeholder' | 'required' | 'value'
->;
+/** What a form may set on the input of a field. */
+export interface TextFieldInput extends
+  Pick<
+    PartialInputHTMLAttributes<HTMLInputElement>,
+    | 'autoCapitalize'
+    | 'autoComplete'
+    | 'autoFocus'
+    | 'inputMode'
+    | 'max'
+    | 'maxLength'
+    | 'min'
+    | 'placeholder'
+    | 'required'
+    | 'spellcheck'
+    | 'step'
+    | 'value'
+  > {
+  readonly type?: 'text' | 'email' | 'number';
+  readonly list?: string;
+}
 
-interface TextFieldProps extends InputOptions {
+interface TextFieldProps extends TextFieldInput {
   readonly name: string;
   readonly label: string;
-  readonly type?: 'email';
   readonly error?: string;
   readonly help?: string;
   readonly class?: string;
@@ -18,19 +33,19 @@ interface TextFieldProps extends InputOptions {
 }
 
 export function TextField(
-  { name, label, type, error, help, fieldClass, ...options }: TextFieldProps,
+  { name, label, type = 'text', error, help, fieldClass, ...input }: TextFieldProps,
 ) {
-  const input = {
-    ...options,
-    id: name,
-    name,
-    error: Boolean(error),
-    'aria-invalid': Boolean(error),
-    'aria-describedby': error ? `${name}-error` : help ? `${name}-description` : undefined,
-  };
   return (
     <FormField name={name} label={label} error={error} helpText={help} class={fieldClass}>
-      {type ? <Input {...input} type={type} /> : <Input {...input} />}
+      <Input
+        {...input}
+        type={type}
+        id={name}
+        name={name}
+        error={Boolean(error)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${name}-error` : help ? `${name}-description` : undefined}
+      />
     </FormField>
   );
 }
