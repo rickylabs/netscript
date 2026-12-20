@@ -379,8 +379,11 @@ interface DocQuestion {
   api: 'same' | 'changed';
   /** Pages that count as right, for the old and the new set. */
   pages: { old: string[]; new: string[] };
-  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value. */
-  facts: string[];
+  /**
+   * Required facts: a string is exact with its case (commands, names, settings), and a list holds
+   * prose alternatives of which one is enough, matched without case sensitivity.
+   */
+  facts: (string | string[])[];
   /** Names that a correct answer for the release does not contain. */
   removed: string[];
   /** The answer contains code that has to compile on `next`. */
@@ -388,7 +391,9 @@ interface DocQuestion {
 }
 ```
 
-The text of every question is fixed in this step. `facts` and `removed` of a `changed` question are
+The text of every question is fixed in this step. A fact given as a string is exact with its case
+(commands, names, settings); a fact given as a list holds prose alternatives, and only there case
+does not matter. `facts` and `removed` of a `changed` question are
 filled in when the plan of its group is approved, because the API has landed by then. A script compares
 the files with the merge base and fails on an edited or deleted question without the label that the
 maintainer sets.
@@ -400,15 +405,20 @@ folder whose name starts with `_`, so that `_facts`, `_groups` and `_example` ar
 
 1. Right page: call `find_guidance` with the question. Count a hit when a page of `pages` is among the
    first three results. Anchors are ignored.
-2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every string
+2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every fact
    of `facts` occurs in the two responses. Count tokens with the `tokens()` function of
    `doc-retrieval.ts`, including the response of `find_guidance`.
 3. Correct answer: a model answers with `list_docs`, `search_docs`, `get_doc` and `find_guidance`, at
    most six calls, with one prompt for both sets. The model is a new role `docs_reader` in
-   `harness.config.json`. Code counts an answer as correct when it has every string of `facts`, none of
+   `harness.config.json`. Code counts an answer as correct when it has every fact of `facts`, none of
    `removed`, and code that compiles if `compile` is set. A question counts when two of three runs are
    correct.
 4. Tasks: the table below.
+
+Comparing words never proves an answer: a page that names all required facts on purpose can pass.
+This limit is accepted because authors write the pages and reviewers read each one. The requirement
+is that no real page about another topic passes and no correct page fails over quote style or
+equivalent phrasing.
 
 `guidance-concepts.ts` has route hints that match headings of the current pages. Both sets are measured
 with the hints switched off, and the old set once more with them.
@@ -427,10 +437,18 @@ Each task starts in a fresh copy of the example project without network access. 
 the four docs tools. The test file is added after the agent stops. A run ends after 40 tool calls or 30
 minutes. Both limits are choices of this plan.
 
-**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the links to follow and the
-anchor of the answer in each set. `deno task docs:walks` counts clicks, pages and the visible words above
-the answer, without code. The UX study took its 10 walks by reading the stable site. The script repeats
-them on the baseline build, so both sides are counted the same way. Six walks are new.
+**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the pages the task needs in
+order, the anchor of the answer and its evidence, or a search proving a dead end when no reachable page
+answers the task. Every non-dead-end walk names at least two facts in `answerEvidence`, at least one
+of them code, a command, or a setting. Those facts must appear inside the anchored section: from a
+heading (or an element inside a heading) up to the next heading of the same or a higher level, inside
+a `<section>` up to its closing tag, or from any other element up to the next heading of any level.
+`deno task docs:walks` finds the shortest path over visible links itself on both sides
+with the same code: links in the header, navigation, menus and article text count alike. When two paths
+have the same click count, the one with fewer visible words wins, then alphabetical path order. The tool
+reports the path it found, clicks, pages and visible prose words above the answer, without code. The UX
+study took its 10 walks by reading the stable site. The script repeats them on the baseline build, so both
+sides are counted the same way. Six walks are new.
 
 | Group | Walk |
 | ---: | --- |
@@ -448,6 +466,81 @@ them on the baseline build, so both sides are counted the same way. Six walks ar
 | 11 | New: build the first screen of the tutorial |
 | 12 | New: give a coding agent the docs of the installed version |
 | 13 | Decide between NetScript and another framework. Upgrade to the next release |
+
+**Second part: the full benchmark.** It is ready before the report of group 1 and holds up no page. The
+RFC has the measures, the goals and the moments at which each part runs.
+
+Each group has a file such as `packages/mcp/benchmarks/questions/extra/g07.json`. It adds two wordings and
+two sets of links to questions of the group. The files of the questions stay as they are:
+
+```ts
+interface ExtraChecks {
+  /** `id` of a question in `g07.json`. */
+  question: string;
+  wordings?: { kind: 'typo' | 'other-framework' | 'error' | 'vague'; question: string }[];
+  /** Pages that a reader needs before and after the answer. One of each is enough. */
+  links?: Record<'old' | 'new', { prerequisite: string[]; next: string[] }>;
+}
+```
+
+`links` is compared with the list `related` in the response of `find_guidance`. It has up to 8 entries with the
+relation `prerequisite`, `next` or `related`. Only links that start on a page in `pages` count. "Useful results"
+counts the tokens of the recommendations from a page in `pages` and divides them by the tokens of all
+recommendations.
+
+`packages/mcp/benchmarks/questions/hard.json` has 40 of the 60 hard questions. The other 20 are the secret
+`DOCS_HELD_OUT_HARD`, because both sets together can exceed the 48 KB of one secret:
+
+```ts
+interface HardQuestion {
+  id: string;
+  kind: 'decision' | 'fault' | 'several-topics' | 'not-available';
+  /** The question runs in the report of a group when all these groups are complete. */
+  groups: number[];
+  question: string;
+  api: 'same' | 'changed';
+  /** For `fault` and `several-topics`, with the rules of `DocQuestion.facts`. */
+  facts: (string | string[])[];
+  removed: string[];
+  /** For `decision`: 4 to 6 statements that a good answer contains. */
+  statements: { text: string; source: string }[];
+  /** For `decision` and `not-available`: statements that make an answer wrong. */
+  wrong: string[];
+  /** For `fault`: a folder under `packages/mcp/benchmarks/faults/`. */
+  fault?: string;
+}
+```
+
+Of the held-out questions, 7 are decisions, 5 faults, 4 cover several topics and 4 ask for a feature that does
+not exist. `docs:questions:check` protects the new files in the same way as the first ones.
+
+A folder under `faults/` has the files that differ from the example project and `output.txt` with the
+recorded output. A script creates the project, triggers the fault and compares the output, so a fault
+that a release has repaired is noticed.
+
+For a feature that does not exist, `find_guidance` also has to return the confidence `low`, or a page that
+says in its first three results that NetScript does not have the feature.
+
+`docs_judge` is a second new role in `harness.config.json`, from another vendor than `docs_reader`. It gets the
+question, the answer and the statements, without the name of the set. The order of the answers and statements is
+random, and the report stores the seed. The role returns the numbers of the statements that the answer contains.
+`docs:agent-eval --sample` prints one answer in five for a person, without the marks of the model.
+
+The response of every run is stored with its model, date, tokens, tool calls and minutes. The results of
+the old pages are kept and run again only when `docs_reader` changes.
+
+Eight more tasks, with the same limits as the first six:
+
+| Task | Group | The agent has to | A hidden test checks |
+| --- | ---: | --- | --- |
+| T7 | 10 | Add a service and the plugin `triggers` with the CLI, without editing a generated file | `netscript plugin doctor` ends with 0, `/health` of the service answers 200, generated files are unchanged after `netscript generate plugins`. The packages are in the cache of the copy |
+| T8 | 3 | Give the project its own theme with a blue brand colour and change one component | Text has 4.5 : 1 in light and dark. The changed component is still there after `netscript ui:apply` with the same theme and `--only theme,font` |
+| T9 | 6 | Add a form that changes the name of a member and keeps the input after an error | A wrong value returns the input and the message, also without JavaScript. A right value is stored |
+| T10 | 5 | Give an agent the tool `find_member` | A recorded model calls it and gets the member. A wrong address returns an error that the model can read |
+| T11 | 4 | Run the service without Aspire and close its own connection to a mail server when it stops | It answers on `PORT`. At `SIGTERM` an open request still gets its response, the connection closes after it, and the process ends with 0 |
+| T12 | 4 | Find out why a request takes two seconds | The answer names the slow call in the trace, and the request takes less than 300 ms after the repair |
+| T13 | 13 | Repair a project with a job that is not registered, a missing environment variable and an old import | Type check, tests and `netscript plugin doctor` pass, and the three files are the only ones changed |
+| T14 | 13 | Upgrade a project of the release before | Type check passes, the data is still there, and no removed API name is left |
 
 ### 10. Pages in groups
 
@@ -520,8 +613,7 @@ section 9 of the [UX study](./11-ux-study.md).
 One pull request, or a short series that merges on one day:
 
 1. `deno task docs:coverage` passes for every group: all 1,798 rows have a target.
-2. Five of the six agent tasks pass with the new pages, and the report over all 168 questions is
-   approved.
+2. 12 of the 14 agent tasks pass with the new pages, and the report of the full benchmark is approved.
 3. Point the Pages build for `next` at `apps/docs/` with the base path `/netscript/next/`. Remove
    `DOCS_PREVIEW`, the banner and the "Replaces" lists.
 4. Write redirects from the `page` and `merged` rows of the coverage map. The address of a `dropped`

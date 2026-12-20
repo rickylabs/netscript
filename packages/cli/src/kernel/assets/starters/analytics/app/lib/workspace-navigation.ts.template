@@ -1,0 +1,28 @@
+/** The links of the open workspace and site, for the sidebar and the page search. */
+import type { NavigationItem } from '@app/navigation.ts';
+import type { State } from '@app/utils.ts';
+import { siteAddress, workspaceAddress } from './workspaces.ts';
+
+export interface NavigationGroup {
+  readonly label: string;
+  readonly items: readonly NavigationItem[];
+}
+
+export function openNavigation({ workspace, site }: State): NavigationGroup[] {
+  if (!workspace) return [];
+  const groups: NavigationGroup[] = [{
+    label: workspace.name,
+    items: [{ href: workspaceAddress(workspace), label: 'Sites', match: 'exact' }],
+  }];
+  if (site) {
+    const address = siteAddress(workspace, site);
+    groups.unshift({
+      label: site.domain,
+      items: [
+        { href: address, label: 'Overview', match: 'exact' },
+        { href: `${address}/settings`, label: 'Settings', match: 'exact' },
+      ],
+    });
+  }
+  return groups;
+}

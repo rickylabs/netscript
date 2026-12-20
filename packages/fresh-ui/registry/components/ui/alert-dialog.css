@@ -67,6 +67,7 @@
 }
 .ns-alert-dialog > [data-part='footer'] {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--ns-control-gap);
   margin-block-start: var(--ns-space-4);

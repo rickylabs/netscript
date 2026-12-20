@@ -1,0 +1,46 @@
+/** The hash that stands for a visitor during one UTC day. */
+
+const DAY_MS = 24 * 60 * 60_000;
+const VISITOR_HASH_BYTES = 16;
+const SALT_BYTES = 32;
+
+const encoder = new TextEncoder();
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** YYYY-MM-DD */
+export function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The salts of the days before this one are deleted. Without its salt, nobody can find out whether a
+ * hash belongs to an address. Yesterday stays, for the requests around midnight.
+ */
+export const saltCutoffDay = (now: Date): string => utcDay(new Date(now.getTime() - DAY_MS));
+
+export function generateSalt(): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(SALT_BYTES)));
+}
+
+/** HMAC-SHA-256 with the salt of the day as its key, shortened to 16 bytes. */
+export async function hashVisitor(input: {
+  readonly siteId: number;
+  readonly address: string;
+  readonly userAgent: string;
+  readonly salt: string;
+}): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(input.salt),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  // The zero character keeps the end of one part from reading as the start of the next.
+  const payload = encoder.encode(`${input.siteId}\0${input.address}\0${input.userAgent}`);
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, payload));
+  return toHex(signature.subarray(0, VISITOR_HASH_BYTES));
+}

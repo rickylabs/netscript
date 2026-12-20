@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g13-q01",
+    "group": 13,
+    "question": "When is a lighter single-process web or HTTP framework a better fit than adopting NetScript?",
+    "api": "same",
+    "pages": {
+      "old": ["why", "comparisons/backend"],
+      "new": ["why"]
+    },
+    "facts": [["static site", "short-lived prototype"], ["request/response", "small HTTP service"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q02",
+    "group": 13,
+    "question": "How does NetScript compare with Encore for distributed backend workflows?",
+    "api": "same",
+    "pages": {
+      "old": ["comparisons/backend", "comparisons"],
+      "new": ["why"]
+    },
+    "facts": ["Encore", "NetScript", ["infrastructure"], ["platform"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q03",
+    "group": 13,
+    "question": "How do I upgrade an existing application to the next NetScript release?",
+    "api": "changed",
+    "pages": {
+      "old": [],
+      "new": ["upgrade"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q04",
+    "group": 13,
+    "question": "What does durability tier t1 mean for a saga and where is it configured?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/durability-model", "glossary", "durable-workflows/sagas", "tutorials/storefront/04-checkout-saga"],
+      "new": ["glossary", "concepts/durability"]
+    },
+    "facts": ["t1", ["default"], ["durability tier", "durability tiers"], ".durability(", ["kv", "prisma", "Postgres"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q05",
+    "group": 13,
+    "question": "Which package defines the authenticated Principal interface and what fields does it carry?",
+    "api": "same",
+    "pages": {
+      "old": ["glossary", "identity-access/auth", "identity-access/session-lifecycles", "reference/service"],
+      "new": ["glossary"]
+    },
+    "facts": ["@netscript/service/auth", "subject", "scopes", "roles", "scheme"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q06",
+    "group": 13,
+    "question": "Which benchmark matrix workload, CPU sizing, and source repository back the published Postgres performance numbers?",
+    "api": "same",
+    "pages": {
+      "old": ["comparisons/benchmarks", "comparisons"],
+      "new": ["compare/methodology"]
+    },
+    "facts": ["pg18-matrix", "vCPU", "rickylabs/laravel-framework-benchmarking-2026"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q07",
+    "group": 13,
+    "question": "Which packages are stable versus alpha in the current release?",
+    "api": "changed",
+    "pages": {
+      "old": ["reference"],
+      "new": ["status"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q08",
+    "group": 13,
+    "question": "Can I run and deploy a NetScript service outside Aspire, and what must I supply myself when running independently?",
+    "api": "same",
+    "pages": {
+      "old": ["why", "orchestration-runtime/how-to/deploy", "reference/cli/commands"],
+      "new": ["concepts/portability"]
+    },
+    "facts": ["--no-aspire", "appsettings.json", "PORT"],
+    "removed": [],
+    "compile": false
+  }
+]

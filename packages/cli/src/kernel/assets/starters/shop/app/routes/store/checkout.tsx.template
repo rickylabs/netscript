@@ -1,5 +1,5 @@
 /** Contact, delivery and payment on one page. The page works without JavaScript. */
-import { Alert, Button, FormField, Input } from '@app/components/ui/mod.ts';
+import { Alert, Button } from '@app/components/ui/mod.ts';
 import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import {
   type CheckoutField,
@@ -12,6 +12,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { StoreFrame, StoreUnavailable } from './(_components)/store-frame.tsx';
 import { PurchaseLines, Totals } from './(_components)/store-lines.tsx';
+import { TextField, type TextFieldInput } from './(_components)/text-field.tsx';
 
 /** Test payments. A real payment provider replaces this list with its own form. */
 const PAYMENTS = [
@@ -25,21 +26,20 @@ function Field(
     name: CheckoutField;
     label: string;
     help?: string;
-    input: Parameters<typeof Input>[0];
+    input: TextFieldInput;
   },
 ) {
-  const error = view.errors[name];
   return (
-    <FormField name={name} label={label} error={error} helpText={help} class={`store-field-${name}`}>
-      <Input
-        {...input}
-        id={name}
-        name={name}
-        required
-        value={view.values[name]}
-        aria-invalid={Boolean(error)}
-      />
-    </FormField>
+    <TextField
+      {...input}
+      name={name}
+      label={label}
+      error={view.errors[name]}
+      help={help}
+      fieldClass={`store-field-${name}`}
+      required
+      value={view.values[name]}
+    />
   );
 }
 
@@ -49,7 +49,9 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
     <form method='post' class='store-form' f-client-nav={false}>
       <input type='hidden' name='token' value={view.token} />
       <input type='hidden' name='amount' value={view.cart.amount} />
-      {view.problem && <Alert variant='destructive' title='The order was not sent'>{view.problem}</Alert>}
+      {view.problem && (
+        <Alert variant='destructive' title='The order was not sent'>{view.problem}</Alert>
+      )}
       <fieldset>
         <legend>Contact</legend>
         <Field
@@ -63,10 +65,25 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
       <fieldset>
         <legend>Delivery</legend>
         <Field view={view} name='name' label='Name' input={{ autoComplete: 'name' }} />
-        <Field view={view} name='street' label='Street and number' input={{ autoComplete: 'street-address' }} />
-        <Field view={view} name='postcode' label='Postal code' input={{ autoComplete: 'postal-code' }} />
+        <Field
+          view={view}
+          name='street'
+          label='Street and number'
+          input={{ autoComplete: 'street-address' }}
+        />
+        <Field
+          view={view}
+          name='postcode'
+          label='Postal code'
+          input={{ autoComplete: 'postal-code' }}
+        />
         <Field view={view} name='city' label='City' input={{ autoComplete: 'address-level2' }} />
-        <Field view={view} name='country' label='Country' input={{ autoComplete: 'country-name' }} />
+        <Field
+          view={view}
+          name='country'
+          label='Country'
+          input={{ autoComplete: 'country-name' }}
+        />
       </fieldset>
       <fieldset>
         <legend>Payment</legend>
@@ -92,7 +109,13 @@ interface CheckoutProps {
 }
 
 function CheckoutPage({ header, view, locale }: CheckoutProps) {
-  if (!view) return <StoreFrame header={header}><StoreUnavailable /></StoreFrame>;
+  if (!view) {
+    return (
+      <StoreFrame header={header}>
+        <StoreUnavailable />
+      </StoreFrame>
+    );
+  }
   const { lines, amount, currency } = view.cart;
   return (
     <StoreFrame header={header} current='cart'>

@@ -2,7 +2,6 @@
 import { createServiceClient } from '@netscript/sdk/client';
 import { getServiceUrl } from '@netscript/sdk/discovery';
 import { createInProcessTransport } from '@netscript/sdk/in-process';
-import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import {
@@ -19,16 +18,10 @@ import {
   read,
   redirect,
   refuseForeign,
+  visitorSession,
 } from './calls.ts';
 import { localServices } from './scaffold-service-context.ts';
 import { sessionToken } from './session.ts';
-
-/** Send the session of the visitor with every call that needs one. Answers stay out of caches. */
-const session = createBearerSdkClientContribution<{ accessToken?: string }>({
-  context: { accessToken: 'optional' },
-  resolveCredential: ({ context }) => context.accessToken,
-  responseCache: { mode: 'direct-only' },
-});
 
 /** A typed client for the shop service, with the context for calls in this request. */
 export function shopClient(request: Request) {
@@ -38,7 +31,7 @@ export function shopClient(request: Request) {
       serviceName: 'shop',
       routerName: 'shop',
       transport: localServices.has('shop') ? createInProcessTransport() : undefined,
-      contributions: [session] as const,
+      contributions: [visitorSession] as const,
     }),
     context: { ...callContext(request), accessToken: sessionToken(request) },
   };

@@ -1,0 +1,8 @@
+/** The address that `static/collect.js` sends events to. */
+import { allowCollect, collect } from '@app/lib/collect.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.handlers({
+  OPTIONS: allowCollect,
+  POST: (ctx) => collect(ctx.req),
+});

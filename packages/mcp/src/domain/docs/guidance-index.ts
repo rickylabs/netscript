@@ -1,6 +1,6 @@
 import type { GuidanceConfidence, GuidanceResult } from './guidance-contract.ts';
 import { componentGuidance, componentPageName } from './component-guidance.ts';
-import type { DocsDocument } from './docs-corpus-port.ts';
+import { compareDocsCodePoints, type DocsDocument } from './docs-corpus-port.ts';
 import type { GuidanceConcept } from './guidance-concepts.ts';
 import { type ResolvedGuidanceLink, resolveGuidanceLinks } from './guidance-links.ts';
 import {
@@ -77,6 +77,12 @@ export interface RankedGuidanceSection {
   readonly matchedTerms: readonly GuidanceTerm[];
 }
 
+/** Options configuring offline guidance ranking. */
+export interface GuidanceIndexOptions {
+  /** Enable curated guidance route hints from `guidance-concepts.ts`. Defaults to true. */
+  readonly useRouteHints?: boolean;
+}
+
 /** Immutable section-level parser, link graph, and deterministic ranker. */
 export class GuidanceIndex {
   readonly #sections: readonly IndexedGuidanceSection[];
@@ -84,9 +90,11 @@ export class GuidanceIndex {
   readonly #links: ReadonlyMap<string, readonly ResolvedGuidanceLink[]>;
   readonly #searchable: ReadonlyMap<string, string>;
   readonly #averageLength: number;
+  readonly #useRouteHints: boolean;
 
   /** Parse current canonical documents into one shared offline index. */
-  constructor(documents: Iterable<DocsDocument>) {
+  constructor(documents: Iterable<DocsDocument>, options: GuidanceIndexOptions = {}) {
+    this.#useRouteHints = options.useRouteHints ?? true;
     this.#sections = indexGuidanceDocuments(documents).sort(compareGuidanceSectionIdentity);
     this.#weights = new GuidanceTermWeights(
       this.#sections.map((entry) => entry.tokens),
@@ -95,7 +103,7 @@ export class GuidanceIndex {
     this.#links = resolveGuidanceLinks(this.#sections);
     this.#searchable = new Map(this.#sections.map((entry) => [
       entry.id,
-      guidanceOneLine(`${entry.title} ${entry.heading} ${entry.content}`).toLocaleLowerCase(),
+      guidanceOneLine(`${entry.title} ${entry.heading} ${entry.content}`).toLowerCase(),
     ]));
     this.#averageLength = this.#sections.length === 0
       ? 1
@@ -105,7 +113,7 @@ export class GuidanceIndex {
 
   /** Return bounded ordered guidance for a natural-language intent. */
   find(intent: string): GuidanceResult {
-    const normalizedIntent = guidanceOneLine(intent).toLocaleLowerCase();
+    const normalizedIntent = guidanceOneLine(intent).toLowerCase();
     const concepts = activatedGuidanceConcepts(normalizedIntent);
     const component = componentGuidance(this.#sections, intent, concepts.length > 0);
     if (component) return component;
@@ -124,7 +132,7 @@ export class GuidanceIndex {
     ).filter((entry): entry is RankedGuidanceSection => entry !== undefined);
     this.#applyLinkBoosts(ranked);
     if (concepts.length === 0) this.#applyPageContext(ranked);
-    orderGuidanceSections(ranked, concepts);
+    orderGuidanceSections(ranked, this.#useRouteHints ? concepts : []);
     const top = ranked[0];
 
     if (top === undefined) {
@@ -287,8 +295,8 @@ export function orderGuidanceSections(
       end++;
     }
     const closeScoreGroup = ranked.slice(start, end).sort((left, right) =>
-      left.entry.slug.localeCompare(right.entry.slug) || right.score - left.score ||
-      left.entry.section.localeCompare(right.entry.section)
+      compareDocsCodePoints(left.entry.slug, right.entry.slug) || right.score - left.score ||
+      compareDocsCodePoints(left.entry.section, right.entry.section)
     );
     ranked.splice(start, closeScoreGroup.length, ...closeScoreGroup);
     start = end;

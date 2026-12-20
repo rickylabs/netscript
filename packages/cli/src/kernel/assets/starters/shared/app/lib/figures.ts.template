@@ -1,0 +1,77 @@
+/** Numbers of a report next to the same numbers of the period before. */
+
+/** How a number changed, such as "+8.2%". */
+export interface Change {
+  readonly change: string;
+  readonly delta: 'up' | 'down' | 'none';
+}
+
+/** One number on top of a report. */
+export interface Figure extends Partial<Change> {
+  readonly label: string;
+  readonly value: string;
+  readonly detail: string;
+  readonly delta: 'up' | 'down' | 'none';
+  readonly deltaTone?: 'success' | 'destructive';
+}
+
+/** The change of a number in percent, or of a share in points. */
+export function changeOf(
+  value: number,
+  before: number,
+  { unit = 'percent', locale }: { unit?: 'percent' | 'points'; locale?: string } = {},
+): Change {
+  const difference = unit === 'points' ? value - before : (value - before) / before;
+  // The arrow follows the number on the page, so "0%" has none. Half a step rounds away from zero
+  // in both directions, so a loss looks like a gain of the same size.
+  const shown = Math.sign(difference) * Math.round(Math.abs(difference) * 1000);
+  const format = (options: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 1,
+      signDisplay: 'exceptZero',
+      ...options,
+    });
+  return {
+    change: unit === 'points'
+      ? `${format({}).format(shown / 10)} ${Math.abs(shown) === 10 ? 'point' : 'points'}`
+      : format({ style: 'percent' }).format(shown / 1000),
+    delta: shown === 0 ? 'none' : shown > 0 ? 'up' : 'down',
+  };
+}
+
+export interface FigureOptions {
+  readonly show: (value: number) => string;
+  /** A change of a share is a number of points. Every other change is a percentage. */
+  readonly unit?: 'percent' | 'points';
+  /** A smaller number is the better one, as for a rate of refunds. */
+  readonly lessIsBetter?: boolean;
+  /** Zero is a result here, as for a length of time, and does not mean that nothing happened. */
+  readonly zeroIsResult?: boolean;
+  /** The words for a period without a number, and for one that had none before. */
+  readonly none: string;
+  readonly noneBefore: string;
+  readonly locale?: string;
+}
+
+export function figure(
+  label: string,
+  { value, before }: { readonly value: number | null; readonly before: number | null },
+  { show, unit = 'percent', lessIsBetter, zeroIsResult, none, noneBefore, locale }: FigureOptions,
+): Figure {
+  if (value === null) return { label, value: 'None', detail: none, delta: 'none' };
+  if (before === null || (unit === 'percent' && before === 0)) {
+    // Nothing can be a percentage of zero.
+    const detail = before === 0 && zeroIsResult ? `from ${show(0)}` : noneBefore;
+    return { label, value: show(value), detail, delta: 'none' };
+  }
+  const changed = changeOf(value, before, { unit, locale });
+  return {
+    label,
+    value: show(value),
+    ...changed,
+    detail: `from ${show(before)}`,
+    ...(lessIsBetter && changed.delta !== 'none'
+      ? { deltaTone: changed.delta === 'down' ? 'success' as const : 'destructive' as const }
+      : {}),
+  };
+}

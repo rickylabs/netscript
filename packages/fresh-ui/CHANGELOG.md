@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
+  (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
+  button less and one more) and `Facts` (labels with their values in rows).
+- `Quantity` works without JavaScript. With `mode='submit'` each button sends the form with the new
+  number, otherwise it is a number field and its buttons appear in the browser.
+- `FilterForm`: `layout` puts the filters in one row above a list or in a column beside it. On a phone
+  they open as a sheet from a button that shows the number of filters in use. `search` and `active`
+  stay visible there, and `FilterForm.Active` with `FilterForm.Chip` lists the filters in use. A form
+  without `layout` does not change.
+- `IconButton`: `size` sets the same heights as the other controls, and each size reacts on at least
+  44 px with touch. `done` shows a check and announces `doneLabel` after an action such as copying.
+  `useDone` ends this state after two seconds. `data-size` is the size now, it was always `icon`
+  before. `data-icon` marks a button that shows an icon alone.
+- `Button` has the corners of its theme at every size, except in NS One. Small and large buttons had
+  fixed ones. An icon alone in a button has the icon size of the theme and stands in the middle.
+- `Button`: the variants `ghost` and `outline` show hover and press with the strengths of their theme.
+  Hover was hard to see in dark themes, and press had no sign.
+- Pages fit on a phone in every theme. The margin of `SidebarShell` is at most 24 px on a small
+  screen, a long title in `PageHeader` gets smaller instead of breaking inside a word, and the buttons
+  of an `AlertDialog` wrap.
+- `Pagination` shows arrows without words on a phone, so the pages stand in one row. The links keep
+  their names for screen readers. The current page has the fill of a chosen element.
+- `ResponsiveTable`: in rows with labels, the longest label sets the width of all labels, up to half of
+  the row.
+- `Calendar` gets narrower with its container. It kept a minimum width before.
+- `Input`, `Textarea`, `Select`, `Checkbox` and `Switch` with `error` set `aria-invalid` on the native
+  control.
+- `CommandPalette` without a dialog says that Esc clears the search. It said "to close".
 - Add `fills` to `IconGlyphDefinition`: a color for each path of a filled glyph, or `undefined` for a
   path that keeps the text color. `defineIconSet` rejects a list with another length.
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or

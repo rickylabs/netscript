@@ -5,69 +5,30 @@ import {
   type OrderStatus,
   type SalesReport,
 } from '../../../contracts/versions/v1/shop.contract.ts';
+import { type Figure, figure } from './figures.ts';
 import { scaffoldAmount } from './scaffold-contract.ts';
-
-/** The days of a report, such as "20 Nov – 19 Dec 2026". A day starts at midnight in UTC. */
-export const reportRange = ({ from, to }: SalesReport, locale?: string): string =>
-  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
-    .formatRange(new Date(from), new Date(to));
-
-/** A number of a report, next to the same number of the period before it. */
-export interface Figure {
-  readonly label: string;
-  readonly value: string;
-  readonly change?: string;
-  readonly detail: string;
-  readonly delta: 'up' | 'down' | 'none';
-  readonly deltaTone?: 'success' | 'destructive';
-}
-
-const NO_VALUE = 'None';
-
-/** More refunds are no success. An arrow that points up shows a success if nothing else is set. */
-const lessIsBetter = (figure: Figure): Figure =>
-  figure.delta === 'none'
-    ? figure
-    : { ...figure, deltaTone: figure.delta === 'up' ? 'destructive' : 'success' };
 
 /** The four numbers on top of a report. */
 export function reportFigures(report: SalesReport, locale?: string): Figure[] {
   const { currency, days } = report;
-  const format = (options: Intl.NumberFormatOptions) =>
-    new Intl.NumberFormat(locale, { maximumFractionDigits: 1, ...options });
-  const money = (value: number) => scaffoldAmount(value, currency, locale);
-  const percent = (value: number) => format({ style: 'percent' }).format(value);
-  const signed = format({ style: 'percent', signDisplay: 'exceptZero' });
-  const points = format({ signDisplay: 'exceptZero' });
-
-  const figure = (
-    label: string,
-    { value, before }: { value: number | null; before: number | null },
-    show: (value: number) => string,
-    /** A change of a share is a number of points. Every other change is a percentage. */
-    unit: 'percent' | 'points' = 'percent',
-  ): Figure => {
-    if (value === null) {
-      return { label, value: NO_VALUE, detail: 'No paid order in this period', delta: 'none' };
-    }
-    if (before === null || (unit === 'percent' && before === 0)) {
-      return { label, value: show(value), detail: `None in the ${days} days before`, delta: 'none' };
-    }
-    // The arrow follows the number on the page, so "0%" has none.
-    const difference = unit === 'points' ? value - before : (value - before) / before;
-    const shown = Math.round(difference * 1000);
-    const change = unit === 'points'
-      ? `${points.format(shown / 10)} ${Math.abs(shown) === 10 ? 'point' : 'points'}`
-      : signed.format(shown / 1000);
-    const delta = shown === 0 ? 'none' : shown > 0 ? 'up' : 'down';
-    return { label, value: show(value), change, detail: `from ${show(before)}`, delta };
+  const number = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  const texts = {
+    none: 'No paid order in this period',
+    noneBefore: `None in the ${days} days before`,
+    locale,
   };
-
+  const money = (value: number) => scaffoldAmount(value, currency, locale);
   return [
-    figure('Revenue', report.revenue, money),
-    figure('Orders', report.orders, (value) => format({}).format(value)),
-    figure('Average order', report.averageOrder, money),
-    lessIsBetter(figure('Refund rate', report.refundRate, percent, 'points')),
+    figure('Revenue', report.revenue, { ...texts, show: money }),
+    figure('Orders', report.orders, { ...texts, show: (value) => number.format(value) }),
+    figure('Average order', report.averageOrder, { ...texts, show: money }),
+    figure('Refund rate', report.refundRate, {
+      ...texts,
+      show: (value) => percent.format(value),
+      unit: 'points',
+      lessIsBetter: true,
+    }),
   ];
 }
 

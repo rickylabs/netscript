@@ -1,0 +1,87 @@
+/**
+ * Counts the views of a website, without cookies and without anything in the storage of the browser.
+ *
+ *   <script defer src="https://…/collect.js" data-site="KEY"></script>
+ *
+ * An own event: analytics.track('sign_up', { plan: 'team' })
+ */
+(() => {
+  const script = document.currentScript;
+  const site = script && script.getAttribute('data-site');
+  if (!site) return;
+  const address = new URL('/api/collect', script.src).href;
+  // Only the first event tells where the visitor came from: the website, not the page on it.
+  let referrer = document.referrer && new URL(document.referrer).origin;
+
+  // The path, and utm_source as the name of a campaign. The rest of an address can be private.
+  const here = () => {
+    const source = new URLSearchParams(location.search).get('utm_source');
+    const query = source ? `?${new URLSearchParams({ utm_source: source.slice(0, 100) })}` : '';
+    return location.origin + location.pathname.slice(0, 1000) + query;
+  };
+
+  const optedOut = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
+
+  // The browser has randomUUID only on pages with https.
+  const uuid = () =>
+    crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(
+      /[018]/g,
+      (digit) =>
+        (digit ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> digit / 4).toString(16),
+    );
+
+  // The service takes ten short texts with an event.
+  const texts = (properties) =>
+    Object.fromEntries(
+      Object.entries(properties || {})
+        .map(([key, value]) => [key.trim().slice(0, 40), String(value ?? '').trim().slice(0, 200)])
+        .filter(([key, value]) => key && value)
+        .slice(0, 10),
+    );
+
+  // A browser can load a page before anybody opens it. Until then, nothing counts.
+  const whenOpened = (action) =>
+    document.prerendering
+      ? document.addEventListener('prerenderingchange', action, { once: true })
+      : action();
+
+  function send(name, properties) {
+    if (optedOut()) return;
+    const event = { site, id: uuid(), url: here() };
+    if (referrer) event.referrer = referrer;
+    referrer = '';
+    if (name) Object.assign(event, { name, properties: texts(properties) });
+    // A page goes on without its statistics, so nobody has to hear about an error.
+    fetch(address, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(event),
+      keepalive: true,
+      credentials: 'omit',
+    }).catch(() => {});
+  }
+
+  let path;
+  function view() {
+    if (document.prerendering || location.pathname === path) return;
+    path = location.pathname;
+    send();
+  }
+
+  globalThis.analytics = {
+    track: (name, properties) => {
+      const text = String(name ?? '').trim().slice(0, 64);
+      if (text) whenOpened(() => send(text, properties));
+    },
+  };
+  // A single-page app changes the address without loading a page.
+  for (const method of ['pushState', 'replaceState']) {
+    const change = history[method];
+    history[method] = function (...parts) {
+      change.apply(this, parts);
+      view();
+    };
+  }
+  addEventListener('popstate', view);
+  whenOpened(view);
+})();

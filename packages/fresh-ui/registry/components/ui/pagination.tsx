@@ -134,7 +134,17 @@ function PaginationDestination(
         </span>
       </>
     )
-    : <>{previous && icon}{children ?? label}{type === 'next' && icon}</>;
+    : type === 'page'
+    ? children ?? label
+    : (
+      <>
+        {previous && icon}
+        <span class='ns-pagination__label' data-scope='pagination' data-part='label'>
+          {children ?? label}
+        </span>
+        {!previous && icon}
+      </>
+    );
   if (unavailable) {
     return (
       <a

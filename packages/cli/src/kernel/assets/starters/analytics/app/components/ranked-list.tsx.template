@@ -1,0 +1,32 @@
+/** The rows of a report with the highest numbers. */
+import { EmptyState, ResponsiveTable } from '@app/components/ui/mod.ts';
+import type { RankedList as List } from '@app/lib/report-texts.ts';
+import { ReportSection } from './report-parts.tsx';
+
+export function RankedList({ title, what, measure, rows, none }: List) {
+  return (
+    <ReportSection title={title}>
+      <ResponsiveTable
+        class='report-rank'
+        caption={title}
+        captionHidden
+        rows={rows}
+        getRowKey={({ id }) => id}
+        columns={[
+          { key: 'name', label: what, cell: ({ name }) => <span class='report-name'>{name}</span> },
+          { key: 'value', label: measure, align: 'end', cell: ({ value }) => value },
+          {
+            key: 'share',
+            label: 'Share',
+            align: 'end',
+            class: 'report-share',
+            headerClass: 'report-share',
+            cell: ({ share }) => share,
+          },
+          { key: 'change', label: 'Change', align: 'end', cell: ({ change }) => change },
+        ]}
+        emptyState={<EmptyState class='workspace-empty'>{none}</EmptyState>}
+      />
+    </ReportSection>
+  );
+}

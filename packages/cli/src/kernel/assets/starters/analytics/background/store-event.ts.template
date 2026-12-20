@@ -1,0 +1,25 @@
+// netscript-workers-resource: {"kind":"job","id":"store-event","enabled":true,"entrypoint":"workers/jobs/store-event.ts","topic":"default","maxRetries":3,"timeout":30000,"tags":["analytics","events"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import {
+  type QueuedEvent,
+  QueuedEventSchema,
+} from '../../contracts/versions/v1/analytics.contract.ts';
+import { analytics, type CallOptions } from '../services.ts';
+
+export interface StoreEventPorts {
+  events: {
+    store(input: QueuedEvent, options: CallOptions): Promise<{ stored: boolean }>;
+  };
+}
+
+/** Store an event from the queue. A second delivery of it changes nothing. */
+export function createStoreEventJob(ports: StoreEventPorts = { events: analytics.events }) {
+  return defineJobHandler(QueuedEventSchema, async (job) => {
+    job.signal.throwIfAborted();
+    const result = await ports.events.store(job.payload, { context: { signal: job.signal } });
+    return createSuccessResult(result);
+  });
+}
+
+export const storeEventJob = createStoreEventJob();
+export default storeEventJob;

@@ -1,0 +1,49 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import { createTotals } from './totals.ts';
+
+const NOW = new Date('2026-03-10T12:00:00Z');
+
+Deno.test('a run builds every changed day and deletes the salts of old days', async () => {
+  const built: string[] = [];
+  const totals = createTotals(
+    {
+      changedDays: () =>
+        Promise.resolve([{ siteId: 1, day: '2026-03-09' }, { siteId: 2, day: '2026-03-10' }]),
+      rebuild(siteId, day) {
+        built.push(`${siteId} ${day}`);
+        // Another run was faster with the second day.
+        return Promise.resolve(siteId === 1);
+      },
+    },
+    {
+      deleteBefore(day) {
+        assertEquals(day, '2026-03-09');
+        return Promise.resolve(3);
+      },
+    },
+    () => NOW,
+  );
+  assertEquals(await totals.build(), { rebuilt: 1, deletedSalts: 3 });
+  assertEquals(built, ['1 2026-03-09', '2 2026-03-10']);
+});
+
+Deno.test('a day that fails keeps neither the other days nor the old salts', async () => {
+  const done: string[] = [];
+  const totals = createTotals({
+    changedDays: () =>
+      Promise.resolve([{ siteId: 1, day: '2026-03-09' }, { siteId: 1, day: '2026-03-10' }]),
+    rebuild(_siteId, day) {
+      if (day === '2026-03-09') return Promise.reject(new Error('This day is broken.'));
+      done.push(day);
+      return Promise.resolve(true);
+    },
+  }, {
+    deleteBefore() {
+      done.push('salts');
+      return Promise.resolve(0);
+    },
+  }, () => NOW);
+  // The job has to fail too, or nobody would hear about the broken day.
+  await assertRejects(() => totals.build(), AggregateError, '1 days failed');
+  assertEquals(done, ['salts', '2026-03-10']);
+});
