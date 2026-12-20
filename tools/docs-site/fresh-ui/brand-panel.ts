@@ -1,5 +1,5 @@
 /**
- * The result of the reader's colors in the builder: the color of each part and the contrast of
+ * The reader's colors in the builder: reading a field, the color of each part and the contrast of
  * every pair. This module loads with the first own color or with the list of pairs, together with
  * the theme function, so a visit without them does not pay for it.
  */
@@ -9,7 +9,9 @@ import {
   type BrandPart,
   brandTheme,
   colorPairs,
+  pairName,
 } from './brand.ts';
+export { readColor } from './brand.ts';
 
 const create = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -24,14 +26,15 @@ const NAMES: Readonly<Record<string, string>> = { '#ffffff': 'white', '#000000':
 function partRow({ label, color, ratio: contrast, adjusted }: BrandPart): HTMLElement {
   const row = create('div');
   const value = create('dd');
-  const chip = value.appendChild(create('span', '', 'ns-chip'));
+  const chip = create('span', '', 'ns-chip');
   chip.style.setProperty('--chip', color);
   value.append(
-    [
-      NAMES[color] ?? color,
-      contrast ? ratio(contrast) : '',
-      adjusted ? 'close shade' : label === 'Buttons' ? 'your color' : '',
-    ].filter(Boolean).join(', '),
+    chip,
+    create('span', NAMES[color] ?? color),
+    ' ',
+    create('span', contrast ? ratio(contrast) : ''),
+    ' ',
+    create('span', adjusted ? 'adjusted' : label === 'Buttons' ? 'your color' : ''),
   );
   row.append(create('dt', label), value);
   return row;
@@ -55,13 +58,7 @@ export async function showColors(
         ...(outcome?.parts[scheme] ?? []).map(partRow),
       );
     }
-    for (const [key, name] of [['primary', 'primary'], ['primaryDark', 'primary-dark']] as const) {
-      const invalid = outcome?.invalid === key;
-      q(`[data-color-field="${name}"]`).setAttribute('aria-invalid', String(invalid));
-      // A message about the two colors together belongs to the first field.
-      const own = invalid || (!outcome?.invalid && key === 'primary');
-      q(`[data-color-message="${name}"]`).textContent = own ? outcome?.message ?? '' : '';
-    }
+    if (outcome?.message) q('[data-color-message="primary"]').textContent = outcome.message;
   };
   let outcome: BrandOutcome | undefined;
   try {
@@ -78,12 +75,12 @@ export function showPairs(
   outcome: BrandOutcome,
   scheme: 'light' | 'dark',
 ): void {
-  const passed = outcome.pairs.filter((pair) => pair.passed).length;
   const table = create('table', '', 'ns-pair-table');
   const head = table.createTHead().insertRow();
-  for (const title of ['Sample', 'Roles', 'Contrast', 'Minimum']) {
+  for (const title of ['Sample', 'Colors', 'Contrast', 'Needed']) {
     head.appendChild(create('th', title)).scope = 'col';
   }
+  head.cells[0].replaceChildren(create('span', 'Sample', 'ns-sr-only'));
   const rows = table.createTBody();
   for (const pair of colorPairs(outcome.pairs, scheme)) {
     const row = rows.insertRow();
@@ -92,22 +89,20 @@ export function showPairs(
     sample.style.setProperty('--sample-bg', pair.background);
     row.insertCell().append(sample);
     const roles = row.insertCell();
-    roles.append(create('code', `${pair.foregroundRole} on ${pair.backgroundRole}`));
-    if (pair.others.length) {
-      const more = create('details');
-      more.append(
-        create('summary', `and ${pair.others.length} more`),
-        ...pair.others.map((name) => create('code', name.replace('/', ' on '))),
-      );
-      roles.append(more);
-    }
+    // A row opens the names of the tokens, for a reader who looks one up in the stylesheet.
+    const more = roles.appendChild(create('details'));
+    const name = pairName(pair.pair);
+    more.append(
+      create('summary', pair.others.length ? `${name} and ${pair.others.length} more` : name),
+      ...[pair.pair, ...pair.others].map((tokens) => create('code', tokens.replace('/', ' on '))),
+    );
     row.insertCell().textContent = ratio(pair.ratio);
     row.insertCell().textContent = ratio(pair.minimum);
   }
   body.replaceChildren(
     create(
       'p',
-      `${passed} of ${outcome.pairs.length} pairs reach the minimum of WCAG AA, in light and dark mode: 4.5:1 for text, 3:1 for the borders of fields and for the focus ring. The list shows ${scheme} mode.`,
+      `WCAG AA asks for 4.5:1 for text, and 3:1 for the borders of fields and the focus ring. The list shows ${scheme} mode.`,
       'ns-hint',
     ),
     table,

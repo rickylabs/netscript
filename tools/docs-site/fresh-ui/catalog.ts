@@ -109,6 +109,7 @@ export const BRAND_CHOICES = [
   { label: 'Teal', color: '#0d9488' },
   { label: 'Cyan', color: '#0891b2' },
   { label: 'Sky', color: '#0284c7' },
+  { label: 'Slate', color: '#475569' },
   { label: 'Black', color: '#18181b' },
 ] as const;
 
@@ -128,7 +129,7 @@ export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 
 /** Groups, in display order, matching the preset table in the theme guide. */
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
-  { id: 'studio', label: 'Studio flavors' },
+  { id: 'studio', label: 'Studio themes' },
   { id: 'language', label: 'More styles' },
   { id: 'platform', label: 'Platform copies and the earlier default' },
 ];

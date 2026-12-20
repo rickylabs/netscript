@@ -2,7 +2,6 @@ import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   changeSetting,
-  discard,
   findSettings,
   INITIAL_VALUES,
   type Look,
@@ -84,16 +83,6 @@ Deno.test('the history has a limit', () => {
   }
   assertEquals(history.past.length, 100);
   assertEquals(history.past[0].settings.primary, '#49');
-});
-
-Deno.test('a value that turned out to be wrong leaves no step behind', () => {
-  const typed = record(startHistory(cloud), withSetting(cloud, 'primary', 'not-a-color'));
-  assertEquals(discard(typed, 'primary'), { ...startHistory(cloud), dragged: undefined });
-  // After an own color, the step before stays, and so does the rest of the look.
-  const blue = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
-  const wrong = record(record(startHistory(cloud), blue), withSetting(blue, 'primary', 'blu'));
-  const { past, look } = discard(wrong, 'primary');
-  assertEquals([past, look], [[cloud, blue], withSetting(cloud, 'icons', 'sharp')]);
 });
 
 Deno.test('another theme keeps own settings, and a lock keeps the value that shows now', () => {

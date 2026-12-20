@@ -11,7 +11,7 @@ import type {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { DEFAULT_ICON_LIBRARY } from './catalog.ts';
 
-/** A theme and the settings that differ from it. A color is the text that the reader entered. */
+/** A theme and the settings that differ from it. Colors are in hex. */
 export interface Look {
   readonly theme: string;
   readonly settings: ThemeSettings;
@@ -62,14 +62,6 @@ export function record(history: History, look: Look, dragged?: ThemeSettingName)
     ? history.past
     : [...history.past, history.look].slice(-MAX_STEPS);
   return { past, look, future: [], dragged };
-}
-
-/** Take back a value that turned out to be wrong, without a step. */
-export function discard(history: History, name: ThemeSettingName): History {
-  const look = withSetting(history.look, name, '');
-  const before = history.past.at(-1);
-  const past = before && sameLook(before, look) ? history.past.slice(0, -1) : history.past;
-  return { ...history, past, look };
 }
 
 /** One step back. The same history comes back when there is none. */

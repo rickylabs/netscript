@@ -242,9 +242,9 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   const original = await primary();
   const started = await page.locator('input[name="scheme"]:checked').getAttribute('value');
   const code = page.locator('[data-preset-code]');
-  const field = page.getByLabel('Brand: color value');
+  const field = page.getByLabel('Brand color: value');
   // The picker next to a field shows the color of the buttons, also before a color is entered.
-  const picker = page.getByLabel('Brand: color picker');
+  const picker = page.getByLabel('Brand color: picker');
   const themeColor = await picker.inputValue();
   const parts = (scheme: string) => page.locator(`[data-color-parts="${scheme}"] > div`);
   await expect(code).toHaveValue('ns2_studio-utility');
@@ -252,10 +252,10 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await field.fill('#0b5fff');
   await field.press('Enter');
   await expect(parts('light')).toHaveText([
-    'Buttons#0b5fff, your color',
-    /^Text on buttonswhite, \d+\.\d:1$/,
-    /^Links#0053f2, \d+\.\d:1, close shade$/,
-    /^Focus ring#0b5fff, \d+\.\d:1$/,
+    /^Buttons#0b5fff\s+your color$/,
+    /^Text on buttonswhite \d+\.\d:1\s*$/,
+    /^Links#0053f2 \d+\.\d:1 adjusted$/,
+    /^Focus ring#0b5fff \d+\.\d:1\s*$/,
   ]);
   await expect.poll(primary).toEqual([11, 95, 255]);
   // One code holds the color, so one command creates the app with it.
@@ -269,7 +269,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
     '"settings": { "primary": "#0b5fff" }',
   );
   await expect(page.locator('[data-group-count="color"]')).toHaveText('1 changed');
-  await expect(page.locator('[data-current="primary-dark"]')).toHaveText('Automatic');
+  await expect(page.locator('[data-current="primary-dark"]')).toHaveText('From your color');
   await expect(page).toHaveURL(/[?&]preset=ns2_studio-utility\.primary-0b5fff$/);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
@@ -279,23 +279,23 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await openRow(page, 'primary');
   await field.fill('rgb(255 255 0)');
   await field.press('Enter');
-  await expect(parts('light').first()).toContainText('#ffff00, your color');
+  await expect(parts('light').first()).toContainText(/#ffff00\s+your color/);
   await expect(parts('light').filter({ hasText: 'Links' })).toHaveText(
-    /^Links#[0-9a-f]{6}, \d+\.\d:1, close shade$/,
+    /^Links#[0-9a-f]{6} \d+\.\d:1 adjusted$/,
   );
   await expect.poll(primary).toEqual([255, 255, 0]);
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffff00');
   await expect(picker).toHaveValue('#ffff00');
   // A separate color for dark mode joins the code and the link.
   await openRow(page, 'primary-dark');
-  const darkField = page.getByLabel('Brand in dark mode: color value');
+  const darkField = page.getByLabel('Dark mode color: value');
   await darkField.fill('#7c3aed');
   await darkField.press('Enter');
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffff00.primary-dark-7c3aed');
   await expect(page).toHaveURL(
     /[?&]preset=ns2_studio-utility\.primary-ffff00\.primary-dark-7c3aed$/,
   );
-  await expect(parts('dark').first()).toContainText('#7c3aed, your color');
+  await expect(parts('dark').first()).toContainText(/#7c3aed\s+your color/);
   await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="dark"]') })
     .click();
   await expect.poll(primary).toEqual([124, 58, 237]);
@@ -303,7 +303,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
     has: page.locator(`input[name="scheme"][value="${started}"]`),
   }).click();
   // Each row goes back on its own, and the focus stays on the row.
-  for (const name of ['Brand in dark mode', 'Brand']) {
+  for (const name of ['Dark mode color', 'Brand color']) {
     await page.getByRole('button', { name: `${name}: back to the theme`, exact: true }).click();
   }
   await expect(page.locator('[data-pick="primary"] > summary')).toBeFocused();
@@ -327,12 +327,40 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   // So no part of the panel shows it as the value, and it does not come along to another theme.
   await expect(page.locator('[data-current="primary"]')).toHaveText('From the theme');
   await expect(page.locator('[data-group-count="color"]')).toHaveText('');
-  await expect(page.locator('[data-pairs-title]')).toHaveText('All colors readable');
+  await expect(page.locator('[data-pairs-title]')).toHaveText(
+    /^All \d+ color pairs have enough contrast$/,
+  );
   await expect(field).toHaveValue('not-a-color');
-  // A wrong color for dark mode leaves the other one in place.
-  await field.fill('#ffd400');
+  // The field gets empty again by hand or with Reset, and the reason goes away.
+  const reset = page.locator('[data-reset]');
+  await expect(reset).toHaveAttribute('aria-disabled', 'false');
+  await reset.click();
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(reset).toHaveAttribute('aria-disabled', 'true');
+  await field.fill('blu');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill('');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  // After an own color, wrong text changes neither that color nor the steps of undo.
+  await field.fill('#FFD400');
   await field.press('Enter');
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await field.fill('blu');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await expect(page.locator('[data-current="primary"]')).toHaveText('#ffd400');
+  await expect.poll(primary).toEqual([255, 212, 0]);
+  const undo = page.locator('[data-undo]').first();
+  await undo.click();
+  await expect(code).toHaveValue('ns2_studio-utility');
+  await page.locator('[data-redo]').click();
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await expect(field).toHaveValue('#ffd400');
+  // A wrong color for dark mode leaves the other one in place.
   await darkField.evaluate((input: HTMLInputElement) => {
     input.value = 'blu';
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -374,7 +402,7 @@ test('a color check that does not load keeps the builder usable and the color in
   const title = page.locator('[data-pairs-title]');
   const code = page.locator('[data-preset-code]');
   const root = page.frameLocator('[data-component-preview]').locator('html');
-  const field = page.getByLabel('Brand: color value');
+  const field = page.getByLabel('Brand color: value');
   // One theme's stylesheet fails: the theme still changes everywhere, and a reload can try again.
   await page.route('**/cupertino.source.txt', (route) => route.fulfill({ status: 500 }));
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff');
@@ -385,7 +413,7 @@ test('a color check that does not load keeps the builder usable and the color in
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   expect(sources).toHaveLength(1);
   await pick(page, 'theme', 'cupertino');
-  await expect(title).toHaveText('Your color could not be checked');
+  await expect(title).toHaveText('The contrast could not be checked');
   await expect(root).toHaveAttribute('data-preset', 'cupertino');
   await expect(checkedTheme(page)).toHaveValue('cupertino');
   await expect(code).toHaveValue('ns2_cupertino.primary-0b5fff');
@@ -397,14 +425,20 @@ test('a color check that does not load keeps the builder usable and the color in
   await page.route('**/brand-*.js', (route) => route.abort());
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await expect(title).toHaveText('Your color could not be checked');
+  await expect(title).toHaveText('The contrast could not be checked');
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
   await pick(page, 'theme', 'bloom');
   await expect(root).toHaveAttribute('data-preset', 'bloom');
+  // A color name needs the module too. The field says so, and the color before it stays.
+  await openRow(page, 'primary');
+  await field.fill('rebeccapurple');
+  await field.press('Enter');
+  await expect(page.locator('[data-color-message="primary"]')).toContainText('Reload this page');
+  await expect(code).toHaveValue('ns2_bloom.primary-0b5fff');
   // The address kept the color, so a reload that loads the check shows it.
   await page.unrouteAll();
   await page.reload();
-  await expect(title).toHaveText('All colors readable');
+  await expect(title).toHaveText(/^All \d+ color pairs have enough contrast$/);
   await expect(code).toHaveValue('ns2_bloom.primary-0b5fff');
   expect(errors).toEqual([]);
 });
@@ -497,12 +531,12 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await expect(
     page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
   ).toHaveAttribute('stroke-linecap', 'square');
-  await expect(page.locator('[data-icon-note]')).toBeVisible();
+  await expect(page.locator('[data-icon-note]').first()).toBeVisible();
   const code = await page.locator('[data-preset-code]').inputValue();
   expect(code).toBe('ns2_studio-playful.icons-sharp');
   await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));
   // Screens switch in place, and links inside the preview keep the screen control in sync.
-  await page.locator('[data-builder] label:has(> input[name="screen"][value="orders"])').click();
+  await pick(page, 'screen', 'orders');
   await expect(root).toHaveAttribute('data-preview-ready', 'orders');
   await pointInPreview(
     page,

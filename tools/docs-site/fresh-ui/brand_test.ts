@@ -1,7 +1,7 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertThrows } from '@std/assert';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
-import { applyBrand, colorPairs } from './brand.ts';
+import { applyBrand, colorPairs, pairName, readColor } from './brand.ts';
 
 const source = (id: string): Promise<string> =>
   Deno.readTextFile(
@@ -29,7 +29,7 @@ Deno.test('the colors give the override block that ui:theme writes, on every the
   }
 });
 
-Deno.test('every theme passes the check that the page shows as "All colors readable"', async () => {
+Deno.test('every theme passes the check that the page shows for every pair of colors', async () => {
   for (const { id } of TOKEN_PRESETS) {
     const { pairs, css, parts } = applyBrand(await source(id), id, colors(''));
     assert(pairs.length >= 90, id);
@@ -53,7 +53,20 @@ Deno.test('the list of pairs has each combination of colors once, the weakest fi
   }
 });
 
-Deno.test('the result names the color of every part and marks a close shade', async () => {
+Deno.test('the names of two roles read as words', () => {
+  assertEquals(
+    ['fg/bg', 'ring/bg', 'muted-fg/card', 'studio-badge-solid-info-fg/studio-badge-solid-info-bg']
+      .map(pairName),
+    [
+      'text on page',
+      'focus ring on page',
+      'muted text on card',
+      'badge solid info text on badge solid info',
+    ],
+  );
+});
+
+Deno.test('the result names the color of every part and marks an adjusted shade', async () => {
   const css = await source('cupertino');
   const yellow = applyBrand(css, 'cupertino', colors('#ffff00'));
   assertEquals(
@@ -80,8 +93,11 @@ Deno.test('the result names the color of every part and marks a close shade', as
   assertEquals([dark.parts.light, dark.parts.dark[0].color], [[], '#5aa9ff']);
 });
 
-Deno.test('text that is not an opaque color changes nothing and names its field', async () => {
-  const css = await source('studio-utility');
+Deno.test('a color is read in hex, and other text gives the reason', () => {
+  assertEquals(
+    ['#0B5FFF', '#abc', 'rebeccapurple', 'oklch(1 0 0)'].map(readColor),
+    ['#0b5fff', '#aabbcc', '#663399', '#ffffff'],
+  );
   for (
     const input of [
       '"; echo injected #',
@@ -94,17 +110,15 @@ Deno.test('text that is not an opaque color changes nothing and names its field'
       '#0b5fff80',
     ]
   ) {
-    for (
-      const [given, invalid, others] of [
-        [colors(input), 'primary', colors('')],
-        [colors('#0b5fff', input), 'primaryDark', colors('#0b5fff')],
-      ] as const
-    ) {
-      const { message, ...outcome } = applyBrand(css, 'studio-utility', given);
-      // The other color still applies.
-      const { message: _none, ...rest } = applyBrand(css, 'studio-utility', others);
-      assertEquals(outcome, { ...rest, invalid }, input);
-      assert(message.includes(`color "${input}"`) && !message.includes('--primary'), message);
-    }
+    const { message } = assertThrows(() => readColor(input), Error);
+    assert(message.startsWith(`Invalid color "${input}": `), message);
   }
+});
+
+Deno.test('colors that cannot be used leave the theme as it is', async () => {
+  const css = await source('studio-utility');
+  const { message, ...outcome } = applyBrand(css, 'studio-utility', colors('not-a-color'));
+  const { message: _none, ...rest } = applyBrand(css, 'studio-utility', colors(''));
+  assertEquals(outcome, rest);
+  assert(message.includes('not-a-color'));
 });

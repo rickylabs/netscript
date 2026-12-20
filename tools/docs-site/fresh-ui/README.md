@@ -29,16 +29,17 @@ orders, one order, fifteen tasks of a shop, and an open command palette. `shop_t
 the numbers on them agree. The screens compose copy-mode registry components through
 `@app/components/ui/` and the `SidebarToggle` island; `preview.css` adds only layout glue with
 `--ns-*` tokens. On a wide screen the preview is laid out at 1,040 px or more and drawn smaller, so it
-shows the desktop layout. On a narrow screen the settings follow the preview, and a bar at the bottom
-holds shuffle, undo and the copy button.
+shows the desktop layout. On a narrow screen the settings follow the preview. The top of the preview
+stays visible above them, and a bar at the bottom holds a link to the settings, undo, the choice of
+the command and the copy button.
 
-| Module | Holds |
-| --- | --- |
-| `builder-page.ts` | The HTML of the page, from the catalog. `SETTING_GROUPS` lists the groups and rows of the settings |
-| `builder-state.ts` | The choices of the reader: history, locks, shuffle and search. Plain functions without a document |
-| `builder-panel.ts` | One open group at a time, the search field, the list of all themes and the code field |
-| `builder.ts` | Connects the page, the state and the preview |
-| `brand.ts`, `brand-panel.ts` | The check of the colors, and its result in the panel |
+| Module                       | Holds                                                                                              |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `builder-page.ts`            | The HTML of the page, from the catalog. `SETTING_GROUPS` lists the groups and rows of the settings |
+| `builder-state.ts`           | The choices of the reader: history, locks, shuffle and search. Plain functions without a document  |
+| `builder-panel.ts`           | One open group at a time, the search field, the list of all themes and the code field              |
+| `builder.ts`                 | Connects the page, the state and the preview                                                       |
+| `brand.ts`, `brand-panel.ts` | The check of the colors, and its result in the panel                                               |
 
 Every choice is a native radio group inside a `<details>` row, so the keyboard operates the panel
 without custom widgets. Theme cards carry their code, label and facets as data attributes, and their
@@ -53,16 +54,20 @@ default page and the link of a theme therefore need no catalog request.
   color. The lock writes it into the code as soon as another theme or brand color would change it.
   This holds for a theme card, shuffle, a theme id and an earlier `ns1_` code. A full theme code
   replaces everything.
-- **Invalid colors.** An input that is not a color stays in its field with a message. The look, the
-  code and the history do not take it.
+- **Invalid colors.** `readColor` reads a color before it becomes a setting, so a setting always
+  holds a hex value. Text that is not a color stays in its field with a message, and the look, the
+  code and the history do not change.
 - **Undo.** The history holds the theme and its settings. Moves of a color picker are one step.
   Light or dark, the screen and the width belong to the preview. They have no step, and a shared link
   leaves them out.
 - **Facets.** Color, gray, corners, density and fonts are properties of the shipped themes. These
   rows select the closest theme with the chosen value: the same design language first, then the most
   matching facets. The theme code cannot hold these values on their own.
-- **Contrast.** "All colors readable" lists the color pairs of the theme with their contrast. The
-  list loads when the reader opens it. `brand_test.ts` runs the same check for every theme.
+- **Contrast.** "Check the contrast" measures the color pairs of the theme. The line then says how
+  many pairs have enough contrast, and the table below it shows each one with its minimum. The check
+  loads when the reader opens it. `brand_test.ts` runs the same check for every theme.
+- **Commands.** "Use this theme" holds the command for a new app, the one for an existing app and a
+  prompt for a coding agent. The bar copies the one that is chosen there.
 
 One theme code holds the theme, the colors and the icon set, so every command on the page has one
 argument. `src/tokens/theme/theme-code.ts` of Fresh UI defines its format for the builder and the CLI.

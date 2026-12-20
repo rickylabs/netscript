@@ -2,12 +2,12 @@
  * A reader's own color in the theme builder, from the function behind `netscript ui:theme`.
  *
  * The builder and the preview import this module with the first own color or with the list of color
- * pairs. It carries
- * Color.js and the contrast checker, so it must stay out of the initial requests.
+ * pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
  *
  * @module
  */
 import { parseBrandColor } from '../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
+import { hexOf } from '../../../packages/fresh-ui/src/tokens/theme/color-math.ts';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
 import { leastContrast } from '../../../packages/fresh-ui/src/tokens/theme/contrast-shades.ts';
 import { checkTokensCssContrast } from '../../../packages/fresh-ui/src/tokens/theme/css-contrast.ts';
@@ -37,7 +37,7 @@ export interface BrandPart {
   readonly adjusted: boolean;
 }
 
-/** The outcome of the colors on one theme. Text that is not a color leaves the theme unchanged. */
+/** The outcome of the colors on one theme. Colors that cannot be used leave the theme unchanged. */
 export interface BrandOutcome {
   /** The override block that `ui:theme` appends to `assets/tokens.css`, or an empty string. */
   readonly css: string;
@@ -52,8 +52,15 @@ export interface BrandOutcome {
   /** The colors that buttons use in each mode, in hex. */
   readonly light?: string;
   readonly dark?: string;
-  /** The field with text that is not a color. */
-  readonly invalid?: keyof BrandColors;
+}
+
+/** A color in hex, in whatever way it was written. Text that is not an opaque color throws. */
+export function readColor(text: string): string {
+  try {
+    return hexOf(parseBrandColor(text));
+  } catch (error) {
+    throw new Error((error as Error).message.replace('--primary ', ''));
+  }
 }
 
 /** Names of the remaining roles that can get another shade. */
@@ -141,15 +148,21 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
       },
     };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    const message = reason.replace('--primary-dark', 'dark').replace('--primary ', '');
-    const wrong = reason.match(/^Invalid --primary(-dark)?/);
-    if (!wrong) return { ...unchanged(), message };
-    // The other color still applies.
-    const invalid = wrong[1] ? 'primaryDark' : 'primary';
-    return { ...applyBrand(existingCss, preset, { ...colors, [invalid]: '' }), message, invalid };
+    const message = error instanceof Error ? error.message : String(error);
+    return { ...unchanged(), message };
   }
 }
+
+/** A role of the theme in words: `badge-solid-info-fg` is "badge solid info text". */
+const roleName = (role: string): string => {
+  if (role === 'bg') return 'page';
+  if (role === 'fg') return 'text';
+  if (role === 'ring') return 'focus ring';
+  return role.replace(/^(studio|component|fluent|cupertino|liquid)-/, '')
+    .replace(/-[ld](?=-)/, '').replace(/-bg$/, '').replace(/-fg$/, '-text').replaceAll('-', ' ');
+};
+/** A pair in words, for example "muted text on card". */
+export const pairName = (pair: string): string => pair.split('/').map(roleName).join(' on ');
 
 /** Pairs of one mode with the same two colors and the same minimum. */
 export interface ColorPair extends CssContrastMeasurement {

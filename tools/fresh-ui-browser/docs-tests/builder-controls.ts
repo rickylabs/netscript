@@ -7,6 +7,13 @@ export async function pick(page: Page, name: string, value: string): Promise<voi
   const choice = page.locator(
     `[data-builder] label:has(> input[name="${name}"][value="${value}"])`,
   );
+  // On a phone, a list stands for the choice of the screen.
+  const list = page.locator(`[data-builder] select[data-choices="${name}"]`)
+    .filter({ visible: true }).first();
+  if (!(await choice.isVisible()) && await list.count()) {
+    await list.selectOption(value);
+    return await expect(input).toBeChecked();
+  }
   // Open the group, the list and the row around the choice, from the outside in.
   for (const part of await input.locator('xpath=ancestor::details').all()) {
     if (!(await part.evaluate((node) => (node as HTMLDetailsElement).open))) {
@@ -30,9 +37,10 @@ export async function openCode(page: Page, code: string): Promise<void> {
 }
 /** Show the row of a setting, which opens its group too. */
 export async function openRow(page: Page, name: string): Promise<void> {
-  const row = page.locator(`[data-pick="${name}"]`);
-  const group = page.locator('[data-group]').filter({ has: row });
-  for (const part of [group, row]) {
+  const setting = page.locator(`[data-setting="${name}"]`);
+  const group = page.locator('[data-group]').filter({ has: setting });
+  // A setting that is alone in its group has no row of its own.
+  for (const part of [group, ...await setting.locator('> .ns-row').all()]) {
     if (!(await part.evaluate((node) => (node as HTMLDetailsElement).open))) {
       await part.locator('> summary').click();
     }

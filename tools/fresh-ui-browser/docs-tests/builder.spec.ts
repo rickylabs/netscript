@@ -52,7 +52,7 @@ test('undo, redo and reset go through every change', async ({ page }) => {
 
 test('a drag in the color picker is one step', async ({ page }) => {
   await openRow(page, 'primary');
-  const picker = page.getByLabel('Brand: color picker');
+  const picker = page.getByLabel('Brand color: picker');
   await picker.evaluate((input: HTMLInputElement) => {
     for (const value of ['#101010', '#20a020', '#3050f0']) {
       input.value = value;
@@ -69,8 +69,8 @@ test('a drag in the color picker is one step', async ({ page }) => {
 
 test('a lock keeps its value through another theme and shuffle', async ({ page }) => {
   await pick(page, 'theme', 'studio-cloud');
-  const brand = page.getByRole('button', { name: 'Lock: Brand', exact: true });
-  const own = await page.getByLabel('Brand: color picker').inputValue();
+  const brand = page.getByRole('button', { name: 'Lock: Brand color', exact: true });
+  const own = await page.getByLabel('Brand color: picker').inputValue();
   // With a mouse, the lock shows with the pointer or the focus. On a touch screen it always shows.
   await row(page, 'primary').hover();
   await brand.click();
@@ -90,18 +90,22 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   }
   // With every part locked, shuffle says why nothing changes.
   for (const name of ['theme', 'primary-dark', 'icons']) {
-    // The lock of the theme is in the header of its group, also while the group is closed.
-    if (name !== 'theme') await openRow(page, name);
-    await (name === 'theme' ? page.locator('.ns-group-frame') : row(page, name)).hover();
+    await openRow(page, name);
+    await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
   }
   await shuffle.click();
-  await expect(page.locator('[data-builder-status]')).toContainText('Every setting is locked');
+  await expect(page.locator('[data-builder-status]')).toHaveText(
+    'The locks leave nothing for shuffle to change.',
+  );
   await expect(code(page)).toHaveValue(before);
+  // A closed group says what is locked in it.
+  await expect(page.locator('[data-group-count="theme"]')).toHaveText('1 locked');
+  await expect(page.locator('[data-group-count="color"]')).toHaveText('1 changed, 2 locked');
 });
 
 test('a lock also holds against an own color, another theme id and an earlier code', async ({ page }) => {
-  const dark = page.getByLabel('Brand in dark mode: color picker');
+  const dark = page.getByLabel('Dark mode color: picker');
   const lock = async (name: string) => {
     await openRow(page, name);
     await page.locator(`[data-lock="${name}"]`).click();
@@ -120,16 +124,20 @@ test('a lock also holds against an own color, another theme id and an earlier co
   // A theme id names no colors, so a locked one stays as it looks.
   await page.locator('[data-reset]').click();
   await expect(code(page)).toHaveValue('ns2_studio-utility');
-  const brand = await page.getByLabel('Brand: color picker').inputValue();
+  const brand = await page.getByLabel('Brand color: picker').inputValue();
   await lock('primary');
   await pick(page, 'icons', 'sharp');
   await openCode(page, 'studio-cloud');
   await expect(code(page)).toHaveValue(
     `ns2_studio-cloud.primary-${brand.slice(1)}.icons-sharp`,
   );
-  // An earlier code that names the first icon set selects it.
+  // An earlier code names an icon set. A locked one stays, an open one changes, also to the first.
   const earlier = btoa(JSON.stringify({ version: 1, theme: 'bloom', iconLibrary: 'lucide' }))
     .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  await lock('icons');
+  await openCode(page, `ns1_${earlier}`);
+  await expect(code(page)).toHaveValue(`ns2_bloom.primary-${brand.slice(1)}.icons-sharp`);
+  await page.locator('[data-lock="icons"]').click();
   await openCode(page, `ns1_${earlier}`);
   await expect(code(page)).toHaveValue(`ns2_bloom.primary-${brand.slice(1)}`);
 });
@@ -161,11 +169,11 @@ test('one group is open after the first click, and its header stays in place', a
   const group = (name: string) => page.locator(`[data-group="${name}"]`);
   await expect(group('theme')).toHaveAttribute('open', '');
   await expect(group('color')).toHaveAttribute('open', '');
-  const header = group('details').locator('> summary');
+  const header = group('icons').locator('> summary');
   await header.scrollIntoViewIfNeeded();
   const top = (await header.boundingBox())!.y;
   await header.click();
-  await expect(group('details')).toHaveAttribute('open', '');
+  await expect(group('icons')).toHaveAttribute('open', '');
   await expect(group('theme')).not.toHaveAttribute('open');
   await expect(group('color')).not.toHaveAttribute('open');
   const moved = Math.abs((await header.boundingBox())!.y - top);
@@ -175,7 +183,7 @@ test('one group is open after the first click, and its header stays in place', a
   // A closed group shows its value and what is changed.
   await pick(page, 'icons', 'geometric');
   await header.click();
-  await expect(group('details')).not.toHaveAttribute('open');
+  await expect(group('icons')).not.toHaveAttribute('open');
   await expect(header).toContainText('Geometric');
   await expect(header).toContainText('1 changed');
 });
@@ -204,7 +212,7 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await expect(theme('studio-utility')).toBeVisible();
   await expect(theme('bloom')).toBeHidden();
   await expect(page.locator('[data-more-themes]')).toContainText('Bloom');
-  await expect(page.locator('[data-group="details"]')).not.toHaveAttribute('open');
+  await expect(page.locator('[data-group="icons"]')).not.toHaveAttribute('open');
 });
 
 test('copy takes the command that is shown, the code and the link', async ({ page, context }) => {
@@ -212,39 +220,77 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   await openCode(page, 'ns2_studio-ledger.icons-minimal');
   await expect(code(page)).toHaveValue('ns2_studio-ledger.icons-minimal');
-  const command = page.getByRole('button', { name: /Copy command|Copied/ }).filter({
-    visible: true,
-  });
+  // The list beside the main button says what it copies, and follows the choice below.
+  const command = page.locator('[data-copy="command"]').filter({ visible: true });
+  const use = page.getByLabel('Use the theme in').and(page.locator('select'))
+    .filter({ visible: true });
+  await expect(command).toHaveAccessibleName('Copy command');
+  await expect(use).toHaveValue('new');
+  const { width } = (await command.boundingBox())!;
   await command.click();
-  await expect(command).toHaveText('Copied');
+  await expect(command).toHaveText('Copied', { useInnerText: true });
+  expect((await command.boundingBox())!.width).toBeGreaterThanOrEqual(width - 1);
   expect(await clipboard()).toMatch(
     /^deno run .* init my-app --from shop --yes --preset ns2_studio-ledger\.icons-minimal$/,
   );
-  await expect(command).toHaveText('Copy command', { timeout: 5_000 });
+  await expect(command).toHaveAccessibleName('Copy command', { timeout: 5_000 });
+  await expect(command).not.toHaveAttribute('style', /min-width/);
   for (
-    const [use, text] of [
+    const [kind, text] of [
       ['existing', /^deno run .* ui:apply --preset ns2_studio-ledger\.icons-minimal$/],
       ['agent', /^Create a NetScript app[^]*fresh-ui-theme-studio-ledger\/DESIGN\.md/],
     ] as const
   ) {
-    await page.locator(`label:has(> input[name="use"][value="${use}"])`).click();
-    await expect(page.locator('[data-command-for]').filter({ visible: true })).toHaveCount(
-      1,
+    if (kind === 'existing') await use.selectOption(kind);
+    else await page.locator(`label:has(> input[name="use"][value="${kind}"])`).click();
+    await expect(use).toHaveValue(kind);
+    await expect(page.locator('[data-command-for]').filter({ visible: true })).toHaveAttribute(
+      'data-command-for',
+      kind,
     );
     await command.click();
     await expect.poll(clipboard).toMatch(text);
   }
+  // The prompt names the icon set, because an agent does not see the note about it.
+  expect(await clipboard()).toContain('<IconProvider iconSet={ICON_SETS.minimal}>');
+  await expect(command).toHaveAccessibleName('Copy prompt', { timeout: 5_000 });
   await page.getByRole('button', { name: 'Copy code' }).click();
   await expect.poll(clipboard).toBe('ns2_studio-ledger.icons-minimal');
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect.poll(clipboard).toBe(page.url());
+  // Without access to the clipboard the field shows the link, until the focus leaves it.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+  });
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(code(page)).toBeFocused();
+  await expect(code(page)).toHaveValue(page.url());
+  await page.locator('#ns-command-title').focus();
+  await expect(code(page)).toHaveValue('ns2_studio-ledger.icons-minimal');
+});
+
+test('no option of a command breaks over two lines', async ({ page }) => {
+  for (const use of ['new', 'existing', 'agent']) {
+    await page.locator(`label:has(> input[name="use"][value="${use}"])`).click();
+    const broken = await page.locator(`[data-command-for="${use}"] > .ns-terminal .ns-flag`)
+      .evaluateAll((flags) =>
+        flags.filter((flag) => {
+          const lines = flag.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(flag).lineHeight);
+          return lines > 1.5;
+        }).map((flag) => flag.textContent)
+      );
+    expect(broken, use).toEqual([]);
+  }
 });
 
 test('every pair of colors can be listed without an own color', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   const list = page.locator('[data-pairs]');
-  await expect(list).toContainText('All colors readable');
+  // Nobody checked the colors yet, so the page does not say that they pass.
+  await expect(list.locator('[data-pairs-title]')).toHaveText('Check the contrast');
+  await expect(list.locator('> summary > .ns-glyph')).toBeHidden();
   await list.locator('> summary').click();
   const rows = list.locator('tbody tr');
   await expect(rows.first()).toBeVisible();
@@ -259,6 +305,10 @@ test('every pair of colors can be listed without an own color', async ({ page })
     )
   );
   expect(ratios.length).toBeGreaterThan(10);
+  await expect(list.locator('[data-pairs-title]')).toHaveText(
+    /^All \d+ color pairs have enough contrast$/,
+  );
+  await expect(list.locator('> summary > .ns-glyph')).toBeVisible();
   for (const [ratio, minimum] of ratios) expect(ratio).toBeGreaterThanOrEqual(minimum);
   // The list follows the theme and the mode of the preview.
   const text = await list.locator('tbody').textContent();
@@ -311,20 +361,48 @@ test('on a phone the preview comes first and stays above the settings', async ({
   const summary = page.locator('[data-pick="primary"] > summary');
   await summary.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await summary.click();
-  const field = page.getByLabel('Brand: color value');
+  const field = page.getByLabel('Brand color: value');
   await field.focus();
+  const shown = page.locator('.ns-builder__window');
   const [stage, input, bar] = await Promise.all(
-    [page.locator('.ns-builder__window'), field, page.locator('.ns-builder__bar')]
+    [shown, field, page.locator('.ns-builder__bar')]
       .map((part) => part.boundingBox()),
   );
   const header = (await page.locator('.docs-topbar').boundingBox())!;
-  const shown = stage!.y + stage!.height - header.height;
-  expect(shown).toBeGreaterThan(150);
+  // The settings cover the lower part. The top of the preview stays, with a button in the color.
+  const end = stage!.y + stage!.height -
+    await shown.evaluate((node) => parseFloat(getComputedStyle(node, '::after').insetBlockEnd));
+  expect(stage!.y).toBeCloseTo(header.height, 0);
+  expect(end - stage!.y).toBeGreaterThan(190);
+  const button = (await page.frameLocator('[data-component-preview]')
+    .getByRole('button', { name: 'New order' }).boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(end);
   // The preview and the bar leave at least half of the screen to the settings.
-  expect(bar!.y - stage!.y - stage!.height).toBeGreaterThan(page.viewportSize()!.height / 2);
-  expect(input!.y).toBeGreaterThanOrEqual(stage!.y + stage!.height);
+  expect(bar!.y - end).toBeGreaterThan(page.viewportSize()!.height / 2);
+  expect(input!.y).toBeGreaterThanOrEqual(end);
   expect(input!.y + input!.height).toBeLessThanOrEqual(bar!.y);
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+  // The preview goes away before the command arrives. The bar leads back to the settings.
+  await page.locator('#ns-command').evaluate((node) =>
+    node.scrollIntoView({ behavior: 'instant' })
+  );
+  await expect.poll(async () => {
+    const { y, height } = (await shown.boundingBox())!;
+    return y + height;
+  }).toBeLessThanOrEqual((await page.locator('#ns-command').boundingBox())!.y);
+  await page.locator('.ns-builder__bar').getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Find a setting' })).toBeInViewport();
+  await expect(page.locator('[data-group="theme"] > summary')).toBeInViewport();
+});
+
+test('a message does not move the preview', async ({ page }) => {
+  const top = async () => (await page.locator('.ns-builder__window').boundingBox())!.y;
+  const before = await top();
+  await page.locator('[data-lock="theme"]').evaluate((button: HTMLElement) => button.click());
+  const status = page.locator('[data-builder-status]');
+  await expect(status).toHaveText('Shuffle keeps this theme.');
+  await expect(status).toBeInViewport();
+  expect(await top()).toBe(before);
 });
 
 test(
