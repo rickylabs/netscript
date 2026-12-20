@@ -186,9 +186,9 @@ built from `origin/next`. Add a second build for that ref:
 lists the preview. `docs/site/` has no `preview` folder at the baseline. The Lume build writes its
 Pagefind index before the copy, so the current search does not index preview pages.
 
-With `DOCS_PREVIEW=1` each page gets `<meta name="robots" content="noindex">`, a banner that names the
-published groups, and a list "Replaces" with links to the current pages. The list comes from the rows
-of the coverage map whose target is this page. The layout of the current site uses the same tag for its
+With `DOCS_PREVIEW=1` each page gets `<meta name="robots" content="noindex">`, a banner that says that the
+preview is incomplete and links to the current site, and a list "Replaces" with links to the current
+pages. The list comes from the rows of the coverage map whose target is this page. The layout of the current site uses the same tag for its
 internal pages.
 
 The new site needs four changes in CI:

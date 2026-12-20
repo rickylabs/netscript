@@ -1,0 +1,33 @@
+import type { ComponentType, VNode } from 'preact';
+import { Layout } from '../components/layout.tsx';
+import { findPage, site } from '../site.ts';
+
+/** Sets the stored or preferred scheme before the first paint. */
+const SCHEME_SCRIPT =
+  `(function(){var s;try{s=localStorage.getItem('ns-theme')}catch(e){}if(s!=='light'&&s!=='dark'){s=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-scheme',s)})()`;
+
+/** The document around every page. */
+export default function App({ Component, url }: { Component: ComponentType; url: URL }): VNode {
+  const page = findPage(url);
+  return (
+    <html lang='en' data-theme='studio' data-scheme='light' data-density='compact'>
+      <head>
+        <meta charSet='utf-8' />
+        <meta name='viewport' content='width=device-width, initial-scale=1' />
+        {site.preview && <meta name='robots' content='noindex' />}
+        <meta name='netscript-version' content={site.version} />
+        <title>{page ? `${page.frontMatter.title} | NetScript docs` : 'NetScript docs'}</title>
+        {page && <meta name='description' content={page.frontMatter.task} />}
+        <script
+          // deno-lint-ignore react-no-danger -- static constant run before paint, not user input
+          dangerouslySetInnerHTML={{ __html: SCHEME_SCRIPT }}
+        />
+      </head>
+      <body>
+        <Layout site={site}>
+          <Component />
+        </Layout>
+      </body>
+    </html>
+  );
+}

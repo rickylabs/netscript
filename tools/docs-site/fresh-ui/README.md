@@ -62,7 +62,7 @@ Where the color has too little contrast, the function takes the closest shade th
 panel lists these shades. If the function does not load, the theme applies without the color. The
 code holds the color in hex, however it was entered.
 
-The commands run the CLI with `deno run`, at the version in the release tag of the docs channel.
+The commands run the CLI with `deno run`, at the newest published version of the docs channel.
 
 The preview iframe receives `ns-builder-state` messages. A theme, a color, and light or dark change
 only stylesheets; a screen or an icon set renders again. It reports `ns-preview-ready`,

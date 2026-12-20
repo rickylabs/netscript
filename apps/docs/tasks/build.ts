@@ -1,0 +1,124 @@
+/**
+ * Build the static documentation into `dist/`.
+ *
+ * The build runs the content passes, builds the app with Vite and Nitro, starts the built server,
+ * requests every page and saves the responses. `dist/` then holds one HTML file for each page
+ * and the assets, so any file server can serve it at the base path.
+ */
+import { dirname, join } from '@std/path';
+import { createBuilder } from 'vite';
+import { pageAddress } from '../content/links.ts';
+import { APP_ROOT, writeSite } from './app.ts';
+import { requestPage, stopProcess } from './built-server.ts';
+
+const OUTPUT_DIR = join(APP_ROOT, '.output');
+const DIST_DIR = join(APP_ROOT, 'dist');
+const START_LIMIT_MS = 60_000;
+const PAGE_LIMIT_MS = 30_000;
+const STOP_LIMIT_MS = 5_000;
+
+const started = performance.now();
+const site = await writeSite();
+await (await createBuilder({ root: APP_ROOT })).buildApp();
+
+await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
+await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
+// The start page exists without a home page. It then lists the pages.
+const keys = new Set(['', ...site.pages.map((page) => page.key)]);
+await savePages([...keys]);
+
+const html = await measure(DIST_DIR, /\.html$/);
+const scripts = await measure(DIST_DIR, /\.js$/);
+const styles = await measure(DIST_DIR, /\.css$/);
+console.log(
+  `Built ${keys.size} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
+    `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}`,
+);
+
+/** Request each page from the built server and write its HTML. */
+async function savePages(keys: readonly string[]): Promise<void> {
+  const origin = `http://127.0.0.1:${freePort()}`;
+  const server = new Deno.Command(Deno.execPath(), {
+    args: ['run', '-A', '--unstable-no-legacy-abort', './server/index.mjs'],
+    cwd: OUTPUT_DIR,
+    env: { HOST: '127.0.0.1', PORT: new URL(origin).port },
+    stdin: 'null',
+  }).spawn();
+  const stopped = server.status.then(({ code }) => {
+    throw new Error(
+      `The built server stopped with code ${code}. Correct the error that it printed above, ` +
+        'and run "deno task build" again.',
+    );
+  });
+  try {
+    await Promise.race([waitForServer(origin), stopped]);
+    for (const key of keys) {
+      const body = await requestPage(origin + pageAddress(site.baseUrl, key), PAGE_LIMIT_MS);
+      const file = join(DIST_DIR, key, 'index.html');
+      await Deno.mkdir(dirname(file), { recursive: true });
+      await Deno.writeTextFile(file, body);
+    }
+  } finally {
+    stopped.catch(() => {});
+    await stopProcess(server, STOP_LIMIT_MS);
+  }
+}
+
+function freePort(): number {
+  const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
+  const { port } = listener.addr;
+  listener.close();
+  return port;
+}
+
+async function waitForServer(origin: string): Promise<void> {
+  const limit = AbortSignal.timeout(START_LIMIT_MS);
+  while (!limit.aborted) {
+    try {
+      await (await fetch(origin + pageAddress(site.baseUrl, ''), { signal: limit })).body?.cancel();
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  throw new Error(
+    `The built server did not answer at ${origin} within ${START_LIMIT_MS / 1000} s. Read its ` +
+      'output above, and run "deno task build" again.',
+  );
+}
+
+/** Copy the public files of the server without the manifest of Vite. */
+async function copyAssets(from: string, to: string): Promise<void> {
+  await Deno.mkdir(to, { recursive: true });
+  for await (const entry of Deno.readDir(from)) {
+    if (entry.name.startsWith('.')) continue;
+    const [source, target] = [join(from, entry.name), join(to, entry.name)];
+    await (entry.isDirectory ? copyAssets(source, target) : Deno.copyFile(source, target));
+  }
+}
+
+async function measure(directory: string, name: RegExp): Promise<string> {
+  let [bytes, compressed] = [0, 0];
+  for (const path of await listFiles(directory)) {
+    if (!name.test(path)) continue;
+    const content = await Deno.readFile(path);
+    const gzip = new Blob([content]).stream().pipeThrough(new CompressionStream('gzip'));
+    bytes += content.length;
+    compressed += (await new Response(gzip).arrayBuffer()).byteLength;
+  }
+  return `${(bytes / 1024).toFixed(1)} KB, ${(compressed / 1024).toFixed(1)} KB with gzip`;
+}
+
+async function listFiles(directory: string): Promise<string[]> {
+  const files: string[] = [];
+  for await (const entry of Deno.readDir(directory)) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory) files.push(...await listFiles(path));
+    else files.push(path);
+  }
+  return files;
+}
+
+function ignoreMissing(error: unknown): void {
+  if (!(error instanceof Deno.errors.NotFound)) throw error;
+}
