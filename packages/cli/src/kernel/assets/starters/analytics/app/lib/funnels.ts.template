@@ -1,0 +1,158 @@
+/** The funnels of a site and the form that changes them. Server only. */
+import {
+  type Funnel,
+  FunnelStepSchema,
+  MAX_FUNNEL_STEPS,
+  MIN_FUNNEL_STEPS,
+  type ReportDays,
+  type Site,
+  type WorkspaceMembership,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import { analyticsClient } from './analytics.ts';
+import { idOf, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+import { type FormState, refused, textOf } from './forms.ts';
+import { siteAddress } from './workspaces.ts';
+
+export const funnelsAddress = (
+  workspace: Pick<WorkspaceMembership, 'slug'>,
+  site: Pick<Site, 'id'>,
+): string => `${siteAddress(workspace, site)}/funnels`;
+
+export function loadFunnels(request: Request, workspaceId: number, siteId: number) {
+  const { client, context } = analyticsClient(request);
+  return read(
+    'Funnels',
+    async () => (await client.funnels.list({ workspaceId, siteId }, { context })).data,
+  );
+}
+
+/** One funnel by the number in the address. */
+export async function loadFunnel(
+  request: Request,
+  workspaceId: number,
+  siteId: number,
+  funnel: string,
+) {
+  const funnels = await loadFunnels(request, workspaceId, siteId);
+  if (funnels.state !== 'ready') return funnels;
+  const data = funnels.data.find(({ id }) => id === idOf(funnel));
+  return data ? { state: 'ready' as const, data } : { state: 'missing' as const };
+}
+
+export function loadFunnelReport(
+  request: Request,
+  workspaceId: number,
+  siteId: number,
+  funnel: string,
+  days: ReportDays,
+) {
+  const funnelId = idOf(funnel);
+  if (!funnelId) return Promise.resolve({ state: 'missing' as const });
+  const { client, context } = analyticsClient(request);
+  return read(
+    'Funnel',
+    () => client.reports.funnel({ workspaceId, siteId, funnelId, days }, { context }),
+  );
+}
+
+/** The fields of a step have its place in their names, such as `match0`. */
+export interface FunnelForm extends FormState<string> {
+  /** How many steps the form shows. */
+  readonly rows: number;
+}
+
+export const emptyFunnel: FunnelForm = { values: {}, errors: {}, rows: 3 };
+
+export function funnelForm({ name, steps }: Funnel): FunnelForm {
+  const values: Record<string, string> = { name };
+  steps.forEach(({ kind, match, label }, index) => {
+    values[`kind${index}`] = kind;
+    values[`match${index}`] = match;
+    values[`label${index}`] = label ?? '';
+  });
+  return { values, errors: {}, rows: steps.length };
+}
+
+/** People often copy the address of a page. The service stores only its path. */
+function pathOf(text: string): string {
+  if (!/^(https?:\/)?\//i.test(text) || !URL.canParse(text, 'https://site.invalid')) return text;
+  return new URL(text, 'https://site.invalid').pathname.replace(/\/+$/, '') || '/';
+}
+
+function stepsOf(values: Readonly<Record<string, string>>, rows: number) {
+  const errors: Record<string, string> = {};
+  const steps = [];
+  for (let index = 0; index < rows; index++) {
+    const text = values[`match${index}`];
+    if (!text) continue;
+    const isPage = values[`kind${index}`] !== 'event';
+    const step = FunnelStepSchema.safeParse({
+      kind: isPage ? 'pageview' : 'event',
+      match: isPage ? pathOf(text) : text,
+      label: values[`label${index}`] || undefined,
+    });
+    if (step.success) {
+      steps.push(step.data);
+      continue;
+    }
+    if (step.error.issues.some(({ path }) => path[0] === 'label')) {
+      errors[`label${index}`] = 'Enter a shorter title.';
+    }
+    if (step.error.issues.some(({ path }) => path[0] !== 'label')) {
+      errors[`match${index}`] = isPage ? 'Enter a path such as /pricing.' : 'Enter a name.';
+    }
+  }
+  if (steps.length < MIN_FUNNEL_STEPS && Object.keys(errors).length === 0) {
+    const empty = Array.from({ length: rows }, (_, index) => `match${index}`)
+      .find((name) => !values[name]);
+    errors[empty ?? 'match0'] = `A funnel needs at least ${MIN_FUNNEL_STEPS} steps.`;
+  }
+  return { steps, errors };
+}
+
+/** Add a funnel, or save or remove the one with `funnel`. */
+export async function submitFunnel(
+  request: Request,
+  workspace: WorkspaceMembership,
+  site: Site,
+  funnel?: Funnel,
+): Promise<Response | FunnelForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = analyticsClient(request);
+  const scope = { workspaceId: workspace.id, siteId: site.id };
+  const address = funnelsAddress(workspace, site);
+
+  if (funnel && form.has('remove')) {
+    try {
+      await client.funnels.remove({ ...scope, funnelId: funnel.id }, { context });
+    } catch (error) {
+      if (!isNotFound(error)) return { ...funnelForm(funnel), ...refused({}, error) };
+    }
+    return redirect(address);
+  }
+
+  const values: Record<string, string> = { name: textOf(form, 'name') };
+  let rows = 0;
+  for (; rows < MAX_FUNNEL_STEPS && form.has(`match${rows}`); rows++) {
+    for (const field of ['kind', 'match', 'label']) {
+      values[`${field}${rows}`] = textOf(form, `${field}${rows}`);
+    }
+  }
+  if (form.has('more')) return { values, errors: {}, rows: Math.min(rows + 1, MAX_FUNNEL_STEPS) };
+  rows = Math.max(rows, MIN_FUNNEL_STEPS);
+
+  const { steps, errors } = stepsOf(values, rows);
+  if (!values.name) errors.name = 'Enter a name.';
+  if (Object.keys(errors).length > 0) return { values, errors, rows };
+  try {
+    const input = { ...scope, name: values.name!, steps };
+    const saved = funnel
+      ? await client.funnels.update({ ...input, funnelId: funnel.id }, { context })
+      : await client.funnels.create(input, { context });
+    return redirect(`${address}/${saved.id}`);
+  } catch (error) {
+    return { ...refused(values, error), rows };
+  }
+}

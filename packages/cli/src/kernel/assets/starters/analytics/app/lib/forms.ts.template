@@ -1,0 +1,23 @@
+/** What the forms of this app have in common. Server only. */
+import { explain, fieldErrors } from './calls.ts';
+
+/** What a form shows: the texts, and what is wrong by the name of the field. */
+export interface FormState<Field extends string> {
+  readonly values: Readonly<Partial<Record<Field, string>>>;
+  readonly errors: Readonly<Partial<Record<Field, string>>>;
+  /** A problem that belongs to no field. */
+  readonly problem?: string;
+}
+
+export const textOf = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
+
+/** The form again, with what the service said about it. */
+export function refused<Field extends string>(
+  values: FormState<Field>['values'],
+  error: unknown,
+): FormState<Field> {
+  const errors = fieldErrors(error) as FormState<Field>['errors'];
+  const names = Object.keys(errors);
+  const isComplete = names.length > 0 && names.every((name) => name in values);
+  return { values, errors, problem: isComplete ? undefined : explain(error) };
+}
