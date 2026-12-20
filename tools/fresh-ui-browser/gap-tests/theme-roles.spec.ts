@@ -300,3 +300,37 @@ test('local colors for badges and quiet buttons', async ({ page }) => {
     }
   }
 });
+
+test('menu and sidebar keep keyboard focus visible on hover without ring dimensions', async ({ page }) => {
+  await setTheme(page, 'ns-one', {
+    '--ns-focus-ring-width': 'initial',
+    '--ns-focus-ring-offset': 'initial',
+    '--ns-ring': 'rgb(8, 70, 220)',
+  });
+  const area = page.getByRole('region', { name: 'Local colors' });
+  // The menu and sidebar normally live on separate pages. Test their shared rules on one surface.
+  await area.evaluate((node) => {
+    for (const name of ['ns-menu-items__item', 'ns-dashboard__nav-item']) {
+      const button = document.createElement('button');
+      button.className = name;
+      button.textContent = name;
+      node.append(button);
+    }
+  });
+  await area.getByRole('button', { name: 'Download' }).focus();
+  for (
+    const [name, offset] of [
+      ['ns-menu-items__item', '-2px'],
+      ['ns-dashboard__nav-item', '2px'],
+    ]
+  ) {
+    await page.keyboard.press('Tab');
+    const item = area.getByRole('button', { name });
+    await expect(item).toBeFocused();
+    await item.hover();
+    await expect(item).toHaveCSS('outline-style', 'solid');
+    await expect(item).toHaveCSS('outline-color', 'rgb(8, 70, 220)');
+    await expect(item).toHaveCSS('outline-width', '2px');
+    await expect(item).toHaveCSS('outline-offset', offset);
+  }
+});
