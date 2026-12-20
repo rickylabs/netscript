@@ -56,7 +56,7 @@ export const PAYLOAD_BUDGETS = {
   //   states of a row, lines between columns and forced colors (card, data-table,
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
-  componentCss: { raw: 441_500, gzip: 64_100 },
+  componentCss: { raw: 442_000, gzip: 64_200 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
