@@ -2073,17 +2073,105 @@ function isMcpInfoPrefix(
   return false;
 }
 
+/**
+ * True when `:` at `colonIdx` terminates a `switch` clause (`case <expr>: { ... }`,
+ * `default: { ... }`) or a labeled statement (`label: { ... }`) rather than an object-literal
+ * property or ternary branch (`cond ? a : { ... }`).
+ */
+function isStatementColonBeforeBlock(
+  tokens: readonly Token[],
+  matchIndex: Int32Array | undefined,
+  colonIdx: number,
+  prefixCasts?: ReadonlyMap<number, number>,
+): boolean {
+  if (colonIdx <= 0) return false;
+  const beforeColon = tokens[colonIdx - 1]!;
+  if (beforeColon.kind === 'ident') {
+    const labelIdx = colonIdx - 1;
+    if (labelIdx === 0) return false;
+    const beforeLabel = tokens[labelIdx - 1]!;
+    if (beforeColon.text === 'default') {
+      if (beforeLabel.kind === 'punct' && beforeLabel.text === ',') return false;
+      if (beforeLabel.kind === 'punct' && beforeLabel.text === '{') {
+        return !isObjectLiteralOpen(tokens, labelIdx - 1, prefixCasts, matchIndex);
+      }
+      return true;
+    }
+    if (
+      beforeLabel.kind === 'punct' &&
+      (beforeLabel.text === ';' || beforeLabel.text === '}' || beforeLabel.text === ':')
+    ) {
+      return true;
+    }
+    if (beforeLabel.kind === 'punct' && beforeLabel.text === '{') {
+      return !isObjectLiteralOpen(tokens, labelIdx - 1, prefixCasts, matchIndex);
+    }
+  }
+  let cursor = colonIdx - 1;
+  let ternaryDepth = 0;
+  while (cursor >= 0) {
+    const tok = tokens[cursor]!;
+    if (tok.kind === 'punct') {
+      if (tok.text === ')' || tok.text === ']' || tok.text === '}') {
+        const open = matchIndex ? matchIndex[cursor]! : -1;
+        if (open >= 0 && open < cursor) {
+          cursor = open - 1;
+          continue;
+        }
+        return false;
+      }
+      if (tok.text === ':') {
+        if (
+          cursor >= 1 &&
+          tokens[cursor - 1]!.kind === 'ident' &&
+          (cursor - 1 === 0 ||
+            tokens[cursor - 2]!.text === ';' ||
+            tokens[cursor - 2]!.text === '}' ||
+            tokens[cursor - 2]!.text === '{' ||
+            tokens[cursor - 2]!.text === ':')
+        ) {
+          return false;
+        }
+        ternaryDepth++;
+      } else if (tok.text === '?') {
+        if (ternaryDepth === 0) return false;
+        ternaryDepth--;
+      } else if (
+        tok.text === ';' || tok.text === '{' || tok.text === '(' || tok.text === '[' ||
+        tok.text === ',' || tok.text === '=' || tok.text === '=>'
+      ) {
+        return false;
+      }
+    } else if (tok.kind === 'ident' && tok.text === 'case' && ternaryDepth === 0) {
+      if (cursor === 0 || tokens[cursor - 1]!.text !== '.') {
+        return true;
+      }
+    }
+    cursor--;
+  }
+  return false;
+}
+
 function isObjectLiteralOpen(
   tokens: readonly Token[],
   index: number,
   prefixCasts?: ReadonlyMap<number, number>,
+  matchIndex?: Int32Array,
 ): boolean {
   const effective = effectiveOpenIndex(index, prefixCasts);
   if (effective === 0) return false;
   const prev = tokens[effective - 1]!;
   if (prev.isJsxExprOpen) return true;
   if (prev.kind === 'tplHead' || prev.kind === 'tplMid') return true;
-  if (prev.kind === 'punct') return OBJECT_LITERAL_PREV_PUNCT.has(prev.text);
+  if (prev.kind === 'punct') {
+    if (
+      prev.text === ':' &&
+      isStatementColonBeforeBlock(tokens, matchIndex, effective - 1, prefixCasts)
+    ) {
+      return false;
+    }
+    return OBJECT_LITERAL_PREV_PUNCT.has(prev.text);
+  }
   if (prev.kind === 'ident') return OBJECT_LITERAL_PREV_KEYWORDS.has(prev.text);
   return false;
 }
@@ -3117,7 +3205,10 @@ function analyzeSourceSegment(
       if (t.kind === 'punct' && t.text === '{') {
         const close = matchIndex[k]!;
         if (close > k && close < rangeEnd) {
-          if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
+          if (
+            !t.isJsxExprOpen &&
+            !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget, matchIndex)
+          ) {
             hoistVarDeclarationsInFunction(k + 1, close, fnFrame);
           }
           k = close + 1;
@@ -3804,7 +3895,10 @@ function analyzeSourceSegment(
         if (t.kind === 'punct' && t.text === '{') {
           const close = matchIndex[k]!;
           if (close > k && close < bEnd) {
-            if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
+            if (
+              !t.isJsxExprOpen &&
+              !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget, matchIndex)
+            ) {
               pushScope('block');
               recordMutation(precollectScopeBindings(k + 1, close));
               popScope();
@@ -4485,7 +4579,10 @@ function analyzeSourceSegment(
       if (t.kind === 'punct' && t.text === '{') {
         const close = matchIndex[k]!;
         if (close > k && close < rangeEnd) {
-          if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
+          if (
+            !t.isJsxExprOpen &&
+            !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget, matchIndex)
+          ) {
             pushScope('block');
             precollectScopeBindings(k + 1, close);
             collected.push(...collectDirectReturnCandidates(k + 1, close));
@@ -5419,7 +5516,7 @@ function analyzeSourceSegment(
       if (
         tok.kind === 'punct' &&
         tok.text === '<' &&
-        (i === start || isObjectLiteralOpen(tokens, i, prefixCastStartByTarget))
+        (i === start || isObjectLiteralOpen(tokens, i, prefixCastStartByTarget, matchIndex))
       ) {
         const gt = findAngleClose(tokens, i, end, matchIndex);
         const afterGt = gt + 1;
@@ -5466,7 +5563,7 @@ function analyzeSourceSegment(
         if (close > i && close < end) {
           if (tok.isJsxExprOpen) {
             walkRange(i + 1, close);
-          } else if (isObjectLiteralOpen(tokens, i, prefixCastStartByTarget)) {
+          } else if (isObjectLiteralOpen(tokens, i, prefixCastStartByTarget, matchIndex)) {
             if (
               close + 1 < end &&
               tokens[close + 1]!.kind === 'punct' &&
