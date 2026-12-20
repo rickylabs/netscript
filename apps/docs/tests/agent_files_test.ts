@@ -1,6 +1,10 @@
 import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { join } from '@std/path';
+import type { Code } from 'mdast';
+import { renderToString } from 'preact-render-to-string';
+import { CodeBlock } from '../components/code/block.tsx';
 import { writeLlmsIndex, writePageList } from '../content/agent-files.ts';
+import type { CodeBlock as PreparedCodeBlock } from '../content/code/model.ts';
 import { compareCopy } from '../content/compare-copies.ts';
 import { writeCopy } from '../content/copies.ts';
 import { FilesystemDocsCorpus } from '../../../packages/mcp/src/infrastructure/filesystem-docs-corpus.ts';
@@ -122,4 +126,105 @@ Deno.test('the page list is the list that the MCP server makes from the copies',
   }
   const long = new Map([['guides/a', `# A\n${'x'.repeat(5 * 1024 * 1024)}`]]);
   assertThrows(() => writePageList(long), Error, 'Markdown copy of "guides/a');
+});
+
+Deno.test('prepared Step 4 code blocks match between rendered HTML and Markdown copies', async () => {
+  const site = await read({
+    'guides/step4.md': `${FRONT_MATTER}<!-- role: title -->
+# Prepared blocks
+
+<!-- role: code -->
+\`\`\`ts
+placeholder();
+\`\`\`
+`,
+  });
+  const page = site.pages.find(({ key }) => key === 'guides/step4')!;
+  const codeBlock = page.blocks.find(({ role }) => role === 'code')!;
+  const filesNode: Code = {
+    type: 'code',
+    lang: 'ts',
+    value: 'placeholder();',
+    data: {
+      block: {
+        type: 'files',
+        id: 'b1',
+        cards: [{
+          id: 1,
+          name: 'run',
+          signature: [[['function run(): void', 'keyword']]],
+          source: '@netscript/sdk',
+        }],
+        files: [
+          {
+            kind: 'file',
+            name: 'src/a.ts',
+            language: 'ts',
+            lines: [{ tokens: [['run();', '', 1]] }],
+          },
+          {
+            kind: 'file',
+            name: 'src/b.ts',
+            language: 'ts',
+            lines: [{ tokens: [['export const ok = true;']] }],
+          },
+        ],
+      } satisfies PreparedCodeBlock,
+    },
+  };
+  const changesNode: Code = {
+    type: 'code',
+    lang: 'ts',
+    value: '',
+    data: {
+      block: {
+        type: 'changes',
+        id: 'b2',
+        cards: [],
+        versions: ['0.0.11', '0.0.12'],
+        file: {
+          kind: 'file',
+          name: 'src/diff.ts',
+          language: 'ts',
+          lines: [
+            { tokens: [['oldCall();']], change: 'removed' },
+            { tokens: [['newCall();']], change: 'added' },
+          ],
+        },
+      } satisfies PreparedCodeBlock,
+    },
+  };
+  const casesNode: Code = {
+    type: 'code',
+    lang: 'ts',
+    value: '',
+    data: {
+      block: {
+        type: 'cases',
+        id: 'b3',
+        cards: [],
+        name: 'src/error.ts',
+        cases: [{
+          label: 'Wrong type',
+          lines: [{ tokens: [['bad(123);']], change: 'wrong' }],
+          error: { line: 0, message: 'Argument of type number is not assignable.' },
+        }],
+      } satisfies PreparedCodeBlock,
+    },
+  };
+  const preparedPage = {
+    ...page,
+    blocks: page.blocks.map((block) =>
+      block === codeBlock ? { ...block, nodes: [filesNode, changesNode, casesNode] } : block
+    ),
+  };
+  const copy = writeCopy(preparedPage, BASE);
+  assertStringIncludes(copy, '```ts title="src/a.ts"\nrun();\n```');
+  assertStringIncludes(copy, '```ts title="src/b.ts"\nexport const ok = true;\n```');
+  assertStringIncludes(copy, 'oldCall();\nnewCall();');
+  assertStringIncludes(copy, 'Argument of type number is not assignable.');
+  const renderedHtml = `<article><h1>Prepared blocks</h1>${
+    [filesNode, changesNode, casesNode].map((node) => renderToString(CodeBlock({ node }))).join('')
+  }</article>`;
+  assertEquals(compareCopy(renderedHtml, copy, `${BASE}guides/step4/`), []);
 });

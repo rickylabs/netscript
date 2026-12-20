@@ -1,8 +1,9 @@
 /** Writes a page as Markdown for coding agents, with the same text as its HTML. */
-import type { BlockContent, Nodes, RootContent } from 'mdast';
+import type { BlockContent, Code, Nodes, RootContent } from 'mdast';
 import { gfmToMarkdown } from 'mdast-util-gfm';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { stringify } from 'yaml';
+import type { CodeBlock, CodeLine } from './code/model.ts';
 import { pageAddress } from './links.ts';
 import type { Block, Page } from './page.ts';
 
@@ -39,21 +40,100 @@ export function describe({ frontMatter: { task, when } }: Page): string {
 function writeBlock({ role, notes, nodes }: Block): readonly RootContent[] {
   switch (role) {
     case 'code':
-      return nodes.map((node) =>
-        node.type === 'code' && notes.file
-          ? { ...node, lang: node.lang || 'text', meta: `title="${notes.file}"` }
-          : node
-      );
+      return nodes.flatMap((node) => expandCode(node, notes.file));
     case 'callout':
-      return [{ type: 'blockquote', children: nodes.filter(isBlock) }];
+      return [{
+        type: 'blockquote',
+        children: nodes.flatMap((node) => expandCode(node, notes.file)).filter(isBlock),
+      }];
     case 'next':
       return [
         { type: 'paragraph', children: [{ type: 'text', value: 'Related pages:' }] },
         ...nodes,
       ];
     default:
-      return nodes;
+      return nodes.flatMap((node) => expandCode(node, notes.file));
   }
+}
+
+function expandCode(node: RootContent, fallbackFile?: string): readonly RootContent[] {
+  if (node.type === 'code') return writeCodeNode(node, fallbackFile);
+  if (node.type === 'blockquote') {
+    return [{
+      ...node,
+      children: node.children.flatMap((child) => expandCode(child, fallbackFile)).filter(isBlock),
+    }];
+  }
+  if (node.type === 'list') {
+    return [{
+      ...node,
+      children: node.children.map((item) => ({
+        ...item,
+        children: item.children.flatMap((child) => expandCode(child, fallbackFile)).filter(isBlock),
+      })),
+    }];
+  }
+  return [node];
+}
+
+function writeCodeNode(node: Code, fallbackFile?: string): readonly RootContent[] {
+  const prepared: CodeBlock | undefined = node.data?.block;
+  if (!prepared) {
+    const file = node.data?.notes?.file ?? fallbackFile;
+    return [
+      file ? { ...node, lang: node.lang || 'text', meta: `title="${file}"` } : node,
+    ];
+  }
+  switch (prepared.type) {
+    case 'check':
+      return [{
+        type: 'paragraph',
+        children: [{
+          type: 'text',
+          value:
+            `The compiler checked the code on this page on ${prepared.day} with NetScript ${prepared.version}.`,
+        }],
+      }];
+    case 'files':
+      return prepared.files.map((file): Code => ({
+        type: 'code',
+        lang: file.language || 'text',
+        ...(file.name ? { meta: `title="${file.name}"` } : {}),
+        value: linesToText(file.lines),
+      }));
+    case 'changes':
+      return [{
+        type: 'code',
+        lang: prepared.file.language || 'text',
+        ...(prepared.file.name ? { meta: `title="${prepared.file.name}"` } : {}),
+        value: linesToText(prepared.file.lines),
+      }];
+    case 'cases':
+      return prepared.cases.flatMap((entry): RootContent[] => [
+        { type: 'paragraph', children: [{ type: 'text', value: entry.label }] },
+        {
+          type: 'code',
+          lang: 'ts',
+          ...(prepared.name ? { meta: `title="${prepared.name}"` } : {}),
+          value: linesToText(entry.lines),
+        },
+        ...(entry.error
+          ? [{
+            type: 'paragraph' as const,
+            children: [{
+              type: 'text' as const,
+              value: entry.error.cause
+                ? `${entry.error.message} ${entry.error.cause}`
+                : entry.error.message,
+            }],
+          }]
+          : []),
+      ]);
+  }
+}
+
+function linesToText(lines: readonly CodeLine[]): string {
+  return lines.map(({ tokens }) => tokens.map(([text]) => text).join('')).join('\n');
 }
 
 /** `parts.ts` accepts a callout of paragraphs only, so this filter drops nothing. */

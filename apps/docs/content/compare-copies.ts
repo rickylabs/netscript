@@ -60,8 +60,9 @@ function readMarkdown(copy: string, address: string): Parts {
 }
 
 function readHtml(html: string, address: string): Parts {
-  // The frame, the list of the sections and the replaced pages are no part of the text.
+  // The frame, the list of the sections, type-card templates and replaced pages are not prose.
   const article = (/<article[\s\S]*<\/article>/.exec(html)?.[0] ?? '')
+    .replace(/<template\b[\s\S]*?<\/template>/g, '')
     .replace(/<nav class="docs-breadcrumb"[\s\S]*?<\/nav>/g, '')
     .replace(/<section class="docs-replaces"[\s\S]*?<\/section>/g, '')
     .replace(/<div class="docs-article__sections"[\s\S]*?<\/nav>/g, '')
@@ -73,19 +74,21 @@ function readHtml(html: string, address: string): Parts {
     );
   const texts = (source: string, pattern: RegExp, clean = normalize) =>
     [...source.matchAll(pattern)].map(([, text]) => clean(decode(text.replace(/<[^>]*>/g, ''))));
-  // The copy button has the code without the prompts. A block without a button has none of them.
+  // Legacy copy buttons hold the code without prompts. Step 4 renders clean lines inside <pre><code>.
   const buttons = [...article.matchAll(/data-clipboard="([^"]*)"/g)]
     .map(([, text]) => normalizeCode(decode(text)));
   const prose = article.replace(
     /<figure[\s\S]*?<\/figure>/g,
     (figure) => figure.includes('ns-code') ? outputOf(figure) : figure,
   );
+  const preBlocks = [...prose.matchAll(/<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/g)]
+    .map(([, raw]) => {
+      const clean = stripSpan(stripSpan(raw, 'code-block__sign'), 'code-block__message');
+      return normalizeCode(decode(clean.replace(/<[^>]*>/g, '')));
+    });
   return {
     headings: texts(article, /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g),
-    'code blocks': [
-      ...buttons,
-      ...texts(prose, /<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/g, normalizeCode),
-    ],
+    'code blocks': [...buttons, ...preBlocks],
     links: [...article.matchAll(/<a [^>]*?href="([^"]*)"/g)]
       .map(([, url]) => new URL(decode(url), address).href),
     'names in code': texts(
@@ -93,6 +96,31 @@ function readHtml(html: string, address: string): Parts {
       /<code[^>]*>([\s\S]*?)<\/code>/g,
     ).map(normalizeName),
   };
+}
+
+/** Remove every `<span class="...">...</span>` matching `className`, handling nested spans. */
+function stripSpan(source: string, className: string): string {
+  const openTag = `<span class="${className}"`;
+  let out = '';
+  let cursor = 0;
+  while (true) {
+    const start = source.indexOf(openTag, cursor);
+    if (start < 0) return out + source.slice(cursor);
+    out += source.slice(cursor, start);
+    let depth = 0;
+    let index = start;
+    while (index < source.length) {
+      if (source.startsWith('<span', index)) depth++;
+      else if (source.startsWith('</span>', index)) {
+        depth--;
+        index += 7;
+        if (depth === 0) break;
+        continue;
+      }
+      index++;
+    }
+    cursor = index;
+  }
 }
 
 /** The output of a command, which stands in the box of its code. */
