@@ -10,7 +10,7 @@ import { Problems } from '../content/problems.ts';
 import { cached, SourceHashes } from '../reference/cache.ts';
 import { checkUses } from '../reference/check-uses.ts';
 import { readCommands } from '../reference/commands.ts';
-import { readModules } from '../reference/modules.ts';
+import { moduleKey, readModules } from '../reference/modules.ts';
 import { referencePages } from '../reference/pages.ts';
 import { reportPackages, writeReport } from '../reference/report.ts';
 import type { ModuleRecord } from '../reference/types.ts';
@@ -83,6 +83,8 @@ const named = (name: string) => jobs.names.find((record) => record.name === name
 Deno.test('a module record has each export with its signature, options, defaults and errors', () => {
   assertEquals([jobs.specifier, jobs.key], ['@netscript/jobs/jobs', 'reference/jobs/jobs']);
   assertEquals([main.specifier, main.key], ['@netscript/jobs', 'reference/jobs']);
+  assertEquals(moduleKey('@netscript/jobs', './check.ts'), 'reference/jobs/check');
+  assertEquals(moduleKey('@netscript/jobs', './a.json'), 'reference/jobs/a-json');
   assertEquals(jobs.description, 'Defines jobs.');
   const { forms: [form], ...job } = named('defineJob');
   assertEquals(job.kind, 'function');

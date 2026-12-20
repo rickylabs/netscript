@@ -35,10 +35,16 @@ const KINDS: Readonly<Record<string, NameKind>> = {
   namespace: 'namespace',
 };
 
-/** Key of the page of a module: `@netscript/sdk/client` is at `reference/sdk/client`. */
+/**
+ * Key of the page of a module: `@netscript/sdk/client` is at `reference/sdk/client`.
+ *
+ * The address has no file ending, such as `.ts`, because other tools take a folder with this name for
+ * a file. `contracts.json` becomes `contracts-json`, beside the module `contracts`.
+ */
 export function moduleKey(packageName: string, subpath: string): string {
   const name = packageName.replace('@netscript/', '');
-  return `reference/${name}${subpath === '.' ? '' : subpath.slice(1)}`;
+  const path = subpath === '.' ? '' : subpath.slice(1).replace(/\.tsx?$/, '').replaceAll('.', '-');
+  return `reference/${name}${path}`;
 }
 
 /** What an import of the module names. */
