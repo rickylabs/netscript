@@ -155,7 +155,7 @@
 .ns-ground { --t-pg: var(--sw-l-pg); --t-cd: var(--sw-l-cd); --t-cl: var(--sw-l-cl); display: flex; align-items: end; gap: 3px; width: 100%; height: 36px; padding: 8px 5px 0; border: 1px solid var(--ns-border-subtle); background: var(--t-pg); }
 .ns-ground i { flex: 1; height: 100%; border: 1px solid var(--t-cl); border-bottom: 0; background: var(--t-cd); }
 /* A page with its sidebar or its top bar, in the colors of the theme. */
-.ns-areas, .ns-chip.ns-area { --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-bd: var(--sw-l-bd); }
+.ns-areas, .ns-chip.ns-area { --t-pr: var(--sw-l-pr); --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-bd: var(--sw-l-bd); }
 .ns-area { display: flex; width: 100%; height: 36px; border: 1px solid var(--ns-border-subtle); background: var(--t-bg); }
 .ns-area i { width: 34%; border-inline-end: 1px solid var(--t-bd); background: var(--t-bg); }
 .ns-area[data-area='topbar'] { flex-direction: column; }
@@ -163,8 +163,9 @@
 .ns-area[data-value='theme'] i { background: var(--t-sf); }
 .ns-area[data-value='light'] i { background: var(--sw-l-bg); }
 .ns-area[data-value='dark'] i { background: var(--sw-d-bg); }
-.ns-area[data-value='brand'] i { background: var(--chip); }
+.ns-area[data-value='brand'] i { background: var(--area-brand, var(--t-pr)); }
 .ns-chip.ns-area { width: 18px; height: 18px; border-color: var(--ns-input-border); background: var(--t-bg); }
+input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice, var(--chip)); }
 .ns-sample-color { width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--chip); }
 .ns-corner { width: 26px; height: 26px; margin-top: var(--ns-space-1); border-top: 2px solid var(--ns-fg); border-left: 2px solid var(--ns-fg); border-top-left-radius: min(var(--corner), 20px); }
 .ns-density { display: grid; gap: var(--gap); width: 30px; padding-block: var(--ns-space-1); }

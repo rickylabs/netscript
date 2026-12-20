@@ -1060,7 +1060,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     false,
   );
   expect(
-    requests.some((url) => /\/(?:brand|preset|code-block|markdown|message)-[^/]+\.js$/.test(url)),
+    requests.some((url) => /\/(?:brand|preset|builder-search|builder-shuffle|code-block|markdown|message)-[^/]+\.js$/.test(url)),
   )
     .toBe(false);
   const measured = async (

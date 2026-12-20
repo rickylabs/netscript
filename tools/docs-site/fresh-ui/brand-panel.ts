@@ -22,6 +22,29 @@ const create = <K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] =>
   Object.assign(document.createElement(tag), { textContent: text, className });
 
+// Read the same opaque colors as the contrast check, including a darkened brand background.
+export function showSamples(
+  root: HTMLElement,
+  { pairs, light, dark, settings }: BrandOutcome,
+  scheme: 'light' | 'dark',
+): void {
+  const page = (mode: 'light' | 'dark') =>
+    pairs.find((pair) => !pair.area && pair.scheme === mode && pair.backgroundRole === 'bg')
+      ?.background;
+  const brand =
+    pairs.find((pair) =>
+      pair.area && pair.scheme === scheme && pair.backgroundRole === 'bg' &&
+      settings[pair.area] === 'brand'
+    )?.background ?? (scheme === 'dark' ? dark : light);
+  const lightPage = page('light');
+  const darkPage = page('dark');
+  for (const part of root.querySelectorAll<HTMLElement>('[data-area-colors], [data-area-chip]')) {
+    if (lightPage) part.style.setProperty('--sw-l-bg', lightPage);
+    if (darkPage) part.style.setProperty('--sw-d-bg', darkPage);
+    if (brand) part.style.setProperty('--area-brand', brand);
+  }
+}
+
 const NAMES: Readonly<Record<string, string>> = { '#ffffff': 'white', '#000000': 'black' };
 
 function partRow({ label, color, ratio: contrast, adjusted }: BrandPart): HTMLElement {

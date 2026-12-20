@@ -12,9 +12,9 @@
   in `assets/theme-preset.json`. When `lib/theme.ts` of an older app does not read them, the command
   prints the change that it needs.
 - `ui:theme` and theme codes set the color of the sidebar (`--sidebar`) and the top bar (`--topbar`),
-  the mode for a visitor who has not chosen one (`--scheme`) and the color of errors (`--errors`).
-  `assets/theme-preset.json` holds the mode. When `routes/_app.tsx` of an older app does not read it,
-  the command prints the change that it needs.
+  the start mode (`--scheme`) and the color of errors (`--errors`). `assets/theme-preset.json` holds
+  the start mode. The CLI warns when an older app shell lacks `data-default-scheme`. A change to the
+  start mode alone preserves older, unrecorded CSS.
 - `ui:apply --preset <theme>` keeps the recorded brand settings and calculates their shades again for
   the new theme. A theme code replaces them.
 - `init` records the components that it copies in `components.json` and `fresh-ui.lock.json`, so a new

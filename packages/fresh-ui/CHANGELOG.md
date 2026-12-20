@@ -190,13 +190,13 @@
   the check `isThemeGray` from `token-config`.
 - Add `sidebar`, `topbar`, `scheme` and `errors` to `ThemeSettings`, `THEME_SETTINGS` and `ui:theme`
   (`--sidebar`, `--topbar`, `--scheme`, `--errors`). `sidebar` and `topbar` (`page`, `light`, `dark`,
-  `brand`) give these two parts of an app their own color, and everything inside them takes matching
-  text, lines and buttons. `checkTokensCssContrast` measures these areas too. `scheme` (`device`,
-  `light`, `dark`) is the mode for a visitor who has not chosen one. `errors` (`orange`, `crimson`,
-  `magenta`) is the color of errors and delete buttons. The new exports of
+  `brand`) set the colors of `SidebarShell` navigation and its top bar. `checkTokensCssContrast`
+  measures these areas too. `scheme` (`device`, `light`, `dark`) sets the start mode. `errors`
+  (`orange`, `crimson`, `magenta`) changes the color of errors and delete buttons. The new exports of
   `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens` are `THEME_AREA_SURFACES`,
-  `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types. `suggestedErrors` in
-  `BrandThemeResult` is another error color, when the brand color is close to the present one.
+  `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types.
+  `BrandThemeResult.similarErrors` lists the modes where brand and error colors may look alike.
+  `suggestedErrors` names a candidate palette when one improves the result across both modes.
 - Add the font settings `body`, `heading`, `label-font` and `number-font` to `ThemeSettings`,
   `THEME_SETTINGS` and `ui:theme` (`--body`, `--heading`, `--label-font`, `--number-font`), for
   example `ns2_studio-cloud.body-figtree.heading-newsreader`. The options of `generateBrandTheme` are

@@ -2,12 +2,6 @@ import type {
   ThemeSettingName,
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import {
-  THEME_AREA_SURFACES,
-  THEME_GRAY_NAMES,
-  THEME_GROUND_PRESETS,
-  THEME_TINT_LEVELS,
-} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import type { BrandOutcome } from './brand.ts';
 import { narrowLayout } from './builder-narrow.ts';
 import { settingsPanel } from './builder-panel.ts';
@@ -20,20 +14,13 @@ import {
   redo,
   sameLook,
   type ShownValue,
-  shuffle,
   startHistory,
   switchTheme,
   undo,
   withFonts,
   withSetting,
 } from './builder-state.ts';
-import {
-  BRAND_CHOICES,
-  DEFAULT_ICON_LIBRARY,
-  DEFAULT_PRESET,
-  DEFAULT_SCREEN,
-  ICON_LIBRARIES,
-} from './catalog.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 import {
   FONT_PAIRS,
   FONT_SETTINGS,
@@ -275,7 +262,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       const [own, ofCard] = scheme() === 'dark'
         ? [outcome?.darkError, errorDark]
         : [outcome?.lightError, error];
-      q<HTMLElement>('[data-error-chip]').style.setProperty('--chip', own ?? ofCard!);
+      const errorColor = own ?? ofCard!;
+      q<HTMLElement>('[data-error-chip]').style.setProperty('--chip', errorColor);
+      root.style.setProperty('--error-choice', errorColor);
     }
     return { css, settings: own };
   };
@@ -474,6 +463,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     showSurfaces(look);
     showAreas(look);
+    if (checked) colorPanel!.showSamples(root, checked.outcome, scheme());
     showFonts(look);
     showChoice('icons', icons);
     showChoice('screen', screen);
@@ -561,24 +551,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     changeSetting(history.look, name, value, locks, shown);
   const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
   const takeShuffle = (): void => {
-    const choices = {
-      themes: themes.map(({ value }) => value),
-      colors: BRAND_CHOICES.map(({ color }) => color),
-      grays: THEME_GRAY_NAMES,
-      tints: THEME_TINT_LEVELS,
-      grounds: THEME_GROUND_PRESETS,
-      // The colors of the page are the start of most themes, so they would change nothing.
-      areas: THEME_AREA_SURFACES.filter((surface) => surface !== 'page'),
-      fonts: FONT_PAIRS,
-      icons: ICON_LIBRARIES.map(({ id }) => id),
-    };
-    let look = history.look;
-    // With many locks a random result can be the present look, so shuffle tries again.
-    for (let round = 0; round < 40 && sameLook(look, history.look); round++) {
-      look = shuffle(history.look, locks, choices, shown);
-    }
-    say(sameLook(look, history.look) ? 'Shuffle found nothing to change with these locks.' : '');
-    apply(look);
+    const current = history;
+    import('./builder-shuffle.ts').then(({ shuffledLook }) => {
+      if (current !== history) return;
+      const look = shuffledLook(history.look, locks, shown, themes.map(({ value }) => value));
+      say(look === history.look ? 'Shuffle found nothing to change with these locks.' : '');
+      apply(look);
+    }).catch(fail);
   };
   const showLocks = (): void => {
     for (const button of all('[data-lock]')) {

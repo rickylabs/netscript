@@ -520,9 +520,7 @@ function areaSettings(preset: PresetChoice): string {
     const picture = (value: string, className = ''): string =>
       `<span class="${className}ns-area" data-area="${name}" data-value="${value}"${
         className ? ` data-area-chip${colors}` : ''
-      } aria-hidden="true"><i data-color-chip="primary" style="--chip:${
-        e(preset.swatch?.light.primary ?? '#000000')
-      }"></i></span>`;
+      } aria-hidden="true"><i></i></span>`;
     const options = AREA_CHOICES.map((item) => pictureOption(name, item, picture(item.id))).join(
       '',
     );

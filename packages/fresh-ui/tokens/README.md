@@ -51,7 +51,8 @@ them in code:
    color that is now too weak moves to the nearest OKLCH lightness that passes.
 5. `deriveAreaRules` writes rules for `sidebar` and `topbar`. Each sets every color
    role again that differs in this area, and the roles that refer to it. The top bar
-   stays opaque, and the contrast pairs are corrected inside each area.
+   stays opaque, and the contrast pairs are corrected inside each area. When navigation
+   moves from the top bar into an open phone drawer, it uses the sidebar colors.
 6. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
    chosen font does not have becomes the closest one it has, and
    `--ns-font-synthesis-weight: none` keeps the browser from drawing a bold itself.
