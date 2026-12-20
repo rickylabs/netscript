@@ -141,7 +141,7 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
   // and account for all the additional bytes of each style, even when styles share a sheet.
   const limits: Record<string, CssBudget> = {
     // Shell, search, filters, figures, avatars, badges and rows, measured separately per style.
-    // Cupertino measures 7,579 raw / 2,012 gzip. Tonal measures 11,647 raw / 2,804 gzip.
+    // Cupertino measures 7,642 raw / 2,034 gzip. Tonal measures 11,647 raw / 2,804 gzip.
     'style-cupertino': { raw: 8_000, gzip: 2_100 },
     'style-tonal': { raw: 12_000, gzip: 2_900 },
   };

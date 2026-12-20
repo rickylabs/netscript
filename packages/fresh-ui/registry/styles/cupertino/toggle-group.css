@@ -47,6 +47,10 @@
     & .ns-toggle[data-selected='true'] {
       background: var(--ns-primary);
       color: var(--ns-primary-fg);
+
+      & .ns-toggle-group__count {
+        opacity: 1;
+      }
     }
 
     & .ns-toggle:last-child:nth-child(odd) {

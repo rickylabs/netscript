@@ -163,6 +163,10 @@ for (const theme of ['cupertino', 'tonal']) {
       if (narrow) {
         expect(actual.height).toBeLessThan(180);
         const toolbar = page.locator('.shop-tools');
+        await expect(toolbar.locator('[data-selected=true] .ns-toggle-group__count')).toHaveCSS(
+          'opacity',
+          '1',
+        );
         const last = await toolbar.locator('.ns-toggle').last().boundingBox();
         const filters = await toolbar.locator('.shop-filters').boundingBox();
         expect(Math.abs(last!.x + last!.width - filters!.x - filters!.width)).toBeLessThan(2);
