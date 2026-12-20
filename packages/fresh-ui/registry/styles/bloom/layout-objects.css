@@ -13,7 +13,7 @@
     max-width: 88rem;
   }
   & > .ns-dashboard__topbar {
-    background: var(--ns-bg);
+    background: var(--ns-area-bg, var(--ns-bg));
     border: 0;
     box-shadow: none;
   }
@@ -30,7 +30,7 @@
 
     & > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
       position: static;
-      background: transparent;
+      background: var(--ns-area-bg, transparent);
     }
     & > .ns-dashboard__sidebar {
       height: auto;

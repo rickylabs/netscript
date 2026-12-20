@@ -791,6 +791,23 @@ test(
   },
 );
 
+test('brand areas replace translucent backgrounds with the selected colors', async ({ page }) => {
+  for (const theme of ['bloom', 'cupertino', 'liquid', 'fluent']) {
+    const preset = `ns2_${theme}.sidebar-brand.topbar-brand`;
+    await openCode(page, preset);
+    await expect(code(page)).toHaveValue(preset);
+    await expect(preview(page)).toHaveAttribute('data-preset', theme);
+    for (const area of ['sidebar', 'topbar']) {
+      const surface = preview(page).locator(`.ns-dashboard__${area}`).first();
+      const swatch = page.locator(`[data-area-chip][data-area="${area}"] i`);
+      await expect.poll(async () => {
+        const color = (node: Element) => getComputedStyle(node).backgroundColor;
+        return await surface.evaluate(color) === await swatch.evaluate(color);
+      }, { message: `${theme} ${area} should match its swatch` }).toBe(true);
+    }
+  }
+});
+
 test('the area picker keeps the top bar and its matching swatch in view', async ({ page }) => {
   await pick(page, 'theme', 'studio-cloud');
   await openRow(page, 'topbar');

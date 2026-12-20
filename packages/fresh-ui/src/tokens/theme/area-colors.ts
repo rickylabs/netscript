@@ -664,8 +664,12 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
   for (const [area, surface] of entries) {
     if (!surface) continue;
 
+    // Translucent styles need the same opaque background used for the contrast checks.
+    const background = {
+      '--ns-area-bg': area === 'topbar' ? 'var(--ns-topbar-bg)' : 'var(--ns-bg)',
+    };
     if (surface === 'page') {
-      const declarations: Record<string, string> = {};
+      const declarations: Record<string, string> = { ...background };
       if (area === 'topbar') {
         declarations['--ns-topbar-bg'] = 'var(--ns-bg)';
         if ('--ns-studio-topbar-bg' in input.rootSchemes.light) {
@@ -707,7 +711,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
         area,
         selectors: areaSelectors(area, [':root']),
         colorScheme: surface,
-        declarations,
+        declarations: { ...background, ...declarations },
       });
       continue;
     }
@@ -736,7 +740,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
       scheme: 'light',
       selectors: areaSelectors(area, [':root']),
       colorScheme: lightBuilt.baseScheme,
-      declarations: { ...lightDeclarations, ...lightBuilt.controls },
+      declarations: { ...background, ...lightDeclarations, ...lightBuilt.controls },
     });
 
     const darkBuilt = buildBrandAreaProps('dark', input);
@@ -773,7 +777,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
       scheme: 'dark',
       selectors: areaSelectors(area, input.darkSelectors),
       colorScheme: darkBuilt.baseScheme,
-      declarations: { ...darkDeclarations, ...darkBuilt.controls },
+      declarations: { ...background, ...darkDeclarations, ...darkBuilt.controls },
     });
   }
 
