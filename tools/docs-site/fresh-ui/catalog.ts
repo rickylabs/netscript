@@ -63,6 +63,9 @@ export interface PresetSwatch {
   readonly accent: string;
   /** Errors and delete buttons. */
   readonly error: string;
+  /** Area background and error palette options in this scheme, for the builder. */
+  readonly areaBrand?: string;
+  readonly errors?: readonly string[];
   readonly chart: readonly string[];
 }
 
@@ -139,8 +142,6 @@ export interface SurfaceSamples {
   readonly grounds: Readonly<
     Record<string, { readonly light: string[]; readonly dark: string[] }>
   >;
-  /** The error colors, as they look in a light theme. */
-  readonly errors: Readonly<Record<string, string>>;
   /** A color for every 30 degrees of hue, from 0 to 360. */
   readonly hues: readonly string[];
   /** The chroma of a gray with an own hue. */

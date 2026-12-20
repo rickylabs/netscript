@@ -447,34 +447,40 @@ function activeGrounds(
   });
 }
 
+// The builder uses the same shade for a sample before the reader selects Brand.
+export function brandAreaBackground(rawPrimary: Color, mode: CssTokenScheme): Color {
+  if (mode === 'light') return rawPrimary;
+  const [l, c, h] = oklchOf(rawPrimary);
+  let targetL = Math.min(l, DARK_BRAND_MAX_LIGHTNESS);
+  let targetC = Math.min(c, DARK_BRAND_MAX_CHROMA);
+  let shade = new Color(hexOf(new Color('oklch', [targetL, targetC, h])));
+  for (let step = 0; step < 8; step++) {
+    const [sl, sc] = oklchOf(shade);
+    if (sl <= DARK_BRAND_MAX_LIGHTNESS && sc <= DARK_BRAND_MAX_CHROMA) break;
+    if (sl > DARK_BRAND_MAX_LIGHTNESS) {
+      targetL = Math.max(0, targetL - (sl - DARK_BRAND_MAX_LIGHTNESS + 0.002));
+    }
+    if (sc > DARK_BRAND_MAX_CHROMA) {
+      targetC = Math.max(0, targetC - (sc - DARK_BRAND_MAX_CHROMA + 0.002));
+    }
+    shade = new Color(hexOf(new Color('oklch', [targetL, targetC, h])));
+  }
+  return toSrgb(shade);
+}
+
 /** Build the complete custom-property map for a `brand` area in one mode (`light` or `dark`). */
 function buildBrandAreaProps(
   mode: CssTokenScheme,
   input: AreaRulesInput,
-): { readonly props: Record<string, string>; readonly baseScheme: CssTokenScheme } {
+): {
+  readonly props: Record<string, string>;
+  readonly baseScheme: CssTokenScheme;
+  readonly controls: Record<string, string>;
+} {
   const { rootSchemes, language } = input;
   const modeReader = colorReader(rootSchemes[mode], mode);
   const rawPrimary = modeReader('primary') ?? new Color('#2563eb');
-  const brandBg = mode === 'dark'
-    ? (() => {
-      const [l, c, h] = oklchOf(rawPrimary);
-      let targetL = Math.min(l, DARK_BRAND_MAX_LIGHTNESS);
-      let targetC = Math.min(c, DARK_BRAND_MAX_CHROMA);
-      let shade = new Color(hexOf(new Color('oklch', [targetL, targetC, h])));
-      for (let step = 0; step < 8; step++) {
-        const [sl, sc] = oklchOf(shade);
-        if (sl <= DARK_BRAND_MAX_LIGHTNESS && sc <= DARK_BRAND_MAX_CHROMA) break;
-        if (sl > DARK_BRAND_MAX_LIGHTNESS) {
-          targetL = Math.max(0, targetL - (sl - DARK_BRAND_MAX_LIGHTNESS + 0.002));
-        }
-        if (sc > DARK_BRAND_MAX_CHROMA) {
-          targetC = Math.max(0, targetC - (sc - DARK_BRAND_MAX_CHROMA + 0.002));
-        }
-        shade = new Color(hexOf(new Color('oklch', [targetL, targetC, h])));
-      }
-      return toSrgb(shade);
-    })()
-    : rawPrimary;
+  const brandBg = brandAreaBackground(rawPrimary, mode);
 
   const darkInk = colorReader(rootSchemes.dark, 'dark')('fg') ?? WHITE;
   const lightInk = colorReader(rootSchemes.light, 'light')('fg') ?? INK;
@@ -629,7 +635,14 @@ function buildBrandAreaProps(
   }
 
   Object.assign(areaProps, brandOverrides);
-  return { props: areaProps, baseScheme };
+  // Quiet buttons use the area foreground on hover and press. Follow the same direction as
+  // the other surface layers so a fill never moves too close to that foreground.
+  const controls = {
+    '--ns-deco-marker': '1',
+    '--ns-button-quiet-hover': hexOf(mixOklab(brandBg, surfaceTarget, 0.92)),
+    '--ns-button-quiet-active': hexOf(mixOklab(brandBg, surfaceTarget, 0.86)),
+  };
+  return { props: areaProps, baseScheme, controls };
 }
 
 /**
@@ -719,7 +732,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
       scheme: 'light',
       selectors: areaSelectors(area, [':root']),
       colorScheme: lightBuilt.baseScheme,
-      declarations: { ...lightDeclarations, '--ns-deco-marker': '1' },
+      declarations: { ...lightDeclarations, ...lightBuilt.controls },
     });
 
     const darkBuilt = buildBrandAreaProps('dark', input);
@@ -756,7 +769,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
       scheme: 'dark',
       selectors: areaSelectors(area, input.darkSelectors),
       colorScheme: darkBuilt.baseScheme,
-      declarations: { ...darkDeclarations, '--ns-deco-marker': '1' },
+      declarations: { ...darkDeclarations, ...darkBuilt.controls },
     });
   }
 

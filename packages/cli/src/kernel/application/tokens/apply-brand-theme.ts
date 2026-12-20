@@ -51,9 +51,15 @@ export interface ApplyBrandThemeResult {
   readonly brand: BrandThemeResult;
 }
 
-/** The name of a setting as a property, such as `primaryDark` for `primary-dark`. */
-export function settingProperty(name: string): string {
-  return name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+type SettingProperty<Name extends string> = Name extends `${infer Head}-${infer Tail}`
+  ? `${Head}${Capitalize<SettingProperty<Tail>>}`
+  : Name;
+
+/** Both the option parser and the theme generator use `primaryDark` for `primary-dark`. */
+export function settingProperty<Name extends string>(name: Name): SettingProperty<Name> {
+  return name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()) as SettingProperty<
+    Name
+  >;
 }
 
 /** `--radius` is the earlier name of `--corners`, with three of its values. */
@@ -272,6 +278,8 @@ export async function writeBrandTheme(
   // The loader of a new app and an own loader read the addresses. The one of an older app does not.
   const loadsFonts = !brand.fontImports || /\.fontImports\b/.test(loaderCode);
   const warnings = [
+    preserveCss &&
+    `${target} has settings that are not recorded in components.json. Changing the start mode keeps them. A theme code cannot include them until you record them with ui:theme.`,
     !loadsFonts &&
     (/\bfontImports:\s*themeFontImports\(configured\.id\)/.test(loaderCode)
       ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`

@@ -3,6 +3,9 @@
  * every pair. This module loads with the first own color or with the list of pairs, together with
  * the theme function, so a visit without them does not pay for it.
  */
+import { brandAreaBackground } from '../../../packages/fresh-ui/src/tokens/theme/area-colors.ts';
+import { parseBrandColor } from '../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
+import { hexOf } from '../../../packages/fresh-ui/src/tokens/theme/color-math.ts';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   type BrandOutcome,
@@ -31,11 +34,12 @@ export function showSamples(
   const page = (mode: 'light' | 'dark') =>
     pairs.find((pair) => !pair.area && pair.scheme === mode && pair.backgroundRole === 'bg')
       ?.background;
+  const primary = scheme === 'dark' ? dark : light;
   const brand =
     pairs.find((pair) =>
       pair.area && pair.scheme === scheme && pair.backgroundRole === 'bg' &&
       settings[pair.area] === 'brand'
-    )?.background ?? (scheme === 'dark' ? dark : light);
+    )?.background ?? (primary && hexOf(brandAreaBackground(parseBrandColor(primary), scheme)));
   const lightPage = page('light');
   const darkPage = page('dark');
   for (const part of root.querySelectorAll<HTMLElement>('[data-area-colors], [data-area-chip]')) {

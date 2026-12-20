@@ -296,7 +296,8 @@ Deno.test('a saved mode never masks an unrecorded block or drops it on a plain p
   assertStringIncludes((await read()).notes[0], 'not recorded');
   await apply('studio-cloud');
   assertEquals(await css(), before);
-  await applyBrandTheme({ root: '/app', scheme: 'light' }, deps);
+  const changed = await applyBrandTheme({ root: '/app', scheme: 'light' }, deps);
+  assert(changed.warnings.some((warning) => warning.includes('not recorded in components.json')));
   assertEquals(await css(), before);
   assertEquals((await read()).code, 'ns2_studio-cloud.scheme-light');
   assertStringIncludes((await read()).notes[0], 'not recorded');
