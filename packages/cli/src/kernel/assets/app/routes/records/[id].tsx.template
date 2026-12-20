@@ -20,7 +20,7 @@ function RecordView({ detail, locale }: { readonly detail: ScaffoldRecordDetail;
   </div>;
 }
 export const recordPage = definePage().withRoute(appRoutes.record)
-  .withMeta(() => ({ title: '{{name}} — Record details' }))
+  .withMeta(() => ({ title: 'Record details | {{name}}' }))
   .withLayer('record', RecordView, { loader: async (ctx) => ({ detail: await loadScaffoldRecord(ctx.req, ctx.path.id), locale: scaffoldLocale(ctx.req) }) })
   .withLayout((slots) => slots.record()).build();
 export const { default: page } = recordPage;

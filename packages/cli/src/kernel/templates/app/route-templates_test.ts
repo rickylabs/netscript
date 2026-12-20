@@ -699,7 +699,7 @@ describe('app route template rendering', () => {
     assertStringIncludes(route, '.withRoute(routes.examples.crud.$route)');
     assertStringIncludes(
       route,
-      "title: 'test-project — directory pattern demo'",
+      "title: 'Directory pattern | test-project'",
     );
     assertStringIncludes(
       route,

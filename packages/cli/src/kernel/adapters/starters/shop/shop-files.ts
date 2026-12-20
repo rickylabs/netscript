@@ -180,7 +180,6 @@ export function orderVocabulary(source: string): string {
     ],
     ['All records ', 'All orders '],
     ['Recent records', 'Recent orders'],
-    ['View all records', 'View all orders'],
     ['Open Records', 'Open Orders'],
     ['Export records', 'Export orders'],
     ['Back to records', 'Back to orders'],
@@ -212,7 +211,7 @@ export function orderVocabulary(source: string): string {
     ],
     ['>Owned by {', '>Customer: {'],
     ['records.csv', 'orders.csv'],
-    ["— Records'", "— Orders'"],
+    ["title: 'Records |", "title: 'Orders |"],
     ['Matching records', 'Matching orders'],
     ['real service records', 'live orders'],
     [
