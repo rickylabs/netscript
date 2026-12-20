@@ -7,6 +7,8 @@ export interface CodeSampleProps {
   readonly node: Code;
   /** File or place of the code, such as "Terminal". */
   readonly name: string | undefined;
+  /** The name for a screen reader, which no other block of the page has. */
+  readonly label: string | undefined;
   /** What the command prints, in the same box. */
   readonly output?: Code;
 }
@@ -15,21 +17,31 @@ export interface CodeSampleProps {
  * Code with its name and a copy button.
  *
  * The button has the markup of the registry. `CodeBlock` draws its own one only inside an island, so
- * `client/copy-code.ts` runs this one.
+ * `client/copy-code.ts` runs this one. The name is drawn here too, because `CodeBlock` has no slot
+ * for an icon, and its name is the one that a screen reader gets.
  */
-export function CodeSample({ node, name, output }: CodeSampleProps): VNode {
+export function CodeSample({ node, name, label, output }: CodeSampleProps): VNode {
+  const [, folder, file] = /^(.*\/)?(.*)$/.exec(name ?? '') ?? [];
   return (
-    <div class='docs-code' data-file={name?.includes('/') ? name.split('/').at(-1) : undefined}>
+    <div class='docs-code'>
       <CodeBlock
         code={node.value}
-        filename={name}
-        aria-label={name}
+        filename={label}
+        aria-label={label}
         lines={node.lang === 'bash' ? commandLines(node.value) : undefined}
         copy={false}
         footer={output !== undefined}
         footerContent={output && <OutputText label='Output' text={output.value} />}
       />
-      {name && <Icon name={iconOf(name)} size={16} class='docs-code__icon' />}
+      {name && (
+        <p class='docs-code__name' aria-hidden='true'>
+          <Icon name={iconOf(name)} size={16} />
+          <span>
+            <span>{folder}</span>
+            {file}
+          </span>
+        </p>
+      )}
       <button
         type='button'
         class='ns-code__copy'

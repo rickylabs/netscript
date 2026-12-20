@@ -194,7 +194,7 @@ export function PageSections({ page }: { page: Page }): VNode {
 /** The bar with "On this page" below the header of a phone. */
 export function PageBar({ page }: { page: Page }): VNode {
   return (
-    <div class='docs-page-bar'>
+    <nav class='docs-page-bar' aria-label='On this page'>
       <BottomSheet
         name='sections'
         href='#on-this-page'
@@ -207,11 +207,9 @@ export function PageBar({ page }: { page: Page }): VNode {
           </>
         }
       >
-        <nav aria-label='On this page'>
-          <SectionLinks page={page} />
-        </nav>
+        <SectionLinks page={page} />
       </BottomSheet>
-    </div>
+    </nav>
   );
 }
 

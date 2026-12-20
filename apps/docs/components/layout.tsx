@@ -89,6 +89,8 @@ interface Row {
   readonly wide: boolean;
   /** The number of a step. */
   readonly step?: number;
+  /** Name of a code block for a screen reader, with a number if the page has that name before. */
+  readonly label?: string;
 }
 
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
@@ -113,25 +115,26 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
       <div class='docs-article__sections' style={{ gridRow: `1 / ${nextTaken(1)}` }}>
         <PageSections page={page} />
       </div>
-      {placed.map(({ blocks, above, space, notes, wide, line, step }, index) => (
+      {placed.map(({ space, notes, wide, line, ...row }, index) => (
         <>
           <div
             key={index}
-            class={`docs-row docs-${blocks[0].role}`}
+            class={`docs-row docs-${row.blocks[0].role}`}
             data-space={space}
             data-wide={wide || undefined}
             style={{ gridRow: line }}
           >
-            <RowContent blocks={blocks} above={above} step={step} />
+            <RowContent {...row} />
           </div>
           {notes.length > 0 && (
-            <aside
+            <div
               class='docs-note'
+              role='note'
               data-space={space}
               style={{ gridRow: `${line} / ${nextTaken(line)}` }}
             >
               {notes.map((note, index) => <Markdown key={index} nodes={note.nodes} />)}
-            </aside>
+            </div>
           )}
         </>
       ))}
@@ -143,6 +146,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
 /** Sort the blocks into rows. A note belongs to the row of the block above it. */
 function readRows(blocks: readonly Block[]): readonly Row[] {
   const rows: (Omit<Row, 'wide'> & { blocks: [Block, ...Block[]]; notes: Block[] })[] = [];
+  const names = new Map<string, number>();
   let steps = 0;
   for (const [index, block] of blocks.entries()) {
     const last = rows.at(-1);
@@ -162,6 +166,7 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
         space: spaceAbove(block.role, above),
         notes: [],
         step: block.role === 'step' ? ++steps : undefined,
+        label: block.role === 'code' ? labelOf(block.notes.file, names) : undefined,
       });
     }
   }
@@ -169,6 +174,13 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
     ...row,
     wide: row.notes.length === 0 && columnsOf(row.blocks[0]) > 3,
   }));
+}
+
+function labelOf(name: string | undefined, names: Map<string, number>): string | undefined {
+  if (!name) return undefined;
+  const count = (names.get(name) ?? 0) + 1;
+  names.set(name, count);
+  return count > 1 ? `${name} (${count})` : name;
 }
 
 const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);
@@ -200,7 +212,7 @@ function codeOf({ nodes: [node] }: Block): Code {
 }
 
 function RowContent(
-  { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
+  { blocks, above, step, label }: Pick<Row, 'blocks' | 'above' | 'step' | 'label'>,
 ): VNode {
   const [{ role, notes, nodes, part }, output] = blocks;
   if (role === 'code') {
@@ -208,6 +220,7 @@ function RowContent(
       <CodeSample
         node={codeOf(blocks[0])}
         name={notes.file}
+        label={label}
         output={output && codeOf(output)}
       />
     );
@@ -249,7 +262,7 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
 
 function Replaces({ site, page }: { site: Site; page: Page }): VNode {
   return (
-    <aside class='docs-replaces' aria-labelledby='replaces'>
+    <section class='docs-replaces' aria-labelledby='replaces'>
       <p id='replaces'>Pages of the current documentation that this page replaces</p>
       <ul>
         {page.replaces.map((address) => (
@@ -258,7 +271,7 @@ function Replaces({ site, page }: { site: Site; page: Page }): VNode {
           </li>
         ))}
       </ul>
-    </aside>
+    </section>
   );
 }
 

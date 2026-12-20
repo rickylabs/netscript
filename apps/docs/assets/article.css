@@ -204,10 +204,26 @@ h3 {
   border: 0;
 }
 
-.docs-code__icon {
+.docs-code__name {
+  display: flex;
   position: absolute;
-  top: 0.84375rem;
+  top: 0.75rem;
   left: var(--ns-space-4);
+  gap: var(--ns-space-2-5);
+  align-items: center;
+  max-width: calc(100% - 4.5rem);
+  font: var(--ns-text-caption) / 1.25rem var(--ns-font-mono);
+  letter-spacing: -0.01em;
+}
+
+.docs-code__name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docs-code__name svg {
+  flex: none;
   color: var(--ns-muted-fg);
 }
 
@@ -216,9 +232,9 @@ h3 {
   padding-inline: var(--ns-space-4) 6px;
 }
 
+/* A screen reader gets this name. `.docs-code__name` is the one on the screen. */
 .docs-code .ns-code__name {
-  padding-left: 1.625rem;
-  font-size: var(--ns-text-caption);
+  font-size: 0;
 }
 
 .docs-code > .ns-code__copy {
@@ -619,19 +635,9 @@ summary::-webkit-details-marker {
     inline-size: auto;
   }
 
-  /* The path has no space beside the button. A screen reader still reads it. */
-  .docs-code[data-file] .ns-code__name {
-    font-size: 0;
-  }
-
-  .docs-code[data-file]::before {
-    content: attr(data-file);
-    content: attr(data-file) / '';
-    position: absolute;
-    top: 0.75rem;
-    left: 2.625rem;
-    font: var(--ns-text-caption) / 1.25rem var(--ns-font-mono);
-    letter-spacing: -0.01em;
+  /* The folder has no space beside the button. A screen reader still reads it. */
+  .docs-code__name > span > span {
+    display: none;
   }
 
   .docs-code .ns-code__line {
