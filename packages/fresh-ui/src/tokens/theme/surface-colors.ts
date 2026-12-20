@@ -911,12 +911,31 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
       const startRgba = fg.a < 1 ? overRgba(fg, grounds[0]) : fg;
       const qStart = quantizeRgba(startRgba);
       const startColor = new Color('srgb', [qStart.r, qStart.g, qStart.b]);
-      const groundColors: Color[] = [];
+      // Reduce grounds to luminance extremes (exact and 8-bit quantized): when max/min contrast
+      // is under 9:1, no passing (>= 3:1) shade can sit strictly between them.
+      let minG = grounds[0];
+      let maxG = grounds[0];
+      let minLum = Infinity;
+      let maxLum = -Infinity;
+      const allGrounds: Rgba[] = [];
       for (const g of grounds) {
-        groundColors.push(new Color('srgb', [g.r, g.g, g.b]));
-        const q = quantizeRgba(g);
-        groundColors.push(new Color('srgb', [q.r, q.g, q.b]));
+        for (const variant of [g, quantizeRgba(g)]) {
+          allGrounds.push(variant);
+          const lum = luminance(variant);
+          if (lum < minLum) {
+            minLum = lum;
+            minG = variant;
+          }
+          if (lum > maxLum) {
+            maxLum = lum;
+            maxG = variant;
+          }
+        }
       }
+      const reduced = (maxLum + 0.05) / (minLum + 0.05) < 9
+        ? (minG === maxG ? [minG] : [minG, maxG])
+        : allGrounds;
+      const groundColors = reduced.map((g) => new Color('srgb', [g.r, g.g, g.b]));
       const shade = closestShade(startColor, groundColors, minimum);
       if (!shade) return;
 
