@@ -154,7 +154,6 @@ Deno.test('live repository census and configured task coverage stay explicit', a
   assertEquals(report.boundary.excludedWorkspaceMembers.paths, ['apps/docs']);
   assertEquals(report.qualityTasks[0].configuredRoots, [
     'apps',
-    'docs/content',
     'docs/site',
     'packages',
     'plugins',
@@ -164,7 +163,6 @@ Deno.test('live repository census and configured task coverage stay explicit', a
     '.llm/tools/fitness',
     '.llm/tools/quality',
     'apps',
-    'docs/content',
     'docs/site',
     'packages',
     'plugins',
