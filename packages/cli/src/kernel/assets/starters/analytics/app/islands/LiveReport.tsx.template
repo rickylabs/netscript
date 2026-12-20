@@ -56,11 +56,11 @@ function LiveView({ address, report, locale }: LiveReportProps) {
           y='pageViews'
           label='Page views'
           form='bars'
-          rest='last'
+          rest='peak'
           timeZone='UTC'
           locale={locale}
           status={data.perMinute.some(({ pageViews }) => pageViews) ? 'ready' : 'empty'}
-          message='No page views in the last 30 minutes.'
+          message={`No page views in the last ${data.perMinute.length} minutes.`}
         />
       </div>
       <div class='report-lists'>

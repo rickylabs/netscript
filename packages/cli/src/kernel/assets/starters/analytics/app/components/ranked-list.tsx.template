@@ -2,7 +2,6 @@
 import { Ranking } from '@netscript/charts/ranking';
 import { EmptyState, ResponsiveTable } from '@app/components/ui/mod.ts';
 import type { RankedList as List } from '@app/lib/report-texts.ts';
-import { ReportSection } from './report-parts.tsx';
 
 export function RankedList(
   { title, what, measure, rows, none, locale, form = 'bars' }: List & { locale?: string },
@@ -25,37 +24,35 @@ export function RankedList(
       {rows.length > 0 && (
         <details>
           <summary>Share and change</summary>
-          <ReportSection title={title}>
-            <ResponsiveTable
-              layout='row'
-              class='report-rank'
-              caption={title}
-              captionHidden
-              rows={rows}
-              getRowKey={({ id }) => id}
-              columns={[
-                {
-                  key: 'name',
-                  label: what,
-                  cell: ({ name, href }) =>
-                    href
-                      ? <a class='report-name' href={href}>{name}</a>
-                      : <span class='report-name'>{name}</span>,
-                },
-                { key: 'value', label: measure, align: 'end', cell: ({ value }) => value },
-                {
-                  key: 'share',
-                  label: 'Share',
-                  align: 'end',
-                  class: 'report-wide',
-                  headerClass: 'report-wide',
-                  cell: ({ share }) => share,
-                },
-                { key: 'change', label: 'Change', align: 'end', cell: ({ change }) => change },
-              ]}
-              emptyState={<EmptyState class='workspace-empty'>{none}</EmptyState>}
-            />
-          </ReportSection>
+          <ResponsiveTable
+            layout='row'
+            class='report-rank'
+            caption={title}
+            captionHidden
+            rows={rows}
+            getRowKey={({ id }) => id}
+            columns={[
+              {
+                key: 'name',
+                label: what,
+                cell: ({ name, href }) =>
+                  href
+                    ? <a class='report-name' href={href}>{name}</a>
+                    : <span class='report-name'>{name}</span>,
+              },
+              { key: 'value', label: measure, align: 'end', cell: ({ value }) => value },
+              {
+                key: 'share',
+                label: 'Share',
+                align: 'end',
+                class: 'report-wide',
+                headerClass: 'report-wide',
+                cell: ({ share }) => share,
+              },
+              { key: 'change', label: 'Change', align: 'end', cell: ({ change }) => change },
+            ]}
+            emptyState={<EmptyState class='workspace-empty'>{none}</EmptyState>}
+          />
         </details>
       )}
     </div>

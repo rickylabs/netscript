@@ -16,6 +16,9 @@ export default function TrafficCharts({ series, granularity, devices, to, locale
   const hour = granularity === 'hour';
   const field = columns[measure];
   const end = Date.parse(to);
+  const until = new Intl.DateTimeFormat(locale, {
+    hour: 'numeric', minute: '2-digit', timeZone: 'UTC',
+  }).format(end);
   const data = series.map((row) => {
     const date = new Date(row.bucket);
     return {
@@ -30,6 +33,7 @@ export default function TrafficCharts({ series, granularity, devices, to, locale
         <div class='report-panel'>
           <OverTime
             title={hour ? 'Traffic by hour' : 'Traffic by day'}
+            description={`Today through ${until} UTC`}
             actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
             data={data}
             x='date'

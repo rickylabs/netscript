@@ -59,7 +59,10 @@ function SitesView({ workspace, sites, figures, locale }: SitesProps) {
             href={(row) => siteAddress(workspace, row.site)}
             value='views'
             before='before'
-            labels={['Previous period', 'Page views']}
+            labels={['Previous period', 'Current period']}
+            status={known.data.some(({ pageViews }) => pageViews.value || pageViews.before)
+              ? 'ready' : 'empty'}
+            message='No page views in either period.'
             form='range'
             locale={locale}
           />

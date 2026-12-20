@@ -73,7 +73,9 @@ export const newChatPage = definePage().withRoute(appRoutes.newChat)
   .withMeta(() => ({ title: 'New chat | {{projectName}}' }))
   .withLayer('chat', NewChatView, {
     loader: async (ctx) => ({
-      name: ctx.state.account?.name.trim().split(/\s+/)[0],
+      name: ctx.state.account?.name === ctx.state.account?.email
+        ? undefined
+        : ctx.state.account?.name.trim().split(/\s+/)[0],
       models: await loadModels(ctx.req),
       form: (ctx.data as { form?: ChatForm }).form,
     }),

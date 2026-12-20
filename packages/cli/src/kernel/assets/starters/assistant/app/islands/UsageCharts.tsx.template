@@ -20,6 +20,7 @@ export default function UsageCharts({ byDay, today, models, locale }: Props) {
   const count = new Intl.NumberFormat(locale);
   const days = byDay.map((row) => ({ ...row, date: new Date(row.day) }));
   const key = tokens ? 'totalTokens' : 'turns';
+  const empty = tokens ? 'No tokens recorded in this period.' : 'No answers in this period.';
   const latest = byDay.at(-1);
   const used = `${count.format(today.used)} of ${count.format(today.limit)} tokens used`;
   return (
@@ -36,7 +37,7 @@ export default function UsageCharts({ byDay, today, models, locale }: Props) {
             form={tokens ? 'stack' : 'area'}
             parts={tokens ? [{ y: 'tokensIn', label: 'Sent' }, { y: 'tokensOut', label: 'Received' }] : undefined}
             status={days.some((day) => day[key]) ? 'ready' : 'empty'}
-            message={tokens ? 'No tokens recorded in this period.' : 'No answers in this period.'}
+            message={empty}
           />
         </div>
         <div class='report-panel'>
@@ -71,6 +72,8 @@ export default function UsageCharts({ byDay, today, models, locale }: Props) {
             name='name'
             value={key}
             form='bars'
+            status={models.some((row) => row[key] > 0) ? 'ready' : 'empty'}
+            message={empty}
           />
         </div>
       )}

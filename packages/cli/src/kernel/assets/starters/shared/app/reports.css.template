@@ -28,6 +28,7 @@
   margin-top: var(--ns-space-4);
   border-top: 1px solid var(--ns-border);
 }
+details.report-panel > summary,
 .report-panel > details > summary {
   cursor: pointer;
   padding-block: var(--ns-space-3);
@@ -36,7 +37,7 @@
 .report-panel > details:not([open]) > summary {
   padding-bottom: 0;
 }
-.report-panel > details .workspace-section {
+details.report-panel .workspace-section {
   border-top: 0;
 }
 @media (width <= 62rem) {

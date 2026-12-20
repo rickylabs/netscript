@@ -11,7 +11,7 @@
   padding-inline: var(--ns-space-2);
   border-radius: var(--ns-radius-full);
 }
-.ns-dashboard:has(.chat-page) {
+.ns-dashboard {
   --ns-topbar-inset: 0px;
   --ns-topbar-shadow: none;
   --ns-topbar-radius: 0px;
@@ -61,10 +61,23 @@
 .chat-welcome p {
   color: var(--ns-muted-fg);
 }
+.chat-model-name::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 2px solid var(--ns-primary);
+  border-radius: 50%;
+}
 .chat-start .chat-note {
   text-align: center;
 }
 .chat-model-name {
+  display: inline-flex;
+  gap: var(--ns-space-2);
+  align-items: center;
+  padding: var(--ns-space-1) var(--ns-space-2);
+  border-radius: var(--ns-radius-full);
+  background: var(--ns-muted);
   font-size: var(--ns-text-small);
   color: var(--ns-muted-fg);
   overflow-wrap: anywhere;

@@ -31,7 +31,9 @@ export function usageFigures(report: UsageReport, locale?: string): Figure[] {
   const tokens = (label: string, metric: UsageReport['totalTokens']) =>
     figure(label, metric, {
       ...options,
-      noneBefore: `${daily.format(metric.value / report.days)} per day`,
+      noneBefore: metric.value === 0
+        ? 'No tokens recorded'
+        : `${daily.format(metric.value / report.days)} per day`,
     });
   return [
     figure('Answers', report.turns, options),

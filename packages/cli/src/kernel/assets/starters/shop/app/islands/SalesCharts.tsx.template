@@ -14,6 +14,7 @@ export default function SalesCharts({ currency, daily, categories, locale }: Pro
   const [measure, setMeasure] = useState<typeof measures[number]>('Revenue');
   const sales = measure === 'Revenue';
   const { values, size, mix } = salesSeries({ currency, daily, categories }, measure, locale);
+  const scope = sales ? 'Paid and shipped orders' : 'All order states, including refunds';
   const format = { style: 'currency', currency } as const;
   return (
     <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'dashed', curve: 'straight' }}>
@@ -21,9 +22,7 @@ export default function SalesCharts({ currency, daily, categories, locale }: Pro
         <div class='report-panel'>
           <OverTime
             title={size === 5 ? `${measure} in five-day periods` : sales ? 'Daily revenue' : 'Daily orders'}
-            description={size === 5
-              ? 'Each date starts a five-day period.'
-              : sales ? 'Paid and shipped orders' : 'All order states, including refunds'}
+            description={size === 5 ? `${scope}. Each date starts a five-day period.` : scope}
             actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
             data={values}
             x='date'

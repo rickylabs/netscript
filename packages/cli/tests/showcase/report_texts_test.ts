@@ -114,7 +114,7 @@ Deno.test('the list of things to do names the number and the place', async () =>
   }, 'en');
   assertEquals(items.map(({ title, detail }) => `${title} | ${detail}`), [
     '1 order to ship | $12.50, the oldest from Mar 1',
-    '3 orders wait for their payment | $9.00, the oldest from Mar 2',
+    '3 orders awaiting payment | $9.00, the oldest from Mar 2',
     'Throw | Moss: sold out',
     'Vase | Small: 2 left',
     '2 more variants | 5 units or fewer left',
