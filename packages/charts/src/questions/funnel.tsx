@@ -172,7 +172,7 @@ export function Funnel<Row>(props: FunnelProps<Row>): ChartContent {
                   {short ? <span aria-hidden='true'>{shown[i]}</span> : shown[i]}
                   {short && <span class='ns-plot-words'>{numbers[i]}</span>}
                 </b>
-                {i > 0 && <em>{texts.percent(stayed)}</em>}
+                {i > 0 && <em>{texts.percent(stayed, form === 'lost' ? 1 : 0)}</em>}
                 {form === 'lost' && i > 0 && (
                   <small>
                     {stayed === null ? '' : texts.signed(Number(now) - Number(before))}
