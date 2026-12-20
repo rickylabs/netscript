@@ -208,7 +208,6 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
   resolveLinks(pageList, {
     baseUrl: 'https://rickylabs.github.io/netscript/next/preview/',
     contentDir,
-    contents: { file: '', value: { sections: [] }, lineOf: () => 1 },
     currentSiteUrl: 'https://rickylabs.github.io/netscript/next/',
     planned,
     plannedFile: plannedRel,
