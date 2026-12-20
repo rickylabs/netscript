@@ -74,15 +74,12 @@
   }
 
   & .ns-stats-grid__sparkline {
+    --ns-chart-height: var(--ns-space-14);
     padding: 0 var(--ns-hero-pad) var(--ns-space-5);
   }
 
-  & .ns-plot[data-form='trend'] {
-    --ns-chart-height: var(--ns-space-14);
-  }
-
-  & .ns-plot [data-part='area'] {
-    background: color-mix(in srgb, var(--ns-chart-1) 20%, transparent);
+  & [data-chart='trend'] [data-part='under'] {
+    fill: color-mix(in srgb, var(--ns-chart-1) 20%, transparent);
   }
 }
 

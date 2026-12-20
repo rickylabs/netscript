@@ -35,6 +35,6 @@
   padding: 0 var(--ns-kpi-pad-x) var(--ns-space-3);
 }
 
-.ns-stats-grid__sparkline .ns-plot [data-part='area'] {
+.ns-stats-grid__sparkline [data-chart='trend'] [data-part='under'] {
   display: none;
 }

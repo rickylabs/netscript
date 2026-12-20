@@ -1,5 +1,5 @@
 import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
-import chartAxis from '../../../packages/charts/src/styles/axis.sheet.ts';
+import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import { expect, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
 import { readdir, readFile } from 'node:fs/promises';
@@ -59,7 +59,7 @@ test(
       'components.css': componentSources,
       'charts.css': [
         'packages/charts/src/styles/base.sheet.ts',
-        'packages/charts/src/styles/axis.sheet.ts',
+        'packages/charts/src/styles/trend.sheet.ts',
       ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
       'preview.css': ['tools/docs-site/fresh-ui/preview.css'],
@@ -86,7 +86,7 @@ test(
       const sheet = (module: string | { default: string }) =>
         typeof module === 'string' ? module : module.default;
       const source = asset.path === 'charts.css'
-        ? [chartBase, chartAxis].map(sheet).join('\n')
+        ? [chartBase, chartTrend].map(sheet).join('\n')
         : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
           '\n',
         );
@@ -792,7 +792,9 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   const screen = frame.locator('#preview');
   await page.goto('create/');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  // Chart keyboard controls and readouts mount only after hydration. Every original element stays.
+  // The four trends ship in the first screen and need no controls on hydration.
+  const trends = screen.locator('.ns-stats-grid__sparkline [data-chart=trend] svg');
+  await expect(trends).toHaveCount(4);
   const finished = await screen.evaluateHandle((node) => ({
     elements: Array.from(node.querySelectorAll('*')),
     text: node.textContent,
@@ -809,15 +811,14 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await pointInPreview(page, frame.getByRole('heading', { level: 1 }), false);
   await expect(root).toHaveAttribute('data-preview-live', 'true');
   expect(scripts.length).toBeGreaterThan(0);
-  await expect(screen.locator('.ns-stats-grid__sparkline [data-part=keys]')).toHaveCount(4);
-  await expect(screen.locator('.ns-stats-grid__sparkline [data-part=readout]')).toHaveCount(4);
+  await expect(trends).toHaveCount(4);
   expect(
     await screen.evaluate((node, before) => ({
       kept: before.elements.every((el) => node.contains(el)),
       sameText: node.textContent === before.text,
       added: node.querySelectorAll('*').length - before.elements.length,
     }), finished),
-  ).toEqual({ kept: true, sameText: true, added: 8 });
+  ).toEqual({ kept: true, sameText: true, added: 0 });
   await finished.dispose();
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
 
@@ -837,6 +838,7 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   const plain = await context.newPage();
   await plain.goto(new URL('./', page.url()).href);
   await expect(plain.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  await expect(plain.locator('.ns-stats-grid__sparkline [data-chart=trend] svg')).toHaveCount(4);
   await context.close();
 });
 

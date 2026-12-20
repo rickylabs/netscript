@@ -297,7 +297,7 @@ for (const theme of ['cupertino', 'tonal']) {
         }
       }
       const trends = page.locator(
-        '.ns-stats-grid__sparkline[inert][aria-hidden=true] .ns-plot[data-form=trend]',
+        '.ns-stats-grid__sparkline[inert][aria-hidden=true] .ns-plot[data-chart=trend][aria-hidden=true]',
       );
       await expect(trends).toHaveCount(4);
       const shown = trends.filter({ visible: true });
@@ -309,17 +309,27 @@ for (const theme of ['cupertino', 'tonal']) {
         expect(bottoms[0]).toEqual(bottoms[1]);
         expect(bottoms[2]).toEqual(bottoms[3]);
       }
-      await expect(shown.locator('[data-part=line]:visible')).toHaveCount(tonal ? 1 : 4);
-      await expect(shown.locator('[data-part=area]:visible')).toHaveCount(tonal ? 1 : 0);
+      const lines = shown.locator('svg > path:not([data-part]):visible');
+      await expect(lines).toHaveCount(tonal ? 1 : 4);
+      const colors = await lines.evaluateAll((paths) =>
+        paths.map((path) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--ns-tone-text)';
+          path.closest('.ns-stats-grid__card')!.append(probe);
+          const expected = getComputedStyle(probe).color;
+          probe.remove();
+          return { stroke: getComputedStyle(path).stroke, expected };
+        })
+      );
+      for (const { stroke, expected } of colors) expect(stroke).toBe(expected);
+      await expect(shown.locator('[data-part=under]:visible')).toHaveCount(tonal ? 1 : 0);
+      await expect(shown.locator('[data-part=dot]:visible')).toHaveCount(0);
       await expect(
         shown.locator(
-          ':is([data-part=header], [data-part=axis-x], [data-part=axis-y], [data-part=grid], [data-part=over]):visible',
+          ':is([data-part=frame], [data-part=axis-x], [data-part=axis-y], [data-part=grid])',
         ),
       ).toHaveCount(0);
-      await expect(shown.first().locator('[data-part=frame]')).toHaveCSS(
-        'height',
-        tonal ? '56px' : '28px',
-      );
+      await expect(shown.first()).toHaveCSS('height', tonal ? '56px' : '28px');
       expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath(`${theme}-overview.png`), fullPage: true });
     },

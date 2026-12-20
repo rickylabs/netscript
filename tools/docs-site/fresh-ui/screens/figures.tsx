@@ -1,9 +1,7 @@
-import { ChartScope, createChart } from '@netscript/charts';
+import { Trend } from '@netscript/charts/trend';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
 import type { ShopFigure } from './shop.ts';
-
-const Weekly = createChart<{ week: number; value: number }>();
 
 /** The same five weeks on Overview and Orders. The figure states the change in text too. */
 export function Figures({ figures }: { figures: readonly ShopFigure[] }) {
@@ -21,19 +19,10 @@ export function Figures({ figures }: { figures: readonly ShopFigure[] }) {
           detail={figure.detail}
           icon={<Icon name={figure.icon} size={16} />}
           sparkline={
-            <ChartScope settings={{ grid: 'none', axis: 'none', curve: 'smooth' }}>
-              <Weekly.Root
-                data={figure.weeks.map((value, week) => ({ week, value }))}
-                title={figure.label}
-                x='week'
-                zero={false}
-                form='trend'
-              >
-                {figure.accent === 'primary'
-                  ? <Weekly.Area y='value' label={figure.label} />
-                  : <Weekly.Line y='value' label={figure.label} />}
-              </Weekly.Root>
-            </ChartScope>
+            <Trend
+              values={figure.weeks}
+              suggest={figure.accent === 'primary' ? 'area' : 'line'}
+            />
           }
         />
       ))}

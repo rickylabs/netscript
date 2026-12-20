@@ -188,27 +188,23 @@
     display: block;
   }
 }
-/* The card provides the title and change for a decorative chart. */
-.ns-stats-grid__sparkline .ns-plot[data-form='trend'] {
+/* The figure already states the latest value and change. */
+.ns-stats-grid__card[data-variant='hero'] > .ns-stats-grid__sparkline {
+  --ns-chart-height: var(--ns-space-14);
+}
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend'] {
   --ns-chart-1: var(--ns-tone-text, currentColor);
-  --ns-chart-height: var(--ns-space-7);
 
-  & > :not([data-part='frame']),
-  & [data-part='frame'] > :not([data-part='plot']),
-  & [data-part='over'] {
+  &:is([data-form='line'], [data-form='area']) {
+    block-size: var(--ns-chart-height, var(--ns-space-7));
+    padding: var(--ns-space-0-5) 0;
+  }
+  & > svg {
+    overflow: visible;
+  }
+  & > [data-part='dot'] {
     display: none;
   }
-  & [data-part='frame'] {
-    margin: 0;
-    gap: 0;
-    padding: 0;
-  }
-  & [data-part='plot'] {
-    margin-block: var(--ns-space-0-5);
-  }
-}
-.ns-stats-grid__card[data-variant='hero'] .ns-stats-grid__sparkline .ns-plot[data-form='trend'] {
-  --ns-chart-height: var(--ns-space-14);
 }
 @container style(--ns-deco-ticks: 1) {
   .ns-stats-grid__ticks {
