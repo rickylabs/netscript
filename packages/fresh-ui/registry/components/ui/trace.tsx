@@ -2,7 +2,7 @@
  * @component Trace
  * @layer 2
  * @depends theme-seed
- * @description Caller-owned run status with native ordered step disclosures.
+ * @description Steps of a run with the state, duration and details of each one.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';

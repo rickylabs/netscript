@@ -1,7 +1,7 @@
 import type { Nodes, PhrasingContent, Table, TableCell } from 'mdast';
 import type { ComponentChildren, VNode } from 'preact';
 import { headingId, textOf } from '../content/page.ts';
-import { PlainCode } from './code.tsx';
+import { CodeBlock } from './code/block.tsx';
 
 /** Render the nodes that `content/page.ts` accepts. */
 export function Markdown({ nodes }: { nodes: readonly Nodes[] }): VNode {
@@ -34,7 +34,7 @@ function renderNode(node: Nodes): ComponentChildren {
     case 'link':
       return <a href={node.url}>{node.children.map(renderNode)}</a>;
     case 'code':
-      return <PlainCode node={node} />;
+      return <CodeBlock node={node} />;
     case 'list': {
       const List = node.ordered ? 'ol' : 'ul';
       return <List start={node.start ?? undefined}>{node.children.map(renderNode)}</List>;

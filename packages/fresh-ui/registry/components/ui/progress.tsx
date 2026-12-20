@@ -2,7 +2,7 @@
  * @component Progress
  * @layer 2
  * @depends theme-seed
- * @description Determinate or indeterminate progress indicator for jobs, uploads, and deferred flows.
+ * @description Progress bar with a value, or a moving bar when the value is unknown.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

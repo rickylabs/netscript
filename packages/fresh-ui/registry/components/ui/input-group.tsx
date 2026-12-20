@@ -2,7 +2,7 @@
  * @component InputGroup
  * @layer 2
  * @depends theme-seed
- * @description Native control/addon composition; disabled fieldsets disable child controls.
+ * @description Text field with an icon, a text or a button at its start or end.
  */
 import type { ComponentChildren, FieldsetHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

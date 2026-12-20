@@ -2,7 +2,7 @@
  * @component DatePicker
  * @layer 2
  * @depends theme-seed calendar
- * @description Calendar selection over the package-owned native Dialog focus/dismissal contract.
+ * @description Field that opens a calendar. It sends the date in ISO format with the form.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useState } from 'preact/hooks';

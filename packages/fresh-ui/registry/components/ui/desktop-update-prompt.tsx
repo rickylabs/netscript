@@ -2,7 +2,8 @@
  * @component DesktopUpdatePrompt
  * @layer 2
  * @depends theme-seed
- * @description Exhaustive update-ready UX for automatic relaunch and manual installer paths.
+ * @description Says that an update is ready. It offers a restart, or the installer where the app
+ * cannot restart on its own.
  */
 
 import type { AutoUpdateReadyEvent } from '@netscript/sdk/auto-update';

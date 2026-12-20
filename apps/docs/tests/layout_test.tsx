@@ -119,7 +119,7 @@ for (const type of TYPES) {
         'class="docs-lede"',
         'class="docs-row docs-meta"',
         'class="docs-row docs-body"',
-        '<span>src/</span>main.ts',
+        '<span class="code-block__folder">src/</span>main.ts',
         'A note beside the code.</p></div>',
         'Generated.',
         'class="docs-table"',

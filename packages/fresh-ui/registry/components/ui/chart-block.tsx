@@ -2,9 +2,7 @@
  * @component ChartBlock
  * @layer 2
  * @depends theme-seed
- * @description Inline, token-driven metric chart — horizontal bars (default,
- * for long categorical labels) or a vertical column chart with y-axis ticks.
- * Intents via data-tone; never a hardcoded color.
+ * @description Small bar chart with horizontal or vertical bars.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

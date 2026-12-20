@@ -2,7 +2,7 @@
  * @component Kbd
  * @layer 2
  * @depends theme-seed
- * @description Native noninteractive keyboard notation and grouped shortcuts.
+ * @description Keyboard key or shortcut.
  */
 import { toChildArray } from 'preact';
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';

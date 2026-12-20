@@ -2,7 +2,8 @@
  * @component Marker
  * @layer 2
  * @depends theme-seed
- * @description In-thread event label with optional icon and separator rules.
+ * @description Event inside a conversation, such as a restored session, with an optional icon and
+ * lines.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

@@ -181,15 +181,11 @@ h3 {
   grid-column: 1 / -1;
 }
 
-/* Code and output: a recess whose upper and right wall are visible. */
-.docs-code,
-.docs-output,
+/* A recess whose upper and right wall are visible. */
 .docs-tree .ns-file-tree {
   position: relative;
 }
 
-.docs-code::after,
-.docs-output::after,
 .docs-tree .ns-file-tree::after {
   content: '';
   position: absolute;
@@ -198,121 +194,6 @@ h3 {
   border-width: 3px 3px 0 0;
   border-right-color: var(--ns-depth-wall-right);
   pointer-events: none;
-}
-
-.docs-code .ns-code {
-  border: 0;
-}
-
-.docs-code__name {
-  display: flex;
-  position: absolute;
-  top: 0.75rem;
-  left: var(--ns-space-4);
-  gap: var(--ns-space-2-5);
-  align-items: center;
-  max-width: calc(100% - 4.5rem);
-  font: var(--ns-text-caption) / 1.25rem var(--ns-font-mono);
-  letter-spacing: -0.01em;
-}
-
-.docs-code__name > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.docs-code__name svg {
-  flex: none;
-  color: var(--ns-muted-fg);
-}
-
-.docs-code .ns-code__head {
-  min-block-size: 2.75rem;
-  padding-inline: var(--ns-space-4) 6px;
-}
-
-/* A screen reader gets this name. `.docs-code__name` is the one on the screen. */
-.docs-code .ns-code__name {
-  font-size: 0;
-}
-
-.docs-code > .ns-code__copy {
-  position: absolute;
-  top: 5.5px;
-  right: 6px;
-}
-
-.ns-code__copy > :last-child,
-.ns-code__copy[data-state='copied'] > :first-child {
-  display: none;
-}
-
-.ns-code__copy[data-state='copied'] > :last-child {
-  display: block;
-}
-
-.docs-code .ns-code__content {
-  padding-block: var(--ns-space-3-5) var(--ns-space-4);
-}
-
-.docs-code .ns-code__line {
-  padding-inline: var(--ns-space-4);
-}
-
-.docs-code [data-part='sign'] {
-  display: none;
-}
-
-.docs-code__prompt {
-  display: inline-block;
-  width: 18px;
-  color: var(--ns-fg-subtle);
-  user-select: none;
-}
-
-.docs-code__answer:not(:empty) {
-  position: absolute;
-  top: 0.5rem;
-  right: 2.75rem;
-  max-width: calc(100% - 4rem);
-  padding: 5px var(--ns-space-2);
-  background: var(--ns-code-bg);
-  color: var(--ns-muted-fg);
-  font-size: var(--ns-text-caption);
-  line-height: var(--ns-leading-caption);
-}
-
-.docs-code [data-part='footer'],
-.docs-output {
-  display: block;
-  padding: var(--ns-space-3) var(--ns-space-4) var(--ns-space-3-5);
-  color: var(--ns-muted-fg);
-}
-
-.docs-output {
-  padding-block: var(--ns-space-3-5) var(--ns-space-4);
-  background: var(--ns-code-bg);
-}
-
-.docs-output__label {
-  margin-bottom: 6px;
-  font-family: var(--ns-font-sans);
-  font-size: var(--ns-text-caption);
-  line-height: var(--ns-leading-caption);
-  color: var(--ns-muted-fg);
-}
-
-.docs-output__label + pre {
-  inline-size: auto;
-  font-size: var(--ns-text-code);
-  line-height: var(--ns-leading-code);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.docs-output > pre {
-  color: var(--ns-fg);
 }
 
 .docs-table {
@@ -618,37 +499,6 @@ summary::-webkit-details-marker {
     margin-top: var(--ns-space-12);
   }
 
-  .docs-code .ns-code,
-  .docs-output pre {
-    --ns-code-font: var(--ns-text-caption);
-    --ns-code-line-height: 1.25rem;
-    font-size: var(--ns-text-caption);
-    line-height: 1.25rem;
-  }
-
-  .docs-output__label + pre {
-    font-size: var(--ns-text-caption);
-    line-height: 1.25rem;
-  }
-
-  .docs-code .ns-code__content pre {
-    inline-size: auto;
-  }
-
-  /* The folder has no space beside the button. A screen reader still reads it. */
-  .docs-code__name > span > span {
-    display: none;
-  }
-
-  .docs-code .ns-code__line {
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-  }
-
-  .docs-code .ns-code__line > * {
-    min-inline-size: 0;
-  }
-
   .docs-related {
     grid-auto-flow: row;
   }
@@ -763,8 +613,6 @@ summary::-webkit-details-marker {
 }
 
 @media (forced-colors: active) {
-  .docs-code::after,
-  .docs-output::after,
   .docs-tree .ns-file-tree::after {
     border-width: 1px;
   }

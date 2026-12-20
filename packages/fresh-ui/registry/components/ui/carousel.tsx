@@ -2,7 +2,8 @@
  * @component Carousel
  * @layer 2
  * @depends theme-seed
- * @description Manual carousel using native overflow scrolling and snap points.
+ * @description Slides in a row or a column, moved by buttons, dots or scrolling. They never move on
+ * their own.
  */
 import type { ComponentChildren, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
