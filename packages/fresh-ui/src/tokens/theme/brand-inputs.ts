@@ -16,7 +16,6 @@ import {
   THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
-  THEME_INITIAL_SCHEMES,
   THEME_LINE_PRESETS,
   THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
@@ -26,7 +25,6 @@ import {
   type ThemeDensityPreset,
   type ThemeErrorPalette,
   type ThemeGroundPreset,
-  type ThemeInitialScheme,
   type ThemeLinePreset,
   type ThemeShadowPreset,
   type ThemeTintLevel,
@@ -204,17 +202,6 @@ export function parseAreaSurface(
   }
   throw new Error(
     `Invalid ${option} "${raw}": expected one of ${THEME_AREA_SURFACES.join(', ')}.`,
-  );
-}
-
-/** Validate and normalize a `--scheme` value (`device`, `light`, or `dark`). */
-export function parseInitialScheme(raw: string): ThemeInitialScheme {
-  const normalized = raw.trim().toLowerCase();
-  if ((THEME_INITIAL_SCHEMES as readonly string[]).includes(normalized)) {
-    return normalized as ThemeInitialScheme;
-  }
-  throw new Error(
-    `Invalid --scheme "${raw}": expected one of ${THEME_INITIAL_SCHEMES.join(', ')}.`,
   );
 }
 

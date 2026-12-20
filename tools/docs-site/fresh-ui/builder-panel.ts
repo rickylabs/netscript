@@ -2,7 +2,6 @@
  * The settings panel of the theme builder: groups that close each other, search, the list of all
  * themes and the field for a code. It changes what is visible and no setting.
  */
-import { type Findable, findSettings } from './builder-state.ts';
 
 /** Open and close the parts of the panel that a button or a code controls. */
 export interface SettingsPanel {
@@ -79,59 +78,17 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
 
   // Search. It opens what it finds and puts every part back afterwards.
   const find = q<HTMLInputElement>('[data-find]');
-  const settings = all<HTMLElement>('[data-setting]');
-  const options = (setting: HTMLElement) =>
-    all<HTMLElement>('[data-option]', setting).map((option) => {
-      const { value, dataset } = option.querySelector('input')!;
-      return { option, value, words: `${dataset.words ?? ''} ${dataset.label ?? ''}` };
-    });
-  let before: (() => void) | undefined;
+  let runSearch: (() => void) | undefined;
   const search = (): void => {
-    const query = find.value.trim();
-    const entries: Findable[] = settings.map((setting) => ({
-      name: setting.dataset.setting!,
-      words: setting.dataset.words!,
-      values: options(setting),
-    }));
-    const found = findSettings(query, entries);
-    const searching = query.length > 0;
-    if (searching && !before) {
-      const open = [...groups, ...rows].map((item) => [item, item.open] as const);
-      const { hidden } = list;
-      before = () => {
-        for (const [item, was] of open) item.open = was;
-        list.hidden = hidden;
-      };
-    }
-    root.toggleAttribute('data-finding', searching);
-    for (const setting of settings) {
-      const values = found.get(setting.dataset.setting!);
-      setting.hidden = searching && values === undefined;
-      for (const { option, value } of options(setting)) {
-        option.hidden = values instanceof Set && !values.has(value);
-      }
-      const row = setting.querySelector<HTMLDetailsElement>('.ns-row');
-      if (searching && row) row.open = values instanceof Set || found.size === 1;
-    }
-    for (const part of all<HTMLElement>('[data-option-group]')) {
-      part.hidden = !all('[data-option]:not([hidden])', part).length;
-    }
-    more.hidden = searching;
-    if (searching) list.hidden = false;
-    for (const group of groups) {
-      group.hidden = searching && !all('[data-setting]:not([hidden])', group).length;
-      if (searching) group.open = true;
-    }
-    if (!searching) {
-      before?.();
-      before = undefined;
-      nameMore();
-    }
-    q('[data-find-result]').textContent = !searching
-      ? ''
-      : found.size
-      ? `${found.size} ${found.size === 1 ? 'setting' : 'settings'} found.`
-      : `No setting matches "${query}".`;
+    if (runSearch) return runSearch();
+    import('./builder-search.ts').then(({ settingsSearch }) => {
+      if (runSearch) return;
+      runSearch = settingsSearch(root, nameMore);
+      runSearch();
+    }).catch(() => {
+      q('[data-find-result]').textContent =
+        'Search could not load. Check your connection and try again.';
+    });
   };
   find.addEventListener('input', search);
   find.addEventListener('keydown', (event) => {

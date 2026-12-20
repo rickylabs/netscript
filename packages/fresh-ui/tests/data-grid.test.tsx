@@ -217,6 +217,20 @@ Deno.test('DataGrid Renderable headers carry native sort and separate plain mobi
   assertEquals(descendants(grid).filter((n) => n.type === 'button').length, 1);
 });
 
+Deno.test('DataGrid header cells carry the treatment of their column', () => {
+  const grid = DataGrid({
+    columns: [
+      { key: 'name', header: 'Name', render: () => 'A' },
+      { key: 'total', header: 'Total', cell: 'num', render: () => '12' },
+    ],
+    rows: [{ id: 'one', data: {} }],
+  });
+  assertEquals(part(grid, 'header-cell').map((node) => node.props['data-variant']), [
+    undefined,
+    'num',
+  ]);
+});
+
 Deno.test('DataGrid zero-column actions remain native and root attributes/styles survive SSR', () => {
   let opened = 0;
   const grid = DataGrid<Session>({

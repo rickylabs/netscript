@@ -56,6 +56,7 @@ import {
   type CssTokenContrastReport,
   type CssTokenScheme,
   radiusToCorners,
+  type ThemeErrorPalette,
 } from './theme-contract.ts';
 
 const SCHEMES = ['light', 'dark'] as const;
@@ -433,6 +434,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     dark: { base: {}, oklch: {}, mix: {} },
   };
   const adjustments: BrandColorAdjustment[] = [];
+  const candidates: Partial<Record<CssTokenScheme, (palette: ThemeErrorPalette) => string>> = {};
   const solved: Partial<Record<CssTokenScheme, { primary: string; foreground: string }>> = {};
   for (const scheme of SCHEMES) {
     const color = scheme === 'dark' ? ownDark ?? primary : primary;
@@ -477,16 +479,29 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       adjustments.push(...brand.adjustments);
       solved[scheme] = { primary: hexOf(brand.primary), foreground: hexOf(brand.foreground) };
     }
-    if (errors) {
-      const errorColors = deriveErrorColors({
-        scheme,
-        palette: errors,
-        roles: themeRoles,
-        themeColor: hasSurfaceChange ? colorReader(current(), scheme) : themeColor,
-        referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
-      });
-      Object.assign(layer.base, errorColors.base);
-      Object.assign(layer.oklch, errorColors.oklch);
+    if (errors || color) {
+      const neutral = current();
+      const errorColorsFor = (palette: ThemeErrorPalette) =>
+        deriveErrorColors({
+          scheme,
+          palette,
+          roles: themeRoles,
+          themeColor: hasSurfaceChange ? colorReader(neutral, scheme) : themeColor,
+          referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
+        });
+      // Derive alternatives from the original palette so clipping a shade cannot cause a cycle.
+      candidates[scheme] = (palette) => {
+        const alternate = errorColorsFor(palette);
+        const fill = colorReader({ ...neutral, ...alternate.base, ...alternate.oklch }, scheme)(
+          'destructive',
+        );
+        return hexOf(fill!);
+      };
+      if (errors) {
+        const errorColors = errorColorsFor(errors);
+        Object.assign(layer.base, errorColors.base);
+        Object.assign(layer.oklch, errorColors.oklch);
+      }
     }
     if (lines) {
       const lineColors = deriveLineColors({
@@ -676,8 +691,16 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   };
   const lightError = resolvedError('light');
   const darkError = resolvedError('dark');
-  const alike = [[solved.light?.primary, lightError], [solved.dark?.primary, darkError]]
-    .find(([primary, error]) => primary && error && errorColorIsClose(primary, error));
+  const modes = SCHEMES.flatMap((scheme) => {
+    const primary = solved[scheme]?.primary;
+    const error = scheme === 'dark' ? darkError : lightError;
+    const candidate = candidates[scheme];
+    return primary && error && candidate ? [{ scheme, primary, error, candidate }] : [];
+  });
+  const similarErrors = modes.filter(({ primary, error }) => errorColorIsClose(primary, error)).map(
+    ({ scheme }) => scheme,
+  );
+  const suggestedErrors = similarErrors.length ? suggestedErrorPalette(modes, errors) : undefined;
   const fontImports = resolveThemeFontImports(language, {
     light: { ...resolved.light.customProps, ...layers.light.base },
     dark: { ...resolved.dark.customProps, ...layers.dark.base },
@@ -712,7 +735,8 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(errors ? { errors } : {}),
     ...(lightError ? { lightError } : {}),
     ...(darkError ? { darkError } : {}),
-    ...(alike ? { suggestedErrors: suggestedErrorPalette(alike[0]!, alike[1]!) } : {}),
+    ...(similarErrors.length ? { similarErrors } : {}),
+    ...(suggestedErrors ? { suggestedErrors } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(corners ? { corners } : {}),
     ...(cardCorners ? { cardCorners } : {}),

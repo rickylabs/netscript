@@ -307,6 +307,8 @@ export interface BrandThemeResult {
   readonly lightError?: string;
   /** Resolved Dark-mode error color (`--ns-destructive`) in sRGB hex. */
   readonly darkError?: string;
+  /** Modes in which the chosen brand and error colors may look alike. */
+  readonly similarErrors?: readonly CssTokenScheme[];
   /** Another error color, when the brand color is hard to tell apart from the present one. */
   readonly suggestedErrors?: ThemeErrorPalette;
   /** Applied radius preset, when `--radius` was provided. */

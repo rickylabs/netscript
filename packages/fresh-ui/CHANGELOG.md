@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,
+  rounded rows and the form of the chosen tab come from the roles `--ns-card-*`, `--ns-table-*` and
+  `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. Cards
+  and tables of NS One do not change.
+- A card is one surface without lines between title, content and buttons. The Studio themes keep a
+  quiet line between them and a footer with its own ground.
+- Studio Utility: rows of `ResponsiveTable` and `DataGrid` are 44 px high, and the lines between them
+  go from edge to edge.
+- `Tabs` has a style in every theme, also in NS One. It had one in Studio Utility only.
+- `ToggleGroup`: in a narrow place a joined row scrolls sideways, separate buttons wrap, and a count
+  stays beside its label. The count of an idle choice has enough contrast to read. The items of a
+  vertical group have one width and start on one line.
+- `DataGrid`: the header of a number column stands above its numbers. The header cell has the
+  `data-variant` of its column.
+- A row of `DataGrid` and `ResponsiveTable` shows hover in every theme. In seven themes the pointer
+  changed nothing.
+- `Button`: the variants `secondary` and `destructive` take the hover colors of their theme. Under the
+  pointer, a secondary button lost its fill and its border, and a destructive button turned pale red
+  with white text. NS One does not change.
+- `ResponsiveTable` and the A2UI `Table` keep columns at every width with `layout='row'`. The default
+  `auto` layout turns rows into labeled cards when the table gets narrow. Existing A2UI tables with
+  `layout='stacked'` keep that responsive behavior.
+- Rows and chosen tabs stay visible with forced colors, and the lines between rows are printed.
+- The title of a card without a description stands in the middle of its action.
+- Liquid and macOS 27: the window has another ground than its cards and its sidebar. The cards were
+  hard to see.
+- The examples of `MessageScroller`, `Resizable` and `ScrollArea` give the height with a unit,
+  `style={{ height: '320px' }}`. Preact 11 ignores a plain number, so the area had no height limit.
 - Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
   (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
   button less and one more) and `Facts` (labels with their values in rows).
@@ -30,6 +58,17 @@
 - `Input`, `Textarea`, `Select`, `Checkbox` and `Switch` with `error` set `aria-invalid` on the native
   control.
 - `CommandPalette` without a dialog says that Esc clears the search. It said "to close".
+- `Message`: `children` places content below the text, such as rendered Markdown, and `actions`
+  places buttons or forms below the message. Without `actions` there are no buttons. The old "Copy"
+  and "Regenerate" did nothing, so they and the style `ns-msg-action` are gone.
+- `PromptInput` without `onSubmit` lets the browser send the form, with the text, the model and the
+  toggles. `fieldName` is the name of the text, by default `message`. While `busy`, the next text can
+  be written and the field keeps the focus, but nothing can be sent. `defaultText` is the text at the
+  start, such as one that the server could not accept. With `models`, a `model` that is missing or not
+  in the list means the first model, in the picker, in the form and in `onSubmit`.
+- `ToolApprovalCard`: `actions` takes controls of the app, such as a form for each answer, in a card
+  without `intentId`. The app disables them while the state is `submitting`. `children` shows more
+  about the request, such as the text that will be saved.
 - Add `fills` to `IconGlyphDefinition`: a color for each path of a filled glyph, or `undefined` for a
   path that keeps the text color. `defineIconSet` rejects a list with another length.
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
@@ -162,13 +201,13 @@
   the check `isThemeGray` from `token-config`.
 - Add `sidebar`, `topbar`, `scheme` and `errors` to `ThemeSettings`, `THEME_SETTINGS` and `ui:theme`
   (`--sidebar`, `--topbar`, `--scheme`, `--errors`). `sidebar` and `topbar` (`page`, `light`, `dark`,
-  `brand`) give these two parts of an app their own color, and everything inside them takes matching
-  text, lines and buttons. `checkTokensCssContrast` measures these areas too. `scheme` (`device`,
-  `light`, `dark`) is the mode for a visitor who has not chosen one. `errors` (`orange`, `crimson`,
-  `magenta`) is the color of errors and delete buttons. The new exports of
+  `brand`) set the colors of `SidebarShell` navigation and its top bar. `checkTokensCssContrast`
+  measures these areas too. `scheme` (`device`, `light`, `dark`) sets the start mode. `errors`
+  (`orange`, `crimson`, `magenta`) changes the color of errors and delete buttons. The new exports of
   `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens` are `THEME_AREA_SURFACES`,
-  `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types. `suggestedErrors` in
-  `BrandThemeResult` is another error color, when the brand color is close to the present one.
+  `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types.
+  `BrandThemeResult.similarErrors` lists the modes where brand and error colors may look alike.
+  `suggestedErrors` names a candidate palette when one improves the result across both modes.
 - Add `corners`, `card-corners`, `button-corners`, `field-corners`, `density`, `shadows`, `borders` and
   `lines` to `ThemeSettings`, `THEME_SETTINGS` and `ui:theme`. `corners` (`sharp`, `small`, `medium`,
   `large`, `round`) counts for every part, and the next three change one of them. `density` (`dense`,

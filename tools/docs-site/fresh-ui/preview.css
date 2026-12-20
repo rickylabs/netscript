@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-html { background: var(--ns-bg); color: var(--ns-fg); font-family: var(--ns-font-sans); font-synthesis-weight: var(--ns-font-synthesis-weight, auto); color-scheme: light dark; }
+html { --ns-font-synthesis-weight: auto; background: var(--ns-bg); color: var(--ns-fg); font-family: var(--ns-font-sans); font-synthesis-weight: var(--ns-font-synthesis-weight); color-scheme: light dark; }
 :root[data-scheme='light'] { color-scheme: light; }
 :root[data-scheme='dark'] { color-scheme: dark; }
 body { margin: 0; padding: var(--ns-space-4); }

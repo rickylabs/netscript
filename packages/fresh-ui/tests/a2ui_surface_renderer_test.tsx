@@ -26,6 +26,7 @@ import {
   FRESH_UI_A2UI_CATALOG,
   FRESH_UI_A2UI_CATALOG_ID,
   FRESH_UI_CATALOG_COMPONENT_ENTRIES,
+  type FreshUiTableProps,
 } from '../src/a2ui/mod.ts';
 import { createMcpAppComponent } from '../src/mcp-apps/mod.ts';
 import { flushPreactTicks, installMinimalDom } from './_fixtures/minimal-dom.ts';
@@ -937,6 +938,27 @@ Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming
   assert(!wireHtml.includes('data-part="indicator" aria-hidden="true">✓<'));
   assertStringIncludes(wireHtml, 'data-variant="info" data-emphasis="subtle"');
   assertEquals(wireHtml.split('class="ns-badge"').length - 1, 2); // ToolCallCard + status cell only
+});
+
+Deno.test('A2UI Table keeps columns only for row and accepts existing stacked layouts', () => {
+  for (const layout of ['row', 'auto', 'stacked', undefined] as const) {
+    const store = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+    const props: FreshUiTableProps = layout === undefined ? {} : { layout };
+    const result = store.processMessage({
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'ranking',
+        catalogId: FRESH_UI_A2UI_CATALOG_ID,
+        components: [{ id: 'root', component: 'Table', ...props }],
+      },
+    });
+    assert(result.ok, JSON.stringify(result.errors));
+    const html = renderToString(
+      h(A2uiSurface, { store, surfaceId: 'ranking', catalogs: [FRESH_UI_A2UI_CATALOG] }),
+    );
+    assertStringIncludes(html, 'data-a2ui-component="Table"');
+    assertEquals(html.includes('data-layout="row"'), layout === 'row');
+  }
 });
 
 Deno.test('A2uiSurface transitions chrome to error state with role=alert on fatal root render failure while preserving child fallbacks and retry recovery', async () => {

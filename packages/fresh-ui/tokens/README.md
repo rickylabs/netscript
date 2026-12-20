@@ -59,7 +59,8 @@ and shape settings (`corners`, `card-corners`, `button-corners`, `field-corners`
    `--ns-font-synthesis-weight: none` keeps the browser from drawing a bold itself.
 8. `deriveAreaRules` writes rules for `sidebar` and `topbar`. Each sets every color
    role again that differs in this area, and the roles that refer to it. The top bar
-   stays opaque, and the contrast pairs are corrected inside each area.
+   stays opaque, and the contrast pairs are corrected inside each area. When navigation
+   moves from the top bar into an open phone drawer, it uses the sidebar colors.
 
 `BrandThemeResult.adjustments` lists each correction (with `area` when it applies to
 the sidebar or top bar). `checkTokensCssContrast` evaluates each area rule as a

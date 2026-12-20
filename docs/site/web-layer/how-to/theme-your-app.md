@@ -117,12 +117,16 @@ Buttons keep the color in light mode. Where it has too little contrast, for exam
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
 yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
-light the page and the cards are. All three count for light and dark mode. `--sidebar` and
-`--topbar` give these two parts their own color. `--scheme` sets the mode for a visitor who has not
-chosen one, and the choice of a visitor always wins. `--errors` changes the color of errors and
-delete buttons.
+light the page and the cards are. All three apply in light and dark mode.
 
-Eight more flags set the form of the parts:
+Use `--sidebar` and `--topbar` to set the colors of `SidebarShell` navigation and its top bar.
+`--errors` changes the color of error messages, invalid fields and delete buttons. The CLI warns
+when a custom brand color resembles the error color.
+
+`--scheme` sets the start mode in `assets/theme-preset.json`. With JavaScript, saved preferences
+override the start mode. A visitor who selects the system setting follows the device on every visit.
+
+Use these flags to change shape and spacing.
 
 ```sh
 netscript ui:theme --corners large --button-corners round --density airy --shadows offset --borders thick --lines ink

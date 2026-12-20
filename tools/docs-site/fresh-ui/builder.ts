@@ -2,17 +2,6 @@ import type {
   ThemeSettingName,
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import {
-  THEME_AREA_SURFACES,
-  THEME_BORDER_PRESETS,
-  THEME_CORNER_PRESETS,
-  THEME_DENSITY_PRESETS,
-  THEME_GRAY_NAMES,
-  THEME_GROUND_PRESETS,
-  THEME_LINE_PRESETS,
-  THEME_SHADOW_PRESETS,
-  THEME_TINT_LEVELS,
-} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import type { BrandOutcome } from './brand.ts';
 import { narrowLayout } from './builder-narrow.ts';
 import { settingsPanel } from './builder-panel.ts';
@@ -25,20 +14,13 @@ import {
   redo,
   sameLook,
   type ShownValue,
-  shuffle,
   startHistory,
   switchTheme,
   undo,
   withFonts,
   withSetting,
 } from './builder-state.ts';
-import {
-  BRAND_CHOICES,
-  DEFAULT_ICON_LIBRARY,
-  DEFAULT_PRESET,
-  DEFAULT_SCREEN,
-  ICON_LIBRARIES,
-} from './catalog.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 import {
   FONT_PAIRS,
   FONT_SETTINGS,
@@ -69,7 +51,6 @@ const VALUE_WORDS = {
     sidebar: 'sidebar',
     topbar: 'top bar',
     errors: 'errors',
-    scheme: 'at the start',
   },
   shape: {
     corners: 'corners',
@@ -140,9 +121,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let waiting = true;
   let use = 'new';
   let explicitScheme: 'light' | 'dark' | undefined;
+  const device = matchMedia('(prefers-color-scheme: dark)');
   const scheme = (): 'light' | 'dark' => {
     const { scheme: first } = history.look.settings;
-    return explicitScheme ?? (first === 'light' || first === 'dark' ? first : docsScheme());
+    return explicitScheme ??
+      (first === 'light' || first === 'dark' ? first : device.matches ? 'dark' : 'light');
   };
   /** A message stays until the next change, and at most some seconds. */
   let hiding: ReturnType<typeof setTimeout> | undefined;
@@ -309,8 +292,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       const [own, ofCard] = scheme() === 'dark'
         ? [outcome?.darkError, errorDark]
         : [outcome?.lightError, error];
-      q<HTMLElement>('[data-error-chip]').style.setProperty('--chip', own ?? ofCard!);
-      q<HTMLElement>('[data-errors-close]').hidden = !outcome?.suggestedErrors;
+      const errorColor = own ?? ofCard!;
+      q<HTMLElement>('[data-error-chip]').style.setProperty('--chip', errorColor);
+      root.style.setProperty('--error-choice', errorColor);
     }
     return { css, settings: own };
   };
@@ -462,6 +446,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       [
         primary ? current('primary') : dark ? `Dark mode ${dark}` : '',
         ...inWords('color'),
+        look.settings.scheme ? `Start mode: ${current('scheme')}` : '',
       ].filter(Boolean).join(', ') || FROM_THEME,
     );
     text('[data-group-values="shape"]', inWords('shape').join(', ') || FROM_THEME);
@@ -515,6 +500,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     showSurfaces(look);
     showAreas(look);
+    if (checked) colorPanel!.showSamples(root, checked.outcome, scheme());
     showFonts(look);
     showShape(look);
     showChoice('icons', icons);
@@ -581,7 +567,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           OWN_VALUES.filter((name) => history.look.settings[name]).map((name) =>
             `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
           ).join('')
-        }Icons: ${iconLabel(iconsOf(history.look))}${
+        }${checked?.outcome.errorWarning ?? ''} Icons: ${iconLabel(iconsOf(history.look))}${
           iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
         }.`,
       );
@@ -603,29 +589,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     changeSetting(history.look, name, value, locks, shown);
   const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
   const takeShuffle = (): void => {
-    const choices = {
-      themes: themes.map(({ value }) => value),
-      colors: BRAND_CHOICES.map(({ color }) => color),
-      grays: THEME_GRAY_NAMES,
-      tints: THEME_TINT_LEVELS,
-      grounds: THEME_GROUND_PRESETS,
-      // The colors of the page are the start of most themes, so they would change nothing.
-      areas: THEME_AREA_SURFACES.filter((surface) => surface !== 'page'),
-      fonts: FONT_PAIRS,
-      corners: THEME_CORNER_PRESETS,
-      densities: THEME_DENSITY_PRESETS,
-      shadows: THEME_SHADOW_PRESETS,
-      borders: THEME_BORDER_PRESETS,
-      lines: THEME_LINE_PRESETS,
-      icons: ICON_LIBRARIES.map(({ id }) => id),
-    };
-    let look = history.look;
-    // With many locks a random result can be the present look, so shuffle tries again.
-    for (let round = 0; round < 40 && sameLook(look, history.look); round++) {
-      look = shuffle(history.look, locks, choices, shown);
-    }
-    say(sameLook(look, history.look) ? 'Shuffle found nothing to change with these locks.' : '');
-    apply(look);
+    const current = history;
+    import('./builder-shuffle.ts').then(({ shuffledLook }) => {
+      if (current !== history) return;
+      const look = shuffledLook(history.look, locks, shown, themes.map(({ value }) => value));
+      say(look === history.look ? 'Shuffle found nothing to change with these locks.' : '');
+      apply(look);
+    }).catch(fail);
   };
   const showLocks = (): void => {
     for (const button of all('[data-lock]')) {
@@ -690,9 +660,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       update();
     }
   });
-  new MutationObserver(() => {
-    if (!explicitScheme) update();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
+  device.addEventListener('change', () => {
+    if (!explicitScheme && !history.look.settings.scheme) update();
+  });
 
   /** Reading another way to write a color loads the color module. The last entry of a field counts. */
   const entries = { primary: 0, 'primary-dark': 0 };
@@ -781,12 +751,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       3_000,
     );
   });
-  onClick('[data-use-errors]', () => {
+  onClick('[data-use-errors]', (button) => {
     const errors = checked?.outcome.suggestedErrors;
     if (!errors) return;
     apply(change('errors', errors));
-    say(`Error color: ${radio('errors', errors)!.dataset.label}.`);
-    colorField('primary').focus();
+    colorField(button.dataset.useErrors === 'primary-dark' ? 'primary-dark' : 'primary').focus();
   });
   onClick('[data-shuffle]', takeShuffle);
   onClick('[data-undo]', () => step(undo));
