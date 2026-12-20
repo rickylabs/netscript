@@ -64,7 +64,7 @@ export function scoreExtras(snapshot: FrozenDocsSnapshot, side: 'old' | 'new') {
   return async (
     q: DocQuestion,
     g: GuidanceResult,
-    find: (intent: string) => Promise<GuidanceResult>,
+    find: (intent: string, limit?: number) => Promise<GuidanceResult>,
     matches: (text: string, fact: DocFact) => boolean,
   ): Promise<ExtraScore> => {
     const expected = new Set(q.pages[side].map(normalizeDocsSlug));
@@ -74,10 +74,11 @@ export function scoreExtras(snapshot: FrozenDocsSnapshot, side: 'old' | 'new') {
     for (const w of words) {
       if ((await find(w.question)).recommendations.slice(0, 3).some(right)) otherWordsHits++;
     }
-    const related = g.recommendations.slice(0, 8).filter(right).flatMap((r) =>
-      graph.get(r.slug + '#' + r.section) ?? []
-    );
     const links = q.extra?.links?.[side];
+    const top8 = links && expected.size && g.related.length > 0
+      ? (await find(q.question, 8)).recommendations.slice(0, 8)
+      : g.recommendations.slice(0, 8);
+    const related = top8.filter(right).flatMap((r) => graph.get(r.slug + '#' + r.section) ?? []);
     let linksHits = 0, linksTotal = 0;
     if (links && expected.size) {
       for (const relation of ['prerequisite', 'next'] as const) {

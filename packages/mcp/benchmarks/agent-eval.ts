@@ -470,11 +470,55 @@ export async function loadQuestions(
     const extraFile = join(dirname(file), 'extra', basename(file));
     const extras = new Map<string, ExtraChecks>();
     try {
-      for (const check of JSON.parse(await Deno.readTextFile(extraFile)) as ExtraChecks[]) {
-        if (extras.has(check.question)) {
-          throw new Error(extraFile + ' repeats ' + check.question + '. Combine its checks.');
+      const parsedExtra: unknown = JSON.parse(await Deno.readTextFile(extraFile));
+      if (!Array.isArray(parsedExtra)) {
+        throw new Error(`${extraFile}:1 Expected a JSON array of extra checks.`);
+      }
+      for (const entry of parsedExtra) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          throw new Error(`${extraFile}:1 Each extra check entry must be an object.`);
         }
-        extras.set(check.question, check);
+        const rec = entry as Record<string, unknown>;
+        if (typeof rec.question !== 'string' || !rec.question.trim()) {
+          throw new Error(`${extraFile}:1 Extra check entry needs a non-empty question id.`);
+        }
+        if (extras.has(rec.question)) {
+          throw new Error(extraFile + ' repeats ' + rec.question + '. Combine its checks.');
+        }
+        if (rec.wordings !== undefined) {
+          if (!Array.isArray(rec.wordings)) {
+            throw new Error(`${extraFile}:1 "${rec.question}" wordings must be an array.`);
+          }
+          for (const w of rec.wordings) {
+            const wr = w as Record<string, unknown> | null;
+            if (
+              !wr || typeof wr !== 'object' ||
+              !['typo', 'other-framework', 'error', 'vague'].includes(String(wr.kind)) ||
+              typeof wr.question !== 'string' || !wr.question.trim()
+            ) {
+              throw new Error(
+                `${extraFile}:1 "${rec.question}" has an invalid wording entry.`,
+              );
+            }
+          }
+        }
+        if (rec.links !== undefined) {
+          const lr = rec.links as Record<string, unknown> | null;
+          for (const side of ['old', 'new'] as const) {
+            const sideLinks = lr?.[side] as Record<string, unknown> | undefined;
+            if (
+              !sideLinks || typeof sideLinks !== 'object' ||
+              !Array.isArray(sideLinks.prerequisite) || !Array.isArray(sideLinks.next) ||
+              !sideLinks.prerequisite.every((v) => typeof v === 'string' && v.trim()) ||
+              !sideLinks.next.every((v) => typeof v === 'string' && v.trim())
+            ) {
+              throw new Error(
+                `${extraFile}:1 "${rec.question}" needs links.${side}.prerequisite and links.${side}.next string arrays.`,
+              );
+            }
+          }
+        }
+        extras.set(rec.question, rec as unknown as ExtraChecks);
       }
     } catch (e) {
       if (!(e instanceof Deno.errors.NotFound)) throw e;
@@ -561,6 +605,16 @@ export async function loadQuestions(
       };
       if (groupFilter === undefined || question.group === groupFilter) {
         questions.push(question);
+      }
+    }
+    const idsInFile = new Set(
+      (parsed as Record<string, unknown>[]).map((entry) => String(entry.id)),
+    );
+    for (const extraId of extras.keys()) {
+      if (!idsInFile.has(extraId)) {
+        throw new Error(
+          `${extraFile}:1 Extra check references unknown question "${extraId}" (not in ${file}).`,
+        );
       }
     }
   }
@@ -668,12 +722,15 @@ export async function evaluateCorpus(options: {
   });
 
   const extras = scoreExtras(snapshot, options.side);
-  const find = async (intent: string) => {
+  const find = async (intent: string, limit?: number) => {
     const reply = await server.handle({
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'find_guidance', arguments: { intent } },
+      params: {
+        name: 'find_guidance',
+        arguments: limit === undefined ? { intent } : { intent, limit },
+      },
     });
     if (!reply?.result || reply.error || reply.result.isError) {
       throw new Error('find_guidance failed. Check the documentation snapshot.');

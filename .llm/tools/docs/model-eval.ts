@@ -104,7 +104,14 @@ async function complete(
       state.toolCalls++;
       const result = await docs.call(message.name, message.arguments ?? {});
       state.history.push({ name: message.name, arguments: message.arguments, result });
-    } else state.answer = typeof message?.answer === 'string' ? message.answer : '';
+    } else if (typeof message?.answer === 'string' && message.answer.trim().length > 0) {
+      state.answer = message.answer;
+    } else {
+      throw new Error(
+        'docs_reader did not return a non-empty string answer after ' + state.toolCalls +
+          ' tool calls. Re-run to retry this turn.',
+      );
+    }
     state.minutes += (performance.now() - start) / 60000;
     const temp = path + '.tmp';
     await Deno.writeTextFile(temp, JSON.stringify(state), { mode: 0o600 });
@@ -181,14 +188,28 @@ export async function modelEval(
     }
   }
   const plan = { model: reader.model, pending, stored: jobs.length - pending };
+  if (o.sample && o.countsOnly) {
+    throw new Error('--sample cannot be combined with --counts-only.');
+  }
   if (o.dryRun) return plan;
+  if (o.sample) {
+    const samples: { side: Side; id: string; question: string; run: number; answer: string }[] = [];
+    let storedCount = 0;
+    for (const { side, q, state, run } of jobs) {
+      if (state?.answer === undefined) continue;
+      storedCount++;
+      if (storedCount % 5 === 1) {
+        samples.push({ side, id: q.id, question: q.question, run, answer: state.answer });
+      }
+    }
+    return { samples };
+  }
   if (pending > 50 && !o.yes) {
     throw new Error(pending + ' model runs remain. Pass --yes to start them.');
   }
   await Deno.mkdir(o.dir, { recursive: true, mode: 0o700 });
   const servers: Partial<Record<Side, Awaited<ReturnType<typeof docsTools>>>> = {};
   const marks: Mark[] = [];
-  const samples: string[] = [];
   for (const { path, side, q, state, run } of jobs) {
     const record = state ??
       {
@@ -221,9 +242,7 @@ export async function modelEval(
       turns,
       grade: await gradeAnswer(q, answer, o.factMatches),
     });
-    if (o.sample && !o.countsOnly && marks.length % 5 === 1) samples.push(answer);
   }
-  if (o.sample && !o.countsOnly) return { samples };
   const results = [...new Set(marks.map((m) => m.side + ':' + m.id))].map((key) => {
     const runs = marks.filter((m) => m.side + ':' + m.id === key);
     const { side, id, group, api } = runs[0]!;

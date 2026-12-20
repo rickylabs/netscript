@@ -44,7 +44,7 @@ export function commandReader(): Reader {
         ],
         stdin: 'piped',
         stdout: 'piped',
-        stderr: 'null',
+        stderr: 'piped',
         signal: AbortSignal.timeout(180000),
       }).spawn();
       const writer = child.stdin.getWriter();
@@ -52,8 +52,13 @@ export function commandReader(): Reader {
       await writer.close();
       const output = await child.output();
       if (!output.success) {
+        const stderr = new TextDecoder().decode(output.stderr)
+          .replace(/(?:sk-ant-[\w-]+|Bearer\s+\S+)/gi, '[redacted]')
+          .trim()
+          .slice(0, 300);
         throw new Error(
           'docs_reader exited with code ' + output.code +
+            (stderr ? ': ' + stderr : '') +
             '. Check the CLI login and the model in harness.config.json.',
         );
       }

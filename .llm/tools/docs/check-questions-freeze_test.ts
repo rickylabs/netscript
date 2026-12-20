@@ -143,6 +143,18 @@ Deno.test('runFreezeCheck resolves merge-base, fails closed on missing refs, and
       assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, f);
       await Deno.writeTextFile(f, '[]');
     }
+    // Post-merge add, delete, and symlink replacement under extra/ must all fail closed.
+    const addedExtra = join(qDir, 'extra/g01.json');
+    await Deno.writeTextFile(addedExtra, '[]');
+    assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, 'add');
+    await Deno.remove(addedExtra);
+
+    await Deno.remove(protectedFiles[0]!);
+    assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, 'delete');
+    await Deno.symlink(qFile, protectedFiles[0]!);
+    assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, 'symlink');
+    await Deno.remove(protectedFiles[0]!);
+    await Deno.writeTextFile(protectedFiles[0]!, '[]');
     // Completing pending changed-API facts passes.
     const completedChanged: DocQuestion = {
       ...pendingChangedQuestion,

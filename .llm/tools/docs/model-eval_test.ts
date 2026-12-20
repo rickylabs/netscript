@@ -27,6 +27,12 @@ Deno.test('reader checks facts, removed names, command tree, options and R1 comp
     (await grade('deno install --name netscript --global jsr:@netscript/cli\nnetscript init app'))
       .passed,
   );
+  assert(
+    (await grade(
+      'Use netscript in CI via `deno install --name=netscript` (`netscript init app # -bad`).',
+    ))
+      .passed,
+  );
   for (
     const s of [
       'Init',
@@ -88,7 +94,12 @@ Deno.test('reader resumes after a tool, caps calls, counts two passes, and keeps
     await assertRejects(() => modelEval(many, reader), Error, '--yes');
     assertEquals(turns, 0);
     await assertRejects(() => modelEval(options, reader), Error, 'interrupted');
-    const result = await modelEval({ ...options, countsOnly: true, sample: true }, reader);
+    await assertRejects(
+      () => modelEval({ ...options, countsOnly: true, sample: true }, reader),
+      Error,
+      '--sample',
+    );
+    const result = await modelEval({ ...options, countsOnly: true }, reader);
     assertEquals(turns, 22);
     assert(!JSON.stringify(result).includes('private-'));
     const [summary] = result.summaries as {
@@ -102,7 +113,13 @@ Deno.test('reader resumes after a tool, caps calls, counts two passes, and keeps
     assertEquals(summary!.all.correct, 2);
     assertEquals(summary!.all.toolCalls, 18);
     assertEquals(summary!.all.tokens, 210);
-    assertEquals((await modelEval({ ...options, sample: true }, reader)).samples, ['init']);
+    assertEquals((await modelEval({ ...options, sample: true }, reader)).samples, [{
+      side: 'old',
+      id: 'private-id',
+      question: 'private-question',
+      run: 1,
+      answer: 'init',
+    }]);
     assertEquals(turns, 22);
     const receipts = [];
     for await (const entry of Deno.readDir(dir)) {
