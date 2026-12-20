@@ -23,7 +23,7 @@ Use Linux or macOS with Deno {{version.deno}}, the Aspire CLI {{version.aspire}}
 
 <!-- role: step -->
 
-## Create the assistant
+## Create the assistant project
 
 <!-- role: code -->
 <!-- file: Terminal | choices: theme -->
@@ -114,10 +114,11 @@ The local inbox closes if other computers can reach the development server. Leav
 
 <!-- role: body -->
 
-Select **New chat** at `/chat`. Send `Save a note about the release checklist`. The `assistant`
-service saves the message and queues an answer through `workers-api`. The `workers` process runs
-`workers/jobs/answer.ts`. The web app reads the private answer from `streams`. The chat at
-`/chat/[thread]` receives updates over server-sent events from `/chat/[thread]/turns/[turn]/stream`.
+Open `/chat` (or select **New chat**). Send `Save a note about the release checklist`. The
+`assistant` service saves the message and queues an answer through `workers-api`. The `workers`
+process runs `workers/jobs/answer.ts`. The web app reads the private answer from `streams`. The chat
+at `/chat/[thread]` receives updates over server-sent events from
+`/chat/[thread]/turns/[turn]/stream`.
 
 <!-- role: result -->
 
@@ -167,7 +168,7 @@ Open `/usage` to compare token counts by model and day.
 
 **Message:** `The model did not answer.` **Cause:** The worker could not get an answer from the
 provider. **Fix:** Check the provider key in the worker environment and the model name in
-`ai/models.ts`. Restart the worker and select Try again in the chat.
+`ai/models.ts`. Restart the worker and select **Try again** in the chat.
 
 <!-- role: step -->
 

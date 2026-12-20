@@ -581,12 +581,12 @@ Run the web app and add a members service.
 
 <!-- role: subsection -->
 
-### [Run the shop starter](/starters/shop/)
+### [Run a starter](/starters/shop/)
 
 <!-- role: body -->
 
-Fulfil an order, approve a note in the [assistant](/starters/assistant/) or track a visit in
-[analytics](/starters/analytics/).
+Fulfil an order in the [shop](/starters/shop/), approve a note in the
+[assistant](/starters/assistant/) or track a visit in [analytics](/starters/analytics/).
 
 <!-- role: subsection -->
 

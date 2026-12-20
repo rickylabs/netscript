@@ -136,6 +136,9 @@ docs/content/guides/jobs/run-a-job.md	doc:public-page	S11	prose sweep + #1000 te
 docs/content/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/cli/service-add.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/sdk/client.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/start/create-a-project.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/starters/analytics.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/starters/assistant.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/starters/shop.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/presentation/brand/catalog.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/render.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
