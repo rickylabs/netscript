@@ -1,0 +1,237 @@
+import { assert, assertEquals, assertNotMatch, assertStringIncludes } from '@std/assert';
+import { ChartProvider } from '../../src/runtime/chart-provider.tsx';
+import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
+import { Scatter } from '../../src/plots/scatter.tsx';
+import { Funnel } from '../../src/questions/funnel.tsx';
+import { Goal } from '../../src/questions/goal.tsx';
+import { Ranking } from '../../src/questions/ranking.tsx';
+import { Share } from '../../src/questions/share.tsx';
+import { Trend } from '../../src/questions/trend.tsx';
+import type { ChartStatus } from '../../src/domain/root.ts';
+import { benchmarks, many, type Part, sources, steps, teamsOverTime } from '../browser/data.ts';
+import { FIGURES } from '../browser/figures.tsx';
+import { count, handlersOf, html } from './fixtures.tsx';
+
+const SHARE = { title: 'Sources', data: sources, name: 'name', value: 'count' } as const;
+const GOAL = { title: 'Invitations', value: 86, goal: 120 } as const;
+const RANKING = { title: 'Teams', data: teamsOverTime, name: 'team', value: 'members' } as const;
+const FUNNEL = { title: 'Way', data: steps, name: 'name', value: 'count' } as const;
+const SCATTER = {
+  title: 'Benchmarks',
+  data: benchmarks,
+  name: 'name',
+  x: 'milliseconds',
+  y: 'megabytes',
+  xLabel: 'Time',
+  yLabel: 'Memory',
+} as const;
+
+/** The words of a page without its elements. */
+const textOf = (page: string) => page.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
+
+Deno.test('every page of the browser tests has valid HTML and no handler of events', async (t) => {
+  for (const [page, charts] of Object.entries(FIGURES)) {
+    for (const [name, Chart] of Object.entries(charts)) {
+      await t.step(`${page}, ${name}`, () => {
+        const text = html(<Chart />);
+        assertNotMatch(text, /NaN|undefined|Infinity|\[object/);
+        assertNotMatch(text, /type="range"|<button/);
+        assertEquals(handlersOf(<Chart />), []);
+      });
+    }
+  }
+});
+
+Deno.test('every form of a question writes its name, and the theme can choose it', () => {
+  const charts = {
+    share: () => <Share {...SHARE} />,
+    goal: () => <Goal {...GOAL} pace={[1, null]} />,
+    ranking: () => <Ranking {...RANKING} before='yearBefore' history={(row) => row.months} />,
+    funnel: () => <Funnel {...FUNNEL} />,
+  };
+  for (const [question, chart] of Object.entries(charts)) {
+    for (const form of CHART_QUESTIONS[question as keyof typeof charts]) {
+      const page = html(
+        <ChartProvider settings={{ forms: { [question]: form } }}>{chart()}</ChartProvider>,
+      );
+      assertStringIncludes(page, `data-form="${form}"`);
+    }
+  }
+});
+
+Deno.test('a form without its data falls back to the first one', () => {
+  const formOf = (page: string) => /data-form="(\w+)"/.exec(page)?.[1];
+  assertEquals(formOf(html(<Goal {...GOAL} form='pace' />)), 'arc');
+  for (const form of ['range', 'table', 'bump', 'trends'] as const) {
+    assertEquals(formOf(html(<Ranking {...RANKING} form={form} />)), 'bars', form);
+  }
+});
+
+Deno.test('a part below zero has its text and no area', () => {
+  const data = [{ name: 'Paid', count: 30 }, { name: 'Refunds', count: -10 }];
+  for (const form of CHART_QUESTIONS.share) {
+    const page = html(<Share {...SHARE} data={data} form={form} />);
+    // Only a row of columns keeps an empty place.
+    assertEquals(count(page, 'data-part="part"'), form === 'columns' ? 2 : 1, form);
+    assertStringIncludes(page, '<b>-10</b><em>–</em>');
+    assertStringIncludes(page, '<b>30</b><em>100%</em>');
+    assertStringIncludes(page, '20');
+  }
+  const funnel = html(<Funnel {...FUNNEL} data={data} form='bars' />);
+  assertEquals(count(funnel, 'data-part="stay"'), 1);
+  assertStringIncludes(funnel, '<b>-10</b>');
+});
+
+Deno.test('two rows with the same name stay two rows', () => {
+  const data = [{ team: 'Support', members: 4 }, { team: 'Support', members: 2 }];
+  for (const form of ['bars', 'line', 'numbers', 'units', 'rings'] as const) {
+    const page = html(<Ranking {...RANKING} data={data} form={form} />);
+    assertEquals(count(page, '<bdi>Support</bdi>'), 2, form);
+  }
+  assertEquals(count(html(<Share {...SHARE} data={[sources[0], sources[0]]} />), '<li'), 2);
+});
+
+Deno.test('a chart without a value is empty, and a chart of zeros is not', () => {
+  const statusOf = (page: string) => /data-status="(\w+)"/.exec(page)?.[1];
+  const none: Part[] = sources.map((row) => ({ ...row, count: null }));
+  const broken: Part[] = sources.map((row) => ({ ...row, count: NaN }));
+  const zeros = sources.map((row) => ({ ...row, count: 0 }));
+  for (const data of [[], none, broken]) {
+    assertEquals(statusOf(html(<Share {...SHARE} data={data} />)), 'empty');
+    assertEquals(statusOf(html(<Funnel {...FUNNEL} data={data} />)), 'empty');
+    assertEquals(statusOf(html(<Ranking {...FUNNEL} data={data} />)), 'empty');
+  }
+  assertEquals(statusOf(html(<Share {...SHARE} data={zeros} />)), 'ready');
+  assertEquals(statusOf(html(<Funnel {...FUNNEL} data={zeros} />)), 'ready');
+  assertEquals(statusOf(html(<Ranking {...FUNNEL} data={zeros} />)), 'ready');
+  assertEquals(statusOf(html(<Goal {...GOAL} value={null} />)), 'empty');
+  assertEquals(statusOf(html(<Goal {...GOAL} value={0} />)), 'ready');
+  assertEquals(statusOf(html(<Scatter {...SCATTER} data={many(0)} />)), 'empty');
+  const negative = benchmarks.map((row) => ({ ...row, milliseconds: -1 }));
+  assertEquals(statusOf(html(<Scatter {...SCATTER} data={negative} scale='log' />)), 'empty');
+  assertEquals(statusOf(html(<Scatter {...SCATTER} data={negative} />)), 'ready');
+});
+
+Deno.test('the states speak, keep the drawing and have no links', async (t) => {
+  const states: readonly ChartStatus[] = ['ready', 'loading', 'empty', 'unavailable', 'partial'];
+  const href = () => '/place';
+  for (const status of states) {
+    await t.step(status, () => {
+      for (
+        const chart of [
+          <Share {...SHARE} status={status} href={href} />,
+          <Goal {...GOAL} status={status} />,
+          <Ranking {...RANKING} status={status} href={href} />,
+          <Funnel {...FUNNEL} status={status} href={href} />,
+          <Scatter {...SCATTER} status={status} href={href} />,
+        ]
+      ) {
+        const page = html(chart);
+        const drawn = status === 'ready' || status === 'partial';
+        assertStringIncludes(page, `data-status="${status}"`);
+        assertEquals(page.includes('data-part="frame" aria-hidden="true"'), !drawn);
+        assertEquals(page.includes('aria-busy="true"'), status === 'loading');
+        assertEquals(page.includes('role="alert"'), status === 'unavailable');
+        assertEquals(count(page, 'data-part="message"'), status === 'ready' ? 0 : 1);
+        if (!drawn) assertNotMatch(page, /<a |<details/);
+      }
+    });
+  }
+});
+
+Deno.test('a goal says how much is reached, also above the goal and without one', () => {
+  assertStringIncludes(
+    html(<Goal {...GOAL} />),
+    'aria-valuetext="72% of the goal, 86 of 120"',
+  );
+  const over = html(<Goal {...GOAL} value={150} />);
+  assertStringIncludes(over, '125%');
+  assertStringIncludes(over, 'aria-valuemax="150"');
+  const none = html(<Goal {...GOAL} goal={0} form='bar' />);
+  assertStringIncludes(none, '<strong data-part="value">–</strong>');
+});
+
+Deno.test('a small part and a part with something missing are not rounded away', () => {
+  const data = [{ name: 'Most', count: 9_996 }, { name: 'Few', count: 4 }];
+  const page = html(<Share {...SHARE} data={data} />);
+  assertNotMatch(page, /<em>(0|100)%<\/em>/);
+});
+
+Deno.test('a ranking has the values of the drawing as words', () => {
+  const page = html(
+    <Ranking
+      {...RANKING}
+      before='yearBefore'
+      history={(row) => row.months}
+      labels={['Last year', 'Now']}
+      form='bump'
+    />,
+  );
+  assertStringIncludes(page, 'Last year – Now: 28, 30, 31, 36, 39, 42');
+  const table = html(<Ranking {...RANKING} before='yearBefore' form='table' />);
+  assertEquals(count(table, '<tr'), 7);
+  assertStringIncludes(textOf(table), '|All 5|136|140|+2.9%|');
+  const own = { all: '' };
+  assertEquals(
+    html(<Ranking {...RANKING} before='yearBefore' form='table' messages={own} />)
+      .includes('<tfoot'),
+    false,
+  );
+});
+
+Deno.test('a funnel has no part that stayed after a gap or after zero', () => {
+  const data = [40, null, 10, 0, 5].map((value, i) => ({ name: `Step ${i}`, count: value }));
+  const page = html(<Funnel {...FUNNEL} data={data} form='bars' />);
+  assertEquals(page.match(/<em>[^<]*<\/em>/g), [
+    '<em>–</em>',
+    '<em>–</em>',
+    '<em>0%</em>',
+    '<em>–</em>',
+  ]);
+});
+
+Deno.test('long numbers of steps beside each other are short, with all digits as words', () => {
+  const data = steps.map((row) => ({ ...row, count: Number(row.count) * 1e7 }));
+  const page = html(<Funnel {...FUNNEL} data={data} />);
+  assertStringIncludes(page, '<span class="ns-plot-words">4,800,000,000</span>');
+  assertStringIncludes(
+    html(<Funnel {...FUNNEL} data={data} form='bars' />),
+    '<b>4,800,000,000</b>',
+  );
+});
+
+Deno.test('a trend speaks only with a label, and none draws nothing', () => {
+  assertStringIncludes(html(<Trend values={[1, 2]} />), 'aria-hidden="true"');
+  assertStringIncludes(html(<Trend values={[1, 2]} label='Up' />), 'role="img" aria-label="Up"');
+  assertEquals(html(<Trend values={[1, 2]} form='none' />), '');
+  assertStringIncludes(html(<Trend values={[]} suggest='bars' />), 'data-form="bars"');
+});
+
+Deno.test('a scatter plot draws every point and shows 500 rows as a table', () => {
+  const page = html(<Scatter {...SCATTER} data={many(2100)} />);
+  assertEquals(count(page, 'data-part="point"'), 2100);
+  assertEquals(count(page, '<tr'), 501);
+  assertStringIncludes(page, 'The first 500 of 2,100 rows');
+});
+
+Deno.test('a row without a place in the plot stands in the table', () => {
+  const data = [...benchmarks, { name: 'Broken', milliseconds: NaN, megabytes: 3, ours: false }];
+  const page = html(<Scatter {...SCATTER} data={data} />);
+  assertEquals(count(page, 'data-part="point"'), benchmarks.length);
+  assertStringIncludes(page, '<span class="ns-plot-words">no value</span>');
+});
+
+Deno.test('a link of the app cannot run a script', () => {
+  const href = () => 'javascript:alert(1)';
+  for (
+    const chart of [
+      <Share {...SHARE} href={href} />,
+      <Ranking {...RANKING} href={href} />,
+      <Funnel {...FUNNEL} href={href} />,
+      <Scatter {...SCATTER} href={href} />,
+    ]
+  ) {
+    const page = html(chart);
+    assert(!page.includes('javascript:') && !page.includes('<a '));
+  }
+});

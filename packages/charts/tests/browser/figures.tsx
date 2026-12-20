@@ -199,9 +199,9 @@ export const FIGURES: Readonly<Record<string, Readonly<Record<string, () => VNod
     },
     goal: {
       title: `${LONG} and their invitations`,
-      value: 86_000_000_000,
-      goal: 120_000_000_000,
-      pace: [2e10, 5e10, 8.6e10, null],
+      value: 86_000_000,
+      goal: 120_000_000,
+      pace: [2e7, 5e7, 8.6e7, null],
     },
     ranking: {
       title: `${LONG} and their teams`,
@@ -218,7 +218,7 @@ export const FIGURES: Readonly<Record<string, Readonly<Record<string, () => VNod
       data: steps.map((row) => ({
         ...row,
         name: `${row.name} by ${LONG}`,
-        count: Number(row.count) * 1e7,
+        count: Number(row.count) * 1e5,
       })),
     },
   }),

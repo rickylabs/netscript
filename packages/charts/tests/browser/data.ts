@@ -142,13 +142,15 @@ export const benchmarks: readonly Benchmark[] = [
 
 /** A cloud of benchmarks, always the same. The first three are ours. */
 export function many(count: number): Benchmark[] {
+  // Browsers disagree about the last digits of a sine and a power.
+  const rounded = (value: number) => Math.round(value * 1000) / 1000;
   return Array.from({ length: count }, (_, row) => {
     const noise = (seed: number) => Math.abs(Math.sin((row + 1) * seed) * 43758.5453) % 1;
-    const milliseconds = 10 ** (0.5 + 1.9 * noise(12.9898));
+    const milliseconds = rounded(10 ** (0.5 + 1.9 * noise(12.9898)));
     return {
       name: `Case ${row + 1}`,
       milliseconds,
-      megabytes: 4 * milliseconds ** 0.8 * (0.5 + noise(78.233)),
+      megabytes: rounded(4 * milliseconds ** 0.8 * (0.5 + noise(78.233))),
       ours: row < 3,
     };
   });

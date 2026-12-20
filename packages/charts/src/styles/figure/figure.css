@@ -137,8 +137,12 @@
   /* Without data, the drawing keeps its place, and the message stands on it. */
   &:is([data-status='loading'], [data-status='empty'], [data-status='unavailable']) {
     > [data-part='frame'] {
-      min-block-size: 9rem;
       text-decoration-color: transparent;
+
+      /* Nobody knows how many rows there will be. */
+      &:has(:is(ul, ol, tbody):empty) {
+        min-block-size: 9rem;
+      }
     }
     > [data-part='message'] {
       align-self: stretch;

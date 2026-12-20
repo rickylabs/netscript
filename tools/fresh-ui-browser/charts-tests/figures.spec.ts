@@ -1,0 +1,233 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { chart, openCharts, SETTINGS } from './support.ts';
+import { crowdedTexts } from './texts.ts';
+
+/** The pages in `packages/charts/tests/browser/figures.tsx`. */
+const PAGES = [
+  'trend',
+  'share',
+  'goal',
+  'ranking',
+  'funnel',
+  'scatter',
+  'long figures',
+  'hard figures',
+  'zero figures',
+  'many figures',
+  'figure states',
+  'no figures',
+];
+/** From a small phone to a wide desktop. */
+const WIDTHS = [290, 320, 358, 390, 414, 480, 520, 560, 640, 728, 790, 840, 1000, 1240];
+
+test.describe('without movement', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1280, height: 900 } });
+
+  for (const name of PAGES) {
+    test(`the first render and the texts are right on the page "${name}"`, async ({ page }) => {
+      await openCharts(page, { page: name });
+      await expect(page.locator('html')).toHaveAttribute('data-different', '');
+      expect(await crowdedTexts(page, WIDTHS)).toEqual([]);
+    });
+  }
+
+  test('the settings of every theme choose the forms and leave room for the texts', async ({ page }) => {
+    for (const settings of SETTINGS) {
+      await openCharts(page, { page: 'figures', settings });
+      await expect(page.locator('html'), settings).toHaveAttribute('data-different', '');
+      expect(await crowdedTexts(page, WIDTHS), settings).toEqual([]);
+    }
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const name of ['figures', ...PAGES]) {
+      test(`axe finds nothing on the page "${name}" in the ${theme} theme`, async ({ page }) => {
+        for (const settings of name === 'figures' ? SETTINGS : ['plain']) {
+          await openCharts(page, { page: name, theme, settings });
+          const { violations } = await new AxeBuilder({ page }).include('main').analyze();
+          const found = violations.map(({ id, nodes }) =>
+            `${id}: ${nodes.map((node) => node.html)}`
+          );
+          expect(found, settings).toEqual([]);
+        }
+      });
+    }
+  }
+
+  test('a chart keeps its height in every state', async ({ page }) => {
+    await openCharts(page, { page: 'figure states' });
+    for (const width of [390, 1240]) {
+      await page.setViewportSize({ width, height: 900 });
+      const heights = await page.locator('figure.ns-plot').evaluateAll((figures) => {
+        const found: Record<string, number[]> = {};
+        for (const figure of figures as HTMLElement[]) {
+          (found[figure.dataset.chart!] ??= []).push(figure.getBoundingClientRect().height);
+        }
+        return found;
+      });
+      expect(Object.keys(heights)).toHaveLength(5);
+      for (const [question, list] of Object.entries(heights)) {
+        expect(list).toHaveLength(5);
+        expect(Math.max(...list) - Math.min(...list), `${question}: ${list}`).toBeLessThan(1);
+      }
+    }
+  });
+
+  test('nothing moves', async ({ page }) => {
+    await openCharts(page, { page: 'ranking' });
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    await expect(page.locator('[data-part=replay]')).toBeHidden();
+  });
+});
+
+test('the bars grow once, and the button lets them grow again', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openCharts(page, { page: 'ranking' });
+  const growing = () =>
+    chart(page, 'Paid amounts').evaluate((root) =>
+      root.getAnimations({ subtree: true })
+        .filter((animation) => (animation as CSSAnimation).animationName === 'ns-plot-grow').length
+    );
+  await expect.poll(growing).toBe(0);
+  await page.getByRole('button', { name: 'Replay' }).click();
+  expect(await growing()).toBeGreaterThan(0);
+});
+
+test('a pointer reads the closest point, and leaves nothing behind', async ({ page }) => {
+  await openCharts(page, { page: 'scatter' });
+  const figure = chart(page, 'Linear');
+  const field = figure.locator('[data-part=field]');
+  await field.scrollIntoViewIfNeeded();
+  const point = await figure.locator('[data-part=point]').last().boundingBox();
+  await page.mouse.move(point!.x + 12, point!.y + 12);
+  const readout = figure.locator('[data-part=readout]');
+  await expect(readout).toContainText('Full text index');
+  await expect(readout).toContainText('480');
+  await expect(readout).toContainText('430');
+  // The values stay inside the plot, and beside their point.
+  const [box, outer] = [await readout.boundingBox(), await field.boundingBox()];
+  expect(box!.x).toBeGreaterThanOrEqual(outer!.x);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(point!.x);
+  expect(box!.y).toBeGreaterThanOrEqual(outer!.y - 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(outer!.y + outer!.height + 1);
+  await page.mouse.move(2, 2);
+  await expect(readout).toHaveCount(0);
+});
+
+test('the keys read every point from the start to the end', async ({ page }) => {
+  await openCharts(page, { page: 'scatter' });
+  const figure = chart(page, 'Logarithmic');
+  const slider = figure.locator('[data-part=keys]');
+  await slider.focus();
+  await page.keyboard.press('Home');
+  await expect(slider).toHaveAttribute(
+    'aria-valuetext',
+    'Empty page, Time in ms: 4, Memory in MB: 18',
+  );
+  await page.keyboard.press('ArrowRight');
+  await expect(figure.locator('[data-part=readout]')).toContainText('List');
+  await page.keyboard.press('End');
+  await expect(figure.locator('[data-part=readout]')).toContainText('Full text index');
+  await page.keyboard.press('Escape');
+  await expect(figure.locator('[data-part=readout]')).toHaveCount(0);
+});
+
+test('the values of a point stay in a narrow plot', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await openCharts(page, { page: 'scatter' });
+  const figure = chart(page, 'Logarithmic');
+  const slider = figure.locator('[data-part=keys]');
+  await slider.focus();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 10; i++) {
+    const inside = await figure.evaluate((root) => {
+      const [box, field] = ['readout', 'field'].map((part) =>
+        root.querySelector(`[data-part=${part}]`)!.getBoundingClientRect()
+      );
+      return box.left >= field.left && box.right <= field.right + 1 && box.top >= field.top - 1 &&
+        box.bottom <= field.bottom + 1;
+    });
+    expect(inside, `${i}`).toBe(true);
+    await page.keyboard.press('ArrowRight');
+  }
+});
+
+test('a movement of the pointer does not touch the points', async ({ page }) => {
+  await openCharts(page, { page: 'scatter' });
+  const figure = chart(page, 'Many');
+  const field = figure.locator('[data-part=field]');
+  await field.scrollIntoViewIfNeeded();
+  await figure.evaluate((root) => {
+    const changes: MutationRecord[] = [];
+    new MutationObserver((records) => changes.push(...records))
+      .observe(root.querySelector('[data-part=points]')!, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+    Object.assign(globalThis, { changes });
+  });
+  const box = await field.boundingBox();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 8 });
+  await expect(figure.locator('[data-part=readout]')).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(globalThis, 'changes').length)).toBe(0);
+});
+
+test('pointing at a row quiets the other parts', async ({ page }) => {
+  await openCharts(page, { page: 'share' });
+  const figure = chart(page, 'Members by source, bar');
+  await figure.locator('[data-part=items] > li').nth(1).hover();
+  await expect(figure.locator('[data-part=part]').nth(0)).toHaveCSS('opacity', '0.35');
+  await expect(figure.locator('[data-part=part]').nth(1)).toHaveCSS('opacity', '1');
+});
+
+test('forced colours keep the marks apart from the page', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  for (const name of ['share', 'goal', 'ranking', 'funnel', 'scatter', 'trend']) {
+    await openCharts(page, { page: name });
+    const lost = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'));
+      probe.style.cssText = 'background: Canvas; forced-color-adjust: none';
+      const canvas = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const marks = '[data-fill]:not([data-part=track]), [data-shape]:not([data-part=track]), ' +
+        '[data-part=point], [data-part=items] [data-part=swatch]';
+      return [...document.querySelectorAll(marks)].filter((mark) => {
+        const { backgroundColor, backgroundImage } = getComputedStyle(mark);
+        return mark.checkVisibility() && backgroundColor === canvas && backgroundImage === 'none';
+      }).length;
+    });
+    expect(lost, name).toBe(0);
+  }
+});
+
+test.describe('without a script', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('every chart has its values, its links and its table', async ({ page }) => {
+    await openCharts(page, { page: 'figures' }, false);
+    await expect(page.locator('.ns-plot input, .ns-plot button')).toHaveCount(0);
+    await expect(chart(page, 'Members by source').locator('a')).toHaveCount(5);
+    await expect(chart(page, 'Members by source').locator('a').first())
+      .toHaveAttribute('href', '/sources/Invitation');
+    await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '86');
+    const scatter = chart(page, 'Time and memory');
+    await expect(scatter.locator('[data-part=point]')).toHaveCount(10);
+    await scatter.locator('summary').click();
+    await expect(scatter.locator('tbody tr')).toHaveCount(10);
+  });
+});
+
+test('data that a chart cannot draw gives a warning in development', async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'warning') warnings.push(message.text());
+  });
+  await openCharts(page, { page: 'hard figures', development: '' });
+  await expect.poll(() => warnings.join('\n')).toContain(
+    '"Below zero, ring": Values below zero in value: 1.',
+  );
+  await openCharts(page, { page: 'scatter', development: '' });
+  await expect.poll(() => warnings.join('\n')).toContain('"Without a place": Values that are not');
+});

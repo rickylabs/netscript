@@ -33,6 +33,7 @@
   [data-part='axis-x'] {
     position: relative;
     grid-area: along;
+    margin-inline-end: 0.375rem;
     container-type: inline-size;
     white-space: nowrap;
 
@@ -51,6 +52,7 @@
   [data-part='field'] {
     position: relative;
     grid-area: field;
+    margin-inline-end: 0.375rem;
     border-block-end: 1px solid var(--plot-axis);
     border-inline-start: 1px solid var(--plot-axis);
     cursor: crosshair;

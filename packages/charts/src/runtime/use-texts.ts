@@ -29,7 +29,9 @@ export function useTexts(
       const near = Math.min(Math.abs(part), Math.abs(1 - part));
       return numberFormat(locale, {
         style: 'percent',
-        maximumFractionDigits: near && near < 0.01 ? 1 : 0,
+        maximumFractionDigits: near && near < 0.01
+          ? Math.min(Math.ceil(-Math.log10(near)) - 2, 4)
+          : 0,
       }).format(part);
     },
     count: (value) => numberFormat(locale).format(value),
