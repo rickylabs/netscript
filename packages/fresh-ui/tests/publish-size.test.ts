@@ -144,6 +144,7 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
     // Tonal includes the avatar header, floating toolbar and wave at 20,950 raw / 4,652 gzip.
     'style-cupertino': { raw: 12_000, gzip: 3_000 },
     'style-tonal': { raw: 21_000, gzip: 4_800 },
+    'style-fluent': { raw: 21_500, gzip: 4_600 },
   };
   const shared = new Set(shipped);
   for (const item of freshUiRegistryJson.items) {

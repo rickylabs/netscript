@@ -132,6 +132,39 @@ html[data-component-style='style-tonal']:has(.shop-editor) { scroll-padding-bloc
 .shop-detail form .shop-buttons { justify-content: end; }
 .shop-detail form [role='status'] { margin-inline-end: auto; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
+html:not([data-component-style='style-fluent']) .shop-editor-status,
+html[data-component-style='style-fluent'] .shop-editor-total { display: none; }
+html[data-component-style='style-fluent'] .ns-card__header:has(> .shop-editor-status) {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--ns-space-2);
+
+  & .shop-editor-status {
+    flex: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ns-space-2);
+  }
+  & .ns-card__description { flex-basis: 100%; }
+}
+html[data-component-style='style-fluent'] .shop-tools > .shop-filters { flex-basis: min(100%, 18rem); }
+/* Fluent keeps editing and order selection side by side while both columns fit. */
+html[data-component-style='style-fluent'] .shop-page:has(> .shop-editor) {
+  gap: var(--ns-space-4);
+  & :is(.shop-editor, .shop-detail, .ns-detail-layout__aside) { display: contents; }
+  & .ns-detail-layout__aside > [role='alert'] { grid-column: 1 / -1; grid-row: 2; }
+  @media (min-width: 84rem) {
+    grid-template-columns: minmax(0, 1.47fr) minmax(24rem, 1fr);
+    align-items: start;
+
+    & > :is(.ns-page-header, .ns-stats-grid) { grid-column: 1 / -1; }
+    & > .ns-card { min-width: 0; }
+    & .ns-detail-layout__main { grid-column: 2; grid-row: 4 / span 3; }
+    & .ns-detail-layout__aside > .shop-widget { grid-column: 1; grid-row: 5; }
+  }
+}
 /* A closed dialog and a closed menu stand open on the page, with the markup of the component. */
 .shop-stage { display: grid; place-items: center; align-content: center; gap: var(--ns-space-4); padding: var(--ns-space-4); border-radius: var(--ns-radius-card); background: var(--ns-overlay); }
 .shop-app .shop-stage > .ns-btn[data-size][data-variant] { order: 1; background: var(--ns-card); color: var(--ns-card-fg); }

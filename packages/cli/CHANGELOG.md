@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Switching component styles now updates stylesheets you installed on their own, such as
+  `form-control-styles`. If you edited a stylesheet, the command lists it and stops.
 - Each starter opens with its own theme. Use `init --preset` to choose another one. The shop shows
   orders to ship, the assistant shows scheduled tasks alongside notes and analytics compares sources.
 - `agent init` includes `netscript-design-review` for comparing Figma frames and running apps with

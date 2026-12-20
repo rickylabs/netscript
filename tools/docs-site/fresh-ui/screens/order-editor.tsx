@@ -3,6 +3,7 @@ import { Icon } from '@netscript/fresh-ui/primitives';
 import { ActionBar } from '@app/components/ui/action-bar.tsx';
 import { Alert } from '@app/components/ui/alert.tsx';
 import { Avatar } from '@app/components/ui/avatar.tsx';
+import { Badge } from '@app/components/ui/badge.tsx';
 import { Button } from '@app/components/ui/button.tsx';
 import { Card } from '@app/components/ui/card.tsx';
 import { DetailLayout } from '@app/components/ui/detail-layout.tsx';
@@ -67,7 +68,9 @@ function RecentActivity() {
           <Item
             key={row.id}
             class='shop-item'
-            media={<Avatar name={row.customer} size='sm' aria-hidden='true' />}
+            media={
+              <Avatar name={row.customer} data-color={row.avatar} size='sm' aria-hidden='true' />
+            }
             title={row.customer}
             description={`${row.id} · ${ORDER_STATUS[row.status].label}`}
             time={row.date.split(', ')[1]}
@@ -150,7 +153,16 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
               <Card.Header>
                 <Avatar class='shop-editor-avatar' name={customer} size='lg' aria-hidden='true' />
                 <h2 class='ns-card__title'>Order {id}</h2>
-                <Card.Description>{customer} · {city} · {money(order.total)}</Card.Description>
+                <span class='shop-editor-status'>
+                  <Badge variant={ORDER_STATUS[order.status].variant}>
+                    {ORDER_STATUS[order.status].label}
+                  </Badge>
+                  <strong>{money(order.total)}</strong>
+                </span>
+                <Card.Description>
+                  {customer} · {city}
+                  <span class='shop-editor-total'>{' · '}{money(order.total)}</span>
+                </Card.Description>
               </Card.Header>
               <Card.Body>
                 <FieldGroup legend='Customer' class='shop-shipping'>

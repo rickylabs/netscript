@@ -872,7 +872,8 @@
           "language": "fluent",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-fluent"
         },
         "netscript": {
           "kind": "theme",
@@ -4019,7 +4020,7 @@
           "type": "registry:style"
         },
         {
-          "path": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "type": "registry:style"
         },
         {
@@ -4058,7 +4059,7 @@
           "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
           "card": "packages/fresh-ui/registry/styles/grouped/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
           "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
@@ -4144,6 +4145,109 @@
           "stats-grid": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
           "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/tonal/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-fluent",
+      "type": "registry:style",
+      "title": "Fluent",
+      "description": "Translucent navigation, selection marks and settings rows with the controls on the right.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/item.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/fluent/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/fluent/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/fluent/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/fluent/badge.css",
+          "button": "packages/fresh-ui/registry/styles/fluent/button.css",
+          "card": "packages/fresh-ui/registry/styles/fluent/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/fluent/choice-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/fluent/form-field.css",
+          "item": "packages/fresh-ui/registry/styles/fluent/item.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/fluent/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/fluent/page-header.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/fluent/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/fluent/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/fluent/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/fluent/toggle-group.css"
         }
       }
     },

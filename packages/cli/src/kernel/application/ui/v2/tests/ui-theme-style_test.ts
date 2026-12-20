@@ -87,7 +87,7 @@ function testTokens(): TokenEnginePort {
     defaults: () =>
       Promise.resolve({
         preset: 'plain',
-        presets: ['plain', 'own', 'cupertino', 'tonal', 'ledger'],
+        presets: ['plain', 'own', 'cupertino', 'tonal', 'fluent', 'ledger'],
         sources: {},
       }),
     outputFiles: () => Promise.resolve(['tokens.css']),
@@ -256,7 +256,7 @@ Deno.test('the built-in styles add their rules to the installed files and switch
   const layouts = await fs.readFile(path);
   const table = await fs.readFile('/app/assets/ui/responsive-table.css');
   const button = await fs.readFile(CSS);
-  for (const style of ['style-cupertino', 'style-tonal']) {
+  for (const style of ['style-cupertino', 'style-fluent', 'style-tonal']) {
     assertEquals((await apply('ns2_' + style.slice(6))).style, style);
     assertEquals((await readUiConfig('/app', fs)).style, style);
     assertEquals((await readUiLock('/app', fs))!.items[style].files, []);
@@ -268,9 +268,36 @@ Deno.test('the built-in styles add their rules to the installed files and switch
       await fs.readFile('/app/assets/ui/responsive-table.css'),
       "[data-state='selected']",
     );
-    assertEquals(await fs.readFile(CSS), button);
+    const styledButton = await fs.readFile(CSS);
+    if (style === 'style-fluent') {
+      assertStringIncludes(installed, '--ns-fluent-mica-tint');
+      assertStringIncludes(styledButton, '--ns-fluent-elevation-accent-bottom');
+    } else {
+      assertEquals(styledButton, button);
+    }
   }
   assertEquals((await apply('ledger')).style, 'style-utility');
   assertEquals(await fs.readFile(path), layouts);
   assertEquals(await fs.readFile('/app/assets/ui/responsive-table.css'), table);
+});
+
+Deno.test('a standalone field stylesheet follows style changes and protects local edits', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  const install = (name: string) => installUiRegistry({ root: '/app', names: [name] }, { fs });
+  const path = '/app/assets/ui/form-control-styles.css';
+  await install('form-control-styles');
+  const shared = await fs.readFile(path);
+  await install('style-fluent');
+  const fluent = await fs.readFile(path);
+  assertStringIncludes(fluent, '--ns-fluent-control-input-active');
+  await install('style-utility');
+  assertEquals(await fs.readFile(path), shared);
+  await install('style-fluent');
+  const edited = fluent + '/* App changes */\n';
+  await fs.writeFile(path, edited);
+  await assertRejects(() => install('style-utility'), UiRegistryConflictError);
+  assertEquals(await fs.readFile(path), edited);
+  assertEquals((await readUiConfig('/app', fs)).style, 'style-fluent');
 });

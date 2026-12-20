@@ -65,10 +65,12 @@ const NAVIGATION = [
 ];
 
 /** Person with a picture, as in the footer of the sidebar, a table row or a list. */
-export function Person({ name, detail }: { name: string; detail: Content }) {
+export function Person(
+  { name, detail, avatar }: { name: string; detail: Content; avatar?: number },
+) {
   return (
     <span class='shop-person'>
-      <Avatar name={name} size='sm' aria-hidden='true' />
+      <Avatar name={name} data-color={avatar} size='sm' aria-hidden='true' />
       <span>
         <strong>{name}</strong>
         <small>{detail}</small>
@@ -238,6 +240,7 @@ export function OrderTable({ rows, caption, selection }: {
           cell: (row) => (
             <Person
               name={row.customer}
+              avatar={row.avatar}
               detail={<a href={screenHref('order')}>{row.id}</a>}
             />
           ),
