@@ -5,8 +5,10 @@
 
 /** The same width as in `styles.css`. */
 const NARROW = '(max-width: 1100px)';
-/** Room over the title of the screen in the part that stays. */
+/** Room over the title of the screen, and below its buttons, in the part that stays. */
 const ROOM = 12;
+/** The distance of the settings from the preview, also while they scroll. */
+const GAP = 16;
 
 /** Place the settings, and keep the sizes that the stylesheet needs for the preview. */
 export function narrowLayout(root: HTMLElement, frame: HTMLIFrameElement): void {
@@ -18,32 +20,27 @@ export function narrowLayout(root: HTMLElement, frame: HTMLIFrameElement): void 
     if (!narrow.matches) return;
     const { bottom } = shown.getBoundingClientRect();
     // The settings cover the preview from below.
-    const covered = Math.max(0, bottom - settings.getBoundingClientRect().top);
+    const covered = Math.max(0, bottom + GAP - settings.getBoundingClientRect().top);
     shown.style.setProperty('--covered', `${covered}px`);
-    // The bar of the app scrolls away first, so the part that stays begins at the title.
-    const title = frame.contentDocument?.querySelector('h1')?.getBoundingClientRect().top ?? 0;
+    // The bar of the app scrolls away first. The part that stays goes from the title to the end of
+    // the page header, so its lower edge cuts no card.
+    const title = frame.contentDocument?.querySelector('h1');
+    const top = title?.getBoundingClientRect().top ?? 0;
+    const end = title?.closest('.ns-page-header')?.getBoundingClientRect().bottom;
     const scale = frame.getBoundingClientRect().width / (frame.contentWindow?.innerWidth || 1);
-    shown.style.setProperty('--above', `${Math.max(0, title * scale - ROOM)}px`);
+    shown.style.setProperty('--above', `${Math.max(0, top * scale - ROOM)}px`);
+    const kept = end && Math.min((end - top) * scale + 2 * ROOM, innerHeight * 0.3);
+    root.style.setProperty('--kept', kept ? `${kept}px` : '');
   };
   const place = (): void => {
     if (narrow.matches) view.append(settings);
     else view.before(settings);
     measure();
   };
-  // Another theme or screen moves the title. Its document watches its own size.
-  let sizes: ResizeObserver | undefined;
-  const watch = (): void => {
-    const inside = frame.contentWindow as (Window & typeof globalThis) | null;
-    const body = frame.contentDocument?.body;
-    if (!inside || !body) return;
-    sizes?.disconnect();
-    sizes = new inside.ResizeObserver(measure);
-    sizes.observe(body);
-  };
   if (narrow.matches) place();
   narrow.addEventListener('change', place);
   addEventListener('scroll', measure, { passive: true });
   addEventListener('resize', measure, { passive: true });
-  frame.addEventListener('load', watch);
-  watch();
+  // The preview tells when it drew another theme or screen, or has another size.
+  addEventListener('message', ({ source }) => source === frame.contentWindow && measure());
 }

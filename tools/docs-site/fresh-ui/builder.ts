@@ -86,9 +86,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const scheme = (): 'light' | 'dark' => explicitScheme ?? docsScheme();
   /** A message stays until the next change, and at most some seconds. */
   let hiding: ReturnType<typeof setTimeout> | undefined;
-  const say = (message: string, time = 8_000): void => {
+  const say = (message: string, time = 8_000, link?: HTMLAnchorElement): void => {
     clearTimeout(hiding);
     status.textContent = message;
+    if (link) status.append(' ', link.cloneNode(true));
     if (message) hiding = setTimeout(say, time, '');
   };
   const fail = (error: unknown): void =>
@@ -218,7 +219,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       ) {
         // A chip shows the color that buttons really have, also when it is the one of the theme.
         const color = value ?? themeColor(theme, name);
-        q<HTMLElement>(`[data-color-chip="${name}"]`).style.setProperty('--chip', color);
+        for (const chip of all(`[data-color-chip="${name}"]`)) {
+          chip.style.setProperty('--chip', color);
+        }
         q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
       }
     }
@@ -376,13 +379,20 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const id = renders + 1;
     await sync();
     if (id !== renders) return;
+    if (
+      pairs.dataset.state === 'unavailable' && COLORS.some((name) => history.look.settings[name])
+    ) {
+      say(status.dataset.noColor!);
+    }
     reading = setTimeout(() => {
       const current = (key: string): string => q(`[data-current="${key}"]`).textContent!;
       text(
         '[data-builder-result]',
         `${card(history.look.theme).dataset.label}. Brand color: ${
           current('primary')
-        }. In dark mode: ${current('primary-dark')}. Icons: ${iconLabel(iconsOf(history.look))}.`,
+        }. In dark mode: ${current('primary-dark')}. Icons: ${iconLabel(iconsOf(history.look))}${
+          iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
+        }.`,
       );
     }, 500);
   };
@@ -592,14 +602,18 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     showCodeError('');
     say(
       'Theme code opened.' +
-        (pairs.dataset.state === 'unavailable' ? status.dataset.noColor! : ''),
+        (pairs.dataset.state === 'unavailable' ? ` ${status.dataset.noColor}` : ''),
     );
   };
   let opening = Promise.resolve();
   q('[data-preset-import]').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = codeField.value.trim();
-    if (!input) return;
+    if (!input) {
+      // The browser says that the field needs a value.
+      codeField.value = '';
+      return void codeField.reportValidity();
+    }
     opening = opening.then(() => open(input)).catch(fail);
   });
   codeField.addEventListener('input', () => showCodeError(''));
@@ -628,7 +642,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     const next = kind === 'command' && use !== 'agent' &&
       iconsOf(history.look) !== DEFAULT_ICON_LIBRARY;
-    say(next ? 'Copied. The icons need one more step, below the command.' : 'Copied.');
+    if (next) say('Copied. The icons need one more step.', 15_000, q('[data-icon-step] a'));
+    else say('Copied.');
     if (button.hasAttribute('data-copied')) return;
     const label = button.querySelector('[data-copy-label]');
     const before = label?.textContent;

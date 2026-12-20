@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { openCode, openRow, pick, pointInPreview } from './builder-controls.ts';
+import { codeInput, openCode, openRow, pick, pointInPreview } from './builder-controls.ts';
 
 const code = (page: Page) => page.locator('[data-preset-code]');
 const preview = (page: Page) => page.frameLocator('[data-component-preview]').locator('html');
@@ -62,7 +62,7 @@ test('a drag in the color picker is one step', async ({ page }) => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(code(page)).toHaveValue('ns2_studio-utility.primary-3050f0');
-  const undo = page.getByRole('button', { name: 'Undo' }).filter({ visible: true });
+  const undo = page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first();
   await undo.click();
   await expect(code(page)).toHaveValue('ns2_studio-utility');
   await expect(undo).toHaveAttribute('aria-disabled', 'true');
@@ -212,6 +212,9 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await expect(page.getByText('Studio themes')).toBeHidden();
   await theme('bloom').click();
   await expect(code(page)).toHaveValue('ns2_bloom');
+  // The search shows both themes with this name, so the first one has its whole name here too.
+  await find.fill('ledger');
+  await expect(theme('studio-ledger')).toHaveText('Studio Ledger', { useInnerText: true });
   await find.fill('colour');
   await expect(row(page, 'primary')).toBeVisible();
   await find.fill('zebra');
@@ -257,9 +260,9 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
   // The icons need a change in the app, so the step for it comes right after the command.
   const status = page.locator('[data-builder-status]');
   await command.click();
-  await expect(status).toHaveText('Copied. The icons need one more step, below the command.');
+  await expect(status).toHaveText('Copied. The icons need one more step. Show the step');
   const step = page.locator('.ns-step').filter({ visible: true });
-  await expect(step).toContainText('Then wrap the content of routes/_layout.tsx');
+  await expect(step).toContainText('wrap the content of routes/_layout.tsx');
   await step.getByRole('button').click();
   await expect.poll(clipboard).toBe([
     "import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';",
@@ -431,8 +434,8 @@ test('on a phone the preview comes first and stays above the settings', async ({
   await expect(page.locator('[data-group="theme"] > summary')).toBeInViewport();
 });
 
-test('the theme over the preview opens the choice of themes', async ({ page }, info) => {
-  const link = page.locator('[data-choose-theme]');
+test('the choices over the preview open their settings', async ({ page }, info) => {
+  const link = page.locator('[data-choose="theme"]');
   // On a wide screen the themes are beside the preview.
   if (!info.project.name.endsWith('390')) return await expect(link).toBeHidden();
   await expect(link).toBeInViewport();
@@ -445,6 +448,45 @@ test('the theme over the preview opens the choice of themes', async ({ page }, i
   await expect(page.locator('label:has(> input[value="studio-cloud"])')).toBeInViewport();
   await pick(page, 'theme', 'studio-cloud');
   await expect(link).toHaveAccessibleName('Theme Studio Cloud');
+  for (
+    const [name, start, end] of [
+      ['color', 'Color: Theme default', 'Color: #7c3aed'],
+      ['icons', 'Icons: Lucide', 'Icons: Sharp'],
+    ]
+  ) {
+    const choice = page.locator(`[data-choose="${name}"]`);
+    await expect(choice).toHaveAccessibleName(start);
+    await choice.click();
+    await expect(group).not.toHaveAttribute('open');
+    await expect(page.locator(`[data-group="${name}"] > summary`)).toBeInViewport();
+    if (name === 'color') await pick(page, 'primary', '#7c3aed');
+    else await pick(page, 'icons', 'sharp');
+    await expect(choice).toHaveAccessibleName(end);
+  }
+});
+
+test('the part of the preview that stays ends below the page header', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('390'), 'A wide screen shows the whole preview.');
+  for (const theme of ['studio-utility', 'studio-cloud', 'bloom']) {
+    await pick(page, 'theme', theme);
+    await expect(preview(page)).toHaveAttribute('data-preset', theme);
+    await page.locator('#ns-group-icons').scrollIntoViewIfNeeded();
+    const frame = page.frameLocator('[data-builder-frame]');
+    const bottom = async (selector: string) => {
+      const { y, height } = (await frame.locator(selector).first().boundingBox())!;
+      return y + height;
+    };
+    const edge = () =>
+      page.locator('.ns-builder__window').evaluate((shown) => {
+        const { bottom } = shown.getBoundingClientRect();
+        return bottom - parseFloat(getComputedStyle(shown, '::after').bottom);
+      });
+    // The edge lies in the room between the header of the screen and its first card.
+    await expect.poll(async () => await edge() - await bottom('.ns-page-header'))
+      .toBeGreaterThan(8);
+    expect((await frame.locator('.ns-stats-grid__card').first().boundingBox())!.y)
+      .toBeGreaterThanOrEqual(await edge() - 1);
+  }
 });
 
 test('a choice whose code does not load leaves the preview and the command as they were', async ({ page }) => {
@@ -463,6 +505,15 @@ test('a choice whose code does not load leaves the preview and the command as th
   await pick(page, 'theme', 'studio-signal');
   await expect(preview(page)).toHaveAttribute('data-preset', 'studio-signal');
   await expect(code(page)).toHaveValue('ns2_studio-signal');
+});
+
+test('a code of spaces asks for a value', async ({ page }) => {
+  await openCode(page, '   ');
+  const field = codeInput(page);
+  await expect(field).toHaveValue('');
+  expect(await field.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+  await expect(field).toBeFocused();
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
 });
 
 test('the icon set says that it needs one more step', async ({ page }) => {

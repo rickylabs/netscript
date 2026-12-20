@@ -356,7 +356,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
   await expect(page.locator('[data-current="primary"]')).toHaveText('#ffd400');
   await expect.poll(primary).toEqual([255, 212, 0]);
-  const undo = page.locator('[data-undo]').filter({ visible: true });
+  const undo = page.locator('[data-undo]').filter({ visible: true }).first();
   await undo.click();
   await expect(code).toHaveValue('ns2_studio-utility');
   await page.locator('[data-redo]').click();
@@ -428,6 +428,10 @@ test('a color check that does not load keeps the builder usable and the color in
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await expect(title).toHaveText('The contrast could not be checked');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
+  await pick(page, 'primary', '#7c3aed');
+  await expect(page.locator('[data-builder-status]')).toContainText('the preview does not show it');
+  await page.locator('[data-undo]').filter({ visible: true }).first().click();
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
   await pick(page, 'theme', 'bloom');
   await expect(root).toHaveAttribute('data-preset', 'bloom');
