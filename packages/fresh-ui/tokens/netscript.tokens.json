@@ -3737,6 +3737,14 @@
         "$type": "dimension",
         "$value": "{primitive.netscript.size.px-22}"
       },
+      "tabs-item-pad": {
+        "$type": "dimension",
+        "$value": "{primitive.netscript.size.px-2}"
+      },
+      "tabs-sel-bottom": {
+        "$type": "dimension",
+        "$value": "{primitive.netscript.size.px-2}"
+      },
       "size-switch-height": {
         "$type": "dimension",
         "$value": "{primitive.netscript.size.px-24}"
@@ -5174,6 +5182,14 @@
       "tabs-gap": {
         "$type": "dimension",
         "$value": "{primitive.netscript.size.px-22}"
+      },
+      "tabs-item-pad": {
+        "$type": "dimension",
+        "$value": "{primitive.netscript.size.px-2}"
+      },
+      "tabs-sel-bottom": {
+        "$type": "dimension",
+        "$value": "{primitive.netscript.size.px-2}"
       },
       "size-switch-height": {
         "$type": "dimension",
