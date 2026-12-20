@@ -6,25 +6,70 @@
 
 const ALLOWED_FORMS = new Set(['bar', 'bars', 'bump', 'range']);
 const ALLOWED_STATUSES = new Set(['ready']);
+const STRIPPED_CHART_ATTRS = new Set([
+  'data-chart-marks',
+  'data-chart-axis',
+  'data-chart-grid',
+  'data-chart-readout',
+]);
 
-const STRIPPED_CLASSES =
-  /\.(?:code-|ns-(?:alert|card|surface|file-tree|inline-notice|panel)|docs-(?:tree|related|recoveries|callout|step|code|folders|caption|diagram|drawing))/;
 const STRIPPED_CLASS_NAME =
-  /^(?:code-|ns-(?:alert|card|surface|file-tree|inline-notice|panel)|docs-(?:tree|related|recoveries|callout|step|code|folders|caption|diagram|drawing))/;
-const STRIPPED_CHART_ATTR = /\bdata-chart-(marks|axis|grid|readout)=/;
-const DATA_SHAPE = /\[data-shape(?:=['"]?[a-z0-9-]+['"]?)?\]/;
-const DATA_FORM = /\[data-form=['"]?([a-z0-9-]+)['"]?\]/g;
-const DATA_STATUS = /\[data-status=['"]?([a-z0-9-]+)['"]?\]/g;
-const STRIPPED_CHART_TYPE = /\[data-chart=['"]?trend['"]?\]/;
+  /^(?:code-[a-z0-9_-]*|(?:ns-(?:alert|alert-dialog|card|surface|file-tree|inline-notice|panel)|docs-(?:tree|related|recoveries|callout|step|code|folders|caption|diagram|drawing))(?=$|__|--))/;
 
-/** Split a selector list on top-level commas, respecting nested parentheses and attribute brackets. */
+const DATA_SHAPE_ATTR = /^data-shape$/i;
+const DATA_FORM_ATTR = /^data-form$/i;
+const DATA_STATUS_ATTR = /^data-status$/i;
+const DATA_CHART_ATTR = /^data-chart$/i;
+
+/** Advance past a quoted CSS string starting at `index` (`'` or `"`), honoring backslash escapes. */
+function skipQuoted(input: string, index: number): number {
+  const quote = input[index];
+  let i = index + 1;
+  while (i < input.length) {
+    const ch = input[i++];
+    if (ch === '\\') {
+      if (i < input.length) i++;
+    } else if (ch === quote) {
+      break;
+    }
+  }
+  return i;
+}
+
+/** Advance past a `[...]` CSS attribute selector starting at `index`, honoring quotes and escapes. */
+function skipBrackets(input: string, index: number): number {
+  let i = index + 1;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch === '\\') {
+      i += 2;
+    } else if (ch === '"' || ch === "'") {
+      i = skipQuoted(input, i);
+    } else if (ch === ']') {
+      return i + 1;
+    } else {
+      i++;
+    }
+  }
+  return i;
+}
+
+/** Split a selector list on top-level commas, respecting quotes, escapes, parens, and brackets. */
 function splitSelectorList(input: string): string[] {
   const parts: string[] = [];
   let paren = 0;
   let bracket = 0;
   let start = 0;
-  for (let i = 0; i < input.length; i++) {
+  for (let i = 0; i < input.length;) {
     const ch = input[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipQuoted(input, i);
+      continue;
+    }
     if (ch === '(') paren++;
     else if (ch === ')') paren = Math.max(0, paren - 1);
     else if (ch === '[') bracket++;
@@ -33,37 +78,125 @@ function splitSelectorList(input: string): string[] {
       parts.push(input.slice(start, i).trim());
       start = i + 1;
     }
+    i++;
   }
   parts.push(input.slice(start).trim());
   return parts.filter(Boolean);
 }
 
+/** Parse one `[attr]` or `[attr=val]` CSS attribute selector (excluding surrounding brackets). */
+function parseCssAttribute(raw: string): { name: string; value?: string } | null {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^([a-z0-9_-]+)(?:\s*=\s*(.+?))?(?:\s+[is])?$/i);
+  if (!match) return null;
+  const name = match[1];
+  let value = match[2]?.trim();
+  if (value !== undefined && value.length >= 2) {
+    const first = value[0];
+    if ((first === '"' || first === "'") && value[value.length - 1] === first) {
+      value = value.slice(1, -1);
+    }
+  }
+  return { name, value };
+}
+
+/** Check whether simple tokens (classes and attribute selectors) outside functional pseudos are dead. */
+function hasDeadOuterToken(outer: string): boolean {
+  for (let i = 0; i < outer.length;) {
+    const ch = outer[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipQuoted(outer, i);
+      continue;
+    }
+    if (ch === '[') {
+      const end = skipBrackets(outer, i);
+      const parsed = parseCssAttribute(outer.slice(i + 1, outer[end - 1] === ']' ? end - 1 : end));
+      if (parsed) {
+        if (DATA_SHAPE_ATTR.test(parsed.name)) return true;
+        if (DATA_CHART_ATTR.test(parsed.name) && parsed.value === 'trend') return true;
+        if (
+          DATA_FORM_ATTR.test(parsed.name) && parsed.value !== undefined &&
+          !ALLOWED_FORMS.has(parsed.value)
+        ) return true;
+        if (
+          DATA_STATUS_ATTR.test(parsed.name) && parsed.value !== undefined &&
+          !ALLOWED_STATUSES.has(parsed.value)
+        ) return true;
+      }
+      i = end;
+      continue;
+    }
+    if (ch === '.') {
+      const match = outer.slice(i + 1).match(/^[a-z0-9_-]+/i);
+      if (match) {
+        if (STRIPPED_CLASS_NAME.test(match[0])) return true;
+        i += 1 + match[0].length;
+        continue;
+      }
+    }
+    i++;
+  }
+  return false;
+}
+
 /**
  * Evaluate a selector recursively:
  * - `:not(...)` arguments are skipped (negating a stripped token still matches live elements).
- * - `:is(...)` and `:where(...)` are stripped only when *every* branch in the list is stripped.
- * - Any stripped token outside functional pseudos strips the whole selector.
+ * - `:is(...)`, `:where(...)`, and `:has(...)` are stripped only when *every* branch in the list is stripped.
+ * - Any stripped class or attribute token outside functional pseudos strips the whole selector.
  */
 function isDeadSelector(selector: string): boolean {
   let outer = '';
   for (let i = 0; i < selector.length;) {
+    const ch = selector[i];
+    if (ch === '\\') {
+      outer += selector.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const end = skipQuoted(selector, i);
+      outer += selector.slice(i, end);
+      i = end;
+      continue;
+    }
+    if (ch === '[') {
+      const end = skipBrackets(selector, i);
+      outer += selector.slice(i, end);
+      i = end;
+      continue;
+    }
     const rest = selector.slice(i);
-    const match = rest.match(/^:(is|where|not)\(/);
+    const match = rest.match(/^:(is|where|not|has)\(/i);
     if (!match) {
       outer += selector[i++];
       continue;
     }
-    const kind = match[1];
+    const kind = match[1].toLowerCase();
     const bodyStart = i + match[0].length;
     let cursor = bodyStart;
     let depth = 1;
     while (cursor < selector.length && depth > 0) {
-      const ch = selector[cursor++];
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
+      const next = selector[cursor];
+      if (next === '\\') {
+        cursor += 2;
+      } else if (next === '"' || next === "'") {
+        cursor = skipQuoted(selector, cursor);
+      } else if (next === '[') {
+        cursor = skipBrackets(selector, cursor);
+      } else {
+        if (next === '(') depth++;
+        else if (next === ')') depth--;
+        cursor++;
+      }
     }
-    const inner = selector.slice(bodyStart, depth === 0 ? cursor - 1 : cursor);
-    if (kind === 'is' || kind === 'where') {
+    if (depth !== 0) return false;
+    const inner = selector.slice(bodyStart, cursor - 1);
+    if (kind === 'is' || kind === 'where' || kind === 'has') {
       const branches = splitSelectorList(inner);
       if (branches.length > 0 && branches.every((branch) => isDeadSelector(branch))) {
         return true;
@@ -72,21 +205,12 @@ function isDeadSelector(selector: string): boolean {
     i = cursor;
   }
 
-  if (STRIPPED_CLASSES.test(outer)) return true;
-  if (DATA_SHAPE.test(outer)) return true;
-  if (STRIPPED_CHART_TYPE.test(outer)) return true;
-  for (const [, form] of outer.matchAll(DATA_FORM)) {
-    if (!ALLOWED_FORMS.has(form)) return true;
-  }
-  for (const [, status] of outer.matchAll(DATA_STATUS)) {
-    if (!ALLOWED_STATUSES.has(status)) return true;
-  }
-  return false;
+  return hasDeadOuterToken(outer);
 }
 
 /** Return true when a CSS at-rule is unused on `/benchmarks/` and should be removed. */
 export function shouldStripBenchmarkAtRule(name: string, params: string): boolean {
-  if (name === 'scope' && /data-chart-(?:marks|axis|grid|readout)/.test(params)) return true;
+  if (name === 'scope' && /data-chart-(?:marks|axis|grid|readout)/i.test(params)) return true;
   if (name === 'keyframes' && /^(?:code-|ns-plot-wait$)/.test(params)) return true;
   return false;
 }
@@ -96,29 +220,44 @@ export function shouldStripBenchmarkSelector(selector: string): boolean {
   return isDeadSelector(selector);
 }
 
+/** Extract HTML start-tag attribute pairs, supporting double/single/unquoted and bare boolean attributes. */
+function* readHtmlTagAttributes(html: string): Generator<{ name: string; value?: string }> {
+  const tagPattern = /<[a-z][a-z0-9-]*\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+  const attrPattern = /([a-z][a-z0-9:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gi;
+  for (const tag of html.matchAll(tagPattern)) {
+    const attrs = tag[1];
+    if (!attrs) continue;
+    for (const attr of attrs.matchAll(attrPattern)) {
+      const name = attr[1].toLowerCase();
+      const value = attr[2] ?? attr[3] ?? attr[4];
+      yield { name, value };
+    }
+  }
+}
+
 /** Assert that rendered `/benchmarks/` HTML does not rely on any class or attribute stripped from `benchmarks.css`. */
 export function assertBenchmarkHtml(html: string): void {
-  for (const [, attr, value] of html.matchAll(/\bdata-(form|status)="([^"]+)"/g)) {
-    if (attr === 'form' && !ALLOWED_FORMS.has(value)) {
+  for (const { name, value } of readHtmlTagAttributes(html)) {
+    if (name === 'data-chart' && value === 'trend') {
+      throw new Error('benchmarks.css strips data-chart="trend"; update benchmark-styles.ts.');
+    }
+    if (name === 'data-form' && value !== undefined && !ALLOWED_FORMS.has(value)) {
       throw new Error(`benchmarks.css strips data-form="${value}"; update benchmark-styles.ts.`);
     }
-    if (attr === 'status' && !ALLOWED_STATUSES.has(value)) {
+    if (name === 'data-status' && value !== undefined && !ALLOWED_STATUSES.has(value)) {
       throw new Error(`benchmarks.css strips data-status="${value}"; update benchmark-styles.ts.`);
     }
-  }
-  if (/\bdata-shape=/.test(html)) {
-    throw new Error('benchmarks.css strips [data-shape]; update benchmark-styles.ts.');
-  }
-  const chartAttr = html.match(STRIPPED_CHART_ATTR);
-  if (chartAttr) {
-    throw new Error(
-      `benchmarks.css strips data-chart-${chartAttr[1]}; update benchmark-styles.ts.`,
-    );
-  }
-  for (const [, classes] of html.matchAll(/\bclass="([^"]+)"/g)) {
-    for (const name of classes.split(/\s+/)) {
-      if (STRIPPED_CLASS_NAME.test(name)) {
-        throw new Error(`benchmarks.css strips .${name}; update benchmark-styles.ts.`);
+    if (name === 'data-shape') {
+      throw new Error('benchmarks.css strips [data-shape]; update benchmark-styles.ts.');
+    }
+    if (STRIPPED_CHART_ATTRS.has(name)) {
+      throw new Error(`benchmarks.css strips ${name}; update benchmark-styles.ts.`);
+    }
+    if (name === 'class' && value) {
+      for (const cls of value.split(/\s+/)) {
+        if (STRIPPED_CLASS_NAME.test(cls)) {
+          throw new Error(`benchmarks.css strips .${cls}; update benchmark-styles.ts.`);
+        }
       }
     }
   }

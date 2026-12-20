@@ -20,6 +20,7 @@ Deno.test('benchmark receipts fit the budget and supply all charts and both copi
   const site = await read({ 'benchmarks.md': source });
   const page = site.pages[0];
   const html = renderToString(<PageContent site={site} page={page} />);
+  assertBenchmarkHtml(html);
   const copy = writeCopy(page, site.baseUrl);
   assertEquals(compareCopy(html, copy, site.baseUrl + 'benchmarks/'), []);
   assertEquals(html.match(/data-status="ready"/g)?.length, 26);
@@ -46,7 +47,7 @@ Deno.test('benchmark receipts fit the budget and supply all charts and both copi
 });
 
 Deno.test('benchmark styles policy strips absent rules while preserving shared :is() rules and guards drift', () => {
-  // Preserved shared rules
+  // Preserved shared rules, quoted delimiters, mixed :has(), and unrelated prefixes
   assertEquals(
     shouldStripBenchmarkSelector(':is(nav,footer,.docs-folders,.docs-menu__groups) :is(ul,ol)'),
     false,
@@ -69,21 +70,43 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
     ),
     false,
   );
+  assertEquals(shouldStripBenchmarkSelector(':is(.ns-card[title=")"],nav)'), false);
+  assertEquals(shouldStripBenchmarkSelector(':has(.ns-card,nav)'), false);
+  assertEquals(shouldStripBenchmarkSelector('[title=".ns-card"]'), false);
+  assertEquals(shouldStripBenchmarkSelector('.ns-cardinal'), false);
+  assertEquals(shouldStripBenchmarkSelector('.ns-plot:not([data-form=ring])'), false);
+  assertEquals(
+    shouldStripBenchmarkSelector(':IS(.ns-card,:where(.docs-diagram,main))'),
+    false,
+  );
 
-  // Stripped absent rules
+  // Stripped absent rules (including nested & uppercase functional pseudos)
   assertEquals(shouldStripBenchmarkSelector('.ns-panel__header'), true);
   assertEquals(shouldStripBenchmarkSelector('.ns-inline-notice__body'), true);
+  assertEquals(shouldStripBenchmarkSelector('.ns-alert-dialog'), true);
   assertEquals(shouldStripBenchmarkSelector(':is(.ns-card__title,.ns-panel__title)'), true);
   assertEquals(shouldStripBenchmarkSelector(':where(.ns-card)[data-interactive=true]'), true);
-  assertEquals(shouldStripBenchmarkSelector(':is(.code-block,.code-output):before'), true);
+  assertEquals(shouldStripBenchmarkSelector(':IS(.code-block,.code-output):before'), true);
+  assertEquals(shouldStripBenchmarkSelector(':has(.ns-card,.docs-diagram)'), true);
+  assertEquals(
+    shouldStripBenchmarkSelector(':is(:where(.ns-card,.docs-diagram),.ns-panel__body)'),
+    true,
+  );
   assertEquals(shouldStripBenchmarkSelector('.docs-diagram'), true);
   assertEquals(shouldStripBenchmarkSelector('.code-block :is(pre, code)'), true);
   assertEquals(shouldStripBenchmarkSelector('.ns-plot [data-shape]'), true);
   assertEquals(shouldStripBenchmarkSelector('.ns-plot [data-shape=arc]'), true);
+  assertEquals(shouldStripBenchmarkSelector('.ns-plot[data-chart=trend]'), true);
   assertEquals(shouldStripBenchmarkSelector('.ns-plot:is([data-form=ring],[data-form=arc])'), true);
   assertEquals(shouldStripBenchmarkSelector('.ns-plot[data-status=loading]'), true);
-  assertEquals(shouldStripBenchmarkSelector('.ns-plot:not([data-form=ring])'), false);
 
+  assertEquals(
+    shouldStripBenchmarkAtRule(
+      'scope',
+      '([data-chart-marks=ticks]) to (:scope [data-chart-marks])',
+    ),
+    true,
+  );
   assertEquals(
     shouldStripBenchmarkAtRule('scope', '([data-chart-axis=right]) to (:scope [data-chart-axis])'),
     true,
@@ -92,31 +115,58 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
     shouldStripBenchmarkAtRule('scope', '([data-chart-grid=dashed]) to (:scope [data-chart-grid])'),
     true,
   );
+  assertEquals(
+    shouldStripBenchmarkAtRule(
+      'scope',
+      '([data-chart-readout=dark]) to (:scope [data-chart-readout])',
+    ),
+    true,
+  );
   assertEquals(shouldStripBenchmarkAtRule('keyframes', 'code-appear'), true);
   assertEquals(shouldStripBenchmarkAtRule('keyframes', 'ns-plot-wait'), true);
   assertEquals(shouldStripBenchmarkAtRule('keyframes', 'ns-plot-grow'), false);
 
-  // HTML drift guards
+  // HTML drift guards (including trend, status, alternate attribute quoting, bare data-shape)
   assertBenchmarkHtml(
-    '<figure class="ns-plot" data-chart="share" data-form="bar" data-status="ready"></figure>',
+    '<figure class="ns-plot ns-cardinal" data-chart="share" data-form="bar" data-status="ready"></figure>',
   );
   assertThrows(
-    () => assertBenchmarkHtml('<i data-shape="arc"></i>'),
+    () => assertBenchmarkHtml('<span data-chart="trend" data-form="bars"></span>'),
+    Error,
+    'data-chart="trend"',
+  );
+  assertThrows(
+    () => assertBenchmarkHtml("<figure data-status = 'loading'></figure>"),
+    Error,
+    'data-status="loading"',
+  );
+  assertThrows(
+    () => assertBenchmarkHtml('<i data-shape></i>'),
     Error,
     'data-shape',
   );
   assertThrows(
-    () => assertBenchmarkHtml('<div data-chart-grid="dashed"></div>'),
+    () => assertBenchmarkHtml("<i data-shape = 'arc'></i>"),
+    Error,
+    'data-shape',
+  );
+  assertThrows(
+    () => assertBenchmarkHtml("<div data-chart-grid = 'dashed'></div>"),
     Error,
     'data-chart-grid',
   );
   assertThrows(
-    () => assertBenchmarkHtml('<div class="docs-diagram"></div>'),
+    () => assertBenchmarkHtml('<div data-chart-marks="ticks"></div>'),
+    Error,
+    'data-chart-marks',
+  );
+  assertThrows(
+    () => assertBenchmarkHtml("<div class = 'docs-diagram'></div>"),
     Error,
     '.docs-diagram',
   );
   assertThrows(
-    () => assertBenchmarkHtml('<figure data-form="ring" data-status="ready"></figure>'),
+    () => assertBenchmarkHtml("<figure data-form='ring' data-status='ready'></figure>"),
     Error,
     'data-form="ring"',
   );
