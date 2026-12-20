@@ -55,10 +55,11 @@ export const data_display_2: readonly ComponentContract[] = [
         'kind': 'enum',
         'default': 'auto',
         'description':
-          'auto turns the rows into cards with labels when the table gets narrow; row keeps the columns at every width.',
+          'With auto, rows become labeled cards in narrow tables. Use row to keep columns at every width. Older layouts can use stacked as an alias for auto.',
         'values': [
           'auto',
           'row',
+          'stacked',
         ],
       },
       'columns': {

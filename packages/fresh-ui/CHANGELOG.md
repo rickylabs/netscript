@@ -21,9 +21,9 @@
 - `Button`: the variants `secondary` and `destructive` take the hover colors of their theme. Under the
   pointer, a secondary button lost its fill and its border, and a destructive button turned pale red
   with white text. NS One does not change.
-- `ResponsiveTable`: `layout='row'` keeps the columns at every width, for a short list such as a
-  ranking. Without it, the rows turn into cards with labels in a narrow place, as before. The table
-  of the A2UI builder takes `layout` with the same values. Its value `stacked` had no effect.
+- `ResponsiveTable` and the A2UI `Table` keep columns at every width with `layout='row'`. The default
+  `auto` layout turns rows into labeled cards when the table gets narrow. Existing A2UI tables with
+  `layout='stacked'` keep that responsive behavior.
 - Rows and chosen tabs stay visible with forced colors, and the lines between rows are printed.
 - The title of a card without a description stands in the middle of its action.
 - Liquid and macOS 27: the window has another ground than its cards and its sidebar. The cards were

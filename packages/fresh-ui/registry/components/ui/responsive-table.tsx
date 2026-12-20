@@ -28,9 +28,10 @@ export interface ResponsiveTableProps<Row>
   summary?: Renderable;
   /**
    * `auto` turns the rows into cards with labels when the table gets narrow. `row` keeps the
-   * columns at every width, for a short list such as a ranking.
+   * columns at every width, for a short list such as a ranking. The older A2UI value `stacked`
+   * works like `auto`.
    */
-  layout?: 'auto' | 'row';
+  layout?: 'auto' | 'row' | 'stacked';
   class?: string;
 }
 
