@@ -1,20 +1,11 @@
 /** Render only this slice into an isolated consumer workspace using existing dependency pins. */
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
 import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
+import { shopFiles } from '../../src/kernel/adapters/starters/shop/shop-files.ts';
 import { generatePackageJson } from '../../src/kernel/templates/workspace/package-json.ts';
 
 export const repository = fromFileUrl(new URL('../../../../', import.meta.url));
-export const assets = join(repository, 'packages/cli/src/kernel/assets/starters/shop/ai');
-
-export const destinations: Readonly<Record<string, string>> = {
-  'app/loader.ts.template': 'apps/portal/lib/assistant.ts',
-  'app/page.tsx.template': 'apps/portal/routes/admin/ai.tsx',
-  'app/AssistantChat.tsx.template': 'apps/portal/islands/AssistantChat.tsx',
-  'app/assistant.css.template': 'apps/portal/assets/assistant.css',
-  'app/threads-route.ts.template': 'apps/portal/routes/api/assistant/chat.ts',
-  'app/session-route.ts.template': 'apps/portal/routes/api/assistant/chat/[sessionId].ts',
-  'app/mcp-route.ts.template': 'apps/portal/routes/api/assistant/mcp.ts',
-};
+const assets = join(repository, 'packages/cli/src/kernel/assets');
 
 /** Materialize real framework consumers without changing root imports or the root lock. */
 export async function createFixture(): Promise<
@@ -25,20 +16,20 @@ export async function createFixture(): Promise<
     await Deno.mkdir(dirname(join(root, path)), { recursive: true });
     await Deno.writeTextFile(join(root, path), source);
   }
-  for (const folder of ['server', 'app', 'integration']) {
-    for await (const file of Deno.readDir(join(assets, folder))) {
-      const input = `${folder}/${file.name}`;
-      const target = destinations[input] ?? `ai/assistant/${file.name.replace(/\.template$/, '')}`;
-      const source = renderTemplate(await Deno.readTextFile(join(assets, input)), {
-        appName: 'portal',
-        projectName: 'my-shop',
-      });
-      await write(target, source);
-    }
+  // Use the shop's destinations, including the stream files it shares with the assistant.
+  for (const [target, template] of shopFiles('portal', 'sqlite')) {
+    if (!target.startsWith('ai/assistant/') && !template.startsWith('starters/shop/ai/')) continue;
+    const source = renderTemplate(await Deno.readTextFile(join(assets, template)), {
+      appName: 'portal',
+      projectName: 'my-shop',
+      streamPath: 'CHAT_STREAM_PATH',
+      streamPathModule: './contracts.ts',
+    });
+    await write(target, source);
   }
   // The session of the assistant comes from the app, as in the real starter.
-  const shared = join(assets, '../../shared/app/lib');
-  const own = join(assets, '../app/lib');
+  const shared = join(assets, 'starters/shared/app/lib');
+  const own = join(assets, 'starters/shop/app/lib');
   for (
     const [folder, file] of [
       [own, 'account.ts'],
@@ -170,7 +161,7 @@ export async function createFixture(): Promise<
   // The assistant talks to the contract that the starter ships.
   await write(
     'contracts/versions/v1/shop.contract.ts',
-    await Deno.readTextFile(join(assets, '../service/contract.ts.template')),
+    await Deno.readTextFile(join(assets, 'starters/shop/service/contract.ts.template')),
   );
   await write(
     'apps/portal/utils.ts',
