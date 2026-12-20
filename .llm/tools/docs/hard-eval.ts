@@ -343,11 +343,8 @@ export async function hardEval(
     const absent = own.filter((row) => row.item.q.kind === 'not-available');
     const runs = results.filter((r) => r.side === side).flatMap((r) => r.runs);
     const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-    const uniqueMarks = new Map<string, Mark>();
-    for (const row of own) {
-      if (!uniqueMarks.has(row.markPath)) uniqueMarks.set(row.markPath, row.mark);
-    }
-    const uniqueMarkList = [...uniqueMarks.values()];
+    const freshMarks = own.filter((row) => !row.cached);
+    const cachedReuses = own.length - freshMarks.length;
     const cleanRow = (row: (typeof rows)[number]) =>
       row.wrong === 0 && row.commandsValid && row.removedNamesFound.length === 0;
     summaries.push({
@@ -381,10 +378,10 @@ export async function hardEval(
         readerTokens: sum(runs.map((run) => run.tokens)),
         readerMinutes: sum(runs.map((run) => run.minutes)),
         toolCalls: sum(runs.map((run) => run.toolCalls)),
-        judgeTokens: sum(uniqueMarkList.map((mark) => mark.tokens)),
-        judgeMinutes: sum(uniqueMarkList.map((mark) => mark.minutes)),
-        judgeUniqueMarks: uniqueMarkList.length,
-        judgeCachedReuses: own.length - uniqueMarkList.length,
+        judgeTokens: sum(freshMarks.map((row) => row.mark.tokens)),
+        judgeMinutes: sum(freshMarks.map((row) => row.mark.minutes)),
+        judgeNewMarks: freshMarks.length,
+        judgeCachedReuses: cachedReuses,
       },
     });
   }

@@ -456,6 +456,33 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
 
   const headFiles: string[] = [];
   const symlinkProblems: QuestionFreezeProblem[] = [];
+  async function checkPathNoSymlink(relPath: string): Promise<boolean> {
+    const parts = relPath.split('/');
+    let current = repoRoot;
+    let rel = '';
+    for (const part of parts) {
+      current = join(current, part);
+      rel = rel ? `${rel}/${part}` : part;
+      try {
+        const info = await Deno.lstat(current);
+        if (info.isSymlink) {
+          symlinkProblems.push({
+            file: rel,
+            line: 1,
+            id: rel,
+            value: 'symlink',
+            message:
+              `${rel} is a symlink. Symbolic links are not allowed under protected benchmark trees.`,
+          });
+          return false;
+        }
+      } catch (error) {
+        if (error instanceof Deno.errors.NotFound) return true;
+        throw error;
+      }
+    }
+    return true;
+  }
   async function walkQuestionFiles(dir: string, relPrefix: string): Promise<void> {
     try {
       for await (const entry of Deno.readDir(dir)) {
@@ -482,8 +509,12 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
       if (!(error instanceof Deno.errors.NotFound)) throw error;
     }
   }
-  await walkQuestionFiles(join(repoRoot, QUESTIONS_REL_DIR), QUESTIONS_REL_DIR);
-  await walkQuestionFiles(join(repoRoot, faults), faults);
+  if (await checkPathNoSymlink(QUESTIONS_REL_DIR)) {
+    await walkQuestionFiles(join(repoRoot, QUESTIONS_REL_DIR), QUESTIONS_REL_DIR);
+  }
+  if (await checkPathNoSymlink(faults)) {
+    await walkQuestionFiles(join(repoRoot, faults), faults);
+  }
   headFiles.sort(compareCodePoints);
 
   if (symlinkProblems.length > 0) {

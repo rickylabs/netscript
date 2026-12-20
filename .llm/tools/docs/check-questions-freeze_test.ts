@@ -367,6 +367,18 @@ Deno.test('the hard questions and their faults are added once, complete, and the
     await Deno.symlink(join(repo, 'source.md'), link);
     assertEquals(await check(), false, 'a symlink during introduction must be rejected');
     await Deno.remove(link);
+
+    // Replacing a protected directory root itself with a symlink must also be rejected.
+    const faultsDir = join(benchmarks, 'faults');
+    const externalFaults = join(repo, 'external-faults');
+    await Deno.rename(faultsDir, externalFaults);
+    await Deno.symlink(externalFaults, faultsDir);
+    const rootLink = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(rootLink.ok, false, 'a symlinked faults root must be rejected');
+    assert(rootLink.problems.some((p) => p.value === 'symlink' && p.file.endsWith('/faults')));
+    await Deno.remove(faultsDir);
+    await Deno.rename(externalFaults, faultsDir);
+
     await git(repo, ['add', '.']);
     await git(repo, ['commit', '-m', 'hard questions']);
     await git(repo, ['checkout', 'next']);

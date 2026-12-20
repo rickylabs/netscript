@@ -181,10 +181,39 @@ Deno.test('an invalid command strips decision points and fails missing-feature a
     assertEquals(summary.decision.points, 0);
     assertEquals(summary.decision.answersWithInvalidCommand, 3);
     assertEquals(summary.notAvailable.passed, 0);
-    // Identical answers across 3 runs reuse 1 unique judge mark per question (2 unique, 4 cached reuses).
-    assertEquals(summary.cost.judgeUniqueMarks, 2);
+    // Identical answers across 3 runs reuse 1 new judge mark per question (2 new, 4 cached reuses).
+    assertEquals(summary.cost.judgeNewMarks, 2);
     assertEquals(summary.cost.judgeCachedReuses, 4);
     assertEquals(summary.cost.judgeTokens, 10);
+  }));
+
+Deno.test('identical answers shared across old and new sides are only charged once', () =>
+  inFolder(async (dir) => {
+    const constantReader: Reader = {
+      model: 'reader',
+      turn() {
+        return Promise.resolve({
+          text: JSON.stringify({ answer: 'Shared answer across sides.' }),
+          tokens: 8,
+        });
+      },
+    };
+    const { judge, prompts } = models((s) => ['r1', 'r2'].includes(s));
+    const report = await run(
+      options(dir, { old: snapshot, new: snapshot, hard: [decision] }),
+      constantReader,
+      judge,
+    );
+    assertEquals(prompts.length, 1);
+    const summaries = report.summaries as {
+      cost: { judgeNewMarks: number; judgeCachedReuses: number; judgeTokens: number };
+    }[];
+    const totalNewMarks = summaries.reduce((n, s) => n + s.cost.judgeNewMarks, 0);
+    const totalCached = summaries.reduce((n, s) => n + s.cost.judgeCachedReuses, 0);
+    const totalTokens = summaries.reduce((n, s) => n + s.cost.judgeTokens, 0);
+    assertEquals(totalNewMarks, 1);
+    assertEquals(totalCached, 5);
+    assertEquals(totalTokens, 5);
   }));
 
 Deno.test('statements are points, a wrong statement takes them away, and a run resumes', () =>
@@ -202,14 +231,18 @@ Deno.test('statements are points, a wrong statement takes them away, and a run r
       guidanceFailed: [],
     });
     assertEquals(summary.cost.judgeTokens, 30);
-    assertEquals(summary.cost.judgeUniqueMarks, 6);
+    assertEquals(summary.cost.judgeNewMarks, 6);
     assertEquals(summary.cost.judgeCachedReuses, 0);
     assertEquals([good.turns(), good.prompts.length], [9, 6]);
     assert(good.prompts.every((prompt) => !/"(?:side|run|id)"|\bnew\b|\bold\b/.test(prompt)));
 
-    // The folder keeps the answers, the markings and the seed.
+    // The folder keeps the answers, the markings and the seed. Resumed runs report all marks cached.
     const again = await run(options(dir, { countsOnly: true }), good.reader, good.judge);
     assertEquals(again.seed, report.seed);
+    assertEquals(again.summaries[0].cost.judgeNewMarks, 0);
+    assertEquals(again.summaries[0].cost.judgeCachedReuses, 6);
+    assertEquals(again.summaries[0].cost.judgeTokens, 0);
+    assertEquals(again.summaries[0].cost.judgeMinutes, 0);
     assertEquals([good.turns(), good.prompts.length], [9, 6]);
     assert(!JSON.stringify(again).includes('private-'));
 
