@@ -144,6 +144,11 @@ Deno.test('default MCP composition serves embedded registry metadata and exact c
   const embedded = new FreshUiRegistryCatalog();
   const items = await embedded.list();
   assert(items.some((item) => item.name === 'style-utility'));
+  // The items of the documentation are in `registry.docs.json` and are not offered.
+  for (const name of ['theme-netscript', 'style-netscript', 'netscript-icons']) {
+    assertEquals(await embedded.view(name), undefined);
+    assert(!items.some((item) => item.name === name), name);
+  }
   const view = await embedded.view('cn');
   assert(isRecord(view));
   assertStringIncludes(JSON.stringify(view), 'clsx');

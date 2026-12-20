@@ -6,11 +6,14 @@ import { findPage, site } from '../site.ts';
 const SCHEME_SCRIPT =
   `(function(){var s;try{s=localStorage.getItem('ns-theme')}catch(e){}if(s!=='light'&&s!=='dark'){s=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-scheme',s)})()`;
 
+/** The browser loads this file before it reads the styles, so the text changes its font early. */
+const TEXT_FONT = 'fonts/host-grotesk-latin.woff2';
+
 /** The document around every page. */
 export default function App({ Component, url }: { Component: ComponentType; url: URL }): VNode {
   const page = findPage(url);
   return (
-    <html lang='en' data-theme='studio' data-scheme='light' data-density='compact'>
+    <html lang='en' data-theme='netscript' data-scheme='light'>
       <head>
         <meta charSet='utf-8' />
         <meta name='viewport' content='width=device-width, initial-scale=1' />
@@ -18,6 +21,13 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <meta name='netscript-version' content={site.version} />
         <title>{page ? `${page.frontMatter.title} | NetScript docs` : 'NetScript docs'}</title>
         {page && <meta name='description' content={page.frontMatter.task} />}
+        <link
+          rel='preload'
+          href={new URL(TEXT_FONT, site.baseUrl).pathname}
+          as='font'
+          type='font/woff2'
+          crossOrigin='anonymous'
+        />
         <script
           // deno-lint-ignore react-no-danger -- static constant run before paint, not user input
           dangerouslySetInnerHTML={{ __html: SCHEME_SCRIPT }}

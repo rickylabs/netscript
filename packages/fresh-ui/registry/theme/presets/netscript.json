@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "id": "netscript",
+  "language": "netscript",
+  "flavor": null,
+  "density": "comfortable",
+  "sourceDensity": "Comfortable",
+  "style": "style-netscript"
+}

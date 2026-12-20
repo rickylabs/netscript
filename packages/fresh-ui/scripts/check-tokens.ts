@@ -13,6 +13,7 @@ import type { TokenDocument } from '../src/tokens/domain/token-contract.ts';
 import { INACTIVE_COMPONENT_CONTRAST } from '../src/tokens/domain/contrast-contract.ts';
 import { tokenAlias } from '../src/tokens/domain/token-contract.ts';
 import roleRegistry from '../tokens/role-manifest.json' with { type: 'json' };
+import { netscriptContexts, netscriptContrastCoverage } from './netscript-theme.ts';
 
 const CONTROLS = ['unknown-name', 'raw-semantic', 'contrast', 'exempt-active'];
 
@@ -75,6 +76,13 @@ if (Deno.args.includes('--help')) {
       defaultContrastExclusions(),
       tokenContrastColor,
     );
+    // The theme of the documentation is not one of the offered presets, so it is measured on its own.
+    const netscript = evaluateTokenContrast(
+      await netscriptContexts(),
+      netscriptContrastCoverage(),
+      [],
+      tokenContrastColor,
+    );
     if (Deno.args.includes('--report')) {
       console.log(
         JSON.stringify(
@@ -84,6 +92,7 @@ if (Deno.args.includes('--help')) {
             roles: Object.keys(roleRegistry.roles).length,
             pairDefinitions: checked.pairs.length,
             ...report,
+            netscript,
           },
           null,
           2,
@@ -91,11 +100,12 @@ if (Deno.args.includes('--help')) {
       );
     }
     assertTokenContrast(report);
+    assertTokenContrast(netscript);
     if (!Deno.args.includes('--report')) {
       console.log(
         `Token quality PASS: ${build.contexts.length} inputs, ${actual.size} effective contexts, ${
           Object.keys(roleRegistry.roles).length
-        } registered roles, ${report.checks} contrast uses, ${report.excluded.length} exact source exclusions, ${report.exempt.length} exempt inactive text uses.`,
+        } registered roles, ${report.checks} contrast uses, ${report.excluded.length} exact source exclusions, ${report.exempt.length} exempt inactive text uses. NetScript theme: ${netscript.checks} contrast uses.`,
       );
     }
   } catch (error) {

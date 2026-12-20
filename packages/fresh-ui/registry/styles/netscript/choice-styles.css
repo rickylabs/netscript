@@ -1,0 +1,32 @@
+/* NetScript: the text beside a checkbox or a switch. */
+.ns-choice__label {
+  font-size: var(--ns-text-body);
+  font-weight: var(--ns-weight-body);
+  line-height: var(--ns-leading-body);
+}
+
+.ns-choice__description {
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
+}
+
+:where(.ns-choice)[data-disabled='true'] {
+  opacity: 1;
+}
+
+:where(.ns-choice)[data-disabled='true'] :is(.ns-choice__label, .ns-choice__description) {
+  color: var(--ns-state-disabled-fg);
+}
+
+/* A finger gets a row of 44px. */
+@media (pointer: coarse) {
+  .ns-choice {
+    padding-block: calc((var(--ns-control-height) - var(--ns-leading-body)) / 2);
+  }
+}
+
+@media (forced-colors: active) {
+  :where(.ns-choice)[data-disabled='true'] :is(.ns-choice__label, .ns-choice__description) {
+    color: GrayText;
+  }
+}

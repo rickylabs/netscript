@@ -88,7 +88,7 @@ from `@netscript/fresh-ui/primitives`.
 | `defineIconSet`                                                                                      | function                 | Validates an icon set (SVG-number `viewBox`, glyphs, stroke defaults) and returns a frozen deep copy.   |
 | `IconProvider` / `useIconSet`                                                                        | component / hook         | Provide an icon set to descendant icons, and read the provided set.                                     |
 | `IconNameRegistry`                                                                                   | interface                | Declaration-merging seam that widens `IconName` with application glyph names.                           |
-| `IconSet` / `IconGlyph` / `IconGlyphDefinition` / `IconProviderProps`                                | types                    | Icon set, glyph and provider shapes, including per-glyph grid, cap, join, fill rule and solid fill.     |
+| `IconSet` / `IconGlyph` / `IconGlyphDefinition` / `IconProviderProps`                                | types                    | Icon set, glyph and provider shapes, including per-glyph grid, cap, join, fill rule, solid fill and the color of each path. |
 | `IconName` / `IconSize` / `IconProps` / `IconSvgAttributes` / `IconSvgAttributeValue`                | type aliases / interface | Supporting types for the `Icon` primitive.                                                              |
 | `BuiltInIconName` / `BuiltInIconSetId` / `IconStrokeLinecap` / `IconStrokeLinejoin` / `IconFillRule` | type aliases             | Built-in names and set identifiers, and SVG paint values accepted by icon sets.                         |
 

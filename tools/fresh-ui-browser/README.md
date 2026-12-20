@@ -180,6 +180,34 @@ copies only those PNGs plus a manifest containing the source commit and browser/
 versions. It refuses to overwrite an existing baseline. Normal `npm test` only writes ignored
 results; it never rewrites the committed before images. Review every PNG change in a PR.
 
+## Theme of the documentation
+
+These tests open one page with every state of the components that the theme `netscript` draws. They
+run in light and dark at 390, 1024 and 1440 pixels, and at 125 and 150 percent zoom. Run from this
+directory:
+
+```sh
+npx playwright test --config theme.playwright.config.ts checks
+npx playwright test --config theme.playwright.config.ts pictures
+```
+
+`checks` needs no picture and runs in CI. It measures:
+
+- Raised surfaces: none inside another, the states of a split button, the sides of a chosen card,
+  and sharp edges at each zoom.
+- Focus rings, read-only fields, and an area of 44 pixels for every control under a finger.
+- Movement: none with reduced motion, and 80 milliseconds for a press.
+- High contrast: borders in place of the sides, and the signs of checkboxes, loading buttons and
+  chosen cards. Paper has no sides.
+- axe, which must find nothing.
+
+`pictures` compares each family with `baselines/netscript/`. Run it on your machine, because another
+machine draws text in a slightly different way. Add `--update-snapshots` after a change of the theme
+and look at every new picture.
+
+`theme-build.ts` writes the page and its styles. It joins the style files of `style-netscript` to the
+component styles in the way the installer does.
+
 ## Evidence and negative controls
 
 The `fresh-ui-browser` CI job is selected by the existing `freshUi` classifier flag. Harness changes,

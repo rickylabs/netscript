@@ -22,6 +22,18 @@ async function source(path: string): Promise<string> {
   return await Deno.readTextFile(new URL(path, FRESH_UI_ROOT));
 }
 
+/** Preset files that the items of one registry file declare. */
+async function presetFiles(registryFile: string): Promise<ReadonlySet<string>> {
+  const registry: { readonly items: readonly RegistryJsonItem[] } = JSON.parse(
+    await source(registryFile),
+  );
+  return new Set(
+    registry.items.flatMap((item) => item.files ?? [])
+      .map((file) => file.path.replace(/^packages\/fresh-ui\//, ''))
+      .filter((path) => path.startsWith('registry/theme/presets/')),
+  );
+}
+
 Deno.test('theme carrier holds non-empty content for theme-owned paths only', () => {
   const keys = Object.keys(FRESH_UI_THEME_REGISTRY_CONTENT);
   assert(keys.length > 0, 'Theme carrier must not be empty');
@@ -40,11 +52,14 @@ Deno.test('theme carrier matches the generated token catalog byte for byte', asy
 });
 
 Deno.test('theme carrier ships every preset file byte for byte', async () => {
-  const presets: string[] = [];
+  const authored: string[] = [];
   for await (const entry of Deno.readDir(new URL('registry/theme/presets/', FRESH_UI_ROOT))) {
-    if (entry.isFile) presets.push(`registry/theme/presets/${entry.name}`);
+    if (entry.isFile) authored.push(`registry/theme/presets/${entry.name}`);
   }
-  presets.sort();
+  // The theme of the documentation site is not published.
+  const ofTheDocs = await presetFiles('registry.docs.json');
+  assert(ofTheDocs.size > 0, 'registry.docs.json must declare the preset of the documentation');
+  const presets = authored.filter((path) => !ofTheDocs.has(path)).sort();
   assert(presets.some((path) => path.endsWith('.css')), 'Preset inventory must include CSS');
   const shipped = Object.keys(FRESH_UI_THEME_REGISTRY_CONTENT)
     .filter((path) => path.startsWith('registry/theme/presets/'))
