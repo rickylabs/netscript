@@ -1195,6 +1195,7 @@ summary.ns-dashboard__nav-group-label {
 
 [data-part='list']:where([data-scope='tabs'][aria-orientation='vertical']) {
   flex-flow: column;
+  gap: clamp(0px, var(--ns-tabs-gap, 0px), var(--ns-space-1));
   border-radius: min(var(--ns-tabs-radius, var(--ns-radius-control)), var(--ns-space-4));
 }
 

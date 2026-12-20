@@ -24,6 +24,7 @@
 .ns-toggle-group[data-orientation='vertical'],
 .ns-toggle-group[data-orientation='vertical'] [data-part='track'] {
   flex-direction: column;
+  align-items: stretch;
 }
 .ns-toggle-group[data-variant='segmented'] [data-part='track'] {
   background: var(--ns-muted);
@@ -48,6 +49,7 @@
   }
 
   &[data-orientation='vertical'] [data-part='track'] {
+    gap: clamp(0px, var(--ns-tabs-gap), var(--ns-space-1));
     border-radius: min(var(--ns-tabs-radius), var(--ns-space-4));
   }
 
