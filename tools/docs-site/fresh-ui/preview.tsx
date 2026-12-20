@@ -6,6 +6,7 @@ import {
   type PresetCatalog,
   STYLE_SETTINGS,
 } from './catalog.ts';
+import { FONT_SETTINGS } from './font-choices.ts';
 
 /** A lazily imported preview module: a component example or an Acme screen. */
 export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
@@ -16,7 +17,7 @@ interface PreviewState {
   scheme: string;
   icons: string;
   component: string;
-  /** The reader's own colors, gray and page. */
+  /** The reader's own colors, gray, page and fonts. */
   settings: ThemeSettings;
   /** The stylesheet of these settings, from the builder. A page opened on its own computes it. */
   brandCss?: string;
@@ -77,6 +78,28 @@ export async function start(
     reportError(error);
     if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
   };
+  const ownFonts = new Map<string, Promise<void>>();
+  /** Load the stylesheet of a chosen font once. The browser requests the weights in use. */
+  const loadFont = (id: string): Promise<void> => {
+    let loaded = ownFonts.get(id);
+    if (!loaded) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = new URL(`../catalog/${id}.css`, fonts.href).href;
+      loaded = new Promise((resolve) => {
+        link.onload = () => resolve();
+        // Without its font, the text has the next one of its stack.
+        link.onerror = () => {
+          ownFonts.delete(id);
+          link.remove();
+          resolve();
+        };
+      });
+      ownFonts.set(id, loaded);
+      fonts.after(link);
+    }
+    return loaded;
+  };
   const load = async (component: string, icons: string): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
@@ -99,6 +122,9 @@ export async function start(
       (Object.keys(settings).length
         ? (await (await import('./brand.ts')).brandTheme(preset.id, settings)).css
         : '');
+    await Promise.all(
+      FONT_SETTINGS.flatMap((name) => settings[name] ? loadFont(settings[name]) : []),
+    );
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.

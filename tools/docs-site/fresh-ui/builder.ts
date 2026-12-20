@@ -23,6 +23,7 @@ import {
   startHistory,
   switchTheme,
   undo,
+  withFonts,
   withSetting,
 } from './builder-state.ts';
 import {
@@ -32,9 +33,12 @@ import {
   DEFAULT_SCREEN,
   ICON_LIBRARIES,
 } from './catalog.ts';
+import { FONT_PAIRS, FONT_SETTINGS, sameFonts } from './font-choices.ts';
 
-const FACETS = ['accent', 'radius', 'density', 'type'] as const;
+const FACETS = ['accent', 'radius', 'density'] as const;
 const SURFACES = ['gray', 'tint', 'ground'] as const;
+/** Settings with one radio button for each value. */
+const OWN_VALUES = [...SURFACES, ...FONT_SETTINGS] as const;
 const FROM_THEME = 'Theme default';
 const docsScheme = (): 'light' | 'dark' =>
   document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
@@ -144,13 +148,16 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   /** The last checked colors. The same colors on the same theme need no second check. */
   let checked: { readonly key: string; readonly outcome: BrandOutcome } | undefined;
   const keyOf = (look: Look): string => JSON.stringify([look.theme, styleOf(look)]);
+  /** The value of a theme for a setting without its own one. */
+  const ofTheme = (theme: string, name: typeof OWN_VALUES[number]): string =>
+    card(theme).getAttribute(`data-${name}`)!;
   /** What a setting shows now. The icons do not depend on the theme. */
   const shown: ShownValue = (name) => {
     if (name === 'icons') return undefined;
     const { look } = history;
     if (name === 'tint' && look.settings.gray) return look.settings.tint ?? INITIAL_VALUES.tint;
-    if (name === 'gray' || name === 'tint' || name === 'ground') {
-      return look.settings[name] ?? card(look.theme).dataset[name];
+    if (name !== 'primary' && name !== 'primary-dark') {
+      return look.settings[name] ?? ofTheme(look.theme, name);
     }
     const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
     const color = outcome?.[name === 'primary' ? 'light' : 'dark'];
@@ -269,16 +276,43 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     q('[data-hue-value]').textContent = `${hue.value}°`;
     root.style.setProperty('--gray-hue', hue.value);
   };
+  /** Mark the choice of a setting, and name it on its row. */
+  const showOwn = (look: Look, name: ThemeSettingName): void => {
+    const value = look.settings[name] ?? INITIAL_VALUES[name];
+    for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) {
+      input.checked = input.value === value;
+    }
+    const label = value && radio(name, value)?.dataset.label;
+    text(`[data-current="${name}"]`, label ?? value?.replace('hue-', 'Hue ') ?? FROM_THEME);
+  };
+  /** The names of the chosen fonts, the one of the headings first. */
+  const ownFonts = ({ settings }: Look): string =>
+    [...new Set(['heading', ...FONT_SETTINGS] as const)].flatMap((name) => settings[name] ?? [])
+      .filter((id, index, ids) => ids.indexOf(id) === index)
+      .map((id) => radio('body', id)!.dataset.label).join(', ');
+  /** The fonts, each row in its font, and the pair that has the same ones. */
+  const showFonts = (look: Look): void => {
+    for (const name of FONT_SETTINGS) {
+      showOwn(look, name);
+      q<HTMLElement>(`[data-font-chip="${name}"]`).dataset.font = shown(name);
+      text(`[data-theme-font="${name}"]`, radio(name, ofTheme(look.theme, name))!.dataset.label!);
+    }
+    const pair = FONT_PAIRS.findIndex((fonts) => sameFonts(fonts, look.settings));
+    for (const input of all<HTMLInputElement>('input[name="pair"]')) {
+      input.checked = input.value === String(pair);
+    }
+    text(
+      '[data-current="pair"]',
+      pair >= 0
+        ? radio('pair', String(pair))!.dataset.label!
+        : ownFonts(look)
+        ? 'Own choice'
+        : FROM_THEME,
+    );
+  };
   /** The choices of the gray, its tint and the page. The slider follows the gray that shows. */
   const showSurfaces = (look: Look): void => {
-    for (const name of SURFACES) {
-      const value = look.settings[name] ?? INITIAL_VALUES[name];
-      for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) {
-        input.checked = input.value === value;
-      }
-      const label = value && radio(name, value)?.dataset.label;
-      text(`[data-current="${name}"]`, label ?? value?.replace('hue-', 'Hue ') ?? FROM_THEME);
-    }
+    for (const name of SURFACES) showOwn(look, name);
     const gray = shown('gray')!;
     const named = radio('gray', gray)?.dataset;
     const chroma = named?.chroma ?? hue.dataset.chroma!;
@@ -334,6 +368,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         ground ? `${current('ground')} page` : '',
       ].filter(Boolean).join(', ') || FROM_THEME,
     );
+    text('[data-group-values="fonts"]', ownFonts(look) || FROM_THEME);
     text('[data-group-values="icons"]', iconLabel(iconsOf(look)));
     const off = (selector: string, disabled: boolean): void => {
       for (const button of all(selector)) button.setAttribute('aria-disabled', String(disabled));
@@ -387,6 +422,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       input.checked = input.value === color.settings.primary;
     }
     showSurfaces(look);
+    showFonts(look);
     showChoice('icons', icons);
     showChoice('screen', screen);
     showChoice('scheme', scheme());
@@ -448,7 +484,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         `${card(history.look.theme).dataset.label}. Brand color: ${
           current('primary')
         }. In dark mode: ${current('primary-dark')}. ${
-          SURFACES.filter((name) => history.look.settings[name]).map((name) =>
+          OWN_VALUES.filter((name) => history.look.settings[name]).map((name) =>
             `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
           ).join('')
         }Icons: ${iconLabel(iconsOf(history.look))}${
@@ -479,6 +515,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       grays: THEME_GRAY_NAMES,
       tints: THEME_TINT_LEVELS,
       grounds: THEME_GROUND_PRESETS,
+      fonts: FONT_PAIRS,
       icons: ICON_LIBRARIES.map(({ id }) => id),
     };
     let look = history.look;
@@ -530,7 +567,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const { name, value } = input;
     say('');
     if (name === 'theme') takeTheme(value);
-    else if (['primary', ...SURFACES, 'icons'].includes(name)) {
+    else if (name === 'pair') apply(withFonts(history.look, FONT_PAIRS[Number(value)]));
+    else if (['primary', ...OWN_VALUES, 'icons'].includes(name)) {
       apply(change(name as ThemeSettingName, value));
     } else if (name === 'screen') {
       screen = value;
@@ -624,6 +662,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     root.addEventListener(type, (event) => event.target !== hue && endSlide(), true);
   }
   pairs.addEventListener('toggle', () => pairs.open && update());
+  // The list shows each font by its name, so the samples load when the reader opens it.
+  q('[data-group="fonts"]').addEventListener('toggle', () => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = new URL('../../fonts/catalog/names.css', import.meta.url).href;
+    document.head.append(link);
+  }, { once: true });
   const onClick = (selector: string, action: (button: HTMLElement) => void): void => {
     for (const button of all(selector)) {
       button.addEventListener('click', () => button.ariaDisabled !== 'true' && action(button));

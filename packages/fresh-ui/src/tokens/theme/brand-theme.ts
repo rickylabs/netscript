@@ -280,7 +280,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   }
   if (input.font !== undefined && input.body !== undefined) {
     throw new Error(
-      'Cannot use --font and --body together. Use --body for a catalog font, or --font for a custom CSS font stack.',
+      'Use --body for a font of the catalog or --font for another font, not both.',
     );
   }
   const fontStack = input.font !== undefined ? normalizeBrandFontStack(input.font) : undefined;

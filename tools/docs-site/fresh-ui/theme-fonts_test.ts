@@ -1,6 +1,12 @@
 import { assert, assertEquals } from '@std/assert';
 import { FONT_CATALOG, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
-import { CATALOG_FONTS, catalogPreviewFonts, THEME_FONTS, themeFonts } from './theme-fonts.ts';
+import {
+  CATALOG_FONTS,
+  catalogPreviewFonts,
+  sampleText,
+  THEME_FONTS,
+  themeFonts,
+} from './theme-fonts.ts';
 
 async function readNotices(dir: string): Promise<Set<string>> {
   const notices = new Set<string>();
@@ -65,4 +71,14 @@ Deno.test('every theme and every catalog font has its local preview stylesheet, 
       }
     }
   }
+});
+
+Deno.test('every catalog font has a sample that holds its name', async () => {
+  const css = await Deno.readTextFile(`${CATALOG_FONTS}/names.css`);
+  for (const { id, family } of FONT_CATALOG) {
+    assert(css.includes(`@font-face { font-family: 'Sample ${family}'; src: url(data:font/woff2;`));
+    assert(css.includes(`[data-font='${id}'] { font-family: 'Sample ${family}'`), id);
+    for (const letter of family) assert(sampleText(family).includes(letter), `${family} ${letter}`);
+  }
+  assert(css.length < 160_000, `${css.length}`);
 });

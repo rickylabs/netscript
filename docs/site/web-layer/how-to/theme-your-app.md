@@ -130,7 +130,8 @@ Each flag takes the id of a font in the catalog. An unknown id prints the list. 
 the fonts into `assets/tokens.css` and the stylesheets to load into `assets/theme-preset.json`. If a
 font does not have a weight of the theme, it takes the closest weight of that font. Code keeps the
 monospace font of the theme. For a font outside the catalog, pass its family to `--font` and load
-the font yourself.
+the font yourself. In an app from an earlier version, `lib/theme.ts` can need one more line to load
+the fonts. The command then prints this line.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.

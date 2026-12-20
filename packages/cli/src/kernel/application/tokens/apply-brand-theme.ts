@@ -1,8 +1,8 @@
 import {
   BRAND_RADIUS_PRESETS,
   type BrandRadiusPreset,
-  isThemeGray,
   findCatalogFont,
+  isThemeGray,
   THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
@@ -58,6 +58,8 @@ export interface ApplyBrandThemeResult {
   readonly kept: readonly string[];
   /** The stylesheet had brand settings without a record, and this run replaced them. */
   readonly replacedUnrecorded: boolean;
+  /** What is still to do in the app. */
+  readonly warnings: readonly string[];
   readonly brand: BrandThemeResult;
 }
 
@@ -156,7 +158,7 @@ export async function writeBrandTheme(
   config: UiConfig,
   wanted: UiThemeSettings,
   { fs, tokenEngine }: ApplyBrandThemeDependencies,
-): Promise<Pick<ApplyBrandThemeResult, 'target' | 'changed' | 'settings' | 'brand'>> {
+): Promise<Pick<ApplyBrandThemeResult, 'target' | 'changed' | 'settings' | 'warnings' | 'brand'>> {
   const project = await createPathContainment(root, { fs });
   const target = `${config.aliases.assets}/tokens.css`;
   const { path } = await project.resolve(target);
@@ -188,34 +190,29 @@ export async function writeBrandTheme(
   const cssChanged = brand.css !== existingCss;
   if (cssChanged) await fs.writeFile(path, brand.css);
 
+  const { path: presetPath } = await project.resolve(
+    `${config.aliases.assets}/${TOKEN_PRESET_FILE}`,
+  );
   let presetChanged = false;
-  const presetRelPath = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
-  const presetResolved = await project.resolve(presetRelPath);
-  if (await fs.exists(presetResolved.path)) {
-    const existingPresetRaw = await fs.readFile(presetResolved.path);
-    const parsedPreset = JSON.parse(existingPresetRaw) as Record<string, unknown>;
-    if (brand.fontImports !== undefined) {
-      const nextPresetRaw = `${
-        JSON.stringify({ ...parsedPreset, fontImports: brand.fontImports }, null, 2)
-      }\n`;
-      if (nextPresetRaw !== existingPresetRaw) {
-        await fs.writeFile(presetResolved.path, nextPresetRaw);
-        presetChanged = true;
-      }
-    } else if (Object.hasOwn(parsedPreset, 'fontImports')) {
-      const { fontImports: _removed, ...rest } = parsedPreset;
-      const nextPresetRaw = `${JSON.stringify(rest, null, 2)}\n`;
-      if (nextPresetRaw !== existingPresetRaw) {
-        await fs.writeFile(presetResolved.path, nextPresetRaw);
-        presetChanged = true;
-      }
+  if (await fs.exists(presetPath)) {
+    const { fontImports: earlier, ...recorded } = JSON.parse(await fs.readFile(presetPath));
+    const { fontImports } = brand;
+    presetChanged = JSON.stringify(earlier) !== JSON.stringify(fontImports);
+    if (presetChanged) {
+      const next = { ...recorded, ...(fontImports ? { fontImports } : {}) };
+      await fs.writeFile(presetPath, `${JSON.stringify(next, null, 2)}\n`);
     }
   }
+  const { path: loader } = await project.resolve(`${config.aliases.lib}/theme.ts`);
+  const loadsFonts = !brand.fontImports || !await fs.exists(loader) ||
+    (await fs.readFile(loader)).includes('.fontImports ??');
 
-  const changed = cssChanged || presetChanged;
   return {
     target,
-    changed,
+    changed: cssChanged || presetChanged,
+    warnings: loadsFonts ? [] : [
+      `${config.aliases.lib}/theme.ts does not load the chosen fonts. In appTheme(), write: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`,
+    ],
     settings: {
       ...(wanted.primary ? { primary: brand.lightPrimary } : {}),
       ...(wanted['primary-dark'] ? { 'primary-dark': brand.darkPrimary } : {}),
@@ -234,12 +231,11 @@ export async function writeBrandTheme(
 }
 
 /**
- * Apply brand, surface, and font settings (`--primary`, `--primary-dark`, `--gray`, `--tint`,
- * `--ground`, `--body`, `--heading`, `--label-font`, `--number-font`, `--radius`, `--font`) to an
- * application's `assets/tokens.css`, together with the settings of earlier runs. When catalog font
- * settings are active, `assets/theme-preset.json` receives the resolved `fontImports` list. Roles
- * that would miss their WCAG AA contrast take the closest passing shade before any write.
- * `components.json` records the settings. Never adds a theme item or changes other files.
+ * Apply the settings of `ui:theme` to an application's `assets/tokens.css`, together with the ones
+ * of earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
+ * closest passing shade before any write. `assets/theme-preset.json` gets the addresses of the
+ * chosen fonts, and `components.json` records the settings. Never adds a theme item or changes
+ * other files.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
@@ -258,7 +254,7 @@ export async function applyBrandTheme(
   }
   if (input.font !== undefined && input.body !== undefined) {
     throw new Error(
-      'Cannot use --font and --body together. Use --body for a catalog font, or --font for a custom CSS font stack.',
+      'Use --body for a font of the catalog or --font for another font, not both.',
     );
   }
   const gray = input.gray !== undefined ? parseBrandGrayPreset(input.gray) : undefined;
@@ -282,7 +278,13 @@ export async function applyBrandTheme(
   await assertTokenApp(input.root, fs);
   const config = await readUiConfig(input.root, fs);
   const state = input.reset ? {} : await readAppThemeState(input.root, config, fs);
-  const earlier = state.settings ?? {};
+  const { font: earlierFont, body: earlierBody, ...others } = state.settings ?? {};
+  // --font and --body set the same font, so the new one takes the place of the other.
+  const earlier: UiThemeSettings = {
+    ...others,
+    ...(earlierFont && !input.body ? { font: earlierFont } : {}),
+    ...(earlierBody && !input.font ? { body: earlierBody } : {}),
+  };
   const given = Object.entries({
     primary: input.primary,
     'primary-dark': input.primaryDark,

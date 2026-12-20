@@ -1,8 +1,8 @@
 /**
- * Curated catalog of Google Fonts available to theme codes, `ui:theme`, and the theme builder.
+ * The fonts that a theme code, `ui:theme` and the theme builder can choose by id.
  *
- * Includes every family used by the 24 shipped themes plus the 26 families of shadcn create
- * (42 unique families). Available weights are taken from Google Fonts `css2` responses.
+ * Every font of a shipped theme is in the list. All of them come from Google Fonts, and the weights
+ * are the ones that its `css2` address answers with.
  *
  * @module
  */

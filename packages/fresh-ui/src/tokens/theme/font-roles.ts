@@ -27,7 +27,7 @@ const BODY_FOLLOW_ROLES: readonly string[] = [
   '--ns-font-number',
 ];
 
-/** Numeric weight tokens paired with each font role for clamping missing weights. */
+/** Weights that belong to one font role only, so a font without such a weight changes them. */
 const ROLE_WEIGHT_TOKENS: Readonly<Record<string, readonly string[]>> = {
   '--ns-font-sans': ['--ns-weight-body', '--ns-weight-strong', '--ns-weight-small'],
   '--ns-font-heading': ['--ns-weight-display', '--ns-weight-heading', '--ns-weight-title'],
@@ -37,13 +37,9 @@ const ROLE_WEIGHT_TOKENS: Readonly<Record<string, readonly string[]>> = {
   '--ns-studio-font-eyebrow': ['--ns-studio-weight-eyebrow'],
 };
 
-/** Canonical font roles scanned when building the final Google Fonts `css2` import list. */
+/** Every font role with the weights that an app loads for it. */
 const IMPORT_ROLES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['--ns-font-sans', ['--ns-weight-body', '--ns-weight-strong', '--ns-weight-small']],
-  ['--ns-font-heading', ['--ns-weight-display', '--ns-weight-heading', '--ns-weight-title']],
-  ['--ns-font-kpi', ['--ns-weight-kpi', '--ns-weight-kpi-sm']],
-  ['--ns-font-label', ['--ns-weight-label']],
-  ['--ns-font-eyebrow', ['--ns-weight-eyebrow']],
+  ...Object.entries(ROLE_WEIGHT_TOKENS),
   ['--ns-font-data', ['--ns-weight-body']],
   ['--ns-font-number', ['--ns-weight-body']],
   ['--ns-font-mono', ['--ns-weight-caption']],

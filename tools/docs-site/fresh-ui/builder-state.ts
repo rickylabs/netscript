@@ -10,6 +10,7 @@ import type {
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { DEFAULT_ICON_LIBRARY } from './catalog.ts';
+import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
 
 /** A theme and the settings that differ from it. Colors are in hex. */
 export interface Look {
@@ -34,6 +35,10 @@ export function withSetting(look: Look, name: ThemeSettingName, value: string | 
     settings: value && value !== INITIAL_VALUES[name] ? { ...settings, [name]: value } : settings,
   };
 }
+
+/** Take all fonts of a pair. A setting that the pair does not name goes back to the theme. */
+export const withFonts = (look: Look, fonts: FontSettings): Look =>
+  FONT_SETTINGS.reduce((next, name) => withSetting(next, name, fonts[name]), look);
 
 /** True when both looks have the same theme and settings. */
 export const sameLook = (a: Look, b: Look): boolean => {
@@ -122,10 +127,11 @@ export interface ShuffleChoices {
   readonly grays: readonly string[];
   readonly tints: readonly string[];
   readonly grounds: readonly string[];
+  readonly fonts: readonly FontSettings[];
   readonly icons: readonly string[];
 }
 
-/** Another theme with other colors and icons. Locked parts stay as they are. */
+/** Another theme with other colors, fonts and icons. Locked parts stay as they are. */
 export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,
@@ -163,6 +169,13 @@ export function shuffle(
   const { gray } = next.settings;
   if (!locks.has('gray') || look.settings.gray) {
     sometimes('tint', choices.tints, gray && gray !== 'neutral' ? 0.5 : 0);
+  }
+  // Single fonts rarely fit, so shuffle takes a pair or the fonts of the theme.
+  const fonts = random() < 0.35
+    ? choices.fonts[Math.floor(random() * choices.fonts.length)]
+    : undefined;
+  for (const name of FONT_SETTINGS) {
+    if (!locks.has(name)) next = withSetting(next, name, fonts?.[name]);
   }
   if (!locks.has('icons')) {
     const icons = look.settings.icons ?? INITIAL_VALUES.icons;

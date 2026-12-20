@@ -466,11 +466,26 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   assertStringIncludes(textOut, 'label-font: space-mono');
   assertStringIncludes(textOut, 'number-font: geist-mono');
 
+  // --font and --body set the same font, so the later one takes the place of the other.
+  const stack = await run('--font', 'Plus Jakarta Sans');
+  assertStringIncludes(stack, 'font: "Plus Jakarta Sans"');
+  assert(!stack.includes('body: inter'));
+  const again = JSON.parse(await run('--body', 'inter', '--json'));
+  assertEquals([again.body, again.settings.font], ['inter', undefined]);
+
+  // An app from before this setting keeps its own loader, so the command says what to write there.
+  assertEquals(again.warnings, []);
+  const loader = '/app/lib/theme.ts';
+  await fs.writeFile(loader, 'export const imports = themeFontImports(configured.id);');
+  assertStringIncludes(await run('--body', 'figtree'), 'lib/theme.ts does not load the chosen fonts');
+  await fs.writeFile(loader, 'configured.fontImports ?? themeFontImports(configured.id)');
+  assertEquals(JSON.parse(await run('--body', 'inter', '--json')).warnings, []);
+
   // --font + --body is rejected with a clear message; unknown font ids list the catalog.
   await assertRejects(
     () => run('--font', 'Plus Jakarta Sans', '--body', 'figtree'),
     Error,
-    'Cannot use --font and --body together',
+    'not both',
   );
   await assertRejects(
     () => run('--body', 'not-a-font'),

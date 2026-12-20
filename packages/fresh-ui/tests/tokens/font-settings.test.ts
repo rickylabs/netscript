@@ -285,7 +285,7 @@ Deno.test('font settings are idempotent, preserve CRLF, support reset, and rejec
         body: 'figtree',
       }),
     Error,
-    'Cannot use --font and --body together',
+    'not both',
   );
 
   // Unknown font ids report the full catalog list

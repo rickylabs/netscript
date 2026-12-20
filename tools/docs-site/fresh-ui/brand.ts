@@ -1,8 +1,8 @@
 /**
  * A reader's own colors in the theme builder, from the function behind `netscript ui:theme`.
  *
- * The builder and the preview import this module with the first own color, gray or page, or with the
- * list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
+ * The builder and the preview import this module with the first own color, gray, page or font, or with
+ * the list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
  *
  * @module
  */
@@ -111,7 +111,7 @@ function brandParts(
 export function applyBrand(
   existingCss: string,
   preset: string,
-  { primary, 'primary-dark': primaryDark, gray, tint, ground }: ThemeSettings,
+  { icons: _icons, primary, 'primary-dark': primaryDark, ...others }: ThemeSettings,
 ): BrandOutcome {
   const unchanged = (): BrandOutcome => ({
     css: '',
@@ -120,7 +120,9 @@ export function applyBrand(
     pairs: checkTokensCssContrast(existingCss, { preset }).results,
     settings: {},
   });
-  const given = Object.entries({ primary, primaryDark, gray, tint, ground })
+  // The function has other names for settings of two words.
+  const { 'label-font': labelFont, 'number-font': numberFont, ...same } = others;
+  const given = Object.entries({ primary, primaryDark, ...same, labelFont, numberFont })
     .filter(([, value]) => value);
   if (!given.length) return unchanged();
   try {
@@ -139,9 +141,7 @@ export function applyBrand(
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),
-        ...(gray && { gray }),
-        ...(tint && { tint }),
-        ...(ground && { ground }),
+        ...Object.fromEntries(Object.entries(others).filter(([, value]) => value)),
       },
     };
   } catch (error) {

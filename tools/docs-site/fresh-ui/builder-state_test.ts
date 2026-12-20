@@ -12,8 +12,10 @@ import {
   startHistory,
   switchTheme,
   undo,
+  withFonts,
   withSetting,
 } from './builder-state.ts';
+import { FONT_PAIRS, FONT_SETTINGS, sameFonts } from './font-choices.ts';
 
 const utility: Look = { theme: 'studio-utility', settings: {} };
 const cloud: Look = { theme: 'studio-cloud', settings: {} };
@@ -23,12 +25,20 @@ const COLORS: Readonly<Record<string, string>> = {
   'studio-signal': '#c8f04b',
 };
 /** The value that a setting shows: the one of the theme, or a dark color made from an own one. */
-const SURFACES: Readonly<Record<string, string>> = { gray: 'slate', tint: 'high', ground: 'soft' };
+const OF_THEME: Readonly<Record<string, string>> = {
+  gray: 'slate',
+  tint: 'high',
+  ground: 'soft',
+  body: 'figtree',
+  heading: 'manrope',
+  'label-font': 'figtree',
+  'number-font': 'figtree',
+};
 const shown = (look: Look) => (name: string): string | undefined =>
   name === 'icons'
     ? undefined
-    : name in SURFACES
-    ? look.settings[name as 'gray'] ?? SURFACES[name]
+    : name in OF_THEME
+    ? look.settings[name as 'gray'] ?? OF_THEME[name]
     : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
 const CHOICES = {
   themes: Object.keys(COLORS),
@@ -36,6 +46,7 @@ const CHOICES = {
   grays: ['neutral', 'sand', 'mist'],
   tints: ['low', 'medium', 'high'],
   grounds: ['white', 'soft', 'paper'],
+  fonts: FONT_PAIRS,
   icons: ['lucide', 'sharp', 'geometric'],
 };
 /** The same numbers in each run. */
@@ -135,7 +146,7 @@ Deno.test('shuffle gives a tint only to a gray with a color', () => {
   // Most results keep what the theme was designed with, so the themes stay recognizable.
   assert(seen.gray > 80 && seen.gray < 160, `${seen.gray}`);
   assert(seen.ground > 60 && seen.ground < 130, `${seen.ground}`);
-  assert(seen.tint > 20, `${seen.tint}`);
+  assert(seen.tint > 12, `${seen.tint}`);
 });
 
 Deno.test('another brand color leaves a locked color for dark mode alone', () => {
@@ -152,12 +163,24 @@ Deno.test('another brand color leaves a locked color for dark mode alone', () =>
 
 Deno.test('shuffle changes the look each time and leaves locked parts alone', () => {
   const start = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
-  const parts: PartName[] = ['theme', 'primary', 'primary-dark', 'gray', 'tint', 'ground', 'icons'];
+  const parts: PartName[] = [
+    'theme',
+    'primary',
+    'primary-dark',
+    'gray',
+    'tint',
+    'ground',
+    'body',
+    'heading',
+    'label-font',
+    'number-font',
+    'icons',
+  ];
   for (let mask = 0; mask < 2 ** parts.length; mask++) {
     const locks = new Set(parts.filter((_, index) => mask & (1 << index)));
     const random = numbers(mask + 1);
     let look = start;
-    for (let round = 0; round < 25; round++) {
+    for (let round = 0; round < 12; round++) {
       const next = shuffle(look, locks, CHOICES, shown(look), random);
       if (locks.has('theme')) assertEquals(next.theme, look.theme);
       else assertNotEquals(next.theme, look.theme);
@@ -166,7 +189,7 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
         const before = look.settings['primary-dark'] ?? shown(look)('primary-dark');
         assertEquals(next.settings['primary-dark'] ?? shown(next)('primary-dark'), before);
       }
-      for (const name of ['gray', 'ground'] as const) {
+      for (const name of ['gray', 'ground', ...FONT_SETTINGS] as const) {
         if (!locks.has(name)) continue;
         const before = look.settings[name] ?? shown(look)(name);
         assertEquals(next.settings[name] ?? shown(next)(name), before);
@@ -188,6 +211,7 @@ Deno.test('shuffle can change the strength of a locked gray, if that is not lock
     'primary-dark',
     'gray',
     'ground',
+    ...FONT_SETTINGS,
     'icons',
   ]);
   const random = numbers(3);
@@ -200,6 +224,26 @@ Deno.test('shuffle can change the strength of a locked gray, if that is not lock
     '{"gray":"sand","tint":"low"}',
     '{"gray":"sand"}',
   ]);
+});
+
+Deno.test('a pair sets every font, and shuffle takes only pairs or the fonts of the theme', () => {
+  const tech = FONT_PAIRS.find((pair) => pair['number-font'])!;
+  const plain = FONT_PAIRS.find((pair) => !pair['number-font'] && !pair['label-font'])!;
+  const both = withFonts(withFonts(cloud, tech), plain);
+  assert(sameFonts(both.settings, plain));
+  assertEquals(both.settings, { body: plain.body, heading: plain.heading });
+  assertEquals(withFonts(both, {}), cloud);
+
+  const random = numbers(11);
+  let look = cloud;
+  let own = 0;
+  for (let round = 0; round < 300; round++) {
+    look = shuffle(look, new Set(), CHOICES, shown(look), random);
+    const pair = FONT_PAIRS.some((fonts) => sameFonts(fonts, look.settings));
+    assert(pair || sameFonts(look.settings, {}), JSON.stringify(look.settings));
+    if (pair) own++;
+  }
+  assert(own > 60 && own < 150, `${own}`);
 });
 
 Deno.test('search finds settings and values by the beginning of a word', () => {

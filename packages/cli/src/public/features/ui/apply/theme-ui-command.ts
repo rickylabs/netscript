@@ -37,13 +37,13 @@ interface UiThemeCommandOptions {
   readonly json?: boolean;
 }
 
-/** Create the public `ui:theme` command, which writes the brand and surface settings of an app. */
+/** Create the public `ui:theme` command, which writes the theme settings of an app. */
 export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const print = dependencies.print ?? outputText;
   return new Command()
     .name('ui:theme')
     .description(
-      'Set the brand color, surface gray, tint, ground, corner radius and font of an app, with a WCAG AA contrast check',
+      'Set the colors, grays, fonts and corner radius of an app, with a WCAG AA contrast check',
     )
     .option(
       '--primary <color:string>',
@@ -64,15 +64,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     )
     .option(
       '--body <font:string>',
-      'Catalog font id for body copy (cannot be combined with --font)',
+      'Font for text, by its id in the catalog, for example figtree',
     )
-    .option('--heading <font:string>', 'Catalog font id for headings')
-    .option('--label-font <font:string>', 'Catalog font id for labels and eyebrows')
-    .option('--number-font <font:string>', 'Catalog font id for data tables and numbers')
+    .option('--heading <font:string>', 'Font for headings, for example newsreader')
+    .option('--label-font <font:string>', 'Font for buttons, labels and badges')
+    .option('--number-font <font:string>', 'Font for numbers in tables and charts')
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option(
       '--font <family:string>',
-      'Custom sans-serif font family or CSS stack outside the catalog',
+      'Font for text that is not in the catalog, as a family or a CSS font stack',
     )
     .option('--reset', 'Drop the settings of earlier runs and start from the theme', {
       default: false,
@@ -139,6 +139,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               dryRun: result.dryRun,
               changed: result.changed,
               settings: result.settings,
+              warnings: result.warnings,
               changedTokens: result.brand.changedTokens,
               lightPrimary: result.brand.lightPrimary,
               lightPrimaryFg: result.brand.lightPrimaryFg,
@@ -168,6 +169,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         );
         return;
       }
+      for (const warning of result.warnings) print(warning);
       const mode = result.dryRun ? '[dry-run] Would update' : 'Updated';
       const summary = result.changed
         ? Object.keys(result.settings).length > 0
