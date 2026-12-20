@@ -24,11 +24,12 @@
   background: var(--ns-primary-hover) border-box;
 }
 
-/* The mixed state: the icon `minus` in place of the check. */
-.ns-checkbox:indeterminate + .ns-checkbox__indicator > svg {
+/* The check is only in a checked box. High contrast gives it a color in every box. */
+.ns-checkbox:is(:not(:checked), :indeterminate) + .ns-checkbox__indicator > svg {
   visibility: hidden;
 }
 
+/* The mixed state: the icon `minus` in place of the check. */
 .ns-checkbox:indeterminate + .ns-checkbox__indicator,
 .ns-checkbox:indeterminate:hover + .ns-checkbox__indicator {
   background-image: linear-gradient(currentColor 0 0);
@@ -58,9 +59,24 @@
   }
 }
 
+/* The system would remove the sign of the mixed state, so every color is written here. */
 @media (forced-colors: active) {
-  .ns-checkbox__indicator,
-  .ns-checkbox:is(:checked, :indeterminate) + .ns-checkbox__indicator {
-    border: 2px solid ButtonBorder;
+  .ns-choice .ns-checkbox + .ns-checkbox__indicator,
+  .ns-checkbox:is(:checked, :indeterminate):hover + .ns-checkbox__indicator {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+
+  .ns-choice .ns-checkbox:focus-visible + .ns-checkbox__indicator {
+    outline-color: Highlight;
+  }
+
+  .ns-choice .ns-checkbox:disabled + .ns-checkbox__indicator,
+  .ns-checkbox:is(:checked, :indeterminate):disabled + .ns-checkbox__indicator {
+    border-color: GrayText;
+    background-color: ButtonFace;
+    color: GrayText;
   }
 }

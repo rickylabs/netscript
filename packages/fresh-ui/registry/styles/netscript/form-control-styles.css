@@ -64,6 +64,10 @@
 .ns-input:hover,
 .ns-textarea:hover {
   border-color: transparent;
+}
+
+/* A read-only field keeps its surface under the pointer. */
+:is(.ns-input, .ns-textarea):hover:where(:read-write) {
   background: var(--ns-field-walls), var(--ns-hover);
 }
 
@@ -174,7 +178,14 @@
   z-index: -1;
   position: absolute;
   pointer-events: none;
-  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+  transition-property: left, width, height, clip-path, background-color;
+  transition-duration: var(--ns-motion-duration-normal);
+  transition-timing-function: var(--ns-motion-easing-normal);
+}
+
+.ns-field__control:has(> .ns-select:active)::before,
+.ns-field__control:has(> .ns-select:active)::after {
+  transition-duration: var(--ns-motion-duration-fast);
 }
 
 .ns-field__control:has(> .ns-select)::before {
@@ -228,6 +239,12 @@
   .ns-select,
   .ns-textarea {
     border: 2px solid FieldText;
+  }
+
+  .ns-input:disabled,
+  .ns-select:disabled,
+  .ns-textarea:disabled {
+    border: 2px solid GrayText;
   }
 
   .ns-select {

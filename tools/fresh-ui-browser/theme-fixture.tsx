@@ -1,4 +1,4 @@
-/** Every state of the eleven component families that the NetScript theme draws, on one page. */
+/** Every state of the component families that the NetScript theme draws, on one page. */
 import type { ComponentChildren, JSX } from 'preact';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
 import { IconButton } from '../../packages/fresh-ui/registry/components/ui/icon-button.tsx';
@@ -17,7 +17,7 @@ import {
   NETSCRIPT_ICONS,
   NETSCRIPT_MARKS,
 } from '../../packages/fresh-ui/registry/lib/netscript-icons.ts';
-import { ActionMenu, Dialog, Popover, Tabs, Tooltip } from '@netscript/fresh-ui/interactive';
+import { ActionMenu, Dialog, Popover, Sheet, Tabs, Tooltip } from '@netscript/fresh-ui/interactive';
 import { Icon, IconProvider } from '@netscript/fresh-ui/primitives';
 
 /** Pseudo-classes that the test forces on the control of a case. */
@@ -107,17 +107,68 @@ function Buttons(): JSX.Element {
       <Case name='icon-button disabled'>
         <IconButton variant='ghost' label='Copy' disabled icon={<Icon name='copy' />} />
       </Case>
-      {(['primary', 'secondary'] as const).map((variant) => (
-        <Case key={`group ${variant}`} name={`group ${variant}`}>
-          <ButtonGroup label='Page'>
-            <Button variant={variant}>Copy page</Button>
-            <Button variant={variant} size='icon' aria-label='More'>
-              <Icon name='chevron-down' />
-            </Button>
-          </ButtonGroup>
-        </Case>
-      ))}
+      {(['primary', 'secondary'] as const).flatMap((variant) => [
+        <SplitButton key='rest' variant={variant} state='rest' />,
+        <SplitButton key='hover' variant={variant} state='hover' force='hover' />,
+        <SplitButton key='pressed' variant={variant} state='pressed' force='pressed' />,
+        <SplitButton
+          key='open'
+          variant={variant}
+          state='open'
+          second={{ 'aria-expanded': true }}
+        />,
+        <SplitButton
+          key='focus first'
+          variant={variant}
+          state='focus first'
+          first={{ 'data-target': FORCED.focus }}
+        />,
+        <SplitButton
+          key='focus second'
+          variant={variant}
+          state='focus second'
+          second={{ 'data-target': FORCED.focus }}
+        />,
+        <SplitButton
+          key='disabled'
+          variant={variant}
+          state='disabled'
+          first={{ disabled: true }}
+          second={{ disabled: true }}
+        />,
+        <SplitButton
+          key='loading'
+          variant={variant}
+          state='loading'
+          first={{ loading: true }}
+          second={{ disabled: true }}
+        />,
+      ])}
     </Family>
+  );
+}
+
+type Part = Partial<Parameters<typeof Button>[0]> & { readonly 'data-target'?: string };
+
+function SplitButton(
+  { variant, state, force, first, second }: {
+    variant: 'primary' | 'secondary';
+    state: string;
+    force?: Forced;
+    first?: Part;
+    second?: Part;
+  },
+): JSX.Element {
+  const props = (part: Part = {}) => ({ variant, ...part } as Parameters<typeof Button>[0]);
+  return (
+    <Case name={`group ${variant} ${state}`} force={force}>
+      <ButtonGroup label='Page'>
+        <Button {...props(first)}>Copy page</Button>
+        <Button {...props(second)} size='icon' aria-label='More'>
+          <Icon name='chevron-down' />
+        </Button>
+      </ButtonGroup>
+    </Case>
   );
 }
 
@@ -129,7 +180,7 @@ function Field(
       label='Service name'
       name={id}
       error={props.error ? 'Use team-service' : undefined}
-      helpText='Letters, digits and hyphens'
+      helpText={props.disabled ? 'Set in appsettings.json' : 'Letters, digits and hyphens'}
     >
       <Input id={id} {...(props as Parameters<typeof Input>[0])} />
     </FormField>
@@ -154,8 +205,17 @@ function Inputs(): JSX.Element {
       <Case name='error' width={240}>
         <Field id='input-error' value='Team Service' error />
       </Case>
+      <Case name='error focus' force='focus' width={240}>
+        <Field id='input-error-focus' value='Team Service' error />
+      </Case>
       <Case name='disabled' width={240}>
         <Field id='input-disabled' value='members' disabled />
+      </Case>
+      <Case name='read-only' width={240}>
+        <Field id='input-read-only' value='members' readOnly />
+      </Case>
+      <Case name='read-only hover' force='hover' width={240}>
+        <Field id='input-read-only-hover' value='members' readOnly />
       </Case>
       <Case name='icons' width={240}>
         <FormField label='Search' name='input-icons'>
@@ -193,7 +253,11 @@ function Inputs(): JSX.Element {
 
 function Selects(): JSX.Element {
   const field = (id: string, props: Partial<Parameters<typeof Select>[0]> = {}) => (
-    <FormField label='Database' name={id}>
+    <FormField
+      label='Database'
+      name={id}
+      error={props.error ? 'PostgreSQL needs a container' : undefined}
+    >
       <Select
         id={id}
         value='postgres'
@@ -206,9 +270,14 @@ function Selects(): JSX.Element {
     <Family id='select'>
       <Case name='rest' width={240}>{field('select-rest')}</Case>
       <Case name='hover' force='hover' width={240}>{field('select-hover')}</Case>
+      <Case name='pressed' force='pressed' width={240}>{field('select-pressed')}</Case>
       <Case name='focus' force='focus' width={240}>{field('select-focus')}</Case>
       <Case name='disabled' width={240}>{field('select-disabled', { disabled: true })}</Case>
       <Case name='error' width={240}>{field('select-error', { error: true })}</Case>
+      <Case name='error focus' force='focus' width={240}>
+        {field('select-error-focus', { error: true })}
+      </Case>
+      <Case name='open' width={240}>{field('select-open')}</Case>
     </Family>
   );
 }
@@ -239,9 +308,17 @@ function Choices(): JSX.Element {
         <Case name='description'>
           <Checkbox description='Shares the contract with the page'>Typed client</Checkbox>
         </Case>
-        <Case name='error'>
-          <Checkbox error>Typed client</Checkbox>
-        </Case>
+        {([undefined, 'focus'] as const).map((force) => {
+          const name = force ? 'error focus' : 'error';
+          const id = `checkbox-${force ?? 'error'}`;
+          return (
+            <Case key={name} name={name} force={force} width={240}>
+              <FormField label='Generated code' name={id} error='The page needs the typed client'>
+                <Checkbox id={id} error>Typed client</Checkbox>
+              </FormField>
+            </Case>
+          );
+        })}
       </Family>
       <Family id='radio'>
         {(['off', 'on'] as const).flatMap((value) =>
@@ -327,7 +404,7 @@ function Menus(): JSX.Element {
               <Icon name='link' />
               <span>Copy link</span>
             </ActionMenu.Item>
-            <ActionMenu.Item data-target='hover'>
+            <ActionMenu.Item>
               <Icon name='bot' />
               <span>Ask an agent</span>
             </ActionMenu.Item>
@@ -342,6 +419,16 @@ function Menus(): JSX.Element {
       <Case name='states' width={262}>
         <ActionMenu.Root defaultOpen>
           <ActionMenu.Content aria-label='States'>
+            <ActionMenu.Item>
+              <Icon name='copy' />
+              <span>Copy as Markdown</span>
+              <kbd>Ctrl C</kbd>
+            </ActionMenu.Item>
+            <ActionMenu.Item data-target='hover'>
+              <Icon name='copy' />
+              <span>Copy as Markdown</span>
+              <kbd>Ctrl C</kbd>
+            </ActionMenu.Item>
             <ActionMenu.Item role='menuitemcheckbox' aria-checked='true'>
               <Icon name='check' />
               <span>Wrap long lines</span>
@@ -417,6 +504,22 @@ function Layers(): JSX.Element {
           </Dialog.Root>
         </Case>
       </Family>
+      <Family id='sheet'>
+        {(['right', 'bottom'] as const).map((side) => (
+          <Case key={side} name={side} width={340}>
+            <Sheet.Root defaultOpen side={side}>
+              <Sheet.Content>
+                <header class='ns-sheet__header'>
+                  <Sheet.Title>On this page</Sheet.Title>
+                </header>
+                <div class='ns-sheet__body'>
+                  <Button variant='secondary'>Copy page</Button>
+                </div>
+              </Sheet.Content>
+            </Sheet.Root>
+          </Case>
+        ))}
+      </Family>
       <Family id='tooltip'>
         <Case name='text'>
           <Tooltip.Root defaultOpen>
@@ -464,6 +567,14 @@ function Cards(): JSX.Element {
       <Case name='selected' width={300}>
         <Card state='selected'>{body}</Card>
       </Case>
+      <Case name='selected hover' force='hover' width={300}>
+        <Card interactive state='selected'>{body}</Card>
+      </Case>
+      <Case name='selected focus' width={300}>
+        <Card interactive state='selected' data-target='focus-within'>
+          {body}
+        </Card>
+      </Case>
       <Case name='focus' width={300}>
         <Card state='focus'>{body}</Card>
       </Case>
@@ -487,6 +598,36 @@ function Cards(): JSX.Element {
   );
 }
 
+/** Every raised surface inside a card, and a dialog whose surfaces are raised again. */
+function Nested(): JSX.Element {
+  return (
+    <Family id='nested'>
+      <Case name='card' width={340}>
+        <Card>
+          <Card.Body>
+            <Button>Open</Button>
+            <ButtonGroup label='Page'>
+              <Button variant='secondary'>Copy page</Button>
+            </ButtonGroup>
+            <FormField label='Database' name='nested-select'>
+              <Select id='nested-select' options={[{ value: 'sqlite', label: 'SQLite' }]} />
+            </FormField>
+            <Card state='selected'>SQLite</Card>
+            <AlertDialog
+              defaultOpen
+              media={false}
+              triggerLabel='Remove'
+              title='Remove the service?'
+              description='This deletes services/members and its contract.'
+              actionLabel='Remove service'
+            />
+          </Card.Body>
+        </Card>
+      </Case>
+    </Family>
+  );
+}
+
 /** The page of the NetScript theme. */
 export function ThemePage(): JSX.Element {
   return (
@@ -501,6 +642,7 @@ export function ThemePage(): JSX.Element {
         <Menus />
         <Layers />
         <Cards />
+        <Nested />
       </main>
     </IconProvider>
   );

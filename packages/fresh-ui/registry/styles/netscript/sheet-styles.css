@@ -11,8 +11,10 @@ dialog[data-part='content'][data-side]::backdrop {
   -webkit-backdrop-filter: none;
 }
 
-dialog[data-part='content'][data-side][open] {
-  animation-duration: var(--ns-motion-duration-slow);
+@media (prefers-reduced-motion: no-preference) {
+  dialog[data-part='content'][data-side][open] {
+    animation-duration: var(--ns-motion-duration-slow);
+  }
 }
 
 .ns-sheet__header,

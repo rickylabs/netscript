@@ -18,5 +18,5 @@
 }
 
 .ns-menu-items__content > hr {
-  margin-block: 6px;
+  margin-block: var(--ns-space-1-5);
 }

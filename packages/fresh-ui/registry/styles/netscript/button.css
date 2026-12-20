@@ -22,7 +22,9 @@
   z-index: -1;
   position: absolute;
   pointer-events: none;
-  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+  transition-property: left, width, height, clip-path, background-color;
+  transition-duration: var(--ns-motion-duration-normal);
+  transition-timing-function: var(--ns-motion-easing-normal);
 }
 
 .ns-btn::before {
@@ -197,7 +199,22 @@
 
 @media (forced-colors: active) {
   .ns-btn:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
-    --ns-btn-pad: calc(var(--ns-control-padding-x) - 1px);
     border: 2px solid ButtonBorder;
+  }
+
+  .ns-btn[data-variant]:is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
+/* A finger gets 44px. The area lies on the label and takes no space. */
+@media (pointer: coarse) {
+  .ns-btn:is([data-size='xs'], [data-size='sm']) > span:last-child::after {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    block-size: var(--ns-control-height);
+    translate: 0 -50%;
   }
 }

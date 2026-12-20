@@ -1,12 +1,15 @@
 import { defineConfig } from '@playwright/test';
-
-/** The states of the NetScript theme against reviewed pictures, without a server. */
+/**
+ * The states of the NetScript theme, without a server: `pictures` against reviewed pictures, and
+ * `checks` without a picture.
+ */
 export default defineConfig({
   testDir: './theme-tests',
   outputDir: './test-results/theme',
   globalSetup: './theme-tests/build.ts',
   snapshotPathTemplate: './baselines/netscript/{projectName}/{arg}{ext}',
   workers: 2,
+  fullyParallel: true,
   retries: 0,
   timeout: 30_000,
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.005, scale: 'device' } },
@@ -22,7 +25,7 @@ export default defineConfig({
   projects: (['light', 'dark'] as const).flatMap((colorScheme) => [
     ...[390, 1024, 1440].map((width) => ({
       name: `${colorScheme}-${width}`,
-      grepInvert: /@zoom/,
+      grepInvert: width === 1024 ? /@zoom/ : /@zoom|@one-width/,
       use: { colorScheme, viewport: { width, height: 900 } },
     })),
     // Browser zoom makes the page narrower and every pixel larger. The browser starts with the scale,

@@ -15,7 +15,7 @@
 }
 
 :is(.ns-card__header, .ns-card__body, .ns-card__footer) {
-  padding: 16px 18px 18px;
+  padding: var(--ns-space-4) var(--ns-card-padding) var(--ns-card-padding);
 }
 
 .ns-card__header:last-child {
@@ -24,4 +24,22 @@
 
 .ns-card__footer {
   background: var(--ns-card-footer);
+}
+
+@media (forced-colors: active) {
+  /* The chosen card has a frame of 4px: its border and a second line inside. */
+  .ns-card[data-variant='default'][data-state='selected'] {
+    border: 2px solid Highlight;
+  }
+
+  .ns-card[data-variant='default'][data-state='selected']::before {
+    content: '';
+    z-index: 1;
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 2px solid Highlight;
+    background: none;
+    clip-path: none;
+  }
 }

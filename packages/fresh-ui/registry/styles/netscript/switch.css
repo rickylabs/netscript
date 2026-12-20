@@ -64,9 +64,19 @@
     border: 2px solid ButtonBorder;
   }
 
-  .ns-switch__track .ns-switch__thumb,
+  .ns-switch:disabled + .ns-switch__track,
+  .ns-switch:checked:disabled + .ns-switch__track {
+    border-color: GrayText;
+  }
+
+  :root .ns-switch__track .ns-switch__thumb,
   .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
     background: ButtonText;
     forced-color-adjust: none;
+  }
+
+  .ns-switch:disabled:checked + .ns-switch__track .ns-switch__thumb,
+  .ns-switch:disabled:not(:checked) + .ns-switch__track .ns-switch__thumb {
+    background: GrayText;
   }
 }

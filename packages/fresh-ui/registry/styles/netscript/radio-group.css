@@ -4,6 +4,10 @@
   gap: var(--ns-space-3);
 }
 
+.ns-radio-group__control {
+  margin-block-start: calc((var(--ns-leading-body) - 22px) / 2);
+}
+
 .ns-radio-group input {
   inline-size: 22px;
   block-size: 22px;
@@ -76,6 +80,17 @@
   opacity: 1;
 }
 
+/* A finger gets a row of 44px. The space in the rows replaces the space between them. */
+@media (pointer: coarse) {
+  .ns-radio-group__options {
+    row-gap: 0;
+  }
+
+  .ns-radio-group__option {
+    padding-block: calc((var(--ns-control-height) - var(--ns-leading-body)) / 2);
+  }
+}
+
 @media (forced-colors: active) {
   .ns-radio-group [data-part='indicator'] {
     --ns-radio-line: ButtonText;
@@ -94,5 +109,9 @@
 
   .ns-radio-group input:checked:disabled + [data-part='indicator'] {
     --ns-radio-mark: GrayText;
+  }
+
+  .ns-radio-group__option:has(input:disabled) {
+    color: GrayText;
   }
 }

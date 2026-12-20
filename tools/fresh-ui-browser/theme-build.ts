@@ -41,7 +41,7 @@ const font = (family: string, file: string, weight: string) =>
 await Deno.writeTextFile(
   'test-results/theme.css',
   [
-    font('Host Grotesk', 'host-grotesk-latin.woff2', '300 800'),
+    font('Host Grotesk', 'host-grotesk-latin.woff2', '400 700'),
     font('Fragment Mono', 'fragment-mono-400-normal.woff2', '400'),
     // The base rules that Tailwind gives an app.
     '*,::before,::after{box-sizing:border-box;margin:0;padding:0;border:0 solid}',

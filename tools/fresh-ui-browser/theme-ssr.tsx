@@ -8,7 +8,8 @@ h1, h2 { font-size: 14px }
 section { padding: 16px 12px }
 .cases { display: flex; flex-wrap: wrap; align-items: start; gap: 28px; padding: 12px 0 12px 12px }
 .case { max-inline-size: 100% }
-.case > dialog { position: static; max-inline-size: 100% !important; margin: 0 }
+.case dialog { position: static !important; max-inline-size: 100% !important; margin: 0 }
+.case dialog[data-side] { inline-size: 100%; block-size: auto }
 [data-family='dialog'] .ns-btn[data-part='trigger'] { display: none }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%) }
 `;

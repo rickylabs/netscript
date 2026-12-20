@@ -45,6 +45,19 @@
   cursor: not-allowed;
 }
 
+/* A finger gets 44px, also on a short word. */
+@media (pointer: coarse) {
+  [data-scope='tabs'][data-part='trigger'] {
+    position: relative;
+  }
+
+  [data-scope='tabs'][data-part='trigger']::after {
+    content: '';
+    position: absolute;
+    inset: 0 calc(0px - var(--ns-space-1));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-scope='tabs'][data-part='trigger'] {
     transition: none;

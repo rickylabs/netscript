@@ -18,7 +18,8 @@
   --ns-raise: 0;
 }
 
-.ns-card[data-variant='default']:is([data-interactive='true']:hover, [data-state='hover']) {
+/* A chosen card keeps its own sides under the pointer. */
+.ns-card[data-variant='default']:is([data-interactive='true']:hover, [data-state='hover']):where(:not([data-state='selected'])) {
   --ns-side: calc(6px * var(--ns-raise, 1));
   --ns-side-left: var(--ns-depth-left);
   --ns-side-bottom: var(--ns-depth-bottom);
@@ -41,7 +42,9 @@
   z-index: -1;
   position: absolute;
   pointer-events: none;
-  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+  transition-property: left, width, height, clip-path, background-color;
+  transition-duration: var(--ns-motion-duration-normal);
+  transition-timing-function: var(--ns-motion-easing-normal);
 }
 
 .ns-card[data-variant='default']::before {
@@ -72,11 +75,6 @@
   );
 }
 
-/* The sides of a mark lie outside the grid of its glyph. */
-svg[data-scope='icon'] {
-  overflow: visible;
-}
-
 :is(.ns-card__title, .ns-panel__title) {
   font-size: var(--ns-text-heading);
   font-weight: var(--ns-weight-heading);
@@ -94,6 +92,7 @@ svg[data-scope='icon'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ns-card[data-interactive='true'],
   .ns-card[data-variant='default']::before,
   .ns-card[data-variant='default']::after {
     transition: none;
