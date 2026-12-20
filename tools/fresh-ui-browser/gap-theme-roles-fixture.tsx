@@ -1,6 +1,7 @@
 import { Tabs } from '../../packages/fresh-ui/interactive.ts';
 import { DataGrid } from '../../packages/fresh-ui/mod.ts';
 import type { DataGridColumn } from '../../packages/fresh-ui/mod.ts';
+import { Badge } from '../../packages/fresh-ui/registry/components/ui/badge.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
 import { Card } from '../../packages/fresh-ui/registry/components/ui/card.tsx';
 import { DataTable } from '../../packages/fresh-ui/registry/components/ui/data-table.tsx';
@@ -118,6 +119,11 @@ export function ThemeRoles() {
             <Button variant='destructive'>Delete</Button>
           </Card.Footer>
         </Card>
+      </section>
+      <section aria-label='Local colors'>
+        <Badge variant='success'>Paid in full</Badge>
+        <Button variant='ghost'>Review</Button>
+        <Button variant='outline'>Download</Button>
       </section>
     </main>
   );
