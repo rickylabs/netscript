@@ -1,0 +1,18 @@
+/** Internal client used by analytics background jobs to call the analytics service. */
+import {
+  createInternalCredentialSdkClientContribution,
+  createServiceClient,
+} from '@netscript/sdk/client';
+import { AnalyticsContractV1 } from '../contracts/versions/v1/analytics.contract.ts';
+
+export type CallOptions = { context: { signal: AbortSignal } };
+
+/** Only background jobs of this installation can call internal analytics procedures. */
+export const analytics = createServiceClient({
+  contract: AnalyticsContractV1,
+  serviceName: 'analytics',
+  routerName: 'analytics',
+  contributions: [
+    createInternalCredentialSdkClientContribution({ service: 'analytics' }),
+  ] as const,
+});

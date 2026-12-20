@@ -1,0 +1,27 @@
+// netscript-workers-resource: {"kind":"job","id":"build-totals","enabled":true,"entrypoint":"workers/jobs/build-totals.ts","topic":"default","maxRetries":3,"timeout":60000,"tags":["analytics","totals"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import { analytics, type CallOptions } from '../services.ts';
+
+const payload = z.object({});
+
+export interface BuildTotalsPorts {
+  totals: {
+    build(
+      input: undefined,
+      options: CallOptions,
+    ): Promise<{ rebuilt: number; deletedSalts: number }>;
+  };
+}
+
+/** Rebuilds daily totals for every changed site and UTC day and prunes expired daily salts. */
+export function createBuildTotalsJob(ports: BuildTotalsPorts = { totals: analytics.totals }) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const result = await ports.totals.build(undefined, { context: { signal: job.signal } });
+    return createSuccessResult(result);
+  });
+}
+
+export const buildTotalsJob = createBuildTotalsJob();
+export default buildTotalsJob;

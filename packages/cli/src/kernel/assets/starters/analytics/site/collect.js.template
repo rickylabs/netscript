@@ -1,0 +1,110 @@
+(function () {
+  var w = typeof window !== 'undefined' && window;
+  var d = typeof document !== 'undefined' && document;
+  var n = typeof navigator !== 'undefined' && navigator;
+  if (!w || !d) return;
+
+  var s = d.currentScript;
+  var site = s && s.getAttribute('data-site');
+  var api = (s && s.getAttribute('data-api')) || '/api/analytics/collect';
+  if (s && s.src && !s.getAttribute('data-api')) {
+    try {
+      api = new URL('/api/analytics/collect', s.src).href;
+    } catch (_) {}
+  }
+
+  function optedOut() {
+    var g = n && n.globalPrivacyControl;
+    var t = (n && n.doNotTrack) || w.doNotTrack;
+    return g === true || g === '1' || t === '1' || t === 'yes';
+  }
+
+  function uuid() {
+    var c = w.crypto;
+    if (c && c.randomUUID) return c.randomUUID();
+    var b = new Uint8Array(16);
+    if (c && c.getRandomValues) c.getRandomValues(b);
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    return Array.from(b, function (x) {
+      return (x < 16 ? '0' : '') + x.toString(16);
+    }).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+  }
+
+  function cleanProps(raw) {
+    if (!raw || typeof raw !== 'object') return;
+    var out = {};
+    var count = 0;
+    for (var k in raw) {
+      if (!Object.prototype.hasOwnProperty.call(raw, k)) continue;
+      if (count >= 10) break;
+      var key = String(k).trim().slice(0, 40);
+      var val = raw[k];
+      if (!key || val == null) continue;
+      out[key] = String(val).trim().slice(0, 200);
+      count++;
+    }
+    return count ? out : undefined;
+  }
+
+  function send(name, props) {
+    if (!site || optedOut() || typeof w.fetch !== 'function') return;
+    var ev = { id: uuid(), url: w.location.href };
+    if (d.referrer) ev.referrer = d.referrer;
+    if (name) {
+      ev.name = name;
+      var cleaned = cleanProps(props);
+      if (cleaned) ev.properties = cleaned;
+    }
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) ev.timeZone = tz;
+    } catch (_) {}
+    if (n && n.language) ev.language = n.language.slice(0, 32);
+    try {
+      var req = w.fetch(api, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ site: site, events: [ev] }),
+        keepalive: true,
+        credentials: 'omit',
+      });
+      if (req && req.catch) req.catch(function () {});
+    } catch (_) {}
+  }
+
+  var lastPath = w.location ? w.location.pathname : '';
+  function onRoute() {
+    var next = w.location ? w.location.pathname : '';
+    if (next && next !== lastPath) {
+      lastPath = next;
+      send();
+    }
+  }
+
+  w.analytics = {
+    track: function (name, properties) {
+      if (typeof name === 'string' && name.trim()) send(name.trim().slice(0, 64), properties);
+    },
+  };
+
+  if (w.history && w.history.pushState) {
+    var orig = w.history.pushState;
+    w.history.pushState = function () {
+      var res = orig.apply(this, arguments);
+      onRoute();
+      return res;
+    };
+  }
+  if (w.addEventListener) w.addEventListener('popstate', onRoute);
+  if (d.visibilityState === 'prerender' && d.addEventListener) {
+    d.addEventListener('visibilitychange', function onVisible() {
+      if (d.visibilityState !== 'prerender') {
+        d.removeEventListener('visibilitychange', onVisible);
+        send();
+      }
+    });
+  } else {
+    send();
+  }
+})();

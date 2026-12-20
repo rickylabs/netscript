@@ -1,0 +1,28 @@
+// netscript-workers-resource: {"kind":"job","id":"store-events","enabled":true,"entrypoint":"workers/jobs/store-events.ts","topic":"default","maxRetries":3,"timeout":30000,"tags":["analytics","events"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import {
+  type StoreEventsInput,
+  StoreEventsInputSchema,
+} from '../../contracts/versions/v1/analytics.contract.ts';
+import { analytics, type CallOptions } from '../services.ts';
+
+export interface StoreEventsPorts {
+  events: {
+    store(
+      input: StoreEventsInput,
+      options: CallOptions,
+    ): Promise<{ stored: number; skipped: number; dirtyDays: number }>;
+  };
+}
+
+/** Persists a queued event batch via the internal analytics procedure. Repeated delivery changes nothing. */
+export function createStoreEventsJob(ports: StoreEventsPorts = { events: analytics.events }) {
+  return defineJobHandler(StoreEventsInputSchema, async (job) => {
+    job.signal.throwIfAborted();
+    const result = await ports.events.store(job.payload, { context: { signal: job.signal } });
+    return createSuccessResult(result);
+  });
+}
+
+export const storeEventsJob = createStoreEventsJob();
+export default storeEventsJob;

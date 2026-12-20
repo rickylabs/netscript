@@ -1,0 +1,565 @@
+/** Deterministic sample data: two workspaces, three sites, 90 days of traffic (~12,000 page views) and rebuilt totals. */
+import {
+  type StoredEventRecord,
+  summarizeDay,
+} from '../../../services/analytics/src/domain/visits.ts';
+import { utcDay } from '../../../services/analytics/src/domain/visitor.ts';
+import { db } from '../mod.ts';
+
+const DAY_MS = 24 * 60 * 60_000;
+const DAYS = 90;
+const CHUNK_SIZE = 500;
+
+const USERS = {
+  acmeOwner: { id: 'seed-user-acme-owner', name: 'Nora Lind', email: 'owner@example.com' },
+  acmeMember: { id: 'seed-user-acme-member', name: 'Tomas Berg', email: 'member@acme.example' },
+  harborOwner: {
+    id: 'seed-user-harbor-owner',
+    name: 'Klara Holm',
+    email: 'owner@harbor.example',
+  },
+} as const;
+
+interface SiteSeedConfig {
+  readonly key: 'acme' | 'docs' | 'harbor';
+  readonly workspaceSlug: 'acme' | 'harbor-studio';
+  readonly name: string;
+  readonly domain: string;
+  readonly publicKey: string;
+  readonly baseVisitsPerDay: number;
+  readonly paths: readonly (readonly [string, number])[];
+  readonly customEvents: readonly (readonly [string, string, string, number])[];
+}
+
+const SITES: readonly SiteSeedConfig[] = [
+  {
+    key: 'acme',
+    workspaceSlug: 'acme',
+    name: 'Acme',
+    domain: 'acme.example',
+    publicKey: 'site_acme_main_000000000001',
+    baseVisitsPerDay: 38,
+    paths: [
+      ['/', 0.34],
+      ['/pricing', 0.22],
+      ['/features', 0.16],
+      ['/blog', 0.12],
+      ['/about', 0.08],
+      ['/changelog', 0.05],
+      ['/contact', 0.03],
+    ],
+    customEvents: [
+      ['sign_up', '/pricing', '{"plan":"team"}', 0.14],
+      ['contact', '/contact', '{"topic":"sales"}', 0.07],
+      ['download', '/features', '{"asset":"overview-pdf"}', 0.06],
+    ],
+  },
+  {
+    key: 'docs',
+    workspaceSlug: 'acme',
+    name: 'Acme Docs',
+    domain: 'docs.acme.example',
+    publicKey: 'site_acme_docs_000000000002',
+    baseVisitsPerDay: 24,
+    paths: [
+      ['/', 0.28],
+      ['/getting-started', 0.24],
+      ['/guides/setup', 0.18],
+      ['/reference/api', 0.14],
+      ['/guides/security', 0.10],
+      ['/faq', 0.06],
+    ],
+    customEvents: [
+      ['download', '/getting-started', '{"asset":"cli-guide"}', 0.12],
+      ['sign_up', '/guides/setup', '{"source":"docs"}', 0.05],
+    ],
+  },
+  {
+    key: 'harbor',
+    workspaceSlug: 'harbor-studio',
+    name: 'Harbor Studio',
+    domain: 'harbor.example',
+    publicKey: 'site_harbor_00000000000003',
+    baseVisitsPerDay: 15,
+    paths: [
+      ['/', 0.36],
+      ['/work', 0.24],
+      ['/services', 0.18],
+      ['/journal', 0.12],
+      ['/contact', 0.10],
+    ],
+    customEvents: [
+      ['contact', '/contact', '{"topic":"project"}', 0.13],
+      ['download', '/work', '{"asset":"portfolio"}', 0.08],
+    ],
+  },
+];
+
+const SOURCES: readonly (readonly [string | null, string | null, number])[] = [
+  [null, null, 0.36],
+  ['search.example', 'search.example', 0.24],
+  ['newsletter', null, 0.16],
+  ['news.example', 'news.example', 0.10],
+  ['forum.example', 'forum.example', 0.08],
+  ['social.example', 'social.example', 0.06],
+];
+
+const COUNTRIES: readonly (readonly [string | null, number])[] = [
+  ['CH', 0.24],
+  ['DE', 0.20],
+  ['GB', 0.16],
+  ['US', 0.16],
+  ['FR', 0.10],
+  ['NL', 0.06],
+  ['JP', 0.04],
+  [null, 0.04],
+];
+
+const DEVICES: readonly (readonly ['desktop' | 'mobile' | 'tablet', number])[] = [
+  ['desktop', 0.68],
+  ['mobile', 0.27],
+  ['tablet', 0.05],
+];
+
+const BROWSERS: readonly (readonly [string, number])[] = [
+  ['Chrome', 0.54],
+  ['Safari', 0.23],
+  ['Firefox', 0.13],
+  ['Edge', 0.07],
+  ['Opera', 0.03],
+];
+
+/** Hourly weights across 00..23 UTC, peaking during daytime work hours. */
+const HOUR_WEIGHTS = [
+  1,
+  1,
+  1,
+  1,
+  1,
+  2,
+  4,
+  6,
+  9,
+  11,
+  12,
+  12,
+  11,
+  12,
+  13,
+  12,
+  11,
+  9,
+  7,
+  5,
+  4,
+  3,
+  2,
+  1,
+];
+
+function createRandom(seed = 20260310): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 16_807) % 2_147_483_647;
+    return (state - 1) / 2_147_483_646;
+  };
+}
+
+function pickWeighted<T>(random: () => number, items: readonly (readonly [...T[], number])[]): T[] {
+  let target = random();
+  for (const item of items) {
+    const weight = item[item.length - 1] as number;
+    target -= weight;
+    if (target <= 0) return item.slice(0, -1) as T[];
+  }
+  return items[items.length - 1]!.slice(0, -1) as T[];
+}
+
+function pickHour(random: () => number, maxHourInclusive: number): number {
+  let total = 0;
+  for (let hour = 0; hour <= maxHourInclusive; hour++) total += HOUR_WEIGHTS[hour]!;
+  let target = random() * total;
+  for (let hour = 0; hour <= maxHourInclusive; hour++) {
+    target -= HOUR_WEIGHTS[hour]!;
+    if (target <= 0) return hour;
+  }
+  return maxHourInclusive;
+}
+
+function deterministicUuid(siteIndex: number, sequence: number): string {
+  const s = siteIndex.toString(16).padStart(4, '0');
+  const seq = sequence.toString(16).padStart(12, '0');
+  return `00000000-0000-4000-8${s.slice(1)}-${seq}`;
+}
+
+function deterministicVisitorHash(siteIndex: number, dayIndex: number, visitorNum: number): string {
+  const a = siteIndex.toString(16).padStart(4, '0');
+  const b = dayIndex.toString(16).padStart(6, '0');
+  const c = visitorNum.toString(16).padStart(10, '0');
+  return `${a}${b}${c}a1b2c3d4e5f6`.slice(0, 32);
+}
+
+interface SeedEventRow extends StoredEventRecord {
+  readonly siteId: number;
+  readonly referrer: string | null;
+  readonly language: string | null;
+  readonly timeZone: string | null;
+  readonly propertiesText: string | null;
+}
+
+function generateSiteEvents(
+  config: SiteSeedConfig,
+  siteIndex: number,
+  siteId: number,
+  now: Date,
+  random: () => number,
+): SeedEventRow[] {
+  const rows: SeedEventRow[] = [];
+  const todayMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  let sequence = 1;
+
+  for (let offset = DAYS - 1; offset >= 0; offset--) {
+    const dayStartMs = todayMidnight - offset * DAY_MS;
+    const dayDate = new Date(dayStartMs);
+    const day = utcDay(dayDate);
+    const weekDay = dayDate.getUTCDay();
+    const isWeekend = weekDay === 0 || weekDay === 6;
+
+    // Steady growth over the 90-day window with quieter weekends.
+    const progress = (DAYS - 1 - offset) / (DAYS - 1);
+    const growthFactor = 0.65 + progress * 0.85;
+    const weekendFactor = isWeekend ? 0.55 : 1.0;
+    const noise = 0.88 + random() * 0.24;
+    const isToday = offset === 0;
+    const elapsedShare = isToday ? Math.max(0.15, (now.getTime() - dayStartMs) / DAY_MS) : 1.0;
+
+    const visitCount = Math.max(
+      1,
+      Math.round(config.baseVisitsPerDay * growthFactor * weekendFactor * noise * elapsedShare),
+    );
+    const maxHour = isToday ? now.getUTCHours() : 23;
+    const maxTimestampMs = isToday ? now.getTime() - 1000 : dayStartMs + DAY_MS - 1000;
+
+    for (let visitIndex = 0; visitIndex < visitCount; visitIndex++) {
+      // Roughly 15% of visits are repeat visits by an earlier visitor on the same day.
+      const visitorNum = visitIndex > 3 && random() < 0.15
+        ? Math.floor(random() * visitIndex)
+        : visitIndex;
+      const visitorHash = deterministicVisitorHash(siteIndex, offset, visitorNum);
+      const [source, referrer] = pickWeighted(random, SOURCES) as [string | null, string | null];
+      const [country] = pickWeighted(random, COUNTRIES) as [string | null];
+      const [device] = pickWeighted(random, DEVICES) as ['desktop' | 'mobile' | 'tablet'];
+      const [browser] = pickWeighted(random, BROWSERS) as [string];
+
+      // Put a handful of today's visits inside the last 25 minutes so live view has fresh traffic.
+      let startMs: number;
+      if (isToday && visitIndex >= visitCount - 4) {
+        const minutesBack = Math.floor(random() * 24) + 1;
+        startMs = Math.max(dayStartMs, now.getTime() - minutesBack * 60_000);
+      } else {
+        const hour = pickHour(random, maxHour);
+        const minute = Math.floor(random() * 60);
+        const second = Math.floor(random() * 60);
+        startMs = Math.min(
+          maxTimestampMs,
+          dayStartMs + hour * 3_600_000 + minute * 60_000 + second * 1000,
+        );
+      }
+
+      // 42% bounce (1 page), 35% 2 pages, 16% 3 pages, 7% 4 pages -> average ~1.88 pages/visit.
+      const depthRoll = random();
+      const pageCount = depthRoll < 0.42 ? 1 : depthRoll < 0.77 ? 2 : depthRoll < 0.93 ? 3 : 4;
+      let cursorMs = startMs;
+      const visitedPaths: string[] = [];
+
+      for (let step = 0; step < pageCount; step++) {
+        let path: string;
+        if (step === 0) {
+          path = (pickWeighted(random, config.paths) as [string])[0]!;
+        } else if (step === 1 && visitedPaths[0] === '/' && config.paths.length > 1) {
+          // Make the first funnel transition frequent and realistic.
+          path = random() < 0.55
+            ? config.paths[1]![0]
+            : (pickWeighted(random, config.paths) as [string])[0]!;
+        } else {
+          path = (pickWeighted(random, config.paths) as [string])[0]!;
+        }
+        visitedPaths.push(path);
+        const occurredAt = new Date(Math.min(maxTimestampMs, cursorMs));
+        rows.push({
+          siteId,
+          eventId: deterministicUuid(siteIndex, sequence++),
+          occurredAt,
+          day,
+          visitorHash,
+          kind: 'pageview',
+          path,
+          name: null,
+          source,
+          referrer,
+          country,
+          device,
+          browser,
+          language: 'en-US',
+          timeZone: 'UTC',
+          propertiesText: null,
+        });
+        cursorMs += (25 + Math.floor(random() * 140)) * 1000;
+      }
+
+      // Attach occasional own events on matching pages so funnels and event lists are populated.
+      for (const [eventName, targetPath, propsText, probability] of config.customEvents) {
+        if (visitedPaths.includes(targetPath) && random() < probability) {
+          const occurredAt = new Date(Math.min(maxTimestampMs, cursorMs));
+          rows.push({
+            siteId,
+            eventId: deterministicUuid(siteIndex, sequence++),
+            occurredAt,
+            day,
+            visitorHash,
+            kind: 'event',
+            path: targetPath,
+            name: eventName,
+            source,
+            referrer,
+            country,
+            device,
+            browser,
+            language: 'en-US',
+            timeZone: 'UTC',
+            propertiesText: propsText,
+          });
+          cursorMs += 15_000;
+        }
+      }
+    }
+  }
+
+  return rows;
+}
+
+async function insertChunks<T>(
+  items: readonly T[],
+  insert: (chunk: T[]) => Promise<unknown>,
+): Promise<void> {
+  for (let start = 0; start < items.length; start += CHUNK_SIZE) {
+    await insert(items.slice(start, start + CHUNK_SIZE));
+  }
+}
+
+/** Seeds workspaces, members, sites, funnels, invitation, 90 days of events and rebuilt totals. */
+export async function seedAnalytics(now = new Date()): Promise<void> {
+  const client = await db.getClient();
+
+  for (const user of Object.values(USERS)) {
+    await client.authUser.upsert({
+      where: { email: user.email },
+      create: { id: user.id, name: user.name, email: user.email, emailVerified: true },
+      update: {},
+    });
+  }
+
+  const acme = await client.workspace.upsert({
+    where: { slug: 'acme' },
+    create: { slug: 'acme', name: 'Acme' },
+    update: {},
+  });
+  const harbor = await client.workspace.upsert({
+    where: { slug: 'harbor-studio' },
+    create: { slug: 'harbor-studio', name: 'Harbor Studio' },
+    update: {},
+  });
+
+  const userIds = new Map(
+    (await client.authUser.findMany({
+      where: { email: { in: Object.values(USERS).map((u) => u.email) } },
+      select: { id: true, email: true },
+    })).map((u) => [u.email, u.id]),
+  );
+
+  const acmeOwnerId = userIds.get(USERS.acmeOwner.email)!;
+  const acmeMemberId = userIds.get(USERS.acmeMember.email)!;
+  const harborOwnerId = userIds.get(USERS.harborOwner.email)!;
+
+  for (
+    const membership of [
+      { workspaceId: acme.id, userId: acmeOwnerId, role: 'owner' },
+      { workspaceId: acme.id, userId: acmeMemberId, role: 'member' },
+      { workspaceId: harbor.id, userId: harborOwnerId, role: 'owner' },
+      { workspaceId: harbor.id, userId: acmeOwnerId, role: 'member' },
+    ]
+  ) {
+    await client.workspaceMember.upsert({
+      where: {
+        workspaceId_userId: { workspaceId: membership.workspaceId, userId: membership.userId },
+      },
+      create: membership,
+      update: {},
+    });
+  }
+
+  await client.workspaceInvitation.upsert({
+    where: { token: 'seed-invite-acme-analyst' },
+    create: {
+      workspaceId: acme.id,
+      email: 'analyst@acme.example',
+      role: 'member',
+      token: 'seed-invite-acme-analyst',
+      invitedById: acmeOwnerId,
+      expiresAt: new Date(now.getTime() + 7 * DAY_MS),
+    },
+    update: {},
+  });
+
+  const workspaceIds = { acme: acme.id, 'harbor-studio': harbor.id };
+  const siteRecords: { readonly config: SiteSeedConfig; readonly id: number }[] = [];
+
+  for (const config of SITES) {
+    const workspaceId = workspaceIds[config.workspaceSlug];
+    const saved = await client.site.upsert({
+      where: { publicKey: config.publicKey },
+      create: {
+        workspaceId,
+        name: config.name,
+        domain: config.domain,
+        publicKey: config.publicKey,
+      },
+      update: {},
+    });
+    siteRecords.push({ config, id: saved.id });
+  }
+
+  // Create one funnel per workspace if missing.
+  const funnelSpecs = [
+    {
+      workspaceId: acme.id,
+      siteId: siteRecords.find((s) => s.config.key === 'acme')!.id,
+      name: 'Sign-up flow',
+      steps: [
+        { position: 0, kind: 'pageview', match: '/', label: 'Home' },
+        { position: 1, kind: 'pageview', match: '/pricing', label: 'Pricing' },
+        { position: 2, kind: 'event', match: 'sign_up', label: 'Sign up' },
+      ],
+    },
+    {
+      workspaceId: harbor.id,
+      siteId: siteRecords.find((s) => s.config.key === 'harbor')!.id,
+      name: 'Project inquiry',
+      steps: [
+        { position: 0, kind: 'pageview', match: '/', label: 'Home' },
+        { position: 1, kind: 'pageview', match: '/work', label: 'Work' },
+        { position: 2, kind: 'event', match: 'contact', label: 'Contact' },
+      ],
+    },
+  ];
+
+  for (const spec of funnelSpecs) {
+    const existing = await client.funnel.findFirst({
+      where: { workspaceId: spec.workspaceId, siteId: spec.siteId, name: spec.name },
+      select: { id: true },
+    });
+    if (!existing) {
+      await client.funnel.create({
+        data: {
+          workspaceId: spec.workspaceId,
+          siteId: spec.siteId,
+          name: spec.name,
+          steps: { create: spec.steps },
+        },
+      });
+    }
+  }
+
+  // Generate and insert events + rebuilt totals only for sites that have not been seeded yet.
+  const random = createRandom();
+  let totalPageViews = 0;
+  let totalEvents = 0;
+
+  for (let index = 0; index < siteRecords.length; index++) {
+    const { config, id: siteId } = siteRecords[index]!;
+    const existingCount = await client.analyticsEvent.count({ where: { siteId } });
+    if (existingCount > 0) continue;
+
+    const events = generateSiteEvents(config, index + 1, siteId, now, random);
+    totalEvents += events.length;
+    totalPageViews += events.filter((e) => e.kind === 'pageview').length;
+
+    const byDay = Map.groupBy(events, (event) => event.day);
+    const dailyTotals: {
+      siteId: number;
+      day: string;
+      visitors: number;
+      visits: number;
+      pageViews: number;
+      bounces: number;
+      visitDurationSeconds: number;
+    }[] = [];
+    const hourlyTotals: {
+      siteId: number;
+      day: string;
+      hour: number;
+      visitors: number;
+      visits: number;
+      pageViews: number;
+    }[] = [];
+    const breakdowns: {
+      siteId: number;
+      day: string;
+      dimension: string;
+      value: string;
+      count: number;
+      visitors: number;
+    }[] = [];
+
+    for (const [day, dayEvents] of byDay.entries()) {
+      const summary = summarizeDay(day, dayEvents);
+      dailyTotals.push({ siteId, ...summary.total });
+      for (const hour of summary.hourly) hourlyTotals.push({ siteId, ...hour });
+      for (const item of summary.breakdowns) breakdowns.push({ siteId, ...item });
+    }
+
+    await client.$transaction(async (tx) => {
+      await insertChunks(events, (chunk) =>
+        tx.analyticsEvent.createMany({
+          data: chunk.map((event) => ({
+            siteId: event.siteId,
+            eventId: event.eventId,
+            occurredAt: event.occurredAt,
+            day: event.day,
+            visitorHash: event.visitorHash,
+            kind: event.kind,
+            path: event.path,
+            name: event.name,
+            source: event.source,
+            referrer: event.referrer,
+            country: event.country,
+            device: event.device,
+            browser: event.browser,
+            language: event.language,
+            timeZone: event.timeZone,
+            propertiesText: event.propertiesText,
+          })),
+        }));
+      await insertChunks(dailyTotals, (chunk) => tx.dailyTotal.createMany({ data: chunk }));
+      await insertChunks(hourlyTotals, (chunk) => tx.hourlyTotal.createMany({ data: chunk }));
+      await insertChunks(breakdowns, (chunk) => tx.dailyBreakdown.createMany({ data: chunk }));
+    }, { timeout: 60_000 });
+  }
+
+  if (totalEvents > 0) {
+    console.log(
+      `Analytics sample data ready: 2 workspaces, ${siteRecords.length} sites, ` +
+        `${totalPageViews} page views (${totalEvents} events) over ${DAYS} days.`,
+    );
+  } else {
+    console.log('Analytics sample data already exists; nothing added.');
+  }
+}
+
+if (import.meta.main) {
+  try {
+    await seedAnalytics();
+  } finally {
+    await db.disconnect();
+  }
+}
