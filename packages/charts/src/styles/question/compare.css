@@ -24,12 +24,6 @@
       grid-area: 2 / 1 / auto / -1;
     }
   }
-  &[data-form='range'] [data-kind='line'] > [data-part='swatch'] {
-    inline-size: 2px;
-    block-size: 0.75rem;
-    border: 0;
-    background: var(--plot-label);
-  }
   [data-part='old'] {
     position: absolute;
     inset-block: 0;

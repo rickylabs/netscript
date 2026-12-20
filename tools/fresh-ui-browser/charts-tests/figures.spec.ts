@@ -89,6 +89,23 @@ test.describe('without movement', () => {
     }
   }
 
+  for (const name of ['ranking', 'compare']) {
+    test(`the ${name} legend matches the tick that stays visible behind a point`, async ({ page }) => {
+      await openCharts(page, { page: name });
+      const chart = page.locator(`[data-chart="${name}"][data-form="range"]`).first();
+      const key = chart.locator('[data-kind="line"] > [data-part="swatch"]');
+      const lane = chart.locator('[data-part="lane"]:has([data-part="was"]):has([data-part="dot"])')
+        .first();
+      const size = await key.evaluate((node) => node.getBoundingClientRect().toJSON());
+      expect(size.width).toBeGreaterThan(0);
+      expect(size.height).toBeGreaterThan(size.width);
+      const tick = await lane.locator('[data-part="was"]').boundingBox();
+      const dot = await lane.locator('[data-part="dot"]').boundingBox();
+      expect(tick!.width).toBe(size.width);
+      expect(tick!.height).toBeGreaterThan(dot!.height + 4);
+    });
+  }
+
   test('no percentage covers the bars of the steps', async ({ page }) => {
     await openCharts(page, { page: 'funnel' });
     for (const width of [320, 390, 1240]) {

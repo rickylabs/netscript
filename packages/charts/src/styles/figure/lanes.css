@@ -57,6 +57,13 @@
     }
   }
 
+  /* Ranking and Compare use the same vertical tick for the earlier value. */
+  &[data-form='range'] [data-kind='line'] > [data-part='swatch'] {
+    inline-size: 2px;
+    block-size: 0.875rem;
+    border: 0;
+    background: var(--plot-label);
+  }
   &[data-form='range'] [data-part='lane'] {
     margin-inline: 0.3125rem;
 
@@ -75,12 +82,12 @@
       box-shadow: none;
       mask: none;
     }
+    /* Leave both ends visible even when the dot sits on the tick. */
     > [data-part='was'] {
       position: absolute;
-      inset-block: calc(50% - 0.375rem) auto;
+      inset-block: 0;
       inset-inline-start: calc(var(--x) * 100%);
       inline-size: 2px;
-      block-size: 0.75rem;
       background: var(--plot-label);
       translate: calc(var(--flow) * -50%) 0;
     }

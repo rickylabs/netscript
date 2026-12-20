@@ -344,8 +344,6 @@
   padding: .5rem .875rem;
   background: var(--ns-primary-subtle);
   color: var(--ns-primary);
-}
-.chat-page .chat-model-name {
   max-width: min(22rem, 54vw);
   gap: .375rem;
 }
@@ -406,7 +404,28 @@
   background: color-mix(in oklab, var(--ns-primary) 4%, var(--report-surface));
 }
 @media (width <= 40rem) {
-  .chat-page .chat-model-name { max-width: 60vw; padding-inline: .5rem; font-size: .75rem; }
+  /* Let a pending decision scroll with the composer on short screens. */
+  .chat-page:has(.ns-tool-approval-card[data-state='pending']) .chat-composer {
+    position: static;
+  }
+  .chat-page .ns-prompt-input__bar { flex-wrap: nowrap; gap: .5rem; }
+  .chat-page .ns-prompt-input__tools { flex: none; }
+  .chat-page .chat-model-name {
+    max-width: none;
+    padding: .375rem .625rem;
+    font-size: .75rem;
+    line-height: 1.4;
+    min-height: 2rem;
+  }
+  .chat-page .chat-model-name:has(.chat-model-next)::before { display: none; }
+}
+@media (width <= 24rem) {
+  .chat-page .chat-model-name:has(.chat-model-next) {
+    display: grid;
+    gap: .0625rem;
+    border-radius: .75rem;
+  }
+  .chat-model-next { padding: 0; border: 0; }
 }
 .composer-notes {
   display: grid;

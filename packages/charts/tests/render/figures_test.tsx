@@ -212,6 +212,14 @@ Deno.test('a ranking has the values of the drawing as words', () => {
   );
 });
 
+Deno.test('a loss funnel shows one decimal from the preceding step and keeps tiny rates visible', () => {
+  const data = [676, 206, 36].map((count, i) => ({ name: `Step ${i}`, count }));
+  const page = html(<Funnel {...FUNNEL} data={data} form='lost' />);
+  assertEquals(page.match(/<em>[^<]*<\/em>/g), ['<em>30.5%</em>', '<em>17.5%</em>']);
+  const sparse = [5000, 1].map((count, i) => ({ name: `Step ${i}`, count }));
+  assertStringIncludes(html(<Funnel {...FUNNEL} data={sparse} form='lost' />), '<em>0.02%</em>');
+});
+
 Deno.test('a funnel has no part that stayed after a gap or after zero', () => {
   const data = [40, null, 10, 0, 5].map((value, i) => ({ name: `Step ${i}`, count: value }));
   const page = html(<Funnel {...FUNNEL} data={data} form='bars' />);

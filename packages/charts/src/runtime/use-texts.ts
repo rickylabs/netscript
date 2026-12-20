@@ -7,7 +7,7 @@ import { useSharedSettings } from './settings.ts';
 export interface FigureTexts extends NumberTexts {
   readonly locale: string;
   /** A part of a whole, such as `42%`. Nothing, and a dash, when there is no part. */
-  percent(part: number | null): string;
+  percent(part: number | null, digits?: number): string;
   /** A number of rows or a place, without the format of the values. */
   count(value: number): string;
   /** A difference with its sign. */
@@ -23,7 +23,7 @@ export function useTexts(
   return {
     ...numberTexts(locale, format ?? {}),
     locale,
-    percent(part) {
+    percent(part, digits = 0) {
       if (part === null) return DASH;
       // A small part is not "0%", and a part with something missing is not "100%".
       const near = Math.min(Math.abs(part), Math.abs(1 - part));
@@ -31,7 +31,7 @@ export function useTexts(
         style: 'percent',
         maximumFractionDigits: near && near < 0.01
           ? Math.min(Math.ceil(-Math.log10(near)) - 2, 4)
-          : 0,
+          : digits,
       }).format(part);
     },
     count: (value) => numberFormat(locale).format(value),
