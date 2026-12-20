@@ -150,8 +150,10 @@ function Profile({ view, messages }: PartProps): VNode {
     groups: readonly (readonly (number | null)[])[],
   ) => {
     const sums = groups.map(totalOf);
-    const scaled = groups.map((group) =>
-      group.reduce((sum: number, value) => sum + (value ?? 0) / unit, 0)
+    const scaled = groups.map((group, i) =>
+      sums[i] !== null
+        ? sums[i] / unit
+        : group.reduce((sum: number, value) => sum + (value ?? 0) / unit, 0)
     );
     const most = scaled.reduce((high, sum) => Math.max(high, sum), 0);
     return (

@@ -622,6 +622,22 @@ Deno.test('Hours profile geometry matches signed group totals with mixed signs',
   assertEquals(count(byRow, 'data-part="reach"'), 1);
   assertStringIncludes(byRow, '<b>0</b>');
   assertStringIncludes(byRow, '<b>10</b>');
+
+  // Scaling before summation would turn (1 + 2 - 3) / 10 into 5.55e-17 and create a false peak.
+  const exactZero = [
+    { day: 'Mon', hour: '00:00', signIns: 1 },
+    { day: 'Mon', hour: '01:00', signIns: 2 },
+    { day: 'Mon', hour: '02:00', signIns: -3 },
+    { day: 'Tue', hour: '00:00', signIns: -10 },
+    { day: 'Tue', hour: '01:00', signIns: 0 },
+    { day: 'Tue', hour: '02:00', signIns: 0 },
+  ];
+  const zeroProfile = html(<Hours {...HOURS} data={exactZero} form='profile' />);
+  const zeroRows = zeroProfile.slice(zeroProfile.indexOf('data-axis="end"'));
+  const zeroQs = [...zeroRows.matchAll(/--q:([^;"]+)/g)].map(([, q]) => Number(q));
+  assertEquals(zeroQs, [0, 0]);
+  assertEquals(count(zeroRows, 'data-part="reach"'), 0);
+  assert(!zeroRows.includes('data-peak='), `false peak on exact-zero total: ${zeroRows}`);
 });
 
 Deno.test('Days preserves early (0..99) and BC calendar years without truncation or century shift', () => {
