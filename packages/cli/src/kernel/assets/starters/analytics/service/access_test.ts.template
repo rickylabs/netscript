@@ -1,5 +1,5 @@
 /** Who may call what. The table names every procedure, and the test fails when one is missing. */
-import { assertEquals } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import {
   AnalyticsContractV1,
   type Funnel,
@@ -16,10 +16,12 @@ import {
   createInternalCredentialAuthenticator,
   deriveInternalCredential,
 } from '@netscript/service/auth';
+import type { Mail } from './adapters/mail.ts';
 import { type AccountIdentity, accountPrincipal } from './application/accounts.ts';
 import { createFunnels, type FunnelStore } from './application/funnels.ts';
 import { createIntake, type EventStore, type SaltStore } from './application/intake.ts';
 import { createReports, type ReportStore } from './application/reports.ts';
+import { SignInError } from './application/sign-in.ts';
 import { createSites, type SiteStore } from './application/sites.ts';
 import { createTotals, type TotalsStore } from './application/totals.ts';
 import { createWorkspaces, type WorkspaceStore } from './application/workspaces.ts';
@@ -59,8 +61,11 @@ function discoverContractProcedures(node: unknown, prefix: string[] = []): strin
   return found;
 }
 
-function createFixture(options: { readonly countryHeader?: string } = {}) {
+function createFixture(
+  options: { readonly mode?: Mail['mode'] } = {},
+) {
   const enqueued: QueuedEvent[] = [];
+  const ended: string[] = [];
   const memberships = new Map<string, WorkspaceRole>([
     ['1:u-owner', 'owner'],
     ['1:u-owner-2', 'owner'],
@@ -318,6 +323,7 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
   };
 
   const reportStore: ReportStore = {
+    siteTotals: () => Promise.resolve([]),
     siteExists(workspaceId, siteId) {
       const site = sitesMap.get(siteId);
       return Promise.resolve(Boolean(site && site.workspaceId === workspaceId));
@@ -370,11 +376,19 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
     sites: createSites(siteStore),
     funnels: createFunnels(funnelStore),
     reports: createReports(reportStore, () => NOW),
+    signIn: {
+      requestCode: () =>
+        Promise.reject(
+          new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 }),
+        ),
+      signIn: () => Promise.reject(new SignInError('wrong-code', 'The code is wrong.')),
+      signOut: (session) => Promise.resolve(void ended.push(session)),
+    },
+    mail: { mode: options.mode ?? 'smtp', inbox: [] },
     authenticators: [
       createInternalCredentialAuthenticator({ secret, service: 'analytics' }),
       sessions,
     ],
-    countryHeader: options.countryHeader,
     port: 0,
   }).build();
 
@@ -398,7 +412,7 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
     return { status: response.status, body: await response.json() };
   };
 
-  return { call, enqueued };
+  return { call, enqueued, ended, app };
 }
 
 interface AccessEntry {
@@ -451,6 +465,23 @@ const ACCESS_TABLE: Record<string, AccessEntry> = {
       url: 'https://acme.example/',
     },
     expected: { anonymous: 200, other: 200, member: 200, owner: 200, internal: 200 },
+  },
+  'account.requestCode': {
+    method: 'POST',
+    path: '/analytics/account/code',
+    body: { email: 'new@example.com' },
+    expected: { anonymous: 429, other: 429, member: 429, owner: 429, internal: 429 },
+  },
+  'account.signIn': {
+    method: 'POST',
+    path: '/analytics/account/session',
+    body: { email: 'new@example.com', code: '123456' },
+    expected: { anonymous: 422, other: 422, member: 422, owner: 422, internal: 422 },
+  },
+  'account.signOut': {
+    method: 'DELETE',
+    path: '/analytics/account/session',
+    expected: { anonymous: 401, other: 200, member: 200, owner: 200, internal: 403 },
   },
   'account.get': {
     method: 'GET',
@@ -550,6 +581,11 @@ const ACCESS_TABLE: Record<string, AccessEntry> = {
     path: '/analytics/internal/totals/build',
     expected: { anonymous: 401, other: 403, member: 403, owner: 403, internal: 200 },
   },
+  'reports.sites': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/reports/sites',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
   'reports.overview': {
     method: 'GET',
     path: '/analytics/workspaces/1/sites/1/reports/overview?days=7',
@@ -639,18 +675,25 @@ Deno.test('the invited person can accept, and a member can leave', async () => {
   assertEquals(left.status, 200);
 });
 
-Deno.test('the country comes only from the header that the app names', async () => {
+Deno.test('a sign-out ends the session of the caller, and only a local service has an inbox', async () => {
+  const { call, ended, app } = createFixture();
+  await call('DELETE', '/analytics/account/session', 'member');
+  assertEquals(ended, ['session-member']);
+  const here = { remoteAddr: { transport: 'tcp', hostname: '127.0.0.1', port: 5000 } };
+  const inbox = (service: typeof app) => service.request('http://localhost/inbox', {}, here);
+  assertEquals((await inbox(createFixture({ mode: 'inbox' }).app)).status, 200);
+  assert((await inbox(app)).status !== 200);
+});
+
+Deno.test('the country comes only from the header of the web app', async () => {
   const body = {
     site: 'site_acme_public',
     id: crypto.randomUUID(),
     url: 'https://acme.example/docs',
   };
 
-  const withoutHeader = createFixture();
-  await withoutHeader.call('POST', '/analytics/collect', undefined, body, { 'x-country': 'CH' });
-  assertEquals(withoutHeader.enqueued[0]!.country, null);
-
-  const withHeader = createFixture({ countryHeader: 'x-country' });
-  await withHeader.call('POST', '/analytics/collect', undefined, body, { 'x-country': 'ch' });
-  assertEquals(withHeader.enqueued[0]!.country, 'CH');
+  const { call, enqueued } = createFixture();
+  await call('POST', '/analytics/collect', undefined, body, { 'x-country': 'CH' });
+  await call('POST', '/analytics/collect', undefined, body, { 'x-visitor-country': 'ch' });
+  assertEquals(enqueued.map(({ country }) => country), [null, 'CH']);
 });

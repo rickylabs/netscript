@@ -3,6 +3,7 @@ import { dirname, fromFileUrl, join, toFileUrl } from '@std/path';
 import workspace from '../../../../deno.json' with { type: 'json' };
 import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
 import { analyticsFiles } from '../../src/kernel/adapters/starters/analytics/analytics-files.ts';
+import { signInFiles } from '../../src/kernel/adapters/starters/shared/sign-in.ts';
 
 const assets = fromFileUrl(new URL('../../src/kernel/assets/', import.meta.url));
 
@@ -28,9 +29,13 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
     await Deno.mkdir(dirname(join(root, path)), { recursive: true });
     await Deno.writeTextFile(join(root, path), text);
   };
-  const files: [string, string][] = analyticsFiles('web', 'sqlite')
+  const files: [string, string][] = [
+    ...signInFiles('web', 'analytics'),
+    ...analyticsFiles('web', 'sqlite'),
+  ]
     .filter(([path]) => !NEEDS_DATABASE.test(path))
-    .map(([path, template]) => [path, template]);
+    // The setup of a project copies the background files into place.
+    .map(([path, template]) => [path.replace('starter/resources/', ''), template]);
   files.push(['services/analytics/src/routers/health.ts', 'service/routers/health.ts.template']);
   const contracts = toFileUrl(join(root, 'contracts/mod.ts')).href;
   for (const [path, template] of files) {
@@ -39,8 +44,11 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
       path,
       path.endsWith('.js') ? source : renderTemplate(source, {
         projectName: 'my-analytics',
+        appName: 'web',
+        dbEngine: 'sqlite',
         serviceName: 'analytics',
         servicePort: '3001',
+        authProvider: 'sqlite',
         snapshotIsolation: 'Serializable',
       }).replaceAll("from '@my-analytics/contracts'", `from '${contracts}'`).replace(
         /from '((?:@netscript\/|@orpc\/|@std\/|zod)[^']*)'/g,

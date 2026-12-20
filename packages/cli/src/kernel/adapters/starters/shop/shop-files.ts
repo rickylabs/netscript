@@ -117,7 +117,7 @@ export function shopFiles(
     [`apps/${app}/routes/no-access.tsx`, TEMPLATE_KEYS.shopNoAccessPage],
     [`apps/${app}/routes/admin/_middleware.ts`, TEMPLATE_KEYS.shopAdminGuard],
     [`apps/${app}/routes/admin/index.tsx`, TEMPLATE_KEYS.shopOverviewPage],
-    [`apps/${app}/routes/(_components)/report-parts.tsx`, TEMPLATE_KEYS.shopReportParts],
+    [`apps/${app}/routes/(_components)/needs-attention.tsx`, TEMPLATE_KEYS.shopNeedsAttention],
     [`apps/${app}/routes/(_components)/live-panels.tsx`, TEMPLATE_KEYS.shopLivePanels],
     [`apps/${app}/lib/reports.ts`, TEMPLATE_KEYS.shopReportCalls],
     [`apps/${app}/lib/report-texts.ts`, TEMPLATE_KEYS.shopReportTexts],

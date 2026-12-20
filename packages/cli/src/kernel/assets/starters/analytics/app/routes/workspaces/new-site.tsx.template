@@ -1,0 +1,33 @@
+import { PageHeader } from '@app/components/ui/mod.ts';
+import { openWorkspace, type SiteForm, submitSite } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { SiteFields } from '../../../(_components)/site-form.tsx';
+
+function NewSiteView({ form }: { form?: SiteForm }) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Add site'
+        description='The next page has the line for your website.'
+      />
+      <SiteFields form={form} submit='Add site' />
+    </div>
+  );
+}
+
+export const newSitePage = definePage().withRoute(appRoutes.newSite)
+  .withMeta(() => ({ title: 'Add site | {{projectName}}' }))
+  .withLayer('site', NewSiteView, {
+    loader: (ctx) => ({ form: (ctx.data as { form?: SiteForm }).form }),
+  })
+  .withLayout((slots) => slots.site())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const form = await submitSite(ctx.req, openWorkspace(ctx.state).workspace);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = newSitePage;
+export { page as default };

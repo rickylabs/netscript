@@ -8,6 +8,7 @@ import { AnalyticsForbiddenError, AnalyticsValidationError } from '../applicatio
 import type { Funnels } from '../application/funnels.ts';
 import type { Intake, Sender } from '../application/intake.ts';
 import type { Reports } from '../application/reports.ts';
+import { type SignIn, SignInError } from '../application/sign-in.ts';
 import type { Sites } from '../application/sites.ts';
 import type { Totals } from '../application/totals.ts';
 import type { Workspaces } from '../application/workspaces.ts';
@@ -25,12 +26,13 @@ export interface AnalyticsV1Dependencies {
   readonly sites: Sites;
   readonly funnels: Funnels;
   readonly reports: Reports;
+  readonly signIn: SignIn;
 }
 
 type HandlerContext = ServiceHandlerContext<AnalyticsRequestContext>;
 
 export function createAnalyticsV1(
-  { intake, totals, workspaces, sites, funnels, reports }: AnalyticsV1Dependencies,
+  { intake, totals, workspaces, sites, funnels, reports, signIn }: AnalyticsV1Dependencies,
 ) {
   const contract = v1.analytics.$context<HandlerContext>();
   type ErrorFactories = Parameters<
@@ -77,12 +79,39 @@ export function createAnalyticsV1(
     throw error;
   };
 
+  /** Give a failed sign-in the error that the contract names for it. */
+  const explain = (
+    error: unknown,
+    errors: Parameters<Parameters<typeof contract.account.signIn.handler>[0]>[0]['errors'],
+  ): never => {
+    if (!(error instanceof SignInError)) throw error;
+    const { message, reason, wait } = error;
+    if (reason === 'too-many-tries') throw errors.RATE_LIMITED({ message, data: wait });
+    if (reason === 'no-email') {
+      throw errors.SERVICE_UNAVAILABLE({ message, data: { retryAfter: wait.retryAfter } });
+    }
+    throw errors.VALIDATION_ERROR({
+      message,
+      data: { formErrors: [], fieldErrors: { code: [message] } },
+    });
+  };
+
   return {
     health,
     collect: contract.collect.handler(async ({ input, context }) => ({
       accepted: await intake.collect(input, context.sender),
     })),
     account: {
+      requestCode: contract.account.requestCode.handler(({ input, errors }) =>
+        signIn.requestCode(input.email).catch((error) => explain(error, errors))
+      ),
+      signIn: contract.account.signIn.handler(({ input, errors }) =>
+        signIn.signIn(input.email, input.code).catch((error) => explain(error, errors))
+      ),
+      signOut: contract.account.signOut.handler(async ({ context }) => {
+        await signIn.signOut(signedInIdentity(context.principal).session);
+        return { signedOut: true as const };
+      }),
       get: contract.account.get.handler(({ context }) =>
         workspaces.account(signedInIdentity(context.principal).account)
       ),
@@ -210,6 +239,10 @@ export function createAnalyticsV1(
       build: contract.totals.build.handler(() => totals.build()),
     },
     reports: {
+      sites: contract.reports.sites.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        return await reports.sites(input.workspaceId);
+      }),
       overview: contract.reports.overview.handler(async ({ input, context, errors }) => {
         await requireWorkspace(context, input.workspaceId, 'member', errors);
         const report = await reports.overview(input.workspaceId, input.siteId, input.days);

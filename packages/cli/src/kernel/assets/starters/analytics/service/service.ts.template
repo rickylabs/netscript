@@ -1,4 +1,4 @@
-/** The analytics service: its API, who may call it, and who has sent a request. */
+/** The analytics service: its API, who may call it, who has sent a request, and the local inbox. */
 import {
   createServicePreset,
   type DefineServiceOptions,
@@ -9,24 +9,24 @@ import {
   createCompositeAuthenticator,
   createContractAuthorizer,
 } from '@netscript/service/auth';
+import { localInbox, type Mail } from './adapters/mail.ts';
 import { readCountry } from './domain/address.ts';
 import { createRouter, type Router } from './router.ts';
 import type { AnalyticsRequestContext, AnalyticsV1Dependencies } from './routers/v1.ts';
 
 export interface AnalyticsServiceDependencies extends AnalyticsV1Dependencies {
+  readonly mail: Pick<Mail, 'mode' | 'inbox'>;
   /** Ways to prove an identity: a background job of this installation, or a signed-in person. */
   readonly authenticators: readonly AuthenticatorPort[];
-  /** The header in which a proxy puts the country. Without it, the country stays unknown. */
-  readonly countryHeader?: string;
   readonly port: number;
   readonly database?: DefineServiceOptions['db'];
 }
 
 export function createAnalyticsService(
-  { authenticators, countryHeader, port, database, ...useCases }: AnalyticsServiceDependencies,
+  { mail, authenticators, port, database, ...useCases }: AnalyticsServiceDependencies,
 ): ServiceBuilder<Router, AnalyticsRequestContext> {
   const router = createRouter(useCases);
-  return createServicePreset(router, {
+  const service = createServicePreset(router, {
     auth: {
       authn: {
         authenticator: createCompositeAuthenticator(authenticators),
@@ -53,8 +53,10 @@ export function createAnalyticsService(
         address: req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
           (caller && 'hostname' in caller ? caller.hostname : ''),
         userAgent: req.header('user-agent') ?? '',
-        country: countryHeader ? readCountry(req.header(countryHeader)) : null,
+        // The web app sends it when a proxy in front of it knows the country.
+        country: readCountry(req.header('x-visitor-country')),
       },
     };
   });
+  return mail.mode === 'inbox' ? service.route('get', '/inbox', localInbox(mail)) : service;
 }

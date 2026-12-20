@@ -28,6 +28,7 @@ export function signInFiles(
     [`services/${service}/src/adapters/sign-in.ts`, TEMPLATE_KEYS.starterSignIn],
     [`services/${service}/src/adapters/mail.ts`, TEMPLATE_KEYS.starterMail],
     [`apps/${app}/lib/calls.ts`, TEMPLATE_KEYS.starterCalls],
+    [`apps/${app}/lib/format.ts`, TEMPLATE_KEYS.starterFormat],
     [`apps/${app}/lib/session.ts`, TEMPLATE_KEYS.starterSession],
     [`apps/${app}/lib/sign-in.ts`, TEMPLATE_KEYS.starterSignInForms],
     [`apps/${app}/routes/(_components)/sign-in-frame.tsx`, TEMPLATE_KEYS.starterSignInFrame],

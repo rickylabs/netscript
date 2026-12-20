@@ -1,0 +1,75 @@
+/** The way of an event from a website to the analytics service. Server only. */
+import { env } from 'node:process';
+import { createServiceClient, defineSdkClientContribution } from '@netscript/sdk/client';
+import {
+  AnalyticsContractV1,
+  CollectInputSchema,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import { analyticsTransport } from './analytics.ts';
+import { callContext, problem } from './calls.ts';
+
+/** Every website can send events. The answer has nothing in it that a website must not see. */
+const OPEN = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST',
+  'access-control-allow-headers': 'content-type',
+  'access-control-max-age': '86400',
+  'cache-control': 'no-store',
+};
+/** Larger than every event that the contract allows. */
+const MAX_BYTES = 32 * 1024;
+
+const answer = (status: number) => new Response(null, { status, headers: OPEN });
+
+/** The service needs address, browser and country of the visitor, not the ones of this app. */
+const visitor = defineSdkClientContribution<{ visitor: Readonly<Record<string, string>> }>()({
+  protocol: { family: 'netscript.sdk-client', major: 1 },
+  id: 'analytics:visitor',
+  context: { visitor: 'required' },
+  headerKeys: ['user-agent', 'x-forwarded-for', 'x-visitor-country'],
+  responseCache: { mode: 'direct-only' },
+  prepare: ({ context }) => ({ headers: context.visitor }),
+});
+
+/** The server of a build adds the address to the request. A proxy in front of it uses the header. */
+function visitorOf({ headers, ip = '' }: Request & { ip?: string }): Record<string, string> {
+  // A proxy in front of the app can know the country. ANALYTICS_COUNTRY_HEADER names its header.
+  const country = env.ANALYTICS_COUNTRY_HEADER && headers.get(env.ANALYTICS_COUNTRY_HEADER);
+  return {
+    'user-agent': headers.get('user-agent') ?? '',
+    'x-forwarded-for': headers.get('x-forwarded-for') || ip,
+    ...(country ? { 'x-visitor-country': country } : {}),
+  };
+}
+
+/** A browser asks before it sends JSON to another address. */
+export const allowCollect = (): Response => answer(204);
+
+/** Pass an event on. A website gets no reason when its event does not count. */
+export async function collect(request: Request): Promise<Response> {
+  if (Number(request.headers.get('content-length')) > MAX_BYTES) return answer(413);
+  const text = await request.text();
+  if (text.length > MAX_BYTES) return answer(413);
+  let event;
+  try {
+    event = CollectInputSchema.parse(JSON.parse(text));
+  } catch {
+    return answer(400);
+  }
+  const client = createServiceClient({
+    contract: AnalyticsContractV1,
+    serviceName: 'analytics',
+    routerName: 'analytics',
+    transport: analyticsTransport(),
+    contributions: [visitor] as const,
+  });
+  try {
+    await client.collect(event, {
+      context: { ...callContext(request), visitor: visitorOf(request) },
+    });
+    return answer(202);
+  } catch (error) {
+    console.error('An event got lost', problem(error, 'code') ?? error);
+    return answer(503);
+  }
+}

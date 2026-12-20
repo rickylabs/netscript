@@ -8,6 +8,7 @@ import type {
   LiveReport,
   OverviewReport,
   ReportDays,
+  SiteFigures,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import { buildFunnelReport, countSteps } from '../domain/funnel.ts';
 import {
@@ -22,6 +23,8 @@ import { type StoredEventRecord, summarizeDay } from '../domain/visits.ts';
 import { AnalyticsValidationError } from './errors.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
+/** How many full days the list of sites covers. */
+const SITE_FIGURE_DAYS = 7;
 
 export interface EventCursor {
   readonly occurredAt: Date;
@@ -30,6 +33,15 @@ export interface EventCursor {
 
 /** Every method takes the workspace, so the number of a site alone gives nobody its data. */
 export interface ReportStore {
+  /** The totals of every site in the workspace. Days without visits are missing. */
+  siteTotals(workspaceId: number, fromDay: string, toDay: string): Promise<
+    readonly {
+      readonly siteId: number;
+      readonly day: string;
+      readonly visitors: number;
+      readonly pageViews: number;
+    }[]
+  >;
   siteExists(workspaceId: number, siteId: number): Promise<boolean>;
   periodTotals(
     workspaceId: number,
@@ -83,6 +95,27 @@ export function decodeEventCursor(raw: string): EventCursor {
 
 export function createReports(store: ReportStore, now: () => Date = () => new Date()) {
   return {
+    /** Only sites with visits in one of the two periods have a row. */
+    async sites(workspaceId: number): Promise<SiteFigures> {
+      const dayBefore = (days: number) => utcDay(new Date(now().getTime() - days * DAY_MS));
+      const start = dayBefore(SITE_FIGURE_DAYS);
+      const rows = await store.siteTotals(
+        workspaceId,
+        dayBefore(2 * SITE_FIGURE_DAYS),
+        dayBefore(1),
+      );
+      const figures = new Map<number, SiteFigures['data'][number]>();
+      for (const { siteId, day, visitors, pageViews } of rows) {
+        const site = figures.get(siteId) ??
+          { siteId, dailyVisitors: { value: 0, before: 0 }, pageViews: { value: 0, before: 0 } };
+        const period = day >= start ? 'value' : 'before';
+        site.dailyVisitors[period] += visitors;
+        site.pageViews[period] += pageViews;
+        figures.set(siteId, site);
+      }
+      return { days: SITE_FIGURE_DAYS, data: [...figures.values()] };
+    },
+
     async overview(
       workspaceId: number,
       siteId: number,

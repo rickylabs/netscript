@@ -42,6 +42,7 @@ export const MIN_FUNNEL_STEPS = 2;
 export const MAX_FUNNEL_STEPS = 8;
 
 export const EmailSchema = z.email().max(254).toLowerCase();
+export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
 
 /** Short texts that an own event brings, such as `plan: team`. */
 export const EventPropertiesSchema = z.record(text(40), text(200))
@@ -210,6 +211,16 @@ export const OverviewReportSchema = z.object({
   })),
 });
 
+/** The traffic of every site in a workspace during the last full days, next to the same time before. */
+export const SiteFiguresSchema = z.object({
+  days: count,
+  data: z.array(z.object({
+    siteId: id,
+    dailyVisitors: compared(count),
+    pageViews: compared(count),
+  })),
+});
+
 /** What happens now. It comes from the events of this minute and the 29 before it, not from the totals. */
 export const LiveReportSchema = z.object({
   siteId: id,
@@ -334,6 +345,7 @@ export type Member = z.infer<typeof MemberSchema>;
 export type Invitation = z.infer<typeof InvitationSchema>;
 export type Site = z.infer<typeof SiteSchema>;
 export type OverviewReport = z.infer<typeof OverviewReportSchema>;
+export type SiteFigures = z.infer<typeof SiteFiguresSchema>;
 export type LiveReport = z.infer<typeof LiveReportSchema>;
 export type CustomEvent = z.infer<typeof CustomEventSchema>;
 export type EventListInput = z.infer<typeof EventListInputSchema>;
@@ -368,6 +380,15 @@ export const AnalyticsContractV1 = {
     .input(CollectInputSchema)
     .output(z.object({ accepted: z.boolean() })),
   account: {
+    /** Send a code by email. A new address gets an account with the first sign-in. */
+    requestCode: baseContract.route({ method: 'POST', path: '/analytics/account/code' }).meta(open)
+      .input(z.object({ email: EmailSchema })).output(z.object({ expiresInMinutes: count })),
+    signIn: baseContract.route({ method: 'POST', path: '/analytics/account/session' }).meta(open)
+      .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
+      .output(z.object({ accessToken: z.string(), expiresAt: z.iso.datetime() })),
+    signOut: baseContract.route({ method: 'DELETE', path: '/analytics/account/session' })
+      .meta(signedIn)
+      .output(z.object({ signedOut: z.literal(true) })),
     get: baseContract.route({ method: 'GET', path: '/analytics/account' }).meta(signedIn)
       .output(AccountSchema),
   },
@@ -480,6 +501,12 @@ export const AnalyticsContractV1 = {
       .output(z.object({ rebuilt: count, deletedSalts: count })),
   },
   reports: {
+    sites: baseContract.route({
+      method: 'GET',
+      path: '/analytics/workspaces/{workspaceId}/reports/sites',
+    }).meta(signedIn)
+      .input(z.object({ workspaceId: id }))
+      .output(SiteFiguresSchema),
     overview: baseContract.route({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/reports/overview',

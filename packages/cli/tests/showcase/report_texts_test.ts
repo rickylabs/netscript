@@ -28,7 +28,7 @@ interface Texts {
 }
 
 Deno.test('the figures of a report say what changed', async () => {
-  await using shop = await renderApp(['lib/report-texts.ts']);
+  await using shop = await renderApp(['lib/figures.ts', 'lib/report-texts.ts']);
   const { reportFigures } = await shop.load<Texts>('apps/web/lib/report-texts.ts');
   const report = { currency: 'USD', days: 30 };
   const figures = reportFigures({
@@ -85,7 +85,7 @@ Deno.test('the figures of a report say what changed', async () => {
 });
 
 Deno.test('the list of things to do names the number and the place', async () => {
-  await using shop = await renderApp(['lib/report-texts.ts']);
+  await using shop = await renderApp(['lib/figures.ts', 'lib/report-texts.ts']);
   const { attentionItems } = await shop.load<Texts>('apps/web/lib/report-texts.ts');
   const items = attentionItems({
     currency: 'USD',

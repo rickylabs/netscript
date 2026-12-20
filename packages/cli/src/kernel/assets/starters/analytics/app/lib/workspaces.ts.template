@@ -1,0 +1,128 @@
+/** Workspaces and their sites, and the forms that change them. Server only. */
+import {
+  type Site,
+  SiteDomainSchema,
+  type WorkspaceMembership,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import type { State } from '../utils.ts';
+import { analyticsClient } from './analytics.ts';
+import { explain, fieldErrors, idOf, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+
+/** The open workspace. The middleware of `/workspaces/[workspace]` finds it. */
+export function openWorkspace({ workspace, sites = [] }: State) {
+  if (!workspace) throw new Error('This page is not below /workspaces/[workspace].');
+  return { workspace, sites };
+}
+
+/** The open site. The middleware of `/workspaces/[workspace]/sites/[site]` finds it. */
+export function openSite(state: State) {
+  const { site } = state;
+  if (!site) throw new Error('This page is not below /workspaces/[workspace]/sites/[site].');
+  return { ...openWorkspace(state), site };
+}
+
+export const workspaceAddress = ({ slug }: Pick<WorkspaceMembership, 'slug'>): string =>
+  `/workspaces/${slug}`;
+
+export const siteAddress = (
+  workspace: Pick<WorkspaceMembership, 'slug'>,
+  { id }: Pick<Site, 'id'>,
+): string => `${workspaceAddress(workspace)}/sites/${id}`;
+
+export function loadSites(request: Request, workspaceId: number) {
+  const { client, context } = analyticsClient(request);
+  return read('Sites', () => client.sites.list({ workspaceId }, { context }));
+}
+
+/** What a form shows: the texts, and what is wrong by the name of the field. */
+export interface FormState<Field extends string> {
+  readonly values: Readonly<Partial<Record<Field, string>>>;
+  readonly errors: Readonly<Partial<Record<Field, string>>>;
+  /** A problem that belongs to no field. */
+  readonly problem?: string;
+}
+
+const textOf = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
+
+/** The form again, with what the service said about it. */
+function refused<Field extends string>(
+  values: FormState<Field>['values'],
+  error: unknown,
+): FormState<Field> {
+  const errors = fieldErrors(error) as FormState<Field>['errors'];
+  const known = Object.keys(errors).some((name) => name in values);
+  return { values, errors, problem: known ? undefined : explain(error) };
+}
+
+export type WorkspaceForm = FormState<'name'>;
+
+/** Create a workspace, or accept an invitation to one. */
+export async function submitWorkspace(request: Request): Promise<Response | WorkspaceForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = analyticsClient(request);
+  const invitationId = idOf(textOf(form, 'invitation'));
+  if (invitationId) {
+    try {
+      const joined = await client.invitations.accept({ invitationId }, { context });
+      return redirect(workspaceAddress(joined));
+    } catch (error) {
+      const problem = isNotFound(error) ? 'This invitation is over.' : explain(error);
+      return { values: {}, errors: {}, problem };
+    }
+  }
+  const values = { name: textOf(form, 'name') };
+  if (!values.name) return { values, errors: { name: 'Enter a name.' } };
+  try {
+    return redirect(workspaceAddress(await client.workspaces.create(values, { context })));
+  } catch (error) {
+    return refused(values, error);
+  }
+}
+
+export type SiteForm = FormState<'name' | 'domain'>;
+
+/** People often copy the address of a page. Only its host name counts. */
+function domainOf(text: string): string {
+  const address = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  return URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : text;
+}
+
+/** Add a site, or save the one with `site`. */
+export async function submitSite(
+  request: Request,
+  workspace: WorkspaceMembership,
+  site?: Site,
+): Promise<Response | SiteForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = analyticsClient(request);
+  const scope = { workspaceId: workspace.id };
+
+  if (site && form.has('remove')) {
+    try {
+      await client.sites.remove({ ...scope, siteId: site.id }, { context });
+      return redirect(workspaceAddress(workspace));
+    } catch (error) {
+      return { values: site, errors: {}, problem: explain(error) };
+    }
+  }
+
+  const values = { name: textOf(form, 'name'), domain: textOf(form, 'domain') };
+  const domain = SiteDomainSchema.safeParse(domainOf(values.domain));
+  if (!domain.success) {
+    const errors = { domain: 'Enter a domain such as acme.example.' };
+    return { values, errors };
+  }
+  const input = { ...scope, name: values.name || domain.data, domain: domain.data };
+  try {
+    const saved = site
+      ? await client.sites.update({ ...input, siteId: site.id }, { context })
+      : await client.sites.create(input, { context });
+    return redirect(`${siteAddress(workspace, saved)}/settings`);
+  } catch (error) {
+    return refused(values, error);
+  }
+}

@@ -1,0 +1,135 @@
+# Analytics starter
+
+This application was created from the NetScript `analytics` starter. It counts the visits of websites
+without cookies. Several workspaces can use one installation: each has its own sites, reports and
+members. People sign in with a code by email. The sample data has two workspaces and three sites
+with 180 days of visits.
+
+## Start the application
+
+Install Deno, the Aspire CLI and the .NET SDK. Docker is needed for PostgreSQL; SQLite can use the
+supported local Garnet fallback. Run these commands in the project folder:
+
+```sh
+deno task setup
+deno task aspire:start
+```
+
+The setup task installs the streams, workers and triggers plugins with the CLI, copies the files in
+`starter/resources/` to their places, generates the registries, and creates and seeds the database.
+The starter uses SQLite by default; `netscript init <name> --from analytics --db postgres` selects
+PostgreSQL, which Aspire then provides. Running the seed again keeps the existing data.
+
+`deno task netscript <command>` runs the NetScript CLI that belongs to this project.
+
+## Open a report
+
+1. Open the web app URL shown by Aspire. The page asks you to sign in.
+2. Enter `owner@example.com`, the owner of the workspace Acme in the sample data.
+3. Select **Open the inbox**. During development, email stays on your computer, so you need no mail
+   account. Enter the code on the sign-in page. Only the development server has this inbox. It
+   closes when you open that server to your network with `NETSCRIPT_VITE_HOST`.
+4. Select a site. Its report shows visitors, page views, the bounce rate and the time per visit, and
+   compares them with the same number of days before. Below are the pages, sources, countries,
+   devices and browsers with the highest numbers.
+
+The same person is a member of the second workspace, Harbor Studio. Nobody sees a workspace without
+being a member, and only an owner can add, change or remove a site. Sign in as
+`owner@harbor.example` to see Harbor Studio as its owner.
+
+## Count the visits of your website
+
+1. Select **Add site** and enter the domain of your website. Its subdomains belong to it.
+2. Copy the line from the settings of the site into the head of every page:
+
+   ```html
+   <script defer src="https://analytics.example.com/collect.js" data-site="KEY"></script>
+   ```
+
+3. Open a page of your website. The report of today has the visit after about a minute.
+
+The script also counts the pages of an app that changes its address without loading a page. To count
+something else, such as a sign-up, call `analytics.track('sign_up', { plan: 'team' })`. An event has
+at most ten properties.
+
+Some visits do not count: the ones of robots, of browsers that send Global Privacy Control or Do Not
+Track, and of pages with another domain than the one of the site.
+
+## What is stored about a visitor
+
+The script sets no cookie and keeps nothing in the browser. The service makes a hash from the IP
+address, the browser and a random salt, and stores only the hash. Every UTC day has a new salt, and a
+salt is deleted after the next day. After that, nobody can find out which address a hash belongs to.
+Because of this, a person who comes on two days counts as two visitors.
+
+An event has the path of the page, the source, the country, the kind of device and the browser. The
+source is the host of the page before, or the value of `utm_source`. Other parts of the address, such
+as a query, are not stored. Paths, `utm_source`, and the names and properties of your own events are
+stored as they are, so do not put personal data into them.
+
+Events stay until you remove their site. Delete old ones yourself if you need a limit.
+
+## From a visit to a report
+
+1. `collect.js` sends an event to `/api/collect` of the web app, which passes it to the service.
+2. The service checks the site, makes the hash and gives the event to the workers.
+3. The job `workers/jobs/store-event.ts` stores the event and marks its day as changed. An event that
+   arrives twice is stored once.
+4. A trigger starts the job `workers/jobs/build-totals.ts` every minute. It counts the totals of each
+   changed day again, so a report never reads single events.
+
+The job reads all events of a changed day. With some hundred thousand events a day for one site,
+start it less often in `triggers/totals-schedule.ts`.
+
+## Extend the application
+
+| To change | Open |
+| --- | --- |
+| What callers can ask the service, and the shape of the answers | `contracts/versions/v1/analytics.contract.ts` |
+| Who may call a procedure | the `access` rule of the procedure in the contract |
+| How an event becomes a stored event | `services/analytics/src/application/intake.ts` |
+| What counts as a visit, and the totals of a day | `services/analytics/src/domain/visits.ts` |
+| The figures of a report | `services/analytics/src/domain/report.ts` and `services/analytics/src/application/reports.ts` |
+| The words around these figures | `apps/{{appName}}/lib/report-texts.ts` |
+| Workspaces, members and sites | `workspaces.ts` and `sites.ts` in `services/analytics/src/application/` |
+| How the service reads and saves data | the files `prisma-*.ts` in `services/analytics/src/adapters/` |
+| Sign-in, codes, sessions and their limits | `services/analytics/src/adapters/sign-in.ts` |
+| Email | `services/analytics/src/adapters/mail.ts` |
+| Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
+| The script of the websites | `apps/{{appName}}/static/collect.js` |
+| The pages | `apps/{{appName}}/routes/workspaces/` |
+| The links in the sidebar | `apps/{{appName}}/lib/workspace-navigation.ts` |
+
+Change the contract first, then the service, then the page. After a change to the tables, run
+`deno task netscript db migrate` and `deno task netscript db generate`.
+`deno task --cwd services/analytics test` runs the tests of the service.
+
+The service also has procedures for members, invitations, live visitors, own events and funnels. They
+have no page yet.
+
+## Before you publish the application
+
+1. Set `NODE_ENV=production` and an SMTP server in the environment of the service: `SMTP_HOST` and
+   `MAIL_FROM`, with `SMTP_USERNAME` and `SMTP_PASSWORD` if the server needs an account. `SMTP_PORT`
+   is 587 by default, and 465 uses TLS from the start. Without an SMTP server, the service refuses to
+   create codes.
+2. Serve the web app over HTTPS. The session cookie needs it everywhere except on localhost, and
+   browsers do not send events from an HTTPS page to an HTTP address.
+3. Decide who may sign in. Everybody with an email address can create a workspace. Change
+   `workspaces.create` in `services/analytics/src/application/workspaces.ts` if you do not want this.
+4. Set the header `x-forwarded-for` in the proxy in front of the web app, and replace a value that a
+   visitor has sent. The service uses the first address in it to tell visitors apart.
+5. Set `ANALYTICS_COUNTRY_HEADER` in the environment of the web app to the header in which your proxy
+   sends the country of a visitor as a code with two letters, such as `cf-ipcountry`. Without it, the
+   country is unknown.
+6. Add a limit for each visitor in front of `/api/collect`. Everybody can send events, because
+   websites do it without a sign-in.
+7. Give the service and the workers the same private key file in
+   `NETSCRIPT_INSTALLATION_SECRET_FILE`. Aspire creates this file during development. A new key ends
+   all sessions.
+8. Keep the service and the plugins private. Only the web app needs a public address.
+9. Replace the sample data in `database/{{dbEngine}}/scripts/seed.ts`. Nobody receives email at
+   `example.com`, so the sample owners cannot sign in to a published application.
+
+The application does not use the `starter/` folder after setup. It keeps this guide, the setup script
+and the original copies of the background files.

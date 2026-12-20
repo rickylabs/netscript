@@ -1,0 +1,60 @@
+/** Install the plugins, add the background work and fill the database. See README.md. */
+const root = new URL('../', import.meta.url);
+
+async function run(...args: string[]) {
+  console.log(`\n› netscript ${args.join(' ')}`);
+  const { success, code } = await new Deno.Command(Deno.execPath(), {
+    cwd: root,
+    args: ['task', 'netscript', ...args],
+    stdin: 'null',
+  }).spawn().status;
+  if (!success) throw new Error(`Setup failed (${code}): ${args.join(' ')}`);
+}
+
+const exists = (path: string) =>
+  Deno.stat(new URL(path, root)).then(() => true, (error) => {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  });
+
+const PLUGINS = {
+  streams: [],
+  workers: ['--plugin-refs', 'streams', '--service-refs', 'analytics'],
+  triggers: ['--plugin-refs', 'workers-api,streams'],
+};
+
+for (const [name, references] of Object.entries(PLUGINS)) {
+  if (await exists(`${name}/scaffold.plugin.json`)) continue;
+  const install = ['plugin', 'install', name, '--name', name, '--app', '{{appName}}'];
+  await run(...install, '--no-samples', '--no-db', ...references);
+}
+
+// Your own changes to these files stay when you run the setup again.
+for (
+  const path of [
+    'workers/services.ts',
+    'workers/jobs/store-event.ts',
+    'workers/jobs/build-totals.ts',
+    'triggers/totals-schedule.ts',
+  ]
+) {
+  if (await exists(path)) continue;
+  await Deno.mkdir(new URL('./', new URL(path, root)), { recursive: true });
+  await Deno.copyFile(new URL(`resources/${path}`, import.meta.url), new URL(path, root));
+}
+
+// The service gives events to the workers, so it needs their address.
+const file = new URL('appsettings.json', root);
+const settings = JSON.parse(await Deno.readTextFile(file));
+const service = settings.NetScript.Services.analytics;
+service.PluginReferences = [...new Set([...(service.PluginReferences ?? []), 'workers-api'])];
+await Deno.writeTextFile(file, `${JSON.stringify(settings, null, 2)}\n`);
+
+await run('generate', 'plugins');
+await run('generate', 'aspire');
+await run('db', 'init', '--name', 'init');
+await run('db', 'generate');
+await run('db', 'seed');
+console.log(
+  '\nThe app is ready. Run deno task aspire:start, then open the address of the web app.',
+);

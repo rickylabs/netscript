@@ -1,0 +1,103 @@
+/** The workspaces of a person, their invitations, and a form for a new workspace. */
+import {
+  Alert,
+  Badge,
+  Button,
+  FormField,
+  Input,
+  Item,
+  PageHeader,
+} from '@app/components/ui/mod.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { submitWorkspace, workspaceAddress, type WorkspaceForm } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Account } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { ReportSection } from '../(_components)/report-parts.tsx';
+
+const ROLES = { owner: 'Owner', member: 'Member' } as const;
+
+function WorkspacesView(
+  { account, form, locale }: { account: Account; form?: WorkspaceForm; locale?: string },
+) {
+  const { workspaces, invitations } = account;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Workspaces'
+        description='A workspace has its own sites and members.'
+      />
+      {form?.problem && <Alert variant='destructive' title={form.problem} />}
+      {invitations.length > 0 && (
+        <ReportSection title='Invitations'>
+          <Item.Group separators>
+            {invitations.map(({ id, workspaceName, role, expiresAt }) => (
+              <Item
+                key={id}
+                title={workspaceName}
+                description={`As ${ROLES[role].toLowerCase()}, until ${
+                  dateText(expiresAt, locale)
+                }`}
+                actions={
+                  <form method='post' f-client-nav={false}>
+                    <Button type='submit' size='sm' name='invitation' value={String(id)}>
+                      Accept
+                    </Button>
+                  </form>
+                }
+              />
+            ))}
+          </Item.Group>
+        </ReportSection>
+      )}
+      {workspaces.length > 0 && (
+        <ReportSection title='Your workspaces'>
+          <Item.Group separators>
+            {workspaces.map((workspace) => (
+              <Item
+                key={workspace.id}
+                title={<a href={workspaceAddress(workspace)}>{workspace.name}</a>}
+                actions={<Badge>{ROLES[workspace.role]}</Badge>}
+              />
+            ))}
+          </Item.Group>
+        </ReportSection>
+      )}
+      <ReportSection title='New workspace'>
+        <form class='site-form' method='post' f-client-nav={false}>
+          <FormField name='name' label='Name' error={form?.errors.name}>
+            <Input
+              id='name'
+              name='name'
+              maxLength={80}
+              required
+              value={form?.values.name}
+              aria-invalid={Boolean(form?.errors.name)}
+            />
+          </FormField>
+          <Button type='submit'>Create workspace</Button>
+        </form>
+      </ReportSection>
+    </div>
+  );
+}
+
+export const workspacesPage = definePage().withRoute(appRoutes.workspaces)
+  .withMeta(() => ({ title: 'Workspaces | {{projectName}}' }))
+  .withLayer('workspaces', WorkspacesView, {
+    loader: (ctx) => ({
+      account: ctx.state.account!,
+      form: (ctx.data as { form?: WorkspaceForm }).form,
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.workspaces())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const form = await submitWorkspace(ctx.req);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = workspacesPage;
+export { page as default };

@@ -78,6 +78,13 @@ export function createPrismaReportStore(database: PrismaClient): ReportStore {
       return count > 0;
     },
 
+    siteTotals(workspaceId, fromDay, toDay) {
+      return database.dailyTotal.findMany({
+        where: { site: { workspaceId }, day: { gte: fromDay, lte: toDay } },
+        select: { siteId: true, day: true, visitors: true, pageViews: true },
+      });
+    },
+
     async periodTotals(workspaceId, siteId, fromDay, toDay, includeHourly) {
       const dayRange = { gte: fromDay, lte: toDay };
       const scopedSite = { siteId, site: { workspaceId }, day: dayRange };

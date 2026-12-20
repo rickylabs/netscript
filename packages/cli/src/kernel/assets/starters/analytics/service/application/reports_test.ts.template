@@ -41,6 +41,15 @@ const EVENTS: readonly StoredEventRecord[] = [
 function createFixture() {
   const calls: string[] = [];
   const store: ReportStore = {
+    siteTotals(workspaceId, fromDay, toDay) {
+      calls.push(`sites ${workspaceId} ${fromDay}..${toDay}`);
+      return Promise.resolve([
+        { siteId: 10, day: '2026-03-02', visitors: 4, pageViews: 9 },
+        { siteId: 10, day: '2026-03-03', visitors: 5, pageViews: 10 },
+        { siteId: 10, day: '2026-03-09', visitors: 6, pageViews: 20 },
+        { siteId: 11, day: '2026-02-24', visitors: 1, pageViews: 1 },
+      ]);
+    },
     siteExists(workspaceId, siteId) {
       calls.push(`site ${workspaceId}:${siteId}`);
       return Promise.resolve(workspaceId === 1 && siteId === 10);
@@ -62,6 +71,18 @@ function createFixture() {
 
   return { calls, reports: createReports(store, () => NOW) };
 }
+
+Deno.test('the list of sites compares the last seven full days', async () => {
+  const { calls, reports } = createFixture();
+  assertEquals(await reports.sites(1), {
+    days: 7,
+    data: [
+      { siteId: 10, dailyVisitors: { value: 11, before: 4 }, pageViews: { value: 30, before: 9 } },
+      { siteId: 11, dailyVisitors: { value: 0, before: 1 }, pageViews: { value: 0, before: 1 } },
+    ],
+  });
+  assertEquals(calls, ['sites 1 2026-02-24..2026-03-09']);
+});
 
 Deno.test('the period before ends at the same time of the day', async () => {
   const { calls, reports } = createFixture();

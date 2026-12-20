@@ -1,15 +1,19 @@
-/** Analytics service: events, totals, reports, workspaces and sites. */
+/** Analytics service: accounts, workspaces, sites, events, totals and reports. */
 import { env } from 'node:process';
 import {
   createInternalCredentialAuthenticator,
+  deriveInternalCredential,
   loadInstallationSecret,
 } from '@netscript/service/auth';
 import { db } from '@database';
+import { createMail } from './adapters/mail.ts';
+import { createPrismaAccounts } from './adapters/prisma-accounts.ts';
 import { createPrismaEventStore, createPrismaSaltStore } from './adapters/prisma-events.ts';
 import { createPrismaFunnelStore, createPrismaReportStore } from './adapters/prisma-reports.ts';
 import { createPrismaSiteStore } from './adapters/prisma-sites.ts';
 import { createPrismaTotalsStore } from './adapters/prisma-totals.ts';
 import { createPrismaWorkspaceStore } from './adapters/prisma-workspaces.ts';
+import { createSignIn } from './adapters/sign-in.ts';
 import { createWorkersQueue } from './adapters/workers-queue.ts';
 import { createFunnels } from './application/funnels.ts';
 import { createIntake } from './application/intake.ts';
@@ -20,7 +24,17 @@ import { createWorkspaces } from './application/workspaces.ts';
 import { createAnalyticsService } from './service.ts';
 
 const database = await db.getClient();
+// Aspire creates the secret of this installation. Every private key of the service comes from it.
 const secret = await loadInstallationSecret();
+const mail = createMail(env);
+const { signIn, authenticator } = await createSignIn({
+  database,
+  mail,
+  appName: '{{projectName}}',
+  key: (purpose) => deriveInternalCredential(secret, `analytics/${purpose}`),
+  identify: createPrismaAccounts(database).identify,
+});
+
 const siteStore = createPrismaSiteStore(database);
 const saltStore = createPrismaSaltStore(database);
 
@@ -37,8 +51,12 @@ export const serviceBuilder = createAnalyticsService({
   sites: createSites(siteStore),
   funnels: createFunnels(createPrismaFunnelStore(database)),
   reports: createReports(createPrismaReportStore(database)),
-  authenticators: [createInternalCredentialAuthenticator({ secret, service: 'analytics' })],
-  countryHeader: env.ANALYTICS_COUNTRY_HEADER,
+  signIn,
+  mail,
+  authenticators: [
+    createInternalCredentialAuthenticator({ secret, service: 'analytics' }),
+    authenticator,
+  ],
   port: parseInt(env.PORT || '{{servicePort}}'),
   database: db,
 });
