@@ -566,7 +566,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       grays: THEME_GRAY_NAMES,
       tints: THEME_TINT_LEVELS,
       grounds: THEME_GROUND_PRESETS,
-      areas: THEME_AREA_SURFACES,
+      // The colors of the page are the start of most themes, so they would change nothing.
+      areas: THEME_AREA_SURFACES.filter((surface) => surface !== 'page'),
       fonts: FONT_PAIRS,
       icons: ICON_LIBRARIES.map(({ id }) => id),
     };

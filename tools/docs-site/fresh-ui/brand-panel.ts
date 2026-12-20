@@ -10,6 +10,7 @@ import {
   brandTheme,
   colorPairs,
   pairName,
+  pairTokens,
   ratioText,
 } from './brand.ts';
 export { readColor } from './brand.ts';
@@ -98,10 +99,10 @@ export function showPairs(
     const roles = row.insertCell();
     // A row opens the names of the tokens, for a reader who looks one up in the stylesheet.
     const more = roles.appendChild(create('details'));
-    const name = pairName(pair.pair);
+    const name = pairName(pair);
     more.append(
       create('summary', pair.others.length ? `${name} and ${pair.others.length} more` : name),
-      ...[pair.pair, ...pair.others].map((tokens) => create('code', tokens.replace('/', ' on '))),
+      ...[pair, ...pair.others].map((one) => create('code', pairTokens(one))),
     );
     if (pair.reason) more.append(create('p', pair.reason));
     const measured = row.insertCell();

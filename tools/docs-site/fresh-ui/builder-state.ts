@@ -147,7 +147,7 @@ export function shuffle(
 ): Look {
   const pick = (values: readonly string[], current?: string): string => {
     const others = values.filter((value) => value !== current);
-    return others[Math.floor(random() * others.length)];
+    return others[Math.floor(random() * others.length)] ?? values[0];
   };
   let next = locks.has('theme')
     ? look
@@ -172,7 +172,9 @@ export function shuffle(
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);
   sometimes('sidebar', choices.areas, 0.3);
-  sometimes('topbar', choices.areas, 0.15);
+  // Two areas in two strong colors compete, so a top bar beside a colored sidebar gets its color.
+  const { sidebar } = next.settings;
+  sometimes('topbar', sidebar ? [sidebar] : choices.areas, 0.15);
   // Another brand color can be too close to an error color that was chosen for the earlier one.
   if (!locks.has('errors')) next = withSetting(next, 'errors', '');
   // A tint shows only in a gray that has a color. A gray that came along keeps its strength.

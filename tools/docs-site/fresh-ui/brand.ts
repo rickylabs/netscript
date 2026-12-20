@@ -170,14 +170,27 @@ const roleName = (role: string): string => {
   return role.replace(/^(studio|component|fluent|cupertino|liquid)-/, '')
     .replace(/-[ld](?=-)/, '').replace(/-bg$/, '').replace(/-fg$/, '-text').replaceAll('-', ' ');
 };
-/** A pair in words, for example "muted text on card" or "text on badge solid info". */
-export const pairName = (pair: string): string => {
+/** The two areas that can have colors of their own. */
+const AREA_NAMES = { sidebar: 'sidebar', topbar: 'top bar' } as const;
+
+/** One pair of roles, on the page or in an area with its own colors. */
+type NamedPair = Pick<CssContrastMeasurement, 'pair' | 'area'>;
+
+/** A pair in words, for example "muted text on card" or "text on card in the sidebar". */
+export const pairName = ({ pair, area }: NamedPair): string => {
   const [foreground, background] = pair.split('/').map(roleName);
+  // The background of an area has the name of the area.
+  if (area && /\/(topbar-)?bg$/.test(pair)) return `${foreground} on ${AREA_NAMES[area]}`;
   // The text of a part on the same part needs no second name.
-  return foreground === `${background} text`
+  const name = foreground === `${background} text`
     ? `text on ${background}`
     : `${foreground} on ${background}`;
+  return area ? `${name} in the ${AREA_NAMES[area]}` : name;
 };
+
+/** The names of the tokens, for a reader who looks one up in the stylesheet. */
+export const pairTokens = ({ pair, area }: NamedPair): string =>
+  pair.replace('/', ' on ') + (area ? ` in the ${AREA_NAMES[area]}` : '');
 
 /** Rounded down, so a contrast below the minimum never reads as the minimum. */
 export const ratioText = (ratio: number): string => `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`;
@@ -185,7 +198,7 @@ export const ratioText = (ratio: number): string => `${(Math.floor(ratio * 10) /
 /** Pairs of one mode with the same two colors and the same minimum. */
 export interface ColorPair extends CssContrastMeasurement {
   /** The other pairs that look the same. */
-  readonly others: readonly string[];
+  readonly others: readonly CssContrastMeasurement[];
 }
 
 /** The pairs of one mode, each combination of colors once, the one closest to its minimum first. */
@@ -198,7 +211,7 @@ export function colorPairs(
     (pair) => [pair.foreground, pair.background, pair.minimum].join(),
   );
   return [...groups.values()]
-    .map(([first, ...others]) => ({ ...first, others: others.map(({ pair }) => pair) }))
+    .map(([first, ...others]) => ({ ...first, others }))
     .sort((a, b) => a.ratio / a.minimum - b.ratio / b.minimum);
 }
 

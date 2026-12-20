@@ -39,6 +39,10 @@ const OF_THEME: Readonly<Record<string, string>> = {
   heading: 'manrope',
   'label-font': 'figtree',
   'number-font': 'figtree',
+  sidebar: 'page',
+  topbar: 'page',
+  errors: 'red',
+  scheme: 'device',
 };
 const shown = (look: Look) => (name: string): string | undefined =>
   name === 'icons'
@@ -52,7 +56,7 @@ const CHOICES = {
   grays: ['neutral', 'sand', 'mist'],
   tints: ['low', 'medium', 'high'],
   grounds: ['white', 'soft', 'paper'],
-  areas: ['page', 'light', 'dark', 'brand'],
+  areas: ['light', 'dark', 'brand'],
   fonts: FONT_PAIRS,
   icons: ['lucide', 'sharp', 'geometric'],
 };
@@ -165,6 +169,26 @@ Deno.test('shuffle gives a tint only to a gray with a color', () => {
   assert(seen.tint > 12, `${seen.tint}`);
 });
 
+Deno.test('shuffle colors the sidebar and the top bar in some results and never the start mode', () => {
+  const random = numbers(5);
+  let look: Look = { ...cloud, settings: { errors: 'crimson', scheme: 'dark' } };
+  let [sidebars, topbars] = [0, 0];
+  for (let round = 0; round < 300; round++) {
+    look = shuffle(look, new Set(), CHOICES, shown(look), random);
+    if (look.settings.sidebar) sidebars++;
+    if (look.settings.topbar) {
+      topbars++;
+      const { sidebar, topbar } = look.settings;
+      assertEquals(sidebar ?? topbar, topbar);
+    }
+    // An error color was chosen for one brand color. The next one can be too close to it.
+    assertEquals(look.settings.errors, undefined);
+    assertEquals(look.settings.scheme, 'dark');
+  }
+  assert(sidebars > 60 && sidebars < 120, `${sidebars}`);
+  assert(topbars > 25 && topbars < 65, `${topbars}`);
+});
+
 Deno.test('another brand color leaves a locked color for dark mode alone', () => {
   const change = (look: Look, value: string, ...locks: PartName[]) =>
     changeSetting(look, 'primary', value, new Set(locks), shown(look)).settings;
@@ -191,9 +215,13 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
     'label-font',
     'number-font',
     'icons',
+    'sidebar',
   ];
   for (let mask = 0; mask < 2 ** parts.length; mask++) {
     const locks = new Set(parts.filter((_, index) => mask & (1 << index)));
+    const all = locks.size === parts.length;
+    // Each of these follows the same rule, so one lock for the three keeps the number of runs low.
+    if (locks.has('sidebar')) locks.add('topbar').add('errors');
     const random = numbers(mask + 1);
     let look = start;
     for (let round = 0; round < 12; round++) {
@@ -205,7 +233,9 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
         const before = look.settings['primary-dark'] ?? shown(look)('primary-dark');
         assertEquals(next.settings['primary-dark'] ?? shown(next)('primary-dark'), before);
       }
-      for (const name of ['gray', 'ground', ...FONT_SETTINGS] as const) {
+      for (
+        const name of ['gray', 'ground', 'sidebar', 'topbar', 'errors', ...FONT_SETTINGS] as const
+      ) {
         if (!locks.has(name)) continue;
         const before = look.settings[name] ?? shown(look)(name);
         assertEquals(next.settings[name] ?? shown(next)(name), before);
@@ -213,7 +243,7 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
       if (locks.has('tint')) assertEquals(next.settings.tint, look.settings.tint);
       if (locks.has('icons')) assertEquals(next.settings.icons, look.settings.icons);
       else assertNotEquals(next.settings.icons ?? 'lucide', look.settings.icons ?? 'lucide');
-      if (locks.size === parts.length) assertEquals(next, look);
+      if (all) assertEquals(next, look);
       look = next;
     }
   }
@@ -227,6 +257,8 @@ Deno.test('shuffle can change the strength of a locked gray, if that is not lock
     'primary-dark',
     'gray',
     'ground',
+    'sidebar',
+    'topbar',
     ...FONT_SETTINGS,
     'icons',
   ]);
