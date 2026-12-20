@@ -544,10 +544,11 @@ summary.ns-dashboard__nav-group-label {
     background: var(--ns-nav-active);
   }
   & .ns-dashboard__sidebar-body {
-    padding-inline: calc(var(--ns-space-2) + var(--ns-nav-pad));
+    padding-inline: calc(var(--ns-space-2) + var(--ns-nav-pad, 0px));
   }
   & .ns-dashboard__sidebar-header {
-    padding-inline: calc(var(--ns-space-2) + var(--ns-nav-pad) + var(--ns-control-padding-x-sm));
+    padding-inline: calc(var(--ns-space-2) + var(--ns-nav-pad, 0px) +
+      var(--ns-control-padding-x-sm));
   }
   & .ns-dashboard__nav-group-label {
     padding-inline: var(--ns-control-padding-x-sm);
@@ -872,7 +873,7 @@ summary.ns-dashboard__nav-group-label {
     grid-area: 1 / 1 / 2 / -1;
     position: sticky;
     top: var(--ns-topbar-inset);
-    z-index: var(--ns-z-sticky);
+    z-index: calc(var(--ns-z-sticky) + 1);
     margin: var(--ns-topbar-inset) var(--ns-topbar-inset) 0;
     border-block-end: var(--ns-topbar-rule-width, var(--ns-border-width)) solid
       var(--ns-topbar-rule);
@@ -881,7 +882,7 @@ summary.ns-dashboard__nav-group-label {
     box-shadow: var(--ns-topbar-shadow);
   }
   .ns-dashboard[data-sidebar-presentation='top'] > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
-    z-index: calc(var(--ns-z-sticky) + 1);
+    z-index: calc(var(--ns-z-sticky) + 2);
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -919,6 +920,11 @@ summary.ns-dashboard__nav-group-label {
   }
   .ns-dashboard[data-sidebar-presentation='top'] summary.ns-dashboard__nav-group-label {
     padding-block: 0;
+    font-family: inherit;
+    font-size: var(--ns-text-sm);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
   }
   .ns-dashboard[data-sidebar-presentation='top'] .ns-dashboard__nav-divider {
     width: var(--ns-border-width);
@@ -1414,7 +1420,7 @@ summary.ns-dashboard__nav-group-label {
   }
 }
 @media (min-width: 1025px) {
-  .ns-dashboard[data-layout='docs'] .ns-dashboard__sidebar[data-variant='floating'] {
+  .ns-dashboard[data-layout='docs']:not([data-sidebar-presentation='top']) .ns-dashboard__sidebar[data-variant='floating'] {
     height: calc(100dvh - var(--ns-topbar-height) - var(--ns-topbar-inset) - 16px);
   }
 }
