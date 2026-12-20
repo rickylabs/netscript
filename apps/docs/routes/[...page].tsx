@@ -5,6 +5,10 @@ import { findPage, site } from '../site.ts';
 
 export default function DocsPage({ url }: { url: URL }): VNode {
   const page = findPage(url);
+  if (page?.builder) {
+    // deno-lint-ignore react-no-danger -- trusted registry markup from builderPage
+    return <div class='docs-builder' dangerouslySetInnerHTML={{ __html: page.builder }} />;
+  }
   if (!page) throw new HttpError(404);
   return <PageContent site={site} page={page} />;
 }

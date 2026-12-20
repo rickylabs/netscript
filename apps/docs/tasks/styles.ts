@@ -21,8 +21,8 @@ export const ONE_THEME: Styles = {
   },
 };
 
-/** The values that the markup of an icon reads. `tests/layout_test.tsx` finds a missing one. */
-const READ_BY_ICONS = ['--ns-icon-stroke-width'];
+/** Values read by icon markup and the separately loaded theme builder stylesheet. */
+const EXTERNAL_VALUES = ['--ns-icon-stroke-width', '--ns-input-border', '--ns-radius-input'];
 
 /** The values that the drawings and the styles of single pages read. */
 export async function readValueNames(...paths: readonly string[]): Promise<readonly string[]> {
@@ -58,7 +58,7 @@ export function usedValues(readers: readonly string[]): Plugin {
 
 /** A value can be the only reader of another one, so the search repeats until nothing changes. */
 export function removeUnusedValues(css: string, readers: readonly string[] = []): string {
-  const used = new Set([...READ_BY_ICONS, ...readers]);
+  const used = new Set([...EXTERNAL_VALUES, ...readers]);
   for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
   const result = css.replace(
     /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,
