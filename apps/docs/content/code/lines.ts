@@ -75,6 +75,7 @@ export function shellContinuations(lines: readonly string[]): boolean[] {
   let quote: "'" | '"' | undefined;
   return lines.map((line) => {
     let continues = false;
+    let wordStart = quote === undefined;
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
       if (quote === "'") {
@@ -90,12 +91,18 @@ export function shellContinuations(lines: readonly string[]): boolean[] {
         }
         continue;
       }
-      if (ch === '#' && (i === 0 || /[\s;|&()<>]/.test(line[i - 1]))) break;
+      if (ch === '#' && wordStart) break;
       if (ch === '\\') {
         if (i + 1 === line.length) continues = true;
-        else i++;
+        else {
+          i++;
+          wordStart = false;
+        }
       } else if (ch === "'" || ch === '"') {
         quote = ch;
+        wordStart = false;
+      } else {
+        wordStart = /[\s;|&()<>]/.test(ch);
       }
     }
     return continues;

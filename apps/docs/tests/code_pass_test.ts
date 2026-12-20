@@ -285,6 +285,16 @@ Deno.test('a note that names nothing stops the build', async () => {
       [
         CODE +
         fence(
+          'file: Terminal | focus: line 1',
+          'echo foo\\;#bar \\\n  baz',
+          'bash',
+        ),
+        12,
+        'trailing "\\"',
+      ],
+      [
+        CODE +
+        fence(
           'file: Terminal | focus: line 2',
           'curl -X POST http://localhost \\\n  -d "{}"',
           'bash',
@@ -379,7 +389,7 @@ Deno.test('focus validation accepts valid lexical braces, non-contiguous spans, 
   const shellPage = await readPage(
     CODE + fence(
       'file: Terminal',
-      "echo path\\\\\necho after-escaped\n# comment \\\necho after-comment\necho ok;# sep comment \\\necho after-sep\necho 'open single \\\nstill inside'\necho space \\ \necho after-space\ncurl http://localhost \\\n  -I",
+      "echo path\\\\\necho after-escaped\n# comment \\\necho after-comment\necho ok;# sep comment \\\necho after-sep\necho foo\\;#bar \\\n  continued\necho 'open single \\\nstill inside'\necho space \\ \necho after-space\ncurl http://localhost \\\n  -I",
       'bash',
     ),
   );
@@ -388,7 +398,7 @@ Deno.test('focus validation accepts valid lexical braces, non-contiguous spans, 
   if (shellBlock.type === 'files') {
     assertEquals(
       shellBlock.files[0].lines.map((line) => line.prompt),
-      ['$', '$', ' ', '$', '$', '$', '$', '$', '$', '$', '$', ' '],
+      ['$', '$', ' ', '$', '$', '$', '$', ' ', '$', '$', '$', '$', '$', ' '],
     );
   }
 });
