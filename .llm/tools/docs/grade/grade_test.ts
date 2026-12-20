@@ -317,6 +317,16 @@ when: Writing prose
   });
   assertEquals(pipeProseRes.status, 'FAIL', JSON.stringify(pipeProseRes));
 
+  // A command page has the limit of a reference page.
+  const command = await checkR4Size({
+    file: 'docs/content/reference/cli/run.md',
+    source: VALID_GUIDE.replace('type: guide', 'type: command')
+      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
+    tokens: TOKENS,
+  });
+  assertEquals(command.status, 'PASS', JSON.stringify(command));
+  assert(command.summary.includes('/1200 words'), command.summary);
+
   // Built article HTML excludes pre/code/table/svg and type cards when counting words.
   const html =
     '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg><template><pre>skip</pre><p>Skip the type card.</p></template></article></body></html>';
