@@ -466,6 +466,13 @@ test('the choices over the preview open their settings', async ({ page }, info) 
   await expect(page.locator('label:has(> input[value="studio-cloud"])')).toBeInViewport();
   await pick(page, 'theme', 'studio-cloud');
   await expect(link).toHaveAccessibleName('Theme Studio Cloud');
+  // Its small picture is the one of the chosen theme, and the name stays on one line.
+  const picture = (root: ReturnType<typeof page.locator>) =>
+    root.locator('.ns-thumb').evaluate((node) => node.outerHTML);
+  expect(await picture(link)).toBe(
+    await picture(page.locator('label:has(> input[value="studio-cloud"])')),
+  );
+  expect((await link.boundingBox())!.height).toBeLessThan(56);
   for (
     const [name, start, end] of [
       ['color', 'Color: Theme default', 'Color: #7c3aed'],
@@ -824,15 +831,15 @@ test('a font pair changes the preview, the code and the page of its own', async 
   await expect.poll(() => font(preview(page), 'p')).toBe('Hanken Grotesk loaded');
 
   // One other font is the own choice of the reader, and the row can go back to the theme.
-  await pick(page, 'body', 'figtree');
+  await pick(page, 'body', 'inter');
   await expect(row(page, 'pair').locator('[data-current="pair"]')).toHaveText('Own choice');
-  await expect.poll(() => font(preview(page), 'p')).toBe('Figtree loaded');
+  await expect.poll(() => font(preview(page), 'p')).toBe('Inter loaded');
   await expect(row(page, 'body')).toContainText('The theme has Figtree.');
   await row(page, 'body').hover();
   await page.getByRole('button', { name: 'Text font: back to the theme' }).click();
   await expect(code(page)).toHaveValue('ns2_studio-cloud.heading-newsreader');
   await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click();
-  await expect(code(page)).toHaveValue('ns2_studio-cloud.body-figtree.heading-newsreader');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.body-inter.heading-newsreader');
 
   // The shared link opens the same fonts, and so does the page without the builder.
   const full = await page.locator('[data-full-page]').getAttribute('href');
@@ -842,7 +849,7 @@ test('a font pair changes the preview, the code and the page of its own', async 
   await expect.poll(() => font(preview(page), 'h1')).toBe('Newsreader loaded');
   await page.goto(full!);
   await expect.poll(() => font(page.locator('html'), 'h1')).toBe('Newsreader loaded');
-  await expect.poll(() => font(page.locator('html'), 'p')).toBe('Figtree loaded');
+  await expect.poll(() => font(page.locator('html'), 'p')).toBe('Inter loaded');
 });
 
 test('a locked font goes along into another theme', async ({ page }) => {

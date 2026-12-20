@@ -468,7 +468,7 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
 
   // --font and --body set the same font, so the later one takes the place of the other.
   const stack = await run('--font', 'Plus Jakarta Sans');
-  assertStringIncludes(stack, 'font: "Plus Jakarta Sans"');
+  assertStringIncludes(stack, "font: 'Plus Jakarta Sans'");
   assert(!stack.includes('body: inter'));
   const again = JSON.parse(await run('--body', 'inter', '--json'));
   assertEquals([again.body, again.settings.font], ['inter', undefined]);

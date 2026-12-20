@@ -359,6 +359,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     const { primary, 'primary-dark': dark, gray, tint, ground } = look.settings;
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
+    const picture = card(look.theme).parentElement!.querySelector('.ns-thumb')!.cloneNode(true);
+    q('.ns-theme-link > .ns-thumb').replaceWith(picture);
     text(
       '[data-group-values="color"]',
       [
