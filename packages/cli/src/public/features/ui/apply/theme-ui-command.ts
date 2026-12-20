@@ -1,3 +1,4 @@
+import type { BrandThemeInput } from '@netscript/fresh-ui/tokens';
 import { Command } from '@cliffy/command';
 import {
   applyBrandTheme,
@@ -46,7 +47,12 @@ const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, 
   ],
 };
 
-interface UiThemeCommandOptions {
+// The parser supplies strings. Only the start mode is stored outside the stylesheet.
+type ThemeFlags = Partial<
+  Record<Exclude<keyof BrandThemeInput, 'existingCss' | 'preset'> | 'scheme', string>
+>;
+
+interface UiThemeCommandOptions extends ThemeFlags {
   readonly reset?: boolean;
   readonly dryRun?: boolean;
   readonly projectRoot?: string;
@@ -80,9 +86,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         projectRoot: options.projectRoot,
         app: options.app,
       });
-      const given = options as Readonly<Record<string, unknown>>;
+      const names = Object.keys(SETTING_OPTIONS) as (keyof UiThemeSettings)[];
       const settings: UiThemeSettings = Object.fromEntries(
-        Object.keys(SETTING_OPTIONS).map((name) => [name, given[settingProperty(name)]]),
+        names.map((name) => [name, options[settingProperty(name)]]),
       );
       const result = await applyBrandTheme(
         { root, ...settings, reset: options.reset, dryRun: options.dryRun },
