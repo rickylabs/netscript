@@ -34,8 +34,19 @@ PostgreSQL, which Aspire then provides. Running the seed again keeps the existin
    devices and browsers with the highest numbers.
 
 The same person is a member of the second workspace, Harbor Studio. Nobody sees a workspace without
-being a member, and only an owner can add, change or remove a site. Sign in as
-`owner@harbor.example` to see Harbor Studio as its owner.
+being a member. Sign in as `owner@harbor.example` to see Harbor Studio as its owner.
+
+## Invite other people
+
+A workspace has owners and members. Members read the reports. Owners also add, change and remove
+sites, invite people, change roles, and rename the workspace.
+
+1. Open **Members**, enter an email address, and select a role.
+2. Tell the person about it. The application does not send an email for an invitation.
+3. The person signs in with this address and accepts the invitation on the page **Workspaces**.
+
+An invitation ends after seven days, and an owner can withdraw it before. Everybody can leave a
+workspace, but it always keeps one owner.
 
 ## Count the visits of your website
 
@@ -108,8 +119,7 @@ Change the contract first, then the service, then the page. After a change to th
 `deno task netscript db migrate` and `deno task netscript db generate`.
 `deno task --cwd services/analytics test` runs the tests of the service.
 
-The service also has procedures for members, invitations, live visitors, own events and funnels. They
-have no page yet.
+The service also has procedures for live visitors, own events and funnels. They have no page yet.
 
 ## Before you publish the application
 

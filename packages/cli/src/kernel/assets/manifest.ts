@@ -74,6 +74,8 @@ export const TEMPLATE_KEYS = {
   analyticsAccount: 'starters/analytics/app/lib/account.ts.template',
   analyticsClient: 'starters/analytics/app/lib/analytics.ts.template',
   analyticsCollect: 'starters/analytics/app/lib/collect.ts.template',
+  analyticsForms: 'starters/analytics/app/lib/forms.ts.template',
+  analyticsMemberCalls: 'starters/analytics/app/lib/members.ts.template',
   analyticsReportCalls: 'starters/analytics/app/lib/reports.ts.template',
   analyticsReportTexts: 'starters/analytics/app/lib/report-texts.ts.template',
   analyticsWorkspaceCalls: 'starters/analytics/app/lib/workspaces.ts.template',
@@ -88,6 +90,9 @@ export const TEMPLATE_KEYS = {
     'starters/analytics/app/routes/workspaces/workspace-middleware.ts.template',
   analyticsSiteGuard: 'starters/analytics/app/routes/workspaces/site-middleware.ts.template',
   analyticsWorkspacesPage: 'starters/analytics/app/routes/workspaces/workspaces.tsx.template',
+  analyticsMembersPage: 'starters/analytics/app/routes/workspaces/members.tsx.template',
+  analyticsWorkspaceSettingsPage:
+    'starters/analytics/app/routes/workspaces/workspace-settings.tsx.template',
   analyticsSitesPage: 'starters/analytics/app/routes/workspaces/sites.tsx.template',
   analyticsNewSitePage: 'starters/analytics/app/routes/workspaces/new-site.tsx.template',
   analyticsOverviewPage: 'starters/analytics/app/routes/workspaces/overview.tsx.template',

@@ -18,6 +18,8 @@ export const appRoutes = {
   health: routes.health.$route,
   workspaces: routes.workspaces.$route,
   workspace: workspace.$route,
+  members: workspace.members.$route,
+  workspaceSettings: workspace.settings.$route,
   newSite: workspace.sites.new.$route,
   site: workspace.sites.$site.$route,
   siteSettings: workspace.sites.$site.settings.$route,

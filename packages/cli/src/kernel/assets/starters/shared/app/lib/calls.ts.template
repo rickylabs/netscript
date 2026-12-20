@@ -37,7 +37,9 @@ export function fieldErrors(error: unknown): Record<string, string> {
 export function explain(error: unknown): string {
   const known = ['RATE_LIMITED', 'SERVICE_UNAVAILABLE', 'VALIDATION_ERROR'];
   const message = problem(error, 'message');
-  if (known.includes(String(problem(error, 'code'))) && typeof message === 'string') return message;
+  const code = String(problem(error, 'code'));
+  if (known.includes(code) && typeof message === 'string') return message;
+  if (code === 'FORBIDDEN') return 'You do not have the right to do this.';
   console.error('The service could not do this', error);
   return 'That did not work. Try again in a moment.';
 }

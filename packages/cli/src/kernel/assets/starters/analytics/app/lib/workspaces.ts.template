@@ -4,9 +4,11 @@ import {
   SiteDomainSchema,
   type WorkspaceMembership,
 } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { appRoutes } from '../router.ts';
 import type { State } from '../utils.ts';
 import { analyticsClient } from './analytics.ts';
-import { explain, fieldErrors, idOf, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+import { explain, idOf, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+import { type FormState, refused, textOf } from './forms.ts';
 
 /** The open workspace. The middleware of `/workspaces/[workspace]` finds it. */
 export function openWorkspace({ workspace, sites = [] }: State) {
@@ -21,6 +23,8 @@ export function openSite(state: State) {
   return { ...openWorkspace(state), site };
 }
 
+export const ROLE_NAMES = { owner: 'Owner', member: 'Member' } as const;
+
 export const workspaceAddress = ({ slug }: Pick<WorkspaceMembership, 'slug'>): string =>
   `/workspaces/${slug}`;
 
@@ -32,26 +36,6 @@ export const siteAddress = (
 export function loadSites(request: Request, workspaceId: number) {
   const { client, context } = analyticsClient(request);
   return read('Sites', () => client.sites.list({ workspaceId }, { context }));
-}
-
-/** What a form shows: the texts, and what is wrong by the name of the field. */
-export interface FormState<Field extends string> {
-  readonly values: Readonly<Partial<Record<Field, string>>>;
-  readonly errors: Readonly<Partial<Record<Field, string>>>;
-  /** A problem that belongs to no field. */
-  readonly problem?: string;
-}
-
-const textOf = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
-
-/** The form again, with what the service said about it. */
-function refused<Field extends string>(
-  values: FormState<Field>['values'],
-  error: unknown,
-): FormState<Field> {
-  const errors = fieldErrors(error) as FormState<Field>['errors'];
-  const known = Object.keys(errors).some((name) => name in values);
-  return { values, errors, problem: known ? undefined : explain(error) };
 }
 
 export type WorkspaceForm = FormState<'name'>;
@@ -76,6 +60,23 @@ export async function submitWorkspace(request: Request): Promise<Response | Work
   if (!values.name) return { values, errors: { name: 'Enter a name.' } };
   try {
     return redirect(workspaceAddress(await client.workspaces.create(values, { context })));
+  } catch (error) {
+    return refused(values, error);
+  }
+}
+
+export async function renameWorkspace(
+  request: Request,
+  workspace: WorkspaceMembership,
+): Promise<Response | WorkspaceForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const values = { name: textOf(await request.formData(), 'name') };
+  if (!values.name) return { values, errors: { name: 'Enter a name.' } };
+  const { client, context } = analyticsClient(request);
+  try {
+    await client.workspaces.rename({ ...values, workspaceId: workspace.id }, { context });
+    return redirect(appRoutes.workspaceSettings.href({ path: { workspace: workspace.slug } }));
   } catch (error) {
     return refused(values, error);
   }

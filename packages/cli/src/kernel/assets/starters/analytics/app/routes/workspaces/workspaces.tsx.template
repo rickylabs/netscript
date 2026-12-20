@@ -1,14 +1,17 @@
 /** The workspaces of a person, their invitations, and a form for a new workspace. */
 import { Alert, Badge, Button, Item, PageHeader } from '@app/components/ui/mod.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
-import { submitWorkspace, workspaceAddress, type WorkspaceForm } from '@app/lib/workspaces.ts';
+import {
+  ROLE_NAMES,
+  submitWorkspace,
+  workspaceAddress,
+  type WorkspaceForm,
+} from '@app/lib/workspaces.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { Account } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import { ReportSection } from '../(_components)/report-parts.tsx';
 import { TextField } from '../(_components)/text-field.tsx';
-
-const ROLES = { owner: 'Owner', member: 'Member' } as const;
 
 function WorkspacesView(
   { account, form, locale }: { account: Account; form?: WorkspaceForm; locale?: string },
@@ -29,7 +32,7 @@ function WorkspacesView(
               <Item
                 key={id}
                 title={workspaceName}
-                description={`As ${ROLES[role].toLowerCase()}, until ${
+                description={`As ${ROLE_NAMES[role].toLowerCase()}, until ${
                   dateText(expiresAt, locale)
                 }`}
                 actions={
@@ -51,7 +54,7 @@ function WorkspacesView(
               <Item
                 key={workspace.id}
                 title={<a href={workspaceAddress(workspace)}>{workspace.name}</a>}
-                actions={<Badge>{ROLES[workspace.role]}</Badge>}
+                actions={<Badge>{ROLE_NAMES[workspace.role]}</Badge>}
               />
             ))}
           </Item.Group>

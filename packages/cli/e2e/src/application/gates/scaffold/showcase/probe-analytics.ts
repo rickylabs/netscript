@@ -138,6 +138,58 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
   return seconds;
 }
 
+/** An owner invites somebody, and only the owner can change who belongs to the workspace. */
+async function probePeople(base: string, owner: Visitor): Promise<void> {
+  const mark = crypto.randomUUID().slice(0, 8);
+  const workspace = await owner.submit('/workspaces', { name: `Rowan ${mark}` });
+  assert(workspace, 'No new workspace');
+  const members = `${workspace}/members`;
+  const email = `guest-${mark}@example.com`;
+  assert(await owner.submit(members, { email: 'nobody' }) === null, 'A wrong address was invited');
+  for (const address of [email, `other-${mark}@example.com`]) {
+    assert(
+      await owner.submit(members, { email: address, role: 'member' }) === members,
+      'The invitation was not saved',
+    );
+  }
+  const invitations = await owner.html(members);
+  const withdraw = /name="revoke" value="(\d+)"[^>]*other-/.exec(invitations)?.[1];
+  assert(invitations.includes(email) && withdraw, 'The page does not show the open invitations');
+  assert(await owner.submit(members, { revoke: withdraw }) === members, 'An invitation stayed');
+  assert(!(await owner.html(members)).includes('other-'), 'A withdrawn invitation is still open');
+
+  const guest = await signIn(base, email, '/workspaces');
+  assert(await statusOf(guest, members) === 404, 'An invitation opened the workspace by itself');
+  const invitation = /name="invitation" value="(\d+)"/.exec(await guest.html('/workspaces'))?.[1];
+  assert(invitation, 'The invited person does not see the invitation');
+  assert(
+    await guest.submit('/workspaces', { invitation }) === workspace,
+    'The invitation could not be accepted',
+  );
+  const person = /name="owner" value="([^"]+)"/.exec(await owner.html(members))?.[1];
+  assert(person, 'The owner cannot change the role of the new member');
+  assert(!(await guest.html(members)).includes('name="owner"'), 'A member can change roles');
+  for (const form of [{ owner: person }, { email: 'more@example.com', role: 'owner' }]) {
+    assert(await guest.submit(members, form) === null, 'The service let a member change members');
+  }
+  const settings = `${workspace}/settings`;
+  assert(
+    await redirectOf(guest, settings) === workspace,
+    'A member opened the settings of the workspace',
+  );
+  assert(await guest.submit(settings, { name: 'Taken' }) === null, 'A member changed the name');
+
+  assert(await owner.submit(members, { owner: person }) === members, 'The role did not change');
+  assert(await guest.submit(settings, { name: `Hazel ${mark}` }) === settings, 'No new name');
+  assert((await owner.html(workspace)).includes(`Hazel ${mark}`), 'The old name is still there');
+  assert(await owner.submit(members, { member: person }) === members, 'The role did not change');
+  assert(
+    await guest.submit(members, { remove: person }) === '/workspaces',
+    'A member could not leave the workspace',
+  );
+  assert(await statusOf(guest, workspace) === 404, 'A former member still sees the workspace');
+}
+
 export async function probeAnalytics(appHost: string, appName: string): Promise<void> {
   const [base] = await resolveResourceUrlsFromAppHost(appHost, appName);
   assert(base, 'Aspire did not publish the app endpoint');
@@ -154,12 +206,14 @@ export async function probeAnalytics(appHost: string, appName: string): Promise<
   );
   const owner = await signIn(base, 'owner@example.com', '/workspaces/acme');
   await probeReports(owner);
+  await probePeople(base, owner);
   const seconds = await probeCollect(base, owner);
   console.log(
     JSON.stringify({
       gate: 'analytics.walkthrough',
       ok: true,
       access: 'members-only',
+      people: ['invite', 'withdraw', 'accept', 'change-role', 'leave'],
       reports: ['today', '7 days', '30 days', '90 days'],
       collect: ['counted-once', 'own-domain-only', 'no-query'],
       secondsToReport: seconds,

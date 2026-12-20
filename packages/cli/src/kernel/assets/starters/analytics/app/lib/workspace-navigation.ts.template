@@ -10,9 +10,16 @@ export interface NavigationGroup {
 
 export function openNavigation({ workspace, site }: State): NavigationGroup[] {
   if (!workspace) return [];
+  const home = workspaceAddress(workspace);
   const groups: NavigationGroup[] = [{
     label: workspace.name,
-    items: [{ href: workspaceAddress(workspace), label: 'Sites', match: 'exact' }],
+    items: [
+      { href: home, label: 'Sites', match: 'exact' },
+      { href: `${home}/members`, label: 'Members', match: 'exact' },
+      ...(workspace.role === 'owner'
+        ? [{ href: `${home}/settings`, label: 'Workspace settings', match: 'exact' as const }]
+        : []),
+    ],
   }];
   if (site) {
     const address = siteAddress(workspace, site);
