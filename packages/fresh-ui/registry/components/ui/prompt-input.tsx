@@ -263,9 +263,11 @@ export function PromptInput(
             )
             : null}
           {trailingActions}
+          {/* Two keys, or the click on "Stop" would go on as a click on "Send". */}
           {busy && onStop
             ? (
               <button
+                key='stop'
                 type='button'
                 class='ns-prompt-input__send'
                 data-part='send'
@@ -278,6 +280,7 @@ export function PromptInput(
             )
             : (
               <button
+                key='send'
                 type='submit'
                 class='ns-prompt-input__send'
                 data-part='send'

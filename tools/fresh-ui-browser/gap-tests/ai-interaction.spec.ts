@@ -732,6 +732,8 @@ test('prompt-input/form-without-handler-keeps-text-and-focus-while-busy', async 
   await expect(sent).toHaveText(first);
   await expect(field).toHaveValue('Next question');
   await composer.getByRole('button', { name: 'Stop generating' }).click();
+  await expect(composer.locator('form')).not.toHaveAttribute('aria-busy');
+  await expect(sent).toHaveText(first);
   await composer.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(sent).toContainText('Next question');
 });
