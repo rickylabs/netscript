@@ -1,26 +1,31 @@
 .ns-slider {
+  --ns-slider-mark: var(--ns-primary);
   position: relative;
+  display: grid;
+  /* The first row holds the written value and is empty without it. */
+  grid-template-rows: auto var(--ns-control-height);
   inline-size: 100%;
   min-inline-size: var(--ns-space-10);
-  block-size: var(--ns-control-height);
   color: var(--ns-fg);
 }
 .ns-slider__track {
   position: absolute;
+  grid-area: 2 / 1;
   inset-inline: var(--ns-space-2);
   inset-block-start: calc(50% - 2px);
   block-size: var(--ns-space-1);
-  background: var(--ns-muted);
+  background: color-mix(in srgb, var(--ns-border-hover) 90%, transparent);
   border-radius: var(--ns-radius-full);
 }
 .ns-slider [data-part='range'] {
   position: absolute;
   block-size: 100%;
-  background: var(--ns-primary);
+  background: var(--ns-slider-mark);
   border-radius: inherit;
 }
 .ns-slider input {
   position: absolute;
+  grid-area: 2 / 1;
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
@@ -42,7 +47,7 @@
   pointer-events: auto;
   inline-size: var(--ns-space-4);
   block-size: var(--ns-space-4);
-  border: 2px solid var(--ns-primary);
+  border: 2px solid var(--ns-slider-mark);
   border-radius: 50%;
   background: var(--ns-card);
   cursor: grab;
@@ -51,7 +56,7 @@
   pointer-events: auto;
   inline-size: var(--ns-space-4);
   block-size: var(--ns-space-4);
-  border: 2px solid var(--ns-primary);
+  border: 2px solid var(--ns-slider-mark);
   border-radius: 50%;
   background: var(--ns-card);
   cursor: grab;
@@ -62,14 +67,20 @@
   outline-offset: 2px;
 }
 .ns-slider [data-part='value-label'] {
-  position: absolute;
-  inset-block-start: 100%;
+  grid-area: 1 / 1;
+  justify-self: end;
   font-family: var(--ns-font-data);
   font-size: var(--ns-text-small);
+  color: var(--ns-muted-fg);
+  white-space: nowrap;
 }
 .ns-slider[data-orientation='vertical'] {
-  inline-size: var(--ns-control-height);
-  block-size: calc(var(--ns-control-height) * 5);
+  grid-template-rows: auto calc(var(--ns-control-height) * 5);
+  inline-size: fit-content;
+  min-inline-size: var(--ns-control-height);
+}
+.ns-slider[data-orientation='vertical'] [data-part='value-label'] {
+  justify-self: center;
 }
 .ns-slider[data-orientation='vertical'] input {
   writing-mode: vertical-lr;
@@ -87,4 +98,12 @@
 }
 .ns-slider[data-state='disabled'] {
   opacity: 0.38;
+}
+
+/* The primary fill of a Studio theme can be as dark as the page. Its stroke never is. */
+:root:where([data-theme='studio'], [data-theme='studio-utility']) .ns-slider {
+  --ns-slider-mark: var(--ns-primary-stroke);
+}
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) .ns-slider__track {
+  background: var(--ns-border);
 }

@@ -156,6 +156,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       if (input) input.checked = true;
       text(`[data-current="${facet}"]`, input?.dataset.label ?? value);
     }
+    if (accepted.primary) text('[data-current="accent"]', 'Your color');
     radio('icons', icons)!.checked = true;
     radio('screen', screen)!.checked = true;
     radio('scheme', scheme())!.checked = true;
@@ -175,7 +176,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     full.href = url.href;
     // Diff against the default preset.
     let changed = 0;
-    const rows = root.querySelectorAll<HTMLElement>('[data-diff-row]');
+    // An own color replaces the accent of the theme, so one row tells both.
+    root.querySelector<HTMLElement>('[data-diff-row="accent"]')!.hidden = !!accepted.primary;
+    const rows = root.querySelectorAll<HTMLElement>('[data-diff-row]:not([hidden])');
     for (const row of rows) {
       const key = row.dataset.diffRow!;
       const from = row.querySelector<HTMLElement>('[data-diff-from]')!.textContent;

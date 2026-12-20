@@ -15,7 +15,7 @@ import { definePage } from '@app/utils.ts';
 export const healthPage = definePage()
   .withRoute(appRoutes.health)
   .withMeta(() => ({
-    title: '{{name}} — health',
+    title: 'System health | {{name}}',
     description: 'Liveness route for the {{appName}} app.',
   }))
   .withLayer(

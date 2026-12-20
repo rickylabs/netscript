@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Badge, Button, DataTable, EmptyState } from '@app/components/ui/mod.ts';
 import { appRoutes } from '@app/router.ts';
 import { scaffoldAmount, scaffoldInitials, scaffoldPageHref, scaffoldRecordCount, scaffoldRecordsCsv, scaffoldStatuses, type ScaffoldRecord, type ScaffoldRecords } from '@app/lib/scaffold-contract.ts';
 
-const COLUMNS = '32px minmax(105px, 1fr) minmax(175px, 1.8fr) minmax(130px, 1fr) minmax(100px, 1fr) 44px';
+const COLUMNS = 'minmax(105px, 1fr) minmax(175px, 1.8fr) minmax(130px, 1fr) minmax(100px, 1fr) 44px';
 const headers = [{ key: 'reference', label: 'Reference' }, { key: 'ownerName', label: 'Owner' }, { key: 'status', label: 'Status' }, { key: 'amount', label: 'Amount' }] as const;
 
 /** CSV export contains only the rows loaded from the service and neutralizes spreadsheet formulas. */
@@ -19,23 +20,24 @@ export default function RecordTable({ records, locale, compact = false }: { read
   const [selected, setSelected] = useState<readonly string[]>([]);
   const selectedRows = records.rows.filter((row) => selected.includes(row.id));
   const all = records.rows.length > 0 && selectedRows.length === records.rows.length;
+  const columns = { gridTemplateColumns: compact ? COLUMNS : `32px ${COLUMNS}` };
   const sortHref = (key: string) => scaffoldPageHref(appRoutes.records.href(), { ...records, query: { ...records.query, sortBy: key, sortOrder: records.query?.sortBy === key && records.query.sortOrder === 'asc' ? 'desc' : 'asc' } }, 1);
-  return <DataTable class='workspace-records'>
+  return <DataTable class='workspace-records' data-compact={compact || undefined}>
     {!compact && records.rows.length > 0 && <DataTable.Header><div class='workspace-selection'><span aria-live='polite'>{selectedRows.length ? `${selectedRows.length} selected` : 'Select records to export'}</span><Button id='record-export' type='button' size='sm' variant='outline' onClick={() => exportRecords(selectedRows.length ? selectedRows : records.rows)}>Export {selectedRows.length ? 'selected' : 'page'}</Button>{selectedRows.length > 0 && <Button type='button' size='sm' variant='ghost' onClick={() => setSelected([])}>Clear</Button>}</div></DataTable.Header>}
     <div class='workspace-table-scroll' role='region' aria-label='Records table' tabIndex={0}>
       <table aria-label='Records' class='workspace-table'>
-        <thead><tr data-part='row' style={{ gridTemplateColumns: COLUMNS }} class='workspace-table-head'>
-          <th scope='col'>{!compact && <input type='checkbox' aria-label='Select all records on this page' checked={all} disabled={!records.rows.length} onChange={() => setSelected(all ? [] : records.rows.map((row) => row.id))} />}</th>
-          {headers.map(({ key, label }) => <th scope='col' key={key} aria-sort={records.query?.sortBy === key ? records.query.sortOrder === 'asc' ? 'ascending' : 'descending' : undefined}>{compact ? label : <a href={sortHref(key)}>{label} <span aria-hidden='true'>↕</span></a>}</th>)}
+        <thead><tr data-part='row' style={columns} class='workspace-table-head'>
+          {!compact && <th scope='col'><input type='checkbox' aria-label='Select all records on this page' checked={all} disabled={!records.rows.length} onChange={() => setSelected(all ? [] : records.rows.map((row) => row.id))} /></th>}
+          {headers.map(({ key, label }) => <th scope='col' key={key} aria-sort={records.query?.sortBy === key ? records.query.sortOrder === 'asc' ? 'ascending' : 'descending' : undefined}>{compact ? label : <a href={sortHref(key)}>{label}{records.query?.sortBy === key && <Icon name={records.query.sortOrder === 'asc' ? 'chevron-up' : 'chevron-down'} />}</a>}</th>)}
           <th scope='col'><span class='workspace-sr-only'>Actions</span></th>
         </tr></thead>
-        <tbody>{records.rows.map((row) => <tr data-part='row' key={row.id} style={{ gridTemplateColumns: COLUMNS }} aria-selected={!compact ? selected.includes(row.id) : undefined}>
-          <td>{!compact && <input type='checkbox' aria-label={`Select ${row.reference}`} checked={selected.includes(row.id)} onChange={() => setSelected(selected.includes(row.id) ? selected.filter((id) => id !== row.id) : [...selected, row.id])} />}</td>
+        <tbody>{records.rows.map((row) => <tr data-part='row' key={row.id} style={columns} aria-selected={!compact ? selected.includes(row.id) : undefined}>
+          {!compact && <td><input type='checkbox' aria-label={`Select ${row.reference}`} checked={selected.includes(row.id)} onChange={() => setSelected(selected.includes(row.id) ? selected.filter((id) => id !== row.id) : [...selected, row.id])} /></td>}
           <td><a class='workspace-record-link' title={row.reference} href={appRoutes.record.href({ path: { id: row.id } })}>{row.reference}</a><span class='workspace-record-description'>{row.name}</span></td>
           <td class='workspace-owner'><span class='workspace-avatar' aria-hidden='true'>{scaffoldInitials(row.ownerName)}</span><span><strong>{row.ownerName}</strong><span class='workspace-record-description'>{row.ownerEmail}</span></span></td>
           <td><Badge variant={scaffoldStatuses[row.status].badgeVariant}>{scaffoldStatuses[row.status].label}</Badge></td>
           <td class='workspace-money'>{scaffoldAmount(row.amount, row.currency, locale)}</td>
-          <td><a class='workspace-row-action' href={appRoutes.record.href({ path: { id: row.id } })} aria-label={`View ${row.reference}`}>↗</a></td>
+          <td><a class='workspace-row-action' href={appRoutes.record.href({ path: { id: row.id } })} aria-label={`View ${row.reference}`}><Icon name='arrow-up-right' /></a></td>
         </tr>)}</tbody>
       </table>
     </div>

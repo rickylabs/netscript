@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Badge, Button, PageHeader } from '@app/components/ui/mod.ts';
 import { appRoutes } from '@app/router.ts';
 import type { HealthRouteData } from '../(_shared)/health.ts';
@@ -25,8 +26,13 @@ export default function HealthView({ payload }: HealthRouteData) {
             </PageHeader.Intro>
           </PageHeader.Main>
           <PageHeader.Actions>
-            <Button type='link' href={appRoutes.health.href()} variant='outline'>
-              ↻ Check again
+            <Button
+              type='link'
+              href={appRoutes.health.href()}
+              variant='outline'
+              icon={<Icon name='rotate-cw' />}
+            >
+              Check again
             </Button>
           </PageHeader.Actions>
         </PageHeader.Layout>
@@ -86,8 +92,14 @@ export default function HealthView({ payload }: HealthRouteData) {
         <div class='workspace-health-list'>
           {payload.resources.map((resource) => (
             <article class='workspace-health-row' key={resource.kind + resource.name}>
-              <span class='workspace-resource-icon' aria-hidden='true'>
-                {resource.kind === 'Web' ? '◫' : resource.kind === 'Service' ? '⌘' : '◇'}
+              <span class='workspace-resource-icon'>
+                <Icon
+                  name={resource.kind === 'Web'
+                    ? 'globe'
+                    : resource.kind === 'Service'
+                    ? 'settings'
+                    : 'wrench'}
+                />
               </span>
               <div>
                 <h3>{resource.name}</h3>
@@ -122,7 +134,7 @@ export default function HealthView({ payload }: HealthRouteData) {
         </div>
       </section>
       <footer class='workspace-reference'>
-        <a href={appRoutes.dashboard.href()}>← Overview</a>
+        <a href={appRoutes.dashboard.href()}>Back to the overview</a>
         <span>Checks are a point-in-time snapshot.</span>
       </footer>
     </div>

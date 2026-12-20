@@ -22,8 +22,8 @@ export interface CommandItem {
   id: string;
   /** Visible label, also included in local search. */
   label: string;
-  /** Optional legacy text glyph. */
-  icon?: string;
+  /** Optional icon before the label. */
+  icon?: Renderable;
   /** Optional trailing path/hash hint. */
   hash?: string;
   /** Optional informational kind tag. */
