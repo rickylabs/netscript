@@ -1,0 +1,52 @@
+.ns-avatar:where([data-content='initials']) {
+  background: var(--ns-primary-container);
+  color: var(--ns-primary-on-container);
+  font-weight: var(--ns-weight-label);
+}
+
+.ns-responsive-table__cell .ns-avatar:where([data-size='sm']) {
+  inline-size: var(--ns-size-avatar-md);
+  block-size: var(--ns-size-avatar-md);
+  font-size: var(--ns-text-body);
+}
+
+.ns-responsive-table__row[data-state='selected'] .ns-avatar[data-content='initials'] {
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+}
+
+.ns-card__header:has(> .ns-avatar[data-size='lg']:first-child + .ns-card__title):not(:has(> .ns-card__action)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ns-space-4);
+  align-items: center;
+
+  & > .ns-avatar {
+    grid-row: 1 / -1;
+    font-size: var(--ns-text-heading);
+  }
+  &:has(> .ns-card__description) {
+    grid-template-rows: auto auto;
+  }
+  & > :is(.ns-card__title, .ns-card__description) {
+    grid-column: 2;
+  }
+}
+
+/* The eight lobes scale with the avatar. Older browsers keep the circle. */
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+  .ns-responsive-table__row[data-state='selected'] .ns-avatar[data-content='initials'],
+  .ns-card__header > .ns-avatar[data-size='lg'][data-content='initials']:not(:has([data-presence])) {
+    border-radius: 0;
+    clip-path: shape(from 50% 0,
+      curve to 66% 12% with 57% 0 / 59% 10%,
+      smooth to 85% 15% with 80% 8%, smooth to 88% 34% with 85% 27%,
+      smooth to 100% 50% with 100% 43%,
+      smooth to 88% 66% with 90% 59%, smooth to 85% 85% with 92% 80%,
+      smooth to 66% 88% with 73% 85%, smooth to 50% 100% with 57% 100%,
+      smooth to 34% 88% with 41% 90%, smooth to 15% 85% with 20% 92%,
+      smooth to 12% 66% with 15% 73%, smooth to 0 50% with 0 57%,
+      smooth to 12% 34% with 10% 41%, smooth to 15% 15% with 8% 20%,
+      smooth to 34% 12% with 27% 15%, smooth to 50% 0 with 43% 0, close);
+  }
+}

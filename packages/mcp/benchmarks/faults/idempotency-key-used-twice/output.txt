@@ -1,0 +1,8 @@
+{
+  value: "ada@example.com",
+  outcome: "applied",
+  idempotency: "claimed",
+  correlationId: "request-1"
+}
+{ kind: "idempotency_key_reuse", retryable: false }
+exit 0

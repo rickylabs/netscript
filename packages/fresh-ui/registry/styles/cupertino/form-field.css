@@ -1,0 +1,81 @@
+.ns-field-group:not([data-form-fields] *):has(> .ns-field, > [data-scope='switch']) {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+
+  & > legend {
+    font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-label);
+    color: var(--ns-muted-fg);
+    text-transform: var(--ns-label-case);
+    margin-inline-start: var(--ns-space-3);
+
+    [data-theme='cupertino'] & {
+      text-transform: uppercase;
+    }
+  }
+
+  & > :is(.ns-field, [data-scope='switch']) {
+    align-items: center;
+    padding: var(--ns-space-2) var(--ns-space-3);
+    background: var(--ns-surface-raised);
+    border-block-end: 1px solid var(--ns-border);
+  }
+  & > legend + * {
+    border-start-start-radius: var(--ns-radius-input);
+    border-start-end-radius: var(--ns-radius-input);
+  }
+  & > :last-child {
+    border-end-start-radius: var(--ns-radius-input);
+    border-end-end-radius: var(--ns-radius-input);
+    border-block-end: 0;
+  }
+  & > .ns-field[data-state='invalid'] > .ns-label {
+    color: var(--ns-destructive-text);
+  }
+  & .ns-switch:checked + .ns-switch__track {
+    background: var(--ns-success);
+    border-color: var(--ns-success);
+  }
+  & .ns-switch:not(:checked) + .ns-switch__track {
+    background: var(--ns-input-border);
+  }
+  & .ns-switch__track .ns-switch__thumb {
+    background: var(--ns-switch-thumb);
+    box-shadow: 0 2px 4px var(--ns-shadow-color);
+  }
+  & .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+    text-align: start;
+    &:focus-visible {
+      outline: 2px solid var(--ns-ring);
+    }
+  }
+
+  @container (width >= 26rem) {
+    & > .ns-field[data-orientation='vertical'] {
+      grid-template-columns: 36% minmax(0, 1fr);
+      & > .ns-label {
+        grid-column: 1;
+        margin: 0;
+      }
+      & > .ns-field__control {
+        grid-column: 2;
+        & > :is(.ns-input, .ns-select):not(:disabled),
+        & > .ns-textarea::placeholder {
+          text-align: end;
+        }
+      }
+      & > :is(.ns-field__error-row, .ns-help-text) {
+        grid-column: 1 / -1;
+      }
+      & > .ns-field__counter {
+        grid-column: 2;
+      }
+      &:has(.ns-textarea) > .ns-label {
+        align-self: start;
+        padding-block-start: var(--ns-space-2);
+      }
+    }
+  }
+}

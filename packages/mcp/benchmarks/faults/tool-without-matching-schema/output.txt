@@ -1,0 +1,2 @@
+error: Uncaught (in promise) ToolInputValidationError: Input for tool "invite_member" failed validation: Invalid input: expected string, received undefined
+exit 1

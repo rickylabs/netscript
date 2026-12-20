@@ -1,0 +1,2 @@
+403 {"error":"FORBIDDEN","message":"authz.missing-role:admin"}
+exit 0

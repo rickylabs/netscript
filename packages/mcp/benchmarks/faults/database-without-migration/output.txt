@@ -1,0 +1,5 @@
+Datasource "db": SQLite database "my_app.db" at "file:./my_app.db"
+Loaded Prisma config from prisma.config.ts.
+Prisma schema loaded from schema.
+Error: P1003: Database `my_app.db` does not exist
+exit 1

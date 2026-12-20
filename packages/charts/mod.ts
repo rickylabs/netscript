@@ -47,7 +47,14 @@ export type {
   TotalProps,
 } from './src/domain/marks.ts';
 export type { ChartMessages } from './src/domain/messages.ts';
-export type { ChartQuestion, ChartSetting, ChartSettings, FormOf } from './src/domain/questions.ts';
+export type {
+  CHART_QUESTIONS,
+  CHART_SETTINGS,
+  ChartQuestion,
+  ChartSetting,
+  ChartSettings,
+  FormOf,
+} from './src/domain/questions.ts';
 export type {
   ChartProps,
   ChartStatus,

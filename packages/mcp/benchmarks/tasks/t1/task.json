@@ -1,0 +1,4 @@
+{
+  "remove": ["workers/jobs/send-invitation.ts"],
+  "write": ["workers/"]
+}

@@ -15,6 +15,7 @@
 import { TEMPLATE_MANIFEST } from '../../packages/cli/src/kernel/assets/manifest.ts';
 import { freshUiRegistryManifest } from '../../packages/fresh-ui/registry.manifest.ts';
 import { freshUiRegistryJson } from '../../packages/fresh-ui/src/registry/fresh-ui-registry.ts';
+import { getStyleSheets } from '../../packages/fresh-ui/src/registry/style-sheets.ts';
 import { PLUGIN_SKELETON_TEMPLATES } from '../../packages/plugin/src/kernel/assets/template-registry.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './docs/agent-docs-page-carrier.ts';
 import { renderPostgresConnectionTemplate } from './generate-postgres-connection-template.ts';
@@ -209,6 +210,14 @@ export async function readFreshUiRegistryCarriers(): Promise<FreshUiRegistryCarr
     ...new Set(
       [
         ...freshUiRegistryManifest.items.flatMap((item) => item.files.map((file) => file.source)),
+        // A style adds its CSS to the component. It has no separate legacy copy target.
+        ...freshUiRegistryJson.items.flatMap((item) =>
+          Object.values(getStyleSheets(item)).map((path) =>
+            path.startsWith('packages/fresh-ui/')
+              ? path.slice('packages/fresh-ui/'.length)
+              : `../../${path}`
+          )
+        ),
         // Protocol-only theme skills are repository sources, embedded for published installation.
         ...freshUiRegistryJson.items.filter((item) => item.type === 'registry:theme')
           .flatMap((item) =>

@@ -41,7 +41,7 @@
       "dependencies": [
         "check:desktop-native-fixture"
       ],
-      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
+      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/mcp/benchmarks/(?:faults|tasks)/|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
       "files": [
         "packages/**/*.ts",
         "packages/**/*.tsx",
@@ -86,12 +86,15 @@
     "design:sync": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env tools/design-sync/mod.ts",
     "docs:links": "deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty",
     "docs:exports-drift": "deno run --no-lock --allow-read --allow-env --allow-write=apps/docs/.generated/reference --allow-run=deno .llm/tools/docs/check-exports-drift.ts",
+    "docs:theme-pictures": "deno run -A apps/docs/tasks/theme-pictures.ts",
     "docs:copy": "deno run --no-lock --allow-read --allow-write=.llm/tools/docs/copy-baseline.json .llm/tools/docs/check-copy.ts",
     "docs:coverage": "deno run --no-lock --allow-read --allow-write --allow-env --allow-run=git .llm/tools/docs/coverage.ts",
-    "docs:agent-eval": "deno run --no-lock --allow-read --allow-env --allow-run=claude,deno --allow-write packages/mcp/benchmarks/agent-eval.ts",
+    "docs:agent-eval": "deno run --no-lock --allow-read --allow-env --allow-run=claude,codex,deno,sh --allow-write packages/mcp/benchmarks/agent-eval.ts",
     "docs:walks": "deno run --no-lock --allow-read .llm/tools/docs/walks.ts",
     "docs:grade": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/grade/mod.ts",
     "docs:questions:check": "deno run --no-lock --allow-read --allow-env --allow-run=git .llm/tools/docs/check-questions-freeze.ts",
+    "docs:faults": "deno run --no-lock --allow-read --allow-env --allow-run=sh --allow-write .llm/tools/docs/check-faults.ts",
+    "docs:tasks:check": "deno run --no-lock --allow-read --allow-env --allow-run=sh --allow-write .llm/tools/docs/check-tasks.ts",
     "docs:accuracy": "deno run --no-lock --allow-read --allow-env --allow-run=deno .llm/tools/docs/check-accuracy-and-discoverability.ts",
     "docs:jsdoc-examples": "deno run --allow-read --allow-write --allow-run .llm/tools/docs/check-jsdoc-examples.ts",
     "docs:jsdoc-examples:test": "deno test --allow-read --allow-write --allow-run .llm/tools/docs/jsdoc-example-policy_test.ts .llm/tools/docs/jsdoc-example-compiler_test.ts .llm/tools/gates/jsdoc-example-workflow_test.ts",
