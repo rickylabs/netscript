@@ -598,6 +598,12 @@ dialog.docs-sheet--menu[data-side='bottom']::before {
     border-color: Canvas;
   }
 
+  /* The line of the header continues below the sections that are not the current one. */
+  .docs-header > * > .docs-sections li > :not([aria-current]) {
+    padding-bottom: 2px;
+    border-bottom: 1px solid CanvasText;
+  }
+
   .docs-sheet [aria-current='page'],
   .docs-sheet [aria-current='location'] {
     border-left: 3px solid Highlight;
