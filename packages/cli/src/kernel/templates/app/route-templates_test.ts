@@ -252,6 +252,7 @@ describe('app route template rendering', () => {
     assertStringIncludes(appClientTemplate, "import './assets/styles.css';");
     assertStringIncludes(appClientTemplate, "import './assets/design.css';");
     assertStringIncludes(appShell, "from '@app/lib/theme/settings.ts'");
+    assertStringIncludes(appShell, '@layer theme, base, ns-chart, components, utilities;');
     assertStringIncludes(appShell, '<ChartProvider settings={charts}>');
     assertStringIncludes(appShell, '<IconProvider iconSet={ICON_SETS[icons]}>');
     assertStringIncludes(appShell, "<link rel='icon' href='data:,' />");

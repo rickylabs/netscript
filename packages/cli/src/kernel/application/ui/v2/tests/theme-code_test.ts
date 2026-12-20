@@ -415,11 +415,12 @@ Deno.test('a theme code, ui:theme and ui:apply share one runtime module and one 
   assertEquals(await runtime(), custom);
   await apply('ns2_bloom.chart-time-line', 'font');
   assertEquals(await runtime(), custom);
+  const messages: string[] = [];
   const run = (...args: string[]) =>
     createUiThemeCommand({
       installDependencies: deps,
       resolveUiAppRoot: () => Promise.resolve('/app'),
-      print: () => {},
+      print: (message) => messages.push(message),
     }).parse(args);
   await run('--reset', '--dry-run');
   assertEquals(await runtime(), custom);
@@ -433,6 +434,16 @@ Deno.test('a theme code, ui:theme and ui:apply share one runtime module and one 
     '--chart',
     'readout=flag',
   );
+  assert(messages.includes('  icons: minimal'));
+  assert(messages.includes('  chart-time: line'));
+  assert(!messages.some((message) => message.includes('Updated 0 brand tokens')));
+  await run('--icons', 'sharp', '--dry-run', '--json');
+  const json = JSON.parse(messages.at(-1)!);
+  assertEquals([json.icons, json.settings['chart-time'], json.brandChanged], [
+    'sharp',
+    'line',
+    false,
+  ]);
   await run('--primary', '#ad4312');
   assertEquals(await runtime(), {
     icons: 'minimal',

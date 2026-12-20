@@ -126,7 +126,7 @@ export async function start(
       : undefined;
     const { css: override, fontIds = [] } = brandCss !== undefined
       ? { css: brandCss, fontIds: localFonts }
-      : Object.keys(settings).length
+      : STYLE_SETTINGS.some((name) => name in settings)
       ? await (await import('./brand.ts')).brandTheme(preset.id, settings)
       : { css: '' };
     await Promise.all(fontIds.map(loadFont));

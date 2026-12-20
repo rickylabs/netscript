@@ -573,6 +573,12 @@ test('chart settings reach the shared screen, its link and its theme code', asyn
   await pick(page, 'chart-time', '');
   await expect(frame.locator('[data-chart=axes]')).toHaveAttribute('data-form', 'area');
   await expect(code(page)).not.toHaveValue(/chart-time/);
+  const full = await page.locator('[data-full-page]').getAttribute('href');
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await page.goto(full!);
+  await expect(page.locator('[data-chart=ranking]')).toHaveAttribute('data-form', 'numbers');
+  expect(requests.filter((url) => url.endsWith('.source.txt'))).toEqual([]);
 });
 
 test('a color in words for each mode is read, also one right after the other', async ({ page }) => {

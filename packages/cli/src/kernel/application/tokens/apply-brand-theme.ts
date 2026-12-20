@@ -65,6 +65,7 @@ export interface ApplyBrandThemeResult {
   readonly target: string;
   readonly runtimeFile?: string;
   readonly brandChanged: boolean;
+  readonly icons: string;
   readonly dryRun: boolean;
   readonly changed: boolean;
   /** Every setting that the app has now. */
@@ -388,6 +389,7 @@ export async function applyBrandTheme(
   return {
     ...result,
     brandChanged: result.changed,
+    icons: config.iconLibrary,
     ...(runtimeFile ? { runtimeFile, changed: true } : {}),
     dryRun,
     kept,

@@ -818,7 +818,7 @@ export function builderPage(
       glyph('redo')
     }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
-    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Import</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts and icons. Locked settings stay." data-builder-lock disabled>${
+    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Import</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts, icons and charts. Locked settings stay." data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button></div>` +
     '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link, theme ID or JSON</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><button type="button" data-open-file class="ns-button" data-builder-lock disabled>Open JSON file</button><input type="file" data-theme-file accept=".json,application/json" aria-label="Theme JSON file" hidden><p>Files open in your browser.</p><p id="ns-import-message" role="status" data-import-message></p></form>' +

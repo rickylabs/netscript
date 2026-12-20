@@ -132,7 +132,7 @@ export interface ShuffleChoices {
   readonly charts?: readonly { name: ThemeSettingName; values: readonly string[] }[];
 }
 
-/** Another theme with other colors, fonts and icons. Locked parts stay as they are. */
+/** Another theme with other colors, fonts, icons and charts. Locked parts stay as they are. */
 export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,

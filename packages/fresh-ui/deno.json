@@ -26,7 +26,6 @@
     "@netscript/ai/a2ui/macros": "jsr:@netscript/ai@0.0.12/a2ui/macros",
     "@netscript/ai/a2ui/mcp": "jsr:@netscript/ai@0.0.12/a2ui/mcp",
     "@netscript/ai/mcp-apps": "jsr:@netscript/ai@0.0.12/mcp-apps",
-    "@netscript/charts/questions": "jsr:@netscript/charts@0.0.12/questions",
     "@netscript/fresh-ui-themes": "jsr:@netscript/fresh-ui-themes@0.0.12",
     "@netscript/sdk/auto-update": "jsr:@netscript/sdk@0.0.12/auto-update",
     "@netscript/sdk/desktop": "jsr:@netscript/sdk@0.0.12/desktop",

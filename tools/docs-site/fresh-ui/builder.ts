@@ -404,10 +404,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const { look } = history;
     const icons = iconsOf(look);
     const charts = choicesOf(look, true);
-    const settings = { ...color.settings, ...charts };
+    const settings = { ...(color.css ? color.settings : {}), ...charts };
     const custom = icons !== DEFAULT_ICON_LIBRARY;
     let own: { readonly code: string; readonly config: string } | undefined;
-    if (custom || Object.keys(settings).length) {
+    if (custom || Object.keys(color.settings).length || Object.keys(charts).length) {
       const module = await import('./preset.ts').catch(() => undefined);
       if (id !== renders) return;
       if (!module) {
@@ -417,7 +417,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         await sync();
         throw new Error(status.dataset.noCode);
       }
-      own = module.writeChoice(look.theme, { ...settings, icons });
+      own = module.writeChoice(look.theme, { ...color.settings, ...charts, icons });
     }
     written = history;
     const selected = card(look.theme);
@@ -447,7 +447,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       input.checked = true;
       text(`[data-current="${name}"]`, input.dataset.label!);
     }
-    text('[data-group-values="charts"]', Object.values(charts).join(', ') || FROM_THEME);
+    text(
+      '[data-group-values="charts"]',
+      chartNames.filter((name) => charts[name]).map((name) =>
+        `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}`
+      ).join(', ') || FROM_THEME,
+    );
     showChoice('screen', screen);
     showChoice('scheme', scheme());
     root.dataset.scheme = scheme();

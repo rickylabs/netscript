@@ -147,6 +147,8 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
             {
               target: result.target,
               runtimeFile: result.runtimeFile,
+              icons: result.icons,
+              brandChanged: result.brandChanged,
               dryRun: result.dryRun,
               changed: result.changed,
               settings: result.settings,
@@ -189,6 +191,12 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         : `No brand token changes needed in ${result.target}.`;
       print(summary);
       if (result.runtimeFile) print(`${mode} icon and chart settings in ${result.runtimeFile}.`);
+      if (options.icons || options.chart || result.runtimeFile) {
+        print(`  icons: ${result.icons}`);
+        for (const [key, value] of Object.entries(result.settings)) {
+          if (key.startsWith('chart-')) print(`  ${key}: ${value}`);
+        }
+      }
       const primaries = [
         ...(result.brand.lightPrimary
           ? [`light ${result.brand.lightPrimary} (fg ${result.brand.lightPrimaryFg})`]
