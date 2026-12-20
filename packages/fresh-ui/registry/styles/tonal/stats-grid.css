@@ -3,7 +3,9 @@
 }
 
 @container (width >= 10rem) {
-  .ns-stats-grid__label {
+  .ns-stats-grid__label,
+  .ns-stats-grid__delta {
+    font-weight: var(--ns-weight-strong);
     font-size: var(--ns-text-strong);
     line-height: var(--ns-leading-strong);
   }
@@ -77,9 +79,12 @@
     --ns-chart-height: var(--ns-space-14);
     padding: 0 var(--ns-hero-pad) var(--ns-space-5);
   }
+}
 
-  & [data-chart='trend'] [data-part='under'] {
-    fill: color-mix(in srgb, var(--ns-chart-1) 20%, transparent);
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend']:has(> svg) {
+  padding: var(--ns-space-0-5) 0;
+  & > [data-part='dot'] {
+    display: none;
   }
 }
 

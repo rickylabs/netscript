@@ -197,13 +197,6 @@
 
   &:is([data-form='line'], [data-form='area']) {
     block-size: var(--ns-chart-height, var(--ns-space-7));
-    padding: var(--ns-space-0-5) 0;
-  }
-  & > svg {
-    overflow: visible;
-  }
-  & > [data-part='dot'] {
-    display: none;
   }
 }
 @container style(--ns-deco-ticks: 1) {

@@ -18,6 +18,11 @@
   letter-spacing: var(--ns-tracking-strong);
 }
 
+.ns-stats-grid__delta {
+  font-size: var(--ns-text-strong);
+  font-weight: var(--ns-weight-strong);
+}
+
 .ns-stats-grid__icon {
   display: inline-grid;
   place-items: center;
@@ -35,6 +40,9 @@
   padding: 0 var(--ns-kpi-pad-x) var(--ns-space-3);
 }
 
-.ns-stats-grid__sparkline [data-chart='trend'] [data-part='under'] {
-  display: none;
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend']:has(> svg) {
+  padding: var(--ns-space-0-5) 0;
+  & :is([data-part='dot'], [data-part='under']) {
+    display: none;
+  }
 }

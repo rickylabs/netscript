@@ -35,8 +35,10 @@ body:has(.shop-app) { padding: 0; }
 .shop-widget[data-wide='of-two'] { grid-column: auto; }
 .shop-widget > .ns-card__body { display: flex; flex: 1; flex-direction: column; gap: var(--ns-space-4); min-width: 0; }
 .shop-widget > .ns-card__footer { margin-block-start: auto; }
-/* The chart is as tall as the list beside it. */
-.shop-widget[data-wide] .ns-colchart__plot { block-size: 18rem; }
+/* Match the list when it sits beside the chart. Keep the whole column target on phones. */
+@container (width > 600px) {
+  .shop-widget[data-wide] .ns-colchart__plot { block-size: 18rem; }
+}
 .shop-title { display: flex; align-items: center; gap: var(--ns-space-2); min-block-size: 28px; }
 .shop-widget > .ns-card__header > .ns-card__action { grid-row: 1; align-self: center; }
 .shop-widget > .ns-card__body > .ns-empty-state { flex: 1; align-content: center; }
@@ -148,6 +150,7 @@ html[data-component-style='style-tonal']:has(.shop-editor) { scroll-padding-bloc
 @container (max-width: 600px) {
   .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-widget[data-wide] { grid-column: auto; }
+  .shop-widget[data-wide] .ns-colchart__bar { max-inline-size: var(--ns-space-6); }
   .shop-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shop-states thead { display: none; }
   .shop-states tbody, .shop-states tr { display: grid; }

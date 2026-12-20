@@ -1,5 +1,4 @@
-/* A rail works for a single level of links with icons. A nested navigation, a disclosure,
-   or a link without an icon keeps the wide sidebar and its labels. */
+/* Only flat lists of links with icons fit the rail. */
 @media (min-width: 1025px) {
   .ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])):where(:not(:has(.ns-dashboard__sidebar :is(details, [data-level='2'], .ns-dashboard__nav-chevron, .ns-dashboard__nav-label:not(.ns-dashboard__nav-icon + *))))) {
     grid-template-columns: var(--ns-space-24) minmax(0, 1fr);

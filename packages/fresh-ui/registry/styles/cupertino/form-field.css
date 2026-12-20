@@ -61,7 +61,8 @@
       }
       & > .ns-field__control {
         grid-column: 2;
-        & > :is(.ns-input, .ns-select):not(:disabled) {
+        & > :is(.ns-input, .ns-select):not(:disabled),
+        & > .ns-textarea::placeholder {
           text-align: end;
         }
       }

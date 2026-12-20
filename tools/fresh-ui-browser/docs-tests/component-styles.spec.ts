@@ -20,6 +20,12 @@ test('Terminal leaves room between each figure icon and the next label', async (
   }
 });
 
+test('Studio Cloud keeps the endpoint on each Trend', async ({ page }) => {
+  await page.goto('assets/fresh-ui/preview/?component=overview&theme=studio-cloud');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(page.locator('.ns-stats-grid__sparkline [data-part=dot]:visible')).toHaveCount(4);
+});
+
 test('changing the preset replaces its component sheets and keeps the selected order', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -127,6 +133,10 @@ for (const theme of ['cupertino', 'tonal']) {
       const title = page.getByRole('heading', { name: 'Order SO-10480' });
       await expect(title).toHaveCSS('font-size', theme === 'tonal' ? '16px' : '17px');
       await expect(page.locator('#note')).toHaveCSS('text-align', 'start');
+      const placeholder = await page.locator('#note').evaluate((el) =>
+        getComputedStyle(el, '::placeholder').textAlign
+      );
+      expect(placeholder).toBe(theme === 'cupertino' && !phone ? 'end' : 'start');
       await expect(method).toHaveValue('express');
       await method.press('Home');
       await expect(method).toHaveValue('standard');
@@ -281,6 +291,13 @@ for (const theme of ['cupertino', 'tonal']) {
         columnColor,
       );
       await expect(page.locator('.ns-chart').first()).toHaveCSS('padding', '0px');
+      if (info.project.use.viewport!.width === 390) {
+        await expect(page.locator('.ns-colchart__plot')).toHaveCSS('height', '192px');
+        const bar = await page.locator('.ns-colchart__bar').first().boundingBox();
+        const column = await page.locator('.ns-colchart__col').first().boundingBox();
+        expect(bar!.width).toBeLessThanOrEqual(24);
+        expect(column!.width).toBeGreaterThan(bar!.width);
+      }
       if (tonal) {
         const cards = await page.locator('.ns-stats-grid__card').evaluateAll((cards) =>
           cards.map((card) => card.getBoundingClientRect().toJSON())
@@ -332,6 +349,13 @@ for (const theme of ['cupertino', 'tonal']) {
       await expect(shown.first()).toHaveCSS('height', tonal ? '56px' : '28px');
       expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath(`${theme}-overview.png`), fullPage: true });
+      if (tonal) {
+        const plot = shown.first();
+        const fill = plot.locator('[data-part=under]');
+        const initial = await fill.evaluate((el) => getComputedStyle(el).fill);
+        await plot.evaluate((el) => el.setAttribute('data-tone', '2'));
+        await expect(fill).not.toHaveCSS('fill', initial);
+      }
     },
   );
 
