@@ -61,9 +61,11 @@ Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS 
     [],
     `Allowlist missed discovered prepared-release file(s): ${missing.join(', ')}`,
   );
+  assertEquals(isAllowedPreparedReleaseDiffPath('apps/docs/deno.json'), true);
   // Negative controls: workflows, scripts, package source files, and traversal paths must never be admitted.
   assertEquals(isAllowedPreparedReleaseDiffPath('.github/workflows/e2e-cli-prod.yml'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('.llm/tools/release/preview.ts'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('apps/docs/main.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('packages/mcp/mod.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('plugins/ai/mod.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('../../evil/deno.lock'), false);

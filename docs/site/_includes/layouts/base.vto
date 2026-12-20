@@ -6,6 +6,7 @@
     <meta charset="utf-8" />
     {{ if internal }}<meta name="robots" content="noindex" />{{ /if }}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="netscript-version" content="{{ releaseVersion }}" />
     <title>{{ title }} · NetScript Docs</title>
     <meta name="description" content="{{ description || 'NetScript — the Deno meta-framework for typed, observable systems.' }}" />
     <link rel="icon" href="{{ '/favicon.svg' |> url }}" type="image/svg+xml" />
