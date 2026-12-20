@@ -5,7 +5,7 @@ import {
   reportDays,
 } from '../../../../contracts/versions/v1/{{serviceName}}.contract.ts';
 
-export function ReportPeriod({ address, days }: { address: string; days: ReportDays }) {
+export function ReportPeriod({ address, days, query }: { address: string; days: ReportDays; query?: Record<string, string> }) {
   return (
     <ButtonGroup aria-label='Period'>
       {reportDays.map((length: number) => (
@@ -14,7 +14,7 @@ export function ReportPeriod({ address, days }: { address: string; days: ReportD
           type='link'
           variant='outline'
           aria-current={length === days ? 'page' : undefined}
-          href={`${address}?days=${length}`}
+          href={`${address}?${new URLSearchParams({ days: String(length), ...query })}`}
         >
           {length === 1 ? 'Today' : `${length} days`}
         </Button>

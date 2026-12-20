@@ -27,6 +27,12 @@ export function ChatTurn({ turn, chat, models, name, locale }: ChatTurnProps) {
     changes: appRoutes.changeChat.href({ path }),
   };
   const answer = `answer-${turn.id}`;
+  // Keep an explanation with the decision it introduces. Other calls stay in execution order.
+  const [first, second] = turn.parts;
+  const parts = turn.parts.length === 2 && first?.type === 'tool-call' && second?.type === 'text' &&
+      chat.actions.some((action) => action.turnId === turn.id && action.toolCallId === first.id)
+    ? [second, first]
+    : turn.parts;
   const problem = turn.status === 'failed'
     ? TURN_PROBLEMS[turn.errorReason ?? 'interrupted']
     : turn.status === 'stopped'
@@ -46,7 +52,9 @@ export function ChatTurn({ turn, chat, models, name, locale }: ChatTurnProps) {
         message={{
           role: 'assistant',
           author: { name: 'Assistant', agent: true },
-          model: modelName(turn.model, models),
+          model: turn.status !== 'done' || models.some(({ id }) => id === turn.model)
+            ? modelName(turn.model, models)
+            : 'Past reply · ' + modelName(turn.model, models),
         }}
         actions={turn.status === 'done' && <CopyAnswer answer={answer} />}
       >
@@ -61,7 +69,7 @@ export function ChatTurn({ turn, chat, models, name, locale }: ChatTurnProps) {
           : (
             <div class='chat-answer' id={answer}>
               <Answer
-                parts={turn.parts}
+                parts={parts}
                 inPlaceOf={(toolCallId) => {
                   const action = chat.actions.find((entry) =>
                     entry.turnId === turn.id && entry.toolCallId === toolCallId

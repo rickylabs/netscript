@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** One note. */
 import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
 import { Markdown } from '@app/components/ui/markdown.tsx';
@@ -7,12 +8,15 @@ import { loadNote } from '@app/lib/notes.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 
-interface NoteProps {
+import { NoteSidebar, type NoteSidebarProps } from '../../../(_components)/note-sidebar.tsx';
+import { loadTasks } from '@app/lib/tasks.ts';
+import { loadApprovals } from '@app/lib/chats.ts';
+
+interface NoteProps extends NoteSidebarProps {
   readonly open: Awaited<ReturnType<typeof loadNote>>;
-  readonly locale?: string;
 }
 
-function NoteView({ open, locale }: NoteProps) {
+function NoteView({ open, locale, tasks, approvals }: NoteProps) {
   if (open.state !== 'ready') {
     return (
       <EmptyState
@@ -30,8 +34,21 @@ function NoteView({ open, locale }: NoteProps) {
     );
   }
   const { id, title, body, updatedAt } = open.data;
+  const lines = body.split(/\r?\n/);
+  const text = lines[0].trim() === '# ' + title ? lines.slice(1).join('\n').trimStart() : body;
+  const items = text.split(/\r?\n/).filter((line) => line.trim());
+  const list = items.length > 0 && items.every((line) => /^[-*+]\s+/.test(line));
+  const checklist = list && items.every((line) => /^[-*+]\s+\[[ xX]\]\s+/.test(line));
+  const completed = items.filter((line) => /^[-*+]\s+\[x\]/i.test(line)).length;
+  const summary = checklist
+    ? `${completed} of ${items.length} complete`
+    : items.length === 1 ? '1 item' : `${items.length} items`;
   return (
     <div class='workspace-page'>
+      <div class='notes-workspace'>
+      <article class='report-panel note-paper'>
+      <a class='note-paper__back' href={appRoutes.notes.href()}><Icon name='arrow-left' /> All notes</a>
+      {list && <span class='note-paper__count'>{summary}</span>}
       <PageHeader
         class='workspace-heading'
         title={title}
@@ -39,15 +56,29 @@ function NoteView({ open, locale }: NoteProps) {
         actions={
           <Button
             type='link'
-            variant='outline'
             href={appRoutes.editNote.href({ path: { note: id } })}
           >
-            Edit
+            Edit note
           </Button>
         }
       />
+      {checklist && <progress class='note-progress' aria-label='Items completed' max={items.length} value={completed} />}
       <div class='note-text'>
-        {body.trim() ? <Markdown>{body}</Markdown> : <p class='chat-note'>This note is empty.</p>}
+        {text.trim() ? <Markdown>{text}</Markdown> : <p class='chat-note'>This note is empty.</p>}
+      </div>
+      <footer class='note-discuss'>
+        <Button
+          type='link'
+          variant='outline'
+          href={appRoutes.newChat.href() + '?' + new URLSearchParams({ note: id })}
+          f-client-nav={false}
+        >
+          Discuss in chat
+        </Button>
+        <span>Review the message before sending it.</span>
+      </footer>
+      </article>
+      <NoteSidebar tasks={tasks} approvals={approvals} locale={locale} />
       </div>
     </div>
   );
@@ -55,10 +86,13 @@ function NoteView({ open, locale }: NoteProps) {
 
 export const notePage = definePage().withRoute(appRoutes.note)
   .withLayer('note', NoteView, {
-    loader: (ctx) => ({
+    loader: async (ctx) => {
+      const [tasks, approvals] = await Promise.all([loadTasks(ctx.req), loadApprovals(ctx.req)]);
+      return { tasks, approvals,
       open: (ctx.data as Pick<NoteProps, 'open'>).open,
       locale: localeOf(ctx.req),
-    }),
+    };
+    },
   })
   .withMeta(({ layerData }) => {
     const open = layerData.note?.open;

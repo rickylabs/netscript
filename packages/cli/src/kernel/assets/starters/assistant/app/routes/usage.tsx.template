@@ -11,7 +11,7 @@ import type {
   ModelInfo,
   ReportDays,
 } from '../../../../contracts/versions/v1/assistant.contract.ts';
-import { ReportFigures, ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportSection } from '../(_components)/report-parts.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
 
 /** The answers and tokens of one model or one day. */
@@ -68,14 +68,15 @@ function UsageView({ days, usage, models, locale }: UsageProps) {
       <PageHeader
         class='workspace-heading'
         title='Usage'
-        description={report && `${rangeText(report, locale)} (UTC)`}
+        description={report && `${rangeText(report, locale)} (UTC) · Compared with the previous ${days} days`}
         actions={<ReportPeriod address={appRoutes.usage.href()} days={days} />}
       />
       {report
         ? (
           <>
-            <ReportFigures figures={usageFigures(report, locale)} />
+
             <UsageCharts
+              figures={usageFigures(report, locale)}
               byDay={report.byDay}
               today={report.today}
               models={report.byModel.map((row) => ({ ...row, name: modelName(row.model, models) }))}

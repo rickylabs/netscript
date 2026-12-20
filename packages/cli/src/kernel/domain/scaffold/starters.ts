@@ -9,6 +9,10 @@ export type StarterId = 'shop' | 'assistant' | 'analytics';
 export interface Starter {
   /** Stable name accepted by `--from`. */
   readonly id: StarterId;
+  /** Starting theme from the theme builder. An explicit --preset always wins. */
+  readonly preset: string;
+  /** Product name used by the storefront and the workspace navigation. */
+  readonly brand: string;
   /** Earlier names that `--from` still accepts. */
   readonly aliases: readonly string[];
   /** Name shown to people. */
@@ -24,6 +28,9 @@ export interface Starter {
 /** An online shop for one seller or more. */
 export const SHOP_STARTER: Starter = {
   id: 'shop',
+  brand: 'Forma',
+  preset:
+    'ns2_studio-utility.primary-a33b19.gray-sand.ground-paper.body-dm-sans.heading-instrument-sans',
   aliases: ['showcase'],
   name: 'Shop',
   description:
@@ -35,6 +42,8 @@ export const SHOP_STARTER: Starter = {
 /** An AI assistant that keeps chats, notes and tasks. */
 export const ASSISTANT_STARTER: Starter = {
   id: 'assistant',
+  brand: 'Cove',
+  preset: 'ns2_studio-cloud.primary-08705b.gray-mist.ground-soft.body-figtree.heading-dm-sans',
   aliases: [],
   name: 'Assistant',
   description: 'An AI assistant with chats, notes, planned tasks and changes that you approve.',
@@ -45,6 +54,8 @@ export const ASSISTANT_STARTER: Starter = {
 /** Web analytics for several workspaces with their own websites. */
 export const ANALYTICS_STARTER: Starter = {
   id: 'analytics',
+  brand: 'Relay',
+  preset: 'ns2_studio-ledger.primary-4542c6.gray-slate.ground-soft.body-inter.number-font-geist',
   aliases: [],
   name: 'Analytics',
   description: 'Web analytics without cookies, for several workspaces with members and websites.',

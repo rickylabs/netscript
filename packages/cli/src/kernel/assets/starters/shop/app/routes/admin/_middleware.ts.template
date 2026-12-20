@@ -1,5 +1,6 @@
 /** Everything under `/admin` is for people who work for the seller. */
 import { redirect } from '@app/lib/calls.ts';
+import { loadReport, reportDaysOf } from '@app/lib/reports.ts';
 import { requireAccount } from '@app/lib/sign-in.ts';
 import { appRoutes } from '@app/router.ts';
 import { define } from '@app/utils.ts';
@@ -9,6 +10,10 @@ export const handler = define.middleware(async (ctx) => {
   if (account instanceof Response) return account;
   if (!account.seller) return redirect(appRoutes.noAccess.href());
   ctx.state.account = account;
+  // The sidebar and the page share one request for this seller and this period.
+  if (ctx.url.pathname === appRoutes.dashboard.href()) {
+    ctx.state.sales = loadReport(ctx.req, reportDaysOf(ctx.req));
+  }
   const response = await ctx.next();
   // Nobody can open these pages from a cache after sign-out.
   response.headers.set('cache-control', 'private, no-store');

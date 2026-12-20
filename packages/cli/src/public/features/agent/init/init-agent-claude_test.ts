@@ -178,6 +178,7 @@ Deno.test('#2008 review: combined Claude guidance permits a coherent named-skill
         'netscript',
         'netscript-build',
         'netscript-design',
+        'netscript-design-review',
         'netscript-operate',
         'aspire',
         'deno',

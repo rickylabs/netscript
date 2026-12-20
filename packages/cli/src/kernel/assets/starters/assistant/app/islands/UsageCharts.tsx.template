@@ -3,30 +3,72 @@ import { ChartScope } from '@netscript/charts';
 import { Goal } from '@netscript/charts/goal';
 import { OverTime } from '@netscript/charts/over-time';
 import { Ranking } from '@netscript/charts/ranking';
+import { EmptyState, ResponsiveTable } from '@app/components/ui/mod.ts';
+import type { Figure } from '@app/lib/figures.ts';
+import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
 import { useState } from 'preact/hooks';
 import { Facts } from '@app/components/ui/facts.tsx';
 import type { UsageReport } from '../../../contracts/versions/v1/assistant.contract.ts';
 import { MeasurePicker } from '../routes/(_components)/measure-picker.tsx';
 
 const measures = ['Tokens', 'Answers'] as const;
+type ModelUsage = UsageReport['byModel'][number] & { name: string };
 type Props = Pick<UsageReport, 'byDay' | 'today'> & {
-  models: (UsageReport['byModel'][number] & { name: string })[];
+  figures: readonly Figure[];
+  models: ModelUsage[];
   locale?: string;
 };
 
-export default function UsageCharts({ byDay, today, models, locale }: Props) {
+export default function UsageCharts({ figures, byDay, today, models, locale }: Props) {
   const [measure, setMeasure] = useState<typeof measures[number]>('Tokens');
   const tokens = measure === 'Tokens';
   const count = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const days = byDay.map((row) => ({ ...row, date: new Date(row.day) }));
   const key = tokens ? 'totalTokens' : 'turns';
   const empty = tokens ? 'No tokens recorded in this period.' : 'No answers in this period.';
   const latest = byDay.at(-1);
+  const total = days.reduce((sum, day) => sum + day[key], 0);
+  const sortedModels = models.toSorted((a, b) =>
+    (b[key] - a[key]) || (b.totalTokens - a.totalTokens) || a.name.localeCompare(b.name)
+  );
+  const modelTotal = sortedModels.reduce((sum, row) => sum + row[key], 0);
+  const hasModelValues = sortedModels.some((row) => row[key] > 0);
+  const modelHeading = tokens ? 'Tokens by model' : 'Answers by model';
+  const peak = days.reduce<typeof days[number] | undefined>(
+    (best, row) => !best || row[key] > best[key] ? row : best, undefined,
+  );
+  const average = days.length ? Math.round(total / days.length) : 0;
+  const above = peak ? peak[key] - average : 0;
   const used = `${count.format(today.used)} of ${count.format(today.limit)} tokens used`;
   return (
-    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'dots', readout: 'dark' }}>
-      <div class='report-panels'>
-        <div class='report-panel'>
+    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'lines', readout: 'dark' }}>
+      <div class='report-summary usage-summary'>
+        <StatsGrid class='workspace-stats'>
+          {figures.map((figure) => (
+            <StatsGrid.Card
+              key={figure.label}
+              {...figure}
+              label={figure.label.startsWith('Tokens ')
+                ? (
+                  <span>
+                    <span class='usage-unit'>{figure.label.slice(0, 7)}</span>
+                    <span class='usage-direction'>{figure.label === 'Tokens sent' ? 'Sent' : 'Received'}</span>
+                  </span>
+                )
+                : figure.label}
+              detail={figure.change ? <span class='usage-baseline'>{figure.detail}</span> : figure.detail}
+            />
+          ))}
+        </StatsGrid>
+        <div
+          class='report-panel'
+          style={peak && tokens ? {
+            '--peak-parts': JSON.stringify(
+              `${count.format(peak.tokensIn)} sent · ${count.format(peak.tokensOut)} received`,
+            ),
+          } : undefined}
+        >
           <OverTime
             title={tokens ? 'Daily tokens' : 'Daily answers'}
             actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
@@ -39,8 +81,118 @@ export default function UsageCharts({ byDay, today, models, locale }: Props) {
             status={days.some((day) => day[key]) ? 'ready' : 'empty'}
             message={empty}
           />
+          {peak && total > 0 && (
+            <p class='usage-insight'>
+              <span>
+                <strong>
+                  {peak.date.toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })}
+                  {above > 0
+                    ? ` · ${count.format(above)} ${tokens ? 'tokens' : above === 1 ? 'answer' : 'answers'} above average`
+                    : ` · ${count.format(peak[key])} ${tokens ? 'tokens' : peak.turns === 1 ? 'answer' : 'answers'}`}
+                </strong>
+                {tokens && (
+                  <span class='usage-split-detail'>
+                    {count.format(peak.tokensIn)} sent · {count.format(peak.tokensOut)} received
+                  </span>
+                )}
+              </span>
+              <span>Daily average <strong>{count.format(average)}</strong></span>
+            </p>
+          )}
         </div>
-        <div class='report-panel'>
+      </div>
+      <div class='report-panels usage-panels'>
+        <section class='report-panel usage-models-panel'>
+          <header class='usage-panel-head'>
+            <h2>{modelHeading}</h2>
+            <span class='usage-period'>{byDay.length} days</span>
+          </header>
+          <ResponsiveTable
+            class='usage-models-table'
+            caption={modelHeading}
+            captionHidden
+            rows={sortedModels}
+            getRowKey={({ model }) => model}
+            columns={[
+              {
+                key: 'model',
+                label: 'Model',
+                cell: ({ name, model }) => (
+                  <span class='usage-model-name'>
+                    <span class='usage-model-icon' aria-hidden='true'>
+                      <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.65' stroke-linejoin='round'>
+                        {model === 'local:test'
+                          ? <path d='M3 4h18v13H3zM12 17v4M7 21h10M6 8l3 3-3 3M12 14h5' />
+                          : <path d='M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5' />}
+                      </svg>
+                    </span>
+                    {name}
+                  </span>
+                ),
+              },
+              {
+                key: 'share',
+                label: 'Share',
+                cell: (row) => {
+                  const share = modelTotal > 0 ? row[key] / modelTotal : 0;
+                  const width = `${Math.max(0, Math.min(100, share * 100)).toFixed(1)}%`;
+                  return (
+                    <span class='usage-share'>
+                      <span class='usage-share__track' aria-hidden='true'>
+                        <span class='usage-share__fill' style={{ inlineSize: width }} />
+                      </span>
+                      <span class='usage-share__value'>{percent.format(share)}</span>
+                    </span>
+                  );
+                },
+              },
+              {
+                key: 'tokens',
+                label: 'Tokens',
+                align: 'end',
+                cell: (row) => (
+                  <span class={tokens ? 'usage-num usage-num--strong' : 'usage-num'}>
+                    {count.format(row.totalTokens)}
+                  </span>
+                ),
+              },
+              {
+                key: 'split',
+                label: 'Sent / Received',
+                align: 'end',
+                cell: (row) => (
+                  <span class='usage-num usage-split'>
+                    {count.format(row.tokensIn)} / {count.format(row.tokensOut)}
+                  </span>
+                ),
+              },
+              {
+                key: 'answers',
+                label: 'Answers',
+                align: 'end',
+                cell: (row) => (
+                  <span class={tokens ? 'usage-num' : 'usage-num usage-num--strong'}>
+                    {count.format(row.turns)}
+                  </span>
+                ),
+              },
+            ]}
+            emptyState={<EmptyState class='workspace-empty'>{empty}</EmptyState>}
+          />
+          <details class='usage-ranking-details'>
+            <summary>Chart view</summary>
+            <Ranking
+              title={modelHeading}
+              data={sortedModels}
+              name='name'
+              value={key}
+              form='bars'
+              status={hasModelValues ? 'ready' : 'empty'}
+              message={empty}
+            />
+          </details>
+        </section>
+        <div class='report-panel usage-budget-panel'>
           {today.limit > 0
             ? (
               <Goal
@@ -49,8 +201,8 @@ export default function UsageCharts({ byDay, today, models, locale }: Props) {
                 value={today.used}
                 goal={today.limit}
                 form='bar'
-                figure={count.format(today.remaining)}
-                note='tokens left'
+                figure={percent.format(today.used / today.limit)}
+                note={`${count.format(today.remaining)} tokens left`}
                 footer='The daily limit resets at midnight UTC.'
               />
             )
@@ -58,25 +210,12 @@ export default function UsageCharts({ byDay, today, models, locale }: Props) {
           {latest && (
             <Facts aria-label='Today’s usage'>
               <Facts.Row label='Answers'>{count.format(latest.turns)}</Facts.Row>
-              <Facts.Row label='Tokens sent'>{count.format(latest.tokensIn)}</Facts.Row>
-              <Facts.Row label='Tokens received'>{count.format(latest.tokensOut)}</Facts.Row>
+              <Facts.Row label='Sent'>{count.format(latest.tokensIn)}</Facts.Row>
+              <Facts.Row label='Received'>{count.format(latest.tokensOut)}</Facts.Row>
             </Facts>
           )}
         </div>
       </div>
-      {models.length > 0 && (
-        <div class='report-panel'>
-          <Ranking
-            title={tokens ? 'Tokens by model' : 'Answers by model'}
-            data={models.toSorted((a, b) => b[key] - a[key])}
-            name='name'
-            value={key}
-            form='bars'
-            status={models.some((row) => row[key] > 0) ? 'ready' : 'empty'}
-            message={empty}
-          />
-        </div>
-      )}
     </ChartScope>
   );
 }

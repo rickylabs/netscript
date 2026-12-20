@@ -14,7 +14,7 @@
   --ns-chart-height: clamp(10rem, 17vw, 14rem);
   --ns-chart-title: max(var(--ns-text-body), 0.9375rem);
   --ns-chart-figure: 1.375rem;
-  --ns-chart-1: var(--ns-primary);
+  --ns-chart-1: var(--report-accent, var(--ns-primary));
 }
 /* A button in the actions slot also has a label. Keep it in the flow of the button. */
 .report-panel [data-scope='button'][data-part='label'] {
@@ -56,4 +56,177 @@ details.report-panel .workspace-section {
   padding: 0.125em 0.5em;
   border-radius: var(--ns-radius-full);
   background: color-mix(in oklab, currentColor 9%, transparent);
+}
+
+/* The navigation, the report heading and the strip of figures share a rhythm. */
+.ns-dashboard {
+  --ns-sidebar-width: 15rem;
+  --ns-topbar-height: 3.75rem;
+  --ns-nav-radius: .625rem;
+  --report-rule: color-mix(in oklab, var(--ns-fg) 13%, var(--ns-card));
+  --report-surface: color-mix(in oklab, var(--ns-card) 36%, white);
+}
+[data-scheme='dark'] .ns-dashboard, [data-theme='dark'] .ns-dashboard {
+  --report-surface: var(--ns-card);
+  --report-accent: color-mix(in oklab, var(--ns-primary) 44%, var(--ns-fg));
+}
+:root[data-scheme='dark'] .ns-dashboard .ns-dashboard__nav-item[aria-current='page']:not([href='/chat']),
+:root[data-scheme='dark'] .ns-dashboard .workspace-record-link {
+  color: var(--report-accent);
+}
+/* Keep the existing close button above the drawer and dim only the page behind it. */
+.ns-dashboard [data-sidebar-backdrop][data-state='open'] {
+  background: rgb(9 17 26 / .42);
+}
+.ns-dashboard .ns-dashboard__topbar:has([data-scope='sidebar-toggle'][aria-expanded='true']) {
+  z-index: 31;
+  visibility: hidden;
+  pointer-events: none;
+}
+.ns-dashboard .ns-dashboard__topbar [data-scope='sidebar-toggle'][aria-expanded='true'] {
+  position: fixed;
+  inset-block-start: .625rem;
+  inset-inline-start: min(14.25rem, calc(100vw - 3.5rem));
+  width: 2.5rem;
+  height: 2.5rem;
+  display: inline-grid;
+  place-items: center;
+  visibility: visible;
+  pointer-events: auto;
+  color: var(--ns-fg);
+  background: var(--ns-card);
+  border: 1px solid var(--report-rule);
+  border-radius: .625rem;
+}
+.ns-dashboard .workspace-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .625rem;
+  font-size: 1.375rem;
+  letter-spacing: -.045em;
+  font-weight: 700;
+}
+.ns-dashboard .workspace-brand .workspace-mark {
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: .6rem;
+}
+.workspace-mark img {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.ns-dashboard .ns-dashboard__sidebar-header {
+  border: none;
+  min-height: 4.5rem;
+  padding-inline: 1.25rem;
+}
+.ns-dashboard .ns-dashboard__sidebar-body {
+  gap: .75rem;
+  padding: .25rem .875rem;
+}
+.ns-dashboard .ns-dashboard__nav-group-label {
+  font: 600 .66rem/1.5 var(--ns-font-sans, sans-serif);
+  text-transform: var(--ns-label-case);
+  letter-spacing: .075em;
+  margin-bottom: .25rem;
+}
+:root[data-theme] .ns-dashboard .ns-dashboard__nav-item[data-part] {
+  min-height: 2.5rem;
+  padding-inline: .75rem;
+  font-size: .875rem;
+  gap: .65rem;
+}
+.ns-dashboard .ns-dashboard__nav-item[aria-current='page'] {
+  color: var(--ns-primary);
+  background: var(--ns-primary-subtle);
+  border-radius: .625rem;
+}
+.ns-dashboard .ns-dashboard__sidebar-footer { padding: 1.125rem; }
+.ns-dashboard .signed-in [data-scope='avatar'] {
+  border-radius: 50%;
+  width: 2.125rem;
+  height: 2.125rem;
+  background: var(--ns-primary-subtle);
+  color: var(--ns-primary);
+}
+.ns-dashboard .signed-in strong { font-weight: 600; }
+.ns-dashboard .workspace-search { border-radius: .6rem; font-size: .875rem; }
+.ns-dashboard .workspace-heading [data-part='actions'] {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: .75rem;
+}
+.ns-dashboard .workspace-heading [data-part='layout'] {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.ns-dashboard .workspace-page .workspace-heading h1 {
+  font-size: clamp(1.625rem, 2.4vw, 2rem);
+  letter-spacing: -.045em;
+  line-height: 1.22;
+  font-weight: 650;
+}
+.ns-dashboard .workspace-heading p { font-size: .875rem; margin: .375rem 0 0; }
+.ns-dashboard .report-panel, .ns-dashboard .report-summary {
+  background: var(--report-surface);
+  border: 1px solid var(--report-rule);
+  border-radius: 1rem;
+  min-width: 0;
+}
+.ns-dashboard .report-summary .report-panel {
+  border: 0;
+  border-radius: 0 0 1rem 1rem;
+  --ns-chart-height: clamp(9rem, 11vw, 12rem);
+  padding-block: 1rem;
+}
+.ns-dashboard .report-summary .workspace-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 0;
+  padding-block: 1.25rem;
+  border-bottom: 1px solid var(--report-rule);
+}
+.report-summary .workspace-stats [data-part='card'] {
+  padding: 0 clamp(.875rem,1.55vw,1.5rem);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+}
+.report-summary .workspace-stats [data-part='card'] + [data-part='card'] {
+  border-inline-start: 1px solid var(--report-rule);
+}
+.report-summary .workspace-stats [data-part='body'] { padding: 0; gap: .45rem; }
+.report-summary .workspace-stats [data-part='label'] {
+  font-weight: 500;
+  line-height: 1.3;
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: .875rem;
+}
+.report-summary .workspace-stats [data-part='value'] {
+  font-size: clamp(1.25rem,2vw,2rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.report-summary .workspace-stats [data-part='detail'] { flex-wrap: wrap; font-size: .75rem; }
+.report-summary .workspace-stats [data-part='delta'] {
+  border-radius: 2rem;
+  font: 600 .75rem/1.5 var(--ns-font-sans, sans-serif);
+  padding: .0625rem .4375rem;
+}
+@media (width <= 69rem) {
+  .ns-dashboard .report-summary .workspace-stats {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    row-gap: 1rem;
+  }
+  .report-summary .workspace-stats [data-part='card']:nth-child(odd) { border-inline-start: none; }
 }

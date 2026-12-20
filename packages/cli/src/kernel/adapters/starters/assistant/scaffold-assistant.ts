@@ -67,7 +67,7 @@ export async function scaffoldAssistant(
     ...workspaceFiles(options.appName),
     ...assistantFiles(options.appName, options.dbEngine),
   ], {
-    ...starterVariables(options, service),
+    ...starterVariables(options, ASSISTANT_STARTER),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
     streamPath: 'TURN_STREAM_PATH',

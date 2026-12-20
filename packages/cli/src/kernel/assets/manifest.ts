@@ -1,5 +1,19 @@
 /** Typed manifest for checked-in CLI template assets. */
 export const TEMPLATE_KEYS = {
+  shopIconUserRound: 'starters/shop/app/pictures/account.svg.template',
+  shopIconShoppingBag: 'starters/shop/app/pictures/bag.svg.template',
+  shopPictureStudio: 'starters/shop/app/pictures/studio.svg.template',
+  shopPictureGridRidgeCeramicVase:
+    'starters/shop/app/pictures/grid-ridge-ceramic-vase.svg.template',
+  shopPictureGridFormOakChair: 'starters/shop/app/pictures/grid-form-oak-chair.svg.template',
+  shopPictureDetail: 'starters/shop/app/pictures/detail.svg.template',
+  shopPictureGridArcDeskLamp: 'starters/shop/app/pictures/grid-arc-desk-lamp.svg.template',
+  shopPictureGridMerinoWoolThrowMoss:
+    'starters/shop/app/pictures/grid-merino-wool-throw-moss.svg.template',
+  assistantCove: 'starters/assistant/app/cove.svg.template',
+  analyticsRelay: 'starters/analytics/app/mark.svg.template',
+  assistantBloom: 'starters/assistant/app/mark.svg.template',
+  shopForma: 'starters/shop/app/mark.svg.template',
   starterSignInPort: 'starters/shared/service/application/sign-in.ts.template',
   starterSignIn: 'starters/shared/service/adapters/sign-in.ts.template',
   starterMail: 'starters/shared/service/adapters/mail.ts.template',
@@ -108,6 +122,7 @@ export const TEMPLATE_KEYS = {
   assistantApprovalCount: 'starters/assistant/app/components/approval-count.tsx.template',
   assistantChatProblem: 'starters/assistant/app/components/chat-problem.tsx.template',
   assistantNoteForm: 'starters/assistant/app/components/note-form.tsx.template',
+  assistantNoteSidebar: 'starters/assistant/app/components/note-sidebar.tsx.template',
   assistantOlderEntries: 'starters/assistant/app/components/older-entries.tsx.template',
   assistantProposal: 'starters/assistant/app/components/proposal.tsx.template',
   assistantTaskForm: 'starters/assistant/app/components/task-form.tsx.template',

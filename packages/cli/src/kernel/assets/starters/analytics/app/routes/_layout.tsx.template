@@ -1,12 +1,24 @@
 /** The frame around every page of a workspace. Sign-in and the design pages bring their own. */
+import { Trend } from '@netscript/charts/trend';
 import { Partial } from '@netscript/fresh-runtime/runtime';
+import { localeOf } from '@app/lib/format.ts';
+import { loadLive } from '@app/lib/reports.ts';
 import { openNavigation } from '@app/lib/workspace-navigation.ts';
 import { siteAddress, workspaceAddress } from '@app/lib/workspaces.ts';
 import { rendersAppChrome } from '@app/navigation.ts';
 import { define } from '@app/utils.ts';
 import { WorkspaceFrame } from './(_components)/workspace-frame.tsx';
 
-export default define.layout(function RootLayout({ Component, state, url }) {
+function snapshotTime(value: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(new Date(value));
+}
+
+export default define.layout(async function RootLayout({ Component, req, state, url }) {
   if (!rendersAppChrome(url.pathname)) {
     return (
       <Partial name='page'>
@@ -15,10 +27,42 @@ export default define.layout(function RootLayout({ Component, state, url }) {
     );
   }
   const { account, workspace, sites = [], site } = state;
+  const locale = localeOf(req);
+  const live = account && workspace && site &&
+    url.pathname !== siteAddress(workspace, site) + '/live'
+    ? await loadLive(req, workspace.id, site.id)
+    : undefined;
+  const liveAccessory = live?.state === 'ready' && workspace && site
+    ? (
+      <a class='relay-sidebar-live' href={`${siteAddress(workspace, site)}/live`}>
+        <span class='relay-sidebar-live__head'>
+          <span class='relay-live-dot' aria-hidden='true' />
+          <span>Live visitors</span>
+        </span>
+        <span class='relay-sidebar-live__body'>
+          <strong class='relay-sidebar-live__count'>
+            {live.data.activeVisitors.toLocaleString(locale)}
+          </strong>
+          <Trend
+            values={live.data.perMinute.map(({ pageViews }) => pageViews)}
+            form='bars'
+            label={`Page views per minute over the last ${live.data.perMinute.length} minutes`}
+          />
+        </span>
+        <span class='relay-sidebar-live__meta'>
+          Last 5 min · <time dateTime={live.data.asOf}>{snapshotTime(live.data.asOf, locale)} UTC</time>
+        </span>
+      </a>
+    )
+    : undefined;
+
   return (
     <Partial name='page'>
       <WorkspaceFrame
-        pathname={url.pathname}
+        pathname={workspace && site && url.pathname === siteAddress(workspace, site) &&
+            url.searchParams.get('view') === 'sources'
+          ? `${url.pathname}?view=sources`
+          : url.pathname}
         navigation={openNavigation(state)}
         path={workspace && [
           { label: workspace.name, href: workspaceAddress(workspace) },
@@ -33,6 +77,7 @@ export default define.layout(function RootLayout({ Component, state, url }) {
           })),
         }]}
         searchLabel='Search pages and sites'
+        accessory={liveAccessory}
         account={account}
       >
         <Component />
