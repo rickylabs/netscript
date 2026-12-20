@@ -16,6 +16,7 @@ import { withDatabasePermissions } from './database-permissions.ts';
 import { renderHttpEndpointCall } from './render-http-endpoint.ts';
 import { isExternalDenoEntrypoint } from './registration-preamble.ts';
 import { renderDeclaredEnvironmentLines } from './resolve-resource-environment.ts';
+import { hasDenoWatchMode } from './watch-flags.ts';
 
 /**
  * Generates the `register-services.mts` file content for a scaffolded Aspire
@@ -40,8 +41,7 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
       ? denoDefaults.Permissions
       : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
     const effectivePermissions = entryPermissions ?? defaultPermissions;
-    const isWatched = watchMode ||
-      effectivePermissions.some((flag) => flag === '--watch-hmr' || flag === '--watch');
+    const isWatched = hasDenoWatchMode(watchMode, effectivePermissions);
 
     const lines: string[] = [];
     lines.push(`  // --- ${name} ---`);

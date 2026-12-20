@@ -198,3 +198,142 @@ Deno.test({
     }
   },
 });
+
+const SIGNAL_SHUTDOWN_MODULE = new URL('../processor/src/signal-shutdown.ts', import.meta.url).href;
+
+Deno.test({
+  name:
+    'notifications processor keeps signal guards through server and store cleanup on repeated SIGTERM',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    for (const watched of [false, true]) {
+      const dir = await Deno.makeTempDir({ prefix: `notif-proc-repeat-${watched ? 'w' : 'u'}-` });
+      const entry = `${dir}/probe.ts`;
+      await Deno.writeTextFile(
+        entry,
+        [
+          `import { installNotificationsProcessorSignalShutdown } from ${
+            JSON.stringify(SIGNAL_SHUTDOWN_MODULE)
+          };`,
+          'const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));',
+          'const server = Deno.serve({ port: 0, onListen: () => {} }, () => new Response("ok"));',
+          'installNotificationsProcessorSignalShutdown({',
+          '  stopRuntime: async () => { console.log("STAGE:RUNTIME_START"); await wait(60); console.log("STAGE:RUNTIME_DONE"); },',
+          '  shutdownServer: async () => { console.log("STAGE:SERVER_START"); await wait(120); await server.shutdown(); console.log("STAGE:SERVER_DONE"); },',
+          '  closeStore: async () => { console.log("STAGE:STORE_START"); await wait(120); console.log("STAGE:STORE_DONE"); },',
+          '});',
+          'console.log("READY");',
+          '',
+        ].join('\n'),
+      );
+      const child = new Deno.Command(Deno.execPath(), {
+        args: [
+          'run',
+          '--no-check',
+          '--no-prompt',
+          '--allow-net',
+          '--allow-env',
+          '--allow-read',
+          ...(watched ? ['--watch'] : []),
+          entry,
+        ],
+        env: {
+          NO_COLOR: '1',
+          ...(watched ? { NETSCRIPT_WATCH_MODE: 'true' } : {}),
+        },
+        stdout: 'piped',
+        stderr: 'piped',
+      }).spawn();
+      const reader = createCombinedReader(child);
+      try {
+        await reader.readUntil(/READY/);
+        child.kill('SIGTERM');
+        await reader.readUntil(/STAGE:SERVER_START/);
+        child.kill('SIGTERM');
+        await reader.readUntil(/STAGE:STORE_START/);
+        child.kill('SIGTERM');
+        const output = await reader.readUntil(/STAGE:STORE_DONE/);
+        const status = await bounded(child.status);
+        if (watched) {
+          assertEquals(status.signal, 'SIGKILL');
+        } else {
+          assertEquals(status.signal, null);
+          assertEquals(status.code, 0);
+        }
+        const stages = [...output.matchAll(/STAGE:[A-Z_]+/g)].map((m) => m[0]);
+        assertEquals(stages, [
+          'STAGE:RUNTIME_START',
+          'STAGE:RUNTIME_DONE',
+          'STAGE:SERVER_START',
+          'STAGE:SERVER_DONE',
+          'STAGE:STORE_START',
+          'STAGE:STORE_DONE',
+        ]);
+      } finally {
+        await cleanup(child, reader);
+        await Deno.remove(dir, { recursive: true }).catch(() => undefined);
+      }
+    }
+  },
+});
+
+Deno.test({
+  name:
+    'unwatched notifications processor exits 1 on teardown failure even with an active handle open',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    const dir = await Deno.makeTempDir({ prefix: 'notif-proc-teardown-fail-' });
+    const entry = `${dir}/probe-fail.ts`;
+    await Deno.writeTextFile(
+      entry,
+      [
+        `import { installNotificationsProcessorSignalShutdown } from ${
+          JSON.stringify(SIGNAL_SHUTDOWN_MODULE)
+        };`,
+        'setInterval(() => {}, 60_000);',
+        'const server = Deno.serve({ port: 0, onListen: () => {} }, () => new Response("ok"));',
+        'installNotificationsProcessorSignalShutdown({',
+        '  stopRuntime: async () => { console.log("STAGE:RUNTIME_DONE"); },',
+        '  shutdownServer: async () => { await server.shutdown(); console.log("STAGE:SERVER_DONE"); },',
+        '  closeStore: async () => { console.log("STAGE:STORE_ATTEMPT"); throw new Error("store close boom"); },',
+        '});',
+        'console.log("READY");',
+        '',
+      ].join('\n'),
+    );
+    const child = new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-check',
+        '--no-prompt',
+        '--allow-net',
+        '--allow-env',
+        '--allow-read',
+        entry,
+      ],
+      env: { NO_COLOR: '1' },
+      stdout: 'piped',
+      stderr: 'piped',
+    }).spawn();
+    const reader = createCombinedReader(child);
+    try {
+      await reader.readUntil(/READY/);
+      const started = performance.now();
+      child.kill('SIGTERM');
+      const output = await reader.readUntil(/STAGE:STORE_ATTEMPT/);
+      const status = await bounded(child.status, 3_000);
+      const elapsedMs = performance.now() - started;
+      assertEquals(status.signal, null);
+      assertEquals(status.code, 1);
+      assert(
+        elapsedMs < 2_000,
+        `Expected prompt exit on unwatched teardown failure, took ${Math.round(elapsedMs)} ms`,
+      );
+      const stages = [...output.matchAll(/STAGE:[A-Z_]+/g)].map((m) => m[0]);
+      assertEquals(stages, ['STAGE:RUNTIME_DONE', 'STAGE:SERVER_DONE', 'STAGE:STORE_ATTEMPT']);
+    } finally {
+      await cleanup(child, reader);
+      await Deno.remove(dir, { recursive: true }).catch(() => undefined);
+    }
+  },
+});

@@ -9,9 +9,9 @@
  */
 
 /**
- * The Deno watcher gives the running code 500 ms after sending a stop signal before reloading a
- * changed file. Waiting until one second after the signal lets reloads complete without killing
- * the watcher, while still terminating the watcher on a real stop signal.
+ * The Deno watcher gives the running code a 500 ms grace period after sending a stop signal before
+ * reloading a changed file. Waiting until one second after the signal lets reloads replace the
+ * isolate without killing the watcher, while still terminating the watcher on a real stop signal.
  */
 const WATCHER_RELOAD_MS = 1_000;
 
@@ -35,17 +35,19 @@ export interface NotificationsProcessorShutdownTargets {
 /**
  * Installs OS stop-signal handlers for the notifications background processor entrypoint.
  *
- * After a stop signal (`SIGINT`/`SIGTERM` on POSIX, `SIGINT`/`SIGBREAK` on Windows), drains the
- * processor runtime, closes the health server and backing store, removes the signal listeners,
- * and ends the watcher with `SIGKILL` after the 1-second reload window when running with
- * `NETSCRIPT_WATCH_MODE=true`. Without watch mode, leaves natural process exit (`0` clean, `1`
- * on teardown failure) and drain timing unchanged.
+ * After a stop signal (`SIGINT`/`SIGTERM` on POSIX, `SIGINT`/`SIGBREAK`/`SIGTERM` on Windows),
+ * keeps the guarded listeners installed while draining the processor runtime, shutting down the
+ * health server, and closing the backing store so repeated stop signals cannot interrupt cleanup.
+ * When running with a readable `NETSCRIPT_WATCH_MODE=true`, waits until at least one second after
+ * the signal and ends the Deno watcher with `SIGKILL`. Without watch mode, removes the listeners
+ * immediately after cleanup and rethrows any teardown error so the process still exits with code 1
+ * even if active handles remain open.
  */
 export function installNotificationsProcessorSignalShutdown(
   targets: NotificationsProcessorShutdownTargets,
 ): () => void {
   const signals: readonly Deno.Signal[] = Deno.build.os === 'windows'
-    ? ['SIGINT', 'SIGBREAK']
+    ? ['SIGINT', 'SIGBREAK', 'SIGTERM']
     : ['SIGINT', 'SIGTERM'];
   const registeredSignals: Array<{ readonly signal: Deno.Signal; readonly handler: () => void }> =
     [];
@@ -63,37 +65,50 @@ export function installNotificationsProcessorSignalShutdown(
   };
 
   const shutdown = async (): Promise<void> => {
-    let failed = false;
+    let firstError: unknown;
+    let hasError = false;
     try {
-      await targets.stopRuntime();
-    } catch (error) {
-      failed = true;
-      console.error('[notifications-processor] runtime stop failed:', error);
-    } finally {
-      removeListeners();
       try {
-        await targets.shutdownServer();
+        await targets.stopRuntime();
       } catch (error) {
-        failed = true;
-        console.error('[notifications-processor] health server shutdown failed:', error);
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+        console.error('[notifications-processor] runtime stop failed:', error);
       } finally {
         try {
-          await targets.closeStore?.();
+          await targets.shutdownServer();
         } catch (error) {
-          failed = true;
-          console.error('[notifications-processor] store cleanup failed:', error);
+          if (!hasError) {
+            hasError = true;
+            firstError = error;
+          }
+          console.error('[notifications-processor] health server shutdown failed:', error);
+        } finally {
+          try {
+            await targets.closeStore?.();
+          } catch (error) {
+            if (!hasError) {
+              hasError = true;
+              firstError = error;
+            }
+            console.error('[notifications-processor] store cleanup failed:', error);
+          }
         }
       }
+      if (signalAt !== undefined && runsUnderWatcher()) {
+        // A file-change reload sends the same signal with a 500 ms grace period before replacing
+        // the isolate. Code still running after one second was asked to stop; SIGKILL ends the
+        // Deno watcher, which otherwise outlives Deno.exit and waits for a file change.
+        const remaining = signalAt + WATCHER_RELOAD_MS - performance.now();
+        if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+        Deno.kill(Deno.pid, 'SIGKILL');
+      }
+    } finally {
+      removeListeners();
     }
-    if (signalAt !== undefined && runsUnderWatcher()) {
-      // A file-change reload sends the same signal and replaces the running code within 500 ms.
-      // Code still running after one second was asked to stop; SIGKILL ends the Deno watcher,
-      // which otherwise outlives Deno.exit and waits for a file change.
-      const remaining = signalAt + WATCHER_RELOAD_MS - performance.now();
-      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
-      Deno.kill(Deno.pid, 'SIGKILL');
-    }
-    if (failed) Deno.exitCode = 1;
+    if (hasError) throw firstError;
   };
 
   for (const sig of signals) {

@@ -286,12 +286,12 @@ host-owned signal handler, or `exitOnSignal: false` to retain process ownership.
 host-owned manual-stop teardown explicitly.
 
 Under `deno run --watch` or `--watch-hmr`, the Deno watcher outlives `Deno.exit` and waits for a
-file change. When `NETSCRIPT_WATCH_MODE=true` is set (which generated Aspire hosts set for watched
-services), a stop signal ends the whole process with `SIGKILL` once drain and cleanup finish, at
-the earliest one second after the signal. The watcher sends the same signal before reloading a
-changed file and replaces the running code within 500 ms, so reloads continue normally while a real
-stop signal ends the watcher. Without `NETSCRIPT_WATCH_MODE=true`, exit codes and drain times are
-unchanged.
+file change. When `NETSCRIPT_WATCH_MODE=true` is set and readable via `--allow-env` (which
+generated Aspire hosts set for watched services), a stop signal ends the whole process with
+`SIGKILL` once drain and cleanup finish, at the earliest one second after the signal. The watcher
+sends the same signal with a 500 ms grace period before reloading a changed file, so reloads
+continue normally while a real stop signal ends the watcher. Without a readable
+`NETSCRIPT_WATCH_MODE=true`, exit codes and drain times are unchanged.
 
 
 Compose every in-process runtime behind one bounded shutdown handle without replacing its own drain:

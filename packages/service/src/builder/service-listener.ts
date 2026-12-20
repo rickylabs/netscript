@@ -37,7 +37,11 @@ import {
   readNofileLimits,
 } from './runtime-limits.ts';
 import { ClusterListeners } from '../runtime/cluster-listener.ts';
-import { exitProcessAfterSignal, ServiceShutdownCoordinator } from './service-shutdown.ts';
+import {
+  exitProcessAfterSignal,
+  logShutdownReport,
+  ServiceShutdownCoordinator,
+} from './service-shutdown.ts';
 
 const POSIX_SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 const WINDOWS_SHUTDOWN_SIGNALS = ['SIGINT', 'SIGBREAK'] as const;
@@ -359,26 +363,34 @@ export async function startServiceListener(
   const stopWithReport = async (
     reason: 'manual' | 'signal',
     signal?: Deno.Signal,
+    detachListeners = true,
   ): Promise<ShutdownReport> => {
     try {
       return await coordinator.runShutdown(reason, signal);
     } finally {
       terminateClusterWorkers();
-      removeListeners();
+      if (detachListeners) removeListeners();
     }
   };
 
   const stopAndLog = async (reason: 'manual' | 'signal', signal?: Deno.Signal): Promise<void> => {
-    const report = await stopWithReport(reason, signal);
-    if (!shutdownLogged) {
-      shutdownLogged = true;
-      logShutdownReport(serviceLogger, serviceName, report);
-    }
-    if (reason === 'signal' && options?.exitOnSignal !== false) {
-      await exitProcessAfterSignal(
-        report.timedOut ? 2 : report.hooks.some((hook) => !hook.ok) ? 1 : 0,
-        signalAt,
-      );
+    const keepListenersForExit = reason === 'signal' && options?.exitOnSignal !== false;
+    try {
+      const report = await stopWithReport(reason, signal, !keepListenersForExit);
+      if (!shutdownLogged) {
+        shutdownLogged = true;
+        logShutdownReport(serviceLogger, serviceName, report);
+      }
+      if (keepListenersForExit) {
+        const code = report.timedOut ? 2 : report.hooks.some((hook) => !hook.ok) ? 1 : 0;
+        await exitProcessAfterSignal(code, signalAt);
+      }
+    } catch (error: unknown) {
+      if (!keepListenersForExit) throw error;
+      serviceLogger.error('Service shutdown failed', { service: serviceName, signal, error });
+      await exitProcessAfterSignal(1, signalAt);
+    } finally {
+      removeListeners();
     }
   };
 
@@ -401,13 +413,8 @@ export async function startServiceListener(
         const stopping = stopAndLog('signal', signal);
         // After synchronous abort listeners in runShutdown, so their work does not consume the reload wait.
         signalAt = performance.now();
-        void stopping.catch(async (error: unknown) => {
-          serviceLogger.error('Service shutdown failed', {
-            service: serviceName,
-            signal,
-            error,
-          });
-          if (options?.exitOnSignal !== false) await exitProcessAfterSignal(1, signalAt);
+        void stopping.catch((error: unknown) => {
+          serviceLogger.error('Service shutdown failed', { service: serviceName, signal, error });
         });
       };
       Deno.addSignalListener(signal, handler);
@@ -477,27 +484,4 @@ function toRunningServiceAddress(addr: Deno.NetAddr): RunningServiceAddress {
 /** Returns the OS signals this listener can register on the current platform. */
 export function shutdownSignalsForCurrentPlatform(): readonly RegisteredSignal[] {
   return Deno.build.os === 'windows' ? WINDOWS_SHUTDOWN_SIGNALS : POSIX_SHUTDOWN_SIGNALS;
-}
-
-function logShutdownReport(
-  serviceLogger: ReturnType<typeof createServiceLogger>,
-  serviceName: string,
-  report: ShutdownReport,
-): void {
-  const failedHooks = report.hooks.filter((hook) => !hook.ok);
-  const payload = {
-    service: serviceName,
-    reason: report.reason,
-    timedOut: report.timedOut,
-    hookCount: report.hooks.length,
-    failedHookCount: failedHooks.length,
-    hookErrors: failedHooks.map((hook) => hook.error ?? 'unknown shutdown hook failure'),
-  };
-
-  if (report.timedOut || failedHooks.length > 0) {
-    serviceLogger.warn('Service shutdown completed with issues', payload);
-    return;
-  }
-
-  serviceLogger.info('Service shutdown completed', payload);
 }

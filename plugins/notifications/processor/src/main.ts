@@ -473,12 +473,12 @@ if (import.meta.main) {
   const rawPort = env.PORT ? Number.parseInt(env.PORT, 10) : 0;
   const port = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
   const { runtime, close } = await createNotificationsProcessorRuntimeFromEnv(env);
-  let server: Deno.HttpServer<Deno.NetAddr> | undefined;
+  const serverRef: { current?: Deno.HttpServer<Deno.NetAddr> } = {};
   installNotificationsProcessorSignalShutdown({
     stopRuntime: () => runtime.stop(),
-    shutdownServer: () => server?.shutdown() ?? Promise.resolve(),
+    shutdownServer: () => serverRef.current?.shutdown() ?? Promise.resolve(),
     ...(close ? { closeStore: close } : {}),
   });
   runtime.start();
-  server = Deno.serve({ port }, runtime.fetchHealth);
+  serverRef.current = Deno.serve({ port }, runtime.fetchHealth);
 }

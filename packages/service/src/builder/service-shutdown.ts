@@ -19,9 +19,9 @@ import type {
 export const DEFAULT_DRAIN_TIMEOUT_MS = 30_000;
 
 /**
- * The Deno watcher gives the running code 500 ms after sending a stop signal before reloading a
- * changed file. Waiting until one second after the signal lets reloads complete without killing
- * the watcher, while still terminating the watcher on a real stop signal.
+ * The Deno watcher gives the running code a 500 ms grace period after sending a stop signal before
+ * reloading a changed file. Waiting until one second after the signal lets reloads replace the
+ * isolate without killing the watcher, while still terminating the watcher on a real stop signal.
  */
 const WATCHER_RELOAD_MS = 1_000;
 
@@ -51,6 +51,33 @@ export async function exitProcessAfterSignal(
     Deno.kill(Deno.pid, 'SIGKILL');
   }
   Deno.exit(exitCode);
+}
+
+/** Logs the structured summary for a completed service shutdown report. */
+export function logShutdownReport(
+  serviceLogger: {
+    readonly warn: (message: string, payload: Record<string, unknown>) => void;
+    readonly info: (message: string, payload: Record<string, unknown>) => void;
+  },
+  serviceName: string,
+  report: ShutdownReport,
+): void {
+  const failedHooks = report.hooks.filter((hook) => !hook.ok);
+  const payload = {
+    service: serviceName,
+    reason: report.reason,
+    timedOut: report.timedOut,
+    hookCount: report.hooks.length,
+    failedHookCount: failedHooks.length,
+    hookErrors: failedHooks.map((hook) => hook.error ?? 'unknown shutdown hook failure'),
+  };
+
+  if (report.timedOut || failedHooks.length > 0) {
+    serviceLogger.warn('Service shutdown completed with issues', payload);
+    return;
+  }
+
+  serviceLogger.info('Service shutdown completed', payload);
 }
 
 interface ServiceShutdownCoordinatorOptions {
