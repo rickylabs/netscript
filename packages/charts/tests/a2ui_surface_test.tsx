@@ -122,6 +122,8 @@ Deno.test('dates and view endpoints start on the local day and preserve offsets'
       ['America/New_York', '2026-03-08', '2026-03-08T05:00Z'],
       ['America/New_York', '2026-11-01', '2026-11-01T04:00Z'],
       ['Europe/Zurich', '2026-03-29', '2026-03-28T23:00Z'],
+      ['America/Havana', '2026-03-08', '2026-03-08T05:00Z'],
+      ['UTC', '0050-06-01', '0050-06-01T00:00Z'],
     ] as const
   ) {
     const view = [date, '2026-06-01T14:30:00+02:00'];
@@ -150,6 +152,61 @@ Deno.test('dates and view endpoints start on the local day and preserve offsets'
     }
   }
   assertEquals(decode('OverTime', { ...time, view: ['2026-02-30', '2026-03-01'] }).view, undefined);
+  const earlyZurich = decode('Days', {
+    ...samples.Days,
+    timeZone: 'Europe/Zurich',
+    data: [{ date: '0050-06-01', value: 1 }],
+  }).data as { date: Date }[];
+  assertEquals(earlyZurich[0].date.getUTCFullYear(), 50);
+});
+
+Deno.test('positional arrays preserve gaps and reject misaligned labels; live rejects nonpositive windows', () => {
+  const sparse: unknown[] = [1, , 3];
+  const trend = decode('Trend', {
+    values: [1, 'bad', 3],
+    before: sparse,
+  });
+  assertEquals(trend.values, [1, null, 3]);
+  assertEquals(trend.before, [1, null, 3]);
+
+  const goal = decode('Goal', { value: 10, goal: 50, pace: [10, 'bad', 30] });
+  assertEquals(goal.pace, [10, null, 30]);
+
+  const radar = decode('Radar', {
+    title: 'Profiles',
+    measures: ['A', 'B', 'C'],
+    series: [{ name: 'Team', values: [0.5, 'bad', 0.9], text: ['a', 123, 'c'] }],
+  });
+  const series = radar.series as { values: unknown[]; text?: unknown[] }[];
+  assertEquals(series[0].values, [0.5, null, 0.9]);
+  assertEquals(series[0].text, undefined);
+  assertEquals(
+    decode('Radar', {
+      title: 'Profiles',
+      measures: ['A', 123, 'C'],
+      series: [{ name: 'Team', values: [0.5, 0.6, 0.9] }],
+    }).measures,
+    [],
+  );
+
+  for (const live of [0, -1000, NaN, Infinity]) {
+    const props = decode('OverTime', { ...time, live });
+    assertEquals(props.live, undefined);
+    const html = surface('OverTime', { ...time, title: 'Invitations', live });
+    assert(!/NaN|Infinity|render-error/.test(html));
+  }
+  assertEquals(decode('OverTime', { ...time, live: 60_000 }).live, 60_000);
+
+  for (const name of ['OverTime', 'Days'] as const) {
+    const field = name === 'OverTime' ? 'x' : 'day';
+    const props = decode(name, {
+      ...samples[name],
+      [field]: '__proto__',
+      data: [{ date: '2026-06-01', value: 1 }],
+    });
+    const row = (props.data as Record<string, unknown>[])[0];
+    assertEquals(Object.hasOwn(row, ''), false);
+  }
 });
 
 Deno.test('malformed data, prototype names and injected slots stay inert', () => {

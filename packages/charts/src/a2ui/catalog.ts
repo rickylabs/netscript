@@ -115,7 +115,7 @@ const schemas = [
     parts: list(measure),
     count: measure,
     view: pair({ anyOf: [number, text] }),
-    live: number,
+    live: { type: 'number', exclusiveMinimum: 0 },
     scale,
     curve,
     rest: choice(['peak', 'last']),
@@ -224,6 +224,6 @@ export const CHARTS_A2UI_CATALOG: A2uiCatalogDefinition = freeze({
   catalogId: CHARTS_CATALOG_ID,
   title: 'NetScript charts',
   instructions:
-    'Use column names to read rows. Send dates as ISO 8601 text. A date without a time starts at midnight in timeZone, which defaults to UTC.',
+    'Use column names to read rows. Send dates as ISO 8601 text (OverTime also accepts numbers). A date or timestamp without an offset is resolved in timeZone, which defaults to UTC.',
   components: Object.fromEntries(schemas.map((schema) => [schema.name, schema])),
 });

@@ -3,6 +3,16 @@ import { momentOf } from '../model/axes/time-ticks.ts';
 
 type Bag = Record<string, unknown>;
 const safe = (key: string) => key !== '__proto__' && key !== 'prototype' && key !== 'constructor';
+const patterns = new Map<string, RegExp>();
+
+function patternOf(source: string): RegExp {
+  let compiled = patterns.get(source);
+  if (!compiled) {
+    compiled = new RegExp(source);
+    patterns.set(source, compiled);
+  }
+  return compiled;
+}
 
 function position(value: unknown, zone: string): number | Date | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -37,7 +47,12 @@ function decode(schema: Bag, value: unknown): unknown {
     case 'boolean':
       return typeof value === 'boolean' ? value : undefined;
     case 'number':
-      return Number.isFinite(value) ? value : undefined;
+      if (!Number.isFinite(value)) return undefined;
+      if (
+        typeof schema.exclusiveMinimum === 'number' &&
+        (value as number) <= schema.exclusiveMinimum
+      ) return undefined;
+      return value;
     case 'string':
       if (
         typeof value !== 'string' || (schema.not && decode(schema.not as Bag, value) !== undefined)
@@ -46,14 +61,27 @@ function decode(schema: Bag, value: unknown): unknown {
       }
       if (
         typeof schema.pattern === 'string' &&
-        (!new RegExp(schema.pattern).test(value) || !Number.isFinite(Number(value)))
+        (!patternOf(schema.pattern).test(value) || !Number.isFinite(Number(value)))
       ) return undefined;
       return value;
     case 'array': {
       if (!Array.isArray(value) || (schema.minItems === 2 && value.length !== 2)) return undefined;
-      const items = value.map((item) => decode(schema.items as Bag, item));
-      if (schema.minItems === 2 && items.includes(undefined)) return undefined;
-      return items.filter((item) => item !== undefined);
+      const itemSchema = schema.items as Bag;
+      const acceptsNull = Array.isArray(itemSchema.anyOf) &&
+        itemSchema.anyOf.some((option: Bag) => option.type === 'null');
+      const strictStrings = itemSchema.type === 'string';
+      const items: unknown[] = [];
+      for (let i = 0; i < value.length; i++) {
+        const decoded = i in value ? decode(itemSchema, value[i]) : undefined;
+        if (decoded !== undefined) {
+          items.push(decoded);
+        } else if (schema.minItems === 2 || strictStrings) {
+          return undefined;
+        } else if (acceptsNull) {
+          items.push(null);
+        }
+      }
+      return items;
     }
     case 'object': {
       if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -119,9 +147,11 @@ export function chartProps(
     }
     const zone = String(props.timeZone ?? 'UTC');
     const column = String(props.x ?? props.day);
-    for (const row of props.data as Bag[]) {
-      const parsed = position(row[column], zone);
-      row[column] = schema.name === 'Days' && typeof parsed === 'number' ? null : parsed;
+    if (column) {
+      for (const row of props.data as Bag[]) {
+        const parsed = position(row[column], zone);
+        row[column] = schema.name === 'Days' && typeof parsed === 'number' ? null : parsed;
+      }
     }
     if (Array.isArray(props.view)) {
       const view = props.view.map((value) => position(value, zone));

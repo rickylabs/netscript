@@ -15,8 +15,12 @@ import type { RadarProps } from '../src/plots/radar.tsx';
 import type { FlowProps } from '../src/plots/flow.tsx';
 import type { SwarmProps } from '../src/plots/swarm.tsx';
 import { assert, assertEquals } from '@std/assert';
-import { CHARTS_A2UI_CATALOG, CHARTS_CATALOG_COMPONENT_ENTRIES } from '../src/a2ui/mod.ts';
-import { CHART_QUESTIONS, type ChartQuestion } from '../src/domain/questions.ts';
+import {
+  CHARTS_A2UI_CATALOG,
+  CHARTS_CATALOG_COMPONENT_ENTRIES,
+  CHARTS_CATALOG_ID,
+} from '../src/a2ui/mod.ts';
+import { CHART_QUESTIONS, CHART_SETTINGS, type ChartQuestion } from '../src/domain/questions.ts';
 type Row = { name: string; amount: number; day: Date };
 type Props = {
   OverTime: OverTimeProps<Row>;
@@ -171,7 +175,19 @@ const expected = {
   Flow: { ...common, links: true },
   Swarm: { ...common, groups: true, max: false },
 } satisfies Contract;
-Deno.test('wire keys and required flags match all sixteen prop interfaces', () => {
+function assertDeepFrozen(value: unknown, path = 'root'): void {
+  if (!value || typeof value !== 'object') return;
+  assert(Object.isFrozen(value), `${path} is not frozen`);
+  for (const [key, child] of Object.entries(value)) {
+    assertDeepFrozen(child, `${path}.${key}`);
+  }
+}
+
+Deno.test('wire keys, nested shapes, enums, freezing and required flags match all sixteen prop interfaces', () => {
+  assertEquals(CHARTS_CATALOG_ID, 'https://netscript.dev/a2ui/charts/v1.0/catalog.json');
+  assertEquals(CHARTS_A2UI_CATALOG.catalogId, CHARTS_CATALOG_ID);
+  assertDeepFrozen(CHARTS_A2UI_CATALOG, 'CHARTS_A2UI_CATALOG');
+  assertDeepFrozen(CHARTS_CATALOG_COMPONENT_ENTRIES, 'CHARTS_CATALOG_COMPONENT_ENTRIES');
   const components = CHARTS_A2UI_CATALOG.components!;
   assertEquals(Object.keys(components).sort(), Object.keys(expected).sort());
   assertEquals(
@@ -190,7 +206,51 @@ Deno.test('wire keys and required flags match all sixteen prop interfaces', () =
     );
     const key = (name === 'OverTime' ? 'time' : name.toLowerCase()) as ChartQuestion;
     assertEquals(schema.properties!.form?.enum, CHART_QUESTIONS[key]);
-    assert(Object.isFrozen(schema.properties));
-    if (schema.properties!.form) assert(Object.isFrozen(schema.properties!.form.enum));
   }
+  const propKeys = (schema: Record<string, unknown>) =>
+    Object.keys(schema.properties as Record<string, unknown>).sort();
+  assertEquals(components.OverTime.properties!.live.exclusiveMinimum, 0);
+  assertEquals(components.OverTime.properties!.scale.enum, ['linear', 'log']);
+  assertEquals(components.OverTime.properties!.curve.enum, [...CHART_SETTINGS.curve]);
+  assertEquals(components.OverTime.properties!.rest.enum, ['peak', 'last']);
+  assertEquals(components.OverTime.properties!.status.enum, [
+    'ready',
+    'loading',
+    'empty',
+    'unavailable',
+    'partial',
+  ]);
+  assertEquals(components.Trend.properties!.tone.enum, [1, 2, 3, 4, 5, 6, 7, 8, 'quiet']);
+  assertEquals(components.Trend.properties!.curve.enum, [...CHART_SETTINGS.curve]);
+  assertEquals(propKeys(components.OverTime.properties!.goal), ['label', 'value']);
+  assertEquals(propKeys(components.OverTime.properties!.before), ['label', 'y']);
+  assertEquals(
+    propKeys(components.OverTime.properties!.parts.items as Record<string, unknown>),
+    ['label', 'y'],
+  );
+  assertEquals(propKeys(components.OverTime.properties!.count), ['label', 'y']);
+  assertEquals(
+    propKeys(components.Spread.properties!.data.items as Record<string, unknown>),
+    ['count', 'from', 'to'],
+  );
+  assertEquals(
+    propKeys(components.Rows.properties!.parts.items as Record<string, unknown>),
+    ['label', 'value'],
+  );
+  assertEquals(
+    propKeys(components.Scatter.properties!.ratios.items as Record<string, unknown>),
+    ['label', 'value'],
+  );
+  assertEquals(
+    propKeys(components.Radar.properties!.series.items as Record<string, unknown>),
+    ['name', 'text', 'tone', 'values'],
+  );
+  assertEquals(
+    propKeys(components.Flow.properties!.links.items as Record<string, unknown>),
+    ['from', 'to', 'value'],
+  );
+  assertEquals(
+    propKeys(components.Swarm.properties!.groups.items as Record<string, unknown>),
+    ['name', 'tone', 'values'],
+  );
 });

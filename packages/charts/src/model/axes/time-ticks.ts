@@ -28,29 +28,21 @@ const MONDAY = -3 * DAY;
 
 /** Milliseconds that the wall clock of a zone is ahead of UTC at a moment. */
 function offsetAt(moment: number, timeZone: string): number {
+  const n = 'numeric' as const;
   const clock = dateFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
+    year: n,
+    month: n,
+    day: n,
+    hour: n,
+    minute: n,
+    second: n,
   });
-  const parts: Record<string, number> = {};
-  for (const { type, value } of clock.formatToParts(moment)) {
-    parts[type] = Number(value);
-  }
-  const wall = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second,
-  );
-  return wall - Math.floor(moment / SECOND) * SECOND;
+  const p: Record<string, number> = {};
+  for (const { type, value } of clock.formatToParts(moment)) p[type] = +value;
+  const wall = new Date(Date.UTC(2000, 0, 1, p.hour, p.minute, p.second));
+  return wall.setUTCFullYear(p.year, p.month - 1, p.day) - Math.floor(moment / SECOND) * SECOND;
 }
 
 /**
@@ -103,7 +95,7 @@ export function timeTicks(
   // A day can have 23 hours and a month 28 days, so a step may be a little longer than the rows.
   const [length, unit, months = 1] =
     STEPS.find(([length]) => length > rows * 0.9 && (high - low) / length <= MOST) ??
-      STEPS[STEPS.length - 1];
+      STEPS.at(-1)!;
   const wall = low + offsetAt(low, timeZone);
   const day = new Date(wall);
   // Months have no fixed length. They count from 2000, so steps of many years end on round ones.
