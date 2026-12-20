@@ -351,6 +351,7 @@ function chooseFile(file: string): void {
       other.tabIndex = selected ? 0 : -1;
       const panel = document.getElementById(other.getAttribute('aria-controls')!)!;
       panel.toggleAttribute('data-selected', selected);
+      if (!selected && open && panel.contains(open.name)) close();
       if (selected) select<HTMLElement>(panel, 'pre').forEach(syncPre);
     }
   }
