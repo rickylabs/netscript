@@ -1,0 +1,82 @@
+.ns-dashboard[data-layout='dashboard'] {
+  --ns-topbar-height: 76px;
+  --ns-topbar-rule: var(--ns-ink);
+  & .ns-dashboard__content {
+    max-width: 84rem;
+  }
+  & .ns-dashboard__nav-item {
+    font: var(--ns-weight-label) var(--ns-text-label) / 1.3 var(--ns-font-label);
+    text-transform: var(--ns-label-case);
+    letter-spacing: var(--ns-tracking-label);
+    color: var(--ns-fg);
+    border: 2px solid transparent;
+    border-radius: var(--ns-nav-radius);
+    &:is([aria-current='page'], [data-state='selected']) {
+      color: var(--ns-block-fg);
+      background: var(--ns-block-yellow);
+      border-color: var(--ns-ink);
+    }
+  }
+}
+@media (min-width: 1025px) {
+  .ns-dashboard[data-layout='dashboard'][data-sidebar-presentation='auto']:not([data-nav='false']) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'sidebar topbar' 'main main';
+    & > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
+      position: static;
+      height: var(--ns-topbar-height);
+      background: var(--ns-bg);
+      border: 0;
+      border-block-end: 2px solid var(--ns-ink);
+    }
+    & > .ns-dashboard__sidebar {
+      flex-direction: row;
+      align-items: center;
+      overflow: hidden;
+      padding-inline-start: var(--ns-page-gutter);
+    }
+    & .ns-dashboard__sidebar-header {
+      padding: 0 var(--ns-space-5) 0 0;
+      border: 0;
+      min-height: 0;
+    }
+    & :is(.ns-dashboard__sidebar-body, .ns-dashboard__nav-list, .ns-dashboard__nav-group, [data-part='nav-section']) {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: var(--ns-space-1-5);
+      padding: 0;
+    }
+    & .ns-dashboard__sidebar-body {
+      overflow: auto hidden;
+      padding: var(--ns-space-1);
+    }
+    & .ns-dashboard__nav-item {
+      padding-inline: var(--ns-space-2-5);
+      min-height: var(--ns-space-8);
+      white-space: nowrap;
+    }
+    & :is(.ns-dashboard__nav-divider, span.ns-dashboard__nav-group-label),
+    & .ns-dashboard__nav-item:has(.ns-dashboard__nav-label) .ns-dashboard__nav-icon {
+      display: none;
+    }
+    @media (max-width: 79rem) {
+      & .ns-dashboard__sidebar-header {
+        padding-inline-end: var(--ns-space-2);
+      }
+      & .ns-dashboard__nav-list {
+        gap: var(--ns-space-0-5);
+      }
+      & .ns-dashboard__nav-item {
+        padding-inline: var(--ns-space-1);
+      }
+    }
+    & .ns-dashboard__sidebar-footer:not(:has(:is(button, a, input, select, textarea, [tabindex]))) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+}

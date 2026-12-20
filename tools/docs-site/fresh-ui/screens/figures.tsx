@@ -23,6 +23,7 @@ export function Figures({ figures, action }: {
           deltaTone={figure.tone}
           detail={figure.detail}
           icon={<Icon name={figure.icon} size={16} />}
+          blockbars={<Trend values={figure.weeks} form='bars' />}
           sparkline={
             <Trend
               values={figure.weeks}

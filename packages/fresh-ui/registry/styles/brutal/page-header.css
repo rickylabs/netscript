@@ -1,0 +1,10 @@
+.ns-page-header {
+  & .ns-page-header__title {
+    font-weight: var(--ns-weight-title);
+    letter-spacing: var(--ns-tracking-title);
+    font-size: min(var(--ns-text-title), 12vw);
+  }
+  & .ns-page-header__actions {
+    gap: var(--ns-space-3);
+  }
+}

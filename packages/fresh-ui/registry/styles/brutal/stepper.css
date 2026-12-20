@@ -1,0 +1,39 @@
+.ns-stepper > [data-part='step'] {
+  & > [data-part='indicator'] {
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--ns-ink);
+    background: var(--ns-ink);
+    color: var(--ns-ink-fg);
+    border-radius: 50%;
+    font: var(--ns-weight-label) var(--ns-text-label) / 1 var(--ns-font-label);
+  }
+  &[data-status='complete'] > [data-part='indicator'] {
+    color: var(--ns-block-fg);
+    background: var(--ns-block-green);
+  }
+  &[data-status='error'] > [data-part='indicator'] {
+    color: var(--ns-block-fg);
+    background: var(--ns-block-pink);
+  }
+  &[data-status='upcoming'] > [data-part='indicator'] {
+    color: var(--ns-muted-fg);
+    background: var(--ns-card);
+    border-color: var(--ns-border-control);
+  }
+  & > [data-part='connector'] {
+    border-color: var(--ns-border-control);
+    border-block-start-width: 2px;
+  }
+  &:not([data-status='complete']) > [data-part='connector'] {
+    border-block-start-style: dashed;
+  }
+}
+.ns-stepper[data-orientation='vertical'] > [data-part='step'] > [data-part='connector'] {
+  border-block-start: none;
+  border-inline-start-width: 2px;
+  inset-block-start: 26px;
+}
+.ns-stepper[data-orientation='vertical'] > [data-part='step']:not([data-status='complete']) > [data-part='connector'] {
+  border-inline-start-style: dashed;
+}

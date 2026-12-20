@@ -1,0 +1,25 @@
+.ns-badge:is([data-emphasis='subtle'], [data-emphasis='outline']):not([data-form-badges] *) {
+  border: 2px solid var(--ns-ink);
+  border-radius: var(--ns-radius-full);
+  font: var(--ns-weight-label) var(--ns-text-label) / 1.25 var(--ns-font-label);
+  min-block-size: 26px;
+  padding: 3px var(--ns-space-2-5);
+  color: var(--ns-block-fg);
+  background: var(--ns-block-yellow);
+  &[data-variant='success'] {
+    background: var(--ns-block-green);
+  }
+  &:is([data-variant='secondary'], [data-variant='info']) {
+    background: var(--ns-block-blue);
+  }
+  &[data-variant='destructive'] {
+    background: var(--ns-block-pink);
+  }
+  &[data-variant='muted'] {
+    background: var(--ns-card);
+    color: var(--ns-fg);
+  }
+  &[data-prefer-dot] .ns-badge__icon {
+    display: none;
+  }
+}

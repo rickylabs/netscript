@@ -1,0 +1,20 @@
+.ns-avatar[data-scope='avatar'] {
+  border: 2px solid var(--ns-ink);
+  border-radius: var(--ns-radius-avatar);
+  color: var(--ns-block-fg);
+  background: var(--ns-block-yellow);
+  font: var(--ns-weight-label) var(--ns-text-label) / 1 var(--ns-font-label);
+  &[data-color='2'] {
+    background: var(--ns-block-blue);
+  }
+  &[data-color='3'] {
+    background: var(--ns-block-pink);
+  }
+  &[data-color='4'] {
+    background: var(--ns-block-green);
+  }
+  &[data-color='5'] {
+    background: var(--ns-block-purple);
+    color: var(--ns-fg);
+  }
+}

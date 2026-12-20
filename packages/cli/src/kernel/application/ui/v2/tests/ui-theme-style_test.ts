@@ -87,7 +87,17 @@ function testTokens(): TokenEnginePort {
     defaults: () =>
       Promise.resolve({
         preset: 'plain',
-        presets: ['plain', 'own', 'cupertino', 'tonal', 'fluent', 'liquid', 'bloom', 'ledger'],
+        presets: [
+          'plain',
+          'own',
+          'cupertino',
+          'tonal',
+          'fluent',
+          'liquid',
+          'bloom',
+          'brutal',
+          'ledger',
+        ],
         sources: {},
       }),
     outputFiles: () => Promise.resolve(['tokens.css']),
@@ -257,7 +267,14 @@ Deno.test('the built-in styles add their rules to the installed files and switch
   const table = await fs.readFile('/app/assets/ui/responsive-table.css');
   const button = await fs.readFile(CSS);
   for (
-    const style of ['style-bloom', 'style-cupertino', 'style-fluent', 'style-liquid', 'style-tonal']
+    const style of [
+      'style-bloom',
+      'style-brutal',
+      'style-cupertino',
+      'style-fluent',
+      'style-liquid',
+      'style-tonal',
+    ]
   ) {
     assertEquals((await apply('ns2_' + style.slice(6))).style, style);
     assertEquals((await readUiConfig('/app', fs)).style, style);
@@ -271,7 +288,10 @@ Deno.test('the built-in styles add their rules to the installed files and switch
       "[data-state='selected']",
     );
     const styledButton = await fs.readFile(CSS);
-    if (style === 'style-bloom') {
+    if (style === 'style-brutal') {
+      assertStringIncludes(installed, '--ns-block-yellow');
+      assertStringIncludes(styledButton, '--ns-ink-fg');
+    } else if (style === 'style-bloom') {
       assertStringIncludes(installed, '--ns-bloom-line');
       assertStringIncludes(styledButton, '--ns-bloom-peach');
     } else if (style === 'style-fluent') {

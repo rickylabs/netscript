@@ -1,0 +1,25 @@
+.ns-card[data-variant='default']:not(.ns-stats-grid__card) {
+  border: 2px solid var(--ns-ink);
+  border-radius: var(--ns-radius-card);
+  box-shadow: var(--ns-shadow-xs);
+  & > .ns-card__header {
+    border-bottom: 2px solid var(--ns-ink);
+  }
+  & > .ns-card__header + .ns-card__body {
+    padding-block-start: var(--ns-component-card-padding);
+  }
+  & .ns-card__title {
+    font: var(--ns-weight-heading) var(--ns-text-heading) / 1.25 var(--ns-font-heading);
+  }
+  & > .ns-card__footer {
+    border-block-start: 2px solid var(--ns-ink);
+    padding-block: var(--ns-space-4);
+    background: var(--ns-bg);
+    border-end-start-radius: calc(var(--ns-radius-card) - 2px);
+    border-end-end-radius: calc(var(--ns-radius-card) - 2px);
+  }
+  &:has(> .ns-responsive-table) > .ns-card__header {
+    padding-block: var(--ns-space-4);
+    border: 0;
+  }
+}
