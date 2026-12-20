@@ -122,9 +122,9 @@ body:has(.shop-app) { padding: 0; }
 .shop-editor .ns-progress { margin-block-start: var(--ns-space-3); }
 /* Field shortcuts supplement the form for a single visible order. */
 html:not([data-component-style='style-tonal']) .shop-editor-avatar,
-html:not([data-component-style='style-tonal'], [data-component-style='style-liquid']) .shop-shortcuts,
-html:not([data-component-style='style-liquid']) .shop-shortcuts :is([data-part='count'], [data-part='separator']) { display: none; }
-html:is([data-component-style='style-tonal'], [data-component-style='style-liquid']):has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
+html:not([data-component-style='style-tonal'], [data-component-style='style-liquid'], [data-component-style='style-bloom']) .shop-shortcuts,
+html:not([data-component-style='style-liquid'], [data-component-style='style-bloom']) .shop-shortcuts :is([data-part='count'], [data-part='separator']) { display: none; }
+html:is([data-component-style='style-tonal'], [data-component-style='style-liquid'], [data-component-style='style-bloom']):has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
 .shop-shipping { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-4); }
 .shop-note { grid-column: 1 / -1; }
 .shop-detail form { container-type: inline-size; }
@@ -198,6 +198,68 @@ html[data-component-style='style-liquid'] .shop-page:has(> .shop-editor) {
     & .ns-detail-layout__aside > .shop-widget { grid-column: 2; grid-row: 5 / span 3; }
     & .shop-shortcuts { grid-row: 6; }
     & .ns-detail-layout__aside > [role='status'] { grid-row: 7; }
+  }
+}
+/* Bloom puts the selected order beside its list and a payment reminder beside the figures. */
+html:not([data-component-style='style-bloom']) :is(
+  .shop-unpaid, .shop-order-count, .shop-recent, .shop-order-summary, .shop-weeks,
+  .ns-stats-grid__badge:has(.shop-figure-action), .shop-editor button[type='submit'] [data-part='icon-end'] > svg
+) { display: none; }
+.shop-weeks {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  color: var(--ns-fg);
+  background: var(--ns-card);
+  box-shadow: 0 var(--ns-shadow-overlay-y) var(--ns-shadow-overlay-blur) -8px var(--ns-shadow-overlay-color);
+  border-radius: var(--ns-radius-input);
+  inline-size: min(22rem, 94vw);
+  max-block-size: 90dvh;
+  & .ns-card__header { flex-direction: row; justify-content: space-between; align-items: center; }
+  & .ns-plot { height: var(--ns-space-14); }
+  &::backdrop { background: color-mix(in srgb, var(--ns-bg) 35%, transparent); }
+  & .shop-row { margin-block: var(--ns-space-3); }
+}
+html[data-component-style='style-bloom'] .shop-page {
+  grid-template-columns: minmax(0, 1fr);
+  & .shop-shipping { grid-template-columns: minmax(0, 1fr); }
+  & .shop-tools { container-type: inline-size; }
+  & .shop-tools > .shop-filters { flex-basis: min(100%, 20rem); max-inline-size: 21rem; }
+  & .shop-tools > .shop-filters .ns-input-frame { flex-basis: min(100%, 13rem); }
+  @container (width >= 38rem) {
+    & .shop-orders .shop-person > span:has(> strong) { display: flex; flex-direction: column-reverse; gap: var(--ns-space-1); }
+  }
+  & .shop-order-prefix { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  & .shop-unpaid { display: flex; }
+  & .ns-alert__icon:has(.shop-unpaid) > svg { display: none; }
+  & .shop-order-summary { width: 100%; }
+  & .shop-recent {
+    flex-basis: 100%;
+    font: var(--ns-weight-heading) clamp(1.75rem, 3vw, 2.5rem) / 1.1 var(--ns-font-heading);
+    letter-spacing: -0.04em;
+    margin: 0 0 var(--ns-space-3);
+  }
+  & .shop-editor-total { display: none; }
+  & :is(.shop-editor, .shop-detail, .ns-detail-layout__aside) { display: contents; }
+  & .ns-detail-layout__aside > [role='alert'] { grid-row: 3; }
+  & > .ns-card, & .ns-detail-layout__main, & .ns-detail-layout__aside > * { min-inline-size: 0; }
+  @media (min-width: 70rem) {
+    padding-block-start: var(--ns-space-7);
+    & > .ns-page-header { margin-block-end: var(--ns-space-5); }
+    row-gap: var(--ns-space-12);
+    column-gap: var(--ns-space-4);
+    &:has(> .shop-editor) {
+      grid-template-columns: minmax(0, 1fr) 11rem min(20%, 14.25rem);
+      align-items: start;
+      & > .ns-page-header { grid-column: 1 / -1; }
+      & > .ns-stats-grid { grid-column: 1 / 3; grid-row: 2; }
+      & .ns-detail-layout__aside > [role='alert'] { grid-column: 3; grid-row: 2; align-self: stretch; }
+      & > .ns-card { grid-column: 1; grid-row: 3; margin-inline-end: var(--ns-space-4); }
+      & .ns-detail-layout__main { grid-column: 2 / -1; grid-row: 3 / span 2; }
+      & .shop-shortcuts { grid-column: 1; grid-row: 4; }
+      & .ns-detail-layout__aside > [role='status'] { grid-column: 1; grid-row: 5; }
+      & .ns-detail-layout__aside > .shop-widget { grid-column: 2 / -1; grid-row: 5; }
+    }
   }
 }
 /* A closed dialog and a closed menu stand open on the page, with the markup of the component. */

@@ -63,7 +63,7 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
   language('apple-classic', 'Apple Classic', 'Slate', 'Blue', 'comfortable', 'B'),
   language('fluent-2-web', 'Fluent 2 Web', 'Neutral', 'Blue', 'comfortable', 'B'),
   { ...language('tonal', 'Tonal', 'Mauve', 'Violet'), style: 'style-tonal' },
-  language('bloom', 'Bloom', 'Mauve', 'Violet', 'comfortable', 'B'),
+  { ...language('bloom', 'Bloom', 'Mauve', 'Violet', 'comfortable', 'B'), style: 'style-bloom' },
   {
     ...language('cupertino', 'Cupertino', 'Slate', 'Blue', 'comfortable', 'B'),
     style: 'style-cupertino',

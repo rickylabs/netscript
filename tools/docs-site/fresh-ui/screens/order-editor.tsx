@@ -13,10 +13,13 @@ import { Input } from '@app/components/ui/input.tsx';
 import { Item } from '@app/components/ui/item.tsx';
 import { Progress } from '@app/components/ui/progress.tsx';
 import { Select } from '@app/components/ui/select.tsx';
+import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
 import { Switch } from '@app/components/ui/switch.tsx';
 import { Textarea } from '@app/components/ui/textarea.tsx';
 import { money, ORDER_COUNTS, ORDER_STATUS, ORDERS, type ShopOrder } from './shop.ts';
 import { Widget } from './shell.tsx';
+
+const unpaid = ORDERS.filter((order) => order.status === 'awaiting').slice(0, 2);
 
 interface Shipping {
   email: string;
@@ -78,6 +81,37 @@ function RecentActivity() {
         ))}
       </Item.Group>
     </Widget>
+  );
+}
+
+function OrderSummary({ amount, tracking }: { amount: number; tracking: string }) {
+  return (
+    <StatsGrid columns={2} class='shop-order-summary'>
+      <StatsGrid.Card
+        label='Amount'
+        value={money(amount)}
+        badge={
+          <IconButton
+            label='Edit discount'
+            variant='outline'
+            icon={<Icon name='pencil' size={16} />}
+            onClick={() => document.getElementById('discount')?.focus()}
+          />
+        }
+      />
+      <StatsGrid.Card
+        label='Tracking'
+        value={tracking || 'Not set'}
+        badge={
+          <IconButton
+            label='Edit tracking'
+            variant='outline'
+            icon={<Icon name='pencil' size={16} />}
+            onClick={() => document.getElementById('tracking')?.focus()}
+          />
+        }
+      />
+    </StatsGrid>
   );
 }
 
@@ -153,7 +187,10 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
             <Card class='shop-widget'>
               <Card.Header>
                 <Avatar class='shop-editor-avatar' name={customer} size='lg' aria-hidden='true' />
-                <h2 class='ns-card__title'>Order {id}</h2>
+                <h2 class='ns-card__title'>
+                  <span class='shop-order-prefix'>Order</span>
+                  {' ' + id}
+                </h2>
                 <span class='shop-editor-status'>
                   <Badge variant={ORDER_STATUS[order.status].variant}>
                     {ORDER_STATUS[order.status].label}
@@ -162,8 +199,9 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
                 </span>
                 <Card.Description>
                   {customer} · {city}
-                  <span class='shop-editor-total'>{' · '}{money(order.total)}</span>
+                  <span class='shop-editor-total'>{' · ' + money(order.total)}</span>
                 </Card.Description>
+                <OrderSummary amount={order.total} tracking={value.tracking} />
               </Card.Header>
               <Card.Body>
                 <FieldGroup legend='Customer' class='shop-shipping'>
@@ -253,7 +291,9 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
                   {drafts[id] ? 'Unsaved changes' : saved[id] && 'Saved in this preview.'}
                 </span>
                 <Button variant='ghost' onClick={discard}>Cancel</Button>
-                <Button type='submit'>Save changes</Button>
+                <Button type='submit' icon={<Icon name='check' size={18} />} iconPosition='right'>
+                  Save changes
+                </Button>
               </Card.Footer>
             </Card>
           </form>
@@ -268,6 +308,21 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
           </Alert>
           <Alert
             variant='warning'
+            icon={
+              <>
+                <Icon name='alert-triangle' />
+                <span class='shop-unpaid'>
+                  {unpaid.map((row) => (
+                    <Avatar key={row.id} name={row.customer} data-color={row.avatar} />
+                  ))}
+                  <Avatar
+                    name='Other unpaid orders'
+                    initials={'+' + (ORDER_COUNTS.awaiting - unpaid.length)}
+                    data-color='3'
+                  />
+                </span>
+              </>
+            }
             title={`${ORDER_COUNTS.awaiting} orders are awaiting payment`}
             description='Review the unpaid orders before you ship them.'
             action={<Button variant='ghost' onClick={reviewPayments}>Review orders</Button>}

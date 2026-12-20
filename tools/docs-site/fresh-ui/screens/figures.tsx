@@ -1,16 +1,21 @@
+import type { VNode } from 'preact';
 import { Trend } from '@netscript/charts/trend';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
 import type { ShopFigure } from './shop.ts';
 
 /** The same five weeks on Overview and Orders. The figure states the change in text too. */
-export function Figures({ figures }: { figures: readonly ShopFigure[] }) {
+export function Figures({ figures, action }: {
+  figures: readonly ShopFigure[];
+  action?: (figure: ShopFigure) => VNode;
+}) {
   return (
     <StatsGrid columns={4}>
       {figures.map((figure) => (
         <StatsGrid.Card
-          key={figure.label}
+          key={figure.id}
           label={figure.label}
+          badge={action?.(figure)}
           value={figure.value}
           change={figure.change}
           delta='up'

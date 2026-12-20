@@ -658,7 +658,8 @@
           "language": "bloom",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-bloom"
         },
         "netscript": {
           "kind": "theme",
@@ -4352,6 +4353,99 @@
           "stats-grid": "packages/fresh-ui/registry/styles/liquid/stats-grid.css",
           "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/liquid/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-bloom",
+      "type": "registry:style",
+      "title": "Bloom",
+      "description": "Pastel cards, large figures, round controls and a floating bar for the selected rows.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/action-bar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/bloom/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/bloom/action-bar.css",
+          "alert": "packages/fresh-ui/registry/styles/bloom/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/bloom/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/bloom/badge.css",
+          "button": "packages/fresh-ui/registry/styles/bloom/button.css",
+          "card": "packages/fresh-ui/registry/styles/bloom/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/bloom/choice-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/bloom/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/bloom/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/bloom/page-header.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/bloom/responsive-table.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/bloom/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/bloom/toggle-group.css"
         }
       }
     },

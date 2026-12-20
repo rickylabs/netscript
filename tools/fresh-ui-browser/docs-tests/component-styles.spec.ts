@@ -42,14 +42,18 @@ test('changing the preset replaces its component sheets and keeps the selected o
   await expect(order).toBeChecked();
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
-  for (const theme of ['cupertino', 'tonal', 'fluent', 'liquid', 'studio-utility']) {
+  for (const theme of ['cupertino', 'tonal', 'fluent', 'liquid', 'bloom', 'studio-utility']) {
     await pick(page, 'theme', theme);
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
     const style = shared ? 'style-utility' : `style-${theme}`;
     await expect(root).toHaveAttribute('data-component-style', style);
     await expect(frame.locator('.shop-shortcuts')).toBeVisible({
-      visible: theme === 'tonal' || theme === 'liquid',
+      visible: theme === 'tonal' || theme === 'liquid' || theme === 'bloom',
+    });
+    await expect(frame.locator('.shop-order-summary')).toBeVisible({ visible: theme === 'bloom' });
+    await expect(frame.locator('.shop-figure-action').first()).toBeVisible({
+      visible: theme === 'bloom',
     });
     await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
     await expect(frame.locator('.shop-editor-status')).toBeVisible({
@@ -474,7 +478,7 @@ test(
     expect(price.x + price.width).toBeCloseTo(subtitle.x + subtitle.width, 0);
     const warning = await page.locator('.ns-alert[data-variant=warning]')
       .boundingBox();
-    const summary = await page.locator('.ns-stats-grid').boundingBox();
+    const summary = await page.locator('.shop-page > .ns-stats-grid').boundingBox();
     expect(warning!.y + warning!.height).toBeLessThan(summary!.y);
     const table = (await list.boundingBox())!;
     const form = (await editor.boundingBox())!;
@@ -519,7 +523,9 @@ test(
         });
         expect(bounds[0]).toBeLessThanOrEqual(bounds[1]);
         const banner = await page.locator('.ns-alert[data-variant=warning]').boundingBox();
-        expect(banner!.y).toBeLessThan((await page.locator('.ns-stats-grid').boundingBox())!.y);
+        expect(banner!.y).toBeLessThan(
+          (await page.locator('.shop-page > .ns-stats-grid').boundingBox())!.y,
+        );
         const fits = await page.locator('#order-search').evaluate((input: HTMLInputElement) => {
           const style = getComputedStyle(input);
           const ctx = document.createElement('canvas').getContext('2d')!;
