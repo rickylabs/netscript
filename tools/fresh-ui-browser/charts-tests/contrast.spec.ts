@@ -1,7 +1,12 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { chart, openCharts } from './support.ts';
 
-test.use({ contextOptions: { reducedMotion: 'reduce' }, deviceScaleFactor: 2 });
+test.use({
+  // In WebKit, the pictures of Playwright need a style that the security policy of the page refuses.
+  bypassCSP: true,
+  contextOptions: { reducedMotion: 'reduce' },
+  deviceScaleFactor: 2,
+});
 
 type Color = readonly [red: number, green: number, blue: number];
 

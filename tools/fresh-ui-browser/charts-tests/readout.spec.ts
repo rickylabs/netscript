@@ -98,7 +98,7 @@ test('a long name is complete in the key and in the table', async ({ page }) => 
   expect(await figure.locator('[data-part=key] > bdi').first().evaluate(cut)).toBe(false);
   await page.mouse.move(2, 2);
   await figure.locator('summary').click();
-  expect(await figure.locator('thead bdi').nth(1).evaluate(cut)).toBe(false);
+  expect(await figure.locator('thead th').nth(1).evaluate(cut)).toBe(false);
 });
 
 test('in a narrow chart, the values take the place of the key', async ({ page }) => {
