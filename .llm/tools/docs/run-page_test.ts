@@ -36,6 +36,25 @@ Deno.test('extractSteps pairs results, preserves command lines and records annot
   });
   assertEquals(steps[1]?.skip, 'skip daemon');
   assertEquals(extractSteps('~~~ts\nfoo()\n~~~\n<!-- role: result -->\n~~~bash\nno\n~~~'), []);
+
+  // Margin note between a command and its result keeps the result attached; heredoc `$ ` stays literal.
+  const withNoteAndHeredoc = `<!-- role: code -->
+~~~bash
+$ cat <<'EOF'
+$ kept-literal
+EOF
+~~~
+<!-- role: margin-note -->
+Ports vary per run.
+<!-- role: result -->
+~~~text
+$ kept-literal
+~~~
+`;
+  const parsed = extractSteps(withNoteAndHeredoc);
+  assertEquals(parsed.length, 1);
+  assertEquals(parsed[0]!.command, "cat <<'EOF'\n$ kept-literal\nEOF");
+  assertEquals(parsed[0]!.expected, [{ line: 11, text: '$ kept-literal' }]);
 });
 
 Deno.test('matchesOutput handles volatile values without matching unrelated statuses or extra lines', () => {
@@ -135,10 +154,63 @@ Deno.test('docs:run --dry-run prints the plan without executing it or writing a 
     const output = await run(path, '--dry-run', '--json');
     assertEquals(output.code, 0, new TextDecoder().decode(output.stderr));
     assertStringIncludes(new TextDecoder().decode(output.stdout), 'skip daemon');
-    assertEquals((await run(path, '--timeout-ms', '0')).code, 2);
+    assertEquals(await run(path, '--timeout-ms', '0').then((o) => o.code), 2);
+    // Running a page outside docs/content/ without --out must exit 2 instead of writing into the repo.
+    assertEquals(await run(path).then((o) => o.code), 2);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test('verifyReceipt expands all four RFC 0026 version tokens and reports unexecuted interrupted steps', async () => {
+  const tokenPage = `~~~bash
+echo "{{version}} {{version.stable}} {{version.deno}} {{version.aspire}}"
+~~~
+<!-- role: result -->
+~~~text
+{{version}} {{version.stable}} {{version.deno}} {{version.aspire}}
+~~~
+<!-- role: code -->
+~~~bash
+echo second
+~~~
+`;
+  const steps = extractSteps(tokenPage);
+  const tokens = {
+    version: '0.0.12',
+    'version.stable': '0.0.12',
+    'version.deno': '2.9.8',
+    'version.aspire': '17.0.2',
+  };
+  const receipt: RunReceipt = {
+    schemaVersion: 1,
+    page: 'tokens',
+    version: '0.0.12',
+    tokens,
+    date: '2026-01-01',
+    digest: await commandDigest(steps),
+    ok: true,
+    steps: [
+      {
+        ...steps[0]!,
+        exitCode: 0,
+        stdout: '0.0.12 0.0.12 2.9.8 17.0.2\n',
+        stderr: '',
+        ok: true,
+      },
+      { ...steps[1]!, exitCode: 0, stdout: 'second\n', stderr: '', ok: true },
+    ],
+  };
+  assertEquals(await verifyReceipt('tokens', steps, receipt), []);
+
+  // Interrupted run missing step 2 reports "Step did not run." rather than "Command changed."
+  const interrupted: RunReceipt = {
+    ...receipt,
+    ok: false,
+    steps: [receipt.steps[0]!],
+  };
+  const problems = await verifyReceipt('tokens', steps, interrupted);
+  assertEquals(problems, [{ line: steps[1]!.line, message: 'Step did not run.' }]);
 });
 
 Deno.test('a timeout fails the step and a skipped command cannot verify quoted output', async () => {

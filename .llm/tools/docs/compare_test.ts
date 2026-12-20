@@ -76,7 +76,10 @@ const grade = (questions: number) => ({
 const evaluation = {
   newWithoutHints: retrieval,
   model: {
-    summaries: [{ side: 'new', byGroup: [{ group: 1, same: grade(6), changed: grade(2) }] }],
+    summaries: [
+      { side: 'old', byGroup: [{ group: 1, same: grade(6), changed: grade(2) }] },
+      { side: 'new', byGroup: [{ group: 1, same: grade(6), changed: grade(2) }] },
+    ],
   },
   tasks: {
     results: [{ side: 'new', task: 'T1', runs: [true, true, false].map((passed) => ({ passed })) }],
@@ -115,7 +118,7 @@ Deno.test('agent thresholds reject missing, incomplete and regressed counts even
   counts.changed.answerInReachHits--;
   counts.same.rightPageHits--;
   counts.same.medianTokens++;
-  const model = bad.model.summaries[0]!.byGroup[0]!;
+  const model = bad.model.summaries[1]!.byGroup[0]!;
   model.same.removed++;
   model.changed.passed--;
   bad.tasks.results[0]!.runs[0]!.passed = false;
@@ -123,6 +126,15 @@ Deno.test('agent thresholds reject missing, incomplete and regressed counts even
   failed.newWithoutHints.byGroup[0]!.same.rightPageHits--;
   assertEquals(evaluate(bad, failed).length, 7);
   assert(evaluate({ ...evaluation, model: undefined }).length);
+  // Missing old model grades must fail instead of silently skipping the regression check.
+  const withoutOldModel = {
+    ...evaluation,
+    model: { summaries: [evaluation.model.summaries[1]!] },
+  };
+  assert(
+    evaluate(withoutOldModel).some((msg) => /Old model grades/.test(msg)),
+    'Missing old model grades must produce a failure.',
+  );
   assert(evaluate(undefined).length);
 });
 

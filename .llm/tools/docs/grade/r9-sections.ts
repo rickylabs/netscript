@@ -61,7 +61,9 @@ export function checkR9Sections({ file, source, key }: PageOptions): GradeRuleRe
   }
   let opening = true, words = 0, intro = 0, firstCode = 0;
   let anchor: number | undefined;
+  let proseSinceAnchor = 0;
   let diagramRole = false;
+  let inFeatureSection = false;
   for (const item of pageNodes(source, true)) {
     const { node, line, notes, role } = item;
     if (node.type === 'html') {
@@ -71,11 +73,13 @@ export function checkR9Sections({ file, source, key }: PageOptions): GradeRuleRe
         if (role === 'step') {
           opening = false;
           anchor = words;
+          proseSinceAnchor = 0;
           mark('steps', line);
         }
         if (role === 'result') {
           mark('expected output', line);
           anchor = words;
+          proseSinceAnchor = 0;
         }
         if (role === 'next') {
           for (const name of ['guides', 'related guides', 'next pages']) mark(name, line);
@@ -84,25 +88,37 @@ export function checkR9Sections({ file, source, key }: PageOptions): GradeRuleRe
           mark('errors', line);
           if (anchor === undefined) {
             fail(line, 'Recovery needs a preceding step, code block, result or check.');
-          } else if (words - anchor > 60) {
-            fail(line, `Recovery follows its check by ${words - anchor} words. The limit is 60.`);
+          } else if (proseSinceAnchor > 60) {
+            fail(
+              line,
+              `Recovery follows its check by ${proseSinceAnchor} words. The limit is 60.`,
+            );
           }
         }
       }
       continue;
     }
     if (node.type === 'heading') {
-      if (node.depth === 2) opening = false;
+      if (node.depth === 2) {
+        opening = false;
+        inFeatureSection = false;
+      }
       if (node.depth > 1) {
         const title = textOf(node.children).trim().replace(/^(?:step )?\d+[.): -]+\s*/i, '');
+        if (node.depth === 2 && type === 'home' && headings['feature in code']!.test(title)) {
+          inFeatureSection = true;
+        }
         for (const name of sections) {
           if (
             name === 'diagram' || name === 'table or list of steps' ||
-            (type === 'guide' && name === 'steps')
+            name === 'feature in code' || (type === 'guide' && name === 'steps')
           ) continue;
           if ((headings[name] ?? new RegExp(`^${name}\\b`, 'i')).test(title)) mark(name, line);
         }
-        if (headings.check!.test(title)) anchor = words;
+        if (headings.check!.test(title)) {
+          anchor = words;
+          proseSinceAnchor = 0;
+        }
       }
       continue;
     }
@@ -124,15 +140,22 @@ export function checkR9Sections({ file, source, key }: PageOptions): GradeRuleRe
       if (notes.file === 'Signature') mark('signature', line);
       if (role !== 'result') {
         mark('smallest example', line);
-        if (['ts', 'tsx', 'typescript'].includes(node.lang ?? '')) mark('feature in code', line);
+        if (
+          type === 'home' && inFeatureSection &&
+          ['ts', 'tsx', 'typescript'].includes(node.lang ?? '')
+        ) {
+          mark('feature in code', line);
+        }
       }
       anchor = words;
+      proseSinceAnchor = 0;
       continue;
     }
     if (node.type === 'table' || node.type === 'list') mark('table or list of steps', line);
     if (['title', 'meta', 'facts'].includes(role)) continue;
     const size = countNodeWords(node);
     words += size;
+    if (role !== 'recovery') proseSinceAnchor += size;
     if (opening && ['lede', 'body'].includes(role) && size) {
       for (const name of ['goal', 'result', 'answer', 'definition']) mark(name, line);
       if (intro <= 60 && intro + size > 60) fail(line, 'Opening exceeds 60 prose words.');
@@ -158,7 +181,10 @@ export function checkR9Sections({ file, source, key }: PageOptions): GradeRuleRe
       const next = sections.slice(i + 1).map((s) => seen.get(s)?.[0]).find((l) =>
         l !== undefined && l > after
       );
-      fail(next ?? (after || 1), `Missing "${name}" section for ${type}.`);
+      const hint = type === 'guide' && name === 'steps'
+        ? ' (mark step headings with <!-- role: step -->)'
+        : '';
+      fail(next ?? (after || 1), `Missing "${name}" section${hint} for ${type}.`);
     }
   }
   return verdict('R9', 'Sections', findings, `${sections.length} sections, ${intro} opening words`);

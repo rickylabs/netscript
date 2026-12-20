@@ -166,14 +166,19 @@ export function agentRows(
     if (!privateSet && counts.same.questions) {
       const before = previous?.same;
       const now = counts.same;
+      const oldModelMissing = Boolean(grades) &&
+        (!oldGrades || oldGrades.same.questions !== now.questions);
       if (
         !before || before.questions !== now.questions || now.rightPageHits < before.rightPageHits ||
         before.medianTokens === undefined || now.medianTokens === undefined ||
         now.medianTokens > before.medianTokens ||
+        oldModelMissing ||
         (oldGrades && grades && grades.same.passed < oldGrades.same.passed)
       ) {
         failures.push(
-          'Check the unchanged questions against the old right pages, median tokens and correct answers.',
+          oldModelMissing
+            ? 'Old model grades for unchanged questions are required to compare correct answers.'
+            : 'Check the unchanged questions against the old right pages, median tokens and correct answers.',
         );
       }
     }

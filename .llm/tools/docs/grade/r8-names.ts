@@ -35,6 +35,23 @@ interface Word {
   line: number;
 }
 
+const DENO_VALUE_FLAGS = new Set([
+  '-c',
+  '--config',
+  '--import-map',
+  '--lock',
+  '--env-file',
+  '--ext',
+  '--inspect',
+  '--inspect-brk',
+  '--inspect-wait',
+  '--location',
+  '--seed',
+  '--v8-flags',
+  '--minimum-dependency-age',
+  '--cert',
+]);
+
 /** Keep physical lines across continuations. Quoted arguments and comments cannot add flags. */
 function invocations(script: string, first: number): Word[][] {
   const commands: Word[][] = [];
@@ -42,7 +59,19 @@ function invocations(script: string, first: number): Word[][] {
   let line = first;
   const flush = () => {
     while (words[0]?.text === '$' || /^\w+=/.test(words[0]?.text ?? '')) words.shift();
-    if (words[0]?.text === 'netscript') commands.push(words);
+    if (words[0]?.text === 'netscript') {
+      commands.push(words);
+    } else if (words[0]?.text === 'deno' && words[1]?.text === 'run') {
+      let i = 2;
+      while (i < words.length && words[i]!.text.startsWith('-')) {
+        const flag = words[i]!.text;
+        i++;
+        if (!flag.includes('=') && DENO_VALUE_FLAGS.has(flag) && i < words.length) i++;
+      }
+      if (/^jsr:@netscript\/cli(?:@[^\s]+)?$/.test(words[i]?.text ?? '')) {
+        commands.push([{ text: 'netscript', line: words[i]!.line }, ...words.slice(i + 1)]);
+      }
+    }
     words = [];
   };
   for (
@@ -72,7 +101,7 @@ function commandName(
       c.getName() === word.text || c.getAliases().includes(word.text)
     );
     if (!child) {
-      if (declaration || command.getCommands().length) {
+      if (command.getCommands().length || (declaration && command.getArguments().length === 0)) {
         fail(word.line, `Unknown public command "${names.join(' ')} ${word.text}".`);
         return;
       }
@@ -175,8 +204,12 @@ export async function checkR8Names(
       fail(line, `Cannot read imports. ${e instanceof Error ? e.message : e}`);
     }
   }
-  const path = join(content, '_data/locks', key + '.lock.json');
-  if (writeLock && !findings.length) await writeJson(path, { schemaVersion: 1, symbols: hashes });
+  // Matches docs/site/_plan/16-docs-engine-plan.md (`docs/content/_data/locks/<page>.json`),
+  // backed by the embedded export surface corpus (built from `deno doc --json`).
+  const path = join(content, '_data/locks', key + '.json');
+  if (writeLock && !findings.length && matter.symbols.length > 0) {
+    await writeJson(path, { schemaVersion: 1, symbols: hashes });
+  }
   if (matter.symbols.length) {
     const lock = await readJson(path) as {
       schemaVersion?: number;

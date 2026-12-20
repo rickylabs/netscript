@@ -100,7 +100,7 @@ netscript init app \\
 Deno.test('R8 resolves aliases, subpaths and real flags and detects absent or changed locks', () =>
   fixture(async (content) => {
     const input = page(names, content);
-    const lock = join(content, '_data/locks/demo.lock.json');
+    const lock = join(content, '_data/locks/demo.json');
     assertMatch((await checkR8Names(input)).findings[0]!.message, /Missing lock/);
     assertEquals((await checkR8Names({ ...input, writeLock: true })).findings, []);
     const data = JSON.parse(await Deno.readTextFile(lock));
@@ -112,6 +112,40 @@ Deno.test('R8 resolves aliases, subpaths and real flags and detects absent or ch
       assertMatch(finding.message, /Missing symbol|Stale signature/);
       assertEquals(finding.line, names.split('\n').findIndex((l) => l.startsWith('symbols:')) + 1);
     }
+
+    // Empty symbols list does not create a lock file on --write-lock.
+    const noSym = header('overview', 'commands: [netscript contract inspect members]') +
+      '~~~bash\ndeno run -A jsr:@netscript/cli@{{version}} init my-app --yes\n~~~\n';
+    const noSymRes = await checkR8Names({
+      ...page(noSym, content),
+      key: 'nosym',
+      writeLock: true,
+    });
+    assertEquals(noSymRes.findings.map((f) => f.message), ['Add "netscript init" to commands.']);
+    assertEquals(
+      await Deno.stat(join(content, '_data/locks/nosym.json')).catch(() => null),
+      null,
+    );
+
+    // Valid deno run jsr:@netscript/cli invocation passes when declared and rejects bad options.
+    const cliDoc =
+      header('overview', 'commands: [netscript init, netscript contract inspect members]') +
+      '~~~bash\ndeno run -A jsr:@netscript/cli@{{version}} init my-app --yes\n~~~\n';
+    assertEquals(
+      (await checkR8Names({ ...page(cliDoc, content), key: 'clidoc', writeLock: true })).findings,
+      [],
+    );
+    assertEquals(
+      await Deno.stat(join(content, '_data/locks/clidoc.json')).catch(() => null),
+      null,
+    );
+    const badCliFlag = await checkR8Names(
+      page(cliDoc.replace('--yes', '--bogus-flag'), content),
+    );
+    assertMatch(
+      badCliFlag.findings[0]?.message ?? '',
+      /Unknown option "--bogus-flag" for netscript init/,
+    );
   }));
 
 Deno.test('R8 rejects unknown names, missing declarations and options on the wrong command', () =>
@@ -173,6 +207,16 @@ Deno.test('R9 requires the guide sequence, excludes metadata and enforces each p
     ),
     [],
   );
+
+  // Consecutive recovery blocks after one check do not accumulate prose distance against each other.
+  const manyRecoveries = guide.replace(
+    '<!-- role: recovery -->\nRetry the job.',
+    Array.from(
+      { length: 4 },
+      (_, i) => `<!-- role: recovery -->\n${'word '.repeat(25)} case${i}.`,
+    ).join('\n'),
+  );
+  assertEquals(check(manyRecoveries), []);
 });
 
 Deno.test('R9 recognizes role and heading conventions across page types', () => {
@@ -204,6 +248,21 @@ Deno.test('R9 recognizes role and heading conventions across page types', () => 
     checkR9Sections({ ...input, source: input.source + '\n<!-- role: figure -->' }).status,
     'FAIL',
   );
+
+  // Home requires the "feature in ..." heading with a TS block inside it (not a TS block anywhere).
+  const homeMissingHeading = header('home') + shell + code +
+    '## Included in NetScript\n## Before you choose NetScript\n## Start here';
+  assertMatch(
+    checkR9Sections(page(homeMissingHeading)).findings[0]?.message ?? '',
+    /Missing "feature in code"/,
+  );
+  const homeHeadingWithoutTs = header('home') + shell +
+    '## A feature in four files\nNo code here.\n' +
+    '## Included in NetScript\n## Before you choose NetScript\n## Start here';
+  assertMatch(
+    checkR9Sections(page(homeHeadingWithoutTs)).findings[0]?.message ?? '',
+    /Missing "feature in code"/,
+  );
 });
 
 Deno.test('R10 matches full and excerpt lines, rejects traversal, fabricated lines and missing files', () =>
@@ -227,6 +286,10 @@ Deno.test('R10 matches full and excerpt lines, rejects traversal, fabricated lin
     for (const line of ['c();', 'ba();']) {
       assertEquals((await check(block.replace('b();', line))).findings[0]?.line, 4);
     }
+    // Empty or whitespace-only TypeScript blocks must fail R10.
+    const emptyBlock = await check('<!-- file: job.ts -->\n~~~ts\n   \n~~~');
+    assertEquals(emptyBlock.status, 'FAIL');
+    assertMatch(emptyBlock.findings[0]?.message ?? '', /Empty TypeScript block/);
   }));
 
 Deno.test('gradePage defaults to Group 0, discovers plans and honors overrides and --write-lock', () =>
@@ -263,7 +326,7 @@ Deno.test('gradePage defaults to Group 0, discovers plans and honors overrides a
       0,
     );
     assertMatch(
-      JSON.parse(await Deno.readTextFile(join(content, '_data/locks/demo.lock.json')))
+      JSON.parse(await Deno.readTextFile(join(content, '_data/locks/demo.json')))
         .symbols[symbol],
       /^[a-f0-9]{64}$/,
     );

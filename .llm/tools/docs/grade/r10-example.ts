@@ -41,6 +41,10 @@ export async function checkR10Example(
     const code = node.value.split('\n').map((s) => s.trim());
     const start = code.findIndex(Boolean);
     const end = code.findLastIndex(Boolean);
+    if (start < 0) {
+      findings.push({ file, line: line + 1, message: 'Empty TypeScript block.' });
+      continue;
+    }
     let candidates = lines.map((_, i) => i);
     for (let i = Math.max(0, start); i <= end; i++) {
       candidates = candidates.filter((n) => lines[n + i - start] === code[i]);

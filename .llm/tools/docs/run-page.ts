@@ -5,9 +5,10 @@
  * Following result fences quote the output in order. A skipped fence is never recorded as run.
  */
 import { parseArgs } from 'node:util';
-import { join, resolve } from '@std/path';
+import { isAbsolute, join, relative, resolve } from '@std/path';
 import { canParse } from '@std/semver';
 import { z } from 'zod';
+import { readToolVersions, type VersionTokens } from '../../../apps/docs/content/tokens.ts';
 import {
   createExampleWorkspace,
   EXAMPLE_SHELL,
@@ -35,10 +36,17 @@ const recorded = stepSchema.extend({
   stderr: z.string(),
   ok: z.boolean(),
 });
+const tokensSchema = z.object({
+  version: z.string(),
+  'version.stable': z.string(),
+  'version.deno': z.string(),
+  'version.aspire': z.string(),
+});
 export const RunSchema: z.ZodType<RunReceipt> = z.object({
   schemaVersion: z.literal(1),
   page: z.string(),
   version: z.string().refine(canParse),
+  tokens: tokensSchema.optional(),
   date: z.iso.date(),
   digest: z.string(),
   steps: z.array(recorded),
@@ -52,11 +60,30 @@ export interface RunReceipt {
   schemaVersion: 1;
   page: string;
   version: string;
+  tokens?: VersionTokens;
   date: string;
   digest: string;
   ok: boolean;
   steps: (PageStep & { exitCode: number | null; stdout: string; stderr: string; ok: boolean })[];
   recovery?: { message: string; triggered: boolean; firstResult: string }[];
+}
+
+function stripShellPrompts(script: string): string {
+  const heredocs: { delimiter: string; stripTabs: boolean }[] = [];
+  return script.split('\n').map((line) => {
+    if (heredocs.length > 0) {
+      const current = heredocs[0]!;
+      const candidate = current.stripTabs ? line.replace(/^\t+/, '') : line;
+      if (candidate === current.delimiter) heredocs.shift();
+      return line;
+    }
+    const stripped = line.replace(/^\$ /, '');
+    for (const match of stripped.matchAll(/<<(-?)\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][\w-]*))/g)) {
+      const delimiter = match[2] ?? match[3] ?? match[4];
+      if (delimiter) heredocs.push({ delimiter, stripTabs: match[1] === '-' });
+    }
+    return stripped;
+  }).join('\n');
 }
 
 export function extractSteps(source: string): PageStep[] {
@@ -65,16 +92,17 @@ export function extractSteps(source: string): PageStep[] {
   for (const item of pageNodes(source)) {
     const { node, notes, line, role } = item;
     if (node.type === 'html') {
-      if (notes.role && notes.role !== 'result') last = undefined;
+      if (notes.role && notes.role !== 'result' && notes.role !== 'margin-note') last = undefined;
       continue;
     }
+    if (role === 'margin-note') continue;
     if (node.type === 'code' && role === 'result' && last) {
       last.expected.push({ line: line + 1, text: node.value });
       continue;
     }
     last = undefined;
     if (node.type !== 'code' || !isTerminal(item)) continue;
-    const command = node.value.replace(/^\$ /gm, '');
+    const command = stripShellPrompts(node.value);
     const marker = notes.run ?? node.meta ?? '';
     const skip = /^(?:skip\b|interactive\b|daemon\b|no-run\b)/i.test(marker) ? marker : undefined;
     last = { line: line + 1, command, expected: [], skip };
@@ -110,14 +138,41 @@ export function commandDigest(steps: readonly PageStep[]): Promise<string> {
   return sha256(JSON.stringify(steps.map(evidence)));
 }
 
+let defaultTokens: Promise<VersionTokens> | undefined;
+
+async function readRunTokens(versionOverride?: string): Promise<VersionTokens> {
+  if (!versionOverride) {
+    return await (defaultTokens ??= (async () => {
+      const { version } = JSON.parse(
+        await Deno.readTextFile(join(REPO_ROOT, 'packages/cli/deno.json')),
+      ) as { version: string };
+      const toolchain = await Deno.readTextFile(join(REPO_ROOT, '.github/toolchain.env'));
+      return {
+        version,
+        'version.stable': version,
+        ...readToolVersions(toolchain),
+      };
+    })());
+  }
+  const base = await readRunTokens();
+  return { ...base, version: versionOverride, 'version.stable': versionOverride };
+}
+
+function expandTokens(text: string, tokens: VersionTokens): string {
+  return text.replace(
+    /\{\{(version(?:\.(?:stable|deno|aspire))?)\}\}/g,
+    (_, key: keyof VersionTokens) => tokens[key],
+  );
+}
+
 function outputProblem(
   step: PageStep,
   stdout: string,
   stderr: string,
-  version: string,
+  tokens: VersionTokens,
 ): number | undefined {
   if (!step.expected.length) return;
-  const text = step.expected.map((x) => x.text).join('\n').replaceAll('{{version}}', version);
+  const text = expandTokens(step.expected.map((x) => x.text).join('\n'), tokens);
   if (matchesOutput(text, stdout, stderr)) return;
   const actual = normalizeOutput(stdout + stderr).split('\n');
   const expected = normalizeOutput(text).split('\n');
@@ -154,10 +209,18 @@ export async function verifyReceipt(
     }];
   }
   const receipt = parsed.data;
+  const tokens = receipt.tokens ?? await readRunTokens(receipt.version);
   const errors: RunProblem[] = [];
   for (const [i, step] of steps.entries()) {
     const run = receipt.steps[i];
-    if (!run || run.command !== step.command || run.skip !== step.skip) {
+    if (!run) {
+      errors.push({
+        line: step.line,
+        message: receipt.ok ? 'Command changed. Run docs:run again.' : 'Step did not run.',
+      });
+      continue;
+    }
+    if (run.command !== step.command || run.skip !== step.skip) {
       errors.push({ line: step.line, message: 'Command changed. Run docs:run again.' });
       continue;
     }
@@ -171,7 +234,7 @@ export async function verifyReceipt(
     }
     const mismatch = step.skip
       ? step.expected[0]?.line
-      : outputProblem(step, run.stdout, run.stderr, receipt.version);
+      : outputProblem(step, run.stdout, run.stderr, tokens);
     if (mismatch) errors.push({ line: mismatch, message: 'Quoted output differs from the run.' });
     if (run.exitCode !== (step.skip ? null : 0) || (!run.ok && !mismatch)) {
       errors.push({ line: step.line, message: `Step failed with exit code ${run.exitCode}.` });
@@ -196,9 +259,8 @@ export async function runPage(
   timeoutMs: number,
   create: typeof createExampleWorkspace = createExampleWorkspace,
 ): Promise<RunReceipt> {
-  const { version } = JSON.parse(
-    await Deno.readTextFile(join(REPO_ROOT, 'packages/cli/deno.json')),
-  );
+  const tokens = await readRunTokens();
+  const { version } = tokens;
   const runs: RunReceipt['steps'] = [];
   const workspace = await create({ isolated: true });
   try {
@@ -213,7 +275,7 @@ export async function runPage(
         });
         continue;
       }
-      const script = EXAMPLE_SHELL + 'set -e\n' + step.command.replaceAll('{{version}}', version);
+      const script = EXAMPLE_SHELL + 'set -e\n' + expandTokens(step.command, tokens);
       const { code, stdout, stderr, interrupted } = await runSnippetProcess('sh', ['-c', script], {
         cwd: workspace.root,
         source: `${page}:${step.line}`,
@@ -225,7 +287,7 @@ export async function runPage(
         exitCode: code,
         stdout,
         stderr,
-        ok: code === 0 && !outputProblem(step, stdout, stderr, version),
+        ok: code === 0 && !outputProblem(step, stdout, stderr, tokens),
       });
       if (interrupted) break;
     }
@@ -236,6 +298,7 @@ export async function runPage(
     schemaVersion: 1,
     page,
     version,
+    tokens,
     date: new Date().toISOString().slice(0, 10),
     digest: await commandDigest(steps),
     steps: runs,
@@ -251,7 +314,7 @@ export async function runMain(args: string[]): Promise<number> {
         usage,
         'Each shell fence runs in a separate shell in the same fresh project.',
         'Use <!-- run: skip daemon --> or <!-- run: skip interactive --> before a fence to skip it.',
-        'A result fence must follow a runnable command. A skipped command cannot verify output.',
+        'Result fences immediately following a command (or after a margin-note on it) are checked against that command. A skipped command cannot verify output.',
         'Only run trusted pages. Commands have the permissions of your account.',
       ].join('\n'),
     );
@@ -284,6 +347,12 @@ export async function runMain(args: string[]): Promise<number> {
   }
   const file = resolve(positionals[0]!);
   const content = join(REPO_ROOT, 'docs/content');
+  const relToContent = relative(content, file);
+  const insideContent = !isAbsolute(relToContent) && !/^\.\.(?:[\\/]|$)/.test(relToContent);
+  if (!values['dry-run'] && !values.out && !insideContent) {
+    console.error('Pass --out <path> when running a file outside docs/content/.');
+    return 2;
+  }
   const page = receiptKey(content, file);
   const steps = extractSteps(await Deno.readTextFile(file));
   if (values['dry-run']) {
