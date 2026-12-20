@@ -55,7 +55,7 @@ interface ResizeGesture {
  * Resize the primary pane with pointer capture or arrows/Home/End; no collapse mode is added.
  * @example
  * ```tsx
- * <Resizable label='Contents' startContent='Contents' endContent='Document' style={{ height: 240 }} />
+ * <Resizable label='Contents' startContent='Contents' endContent='Document' style={{ height: '240px' }} />
  * ```
  */
 export function Resizable({

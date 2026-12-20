@@ -1168,6 +1168,129 @@ summary.ns-dashboard__nav-group-label {
 :root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-dashboard__nav-group-label {
   opacity: 1;
 }
+:root:where([data-theme='liquid'], [data-theme='macos-27']) {
+  /* The content of a window is lighter than the cards and the sidebar on it. */
+  background: var(--ns-card);
+
+  & body {
+    --ns-bg: var(--ns-card);
+  }
+
+  & .ns-dashboard__sidebar {
+    --ns-bg: var(--ns-muted);
+  }
+}
+
+/* Tabs take their shape from the tab roles of the theme. */
+[data-part='list']:where([data-scope='tabs']) {
+  display: flex;
+  gap: max(0px, var(--ns-tabs-gap, var(--ns-space-1)));
+  flex-wrap: wrap;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  padding: var(--ns-tabs-pad, var(--ns-space-1));
+  /* Half the height of one row at most, so two rows on a phone are not one round shape. */
+  border-radius: min(var(--ns-tabs-radius, var(--ns-radius-control)), var(--ns-control-height-sm) /
+    2 + var(--ns-tabs-pad, var(--ns-space-1)));
+  background: var(--ns-tabs-track);
+}
+
+[data-part='list']:where([data-scope='tabs'][aria-orientation='vertical']) {
+  flex-flow: column;
+  gap: clamp(0px, var(--ns-tabs-gap, 0px), var(--ns-space-1));
+}
+
+[data-part='trigger']:where([data-scope='tabs']) {
+  min-height: var(--ns-control-height-sm);
+  padding: var(--ns-space-0-5) var(--ns-tabs-item-pad, var(--ns-control-padding-x-sm));
+  border: var(--ns-tabs-idle-stroke, 0px) solid var(--ns-tabs-idle-border);
+  border-radius: var(--ns-tabs-item-radius, var(--ns-radius-control));
+  background: transparent;
+  color: var(--ns-muted-fg);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-body);
+  font-weight: var(--ns-weight-body);
+  line-height: var(--ns-leading-body);
+  letter-spacing: var(--ns-tracking-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-part='trigger']:where([data-scope='tabs']:not([aria-orientation='vertical'] > *, :first-child)) {
+  margin-inline-start: min(0px, var(--ns-tabs-gap, 0px));
+}
+
+[data-part='trigger']:where([data-scope='tabs']:not([data-state='active'], :disabled)):hover {
+  background: var(--ns-hover);
+}
+
+/* The lines are drawn inside, so the chosen tab keeps its size. */
+[data-part='trigger']:where([data-scope='tabs'])[data-state='active'] {
+  --ns-tabs-line: var(--ns-tabs-idle-stroke, 0px);
+
+  z-index: 1;
+  border-color: var(--ns-tabs-sel-border);
+  background: var(--ns-tabs-sel-bg);
+  box-shadow: inset 0 0 0 max(0px, var(--ns-tabs-sel-box, 1px) - var(--ns-tabs-line))
+    var(--ns-tabs-sel-border),
+    inset 0 min(0px, var(--ns-tabs-line) - var(--ns-tabs-sel-bottom, 1px)) 0 0
+    var(--ns-tabs-sel-border);
+  color: var(--ns-fg);
+  font-weight: var(--ns-weight-strong);
+}
+
+/* Fluent marks the chosen tab with a short line below it, or before it in a column. */
+:root:where([data-theme='fluent'], [data-theme='fluent-2-web']) [data-part='trigger']:where([data-scope='tabs'])[data-state='active'] {
+  background:
+    linear-gradient(var(--ns-marker), var(--ns-marker)) 50% 100% / var(--ns-space-4) 3px no-repeat,
+    var(--ns-tabs-sel-bg);
+
+  &:where([aria-orientation='vertical'] > *) {
+    background-position: 0 50%, 0 0;
+    background-size: 3px var(--ns-space-4), auto;
+
+    &:dir(rtl) {
+      background-position: 100% 50%, 0 0;
+    }
+  }
+}
+
+:root:where([data-theme='pixel']) [data-part='trigger']:where([data-scope='tabs'])[data-state='active'] {
+  background: var(--ns-selected);
+}
+
+/* The track of Playful is too dark for the muted text color. */
+:root:where([data-theme='studio'][data-flavor='playful']) [data-part='trigger']:where([data-scope='tabs']:not([data-state='active'])) {
+  color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
+}
+
+[data-part='trigger']:where([data-scope='tabs'])[data-state='active']::before {
+  content: '';
+  display: inline-block;
+  width: calc(var(--ns-deco-marker, 0) * var(--ns-space-1-5));
+  height: var(--ns-space-1-5);
+  margin-inline-end: calc(var(--ns-deco-marker, 0) * var(--ns-space-2));
+  background: var(--ns-marker);
+}
+
+[data-part='trigger']:where([data-scope='tabs']):focus-visible {
+  outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset, 2px);
+}
+
+[data-part='trigger']:where([data-scope='tabs']):disabled {
+  opacity: calc(var(--ns-state-disabled-opacity, 38) / 100);
+  cursor: not-allowed;
+}
+
+/* Forced colors remove grounds and shadows, which mark the choice. */
+@media (forced-colors: active) {
+  [data-part='trigger']:where([data-scope='tabs'])[data-state='active'] {
+    background: SelectedItem !important;
+    color: SelectedItemText;
+  }
+}
+
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='top-bar'][data-part='root'] {
@@ -1297,52 +1420,6 @@ summary.ns-dashboard__nav-group-label {
     transform: scaleX(-1);
   }
 
-  & [data-scope='tabs'][data-part='list'] {
-    display: flex;
-    gap: var(--ns-tabs-gap);
-    padding: var(--ns-tabs-pad);
-    background: var(--ns-tabs-track);
-    border-radius: var(--ns-tabs-radius);
-  }
-
-  & [data-scope='tabs'][data-part='list'][aria-orientation='vertical'] {
-    flex-direction: column;
-  }
-
-  & [data-scope='tabs'][data-part='trigger'] {
-    font-family: var(--ns-font-sans);
-    font-size: var(--ns-text-body);
-    font-weight: var(--ns-weight-body);
-    line-height: var(--ns-leading-body);
-    letter-spacing: var(--ns-tracking-body);
-    min-height: var(--ns-control-height-sm);
-    padding-inline: var(--ns-tabs-item-pad);
-    border: var(--ns-tabs-idle-stroke) solid var(--ns-tabs-idle-border);
-    border-radius: var(--ns-tabs-item-radius);
-    background: transparent;
-    color: var(--ns-muted-fg);
-    cursor: pointer;
-  }
-
-  & [data-scope='tabs'][data-part='trigger'][data-state='active'] {
-    border-color: var(--ns-tabs-sel-border);
-    border-width: var(--ns-tabs-sel-box);
-    border-bottom-width: var(--ns-tabs-sel-bottom);
-    background: var(--ns-tabs-sel-bg);
-    color: var(--ns-fg);
-    font-weight: var(--ns-weight-strong);
-  }
-
-  & [data-scope='tabs'][data-part='trigger']:focus-visible {
-    outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-    outline-offset: var(--ns-focus-ring-offset);
-  }
-
-  & [data-scope='tabs'][data-part='trigger']:disabled {
-    opacity: calc(var(--ns-state-disabled-opacity) / 100);
-    cursor: not-allowed;
-  }
-
   @media (max-width: 1024px) {
     & [data-scope='sidebar'][data-part='root']:dir(rtl) {
       left: auto;
@@ -1357,8 +1434,7 @@ summary.ns-dashboard__nav-group-label {
   @media (prefers-reduced-motion: reduce) {
     & [data-scope='sidebar'],
     & [data-scope='sidebar-toggle'],
-    & [data-scope='breadcrumb'],
-    & [data-scope='tabs'] {
+    & [data-scope='breadcrumb'] {
       transition: none;
     }
   }
@@ -1383,22 +1459,9 @@ summary.ns-dashboard__nav-group-label {
     height: var(--ns-space-1-5);
     background: var(--ns-marker);
   }
-  & [data-scope='tabs'][data-part='trigger'][data-state='active']::before {
-    content: '';
-    display: inline-block;
-    flex: none;
-    width: var(--ns-space-1-5);
-    height: var(--ns-space-1-5);
-    margin-inline-end: var(--ns-space-2);
-    background: var(--ns-marker);
-  }
   /* The square above marks the current page. The dot of the component would be a second mark. */
   & [data-scope='sidebar'][data-part='marker'] {
     display: none;
-  }
-  & [data-scope='tabs'][data-part='trigger']:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
-      transparent);
   }
 }
 
