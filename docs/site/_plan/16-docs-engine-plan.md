@@ -379,8 +379,11 @@ interface DocQuestion {
   api: 'same' | 'changed';
   /** Pages that count as right, for the old and the new set. */
   pages: { old: string[]; new: string[] };
-  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value. */
-  facts: string[];
+  /**
+   * Required facts: a string is exact with its case (commands, names, settings), and a list holds
+   * prose alternatives of which one is enough, matched without case sensitivity.
+   */
+  facts: (string | string[])[];
   /** Names that a correct answer for the release does not contain. */
   removed: string[];
   /** The answer contains code that has to compile on `next`. */
@@ -388,7 +391,9 @@ interface DocQuestion {
 }
 ```
 
-The text of every question is fixed in this step. `facts` and `removed` of a `changed` question are
+The text of every question is fixed in this step. A fact given as a string is exact with its case
+(commands, names, settings); a fact given as a list holds prose alternatives, and only there case
+does not matter. `facts` and `removed` of a `changed` question are
 filled in when the plan of its group is approved, because the API has landed by then. A script compares
 the files with the merge base and fails on an edited or deleted question without the label that the
 maintainer sets.
@@ -400,15 +405,20 @@ folder whose name starts with `_`, so that `_facts`, `_groups` and `_example` ar
 
 1. Right page: call `find_guidance` with the question. Count a hit when a page of `pages` is among the
    first three results. Anchors are ignored.
-2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every string
+2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every fact
    of `facts` occurs in the two responses. Count tokens with the `tokens()` function of
    `doc-retrieval.ts`, including the response of `find_guidance`.
 3. Correct answer: a model answers with `list_docs`, `search_docs`, `get_doc` and `find_guidance`, at
    most six calls, with one prompt for both sets. The model is a new role `docs_reader` in
-   `harness.config.json`. Code counts an answer as correct when it has every string of `facts`, none of
+   `harness.config.json`. Code counts an answer as correct when it has every fact of `facts`, none of
    `removed`, and code that compiles if `compile` is set. A question counts when two of three runs are
    correct.
 4. Tasks: the table below.
+
+Comparing words never proves an answer: a page that names all required facts on purpose can pass.
+This limit is accepted because authors write the pages and reviewers read each one. The requirement
+is that no real page about another topic passes and no correct page fails over quote style or
+equivalent phrasing.
 
 `guidance-concepts.ts` has route hints that match headings of the current pages. Both sets are measured
 with the hints switched off, and the old set once more with them.
@@ -427,10 +437,18 @@ Each task starts in a fresh copy of the example project without network access. 
 the four docs tools. The test file is added after the agent stops. A run ends after 40 tool calls or 30
 minutes. Both limits are choices of this plan.
 
-**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the links to follow and the
-anchor of the answer in each set. `deno task docs:walks` counts clicks, pages and the visible words above
-the answer, without code. The UX study took its 10 walks by reading the stable site. The script repeats
-them on the baseline build, so both sides are counted the same way. Six walks are new.
+**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the pages the task needs in
+order, the anchor of the answer and its evidence, or a search proving a dead end when no reachable page
+answers the task. Every non-dead-end walk names at least two facts in `answerEvidence`, at least one
+of them code, a command, or a setting. Those facts must appear inside the anchored section: from a
+heading (or an element inside a heading) up to the next heading of the same or a higher level, inside
+a `<section>` up to its closing tag, or from any other element up to the next heading of any level.
+`deno task docs:walks` finds the shortest path over visible links itself on both sides
+with the same code: links in the header, navigation, menus and article text count alike. When two paths
+have the same click count, the one with fewer visible words wins, then alphabetical path order. The tool
+reports the path it found, clicks, pages and visible prose words above the answer, without code. The UX
+study took its 10 walks by reading the stable site. The script repeats them on the baseline build, so both
+sides are counted the same way. Six walks are new.
 
 | Group | Walk |
 | ---: | --- |

@@ -104,8 +104,9 @@ even when work times out. Fatal health remains visible for one second before thi
 Exit codes are 0 for a clean drain, 1 for failure and 2 for any shutdown deadline. Set
 exitOnShutdown to false when a host owns termination. Generated Aspire hosts set
 NETSCRIPT_WATCH_MODE for children that run under deno --watch. There a stop signal ends the process
-with SIGKILL after cleanup, because the Deno watcher would otherwise outlive Deno.exit and wait for
-a file change.
+with SIGKILL after cleanup, at the earliest one second after the signal. Without it, the Deno
+watcher would outlive Deno.exit and wait for a file change. The watcher sends the same signal before
+it reloads a changed file, and then replaces the running code within that second.
 
 Example:
 

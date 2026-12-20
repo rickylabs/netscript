@@ -1,0 +1,123 @@
+[
+  {
+    "id": "g10-q01",
+    "group": 10,
+    "question": "How do I verify that an installed plugin's services, background runtimes, and registries are wired properly?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "orchestration-runtime/how-to/add-a-plugin",
+        "orchestration-runtime/how-to/author-a-plugin",
+        "cli-reference",
+        "reference/cli/commands"
+      ],
+      "new": ["guides/plugins/install-a-plugin"]
+    },
+    "facts": ["netscript plugin doctor", "netscript generate plugins"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q02",
+    "group": 10,
+    "question": "How do I declare a custom plugin manifest with a service entrypoint in TypeScript?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin"],
+      "new": ["guides/plugins/author-a-plugin", "concepts/plugins"]
+    },
+    "facts": ["definePlugin", ".withService(", "name", "entrypoint", ".build("],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g10-q03",
+    "group": 10,
+    "question": "How do I register database tables owned by a custom plugin?",
+    "api": "changed",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/author-a-plugin", "data-persistence/database"],
+      "new": ["guides/plugins/author-a-plugin"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g10-q04",
+    "group": 10,
+    "question": "How do I expose a plugin's contract operations through the host service process?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/host-plugin-services"],
+      "new": ["guides/plugins/author-a-plugin", "concepts/plugins"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g10-q05",
+    "group": 10,
+    "question": "How should a custom plugin separate its reusable behavior from host registration across packages?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/author-a-plugin", "explanation/plugin-system"],
+      "new": ["concepts/plugins", "guides/plugins/author-a-plugin"]
+    },
+    "facts": [
+      ["domain"],
+      ["ports"],
+      "plugins/",
+      "mod.ts",
+      ["packages/plugin-", "two-package", "two packages"],
+      "definePlugin"
+    ],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q06",
+    "group": 10,
+    "question": "How does plugin installation wire managed service references into appsettings.json and which command regenerates the plugin registry?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/add-a-plugin", "orchestration-runtime/cli-scaffold"],
+      "new": ["guides/plugins/install-a-plugin", "concepts/plugins"]
+    },
+    "facts": [["linking"], "--service", "appsettings.json", "netscript generate plugins"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q07",
+    "group": 10,
+    "question": "How does process isolation separate a plugin's background processor from its HTTP API and the web app?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/plugin-system"],
+      "new": ["concepts/plugins"]
+    },
+    "facts": [
+      "definePlugin",
+      ["background processor", "background-processor", "withBackgroundProcessor"],
+      ["separate process", "separate processes", "process isolation", "isolated"],
+      ["HTTP API", "web app"]
+    ],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q08",
+    "group": 10,
+    "question": "When should I ship a reusable capability as an installable plugin instead of adding an ordinary service inside my application?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin", "reference/plugin"],
+      "new": ["guides/plugins"]
+    },
+    "facts": ["definePlugin", "scaffold.plugin.json", ["manifest", "contributions"]],
+    "removed": [],
+    "compile": false
+  }
+]

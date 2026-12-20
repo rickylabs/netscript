@@ -1,0 +1,32 @@
+import { createRouteReference } from '@netscript/fresh/route';
+import { routePatterns } from './.generated/manifest.ts';
+import { routes } from './.generated/routes.ts';
+
+/** Import routes from this file. The files in `.generated` are an implementation detail. */
+export { routePatterns, routes };
+
+const designRoute = (page: string) =>
+  createRouteReference(`/design/${page}`, { id: `design.${page}`, kind: 'page' });
+
+const workspace = routes.workspaces.$workspace;
+
+export const appRoutes = {
+  home: routes.$route,
+  signIn: routes.signIn.$route,
+  signOut: routes.signOut.$route,
+  inbox: routes.inbox.$route,
+  health: routes.health.$route,
+  workspaces: routes.workspaces.$route,
+  workspace: workspace.$route,
+  newSite: workspace.sites.new.$route,
+  site: workspace.sites.$site.$route,
+  siteSettings: workspace.sites.$site.settings.$route,
+  design: routes.design.$route,
+  designTokens: designRoute('tokens'),
+  designComponents: designRoute('components'),
+  designComposition: designRoute('composition'),
+} as const;
+
+export const appRouter = { routePatterns, routes, appRoutes } as const;
+
+export type AppRouter = typeof appRouter;

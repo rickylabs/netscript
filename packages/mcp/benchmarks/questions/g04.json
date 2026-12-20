@@ -1,0 +1,110 @@
+[
+  {
+    "id": "g04-q01",
+    "group": 4,
+    "question": "How do I add a custom OpenTelemetry span so a single traceparent connects my service and worker?",
+    "api": "same",
+    "pages": {
+      "old": ["observability/telemetry", "observability/how-to/add-opentelemetry", "reference/telemetry"],
+      "new": ["guides/ops/follow-a-trace", "concepts/observability"]
+    },
+    "facts": ["withSpan", "traceparent", "OTLP"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g04-q02",
+    "group": 4,
+    "question": "How do I compile a service binary for container deployment and which files do I still supply myself?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/deploy"],
+      "new": ["guides/ops/deploy-with-containers"]
+    },
+    "facts": ["netscript compile", "Dockerfile", "PORT"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g04-q03",
+    "group": 4,
+    "question": "How do I check whether my project is compatible with Deno Deploy before pushing a preview?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/deploy-deno-deploy", "cli-reference"],
+      "new": ["guides/ops/deploy-to-deno"]
+    },
+    "facts": ["netscript deploy deno-deploy plan", "--dry-run"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g04-q04",
+    "group": 4,
+    "question": "How do I start the local orchestration stack in detached mode for CI or coding agents and stop it cleanly?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "orchestration-runtime/how-to/detached-start-agents-ci",
+        "orchestration-runtime/how-to/deploy-local-aspire",
+        "quickstart"
+      ],
+      "new": ["guides/ops/start-the-workspace"]
+    },
+    "facts": ["aspire start", "--non-interactive", "aspire stop"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g04-q05",
+    "group": 4,
+    "question": "Which ownership categories mark scaffolded files and which category is rewritten when generators run again?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart", "orchestration-runtime/cli-scaffold", "web-layer/generated-surface"],
+      "new": ["concepts/ownership"]
+    },
+    "facts": ["[owned]", "[generated]", "[guidance]", ["overwritten", "rewritten", "replaced"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g04-q06",
+    "group": 4,
+    "question": "Which environment variable and handler options tune worker concurrency, retry count, retry delay, and shutdown drain timeout?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/how-to/tune-worker-runtime"],
+      "new": ["guides/ops/tune-throughput"]
+    },
+    "facts": ["WORKERS_CONCURRENCY", "maxRetries", "delayMs", "drainTimeoutMs"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g04-q07",
+    "group": 4,
+    "question": "What fields does a background child runtime return on /health to report readiness?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/child-health"],
+      "new": ["guides/ops/start-the-workspace", "concepts/observability"]
+    },
+    "facts": ["/health", "registryReady", "dependencyReady", "503"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g04-q08",
+    "group": 4,
+    "question": "Which hooks and manager drain in-flight HTTP requests and background workers cleanly on SIGTERM?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/graceful-shutdown"],
+      "new": ["guides/ops/tune-throughput", "guides/ops/deploy-with-containers"]
+    },
+    "facts": [".onShutdown(", "serve(", "ShutdownManager"],
+    "removed": [],
+    "compile": false
+  }
+]

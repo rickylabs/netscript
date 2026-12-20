@@ -1,0 +1,117 @@
+import { assertEquals } from '@std/assert';
+import { groupVisits, type StoredEventRecord, summarizeDay } from './visits.ts';
+
+const event = (
+  id: string,
+  iso: string,
+  visitorHash: string,
+  overrides: Partial<StoredEventRecord> = {},
+): StoredEventRecord => ({
+  eventId: id,
+  occurredAt: new Date(iso),
+  day: iso.slice(0, 10),
+  visitorHash,
+  kind: 'pageview',
+  path: '/',
+  name: null,
+  source: null,
+  country: null,
+  device: 'desktop',
+  browser: 'Chrome',
+  ...overrides,
+});
+
+Deno.test('a 30-minute gap stays in one visit and a longer gap starts a new visit', () => {
+  const visits = groupVisits([
+    event('e1', '2026-03-10T10:00:00Z', 'v1', { path: '/' }),
+    // Exactly 30 minutes later: same visit.
+    event('e2', '2026-03-10T10:30:00Z', 'v1', { path: '/pricing' }),
+    // 30 minutes and 1 second later: new visit.
+    event('e3', '2026-03-10T11:00:01Z', 'v1', { path: '/docs' }),
+  ]);
+
+  assertEquals(visits.length, 2);
+  assertEquals(visits[0]!.entryPage, '/');
+  assertEquals(visits[0]!.pageViews, 2);
+  assertEquals(visits[0]!.isBounce, false);
+  assertEquals(visits[0]!.durationMs, 1_800_000);
+  assertEquals(visits[1]!.entryPage, '/docs');
+  assertEquals(visits[1]!.pageViews, 1);
+  assertEquals(visits[1]!.isBounce, true);
+  assertEquals(visits[1]!.durationMs, 0);
+});
+
+Deno.test('many short visits add up before the day is rounded to seconds', () => {
+  const events = Array.from({ length: 10 }, (_, visitor) => [
+    event(`a${visitor}`, '2026-03-10T08:00:00.000Z', `v${visitor}`),
+    event(`b${visitor}`, '2026-03-10T08:00:00.400Z', `v${visitor}`),
+  ]);
+  assertEquals(summarizeDay('2026-03-10', events.flat()).total.visitDurationSeconds, 4);
+});
+
+Deno.test('daily summary computes visitors, bounces, duration, hourly rows and breakdowns', () => {
+  const summary = summarizeDay('2026-03-10', [
+    event('e1', '2026-03-10T08:00:00Z', 'v1', {
+      path: '/',
+      source: 'newsletter',
+      country: 'CH',
+      device: 'desktop',
+      browser: 'Chrome',
+    }),
+    event('e2', '2026-03-10T08:02:00Z', 'v1', {
+      path: '/docs',
+      country: 'CH',
+      device: 'desktop',
+      browser: 'Chrome',
+    }),
+    event('e3', '2026-03-10T08:02:30Z', 'v1', {
+      kind: 'event',
+      path: '/docs',
+      name: 'sign_up',
+      country: 'CH',
+      device: 'desktop',
+      browser: 'Chrome',
+    }),
+    // A direct visit of one page, from an unknown country.
+    event('e4', '2026-03-10T14:15:00Z', 'v2', {
+      path: '/pricing',
+      device: 'mobile',
+      browser: 'Safari',
+    }),
+  ]);
+
+  assertEquals(summary.total, {
+    day: '2026-03-10',
+    visitors: 2,
+    visits: 2,
+    pageViews: 3,
+    bounces: 1,
+    visitDurationSeconds: 150,
+  });
+  assertEquals(summary.hourly, [
+    { day: '2026-03-10', hour: 8, visitors: 1, visits: 1, pageViews: 2 },
+    { day: '2026-03-10', hour: 14, visitors: 1, visits: 1, pageViews: 1 },
+  ]);
+
+  const byDimension = (dimension: string) =>
+    summary.breakdowns
+      .filter((row) => row.dimension === dimension)
+      .sort((a, b) => a.value.localeCompare(b.value))
+      .map(({ value, count, visitors }) => ({ value, count, visitors }));
+
+  assertEquals(byDimension('entry_page'), [
+    { value: '/', count: 1, visitors: 1 },
+    { value: '/pricing', count: 1, visitors: 1 },
+  ]);
+  assertEquals(byDimension('source'), [
+    { value: '', count: 1, visitors: 1 },
+    { value: 'newsletter', count: 1, visitors: 1 },
+  ]);
+  assertEquals(byDimension('country'), [
+    { value: '', count: 1, visitors: 1 },
+    { value: 'CH', count: 1, visitors: 1 },
+  ]);
+  assertEquals(byDimension('event'), [
+    { value: 'sign_up', count: 1, visitors: 1 },
+  ]);
+});

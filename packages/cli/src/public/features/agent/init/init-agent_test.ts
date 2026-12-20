@@ -933,14 +933,14 @@ Deno.test('generated project search_docs reaches its installed corpus after host
       count: 3,
       docs: [
         {
-          slug: 'llms',
-          title: 'NetScript',
-          description: '',
-        },
-        {
           slug: 'MANIFEST',
           title: 'MANIFEST',
           description: 'Start at `.netscript/docs/llms.txt`.',
+        },
+        {
+          slug: 'llms',
+          title: 'NetScript',
+          description: '',
         },
         {
           slug: 'pages/services-sdk/services',

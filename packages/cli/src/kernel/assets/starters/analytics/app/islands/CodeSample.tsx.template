@@ -1,0 +1,6 @@
+/** Code with a button that copies it. The button works in the browser, so this is an island. */
+import { CodeBlock } from '@app/components/ui/code-block.tsx';
+
+export default function CodeSample({ lang, code }: { lang: string; code: string }) {
+  return <CodeBlock lang={lang} code={code} />;
+}

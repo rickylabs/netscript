@@ -1,0 +1,32 @@
+/** Install the plugins, add the background work and fill the database. See README.md. */
+import {
+  changeJson,
+  copyResources,
+  installPlugin,
+  merged,
+  netscript,
+  prepareDatabase,
+} from './steps.ts';
+
+await installPlugin('streams');
+await installPlugin('workers', '--plugin-refs', 'streams', '--service-refs', 'analytics');
+await installPlugin('triggers', '--plugin-refs', 'workers-api,streams');
+
+await copyResources({
+  'workers/services.ts': 'workers/services.ts',
+  'workers/jobs/store-event.ts': 'workers/jobs/store-event.ts',
+  'workers/jobs/build-totals.ts': 'workers/jobs/build-totals.ts',
+  'triggers/totals-schedule.ts': 'triggers/totals-schedule.ts',
+});
+
+// The service gives events to the workers, so it needs their address.
+await changeJson('appsettings.json', ({ NetScript: { Services: { analytics } } }) => {
+  analytics.PluginReferences = merged(analytics.PluginReferences, 'workers-api');
+});
+
+await netscript('generate', 'plugins');
+await netscript('generate', 'aspire');
+await prepareDatabase();
+console.log(
+  '\nThe app is ready. Run deno task aspire:start, then open the address of the web app.',
+);

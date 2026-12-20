@@ -1,6 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img">
-<title>White desk lamp</title>
-<path fill="#d9dad8" d="M0 0h800v1000H0z"/>
-<path fill="#cbccca" d="M0 760h800v240H0z"/>
-<ellipse cx="420" cy="836" rx="190" ry="20" fill="#b5b6b3"/><path fill="#c4c4bf" d="M250 800 a130 26 0 0 1 260 0 v18 a130 26 0 0 1 -260 0 Z"/><ellipse cx="380" cy="800" rx="130" ry="26" fill="#f4f4f1"/><path fill="none" stroke="#c4c4bf" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M380 796 L300 520 L470 290"/><path fill="none" stroke="#f4f4f1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M376 794 L296 520 L466 290"/><circle cx="300" cy="520" r="20" fill="#c4c4bf"/><circle cx="300" cy="520" r="8" fill="#ffffff"/><path fill="#f4f4f1" d="M430 268 L500 214 L640 330 C600 400 520 440 450 428 Z"/><path fill="#ffffff" d="M430 268 L500 214 L520 231 L444 330 Z"/><path fill="#ffe2ad" d="M640 330 C600 400 520 440 450 428 C470 388 560 320 640 330 Z"/><circle cx="466" cy="244" r="16" fill="#c4c4bf"/>
+  <title>White desk lamp</title>
+  <path fill="#d9dad8" d="M0 0h800v1000H0z" />
+  <path fill="#cbccca" d="M0 760h800v240H0z" />
+  <ellipse cx="420" cy="836" rx="190" ry="20" fill="#b5b6b3" />
+  <path fill="#c4c4bf" d="M250 800 a130 26 0 0 1 260 0 v18 a130 26 0 0 1 -260 0 Z" />
+  <ellipse cx="380" cy="800" rx="130" ry="26" fill="#f4f4f1" />
+  <path fill="none" stroke="#c4c4bf" stroke-width="16" stroke-linecap="round"
+    stroke-linejoin="round" d="M380 796 L300 520 L470 290" />
+  <path fill="none" stroke="#f4f4f1" stroke-width="10" stroke-linecap="round"
+    stroke-linejoin="round" d="M376 794 L296 520 L466 290" />
+  <circle cx="300" cy="520" r="20" fill="#c4c4bf" />
+  <circle cx="300" cy="520" r="8" fill="#ffffff" />
+  <path fill="#f4f4f1" d="M430 268 L500 214 L640 330 C600 400 520 440 450 428 Z" />
+  <path fill="#ffffff" d="M430 268 L500 214 L520 231 L444 330 Z" />
+  <path fill="#ffe2ad" d="M640 330 C600 400 520 440 450 428 C470 388 560 320 640 330 Z" />
+  <circle cx="466" cy="244" r="16" fill="#c4c4bf" />
 </svg>

@@ -1,0 +1,18 @@
+/** A workspace only exists for its members. */
+import { loadSites } from '@app/lib/workspaces.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.middleware(async (ctx) => {
+  const { account } = ctx.state;
+  const workspace = account?.workspaces.find(({ slug }) => slug === ctx.params.workspace);
+  const sites = workspace && await loadSites(ctx.req, workspace.id);
+  if (!sites || sites.state === 'missing') {
+    return new Response('This workspace does not exist, or you are not a member.', { status: 404 });
+  }
+  if (sites.state === 'unavailable') {
+    return new Response('The service does not answer. Try again in a moment.', { status: 503 });
+  }
+  ctx.state.workspace = workspace;
+  ctx.state.sites = sites.data.data;
+  return await ctx.next();
+});

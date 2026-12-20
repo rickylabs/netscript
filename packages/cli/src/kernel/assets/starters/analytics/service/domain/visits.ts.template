@@ -1,0 +1,220 @@
+/** Visits and the figures of a day. The totals job and the sample data use the same functions. */
+import type {
+  BreakdownDimension,
+  DeviceKind,
+  EventKind,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+
+/** After a longer pause, the next event starts a new visit. */
+export const VISIT_GAP_MS = 30 * 60_000;
+
+export interface StoredEventRecord {
+  readonly eventId: string;
+  readonly occurredAt: Date;
+  readonly day: string;
+  readonly visitorHash: string;
+  readonly kind: EventKind;
+  readonly path: string;
+  readonly name: string | null;
+  readonly source: string | null;
+  readonly country: string | null;
+  readonly device: DeviceKind;
+  readonly browser: string;
+}
+
+export interface Visit {
+  readonly day: string;
+  readonly visitorHash: string;
+  readonly startedAt: Date;
+  readonly endedAt: Date;
+  readonly durationMs: number;
+  readonly events: readonly StoredEventRecord[];
+  readonly pageViews: number;
+  readonly isBounce: boolean;
+  readonly entryPage: string;
+  readonly source: string | null;
+  readonly country: string | null;
+  readonly device: DeviceKind;
+  readonly browser: string;
+}
+
+export interface DayTotalRow {
+  readonly day: string;
+  readonly visitors: number;
+  readonly visits: number;
+  readonly pageViews: number;
+  readonly bounces: number;
+  readonly visitDurationSeconds: number;
+}
+
+export interface HourlyTotalRow {
+  readonly day: string;
+  readonly hour: number;
+  readonly visitors: number;
+  readonly visits: number;
+  readonly pageViews: number;
+}
+
+export interface BreakdownRow {
+  readonly day: string;
+  readonly dimension: BreakdownDimension;
+  /** Empty when the source or the country of a visit is not known. */
+  readonly value: string;
+  readonly count: number;
+  readonly visitors: number;
+}
+
+export interface DaySummary {
+  readonly total: DayTotalRow;
+  readonly hourly: readonly HourlyTotalRow[];
+  readonly breakdowns: readonly BreakdownRow[];
+}
+
+function compareEvents(a: StoredEventRecord, b: StoredEventRecord): number {
+  return a.occurredAt.getTime() - b.occurredAt.getTime() ||
+    (a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0);
+}
+
+function buildVisit(events: readonly StoredEventRecord[]): Visit {
+  const first = events[0]!;
+  const last = events[events.length - 1]!;
+  const pageViews = events.filter((event) => event.kind === 'pageview');
+  return {
+    day: first.day,
+    visitorHash: first.visitorHash,
+    startedAt: first.occurredAt,
+    endedAt: last.occurredAt,
+    durationMs: last.occurredAt.getTime() - first.occurredAt.getTime(),
+    events,
+    pageViews: pageViews.length,
+    isBounce: pageViews.length === 1,
+    entryPage: pageViews[0]?.path ?? first.path,
+    source: first.source,
+    country: first.country,
+    device: first.device,
+    browser: first.browser,
+  };
+}
+
+/** Split events into visits. No visit crosses midnight, because the hash of the visitor changes there. */
+export function groupVisits(events: readonly StoredEventRecord[]): Visit[] {
+  const byDayVisitor = Map.groupBy(events, (event) => `${event.day}\0${event.visitorHash}`);
+  const visits: Visit[] = [];
+  for (const group of byDayVisitor.values()) {
+    const sorted = group.toSorted(compareEvents);
+    let current: StoredEventRecord[] = [];
+    for (const event of sorted) {
+      const previous = current[current.length - 1];
+      if (previous && event.occurredAt.getTime() - previous.occurredAt.getTime() > VISIT_GAP_MS) {
+        visits.push(buildVisit(current));
+        current = [event];
+      } else {
+        current.push(event);
+      }
+    }
+    if (current.length > 0) visits.push(buildVisit(current));
+  }
+  return visits;
+}
+
+interface BreakdownAccumulator {
+  count: number;
+  readonly visitors: Set<string>;
+}
+
+/** Count one UTC day from its events. */
+export function summarizeDay(day: string, events: readonly StoredEventRecord[]): DaySummary {
+  const visits = groupVisits(events);
+  const distinctVisitors = new Set<string>();
+  const hourlyMap = new Map<
+    number,
+    { visitors: Set<string>; visits: number; pageViews: number }
+  >();
+  const ensureHour = (hour: number) => {
+    let bucket = hourlyMap.get(hour);
+    if (!bucket) {
+      bucket = { visitors: new Set(), visits: 0, pageViews: 0 };
+      hourlyMap.set(hour, bucket);
+    }
+    return bucket;
+  };
+
+  const breakdownMap = new Map<string, {
+    dimension: BreakdownDimension;
+    value: string;
+    acc: BreakdownAccumulator;
+  }>();
+  const addBreakdown = (
+    dimension: BreakdownDimension,
+    value: string,
+    visitorHash: string,
+  ) => {
+    const key = `${dimension}\0${value}`;
+    let entry = breakdownMap.get(key);
+    if (!entry) {
+      entry = { dimension, value, acc: { count: 0, visitors: new Set() } };
+      breakdownMap.set(key, entry);
+    }
+    entry.acc.count += 1;
+    entry.acc.visitors.add(visitorHash);
+  };
+
+  let pageViews = 0;
+  for (const event of events) {
+    distinctVisitors.add(event.visitorHash);
+    const hourBucket = ensureHour(event.occurredAt.getUTCHours());
+    hourBucket.visitors.add(event.visitorHash);
+    if (event.kind === 'pageview') {
+      pageViews += 1;
+      hourBucket.pageViews += 1;
+      addBreakdown('page', event.path, event.visitorHash);
+    } else if (event.name) {
+      addBreakdown('event', event.name, event.visitorHash);
+    }
+  }
+
+  let bounces = 0;
+  let visitDurationMs = 0;
+  for (const visit of visits) {
+    if (visit.isBounce) bounces += 1;
+    visitDurationMs += visit.durationMs;
+    ensureHour(visit.startedAt.getUTCHours()).visits += 1;
+    addBreakdown('entry_page', visit.entryPage, visit.visitorHash);
+    addBreakdown('source', visit.source ?? '', visit.visitorHash);
+    addBreakdown('country', visit.country ?? '', visit.visitorHash);
+    addBreakdown('device', visit.device, visit.visitorHash);
+    addBreakdown('browser', visit.browser, visit.visitorHash);
+  }
+
+  const hourly: HourlyTotalRow[] = [...hourlyMap.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([hour, bucket]) => ({
+      day,
+      hour,
+      visitors: bucket.visitors.size,
+      visits: bucket.visits,
+      pageViews: bucket.pageViews,
+    }));
+
+  const breakdowns: BreakdownRow[] = [...breakdownMap.values()]
+    .map(({ dimension, value, acc }) => ({
+      day,
+      dimension,
+      value,
+      count: acc.count,
+      visitors: acc.visitors.size,
+    }));
+
+  return {
+    total: {
+      day,
+      visitors: distinctVisitors.size,
+      visits: visits.length,
+      pageViews,
+      bounces,
+      visitDurationSeconds: Math.round(visitDurationMs / 1000),
+    },
+    hourly,
+    breakdowns,
+  };
+}

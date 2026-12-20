@@ -52,6 +52,17 @@ const SUPPORTED_NODES = new Set([
   'thematicBreak',
 ]);
 
+/** Parse the Markdown body of a file (preserving source line numbers) and assign heading IDs. */
+export function parseBody(source: string): Root {
+  const normalized = source.replaceAll('\r\n', '\n');
+  // Blank lines in place of the front matter keep the line numbers of the Markdown.
+  const end = frontMatterLength(normalized);
+  const body = normalized.slice(0, end).replace(/[^\n]/g, '') + normalized.slice(end);
+  const root = fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  nameHeadings(root);
+  return root;
+}
+
 /** Parse a page whose tokens are already replaced. */
 export function parsePage(
   source: string,
@@ -61,11 +72,7 @@ export function parsePage(
 ): Page | undefined {
   const frontMatter = readFrontMatter(source, file, problems);
   if (!frontMatter) return undefined;
-  // Blank lines in place of the front matter keep the line numbers of the Markdown.
-  const end = frontMatterLength(source);
-  const body = source.slice(0, end).replace(/[^\n]/g, '') + source.slice(end);
-  const root = fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
-  nameHeadings(root);
+  const root = parseBody(source);
   return { key, file, frontMatter, blocks: readBlocks(root, file, problems), replaces: [] };
 }
 

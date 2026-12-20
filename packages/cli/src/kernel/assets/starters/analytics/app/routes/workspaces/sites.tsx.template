@@ -1,0 +1,120 @@
+/** The sites of a workspace with their figures. */
+import { Button, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { changeOf } from '@app/lib/figures.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { loadSiteFigures } from '@app/lib/reports.ts';
+import { openWorkspace, siteAddress } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type {
+  Site,
+  WorkspaceMembership,
+} from '../../../../../contracts/versions/v1/analytics.contract.ts';
+
+interface SitesProps {
+  readonly workspace: WorkspaceMembership;
+  readonly sites: readonly Site[];
+  readonly figures: Awaited<ReturnType<typeof loadSiteFigures>>;
+  readonly locale?: string;
+}
+
+function SitesView({ workspace, sites, figures, locale }: SitesProps) {
+  const number = new Intl.NumberFormat(locale);
+  const known = figures.state === 'ready' ? figures.data : undefined;
+  const add = workspace.role === 'owner' && (
+    <Button type='link' href={appRoutes.newSite.href({ path: { workspace: workspace.slug } })}>
+      Add site
+    </Button>
+  );
+  const figure = (site: Site, name: 'dailyVisitors' | 'pageViews') => {
+    if (!known) return { value: '', change: '' };
+    const { value, before } = known.data.find(({ siteId }) => siteId === site.id)?.[name] ??
+      { value: 0, before: 0 };
+    return {
+      value: number.format(value),
+      change: before > 0 ? changeOf(value, before, { locale }).change : value > 0 ? 'New' : '',
+    };
+  };
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Sites'
+        description={known
+          ? `The last ${known.days} full days, next to the ${known.days} days before`
+          : 'The figures are not available. Try again in a moment.'}
+        actions={add}
+      />
+      <ResponsiveTable
+        caption='Sites'
+        captionHidden
+        rows={sites}
+        getRowKey={({ id }) => id}
+        columns={[
+          {
+            key: 'site',
+            label: 'Site',
+            cell: (site) => (
+              <span class='site-name'>
+                <a href={siteAddress(workspace, site)}>{site.name}</a>
+                <span>{site.domain}</span>
+              </span>
+            ),
+          },
+          {
+            key: 'visitors',
+            label: 'Visitors',
+            align: 'end',
+            cell: (site) => figure(site, 'dailyVisitors').value,
+          },
+          {
+            key: 'visitors-change',
+            label: 'Change',
+            align: 'end',
+            cell: (site) => figure(site, 'dailyVisitors').change,
+          },
+          {
+            key: 'views',
+            label: 'Page views',
+            align: 'end',
+            cell: (site) => figure(site, 'pageViews').value,
+          },
+          {
+            key: 'views-change',
+            label: 'Change',
+            align: 'end',
+            cell: (site) => figure(site, 'pageViews').change,
+          },
+        ]}
+        emptyState={
+          <EmptyState class='workspace-empty' heading='No site yet'>
+            <p>
+              {workspace.role === 'owner'
+                ? 'Add a website, then put one line into its pages.'
+                : 'An owner of the workspace can add one.'}
+            </p>
+            {add}
+          </EmptyState>
+        }
+      />
+    </div>
+  );
+}
+
+export const sitesPage = definePage().withRoute(appRoutes.workspace)
+  .withMeta(() => ({ title: 'Sites | {{projectName}}' }))
+  .withLayer('sites', SitesView, {
+    loader: async (ctx) => {
+      const { workspace, sites } = openWorkspace(ctx.state);
+      return {
+        workspace,
+        sites,
+        figures: await loadSiteFigures(ctx.req, workspace.id),
+        locale: localeOf(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.sites())
+  .build();
+export const { handler, default: page } = sitesPage;
+export { page as default };

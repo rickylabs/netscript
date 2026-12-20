@@ -1,6 +1,7 @@
 import { EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
 import { developmentReferencesAvailable } from '@app/navigation.ts';
-import { attentionItems, reportFigures, reportRange } from '@app/lib/report-texts.ts';
+import { rangeText } from '@app/lib/format.ts';
+import { attentionItems, reportFigures } from '@app/lib/report-texts.ts';
 import { loadAttention, loadReport, reportDaysOf } from '@app/lib/reports.ts';
 import { readScaffoldCapabilities } from '@app/lib/scaffold-capabilities.ts';
 import {
@@ -15,12 +16,8 @@ import { definePage } from '@app/utils.ts';
 import type { ReportDays } from '../../../../contracts/versions/v1/shop.contract.ts';
 import { ActivityPanel, JobsPanel } from '../(_components)/live-panels.tsx';
 import { RecordTable } from '../(_components)/record-table.tsx';
-import {
-  NeedsAttention,
-  ReportFigures,
-  ReportPeriod,
-  ReportSection,
-} from '../(_components)/report-parts.tsx';
+import { NeedsAttention } from '../(_components)/needs-attention.tsx';
+import { ReportFigures, ReportPeriod, ReportSection } from '../(_components)/report-parts.tsx';
 import { ProductPicture } from '../(_components)/store-products.tsx';
 
 const LATEST_ORDERS = 7;
@@ -48,7 +45,7 @@ function OverviewView(
           <PageHeader.Main>
             <PageHeader.Intro>
               <h1>Overview</h1>
-              <p>{sales ? `${reportRange(sales, locale)} (UTC)` : `The last ${days} days`}</p>
+              <p>{sales ? `${rangeText(sales, locale)} (UTC)` : `The last ${days} days`}</p>
             </PageHeader.Intro>
           </PageHeader.Main>
           <PageHeader.Actions>
