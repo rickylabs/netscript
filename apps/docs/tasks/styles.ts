@@ -16,14 +16,18 @@ export const ONE_THEME: Styles = {
     plugins: [{
       postcssPlugin: 'docs:one-theme',
       Rule(rule) {
-        // RelatedPages uses only the Card root. Its children are links and icons.
+        // RelatedPages uses only the Card root, and CalloutBox omits actions and close buttons.
         if (
-          rule.source?.input.file?.endsWith('/card.css') &&
-          rule.selectors.every((selector) => selector.includes('.ns-card__'))
+          rule.selectors.every((selector) =>
+            /\.ns-(?:card|panel)__/.test(selector) ||
+            selector.includes('.ns-alert__close') ||
+            selector.includes('.ns-alert__actions')
+          )
         ) {
           rule.remove();
+          return;
         }
-        if (rule.selector.startsWith(":root:where([data-theme='studio")) rule.remove();
+        if (rule.selector.includes("[data-theme='studio")) rule.remove();
       },
     }],
   },

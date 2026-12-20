@@ -107,8 +107,7 @@ async function preparePage(
   const byNode = new Map(samples.map((sample) => [sample.node, sample]));
   const linesOf = (sample: Sample): CodeLine[] => {
     const { snippet, node, kind, name, focus, id } = sample;
-    // Commands, signatures and the examples of the home page are short, so they have no numbers
-    // and no marks.
+    // The home viewer supplies its own line numbers. Keep the focus marks on its examples.
     const isSource = kind === 'file' && name !== 'Signature' && page.frontMatter.type !== 'home';
     const names = snippet ? bySnippet.get(snippet)?.names : undefined;
     const tokens = colourLines(node.value, node.lang ?? '', names);
@@ -120,7 +119,9 @@ async function preparePage(
       }));
     return lines.map((line, index) => ({
       ...line,
-      ...(isSource && focus.has(index + 1) ? { focus: true } : {}),
+      ...((isSource || page.frontMatter.type === 'home') && focus.has(index + 1)
+        ? { focus: true }
+        : {}),
       ...(cards.anchors.has(`${id}-${index + 1}`) ? { id: `${id}-${index + 1}` } : {}),
     }));
   };

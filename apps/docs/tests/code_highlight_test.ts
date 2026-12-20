@@ -31,59 +31,18 @@ Deno.test('the home page examples colour factories, fluent methods and TSX expre
     assertExists(match);
     return tokens(match[2], match[1]);
   }
-  expectRoles(snippet('members.contract.ts'), {
-    function: ['route', 'meta', 'errors', 'input', 'output', 'object', 'email', 'string'],
-    property: ['invite', 'method', 'path', 'access', 'authentication', 'status', 'data'],
-    type: ['ALREADY_MEMBER'],
-    string: ["'POST'"],
-    number: ['409'],
+  expectRoles(snippet('local-client.ts'), {
+    function: ['createServiceClient', 'createInProcessTransport', 'invite'],
+    property: ['contract', 'serviceName', 'transport'],
+    string: ["'members'"],
+    keyword: ['const', 'await'],
   });
-  expectRoles(snippet('send-invitation.ts'), {
-    function: ['defineJobHandler', 'send', 'createSuccessResult'],
-    property: ['idempotencyKey', 'id', 'from', 'providerMessageId'],
+  expectRoles(snippet('chat-tool.ts'), {
+    function: ['defineAiTool', 'describe', 'parameters', 'input', 'server', 'upsert'],
+    property: ['type', 'properties'],
     keyword: ['async', 'await'],
-    string: ['`invitation-', '`'],
-    punctuation: ['${', '}'],
-    plain: ['payload'],
   });
-  const form = snippet('invite.tsx');
-  expectRoles(form, {
-    function: [
-      'InviteForm',
-      'controlProps',
-      'definePage',
-      'withRoute',
-      'withForm',
-      'build',
-      'mutate',
-      'redirectTo',
-    ],
-    type: ['RuntimeFormState', 'z', 'input', 'FormField', 'Input', 'Button', 'InviteForm'],
-    tag: ['form', 'input'],
-    property: ['name', 'label', 'error', 'type', 'formProps', 'id', 'formErrors', '$route'],
-    string: ["'email'", "'Email'", "'submit'"],
-    keyword: ['typeof', 'async'],
-    number: ['0'],
-    punctuation: ['<', '>', '</', '/>', '...', '??'],
-    plain: ['Send invitation', 'z'],
-  });
-  assertEquals(form.filter(([word, role]) => role === 'string' && word.includes('{')), []);
-  assertEquals(
-    form.filter(([word]) => word === 'z').map(([, role]) => role ?? 'plain'),
-    ['plain', 'plain', 'type'],
-  );
-  expectRoles(snippet('invite-agent.ts'), {
-    function: [
-      'defineAiTool',
-      'describe',
-      'parameters',
-      'input',
-      'server',
-      'createToolRegistry',
-      'createAgentLoop',
-    ],
-    property: ['type', 'properties', 'defaultMaxSteps'],
-  });
+  expectRoles(snippet('invite.tsx'), { function: ['invite'], keyword: ['return'] });
 });
 
 Deno.test('keywords in object keys and member names keep their local meaning', () => {

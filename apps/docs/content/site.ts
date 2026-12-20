@@ -18,6 +18,7 @@ export interface SiteOptions {
   readonly generatedKeys?: ReadonlySet<string>;
   /** Address of the built site, with a slash at its end. */
   readonly baseUrl: string;
+  readonly channel?: 'stable' | 'canary' | 'next';
   readonly preview: boolean;
   readonly tokens: VersionTokens;
   /** Another folder with pages, relative to the repository. The browser tests have one. */
@@ -31,6 +32,7 @@ export interface Site {
   readonly baseUrl: string;
   /** Address of the site that the preview will replace. */
   readonly currentSiteUrl: string;
+  readonly channel?: 'stable' | 'canary' | 'next';
   readonly preview: boolean;
   readonly version: string;
   readonly contents: readonly ContentsSection[];
@@ -131,6 +133,7 @@ export async function readSite(options: SiteOptions): Promise<Site> {
     baseUrl,
     currentSiteUrl: context.currentSiteUrl,
     preview,
+    channel: options.channel,
     version: tokens.version,
     contents: sections,
     pages,

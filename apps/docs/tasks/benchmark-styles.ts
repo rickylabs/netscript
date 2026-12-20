@@ -60,8 +60,8 @@ export async function pageSheets(
     join(dir, 'benchmark-theme.css'),
     themeConfig,
   );
-  function sheetConfig(page: 'home' | 'benchmark') {
-    const strip = page === 'home' ? shouldStripHomeSelector : shouldStripBenchmarkSelector;
+  function sheetConfig(page: 'home' | 'benchmark' | 'builder') {
+    const strip = page === 'benchmark' ? shouldStripBenchmarkSelector : shouldStripHomeSelector;
     return resolveConfig({
       configFile: false,
       css: {
@@ -74,7 +74,9 @@ export async function pageSheets(
               }
             },
             Rule(rule) {
-              rule.selectors = rule.selectors.filter((selector) => !strip(selector));
+              rule.selectors = rule.selectors.filter((selector) =>
+                !strip(selector) && !(page === 'builder' && selector.includes('.code-'))
+              );
               if (!rule.selector) rule.remove();
             },
           }],
@@ -112,8 +114,9 @@ export async function pageSheets(
   );
   const fonts = docs.css.match(/@font-face\s*\{[^}]+\}/g)?.join('') ?? '';
   const layout = await Deno.readTextFile(new URL('../assets/benchmarks.css', import.meta.url));
+  const header = await Deno.readTextFile(new URL('../assets/header.css', import.meta.url));
   const result = await preprocessCSS(
-    fonts + themeTokens.code + geometry.code + layout,
+    fonts + themeTokens.code + geometry.code + layout + header,
     join(dir, 'benchmarks.css'),
     await sheetConfig('benchmark'),
   );
@@ -126,6 +129,17 @@ export async function pageSheets(
     FILE_TREE,
   );
   await Deno.writeTextFile(join(dir, 'home.css'), removeUnusedValues(home.code, readers));
+  // Create shares the home shell, but supplies its own editor instead of article code blocks.
+  // Compress the shell and the builder together, keeping the shared preview assets intact.
+  const builderCss = await Deno.readTextFile(
+    new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
+  );
+  const builder = await preprocessCSS(
+    docs.css + builderCss,
+    join(dir, 'builder.css'),
+    await sheetConfig('builder'),
+  );
+  await Deno.writeTextFile(join(dir, 'builder.css'), shorten(removeUnusedValues(builder.code)));
   const link = (file: string) => `<link rel="stylesheet" href="${base}assets/${file}"/>`;
   return (html, path) => {
     const benchmark = path === join('benchmarks', 'index.html');
@@ -134,6 +148,11 @@ export async function pageSheets(
     if (benchmark) assertBenchmarkHtml(html);
     let out = html;
     for (const sheet of chartSheets) out = out.replace(link(sheet.name), '');
+    if (path === join('create', 'index.html')) {
+      const standalone = `<link rel="stylesheet" href="${base}assets/fresh-ui/docs.css">`;
+      if (!out.includes(standalone)) throw new Error('Missing builder stylesheet');
+      return out.replace(standalone, '').replace(link(docs.name), link('builder.css'));
+    }
     return out.replace(
       link(docs.name),
       link(benchmark ? 'benchmarks.css' : homePage ? 'home.css' : docs.name),

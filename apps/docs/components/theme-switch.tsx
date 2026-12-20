@@ -19,7 +19,8 @@ export function ThemeButton(): VNode {
       title={label}
       data-theme-button
     >
-      <Icon name='theme' size={20} />
+      <Icon name='dark' size={18} />
+      <Icon name='light' size={18} />
     </button>
   );
 }

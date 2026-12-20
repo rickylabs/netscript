@@ -34,7 +34,7 @@ export function partsOf(page: Page): readonly string[] {
     [FILE_TREE, parts.has('tree')],
     ['tree', parts.has('tree')],
     ['recovery', parts.has('recovery')],
-    ['code-types', Boolean(page.types) || parts.has('code-types')],
+    ['code-types', !isHome && (Boolean(page.types) || parts.has('code-types'))],
     ['versions', parts.has('versions')],
     ['choices', parts.has('choices')],
     ['facts', parts.has('facts')],

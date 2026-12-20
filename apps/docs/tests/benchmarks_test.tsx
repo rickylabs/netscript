@@ -229,7 +229,7 @@ Deno.test('home styles keep shared navigation, code and drawings and guard omitt
   }
 });
 
-Deno.test('home page benchmark prose and drawing stay synced with the benchmark receipt', async () => {
+Deno.test('home links to the dashboard and the benchmark drawing matches its receipt', async () => {
   const receipts = JSON.parse(
     await Deno.readTextFile(
       new URL('../../../docs/site/_plan/samples/benchmark-page/data.json', import.meta.url),
@@ -238,12 +238,8 @@ Deno.test('home page benchmark prose and drawing stay synced with the benchmark 
   const four = receipts.cells['batteries.4'];
   const next = four['netscript-next'];
   const home = await Deno.readTextFile(new URL('../../../docs/content/index.md', import.meta.url));
-  const rps = next.rps.toLocaleString('en-US');
-  const p99 = next.p[3];
-  assert(
-    home.includes(`${rps} requests per second with a p99 latency of ${p99} ms`),
-    `docs/content/index.md must match batteries.4 netscript-next (${rps} rps, ${p99} ms p99)`,
-  );
+  assertStringIncludes(home, '[Benchmarks](/benchmarks/)');
+  assert(!home.includes('<!-- drawing: benchmark -->'));
 
   const drawing = JSON.parse(
     await Deno.readTextFile(

@@ -91,11 +91,23 @@
     "/create/",
     "/reference/",
     "/reference/cli/",
-    "/design-system/components/"
+    "/design-system/components/",
+    "/architecture/",
+    "/architecture/services-and-contracts/",
+    "/architecture/plugins-and-generated-code/",
+    "/architecture/jobs-workflows-and-streams/",
+    "/architecture/ai-agents-and-interfaces/",
+    "/architecture/identity-and-notifications/",
+    "/architecture/web-and-desktop/",
+    "/architecture/running-an-application/",
+    "/explore/",
+    "/guides/",
+    "/starters/"
   ],
   "aliases": {
     "/compare/": "/benchmarks/",
-    "/compare/methodology/": "/benchmarks/methodology/"
+    "/compare/methodology/": "/benchmarks/methodology/",
+    "/themes/": "/create/"
   },
   "starters": [
     "shop",

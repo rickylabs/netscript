@@ -129,6 +129,7 @@ docs/content/_data/baseline.json	doc:public-page	S11	prose sweep + #1000 termino
 docs/content/_data/coverage-owners.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/coverage.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/walks.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/architecture/running-an-application.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/concepts/durability.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/define-a-contract.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/handle-a-missing-record.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
