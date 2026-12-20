@@ -25,6 +25,22 @@
   border-end-start-radius: var(--r);
   border-end-end-radius: var(--r);
 }
+/* Along the line of text, from its start to its end or back. */
+.ns-plot :is([data-fill='end'], [data-fill='start']) {
+  --to: calc(var(--flow) * 90deg);
+  --across: 180deg;
+  --edge: inset calc(var(--flow) * -3px) 0;
+  border-start-end-radius: var(--r);
+  border-end-end-radius: var(--r);
+}
+.ns-plot [data-fill='start'] {
+  --to: calc(var(--flow) * -90deg);
+  --edge: inset calc(var(--flow) * 3px) 0;
+  border-start-start-radius: var(--r);
+  border-start-end-radius: 0;
+  border-end-start-radius: var(--r);
+  border-end-end-radius: 0;
+}
 .ns-plot [data-fill='block'] {
   --to: 90deg;
   --across: 180deg;

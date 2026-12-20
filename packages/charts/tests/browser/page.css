@@ -27,3 +27,11 @@ section {
   background: var(--ns-card);
   padding: 1rem;
 }
+.metric {
+  display: grid;
+  grid-template-columns: 6rem 8rem auto;
+  gap: 1rem;
+  align-items: center;
+  justify-content: start;
+  margin: 0;
+}

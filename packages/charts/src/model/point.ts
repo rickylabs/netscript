@@ -1,7 +1,7 @@
 import { type AxisMessages, fill } from '../domain/messages.ts';
 import type { ReadoutPoint, ReadoutRow } from '../domain/root.ts';
 import { type LooseRow, readAmount, readColumn, readNumber } from '../domain/rows.ts';
-import { changeText, DASH } from './axes/texts.ts';
+import { changeText, DASH } from './axes/number-texts.ts';
 import type { ChartModel, Series } from './chart-model.ts';
 
 /** A column of the table, the readout and the legend. */
