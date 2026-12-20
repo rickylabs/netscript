@@ -265,5 +265,13 @@ Deno.test('search finds settings and values by the beginning of a word', () => {
   assertEquals([...findSettings('cörners', entries)], [['radius', 'all']]);
   // Letters inside a word do not count: "oud" is not a way to look for Cloud.
   assertEquals([...findSettings('oud', entries)], []);
+  // "Sans serif" is one name, so "serif" does not find it.
+  const fonts = [{
+    name: 'body',
+    words: 'Text font',
+    values: [{ value: 'inter', words: 'Inter Sans serif' }, { value: 'lora', words: 'Lora Serif' }],
+  }];
+  assertEquals([...findSettings('serif', fonts)], [['body', new Set(['lora'])]]);
+  assertEquals([...findSettings('sans-serif', fonts)], [['body', new Set(['inter'])]]);
   assert(!findSettings('zebra', entries).size);
 });

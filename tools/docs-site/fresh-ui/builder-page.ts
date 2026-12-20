@@ -514,8 +514,8 @@ function fontsGroup(preset: PresetChoice): string {
       words.join(', ')
     }"><input type="radio" name="pair" value="${index}" data-label="${
       [...new Set([family(heading), family(body)])].join(', ')
-    }" data-words="${
-      words.join(' ')
+    }" data-words="${words.join(' ')} ${
+      KIND_LABELS[findCatalogFont(heading!)!.kind]
     }"><span class="ns-option__text"><strong data-font="${heading}">${
       family(heading)
     }</strong>${detail}</span></label>`;

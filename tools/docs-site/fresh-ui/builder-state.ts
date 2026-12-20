@@ -194,6 +194,8 @@ export interface Findable {
 const wordsOf = (text: string): string[] =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .replaceAll('colour', 'color').replaceAll('grey', 'gray')
+    // A font without serifs is not an answer to "serif".
+    .replace(/sans[\s-]+serif/g, 'sans')
     .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /**
