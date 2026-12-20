@@ -626,3 +626,53 @@ Deno.test('flags destructured defaults, template-interpolated fallbacks, paramet
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('flags closures over later fallback assignments and trimmed padded literals while passing generated controls', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/mcp/pass5-regressions.ts',
+    [
+      "import { AI_PACKAGE_VERSION } from '../package-metadata.generated.ts';",
+      'export function leakingClosureAssign(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      "  version ??= '0.0.10';",
+      '  return makeInfo();',
+      '}',
+      'export function leakingIfAssign(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      "  if (!version) { version = '0.0.11'; }",
+      '  return makeInfo();',
+      '}',
+      'export function leakingTrimmed(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      "  const version = (defaults.clientInfo?.version ?? ' 0.0.12 ').trim();",
+      "  return { name: defaults.clientInfo?.name ?? 'netscript-ai', version };",
+      '}',
+      'export function dynamicControls(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      '  version ??= AI_PACKAGE_VERSION;',
+      '  const trimmed = (defaults.clientInfo?.version ?? AI_PACKAGE_VERSION).trim();',
+      "  return [makeInfo(), { name: defaults.clientInfo?.name ?? 'netscript-ai', version: trimmed }];",
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(
+      result.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 4, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 10, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 16, rule: 'netscript-identity-version', version: '0.0.12' },
+      ],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

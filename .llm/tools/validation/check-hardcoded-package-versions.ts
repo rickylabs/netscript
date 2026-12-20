@@ -1691,11 +1691,17 @@ function evalStaticStringCandidates(
     e - s >= 5 &&
     tokens[e - 4]?.text === '.' &&
     tokens[e - 3]?.kind === 'ident' &&
-    (tokens[e - 3]?.text === 'trim' || tokens[e - 3]?.text === 'toString') &&
+    (tokens[e - 3]?.text === 'trim' ||
+      tokens[e - 3]?.text === 'trimStart' ||
+      tokens[e - 3]?.text === 'trimEnd' ||
+      tokens[e - 3]?.text === 'toString' ||
+      tokens[e - 3]?.text === 'toLowerCase' ||
+      tokens[e - 3]?.text === 'toUpperCase') &&
     tokens[e - 2]?.text === '(' &&
     tokens[e - 1]?.text === ')'
   ) {
-    return evalStaticStringCandidates(
+    const method = tokens[e - 3]!.text;
+    const inner = evalStaticStringCandidates(
       tokens,
       matchIndex,
       source,
@@ -1705,6 +1711,20 @@ function evalStaticStringCandidates(
       resolveCandidates,
       fromInterpolation,
     );
+    return inner.map((candidate) => ({
+      ...candidate,
+      value: method === 'trim'
+        ? candidate.value.trim()
+        : method === 'trimStart'
+        ? candidate.value.trimStart()
+        : method === 'trimEnd'
+        ? candidate.value.trimEnd()
+        : method === 'toLowerCase'
+        ? candidate.value.toLowerCase()
+        : method === 'toUpperCase'
+        ? candidate.value.toUpperCase()
+        : candidate.value,
+    }));
   }
 
   // Single identifier: return all known static candidates bound in lexical scope.
@@ -2651,6 +2671,116 @@ function analyzeSourceSegment(
       i++;
     }
 
+    const currentFrame = scopes[scopes.length - 1]!;
+    const precollectedAssignments: Array<{
+      readonly name: string;
+      readonly rhsStart: number;
+      readonly rhsEnd: number;
+    }> = [];
+
+    const collectAssignmentsInBlock = (
+      bStart: number,
+      bEnd: number,
+      shadowed: ReadonlySet<string>,
+    ): void => {
+      let k = bStart;
+      while (k < bEnd) {
+        const t = tokens[k]!;
+        if (t.kind === 'ident' && (t.text === 'function' || t.text === 'class')) {
+          let cur = k + 1;
+          while (cur < bEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') cur++;
+          if (cur < bEnd && tokens[cur]!.text === '{') {
+            const close = matchIndex[cur]!;
+            k = close > cur ? close + 1 : cur + 1;
+            continue;
+          }
+          k = cur + 1;
+          continue;
+        }
+        if (t.kind === 'punct' && t.text === '(') {
+          const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, k, bEnd);
+          if (arrowIdx >= 0) {
+            const bodyStart = arrowIdx + 1;
+            if (bodyStart < bEnd && tokens[bodyStart]!.text === '{') {
+              const close = matchIndex[bodyStart]!;
+              k = close > bodyStart ? close + 1 : bodyStart + 1;
+            } else {
+              k = findInitializerEnd(tokens, matchIndex, source, bodyStart, bEnd);
+            }
+            continue;
+          }
+          const close = matchIndex[k]!;
+          if (close > k && close < bEnd) {
+            k = close + 1;
+            continue;
+          }
+        }
+        if (t.kind === 'ident' && k + 1 < bEnd && tokens[k + 1]!.text === '=>') {
+          const bodyStart = k + 2;
+          if (bodyStart < bEnd && tokens[bodyStart]!.text === '{') {
+            const close = matchIndex[bodyStart]!;
+            k = close > bodyStart ? close + 1 : bodyStart + 1;
+          } else {
+            k = findInitializerEnd(tokens, matchIndex, source, bodyStart, bEnd);
+          }
+          continue;
+        }
+        if (t.kind === 'tplHead') {
+          k = Math.min(bEnd, findTemplateEnd(tokens, matchIndex, k) + 1);
+          continue;
+        }
+        if (t.kind === 'punct' && t.text === '{') {
+          const close = matchIndex[k]!;
+          if (close > k && close < bEnd) {
+            if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
+              const innerShadowed = new Set(shadowed);
+              for (let m = k + 1; m < close; m++) {
+                const mt = tokens[m]!;
+                if (
+                  mt.kind === 'punct' && (mt.text === '{' || mt.text === '(' || mt.text === '[')
+                ) {
+                  const mc = matchIndex[m]!;
+                  if (mc > m && mc < close) {
+                    m = mc;
+                    continue;
+                  }
+                }
+                if (
+                  mt.kind === 'ident' &&
+                  (mt.text === 'const' || mt.text === 'let' || mt.text === 'var') &&
+                  tokens[m + 1]?.kind === 'ident'
+                ) {
+                  innerShadowed.add(tokens[m + 1]!.text);
+                }
+              }
+              collectAssignmentsInBlock(k + 1, close, innerShadowed);
+            }
+            k = close + 1;
+            continue;
+          }
+        }
+        if (
+          t.kind === 'ident' &&
+          (k === bStart || tokens[k - 1]!.text !== '.') &&
+          k + 1 < bEnd &&
+          tokens[k + 1]!.kind === 'punct' &&
+          (tokens[k + 1]!.text === '=' || tokens[k + 1]!.text === '??=' ||
+            tokens[k + 1]!.text === '||=') &&
+          !tokens[k + 2]?.isJsxExprOpen &&
+          currentFrame.has(t.text) &&
+          !shadowed.has(t.text)
+        ) {
+          const rhsStart = k + 2;
+          const rhsEnd = findInitializerEnd(tokens, matchIndex, source, rhsStart, bEnd);
+          precollectedAssignments.push({ name: t.text, rhsStart, rhsEnd });
+          k = rhsEnd;
+          continue;
+        }
+        k++;
+      }
+    };
+    collectAssignmentsInBlock(rangeStart, rangeEnd, new Set());
+
     for (let pass = 0; pass < 2; pass++) {
       for (const decl of precollectedDecls) {
         const exact = decl.allowExact
@@ -2681,6 +2811,19 @@ function analyzeSourceSegment(
             candidates.map((c) => c.value),
           );
         }
+      }
+      for (const assign of precollectedAssignments) {
+        const candidates = evalStaticStringCandidates(
+          tokens,
+          matchIndex,
+          source,
+          assign.rhsStart,
+          assign.rhsEnd,
+          resolveConst,
+          resolveCandidates,
+          fromInterpolation,
+        );
+        mergeAssignedCandidates(assign.name, candidates.map((c) => c.value));
       }
     }
   };
@@ -3357,15 +3500,14 @@ function analyzeSourceSegment(
                   resolveCandidates,
                   fromInterpolation,
                 );
-                bindStaticConst(
-                  varName,
-                  undefined,
-                  candidates.map((c) => c.value),
-                );
+                if (!scopes[scopes.length - 1]!.has(varName)) {
+                  bindDynamic(varName);
+                }
+                mergeAssignedCandidates(varName, candidates.map((c) => c.value));
               }
               walkRange(initStart, initEnd);
               cur = initEnd;
-            } else {
+            } else if (!scopes[scopes.length - 1]!.has(varName)) {
               bindDynamic(varName);
             }
           } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
