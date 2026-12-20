@@ -1,0 +1,1169 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "3b6381ac211b96cfc1038aa81820c6c781ef00d2",
+  "renderedMarkdownFiles": 348,
+  "renderedMarkdownSha256": "51c36cb5071a741db38655c3c4eeefb60cf4e02e91b71ff0279d02c8ea73cfbf",
+  "commands": {
+    "extractBaseline": "git archive 3b6381ac211b96cfc1038aa81820c6c781ef00d2 | tar -x -C <dir> && DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/ deno task --cwd <dir>/docs/site build",
+    "agentEval": "deno task docs:agent-eval --old <dir>/docs/site/_site --json",
+    "walks": "deno task docs:walks --site <dir>/docs/site/_site --side old --base-path /netscript/ --json",
+    "retentionBenchmark": "deno task --cwd packages/mcp benchmark:docs --root <dir>/docs/site/_site"
+  },
+  "repeatability": {
+    "runs": 2,
+    "equal": true
+  },
+  "agentEval": {
+    "schemaVersion": 1,
+    "questionCount": 112,
+    "oldWithoutHints": {
+      "side": "old",
+      "useRouteHints": false,
+      "all": {
+        "questions": 112,
+        "rightPageHits": 62,
+        "rightPageRate": 0.5535714285714286,
+        "reachEvaluated": 87,
+        "answerInReachHits": 62,
+        "answerInReachRate": 0.7126436781609196,
+        "medianTokens": 6731
+      },
+      "same": {
+        "questions": 87,
+        "rightPageHits": 49,
+        "rightPageRate": 0.5632183908045977,
+        "reachEvaluated": 87,
+        "answerInReachHits": 62,
+        "answerInReachRate": 0.7126436781609196,
+        "medianTokens": 6393
+      },
+      "changed": {
+        "questions": 25,
+        "rightPageHits": 13,
+        "rightPageRate": 0.52,
+        "reachEvaluated": 0,
+        "answerInReachHits": 0,
+        "answerInReachRate": 0,
+        "medianTokens": 7531
+      },
+      "byGroup": [
+        {
+          "group": 0,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6805.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 3,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 6,
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6318.5
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 2,
+            "rightPageRate": 1,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 7386.5
+          }
+        },
+        {
+          "group": 1,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5823.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5823.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 2,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 8060.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 8060.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 3,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 3755
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 3755
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 4,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 8,
+            "rightPageRate": 1,
+            "reachEvaluated": 8,
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 5249.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 8,
+            "rightPageRate": 1,
+            "reachEvaluated": 8,
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 5249.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 5,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 8259.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 8259.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 6,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 5,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.8,
+            "medianTokens": 7362.5
+          },
+          "same": {
+            "questions": 5,
+            "rightPageHits": 3,
+            "rightPageRate": 0.6,
+            "reachEvaluated": 5,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.8,
+            "medianTokens": 7762
+          },
+          "changed": {
+            "questions": 3,
+            "rightPageHits": 2,
+            "rightPageRate": 0.6666666666666666,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6826
+          }
+        },
+        {
+          "group": 7,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 8613.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 4,
+            "rightPageRate": 0.6666666666666666,
+            "reachEvaluated": 6,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 7092.5
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 10921.5
+          }
+        },
+        {
+          "group": 8,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 6,
+            "answerInReachRate": 1,
+            "medianTokens": 6242.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 5,
+            "rightPageRate": 0.8333333333333334,
+            "reachEvaluated": 6,
+            "answerInReachHits": 6,
+            "answerInReachRate": 1,
+            "medianTokens": 6072
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 11015.5
+          }
+        },
+        {
+          "group": 9,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 7,
+            "rightPageRate": 0.875,
+            "reachEvaluated": 2,
+            "answerInReachHits": 2,
+            "answerInReachRate": 1,
+            "medianTokens": 6330
+          },
+          "same": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 2,
+            "answerInReachHits": 2,
+            "answerInReachRate": 1,
+            "medianTokens": 6696
+          },
+          "changed": {
+            "questions": 6,
+            "rightPageHits": 6,
+            "rightPageRate": 1,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6330
+          }
+        },
+        {
+          "group": 10,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 7886.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 4,
+            "rightPageRate": 0.6666666666666666,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 8811
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6982.5
+          }
+        },
+        {
+          "group": 11,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
+            "reachEvaluated": 4,
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.75,
+            "medianTokens": 6798
+          },
+          "same": {
+            "questions": 4,
+            "rightPageHits": 3,
+            "rightPageRate": 0.75,
+            "reachEvaluated": 4,
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.75,
+            "medianTokens": 6229
+          },
+          "changed": {
+            "questions": 4,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 8433
+          }
+        },
+        {
+          "group": 12,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 1,
+            "rightPageRate": 0.125,
+            "reachEvaluated": 6,
+            "answerInReachHits": 1,
+            "answerInReachRate": 0.16666666666666666,
+            "medianTokens": 8067
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 6,
+            "answerInReachHits": 1,
+            "answerInReachRate": 0.16666666666666666,
+            "medianTokens": 9164
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6919.5
+          }
+        },
+        {
+          "group": 13,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 2,
+            "rightPageRate": 0.25,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 6544
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 2,
+            "rightPageRate": 0.3333333333333333,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 6544
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 8034
+          }
+        }
+      ]
+    },
+    "oldWithHints": {
+      "side": "old",
+      "useRouteHints": true,
+      "all": {
+        "questions": 112,
+        "rightPageHits": 61,
+        "rightPageRate": 0.5446428571428571,
+        "reachEvaluated": 87,
+        "answerInReachHits": 61,
+        "answerInReachRate": 0.7011494252873564,
+        "medianTokens": 6790.5
+      },
+      "same": {
+        "questions": 87,
+        "rightPageHits": 48,
+        "rightPageRate": 0.5517241379310345,
+        "reachEvaluated": 87,
+        "answerInReachHits": 61,
+        "answerInReachRate": 0.7011494252873564,
+        "medianTokens": 6402
+      },
+      "changed": {
+        "questions": 25,
+        "rightPageHits": 13,
+        "rightPageRate": 0.52,
+        "reachEvaluated": 0,
+        "answerInReachHits": 0,
+        "answerInReachRate": 0,
+        "medianTokens": 7531
+      },
+      "byGroup": [
+        {
+          "group": 0,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6805.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 3,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 6,
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6318.5
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 2,
+            "rightPageRate": 1,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 7386.5
+          }
+        },
+        {
+          "group": 1,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5823.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5823.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 2,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 8060.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 8060.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 3,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 3755
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 8,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.625,
+            "medianTokens": 3755
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 4,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 8,
+            "rightPageRate": 1,
+            "reachEvaluated": 8,
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 5249.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 8,
+            "rightPageRate": 1,
+            "reachEvaluated": 8,
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 5249.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 5,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 8259.5
+          },
+          "same": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 8,
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 8259.5
+          },
+          "changed": {
+            "questions": 0,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 0
+          }
+        },
+        {
+          "group": 6,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 5,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.8,
+            "medianTokens": 7651
+          },
+          "same": {
+            "questions": 5,
+            "rightPageHits": 3,
+            "rightPageRate": 0.6,
+            "reachEvaluated": 5,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.8,
+            "medianTokens": 7762
+          },
+          "changed": {
+            "questions": 3,
+            "rightPageHits": 2,
+            "rightPageRate": 0.6666666666666666,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6826
+          }
+        },
+        {
+          "group": 7,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 9751
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 4,
+            "rightPageRate": 0.6666666666666666,
+            "reachEvaluated": 6,
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 8228
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 10921.5
+          }
+        },
+        {
+          "group": 8,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 6,
+            "answerInReachRate": 1,
+            "medianTokens": 6242.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 5,
+            "rightPageRate": 0.8333333333333334,
+            "reachEvaluated": 6,
+            "answerInReachHits": 6,
+            "answerInReachRate": 1,
+            "medianTokens": 6072
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 11015.5
+          }
+        },
+        {
+          "group": 9,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 7,
+            "rightPageRate": 0.875,
+            "reachEvaluated": 2,
+            "answerInReachHits": 2,
+            "answerInReachRate": 1,
+            "medianTokens": 6432
+          },
+          "same": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 2,
+            "answerInReachHits": 2,
+            "answerInReachRate": 1,
+            "medianTokens": 6696
+          },
+          "changed": {
+            "questions": 6,
+            "rightPageHits": 6,
+            "rightPageRate": 1,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6432
+          }
+        },
+        {
+          "group": 10,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 5,
+            "rightPageRate": 0.625,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 7886.5
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 4,
+            "rightPageRate": 0.6666666666666666,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 8811
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6982.5
+          }
+        },
+        {
+          "group": 11,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 2,
+            "rightPageRate": 0.25,
+            "reachEvaluated": 4,
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.5,
+            "medianTokens": 7639
+          },
+          "same": {
+            "questions": 4,
+            "rightPageHits": 2,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 4,
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6798
+          },
+          "changed": {
+            "questions": 4,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 8433
+          }
+        },
+        {
+          "group": 12,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 1,
+            "rightPageRate": 0.125,
+            "reachEvaluated": 6,
+            "answerInReachHits": 1,
+            "answerInReachRate": 0.16666666666666666,
+            "medianTokens": 8067
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 6,
+            "answerInReachHits": 1,
+            "answerInReachRate": 0.16666666666666666,
+            "medianTokens": 9164
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 1,
+            "rightPageRate": 0.5,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 6919.5
+          }
+        },
+        {
+          "group": 13,
+          "all": {
+            "questions": 8,
+            "rightPageHits": 2,
+            "rightPageRate": 0.25,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 6544
+          },
+          "same": {
+            "questions": 6,
+            "rightPageHits": 2,
+            "rightPageRate": 0.3333333333333333,
+            "reachEvaluated": 6,
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.6666666666666666,
+            "medianTokens": 6544
+          },
+          "changed": {
+            "questions": 2,
+            "rightPageHits": 0,
+            "rightPageRate": 0,
+            "reachEvaluated": 0,
+            "answerInReachHits": 0,
+            "answerInReachRate": 0,
+            "medianTokens": 8034
+          }
+        }
+      ]
+    }
+  },
+  "walks": {
+    "schemaVersion": 1,
+    "side": "old",
+    "basePath": "/netscript/",
+    "totalWalks": 16,
+    "reachedWalks": 15,
+    "deadEnds": 1,
+    "walks": [
+      {
+        "id": "g00-first-run",
+        "group": 0,
+        "task": "First run from zero",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 1,
+        "pages": 2,
+        "wordsBeforeAnswer": 1166,
+        "finalPage": "/quickstart/",
+        "answerAnchor": "verify-your-progress"
+      },
+      {
+        "id": "g00-recover-first-run",
+        "group": 0,
+        "task": "Recover from a failed first run",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 1,
+        "pages": 2,
+        "wordsBeforeAnswer": 1278,
+        "finalPage": "/quickstart/",
+        "answerAnchor": "troubleshooting"
+      },
+      {
+        "id": "g01-job-retry",
+        "group": 1,
+        "task": "Make a job retry safely",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 3,
+        "pages": 4,
+        "wordsBeforeAnswer": 1598,
+        "finalPage": "/background-processing/how-to/tune-worker-runtime/",
+        "answerAnchor": "declare-job-retry-and-dead-letter-behavior-with-the-handler"
+      },
+      {
+        "id": "g02-undo-invitation",
+        "group": 2,
+        "task": "Undo an invitation that nobody accepts",
+        "kind": "new",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 551,
+        "finalPage": "/durable-workflows/sagas/",
+        "answerAnchor": "minimal-example-an-order-saga-with-compensation"
+      },
+      {
+        "id": "g03-send-message",
+        "group": 3,
+        "task": "Send a message when a member joins",
+        "kind": "new",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 1238,
+        "finalPage": "/reference/plugin-notifications-core/",
+        "answerAnchor": "sub-path-exports"
+      },
+      {
+        "id": "g04-generated-file",
+        "group": 4,
+        "task": "Find out whether a generated file can be edited",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 1,
+        "pages": 2,
+        "wordsBeforeAnswer": 303,
+        "finalPage": "/quickstart/",
+        "answerAnchor": "know-what-you-own"
+      },
+      {
+        "id": "g05-ai-tool",
+        "group": 5,
+        "task": "Add a tool an AI agent may call",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 600,
+        "finalPage": "/ai/engine/",
+        "answerAnchor": "tools"
+      },
+      {
+        "id": "g06-service-to-page",
+        "group": 6,
+        "task": "Add a service and call it from a page, with types",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 6,
+        "pages": 7,
+        "wordsBeforeAnswer": 2328,
+        "finalPage": "/tutorials/live-dashboard/04-definePage-QueryIsland/",
+        "answerAnchor": "step-2-define-the-page-and-cache-first-resource-pipeline"
+      },
+      {
+        "id": "g07-service-client",
+        "group": 7,
+        "task": "Look up createServiceClient and its options",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 1080,
+        "finalPage": "/services-sdk/sdk/",
+        "answerAnchor": "constructing-the-client-factory"
+      },
+      {
+        "id": "g08-require-signin",
+        "group": 8,
+        "task": "Require sign-in on one procedure",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 2082,
+        "finalPage": "/identity-access/auth/",
+        "answerAnchor": "verify-sessions-from-another-plugins-service"
+      },
+      {
+        "id": "g09-add-column",
+        "group": 9,
+        "task": "Add a column to a model",
+        "kind": "new",
+        "reached": true,
+        "clicks": 3,
+        "pages": 4,
+        "wordsBeforeAnswer": 1568,
+        "finalPage": "/data-persistence/how-to/database-migration/",
+        "answerAnchor": "iterate-on-the-schema"
+      },
+      {
+        "id": "g10-install-plugin",
+        "group": 10,
+        "task": "Install a plugin and see what it added",
+        "kind": "new",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 1757,
+        "finalPage": "/orchestration-runtime/how-to/add-a-plugin/",
+        "answerAnchor": "step-4-verify-the-plugin-is-registered"
+      },
+      {
+        "id": "g11-tutorial-screen",
+        "group": 11,
+        "task": "Build the first screen of the tutorial",
+        "kind": "new",
+        "reached": true,
+        "clicks": 3,
+        "pages": 4,
+        "wordsBeforeAnswer": 1042,
+        "finalPage": "/tutorials/live-dashboard/01-scaffold/",
+        "answerAnchor": "verify-your-progress"
+      },
+      {
+        "id": "g12-agent-docs",
+        "group": 12,
+        "task": "Give a coding agent the docs of the installed version",
+        "kind": "new",
+        "reached": true,
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 204,
+        "finalPage": "/ai/agent-tooling/",
+        "answerAnchor": "install-into-a-project"
+      },
+      {
+        "id": "g13-decide-framework",
+        "group": 13,
+        "task": "Decide between NetScript and another framework",
+        "kind": "ux-study",
+        "reached": true,
+        "clicks": 3,
+        "pages": 4,
+        "wordsBeforeAnswer": 564,
+        "finalPage": "/comparisons/backend/",
+        "answerAnchor": "choose-a-scenario"
+      },
+      {
+        "id": "g13-upgrade-release",
+        "group": 13,
+        "task": "Upgrade to the next release",
+        "kind": "ux-study",
+        "reached": false,
+        "clicks": null,
+        "pages": null,
+        "wordsBeforeAnswer": null,
+        "finalPage": null,
+        "answerAnchor": null
+      }
+    ]
+  },
+  "retention": {
+    "schemaVersion": 2,
+    "summary": {
+      "documents": 348,
+      "returnedToVerbatimRatio": 0.8544998555774291,
+      "baselineToVerbatimRatio": 0.1901794783520692,
+      "fences": 1259,
+      "fencesRetained": 1259,
+      "baselineFencesRetained": 360,
+      "fenceRetention": 1,
+      "baselineFenceRetention": 0.28594122319301035,
+      "commandRetention": 1,
+      "baselineCommandRetention": 0.31962616822429907,
+      "snippetRetention": 1,
+      "baselineSnippetRetention": 0.12672593153016834,
+      "linkRetention": 0.7945449910782565,
+      "baselineLinkRetention": 0.4262044353810859,
+      "fallbackProxyRate": 0.20402298850574713,
+      "baselineFallbackProxyRate": 0.8132183908045977,
+      "fullReconstruction": "pass"
+    },
+    "extractOnly": {
+      "documents": 103,
+      "returnedToVerbatimRatio": 0.6918361074715712,
+      "baselineToVerbatimRatio": 0.08626680254282525,
+      "fences": 579,
+      "fencesRetained": 579,
+      "baselineFencesRetained": 33,
+      "fenceRetention": 1,
+      "baselineFenceRetention": 0.05699481865284974,
+      "commandRetention": 1,
+      "baselineCommandRetention": 0.09090909090909091,
+      "snippetRetention": 1,
+      "baselineSnippetRetention": 0.025627883136852898,
+      "linkRetention": 0.651685393258427,
+      "baselineLinkRetention": 0.31892826274848746,
+      "fallbackProxyRate": 0.6893203883495146,
+      "baselineFallbackProxyRate": 1,
+      "fullReconstruction": "pass"
+    }
+  }
+}
