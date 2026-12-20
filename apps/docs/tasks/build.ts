@@ -5,6 +5,7 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
+import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress, typesAddress } from '../content/links.ts';
@@ -27,6 +28,7 @@ await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 // The start page exists without a home page. It then lists the pages.
 const keys = new Set(['', ...site.pages.map((page) => page.key)]);
 await savePages([...keys]);
+await buildSearch(site, DIST_DIR);
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {

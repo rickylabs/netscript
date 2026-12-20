@@ -40,7 +40,7 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
       {page && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
-        <main id='main-content' tabIndex={-1}>{children}</main>
+        <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
       </div>
       <Footer site={site} page={page} />
     </IconProvider>
