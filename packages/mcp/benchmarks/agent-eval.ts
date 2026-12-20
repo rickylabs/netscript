@@ -15,7 +15,8 @@
  * second call when both results name the same page). A second metric (`twoPages`) fetches the first
  * two distinct pages across all recommendations.
  *
- * Measure 3 runs the configured reader three times. Measure 4 is reserved for tasks.
+ * Measure 3 runs the configured reader three times. Measure 4 runs the tasks in a fresh project.
+ * `--hard` asks the hard questions. A model of another vendor marks the decisions.
  */
 import { ReleaseEmbeddedDocsCorpus } from '../src/infrastructure/release-embedded-docs-corpus.ts';
 import { type ExtraChecks, type ExtraScore, scoreExtras, summarizeExtra } from './extra-checks.ts';
@@ -36,6 +37,7 @@ import {
   tokenize,
 } from '../src/infrastructure/filesystem-docs-corpus.ts';
 import { tokens } from './doc-retrieval.ts';
+import { loadHardQuestions } from './hard-questions.ts';
 
 /** Revision identifier of this scorer recorded in baseline.json and reports. */
 export const AGENT_EVAL_SCORER_VERSION = '3';
@@ -173,24 +175,6 @@ export interface AgentTaskDefinition {
   readonly verification: string;
   readonly maxToolCalls: 40;
   readonly timeoutMinutes: 30;
-}
-
-/** Measure 4 per-run result. */
-export interface AgentTaskRunResult {
-  readonly taskId: AgentTaskDefinition['id'];
-  readonly run: number;
-  readonly toolCalls: number;
-  readonly elapsedSeconds: number;
-  readonly passed: boolean;
-}
-
-/** Measure 4 report format. */
-export interface TaskEvalReport {
-  readonly schemaVersion: 1;
-  readonly available: false;
-  readonly message: string;
-  readonly tasks: readonly AgentTaskDefinition[];
-  readonly runs: readonly AgentTaskRunResult[];
 }
 
 /** The six end-to-end tasks from `docs/site/_plan/16-docs-engine-plan.md`. */
@@ -702,27 +686,17 @@ function summarizeCohort(
   };
 }
 
-/** Run measures 1 and/or 2 on one Markdown corpus snapshot using the live MCP server. */
-export async function evaluateCorpus(options: {
-  readonly root: string;
-  readonly snapshot?: FrozenDocsSnapshot;
-  readonly side: 'old' | 'new';
-  readonly useRouteHints: boolean;
-  readonly questions: readonly DocQuestion[];
-  readonly measures?: readonly (1 | 2)[];
-}): Promise<CorpusEvalResult> {
-  const measures = options.measures ?? [1, 2];
-  const runMeasure1 = measures.includes(1);
-  const runMeasure2 = measures.includes(2);
-  const snapshot = options.snapshot ?? await snapshotDocsRoot(options.root);
-  const corpus = corpusFromSnapshot(snapshot, options.useRouteHints);
-  const server = createMcpServer({
+/** Serve one set of pages offline, as an installed MCP server does. */
+function offlineServer(snapshot: FrozenDocsSnapshot, useRouteHints: boolean) {
+  return createMcpServer({
     probe: { probe: () => Promise.resolve({ reachable: true, message: 'offline' }) },
-    flows: createDocsFlows(corpus),
+    flows: createDocsFlows(corpusFromSnapshot(snapshot, useRouteHints)),
   });
+}
 
-  const extras = scoreExtras(snapshot, options.side);
-  const find = async (intent: string, limit?: number) => {
+/** Call `find_guidance` and return its structured response. */
+function guidanceFinder(server: ReturnType<typeof createMcpServer>) {
+  return async (intent: string, limit?: number) => {
     const reply = await server.handle({
       jsonrpc: '2.0',
       id: 1,
@@ -737,6 +711,25 @@ export async function evaluateCorpus(options: {
     }
     return reply.result.structuredContent as GuidanceResult;
   };
+}
+
+/** Run measures 1 and/or 2 on one Markdown corpus snapshot using the live MCP server. */
+export async function evaluateCorpus(options: {
+  readonly root: string;
+  readonly snapshot?: FrozenDocsSnapshot;
+  readonly side: 'old' | 'new';
+  readonly useRouteHints: boolean;
+  readonly questions: readonly DocQuestion[];
+  readonly measures?: readonly (1 | 2)[];
+}): Promise<CorpusEvalResult> {
+  const measures = options.measures ?? [1, 2];
+  const runMeasure1 = measures.includes(1);
+  const runMeasure2 = measures.includes(2);
+  const snapshot = options.snapshot ?? await snapshotDocsRoot(options.root);
+  const server = offlineServer(snapshot, options.useRouteHints);
+
+  const extras = scoreExtras(snapshot, options.side);
+  const find = guidanceFinder(server);
   const rows: QuestionRetrievalResult[] = [];
   for (const question of options.questions) {
     const guidance = await find(question.question);
@@ -988,18 +981,6 @@ export async function runPrivateCountsEval(options: {
   };
 }
 
-/** Build the placeholder report for Measure 4 (agent tasks). */
-export function unavailableTaskReport(): TaskEvalReport {
-  return {
-    schemaVersion: 1,
-    available: false,
-    message:
-      'Measure 4 (agent tasks T1 to T6) is not available yet. Run measures 1 and 2 with --old and --new.',
-    tasks: AGENT_TASKS,
-    runs: [],
-  };
-}
-
 /** One question whose facts all appear on at least one page outside its expected page list. */
 export interface FactAuditHit {
   readonly id: string;
@@ -1161,7 +1142,10 @@ function printHelp(): void {
       '  --dry-run            Count pending model runs without calling the reader',
       '  --yes                Authorize more than 50 pending runs',
       '  --sample             Show one answer in five without grades',
-      '  --tasks              Alias for --measure 4 (not available yet)',
+      '  --hard               Ask the hard questions and let a second model mark decisions',
+      '  --seed <n>           Order of the answers and statements in a marking (default: random, kept with the runs)',
+      '  --tasks              Let the reader solve the tasks in a fresh project (same as --measure 4)',
+      '  --without-docs       With --tasks: no documentation tools',
       '  --json               Print the report as JSON',
       '  --help, -h           Print this help',
     ].join('\n'),
@@ -1186,13 +1170,25 @@ async function main(args: readonly string[]): Promise<number> {
   let json = false;
   let requestedMeasure = args.includes('--dry-run') || args.includes('--sample') ? '3' : '1,2';
   let dir = '.llm/tmp/docs-reader';
+  let seed: number | undefined;
+  const hard = args.includes('--hard');
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (
       arg === '--' || arg === '--counts-only' || arg === '--private' || arg === '--audit-facts'
     ) continue;
-    if (['--yes', '--dry-run', '--sample'].includes(arg ?? '')) continue;
+    if (['--yes', '--dry-run', '--sample', '--hard', '--without-docs'].includes(arg ?? '')) {
+      continue;
+    }
+    if (arg === '--seed') {
+      seed = Number(args[++i]);
+      if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+        console.error('Pass a whole number from 0 to 4294967295 after --seed.');
+        return 2;
+      }
+      continue;
+    }
     if (arg === '--runs') {
       dir = args[++i] ?? '';
       if (!dir || dir.startsWith('--')) {
@@ -1309,11 +1305,27 @@ async function main(args: readonly string[]): Promise<number> {
       return 2;
     }
   }
-  if (requestedParts.includes('4')) {
-    const report = unavailableTaskReport();
-    if (json) console.log(JSON.stringify(report, null, 2));
-    else console.error(report.message);
+  const tasks = requestedParts.includes('4');
+  if (tasks && (hard || requestedParts.length > 1)) {
+    console.error('Run the tasks alone: --tasks with --old, --new, --embedded or --without-docs.');
     return 2;
+  }
+  const load = (file: string) =>
+    import(new URL(`../../../.llm/tools/docs/${file}`, import.meta.url).href);
+  if (tasks && args.includes('--without-docs')) {
+    const { taskEval } = await load('task-eval.ts');
+    console.log(JSON.stringify(
+      await taskEval({
+        tasks: AGENT_TASKS,
+        dir,
+        group,
+        yes: args.includes('--yes'),
+        dryRun: args.includes('--dry-run'),
+      }),
+      null,
+      2,
+    ));
+    return 0;
   }
 
   if (!oldDir && !newDir) {
@@ -1328,13 +1340,50 @@ async function main(args: readonly string[]): Promise<number> {
   if (requestedParts.includes('2')) measures.push(2);
   const oldSnapshot = oldDir ? await snapshotDocsRoot(oldDir) : undefined;
   const newSnapshot = newDir ? await snapshotDocsRoot(newDir) : undefined;
+  const switches = {
+    old: oldSnapshot,
+    new: newSnapshot,
+    corpusFromSnapshot,
+    dir,
+    dryRun: args.includes('--dry-run'),
+    yes: args.includes('--yes'),
+  };
+  if (tasks) {
+    const { taskEval } = await load('task-eval.ts');
+    console.log(
+      JSON.stringify(await taskEval({ ...switches, tasks: AGENT_TASKS, group }), null, 2),
+    );
+    return 0;
+  }
+  if (hard) {
+    const path = questionsPath === DEFAULT_QUESTIONS_DIR
+      ? join(DEFAULT_QUESTIONS_DIR, 'hard.json')
+      : resolve(questionsPath);
+    const questions = await loadHardQuestions(path, group);
+    if (!questions.length) {
+      throw new Error(
+        'No hard question has all its groups complete. Check --questions and --group.',
+      );
+    }
+    const { hardEval } = await load('hard-eval.ts');
+    const report = await hardEval({
+      ...switches,
+      factMatches,
+      hard: questions,
+      seed,
+      countsOnly,
+      sample: args.includes('--sample'),
+      guidance: (side: 'old' | 'new') =>
+        guidanceFinder(offlineServer((side === 'old' ? oldSnapshot : newSnapshot)!, false)),
+    });
+    console.log(JSON.stringify(report, null, 2));
+    return 0;
+  }
   let model;
   if (requestedParts.includes('3')) {
     const questions = await loadQuestions(resolve(questionsPath), group);
     if (!questions.length) throw new Error('No matching questions. Check --questions and --group.');
-    const { modelEval } = await import(
-      new URL('../../../.llm/tools/docs/model-eval.ts', import.meta.url).href
-    );
+    const { modelEval } = await load('model-eval.ts');
     model = await modelEval({
       factMatches,
       corpusFromSnapshot,

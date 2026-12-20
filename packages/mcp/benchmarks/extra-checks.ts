@@ -16,6 +16,11 @@ export interface HardQuestion {
   statements: { text: string; source: string }[];
   wrong: string[];
   fault?: string;
+  /** Identifying terms and explicit denial phrases for `not-available` retrieval checks. */
+  denial?: {
+    subject: string[];
+    phrases?: string[];
+  };
 }
 
 export interface ExtraChecks {

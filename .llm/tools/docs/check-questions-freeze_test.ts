@@ -1,11 +1,13 @@
 import { assert, assertEquals } from '@std/assert';
 import { join } from '@std/path';
 import { type DocQuestion, loadQuestions } from '../../../packages/mcp/benchmarks/agent-eval.ts';
+import { loadHardQuestions } from '../../../packages/mcp/benchmarks/hard-questions.ts';
 import { checkCopy } from './copy-policy.ts';
 import {
   compareFrozenQuestions,
   findJsonIdLines,
   runFreezeCheck,
+  sourceProblems,
 } from './check-questions-freeze.ts';
 
 const sameQuestion: DocQuestion = {
@@ -275,4 +277,132 @@ Deno.test('all 112 open benchmark questions pass copy-policy with zero findings'
     }
   }
   assertEquals(failures, []);
+});
+
+const HARD =
+  new URL('../../../packages/mcp/benchmarks/questions/hard.json', import.meta.url).pathname;
+
+Deno.test('the 40 hard questions pass copy-policy with zero findings', async () => {
+  const failures = (await loadHardQuestions(HARD)).flatMap((q) =>
+    [q.question, ...q.statements.map((statement) => statement.text), ...q.wrong]
+      .flatMap((text) => checkCopy(text).map((finding) => `${q.id}: ${finding.rule}`))
+  );
+  assertEquals(failures, []);
+});
+
+Deno.test('a statement needs a source that is in the repository', async () => {
+  const repo = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(join(repo, 'a.ts'), 'const limit =\n  5;\n');
+    const [decision] = (await loadHardQuestions(HARD)).filter((q) => q.kind === 'decision');
+    const problems = (source: string) =>
+      sourceProblems([{ ...decision!, statements: [{ text: 'The limit is 5.', source }] }], repo);
+    assertEquals(await problems('a.ts#const limit = 5;'), []);
+    for (
+      const source of [
+        'a.ts#const limit = 6;',
+        'b.ts#const limit = 5;',
+        'a.ts',
+        'a.ts#',
+        '../outside.ts#x',
+        '/etc/hosts#localhost',
+      ]
+    ) {
+      assertEquals((await problems(source)).length, 1, source);
+    }
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test('the hard questions and their faults are added once, complete, and then frozen', async () => {
+  const repo = await Deno.makeTempDir();
+  const benchmarks = join(repo, 'packages/mcp/benchmarks');
+  const hard = join(benchmarks, 'questions/hard.json');
+  const check = async () => (await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok;
+  try {
+    await Deno.mkdir(join(benchmarks, 'questions'), { recursive: true });
+    await git(repo, ['init', '-b', 'next']);
+    await git(repo, ['config', 'user.email', 'test@example.com']);
+    await git(repo, ['config', 'user.name', 'Test User']);
+    await Deno.writeTextFile(hard, '[]\n');
+    await git(repo, ['add', '.']);
+    await git(repo, ['commit', '-m', 'empty set']);
+    await git(repo, ['checkout', '-b', 'feat/hard']);
+
+    const questions = (await loadHardQuestions(HARD)).map((q) => ({
+      ...q,
+      statements: q.statements.map(({ text }) => ({ text, source: 'source.md#A fact.' })),
+    }));
+    const write = (value: unknown) => Deno.writeTextFile(hard, JSON.stringify(value, null, 2));
+    await Deno.writeTextFile(join(repo, 'source.md'), 'A fact.\n');
+    await write(questions);
+    const folders = questions.flatMap((q) => q.fault ?? []);
+    for (const folder of folders) {
+      await Deno.mkdir(join(benchmarks, 'faults', folder), { recursive: true });
+      await Deno.writeTextFile(join(benchmarks, 'faults', folder, 'trigger.sh'), 'true\n');
+      await Deno.writeTextFile(join(benchmarks, 'faults', folder, 'output.txt'), 'exit 1\n');
+    }
+    assertEquals(await check(), true);
+
+    // An incomplete set is refused, also when the approval label is set.
+    await write(questions.slice(1));
+    assertEquals(await check(), false, '39 questions');
+    const approved = await runFreezeCheck({ repoRoot: repo, baseRef: 'next', approved: true });
+    assertEquals(approved.ok, false, 'approval of an invalid set');
+    await write(
+      questions.map((q, i) =>
+        i ? q : { ...q, statements: q.statements.map((s) => ({ ...s, source: 'source.md#No.' })) }
+      ),
+    );
+    assertEquals(await check(), false, 'a source that does not exist');
+    await write(questions);
+    const output = join(benchmarks, 'faults', folders[0]!, 'output.txt');
+    await Deno.remove(output);
+    assertEquals(await check(), false, 'a fault without output');
+    await Deno.writeTextFile(output, '   \n');
+    assertEquals(await check(), false, 'a fault with empty output');
+    await Deno.writeTextFile(output, 'exit 1\n');
+    const link = join(benchmarks, 'faults', folders[0]!, 'link.txt');
+    await Deno.symlink(join(repo, 'source.md'), link);
+    assertEquals(await check(), false, 'a symlink during introduction must be rejected');
+    await Deno.remove(link);
+
+    // Replacing a protected directory root itself with a symlink must also be rejected.
+    const faultsDir = join(benchmarks, 'faults');
+    const externalFaults = join(repo, 'external-faults');
+    await Deno.rename(faultsDir, externalFaults);
+    await Deno.symlink(externalFaults, faultsDir);
+    const rootLink = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(rootLink.ok, false, 'a symlinked faults root must be rejected');
+    assert(rootLink.problems.some((p) => p.value === 'symlink' && p.file.endsWith('/faults')));
+    await Deno.remove(faultsDir);
+    await Deno.rename(externalFaults, faultsDir);
+
+    await git(repo, ['add', '.']);
+    await git(repo, ['commit', '-m', 'hard questions']);
+    await git(repo, ['checkout', 'next']);
+    await git(repo, ['merge', '--ff-only', 'feat/hard']);
+    await git(repo, ['checkout', '-b', 'feat/edit']);
+
+    // From now on every change is refused, even when the set stays valid.
+    await write(questions.map((q, i) => i ? q : { ...q, question: `${q.question} Really?` }));
+    assertEquals(await check(), false, 'another wording');
+    await write([]);
+    assertEquals(await check(), false, 'an empty set');
+    await write(questions);
+    await Deno.writeTextFile(output, 'exit 0\n');
+    assertEquals(await check(), false, 'another output');
+    await Deno.writeTextFile(output, 'exit 1\n');
+    const added = join(benchmarks, 'faults', folders[0]!, 'note.txt');
+    await Deno.writeTextFile(added, 'a hint\n');
+    assertEquals(await check(), false, 'a new file');
+    await Deno.remove(added);
+    await git(repo, ['commit', '--allow-empty', '-m', 'no change']);
+    assertEquals(await check(), true);
+    await Deno.remove(join(benchmarks, 'faults'), { recursive: true });
+    assertEquals(await check(), false, 'no faults');
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
 });
