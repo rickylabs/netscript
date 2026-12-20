@@ -88,7 +88,7 @@ needs a Deno 2.9 lockfile covering the entrypoint and its workers. Generate the 
 first if needed. A NetScript workspace is optional.
 
 ```sh
-netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env=PORT --allow-read=/proc/self/limits
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env --allow-read=/proc/self/limits
 dist/app
 ```
 
@@ -102,6 +102,9 @@ resolutions, align the dependency versions. A failed bundle leaves the previous 
 - Use repeatable `--allow-*` options for the deployed process. Narrow network, environment and file
   grants to what it needs. On Linux, reading `/proc/self/limits` supports descriptor-based load
   shedding. Keep secrets out of source and assets. Supply credentials to the running process.
+- A service built with `@netscript/service` needs `--allow-env` without a list. One of its
+  OpenTelemetry dependencies reads all variable names at startup, and the process exits if that is
+  denied. A Deno service without it can list names, such as `--allow-env=PORT`.
 - Use `--include assets/message.txt` for individual assets. Worker entrypoints must live in the
   project. The compiler discovers literal worker URLs in local source files, including
   `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. It skips worker
@@ -137,7 +140,7 @@ COPY deno.json deno.lock ./
 COPY src/ ./src/
 RUN deno install --frozen --entrypoint src/main.ts
 RUN /opt/cli/bin/netscript compile src/main.ts --out /out/app --otel \
-    --allow-net=0.0.0.0:8080 --allow-env=PORT --allow-read=/proc/self/limits
+    --allow-net=0.0.0.0:8080 --allow-env --allow-read=/proc/self/limits
 
 FROM debian:bookworm-slim
 COPY --from=build /out/app /usr/local/bin/app
@@ -272,7 +275,7 @@ Pick based on whether your target understands Aspire:
   }
 ] }) }}
 
-`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.0`,
+`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.2`,
 `Aspire.Hosting.JavaScript` for first-party `addDenoApp` / `withDeno*` hosting, plus your configured
 database integration such as `Aspire.Hosting.PostgreSQL`), enrolled as `"./aspire"` in the root
 Deno workspace via `aspire/deno.json`. `netscript.config.ts` records the same path under

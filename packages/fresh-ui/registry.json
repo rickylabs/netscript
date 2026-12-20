@@ -1958,7 +1958,7 @@
       "description": "CSS-first native checkbox seam with inline label and helper copy.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -2141,7 +2141,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -2350,7 +2350,7 @@
       ],
       "dependencies": [
         "npm:highlight.js@^11",
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "type": "registry:component",
       "files": [
@@ -2389,7 +2389,7 @@
       "description": "Disclosure-backed model/provider picker for the prompt composer (native <details>).",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -2431,7 +2431,7 @@
       "description": "Inline MCP/tool invocation + result as a native <details> disclosure with status badge and IO panel.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -2737,7 +2737,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -2745,7 +2745,7 @@
       "description": "Compact nav search affordance — a button styled as an input with a ⌘K hint that opens the command palette.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -2788,7 +2788,7 @@
       "description": "File-drop affordance — a dashed drop target (label/hint/icon) that wraps a native file input; drag-over via data-active.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -2904,7 +2904,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -2947,7 +2947,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -3214,7 +3214,7 @@
       "description": "Responsive summary-metric grid for dashboard overview and route-level status cards.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3414,7 +3414,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -3539,7 +3539,7 @@
       "description": "Responsive mobile drawer toggle island for sidebar-shell consumers.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3596,7 +3596,7 @@
       "description": "Global notification island for redirect-flash feedback.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3790,7 +3790,7 @@
       "description": "Accessible title-bar actions limited to documented Deno Desktop window operations.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3837,7 +3837,7 @@
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.11/auto-update"
+        "jsr:@netscript/sdk@0.0.12/auto-update"
       ],
       "type": "registry:component",
       "files": [
@@ -3879,7 +3879,7 @@
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.11/desktop",
+        "jsr:@netscript/sdk@0.0.12/desktop",
         "npm:preact@^11.2.0"
       ],
       "type": "registry:component",
@@ -3908,7 +3908,7 @@
       "description": "Themed sandboxed MCP ui:// widget frame — an allow-scripts-only iframe keyed on the active theme so theme changes force a full remount.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3959,7 +3959,7 @@
         "card"
       ],
       "dependencies": [
-        "jsr:@netscript/ai@0.0.11",
+        "jsr:@netscript/ai@0.0.12",
         "npm:preact@^11.2.0"
       ],
       "type": "registry:lib",
@@ -4864,7 +4864,7 @@
       "description": "Single/range APG day grid with native day and caption controls.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -4944,7 +4944,7 @@
         "calendar"
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -4993,7 +4993,7 @@
       "description": "Native links and exclusive details disclosures for site navigation.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -5037,7 +5037,7 @@
       "description": "Ordered progress steps with native links and readable status.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -5112,7 +5112,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -5157,7 +5157,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -5201,7 +5201,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -5246,7 +5246,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -5291,7 +5291,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -5334,7 +5334,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -5383,7 +5383,7 @@
       "description": "Native details disclosure with controlled or uncontrolled open state.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -5468,7 +5468,7 @@
       "description": "Manual native scroll-snap carousel with stable-focus boundary controls.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -5631,7 +5631,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5661,7 +5661,7 @@
       "description": "Private copied SidebarShell navigation markup.",
       "type": "registry:lib",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "cn",
@@ -5744,7 +5744,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5787,7 +5787,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5830,7 +5830,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5861,7 +5861,7 @@
       "description": "Native answer form with caller-owned state, validation and progression.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -5916,7 +5916,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5999,7 +5999,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6128,7 +6128,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6178,7 +6178,7 @@
       "description": "Responsive private Docs cards with native caller controls and logical rules.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6261,7 +6261,7 @@
       "description": "Floating or inline group of actions for a page or a selection.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6305,7 +6305,7 @@
       "description": "Write-only credential input that never reveals stored values and emits an explicit keep, replace, or clear form contract.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6348,7 +6348,7 @@
       "description": "Accessible key-value table editor with per-row write-only secret mode, duplicate and pattern validation, and indexed form submission.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6391,7 +6391,7 @@
       "description": "Wrapping multi-value token input with delimiter and paste splitting, per-chip validation, and optional Combobox suggestions.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
@@ -6434,8 +6434,8 @@
       "description": "Copy-owned Preact island rendering A2UI v1.0 declarative surfaces over the Fresh UI catalog with action POST bindings.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
-        "jsr:@netscript/ai@0.0.11",
+        "jsr:@netscript/fresh-ui@0.0.12",
+        "jsr:@netscript/ai@0.0.12",
         "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
@@ -6502,7 +6502,7 @@
       "description": "Copy-owned Preact island mounting a two-origin sandboxed MCP Apps host frame wired to /api/mcp-apps/call.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
+        "jsr:@netscript/fresh-ui@0.0.12",
         "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
@@ -6545,7 +6545,7 @@
       "description": "Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
+        "jsr:@netscript/fresh-ui@0.0.12",
         "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
@@ -6589,7 +6589,7 @@
       "description": "Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11",
+        "jsr:@netscript/fresh-ui@0.0.12",
         "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
@@ -6688,7 +6688,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6718,7 +6718,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6748,7 +6748,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6781,7 +6781,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6819,7 +6819,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6852,7 +6852,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6882,7 +6882,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6915,7 +6915,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6945,7 +6945,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6976,7 +6976,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -7008,7 +7008,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -7038,7 +7038,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -7069,7 +7069,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -7100,7 +7100,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -7132,7 +7132,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     }
   ],

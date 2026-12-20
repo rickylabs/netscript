@@ -198,9 +198,9 @@ bundle; `netscript agent init` writes `.mcp.json` and the NetScript skill set wi
 upstream `aspire agent init` workflow bundles.
 
 Agents connect to the Aspire MCP server with `aspire agent mcp`, or with the dashboard-only form
-`aspire agent mcp --dashboard-url <url>` (plus an optional `--api-key`). Aspire 17.0.0 exposes a
+`aspire agent mcp --dashboard-url <url>` (plus an optional `--api-key`). Aspire 17.0.2 exposes a
 **15-tool MCP baseline**: `list_resources`, `wait_for_resources`, `list_console_logs`,
 `list_structured_logs`, `list_traces`, `list_trace_structured_logs`, `execute_resource_command`,
 `list_apphosts`, `select_apphost`, `list_integrations`, `list_docs`, `search_docs`, `get_doc`,
 `doctor`, and `refresh_tools`. (`get_integration_docs` is documented upstream on aspire.dev but was
-not observed at 17.0.0.)
+not observed at 17.0.2.)
