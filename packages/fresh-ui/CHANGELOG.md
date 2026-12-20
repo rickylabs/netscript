@@ -35,9 +35,10 @@
   and "Regenerate" did nothing, so they and the style `ns-msg-action` are gone.
 - `PromptInput` without `onSubmit` lets the browser send the form, with the text, the model and the
   toggles. `fieldName` is the name of the text, by default `message`. While `busy`, the next text can
-  be written and the field keeps the focus, but nothing can be sent.
+  be written and the field keeps the focus, but nothing can be sent. `defaultText` is the text at the
+  start, such as one that the server could not accept.
 - `ToolApprovalCard`: `actions` takes controls of the app, such as a form for each answer, in a card
-  without `intentId`.
+  without `intentId`. `children` shows more about the request, such as the text that will be saved.
 - Add `fills` to `IconGlyphDefinition`: a color for each path of a filled glyph, or `undefined` for a
   path that keeps the text color. `defineIconSet` rejects a list with another length.
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
