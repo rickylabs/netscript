@@ -824,3 +824,78 @@ Deno.test('--measure 1 and --measure 2 run only the requested measure and emit n
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('each group adds two alternate questions and two link sets with planned targets', async () => {
+  const dir = new URL('../benchmarks/questions', import.meta.url);
+  const qs = await loadQuestions(dir.pathname);
+  const { routes } = JSON.parse(
+    await Deno.readTextFile(
+      new URL('../../../docs/content/_data/planned-routes.json', import.meta.url),
+    ),
+  );
+  const kinds = new Map<string, number>();
+  for (let i = 0; i < 14; i++) {
+    const extra = qs.filter((q) => q.group === i && q.extra);
+    assertEquals(extra.length, 2);
+    for (const q of extra) {
+      const { links, wordings } = q.extra!;
+      assertEquals(wordings?.length, 1);
+      const w = wordings![0]!;
+      assert(w.question !== q.question);
+      kinds.set(w.kind, (kinds.get(w.kind) ?? 0) + 1);
+      for (const k of ['prerequisite', 'next'] as const) {
+        assert(links!.old[k].length > 0);
+        assert(links!.new[k].length > 0 && links!.new[k].every((p) => routes.includes(p)), q.id);
+      }
+    }
+  }
+  for (const k of ['typo', 'other-framework', 'error', 'vague']) assertEquals(kinds.get(k), 7);
+});
+
+Deno.test('alternate search, token share, first response and source-specific links', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(
+      root + '/jobs.md',
+      '# Jobs\n\n## Next\n\nRetry jobs with retryJob. [More](./more.md)\n',
+    );
+    await Deno.writeTextFile(
+      root + '/other.md',
+      '# Other jobs\n\n## Next\n\nRetry jobs later. [Wrong](./wrong.md)\n',
+    );
+    for (const slug of ['more', 'wrong']) {
+      await Deno.writeTextFile(root + '/' + slug + '.md', '# Details\n');
+    }
+    const links = { prerequisite: ['more'], next: ['more'] };
+    const q: DocQuestion = {
+      id: 'a',
+      group: 1,
+      api: 'same',
+      question: 'Retry jobs secretFact',
+      facts: ['retryJob'],
+      compile: false,
+      removed: [],
+      pages: { old: ['jobs'], new: ['jobs'] },
+      extra: {
+        question: 'a',
+        wordings: [{ kind: 'vague', question: 'retryJob' }],
+        links: { old: links, new: { ...links, next: ['wrong'] } },
+      },
+    };
+    const old = await evaluateCorpus({ root, side: 'old', questions: [q], useRouteHints: false });
+    assertEquals(old.all.otherWordsHits, 1);
+    assert(old.all.usefulResults > 0 && old.all.usefulResults < 1);
+    assertEquals(old.all.firstResponseHits, 1);
+    assertEquals(old.all.linksHits, 1);
+    const newer = await evaluateCorpus({
+      root,
+      side: 'new',
+      questions: [{ ...q, facts: ['secretFact'] }],
+      useRouteHints: false,
+    });
+    assertEquals(newer.all.linksHits, 0);
+    assertEquals(newer.all.firstResponseHits, 0);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

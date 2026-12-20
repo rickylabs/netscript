@@ -17,7 +17,9 @@
  * Measures 3 (model answers) and 4 (tasks) define their data types and options here and report that
  * they are not available yet.
  */
-import { basename, join, relative, resolve } from '@std/path';
+import { ReleaseEmbeddedDocsCorpus } from '../src/infrastructure/release-embedded-docs-corpus.ts';
+import { type ExtraChecks, type ExtraScore, scoreExtras, summarizeExtra } from './extra-checks.ts';
+import { basename, dirname, join, relative, resolve } from '@std/path';
 import { createDocsFlows } from '../src/application/docs/docs-flows.ts';
 import { createMcpServer } from '../src/application/runner/mcp-server.ts';
 import type { DocRetrievalResult } from '../src/domain/docs/doc-retrieval-contract.ts';
@@ -36,7 +38,7 @@ import {
 import { tokens } from './doc-retrieval.ts';
 
 /** Revision identifier of this scorer recorded in baseline.json and reports. */
-export const AGENT_EVAL_SCORER_VERSION = '2';
+export const AGENT_EVAL_SCORER_VERSION = '3';
 
 /** Explicit description of what `tokens` counts on every question. */
 export const AGENT_EVAL_TOKEN_SCOPE =
@@ -52,6 +54,7 @@ export type DocFact = string | readonly string[];
 
 /** One benchmark question shared by open and held-out sets. */
 export interface DocQuestion {
+  readonly extra?: ExtraChecks;
   readonly id: string;
   readonly group: number;
   /** In the words of a developer, without the name of the page. */
@@ -74,7 +77,7 @@ export interface DocQuestion {
 }
 
 /** Per-question result for measures 1 (right page) and 2 (answer in reach). */
-export interface QuestionRetrievalResult {
+export interface QuestionRetrievalResult extends ExtraScore {
   readonly id: string;
   readonly group: number;
   readonly api: 'same' | 'changed';
@@ -99,7 +102,7 @@ export interface QuestionRetrievalResult {
 }
 
 /** Aggregate summary over one cohort of questions. */
-export interface RetrievalCohortSummary {
+export interface RetrievalCohortSummary extends ReturnType<typeof summarizeExtra> {
   readonly questions: number;
   /** Questions that have at least one expected page on this side (denominator for rightPageRate). */
   readonly comparableQuestions: number;
@@ -486,7 +489,7 @@ export async function loadQuestions(
     files.push(path);
   } else {
     for await (const entry of Deno.readDir(path)) {
-      if (entry.isFile && entry.name.endsWith('.json')) {
+      if (entry.isFile && entry.name !== 'hard.json' && entry.name.endsWith('.json')) {
         files.push(join(path, entry.name));
       }
     }
@@ -496,6 +499,18 @@ export async function loadQuestions(
   const questions: DocQuestion[] = [];
   const seenIds = new Set<string>();
   for (const file of files) {
+    const extraFile = join(dirname(file), 'extra', basename(file));
+    const extras = new Map<string, ExtraChecks>();
+    try {
+      for (const check of JSON.parse(await Deno.readTextFile(extraFile)) as ExtraChecks[]) {
+        if (extras.has(check.question)) {
+          throw new Error(extraFile + ' repeats ' + check.question + '. Combine its checks.');
+        }
+        extras.set(check.question, check);
+      }
+    } catch (e) {
+      if (!(e instanceof Deno.errors.NotFound)) throw e;
+    }
     const raw = await Deno.readTextFile(file);
     let parsed: unknown;
     try {
@@ -574,6 +589,7 @@ export async function loadQuestions(
         facts,
         removed,
         compile: item.compile,
+        extra: extras.get(id),
       };
       if (groupFilter === undefined || question.group === groupFilter) {
         questions.push(question);
@@ -592,6 +608,13 @@ export interface FrozenDocsSnapshot {
 
 /** Scan a Markdown root once into an immutable snapshot for repeated evaluations. */
 export async function snapshotDocsRoot(root: string): Promise<FrozenDocsSnapshot> {
+  if (root === ':embedded:') {
+    const source = new ReleaseEmbeddedDocsCorpus();
+    const documents = await Promise.all(
+      (await source.list()).map(async (d) => (await source.get(d.slug))!),
+    );
+    return { root, documents, bySlug: new Map(documents.map((d) => [d.slug, d])) };
+  }
   const resolved = resolve(root);
   const source = new FilesystemDocsCorpus({ root: resolved });
   const documents = [...await source.snapshot()].sort((a, b) => compareCodePoints(a.slug, b.slug));
@@ -640,6 +663,7 @@ function summarizeCohort(
     ? rows.reduce((sum, row) => sum + row.failedDocFetches, 0)
     : 0;
   return {
+    ...summarizeExtra(rows),
     questions: rows.length,
     comparableQuestions: comparable.length,
     unavailableQuestions: runMeasure1 ? rows.length - comparable.length : 0,
@@ -675,18 +699,22 @@ export async function evaluateCorpus(options: {
     flows: createDocsFlows(corpus),
   });
 
-  const rows: QuestionRetrievalResult[] = [];
-  for (const question of options.questions) {
-    const guidanceResponse = await server.handle({
+  const extras = scoreExtras(snapshot, options.side);
+  const find = async (intent: string) => {
+    const reply = await server.handle({
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'find_guidance', arguments: { intent: question.question } },
+      params: { name: 'find_guidance', arguments: { intent } },
     });
-    if (guidanceResponse?.error || guidanceResponse?.result?.isError) {
-      throw new Error(`find_guidance failed for question "${question.id}".`);
+    if (!reply?.result || reply.error || reply.result.isError) {
+      throw new Error('find_guidance failed. Check the documentation snapshot.');
     }
-    const guidance = guidanceResponse!.result!.structuredContent as GuidanceResult;
+    return reply.result.structuredContent as GuidanceResult;
+  };
+  const rows: QuestionRetrievalResult[] = [];
+  for (const question of options.questions) {
+    const guidance = await find(question.question);
     const guidanceTokens = runMeasure2 ? tokens(JSON.stringify(guidance)) : 0;
 
     const topThreePages = runMeasure1
@@ -801,6 +829,7 @@ export async function evaluateCorpus(options: {
       : twoPagesMissing.length === 0;
 
     rows.push({
+      ...await extras(question, guidance, find, factMatches),
       id: question.id,
       group: question.group,
       api: question.api,
@@ -1063,6 +1092,16 @@ function formatSummaryLine(
       `twoPages ${summary.twoPagesAnswerInReachHits}/${summary.reachEvaluated} (${twoPct}%, median ${summary.twoPagesMedianTokens} tokens)`,
     );
   }
+  if (summary.otherWordsTotal) {
+    parts.push(`other words ${summary.otherWordsHits}/${summary.otherWordsTotal}`);
+  }
+  if (summary.recommendationTokens) {
+    parts.push(`useful results ${(summary.usefulResults * 100).toFixed(1)}%`);
+  }
+  if (summary.firstResponseTotal) {
+    parts.push(`first response ${summary.firstResponseHits}/${summary.firstResponseTotal}`);
+  }
+  if (summary.linksTotal) parts.push(`links ${summary.linksHits}/${summary.linksTotal}`);
   return `${label}: ${parts.join(', ')}`;
 }
 
@@ -1098,6 +1137,7 @@ function printHelp(): void {
       '',
       'Options:',
       '  --old <dir>          Baseline Markdown folder (evaluated with route hints off and on)',
+      '  --embedded           Use the embedded release pages as the new set',
       '  --new <dir>          New Markdown folder (evaluated with route hints off)',
       '  --questions <path>   Question folder or JSON file (default: packages/mcp/benchmarks/questions)',
       '  --group <n>          Evaluate only group <n> (0 to 13)',
@@ -1134,7 +1174,8 @@ async function main(args: readonly string[]): Promise<number> {
     if (
       arg === '--' || arg === '--counts-only' || arg === '--private' || arg === '--audit-facts'
     ) continue;
-    if (arg === '--old') {
+    if (arg === '--embedded') newDir = ':embedded:';
+    else if (arg === '--old') {
       oldDir = args[++i];
       if (!oldDir || oldDir.startsWith('--')) {
         console.error('Missing folder path after --old. Pass a Markdown directory.');
@@ -1178,6 +1219,10 @@ async function main(args: readonly string[]): Promise<number> {
     }
   }
 
+  if (args.includes('--embedded') && args.includes('--new')) {
+    console.error('Choose --embedded or --new.');
+    return 2;
+  }
   if (auditFacts) {
     const targetDir = oldDir ?? newDir;
     const targetSide: 'old' | 'new' = oldDir ? 'old' : 'new';

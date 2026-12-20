@@ -258,6 +258,7 @@ export function compareFrozenQuestions(
 }
 
 const DEFAULT_REPO_ROOT = resolve(fromFileUrl(new URL('../../..', import.meta.url)));
+const faults = 'packages/mcp/benchmarks/faults';
 const QUESTIONS_REL_DIR = 'packages/mcp/benchmarks/questions';
 
 async function gitOutput(
@@ -320,6 +321,7 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
       '--porcelain',
       '--',
       QUESTIONS_REL_DIR,
+      faults,
     ]);
     if (!dirtyRes.ok) {
       return {
@@ -375,6 +377,7 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     compareCommit,
     '--',
     QUESTIONS_REL_DIR,
+    faults,
   ]);
   if (!listed.ok) {
     return {
@@ -386,7 +389,9 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     };
   }
 
-  const baseFiles = listed.stdout.split('\n').filter((line) => line.endsWith('.json')).sort(
+  const baseFiles = listed.stdout.split('\n').filter((line) =>
+    line.endsWith('.json') || line.startsWith(faults + '/')
+  ).sort(
     compareCodePoints,
   );
   if (baseFiles.length === 0) {
@@ -409,7 +414,10 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
         const full = join(dir, entry.name);
         if (entry.isDirectory) {
           await walkQuestionJson(full, rel);
-        } else if (entry.isFile && entry.name.endsWith('.json')) {
+        } else if (
+          (entry.isFile || entry.isSymlink) &&
+          (entry.name.endsWith('.json') || rel.startsWith(faults + '/'))
+        ) {
           headFiles.push(rel);
         }
       }
@@ -418,6 +426,7 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     }
   }
   await walkQuestionJson(join(repoRoot, QUESTIONS_REL_DIR), QUESTIONS_REL_DIR);
+  await walkQuestionJson(join(repoRoot, faults), faults);
   headFiles.sort(compareCodePoints);
 
   const baseFileSet = new Set(baseFiles);
@@ -431,6 +440,32 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     const inBase = baseFileSet.has(relFile);
     const inHead = headFileSet.has(relFile);
 
+    const extra = QUESTIONS_REL_DIR + '/extra/';
+    const hard = QUESTIONS_REL_DIR + '/hard.json';
+    if (relFile.startsWith(extra) || relFile === hard || relFile.startsWith(faults + '/')) {
+      // Introduce the public checks once. All subsequent changes require approval.
+      if (
+        !baseFileSet.has(hard) && !baseFiles.some((f) => f.startsWith(extra)) &&
+        (relFile === hard || relFile.startsWith(extra)) && !inBase
+      ) continue;
+      if (inBase && inHead) {
+        const before = await gitOutput(repoRoot, ['rev-parse', compareCommit + ':' + relFile]);
+        const after = await gitOutput(repoRoot, ['hash-object', '--', relFile]);
+        if (
+          before.ok && after.ok && before.stdout === after.stdout &&
+          !(await Deno.lstat(join(repoRoot, relFile))).isSymlink
+        ) continue;
+      }
+      const value = !inBase ? 'added' : !inHead ? 'deleted' : 'changed';
+      problems.push({
+        file: relFile,
+        line: 1,
+        id: relFile,
+        value,
+        message: relFile + ' was ' + value + '. Restore the file or request maintainer approval.',
+      });
+      continue;
+    }
     if (!inBase && inHead) {
       problems.push({
         file: relFile,
