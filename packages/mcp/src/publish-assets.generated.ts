@@ -373,5 +373,5 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
     ],
     sourceBytes: 3855199,
     documentCount: 350,
-    sha256: 'aa809e1c19f6c70ff8fdae709bc46cc110fa4c43f7ba31aa79bcd6f2292e2250',
+    sha256: '0a4f9668b86eb150faf5055c1be098fbe345d4e7a884dba1921c113374fbf982',
   };
