@@ -379,7 +379,10 @@ interface DocQuestion {
   api: 'same' | 'changed';
   /** Pages that count as right, for the old and the new set. */
   pages: { old: string[]; new: string[] };
-  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value, or a list of prose equivalents of which one is enough. */
+  /**
+   * Required facts: a string is exact with its case (commands, names, settings), and a list holds
+   * prose alternatives of which one is enough, matched without case sensitivity.
+   */
   facts: (string | string[])[];
   /** Names that a correct answer for the release does not contain. */
   removed: string[];
@@ -388,7 +391,9 @@ interface DocQuestion {
 }
 ```
 
-The text of every question is fixed in this step. `facts` and `removed` of a `changed` question are
+The text of every question is fixed in this step. A fact given as a string is exact with its case
+(commands, names, settings); a fact given as a list holds prose alternatives, and only there case
+does not matter. `facts` and `removed` of a `changed` question are
 filled in when the plan of its group is approved, because the API has landed by then. A script compares
 the files with the merge base and fails on an edited or deleted question without the label that the
 maintainer sets.

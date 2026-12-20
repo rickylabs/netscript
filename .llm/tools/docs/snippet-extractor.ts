@@ -1,3 +1,5 @@
+import { lineOf, parseBody, visit } from '../../../apps/docs/content/page.ts';
+
 /** TypeScript-like fence tags compiled by the documentation snippet gate. */
 export const CHECKED_LANGUAGES = ['ts', 'tsx', 'typescript'] as const;
 
@@ -21,9 +23,8 @@ export interface FencedBlock {
   body: string;
 }
 
-// Match top-level fences as well as fences nested inside blockquotes (`> `) or list items.
-const OPENING_FENCE =
-  /^((?:[ \t]*>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$/;
+const OPENING_FENCE = /^(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*[ \t]*(`{3,}|~{3,})(.*)$/;
+const CLOSING_FENCE = /^(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*[ \t]*(`{3,}|~{3,})[ \t]*$/;
 const REASONED_MARKER = /^(ts|tsx|typescript)[ \t]+no-check:[ \t]*(\S(?:.*\S)?)[ \t]*$/;
 
 function isCheckedLanguage(value: string): value is CheckedLanguage {
@@ -58,102 +59,74 @@ export function classifyFenceInfoString(
   throw new Error(`${sourcePath}:${openingLine}: malformed ${language} fence: ${reasonHint}`);
 }
 
-/** Strip a blockquote/list indentation prefix from a nested fence line. */
-function stripContainerPrefix(line: string, quoteDepth: number, indentWidth: number): string {
-  let rest = line;
-  for (let i = 0; i < quoteDepth; i++) {
-    const m = /^[ \t]*>[ \t]?/.exec(rest);
-    if (!m) break;
-    rest = rest.slice(m[0].length);
-  }
-  if (indentWidth > 0) {
-    let removed = 0;
-    while (removed < indentWidth && rest.length > 0 && (rest[0] === ' ' || rest[0] === '\t')) {
-      rest = rest.slice(1);
-      removed++;
-    }
-  }
-  return rest;
-}
-
-/** Extract Markdown/Vento fences with stable source provenance and strict TS marker validation. */
+/**
+ * Extract fenced Markdown/Vento code blocks using the shared `apps/docs/content/page.ts` AST
+ * parser (supporting arbitrary nesting in lists and blockquotes), with strict TS marker validation
+ * and unclosed-fence checks.
+ */
 export function extractFencedBlocks(source: string, sourcePath: string): FencedBlock[] {
-  const lines = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+  const normalized = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  const lines = normalized.split('\n');
+  const root = parseBody(normalized);
   const blocks: FencedBlock[] = [];
-  let inList = false;
 
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    const opening = OPENING_FENCE.exec(line);
-    if (!opening) {
-      if (/^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/.test(line)) {
-        inList = true;
-      } else if (line.trim().length > 0 && !/^[ \t]/.test(line)) {
-        inList = false;
-      }
-      continue;
-    }
+  visit(root.children, (node) => {
+    if (node.type !== 'code') return;
 
-    const rawPrefix = opening[1];
-    const fence = opening[2];
-    const infoString = opening[3].trim();
-    // Backtick fences cannot contain backticks in the info string (CommonMark §4.5).
-    if (fence[0] === '`' && infoString.includes('`')) continue;
-    // Top-level 4+ spaces outside a quote or list container is an indented code block, not a fence.
-    const quoteDepth = (rawPrefix.match(/>/g) ?? []).length;
-    const hasListMarker = /(?:[-*+]|\d{1,9}[.)])[ \t]+$/.test(rawPrefix);
-    if (quoteDepth === 0 && !hasListMarker && !inList && rawPrefix.length > 3) continue;
+    const openingLine = lineOf(node);
+    const closingLine = node.position?.end.line ?? openingLine;
+    const rawOpening = lines[openingLine - 1] ?? '';
+    const opening = OPENING_FENCE.exec(rawOpening);
+    // Skip indented code blocks (no opening fence characters).
+    if (!opening) return;
 
-    const delimiter = fence[0] as '`' | '~';
-    const delimiterLength = fence.length;
-    const afterQuotes = rawPrefix.replace(/^(?:[ \t]*>[ \t]?)+/, '');
-    const indentWidth = afterQuotes.length;
-    const openingLine = index + 1;
-    const classification = classifyFenceInfoString(infoString, sourcePath, openingLine);
-    const bodyStart = index + 1;
-    let closingIndex = -1;
+    const delimiter = opening[1]![0] as '`' | '~';
+    const delimiterLength = opening[1]!.length;
+    const infoString = opening[2]!.trim();
 
-    for (let candidate = bodyStart; candidate < lines.length; candidate++) {
-      const stripped = stripContainerPrefix(lines[candidate], quoteDepth, indentWidth);
-      const closing = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(stripped);
-      if (!closing || closing[1][0] !== delimiter || closing[1].length < delimiterLength) continue;
-
-      const trailing = closing[2].trim();
-      if (trailing.length === 0) {
-        closingIndex = candidate;
-        break;
-      }
-      if (trailing.includes('no-check')) {
+    // Detect `no-check` mistakenly placed on a closing fence (which CommonMark leaves inside body).
+    const bodyLines = node.value.split('\n');
+    for (let i = 0; i < bodyLines.length; i++) {
+      const candidate = bodyLines[i]!;
+      const trailingFence = /^[ \t]*(`{3,}|~{3,})[ \t]+(.+)$/.exec(candidate);
+      if (
+        trailingFence &&
+        trailingFence[1]![0] === delimiter &&
+        trailingFence[1]!.length >= delimiterLength &&
+        trailingFence[2]!.includes('no-check')
+      ) {
         throw new Error(
-          `${sourcePath}:${candidate + 1}: no-check marker belongs on the opening fence`,
+          `${sourcePath}:${openingLine + 1 + i}: no-check marker belongs on the opening fence`,
         );
       }
     }
 
-    if (closingIndex < 0) {
+    const rawClosing = lines[closingLine - 1] ?? '';
+    const closing = CLOSING_FENCE.exec(rawClosing);
+    const isClosed = closingLine > openingLine &&
+      closing !== null &&
+      closing[1]![0] === delimiter &&
+      closing[1]!.length >= delimiterLength;
+    if (!isClosed) {
       throw new Error(
         `${sourcePath}:${openingLine}: unclosed ${delimiter.repeat(delimiterLength)} fence`,
       );
     }
 
-    const bodyLines = lines
-      .slice(bodyStart, closingIndex)
-      .map((line) => stripContainerPrefix(line, quoteDepth, indentWidth));
-
+    const classification = classifyFenceInfoString(infoString, sourcePath, openingLine);
     blocks.push({
       sourcePath,
       fenceOrdinal: blocks.length + 1,
       openingLine,
       codeStartLine: openingLine + 1,
-      closingLine: closingIndex + 1,
+      closingLine,
       delimiter,
       delimiterLength,
       infoString,
       ...classification,
-      body: bodyLines.join('\n'),
+      body: node.value,
     });
-    index = closingIndex;
-  }
+  });
 
   return blocks;
 }

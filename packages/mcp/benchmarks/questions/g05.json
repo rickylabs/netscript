@@ -21,7 +21,7 @@
       "old": ["ai/engine"],
       "new": ["guides/ai/run-an-agent"]
     },
-    "facts": ["createAgentLoop", "modelProvider", "run"],
+    "facts": ["createAgentLoop", "modelProvider", ".run("],
     "removed": [],
     "compile": true
   },
@@ -60,7 +60,7 @@
       "old": ["ai/durable-chat"],
       "new": ["guides/ai/build-a-chat"]
     },
-    "facts": ["resolveChatSnapshot", "offset"],
+    "facts": ["resolveChatSnapshot", "initialOffset", "projectChatSnapshot"],
     "removed": [],
     "compile": true
   },

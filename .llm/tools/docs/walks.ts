@@ -12,6 +12,11 @@
  * Exit codes: 0 = all walks measured; 1 = broken walk, missing anchor/evidence, or disproved dead end; 2 = wrong usage.
  */
 import { fromFileUrl, join, relative, resolve } from 'jsr:@std/path@^1';
+import {
+  type DocFact,
+  factMatches,
+  formatReportPath,
+} from '../../../packages/mcp/benchmarks/agent-eval.ts';
 
 export interface DeadEndSearch {
   /** Evidence strings that a reachable page answering the task would contain (all must match). */
@@ -28,8 +33,11 @@ export interface WalkPath {
   readonly requiredPages: readonly string[];
   /** Exact case-sensitive HTML id of the answer element on the final required page (null for dead end). */
   readonly answerAnchor: string | null;
-  /** Visible text evidence expected in the section at `answerAnchor`. */
-  readonly answerEvidence?: readonly string[];
+  /**
+   * Required evidence in the section at `answerAnchor` (same `DocFact` format as benchmark
+   * questions): at least two facts, at least one of them code, a command, or a setting.
+   */
+  readonly answerEvidence?: readonly DocFact[];
   /** Required when `answerAnchor === null`: site-wide search proving no reachable page answers the task. */
   readonly deadEndSearch?: DeadEndSearch;
 }
@@ -279,8 +287,9 @@ export function findAnchorOffset(articleHtml: string, anchor: string): number {
 }
 
 /**
- * Extract the visible text of the section starting at `anchorOffset` in `articleHtml`
- * (up to the next heading of the same or higher level, or up to 4,000 characters).
+ * Extract the visible text of the section starting at `anchorOffset` in `articleHtml`,
+ * stopping at the next heading of the same or higher level (never borrowing text from later
+ * sibling sections).
  */
 export function extractSectionTextAtAnchor(articleHtml: string, anchorOffset: number): string {
   const clean = stripHtmlComments(articleHtml);
@@ -292,9 +301,76 @@ export function extractSectionTextAtAnchor(articleHtml: string, anchorOffset: nu
     const rest = slice.slice(headMatch[0].length);
     const nextHeading = new RegExp(`<h[1-${level}]\\b`, 'i').exec(rest);
     if (nextHeading) endOffset = headMatch[0].length + nextHeading.index;
+  } else if (/^<section\b/i.test(slice)) {
+    const closeSection = /<\/section>/i.exec(slice);
+    if (closeSection) endOffset = closeSection.index + closeSection[0].length;
   }
-  const bounded = slice.slice(0, Math.min(endOffset, 12_000));
-  return extractVisibleText(bounded, false);
+  return extractVisibleText(slice.slice(0, endOffset), false);
+}
+
+/**
+ * Return true when `fact` is an exact string representing code, a command, a flag, a path,
+ * a symbol, or a configuration setting (never a prose-alternative array or plain English word).
+ */
+export function isCodeCommandOrSettingFact(fact: DocFact): boolean {
+  if (typeof fact !== 'string') return false;
+  const trimmed = fact.trim();
+  if (!trimmed) return false;
+  // Explicit code, flag, path, bracket, assignment, or delimiter syntax.
+  if (/[()[\]{}.:/=@$_<>`'"\\]|--[a-z0-9]/i.test(trimmed)) return true;
+  // CLI commands.
+  if (/^(?:netscript|aspire|deno|docker|curl|git)\s+\S/.test(trimmed)) return true;
+  // camelCase or PascalCase identifier (e.g. maxRetries, defineAiTool, QueryIsland, NetScript).
+  if (/[a-z][A-Z]/.test(trimmed)) return true;
+  // ALL_CAPS env var / protocol token (e.g. PORT, OTLP, KV).
+  if (/^[A-Z][A-Z0-9_]{1,}$/.test(trimmed)) return true;
+  return false;
+}
+
+/** Validate `answerEvidence` on a non-dead-end walk: >= 2 valid facts, >= 1 code/command/setting. */
+export function validateWalkAnswerEvidence(
+  evidence: readonly DocFact[] | undefined,
+  walkId: string,
+  side: 'old' | 'new',
+  file: string,
+  line: number,
+): readonly DocFact[] {
+  if (!Array.isArray(evidence) || evidence.length < 2) {
+    throw new Error(
+      `${file}:${line} Walk "${walkId}" (${side}) must list at least two facts in answerEvidence, ` +
+        'with at least one code, command, or setting fact.',
+    );
+  }
+  for (let i = 0; i < evidence.length; i++) {
+    const entry = evidence[i];
+    if (typeof entry === 'string') {
+      if (!entry.trim()) {
+        throw new Error(
+          `${file}:${line} Walk "${walkId}" (${side}) answerEvidence[${i}] is blank. Write a non-empty fact.`,
+        );
+      }
+    } else if (Array.isArray(entry)) {
+      if (
+        entry.length === 0 ||
+        !entry.every((alt) => typeof alt === 'string' && alt.trim().length > 0)
+      ) {
+        throw new Error(
+          `${file}:${line} Walk "${walkId}" (${side}) answerEvidence[${i}] must be a non-empty list of non-blank prose alternatives.`,
+        );
+      }
+    } else {
+      throw new Error(
+        `${file}:${line} Walk "${walkId}" (${side}) answerEvidence[${i}] must be a string or string array.`,
+      );
+    }
+  }
+  if (!evidence.some((entry) => isCodeCommandOrSettingFact(entry))) {
+    throw new Error(
+      `${file}:${line} Walk "${walkId}" (${side}) answerEvidence must contain at least one exact ` +
+        'string fact naming code, a command, or a setting.',
+    );
+  }
+  return evidence;
 }
 
 /**
@@ -645,18 +721,25 @@ export async function measureWalks(options: {
       );
     }
 
-    // Verify the visible text at the anchor actually answers the task.
-    if (spec.answerEvidence && spec.answerEvidence.length > 0) {
-      const sectionText = extractSectionTextAtAnchor(finalPage.articleHtml, anchorOffset)
-        .toLowerCase();
-      const missing = spec.answerEvidence.filter((ev) => !sectionText.includes(ev.toLowerCase()));
-      if (missing.length > 0) {
-        throw new Error(
-          `${walksFile}:${line} Walk "${walk.id}" endpoint "${current}#${spec.answerAnchor}" ` +
-            `is missing expected answer evidence: ${missing.join(', ')}. ` +
-            'Point the walk to the section that actually answers the task.',
-        );
-      }
+    // Require at least two facts (including at least one code/command/setting fact) inside the
+    // anchored section up to the next heading of the same or higher level.
+    const requiredEvidence = validateWalkAnswerEvidence(
+      spec.answerEvidence,
+      walk.id,
+      options.side,
+      walksFile,
+      line,
+    );
+    const sectionText = extractSectionTextAtAnchor(finalPage.articleHtml, anchorOffset);
+    const missing = requiredEvidence.filter((fact) => !factMatches(sectionText, fact));
+    if (missing.length > 0) {
+      throw new Error(
+        `${walksFile}:${line} Walk "${walk.id}" endpoint "${current}#${spec.answerAnchor}" ` +
+          `is missing expected answer evidence: ${
+            missing.map((f) => JSON.stringify(f)).join(', ')
+          }. ` +
+          'Point the walk to the section that actually answers the task.',
+      );
     }
 
     totalWords += countVisibleWordsWithoutCode(finalPage.articleHtml.slice(0, anchorOffset));
@@ -681,7 +764,7 @@ export async function measureWalks(options: {
   return {
     schemaVersion: 2,
     side: options.side,
-    siteDir,
+    siteDir: formatReportPath(siteDir),
     basePath,
     navigationMethod: 'shortest-visible-link-path',
     totalWalks: measurements.length,

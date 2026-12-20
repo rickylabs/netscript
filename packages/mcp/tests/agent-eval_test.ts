@@ -13,6 +13,8 @@ import {
   unavailableTaskReport,
 } from '../benchmarks/agent-eval.ts';
 import { tokens } from '../benchmarks/doc-retrieval.ts';
+import { EmbeddedDocsCorpus } from '../src/infrastructure/embedded-docs-corpus.ts';
+import { FilesystemDocsCorpus } from '../src/infrastructure/filesystem-docs-corpus.ts';
 
 Deno.test('normalizeExpectedPage strips anchors, slashes and index suffixes', () => {
   assertEquals(normalizeExpectedPage('/guides/jobs/run-a-job/#retry'), 'guides/jobs/run-a-job');
@@ -437,4 +439,181 @@ Deno.test('same-API open questions reject five unrelated technical pages', async
     }
   }
   assertEquals(falsePasses, [], `Unrelated pages matched answer keys: ${falsePasses.join(', ')}`);
+});
+
+Deno.test('g02-q02 rejects cron and queue pages while matching workflow schedule(message, delay)', async () => {
+  const dir = new URL('../benchmarks/questions', import.meta.url).pathname;
+  const questions = await loadQuestions(dir);
+  const g02q02 = questions.find((q) => q.id === 'g02-q02');
+  assert(g02q02, 'g02-q02 must exist');
+
+  // Excerpt representative of data-persistence/kv-queues-cron and data-persistence/how-to/queue-kv-cron.
+  const cronPage = '# KV, queues, and cron\n\n' +
+    'Use createCronScheduler to schedule(job, cron) recurring tasks. Each scheduled run executes ' +
+    'through the scheduler without durable workflow state.\n';
+  assertEquals(
+    g02q02.facts.every((fact) => factMatches(cronPage, fact)),
+    false,
+    'g02-q02 must not pass on a cron/queues page',
+  );
+
+  const workflowPage =
+    '# Sagas\n\nBuild workflows with defineSaga("invite") and emit a delayed timeout with ' +
+    "schedule(message, delay) returning a CascadedMessage<'scheduled'>.\n";
+  assertEquals(
+    g02q02.facts.every((fact) => factMatches(workflowPage, fact)),
+    true,
+    'g02-q02 must pass on a workflow page documenting schedule(message, delay)',
+  );
+
+  // g12-q07 must not match a component page that only mentions deno doc in passing.
+  const g12q07 = questions.find((q) => q.id === 'g12-q07');
+  assert(g12q07, 'g12-q07 must exist');
+  const componentPage = '# Button\n\nSee deno doc for props.\n';
+  assertEquals(
+    g12q07.facts.every((fact) => factMatches(componentPage, fact)),
+    false,
+    'g12-q07 must not pass on a component page mentioning deno doc only',
+  );
+});
+
+Deno.test('string facts are always case-sensitive while array alternatives match case-insensitively', () => {
+  // Multi-word string facts stay exact with case (not folded as prose).
+  assertEquals(factMatches('Use Static Site output.', 'static site'), false);
+  assertEquals(factMatches('Use static site output.', 'static site'), true);
+  assertEquals(factMatches('Set port=8080 in config.', 'PORT'), false);
+  assertEquals(factMatches('Set PORT=8080 in config.', 'PORT'), true);
+  // Array alternatives match prose equivalents without case sensitivity.
+  assertEquals(factMatches('Use Static Site output.', ['static site']), true);
+  assertEquals(
+    factMatches('Check HMAC Signature header.', ['hmac signature', 'signed body']),
+    true,
+  );
+});
+
+Deno.test('docs corpus and guidance identity sort by code point rather than host locale', async () => {
+  // Code point order: '-' (45) < '_' (95), and 'B' (66) < 'a' (97).
+  const embedded = new EmbeddedDocsCorpus({
+    documents: [
+      { slug: 'a_b', source: '# Underscore\n\nBody.\n' },
+      { slug: 'a-b', source: '# Hyphen\n\nBody.\n' },
+      { slug: 'a', source: '# Lower\n\nBody.\n' },
+      { slug: 'B', source: '# Upper\n\nBody.\n' },
+    ],
+  });
+  assertEquals((await embedded.list()).map((doc) => doc.slug), ['B', 'a', 'a-b', 'a_b']);
+
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${root}/a_b.md`, '# Underscore\n\nBody.\n');
+    await Deno.writeTextFile(`${root}/a-b.md`, '# Hyphen\n\nBody.\n');
+    await Deno.writeTextFile(`${root}/a.md`, '# Lower\n\nBody.\n');
+    await Deno.writeTextFile(`${root}/B.md`, '# Upper\n\nBody.\n');
+    const fsCorpus = new FilesystemDocsCorpus({ root });
+    assertEquals((await fsCorpus.list()).map((doc) => doc.slug), ['B', 'a', 'a-b', 'a_b']);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+
+  // Identical guidance scores tie-break by code point ('a-b' before 'a_b').
+  const tieCorpus = new EmbeddedDocsCorpus({
+    documents: [
+      { slug: 'a_b', source: '# Shared Topic\n\n## Details\n\nIdentical zebra topic body.\n' },
+      { slug: 'a-b', source: '# Shared Topic\n\n## Details\n\nIdentical zebra topic body.\n' },
+    ],
+  });
+  const tieGuidance = await tieCorpus.findGuidance('zebra topic');
+  assertEquals([...new Set(tieGuidance.recommendations.map((rec) => rec.slug))], ['a-b', 'a_b']);
+});
+
+Deno.test('--measure 1 and --measure 2 run only the requested measure and emit no absolute server paths', async () => {
+  const root = await Deno.makeTempDir();
+  const docsDir = `${root}/docs/site/_site`;
+  try {
+    await Deno.mkdir(docsDir, { recursive: true });
+    await Deno.writeTextFile(
+      `${docsDir}/jobs.md`,
+      '# Background jobs\n\n## Retry a job\n\nCall defineJob with idempotencyKey.\n',
+    );
+    const qFile = `${root}/q.json`;
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([
+        {
+          id: 'g01-q01',
+          group: 1,
+          question: 'How do I retry a background job safely?',
+          api: 'same',
+          pages: { old: ['jobs'], new: ['guides/jobs'] },
+          facts: ['defineJob', 'idempotencyKey'],
+          removed: [],
+          compile: false,
+        },
+      ]),
+    );
+
+    const script = new URL('../benchmarks/agent-eval.ts', import.meta.url).pathname;
+
+    // Measure 1 only: rightPage computed, measure 2 skipped.
+    const m1Proc = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+        '--measure',
+        '1',
+        '--json',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(m1Proc.code, 0, new TextDecoder().decode(m1Proc.stderr));
+    const m1Text = new TextDecoder().decode(m1Proc.stdout);
+    assert(!m1Text.includes(root), `report leaked absolute server path: ${m1Text}`);
+    const m1 = JSON.parse(m1Text);
+    assertEquals(m1.oldWithoutHints.root, '<dir>/docs/site/_site');
+    assertEquals(m1.oldWithoutHints.measures, [1]);
+    assertEquals(m1.oldWithoutHints.all.comparableQuestions, 1);
+    assertEquals(m1.oldWithoutHints.all.rightPageHits, 1);
+    assertEquals(m1.oldWithoutHints.all.reachEvaluated, 0);
+    assertEquals(m1.oldWithoutHints.rows[0].fetchedPages, []);
+    assertEquals(m1.oldWithoutHints.rows[0].answerInReach, null);
+
+    // Measure 2 only: answerInReach computed, measure 1 skipped.
+    const m2Proc = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+        '--measure',
+        '2',
+        '--json',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(m2Proc.code, 0, new TextDecoder().decode(m2Proc.stderr));
+    const m2Text = new TextDecoder().decode(m2Proc.stdout);
+    assert(!m2Text.includes(root), `report leaked absolute server path: ${m2Text}`);
+    const m2 = JSON.parse(m2Text);
+    assertEquals(m2.oldWithoutHints.root, '<dir>/docs/site/_site');
+    assertEquals(m2.oldWithoutHints.measures, [2]);
+    assertEquals(m2.oldWithoutHints.all.comparableQuestions, 0);
+    assertEquals(m2.oldWithoutHints.all.rightPageHits, 0);
+    assertEquals(m2.oldWithoutHints.rows[0].rightPage, null);
+    assertEquals(m2.oldWithoutHints.all.reachEvaluated, 1);
+    assertEquals(m2.oldWithoutHints.all.answerInReachHits, 1);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });

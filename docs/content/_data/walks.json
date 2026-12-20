@@ -8,13 +8,13 @@
       "start": "/",
       "requiredPages": ["/quickstart/"],
       "answerAnchor": "verify-your-progress",
-      "answerEvidence": ["netscript --help"]
+      "answerEvidence": ["netscript --help", "aspire describe", "apps/"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/start/create-a-project/"],
       "answerAnchor": "check-the-result",
-      "answerEvidence": ["aspire"]
+      "answerEvidence": ["netscript init", "aspire start"]
     }
   },
   {
@@ -26,13 +26,13 @@
       "start": "/",
       "requiredPages": ["/quickstart/"],
       "answerAnchor": "troubleshooting",
-      "answerEvidence": ["aspire restore", "docker info"]
+      "answerEvidence": ["aspire restore", "docker info", "get_recent_errors"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/start/create-a-project/"],
       "answerAnchor": "errors",
-      "answerEvidence": ["aspire"]
+      "answerEvidence": ["aspire restore", "docker info"]
     }
   },
   {
@@ -44,13 +44,13 @@
       "start": "/",
       "requiredPages": ["/background-processing/how-to/tune-worker-runtime/"],
       "answerAnchor": "declare-job-retry-and-dead-letter-behavior-with-the-handler",
-      "answerEvidence": ["maxRetries", "delayMs"]
+      "answerEvidence": ["defineJobHandler", "maxRetries", "delayMs"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/guides/jobs/run-a-job/"],
       "answerAnchor": "retries",
-      "answerEvidence": ["maxRetries"]
+      "answerEvidence": ["defineJobHandler", "maxRetries", "idempotencyKey"]
     }
   },
   {
@@ -62,13 +62,13 @@
       "start": "/",
       "requiredPages": ["/durable-workflows/sagas/"],
       "answerAnchor": "minimal-example-an-order-saga-with-compensation",
-      "answerEvidence": [".compensate("]
+      "answerEvidence": ["defineSaga", ".compensate(", "sagaCompensate"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/guides/workflows/undo-and-time-out/"],
       "answerAnchor": "compensation",
-      "answerEvidence": ["compensate"]
+      "answerEvidence": ["defineSaga", ".compensate(", "sagaCompensate"]
     }
   },
   {
@@ -89,7 +89,7 @@
       "start": "/",
       "requiredPages": ["/guides/notifications/define-a-notification/"],
       "answerAnchor": "define-the-kind",
-      "answerEvidence": ["defineNotificationKind"]
+      "answerEvidence": ["defineNotificationKind", "defineNotificationContract"]
     }
   },
   {
@@ -107,7 +107,7 @@
       "start": "/",
       "requiredPages": ["/concepts/ownership/"],
       "answerAnchor": "generated-files",
-      "answerEvidence": ["generated"]
+      "answerEvidence": ["[generated]", ["overwritten", "rewritten", "replaced"]]
     }
   },
   {
@@ -119,13 +119,13 @@
       "start": "/",
       "requiredPages": ["/ai/engine/"],
       "answerAnchor": "tools",
-      "answerEvidence": ["defineAiTool"]
+      "answerEvidence": ["defineAiTool", "createToolRegistry"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/guides/ai/define-a-tool/"],
       "answerAnchor": "define-the-tool",
-      "answerEvidence": ["defineAiTool"]
+      "answerEvidence": ["defineAiTool", "createToolRegistry"]
     }
   },
   {
@@ -140,13 +140,13 @@
         "/tutorials/live-dashboard/04-definePage-QueryIsland/"
       ],
       "answerAnchor": "step-2-define-the-page-and-cache-first-resource-pipeline",
-      "answerEvidence": ["definePage", "withResource"]
+      "answerEvidence": ["definePage", ".withResource("]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/guides/pages/build-a-page/"],
       "answerAnchor": "load-the-service",
-      "answerEvidence": ["definePage"]
+      "answerEvidence": ["definePage", "createServiceClient"]
     }
   },
   {
@@ -158,13 +158,13 @@
       "start": "/",
       "requiredPages": ["/services-sdk/sdk/"],
       "answerAnchor": "constructing-the-client-factory",
-      "answerEvidence": ["createServiceClient", "createQueryFactories"]
+      "answerEvidence": ["createServiceClient", "serviceName", "createQueryFactories"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/guides/apis/call-a-service/"],
       "answerAnchor": "options",
-      "answerEvidence": ["createServiceClient"]
+      "answerEvidence": ["createServiceClient", "serviceName"]
     }
   },
   {
@@ -182,7 +182,7 @@
       "start": "/",
       "requiredPages": ["/guides/auth/protect-an-operation/"],
       "answerAnchor": "require-a-role",
-      "answerEvidence": ["required"]
+      "answerEvidence": ["authentication: 'required'", ["401", "unauthorized", "sign-in"]]
     }
   },
   {
@@ -194,13 +194,13 @@
       "start": "/",
       "requiredPages": ["/data-persistence/how-to/database-migration/"],
       "answerAnchor": "iterate-on-the-schema",
-      "answerEvidence": ["netscript db migrate", "netscript db generate"]
+      "answerEvidence": ["netscript db migrate", "netscript db generate", ".prisma"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/guides/data/add-a-model/"],
       "answerAnchor": "apply-the-change",
-      "answerEvidence": ["db migrate"]
+      "answerEvidence": ["netscript db migrate", "netscript db generate"]
     }
   },
   {
@@ -218,7 +218,7 @@
       "start": "/",
       "requiredPages": ["/guides/plugins/install-a-plugin/"],
       "answerAnchor": "check-the-result",
-      "answerEvidence": ["plugin"]
+      "answerEvidence": ["netscript plugin list", "netscript plugin doctor"]
     }
   },
   {
@@ -230,13 +230,13 @@
       "start": "/",
       "requiredPages": ["/tutorials/live-dashboard/01-scaffold/"],
       "answerAnchor": "verify-your-progress",
-      "answerEvidence": ["aspire start"]
+      "answerEvidence": ["aspire start", "deno task check", "/health"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/learn/members/01/"],
       "answerAnchor": "check-the-result",
-      "answerEvidence": ["members"]
+      "answerEvidence": ["aspire start", "definePage"]
     }
   },
   {
@@ -248,13 +248,13 @@
       "start": "/",
       "requiredPages": ["/ai/agent-tooling/"],
       "answerAnchor": "install-into-a-project",
-      "answerEvidence": ["netscript agent init"]
+      "answerEvidence": ["netscript agent init", "--host"]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/agents/"],
       "answerAnchor": "install",
-      "answerEvidence": ["netscript agent init"]
+      "answerEvidence": ["netscript agent init", "--with-docs"]
     }
   },
   {
@@ -266,13 +266,13 @@
       "start": "/",
       "requiredPages": ["/comparisons/backend/"],
       "answerAnchor": "choose-a-scenario",
-      "answerEvidence": ["order backend", "NetScript"]
+      "answerEvidence": ["netscript generate", "NetScript", ["order backend", "delayed payment"]]
     },
     "new": {
       "start": "/",
       "requiredPages": ["/why/"],
       "answerAnchor": "when-to-choose-something-else",
-      "answerEvidence": ["Fresh"]
+      "answerEvidence": ["--no-aspire", ["static site", "short-lived prototype", "small HTTP service"]]
     }
   },
   {
@@ -294,7 +294,7 @@
       "start": "/",
       "requiredPages": ["/upgrade/"],
       "answerAnchor": "steps",
-      "answerEvidence": ["upgrade"]
+      "answerEvidence": ["deno.json", ["breaking changes", "upgrade"]]
     }
   }
 ]

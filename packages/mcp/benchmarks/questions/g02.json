@@ -21,7 +21,7 @@
       "old": ["durable-workflows/sagas"],
       "new": ["guides/workflows/undo-and-time-out", "guides/workflows/coordinate-steps"]
     },
-    "facts": ["schedule(", "scheduled", "scheduler"],
+    "facts": ["defineSaga", "schedule(message, delay)"],
     "removed": [],
     "compile": true
   },
@@ -99,7 +99,7 @@
       "old": ["durable-workflows/streams"],
       "new": ["guides/live-data/show-live-rows"]
     },
-    "facts": ["createNetScriptStreamEventSourceV1", "offset"],
+    "facts": ["createNetScriptStreamEventSourceV1", "proxyUrl", "offset"],
     "removed": [],
     "compile": true
   }

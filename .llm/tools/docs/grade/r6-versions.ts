@@ -109,7 +109,7 @@ function buildProductRules(tokens: VersionTokens, dotnetVersion?: string): Produ
     },
     {
       product: '.NET',
-      pattern: /\b\.NET(?: SDK)?\s+(v?\d+\.\d+(?:\.\d+)?)\b/gu,
+      pattern: /(?<!\w)\.NET(?: SDK)?\s+(v?\d+\.\d+(?:\.\d+)?)\b/gu,
       allowed: dotnetAllowed,
       tokenHint: 'the pinned .NET SDK version or a reasoned copy-ok comment',
     },

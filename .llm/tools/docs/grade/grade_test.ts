@@ -147,6 +147,52 @@ Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext he
   });
 });
 
+Deno.test('R2 Links checks anchors against renderedAnchors in coverage.json for .vto and old-docs-only pages', async () => {
+  await withTempSite({
+    'docs/content/_data/planned-pages.json': JSON.stringify({
+      'start/create-a-project': '/quickstart/',
+      'guides/all-how-to': '/how-to/',
+    }),
+    'docs/content/_data/coverage.json': JSON.stringify([
+      {
+        source: 'quickstart.vto',
+        group: 0,
+        to: 'page',
+        target: '/start/create-a-project/',
+        renderedAnchors: ['1-install-the-cli', 'troubleshooting'],
+      },
+      {
+        source: 'how-to/index.md#-areadatatitle-areadataurl-',
+        group: 4,
+        renderedAnchors: ['web-layer', 'services-sdk'],
+      },
+    ]),
+    'docs/site/quickstart.vto': '<h2>1. Install the CLI</h2>\n<h2>Troubleshooting</h2>\n',
+    'docs/content/guides/a.md':
+      'See [ok](/start/create-a-project/#troubleshooting) and [ok2](/guides/all-how-to/#web-layer).\n',
+  }, async (root) => {
+    const pass = await checkR2Links({
+      file: 'docs/content/guides/a.md',
+      source:
+        'See [ok](/start/create-a-project/#troubleshooting) and [ok2](/guides/all-how-to/#web-layer).\n',
+      contentDir: 'docs/content',
+      repoRoot: root,
+    });
+    assertEquals(pass.status, 'PASS', JSON.stringify(pass));
+
+    const bad = await checkR2Links({
+      file: 'docs/content/guides/a.md',
+      source:
+        'See [broken](/start/create-a-project/#does-not-exist) and [broken2](/guides/all-how-to/#missing-area).\n',
+      contentDir: 'docs/content',
+      repoRoot: root,
+    });
+    assertEquals(bad.status, 'FAIL', JSON.stringify(bad));
+    assert(bad.findings.some((f) => f.message.includes('#does-not-exist')));
+    assert(bad.findings.some((f) => f.message.includes('#missing-area')));
+  });
+});
+
 Deno.test('R3 Wording checks rendered front matter fields (task, when) and preserves since as data', () => {
   const pass = checkR3Wording({
     file: 'docs/content/guides/jobs/run.md',
@@ -349,6 +395,39 @@ Deno.test('R6 Versions requires built HTML, checks meta/tokens, and matches each
     });
     assertEquals(crossProduct.status, 'FAIL');
     assert(crossProduct.findings[0]!.message.includes('2.9.8'));
+
+    // .NET version after whitespace (not preceded by a word character) must be caught by R6.
+    await Deno.writeTextFile(
+      join(root, 'dist/guides/jobs/run/index.html'),
+      '<!doctype html><html><head><meta name="netscript-version" content="0.1.0-alpha.4"></head><body><p>Install .NET 9.0 or .NET SDK 8.0.</p></body></html>',
+    );
+    const badDotnet = await checkR6Versions({
+      file: 'docs/content/guides/jobs/run.md',
+      source: VALID_GUIDE,
+      contentDir: 'docs/content',
+      repoRoot: root,
+      tokens: TOKENS,
+      dotnetVersion: '10.0',
+      builtDir: join(root, 'dist'),
+    });
+    assertEquals(badDotnet.status, 'FAIL', JSON.stringify(badDotnet));
+    assert(badDotnet.findings.some((f) => f.message.includes('9.0')));
+    assert(badDotnet.findings.some((f) => f.message.includes('8.0')));
+
+    await Deno.writeTextFile(
+      join(root, 'dist/guides/jobs/run/index.html'),
+      '<!doctype html><html><head><meta name="netscript-version" content="0.1.0-alpha.4"></head><body><p>Install .NET 10.0 and .NET SDK 10.0.</p></body></html>',
+    );
+    const okDotnet = await checkR6Versions({
+      file: 'docs/content/guides/jobs/run.md',
+      source: VALID_GUIDE,
+      contentDir: 'docs/content',
+      repoRoot: root,
+      tokens: TOKENS,
+      dotnetVersion: '10.0',
+      builtDir: join(root, 'dist'),
+    });
+    assertEquals(okDotnet.status, 'PASS', JSON.stringify(okDotnet));
   });
 });
 

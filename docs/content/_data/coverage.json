@@ -789,7 +789,13 @@
     "source": "comparisons/benchmarks.page.ts",
     "group": 0,
     "to": "page",
-    "target": "/compare/"
+    "target": "/compare/",
+    "renderedAnchors": [
+      "postgresql-18",
+      "fresh-3-multi-runtime",
+      "implementations",
+      "generational-leap"
+    ]
   },
   {
     "source": "comparisons/enterprise-recovery.page.ts",
@@ -1145,7 +1151,12 @@
   },
   {
     "source": "design-system/index.page.ts",
-    "group": 3
+    "group": 3,
+    "renderedAnchors": [
+      "1-two-rules-that-override-everything",
+      "design-catalogue",
+      "design-studio-flavors"
+    ]
   },
   {
     "source": "durable-workflows/expo-streams.md",
@@ -1709,7 +1720,15 @@
   },
   {
     "source": "explanation/index.vto",
-    "group": 1
+    "group": 1,
+    "renderedAnchors": [
+      "1-contracts",
+      "2-services",
+      "3-plugins",
+      "4-the-web-layer",
+      "5-observability",
+      "go-deeper"
+    ]
   },
   {
     "source": "explanation/observability.md",
@@ -2002,7 +2021,12 @@
     "source": "index.vto",
     "group": 0,
     "to": "page",
-    "target": "/"
+    "target": "/",
+    "renderedAnchors": [
+      "what-the-framework-carries-for-you",
+      "one-definition-carried-end-to-end",
+      "where-to-go"
+    ]
   },
   {
     "source": "observability/how-to/add-opentelemetry.md",
@@ -2556,7 +2580,23 @@
     "source": "quickstart.vto",
     "group": 0,
     "to": "page",
-    "target": "/start/create-a-project/"
+    "target": "/start/create-a-project/",
+    "renderedAnchors": [
+      "quickstart",
+      "1-install-the-cli",
+      "2-scaffold-the-workspace",
+      "know-what-you-own",
+      "3-start-the-resource-graph",
+      "4-prepare-the-database",
+      "how-the-database-contract-is-derived",
+      "verify-your-progress",
+      "troubleshooting",
+      "tour-the-generated-pages",
+      "build-a-feature-through-the-cli",
+      "pages-and-ui-components",
+      "set-up-coding-agents",
+      "stop-the-workspace"
+    ]
   },
   {
     "source": "reference/ai/index.md",
@@ -7290,6 +7330,12 @@
   },
   {
     "source": "why.vto",
-    "group": 13
+    "group": 13,
+    "renderedAnchors": [
+      "the-integration-tax",
+      "what-a-meta-framework-changes",
+      "how-it-compares",
+      "trade-offs"
+    ]
   }
 ]

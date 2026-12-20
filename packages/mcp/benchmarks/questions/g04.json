@@ -34,7 +34,7 @@
       "old": ["orchestration-runtime/how-to/deploy-deno-deploy"],
       "new": ["guides/ops/deploy-to-deno"]
     },
-    "facts": ["netscript deploy deno-deploy", "plan"],
+    "facts": ["netscript deploy deno-deploy plan", "--dry-run"],
     "removed": [],
     "compile": false
   },
@@ -86,7 +86,7 @@
       "old": ["orchestration-runtime/child-health"],
       "new": ["guides/ops/start-the-workspace", "concepts/observability"]
     },
-    "facts": ["ready", "registryReady", "dependencyReady"],
+    "facts": ["/health", "registryReady", "dependencyReady", "503"],
     "removed": [],
     "compile": false
   },

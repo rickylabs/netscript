@@ -55,6 +55,56 @@ async function listContentPages(
   return pages;
 }
 
+interface CoverageAnchorRow {
+  readonly source?: string;
+  readonly renderedAnchors?: readonly string[];
+}
+
+function oldSourceToPageKey(sourceFile: string): string {
+  const stripped = sourceFile
+    .replace(/\.page\.ts$/i, '')
+    .replace(/\.(?:md|vto)$/i, '');
+  if (stripped === 'index') return 'index';
+  return stripped.replace(/\/index$/i, '') || 'index';
+}
+
+async function loadCoverageAnchors(
+  absContentDir: string,
+): Promise<Map<string, Set<string>>> {
+  const byKey = new Map<string, Set<string>>();
+  const coveragePath = join(absContentDir, '_data/coverage.json');
+  let raw: string;
+  try {
+    raw = await Deno.readTextFile(coveragePath);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return byKey;
+    throw error;
+  }
+  const parsed = JSON.parse(raw) as unknown;
+  if (!Array.isArray(parsed)) return byKey;
+  for (const row of parsed as CoverageAnchorRow[]) {
+    if (typeof row?.source !== 'string') continue;
+    const hashIdx = row.source.indexOf('#');
+    const sourceFile = hashIdx >= 0 ? row.source.slice(0, hashIdx) : row.source;
+    const sourceAnchor = hashIdx >= 0 ? row.source.slice(hashIdx + 1) : undefined;
+    const key = oldSourceToPageKey(sourceFile);
+    let set = byKey.get(key);
+    if (!set) {
+      set = new Set<string>();
+      byKey.set(key, set);
+    }
+    if (Array.isArray(row.renderedAnchors)) {
+      for (const anchor of row.renderedAnchors) {
+        if (typeof anchor === 'string' && anchor.length > 0) set.add(anchor);
+      }
+      // When renderedAnchors expands a template heading row, do not also keep the raw template slug.
+      continue;
+    }
+    if (sourceAnchor) set.add(sourceAnchor);
+  }
+  return byKey;
+}
+
 async function resolveFallbackMarkdownPath(
   repoRoot: string,
   plannedTarget: string,
@@ -95,6 +145,7 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
+  const coverageAnchors = await loadCoverageAnchors(absContentDir);
 
   const pagesMap = await listContentPages(absContentDir);
   pagesMap.set(currentKey, absFile);
@@ -224,17 +275,31 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
     }
 
     if (Object.hasOwn(planned, key)) {
-      const fallbackPath = await resolveFallbackMarkdownPath(repoRoot, planned[key]!);
+      const fallbackUrl = planned[key]!;
+      const fallbackKey = pageKey(fallbackUrl);
+      const fromCoverage = coverageAnchors.get(fallbackKey);
+      const fallbackPath = await resolveFallbackMarkdownPath(repoRoot, fallbackUrl);
+      const validAnchors = new Set<string>(fromCoverage ?? []);
       if (fallbackPath) {
-        const fallbackAnchors = headingAnchorsOf(await Deno.readTextFile(fallbackPath));
-        if (!fallbackAnchors.has(anchor)) {
-          findings.push({
-            file,
-            line,
-            message: `The anchor "#${anchor}" in "${url}" does not match any heading on the ` +
-              `planned fallback "${planned[key]}". Correct the fragment or update ${plannedRel}.`,
-          });
+        for (const id of headingAnchorsOf(await Deno.readTextFile(fallbackPath))) {
+          validAnchors.add(id);
         }
+      }
+      if (!fromCoverage && !fallbackPath) {
+        findings.push({
+          file,
+          line,
+          message: `The anchor "#${anchor}" in "${url}" cannot be verified on the planned ` +
+            `fallback "${fallbackUrl}" (no anchors in coverage.json or docs/site/). ` +
+            `Record renderedAnchors in coverage.json or correct the fragment.`,
+        });
+      } else if (!validAnchors.has(anchor)) {
+        findings.push({
+          file,
+          line,
+          message: `The anchor "#${anchor}" in "${url}" does not match any rendered anchor on ` +
+            `the planned fallback "${fallbackUrl}". Correct the fragment or update ${plannedRel}.`,
+        });
       }
     }
   }

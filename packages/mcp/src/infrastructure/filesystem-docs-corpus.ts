@@ -1,5 +1,6 @@
 import { extname, relative, resolve, SEPARATOR } from '@std/path';
 import {
+  compareDocsCodePoints,
   type DocsCorpusPort,
   DocsCorpusUnavailableError,
   type DocsDocument,
@@ -68,7 +69,7 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
   async list(): Promise<readonly DocsSummary[]> {
     await this.#refresh();
     return [...this.#documents.values()].map(toSummary).sort((a, b) =>
-      a.slug.localeCompare(b.slug)
+      compareDocsCodePoints(a.slug, b.slug)
     );
   }
 
@@ -85,7 +86,7 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
     if (terms.length === 0) return [];
     return [...this.#documents.values()].map((document) => rankDocument(document, terms))
       .filter((match): match is DocsSearchMatch => match !== undefined)
-      .sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
+      .sort((a, b) => b.score - a.score || compareDocsCodePoints(a.slug, b.slug));
   }
 
   /** Retrieve the current public document matching a normalized slug or alias. */
@@ -177,7 +178,7 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
 async function* walkDocsSources(directory: string): AsyncGenerator<string> {
   const entries = [];
   for await (const entry of Deno.readDir(directory)) entries.push(entry);
-  entries.sort((a, b) => a.name.localeCompare(b.name));
+  entries.sort((a, b) => compareDocsCodePoints(a.name, b.name));
   for (const entry of entries) {
     if (entry.name.startsWith('_')) continue;
     const path = resolve(directory, entry.name);
@@ -222,7 +223,9 @@ export function isIndexableDocsRoot(root: string): boolean {
 }
 
 function* walkDocsSourcesSync(directory: string): Generator<string> {
-  const entries = [...Deno.readDirSync(directory)].sort((a, b) => a.name.localeCompare(b.name));
+  const entries = [...Deno.readDirSync(directory)].sort((a, b) =>
+    compareDocsCodePoints(a.name, b.name)
+  );
   for (const entry of entries) {
     if (entry.name.startsWith('_')) continue;
     const path = resolve(directory, entry.name);
@@ -417,10 +420,10 @@ export function rankDocument(
   document: DocsDocument,
   terms: readonly string[],
 ): DocsSearchMatch | undefined {
-  const title = document.title.toLocaleLowerCase();
+  const title = document.title.toLowerCase();
   const headings = document.sections.map((section) => section.heading).join(' ')
-    .toLocaleLowerCase();
-  const body = document.content.toLocaleLowerCase();
+    .toLowerCase();
+  const body = document.content.toLowerCase();
   let score = 0;
   for (const term of terms) {
     score += saturatedOccurrences(title, term) * SEARCH_FIELD_WEIGHTS.title;
@@ -446,7 +449,7 @@ export function rankDocument(
 
 /** Normalize a free-text docs query into unique lexical terms. */
 export function tokenize(value: string): string[] {
-  return [...new Set(value.toLocaleLowerCase().match(/[\p{Letter}\p{Number}]+/gu) ?? [])];
+  return [...new Set(value.toLowerCase().match(/[\p{Letter}\p{Number}]+/gu) ?? [])];
 }
 
 function wholeOccurrences(haystack: string, needle: string): number {
@@ -467,7 +470,7 @@ function saturatedOccurrences(haystack: string, needle: string): number {
 
 function snippet(content: string, term?: string): string {
   if (!content) return '';
-  const index = term ? content.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
+  const index = term ? content.toLowerCase().indexOf(term.toLowerCase()) : -1;
   const startPos = index >= 0 ? index : 0;
   const termLen = (term && index >= 0) ? term.length : 0;
   const start = Math.max(0, startPos - 80);
@@ -485,7 +488,7 @@ export function docsSlugFromPath(path: string): string {
 /** Admit public Markdown plus exactly the root task-router file `llms.txt`. */
 export function isPublicDocsSource(relativePath: string): boolean {
   const normalized = relativePath.split(SEPARATOR).join('/');
-  return ['.md', '.mdx'].includes(extname(normalized).toLocaleLowerCase()) ||
+  return ['.md', '.mdx'].includes(extname(normalized).toLowerCase()) ||
     normalized === 'llms.txt';
 }
 
@@ -517,7 +520,7 @@ function isWithinRoot(root: string, candidate: string): boolean {
 function isPublicDocsPath(path: string): boolean {
   const segments = path.split(SEPARATOR);
   if (segments.some((segment) => segment.startsWith('_'))) return false;
-  if (segments.at(-1)?.toLocaleLowerCase() === 'roadmap.md') return false;
+  if (segments.at(-1)?.toLowerCase() === 'roadmap.md') return false;
   return !segments.some((segment, index) =>
     segment === 'architecture' && segments[index + 1] === 'doctrine'
   );

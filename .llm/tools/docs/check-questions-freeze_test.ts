@@ -160,6 +160,77 @@ Deno.test('runFreezeCheck resolves merge-base, fails closed on missing refs, and
     // Approved mode (CI maintainer label) permits the change.
     const approved = await runFreezeCheck({ repoRoot: repo, baseRef: 'next', approved: true });
     assertEquals(approved.ok, true);
+
+    // Restore valid g00.json, then test: new ID, duplicate ID, new file, deleted file, blank facts.
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([sameQuestion, pendingChangedQuestion], null, 2),
+    );
+
+    // New ID added to an existing file must be refused.
+    const extraQuestion: DocQuestion = { ...sameQuestion, id: 'g00-q99' };
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([sameQuestion, pendingChangedQuestion, extraQuestion], null, 2),
+    );
+    const addedId = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(addedId.ok, false, 'new question ID must be refused');
+    assert(addedId.problems.some((p) => p.id === 'g00-q99'));
+
+    // Duplicate ID in the same file must be refused.
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([sameQuestion, sameQuestion, pendingChangedQuestion], null, 2),
+    );
+    const dupId = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(dupId.ok, false, 'duplicate question ID must be refused');
+    assert(dupId.problems.some((p) => /duplicate/i.test(p.message)));
+
+    // Pending changed question with only removed (no facts) or blank facts must be refused.
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify(
+        [
+          sameQuestion,
+          { ...pendingChangedQuestion, facts: [], removed: ['legacyOnly'] },
+        ],
+        null,
+        2,
+      ),
+    );
+    const emptyFactsTransition = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(emptyFactsTransition.ok, false, 'transition without real facts must be refused');
+
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify(
+        [
+          sameQuestion,
+          { ...pendingChangedQuestion, facts: ['   '], removed: [] },
+        ],
+        null,
+        2,
+      ),
+    );
+    const blankFactsTransition = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(blankFactsTransition.ok, false, 'transition with blank facts must be refused');
+
+    // New file added to questions directory must be refused.
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([sameQuestion, pendingChangedQuestion], null, 2),
+    );
+    const extraFile = join(qDir, 'g99.json');
+    await Deno.writeTextFile(extraFile, JSON.stringify([extraQuestion], null, 2));
+    const addedFile = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(addedFile.ok, false, 'new question file must be refused');
+    assert(addedFile.problems.some((p) => p.file.endsWith('g99.json')));
+    await Deno.remove(extraFile);
+
+    // Deleted file must be refused.
+    await Deno.remove(qFile);
+    const deletedFile = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(deletedFile.ok, false, 'deleted question file must be refused');
   } finally {
     await Deno.remove(repo, { recursive: true });
   }

@@ -205,8 +205,16 @@ Deno.test('isValidCoverageTarget rejects ghost starters, ghost components, and g
   assertEquals(isValidCoverageTarget('/reference/sdk/client/', 'reference', known), true);
   assertEquals(isValidCoverageTarget('@netscript/sdk/client', 'reference', known), true);
   assertEquals(isValidCoverageTarget('/reference/cli/init/', 'reference', known), true);
+  assertEquals(isValidCoverageTarget('/reference/cli/service/', 'reference', known), true);
+  assertEquals(isValidCoverageTarget('/reference/cli/contract/', 'reference', known), true);
+  assertEquals(isValidCoverageTarget('/reference/cli/compile/', 'reference', known), true);
+  assertEquals(isValidCoverageTarget('/reference/cli/ui:add/', 'reference', known), true);
 
-  // Ghost targets MUST fail.
+  // Ghost targets and non-command feature folder names MUST fail.
+  assertEquals(isValidCoverageTarget('/reference/cli/services/', 'reference', known), false);
+  assertEquals(isValidCoverageTarget('/reference/cli/contracts/', 'reference', known), false);
+  assertEquals(isValidCoverageTarget('/reference/cli/root/', 'reference', known), false);
+  assertEquals(isValidCoverageTarget('/reference/cli/plugins/', 'reference', known), false);
   assertEquals(isValidCoverageTarget('/starters/ghost/', 'page', known), false);
   assertEquals(isValidCoverageTarget('/design-system/components/ghost/', 'page', known), false);
   assertEquals(isValidCoverageTarget('/reference/sdk/ghost/', 'reference', known), false);

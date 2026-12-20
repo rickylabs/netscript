@@ -1,10 +1,11 @@
-/** R1 Code: extract every code node via the build parser, check CLI examples, and compile TS/TSX blocks. */
-import { lineOf, parseBody, visit } from '../../../../apps/docs/content/page.ts';
+/** R1 Code: extract every fenced code block via the shared extractor, check CLI examples, and compile TS/TSX blocks. */
 import { checkCliExamples } from '../cli-example-policy.ts';
 import { compileSnippetAnalysis } from '../snippet-compiler.ts';
-import { classifyFenceInfoString, type FencedBlock } from '../snippet-extractor.ts';
+import { extractFencedBlocks, type FencedBlock } from '../snippet-extractor.ts';
 import type { SnippetSiteAnalysis } from '../snippet-policy.ts';
 import type { GradeFinding, GradeRuleResult } from './types.ts';
+
+export { extractFencedBlocks as extractCodeBlocksFromAst } from '../snippet-extractor.ts';
 
 export interface R1Options {
   readonly file: string;
@@ -15,44 +16,6 @@ export interface R1Options {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * Extract every code node from the shared `apps/docs/content/page.ts` Markdown AST
- * (including blocks inside blockquotes and nested lists) and map each to a `FencedBlock`.
- */
-export function extractCodeBlocksFromAst(source: string, sourcePath: string): FencedBlock[] {
-  const normalized = source.replaceAll('\r\n', '\n');
-  const lines = normalized.split('\n');
-  const root = parseBody(normalized);
-  const blocks: FencedBlock[] = [];
-
-  visit(root.children, (node) => {
-    if (node.type !== 'code') return;
-    const openingLine = lineOf(node);
-    const closingLine = node.position?.end.line ?? openingLine;
-    const rawOpening = lines[openingLine - 1] ?? '';
-    const fenceMatch = /(`{3,}|~{3,})/.exec(rawOpening);
-    const delimiter = (fenceMatch?.[1][0] === '~' ? '~' : '`') as '`' | '~';
-    const delimiterLength = fenceMatch ? fenceMatch[1].length : 3;
-    const infoString = [node.lang ?? '', node.meta ?? ''].filter(Boolean).join(' ').trim();
-    const classification = classifyFenceInfoString(infoString, sourcePath, openingLine);
-
-    blocks.push({
-      sourcePath,
-      fenceOrdinal: blocks.length + 1,
-      openingLine,
-      codeStartLine: openingLine + 1,
-      closingLine,
-      delimiter,
-      delimiterLength,
-      infoString,
-      ...classification,
-      body: node.value,
-    });
-  });
-
-  return blocks;
 }
 
 /**
@@ -139,7 +102,7 @@ export async function checkR1Code(options: R1Options): Promise<GradeRuleResult> 
 
   let blocks: FencedBlock[];
   try {
-    blocks = extractCodeBlocksFromAst(source, file);
+    blocks = extractFencedBlocks(source, file);
   } catch (error) {
     const raw = error instanceof Error ? error.message : String(error);
     const lineMatch = /:(\d+)/.exec(raw);

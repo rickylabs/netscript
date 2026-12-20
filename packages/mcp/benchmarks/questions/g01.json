@@ -5,10 +5,15 @@
     "question": "Can I run an existing Python script from a background worker with a time limit without rewriting it in TypeScript?",
     "api": "same",
     "pages": {
-      "old": ["background-processing/polyglot-tasks", "background-processing/how-to/run-a-polyglot-task"],
+      "old": [
+        "background-processing/polyglot-tasks",
+        "background-processing/how-to/run-a-polyglot-task",
+        "tutorials/erp-sync/03-polyglot-transform",
+        "comparisons/backend"
+      ],
       "new": ["guides/jobs/run-a-python-task"]
     },
-    "facts": ["defineTask", ".runtime(", "python", ".timeout("],
+    "facts": ["defineTask", ".runtime('python')", ".timeout("],
     "removed": [],
     "compile": true
   },
@@ -18,10 +23,14 @@
     "question": "How do I verify an incoming webhook signature and queue a background job before returning a response?",
     "api": "same",
     "pages": {
-      "old": ["durable-workflows/triggers"],
+      "old": [
+        "durable-workflows/triggers",
+        "tutorials/storefront/05-shipping-webhook",
+        "comparisons/backend"
+      ],
       "new": ["guides/jobs/receive-a-webhook"]
     },
-    "facts": ["defineWebhook", "hmac-sha256", "enqueueJob"],
+    "facts": ["defineWebhook", "hmac-sha256", "secretEnv", "enqueueJob"],
     "removed": [],
     "compile": true
   },
@@ -47,7 +56,7 @@
       "old": ["background-processing/how-to/restrict-worker-task-permissions", "background-processing/polyglot-tasks"],
       "new": ["concepts/process-isolation", "guides/jobs/run-a-python-task"]
     },
-    "facts": [".permissions(", "net", "read", "env"],
+    "facts": [".permissions(", "--allow-net", "--allow-read", "--allow-env"],
     "removed": [],
     "compile": false
   },
@@ -73,7 +82,14 @@
       "old": ["orchestration-runtime/how-to/outbound-webhooks"],
       "new": ["guides/jobs/receive-a-webhook"]
     },
-    "facts": ["webhook-id", "webhook-timestamp", "webhook-signature", "secretReference"],
+    "facts": [
+      ["Webhook-Id", "webhook-id"],
+      ["Webhook-Timestamp", "webhook-timestamp"],
+      ["Webhook-Signature", "webhook-signature"],
+      ["raw body", "rawBody"],
+      ["timestamp skew", "five minutes", "replay"],
+      ["Idempotency-Key", "idempotency-key"]
+    ],
     "removed": [],
     "compile": false
   },
@@ -99,7 +115,7 @@
       "old": ["background-processing/polyglot-tasks", "background-processing/how-to/run-a-polyglot-task"],
       "new": ["guides/jobs/run-a-python-task", "concepts/process-isolation"]
     },
-    "facts": ["stdout", ["last line", "final line"], "JSON"],
+    "facts": ["defineTask", "stdout", ["last line", "final line"], "JSON"],
     "removed": [],
     "compile": false
   }

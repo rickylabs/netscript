@@ -122,12 +122,14 @@ Deno.test('extractor preserves provenance and treats typescript as checked ts', 
 
   // Fences inside blockquotes and nested lists are also extracted with container prefixes stripped.
   const nested = extractFencedBlocks(
-    '> Note:\n>\n> ```ts\n> const quoted = 1;\n> ```\n\n1. Step one\n\n    ```ts\n    const listed = 2;\n    ```\n',
+    '> Note:\n>\n> ```ts\n> const quoted = 1;\n> ```\n\n1. Step one\n\n    ```ts\n    const listed = 2;\n    ```\n\n- Step two:\n  > ```ts\n  > const listQuote = 3;\n  > ```\n\n- > ```ts\n  > const tightListQuote = 4;\n  > ```\n',
     'nested.md',
   );
-  assertEquals(nested.length, 2);
+  assertEquals(nested.length, 4);
   assertEquals(nested[0]?.body, 'const quoted = 1;');
   assertEquals(nested[1]?.body, 'const listed = 2;');
+  assertEquals(nested[2]?.body, 'const listQuote = 3;');
+  assertEquals(nested[3]?.body, 'const tightListQuote = 4;');
 });
 
 Deno.test('recognized TS fences reject missing reasons and extra attributes', () => {

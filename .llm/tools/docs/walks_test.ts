@@ -7,6 +7,7 @@ import {
   measureWalks,
   normalizeSitePath,
   resolveVisibleLinkHref,
+  validateWalkAnswerEvidence,
   type WalkDefinition,
 } from './walks.ts';
 
@@ -115,7 +116,7 @@ Deno.test('measureWalks finds shortest path, breaks ties by words then alphabet,
     );
     await Deno.writeTextFile(
       join(site, 'd/index.html'),
-      '<!doctype html><html><body><article class="ns-prose"><h2 id="ans">Answer</h2><p>Exact proof token.</p></article></body></html>',
+      '<!doctype html><html><body><article class="ns-prose"><h2 id="ans">Answer</h2><p>Exact proof_token value.</p></article></body></html>',
     );
     await Deno.writeTextFile(
       join(site, 'goal/index.html'),
@@ -137,7 +138,7 @@ Deno.test('measureWalks finds shortest path, breaks ties by words then alphabet,
           start: '/',
           requiredPages: ['/goal/'],
           answerAnchor: 'verify',
-          answerEvidence: ['netscript check'],
+          answerEvidence: ['netscript check', ['verify', 'check']],
         },
         new: null,
       },
@@ -185,7 +186,7 @@ Deno.test('measureWalks finds shortest path, breaks ties by words then alphabet,
           start: '/',
           requiredPages: ['/d/'],
           answerAnchor: 'ans',
-          answerEvidence: ['Exact proof token'],
+          answerEvidence: ['proof_token', ['value', 'answer']],
         },
         new: null,
       }],
@@ -228,7 +229,7 @@ Deno.test('measureWalks finds shortest path, breaks ties by words then alphabet,
               start: '/',
               requiredPages: ['/goal/'],
               answerAnchor: 'verify',
-              answerEvidence: ['NONEXISTENT_PROOF'],
+              answerEvidence: ['NONEXISTENT_PROOF', 'netscript check'],
             },
             new: null,
           }],
@@ -286,6 +287,105 @@ Deno.test('measureWalks finds shortest path, breaks ties by words then alphabet,
         }),
       Error,
       'without a deadEndSearch proof',
+    );
+  } finally {
+    await Deno.remove(site, { recursive: true });
+  }
+});
+
+Deno.test('a six-word page without code/command/setting evidence fails the walk and section scope stops at next heading', async () => {
+  const site = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(join(site, 'guides/auth/protect-an-operation'), { recursive: true });
+    await Deno.writeTextFile(
+      join(site, 'index.html'),
+      '<!doctype html><html><body><nav><a href="/guides/auth/protect-an-operation/">Auth</a></nav><article></article></body></html>',
+    );
+    // Six-word answer section; code/setting is placed in a LATER sibling h2 (must not count!).
+    await Deno.writeTextFile(
+      join(site, 'guides/auth/protect-an-operation/index.html'),
+      `<!doctype html><html><body><article class="ns-prose">
+        <h2 id="require-a-role">Require a role</h2>
+        <p>Sign-in is required on this page.</p>
+        <h2 id="later-section">Later section</h2>
+        <pre><code>authentication: 'required' // HTTP 401</code></pre>
+      </article></body></html>`,
+    );
+
+    const walksPath = new URL('../../../docs/content/_data/walks.json', import.meta.url).pathname;
+    const allWalks = JSON.parse(await Deno.readTextFile(walksPath)) as WalkDefinition[];
+    assertEquals(allWalks.length, 16);
+    // Every non-dead-end walk on both sides must satisfy the >=2 facts and >=1 code/command/setting rule.
+    for (const walk of allWalks) {
+      if (walk.old.answerAnchor !== null) {
+        validateWalkAnswerEvidence(walk.old.answerEvidence, walk.id, 'old', 'walks.json', 1);
+      }
+      if (walk.new && walk.new.answerAnchor !== null) {
+        validateWalkAnswerEvidence(walk.new.answerEvidence, walk.id, 'new', 'walks.json', 1);
+      }
+    }
+    const g08 = allWalks.find((w) => w.id === 'g08-require-signin');
+    assert(g08, 'g08-require-signin must exist in walks.json');
+
+    // Six-word page MUST FAIL the real g08-require-signin walk (and cannot borrow code from #later-section).
+    await assertRejects(
+      () =>
+        measureWalks({
+          walks: [g08],
+          siteDir: site,
+          side: 'new',
+          basePath: '/',
+        }),
+      Error,
+    );
+
+    // Weak single-fact or prose-only answerEvidence MUST be rejected by schema validation.
+    await assertRejects(
+      () =>
+        measureWalks({
+          walks: [{
+            id: 'weak-single',
+            group: 8,
+            task: 'Require sign-in',
+            kind: 'ux-study',
+            old: {
+              start: '/',
+              requiredPages: ['/guides/auth/protect-an-operation/'],
+              answerAnchor: 'require-a-role',
+              answerEvidence: ['required'],
+            },
+            new: null,
+          }],
+          siteDir: site,
+          side: 'old',
+          basePath: '/',
+        }),
+      Error,
+      'at least two facts',
+    );
+
+    await assertRejects(
+      () =>
+        measureWalks({
+          walks: [{
+            id: 'prose-only',
+            group: 8,
+            task: 'Require sign-in',
+            kind: 'ux-study',
+            old: {
+              start: '/',
+              requiredPages: ['/guides/auth/protect-an-operation/'],
+              answerAnchor: 'require-a-role',
+              answerEvidence: [['sign-in'], ['required']],
+            },
+            new: null,
+          }],
+          siteDir: site,
+          side: 'old',
+          basePath: '/',
+        }),
+      Error,
+      'code, a command, or a setting',
     );
   } finally {
     await Deno.remove(site, { recursive: true });

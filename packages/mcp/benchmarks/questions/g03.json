@@ -86,7 +86,7 @@
       "old": ["web-layer/how-to/theme-your-app", "web-layer/how-to/upgrade-tokens-v2"],
       "new": ["guides/ui/make-your-own-theme"]
     },
-    "facts": ["tokens/semantic.tokens.json", "tokens.config.json", "override", "tokens build"],
+    "facts": ["tokens/semantic.tokens.json", "tokens.config.json", "\"override\"", "netscript tokens build"],
     "removed": [],
     "compile": false
   },

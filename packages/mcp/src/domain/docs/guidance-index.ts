@@ -1,6 +1,6 @@
 import type { GuidanceConfidence, GuidanceResult } from './guidance-contract.ts';
 import { componentGuidance, componentPageName } from './component-guidance.ts';
-import type { DocsDocument } from './docs-corpus-port.ts';
+import { compareDocsCodePoints, type DocsDocument } from './docs-corpus-port.ts';
 import type { GuidanceConcept } from './guidance-concepts.ts';
 import { type ResolvedGuidanceLink, resolveGuidanceLinks } from './guidance-links.ts';
 import {
@@ -103,7 +103,7 @@ export class GuidanceIndex {
     this.#links = resolveGuidanceLinks(this.#sections);
     this.#searchable = new Map(this.#sections.map((entry) => [
       entry.id,
-      guidanceOneLine(`${entry.title} ${entry.heading} ${entry.content}`).toLocaleLowerCase(),
+      guidanceOneLine(`${entry.title} ${entry.heading} ${entry.content}`).toLowerCase(),
     ]));
     this.#averageLength = this.#sections.length === 0
       ? 1
@@ -113,7 +113,7 @@ export class GuidanceIndex {
 
   /** Return bounded ordered guidance for a natural-language intent. */
   find(intent: string): GuidanceResult {
-    const normalizedIntent = guidanceOneLine(intent).toLocaleLowerCase();
+    const normalizedIntent = guidanceOneLine(intent).toLowerCase();
     const concepts = activatedGuidanceConcepts(normalizedIntent);
     const component = componentGuidance(this.#sections, intent, concepts.length > 0);
     if (component) return component;
@@ -295,8 +295,8 @@ export function orderGuidanceSections(
       end++;
     }
     const closeScoreGroup = ranked.slice(start, end).sort((left, right) =>
-      left.entry.slug.localeCompare(right.entry.slug) || right.score - left.score ||
-      left.entry.section.localeCompare(right.entry.section)
+      compareDocsCodePoints(left.entry.slug, right.entry.slug) || right.score - left.score ||
+      compareDocsCodePoints(left.entry.section, right.entry.section)
     );
     ranked.splice(start, closeScoreGroup.length, ...closeScoreGroup);
     start = end;

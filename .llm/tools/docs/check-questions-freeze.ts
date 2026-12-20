@@ -52,6 +52,26 @@ function stringsEqual(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
+function compareCodePoints(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function hasRealFacts(facts: readonly DocFact[]): boolean {
+  if (facts.length === 0) return false;
+  return facts.every((entry) => {
+    if (typeof entry === 'string') return entry.trim().length > 0;
+    if (Array.isArray(entry)) {
+      return entry.length > 0 &&
+        entry.every((alt) => typeof alt === 'string' && alt.trim().length > 0);
+    }
+    return false;
+  });
+}
+
+function hasValidRemovedEntries(removed: readonly string[]): boolean {
+  return removed.every((entry) => typeof entry === 'string' && entry.trim().length > 0);
+}
+
 /** Map each question `id` in a JSON file to its 1-based line number. */
 export function findJsonIdLines(rawJson: string): ReadonlyMap<string, number> {
   const lines = rawJson.split('\n');
@@ -78,7 +98,34 @@ export function compareFrozenQuestions(
   headLineById: ReadonlyMap<string, number> = new Map(),
 ): QuestionFreezeProblem[] {
   const problems: QuestionFreezeProblem[] = [];
-  const headById = new Map(headQuestions.map((q) => [q.id, q]));
+  const baseById = new Map(baseQuestions.map((q) => [q.id, q]));
+  const headById = new Map<string, DocQuestion>();
+
+  for (const current of headQuestions) {
+    const line = headLineById.get(current.id) ?? 1;
+    if (headById.has(current.id)) {
+      problems.push({
+        file,
+        line,
+        id: current.id,
+        value: current.id,
+        message:
+          `Duplicate question id "${current.id}" in ${file}. Every question id must appear once.`,
+      });
+      continue;
+    }
+    headById.set(current.id, current);
+    if (!baseById.has(current.id)) {
+      problems.push({
+        file,
+        line,
+        id: current.id,
+        value: current.id,
+        message:
+          `Question "${current.id}" was added. Remove it or apply the maintainer approval label in CI.`,
+      });
+    }
+  }
 
   for (const base of baseQuestions) {
     const current = headById.get(base.id);
@@ -176,7 +223,8 @@ export function compareFrozenQuestions(
         current.api === 'changed' &&
         base.facts.length === 0 &&
         base.removed.length === 0 &&
-        (current.facts.length > 0 || current.removed.length > 0);
+        hasRealFacts(current.facts) &&
+        hasValidRemovedEntries(current.removed);
       if (!pendingChangedTransition) {
         if (factsChanged) {
           problems.push({
@@ -338,7 +386,9 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     };
   }
 
-  const baseFiles = listed.stdout.split('\n').filter((line) => line.endsWith('.json')).sort();
+  const baseFiles = listed.stdout.split('\n').filter((line) => line.endsWith('.json')).sort(
+    compareCodePoints,
+  );
   if (baseFiles.length === 0) {
     return {
       ok: true,
@@ -351,50 +401,128 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     };
   }
 
-  const problems: QuestionFreezeProblem[] = [];
-  for (const relFile of baseFiles) {
-    const baseShow = await gitOutput(repoRoot, ['show', `${compareCommit}:${relFile}`]);
-    if (!baseShow.ok) {
-      return {
-        ok: false,
-        compareCommit,
-        checkedFiles: baseFiles.length,
-        problems: [],
-        message:
-          `FAIL: git show failed for ${compareCommit}:${relFile}: ${baseShow.stderr.trim()}.`,
-      };
+  const headFiles: string[] = [];
+  async function walkQuestionJson(dir: string, relPrefix: string): Promise<void> {
+    try {
+      for await (const entry of Deno.readDir(dir)) {
+        const rel = `${relPrefix}/${entry.name}`;
+        const full = join(dir, entry.name);
+        if (entry.isDirectory) {
+          await walkQuestionJson(full, rel);
+        } else if (entry.isFile && entry.name.endsWith('.json')) {
+          headFiles.push(rel);
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
     }
-    const baseQuestions = JSON.parse(baseShow.stdout) as DocQuestion[];
+  }
+  await walkQuestionJson(join(repoRoot, QUESTIONS_REL_DIR), QUESTIONS_REL_DIR);
+  headFiles.sort(compareCodePoints);
+
+  const baseFileSet = new Set(baseFiles);
+  const headFileSet = new Set(headFiles);
+  const allFiles = [...new Set([...baseFiles, ...headFiles])].sort(compareCodePoints);
+
+  const problems: QuestionFreezeProblem[] = [];
+  const seenGlobalIds = new Map<string, string>();
+
+  for (const relFile of allFiles) {
+    const inBase = baseFileSet.has(relFile);
+    const inHead = headFileSet.has(relFile);
+
+    if (!inBase && inHead) {
+      problems.push({
+        file: relFile,
+        line: 1,
+        id: relFile,
+        value: relFile,
+        message:
+          `Question file "${relFile}" was added. Remove it or apply the maintainer approval label in CI.`,
+      });
+    }
+
+    let baseQuestions: DocQuestion[] = [];
+    if (inBase) {
+      const baseShow = await gitOutput(repoRoot, ['show', `${compareCommit}:${relFile}`]);
+      if (!baseShow.ok) {
+        return {
+          ok: false,
+          compareCommit,
+          checkedFiles: allFiles.length,
+          problems: [],
+          message:
+            `FAIL: git show failed for ${compareCommit}:${relFile}: ${baseShow.stderr.trim()}.`,
+        };
+      }
+      baseQuestions = JSON.parse(baseShow.stdout) as DocQuestion[];
+    }
+
+    if (inBase && !inHead) {
+      problems.push({
+        file: relFile,
+        line: 1,
+        id: relFile,
+        value: relFile,
+        message:
+          `Question file "${relFile}" was deleted. Restore it or apply the maintainer approval label in CI.`,
+      });
+      continue;
+    }
 
     let headRaw = '';
     let headQuestions: DocQuestion[] = [];
     try {
       headRaw = await Deno.readTextFile(join(repoRoot, relFile));
-      headQuestions = JSON.parse(headRaw) as DocQuestion[];
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
-        headQuestions = [];
-      } else {
-        const msg = error instanceof Error ? error.message : String(error);
+      const parsed = JSON.parse(headRaw);
+      if (!Array.isArray(parsed)) {
         return {
           ok: false,
           compareCommit,
-          checkedFiles: baseFiles.length,
+          checkedFiles: allFiles.length,
           problems: [],
-          message: `FAIL: ${relFile}:1 could not parse question file: ${msg}. Fix the JSON syntax.`,
+          message: `FAIL: ${relFile}:1 expected a JSON array of questions.`,
         };
       }
+      headQuestions = parsed as DocQuestion[];
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      return {
+        ok: false,
+        compareCommit,
+        checkedFiles: allFiles.length,
+        problems: [],
+        message: `FAIL: ${relFile}:1 could not parse question file: ${msg}. Fix the JSON syntax.`,
+      };
     }
 
     const headLineById = findJsonIdLines(headRaw);
-    problems.push(...compareFrozenQuestions(baseQuestions, headQuestions, relFile, headLineById));
+    for (const q of headQuestions) {
+      const firstFile = seenGlobalIds.get(q.id);
+      if (firstFile && firstFile !== relFile) {
+        problems.push({
+          file: relFile,
+          line: headLineById.get(q.id) ?? 1,
+          id: q.id,
+          value: q.id,
+          message:
+            `Duplicate question id "${q.id}" also appears in "${firstFile}". Make every question id unique across files.`,
+        });
+      } else if (!firstFile) {
+        seenGlobalIds.set(q.id, relFile);
+      }
+    }
+
+    if (inBase) {
+      problems.push(...compareFrozenQuestions(baseQuestions, headQuestions, relFile, headLineById));
+    }
   }
 
   if (problems.length > 0 && !approved) {
     return {
       ok: false,
       compareCommit,
-      checkedFiles: baseFiles.length,
+      checkedFiles: allFiles.length,
       problems,
       message: `FAIL: ${problems.length} frozen question change${
         problems.length === 1 ? '' : 's'
@@ -406,9 +534,9 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
   return {
     ok: true,
     compareCommit,
-    checkedFiles: baseFiles.length,
+    checkedFiles: allFiles.length,
     problems,
-    message: `PASS: checked ${baseFiles.length} frozen question files against ${
+    message: `PASS: checked ${allFiles.length} frozen question files against ${
       compareCommit.slice(0, 12)
     }${note}.`,
   };

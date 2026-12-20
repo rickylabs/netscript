@@ -21,7 +21,7 @@
       "old": ["ai/mcp", "ai/agent-tooling"],
       "new": ["agents", "concepts/mcp"]
     },
-    "facts": ["netscript agent mcp"],
+    "facts": ["netscript agent mcp", ["stdin/stdout", "stdio"]],
     "removed": [],
     "compile": false
   },
@@ -86,7 +86,7 @@
       "old": ["ai/agent-tooling"],
       "new": ["agents"]
     },
-    "facts": ["deno doc"],
+    "facts": ["deno doc", ["symbol lookup", "export subpath", "find_export"]],
     "removed": [],
     "compile": false
   },

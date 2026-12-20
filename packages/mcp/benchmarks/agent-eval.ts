@@ -17,7 +17,7 @@
  * Measures 3 (model answers) and 4 (tasks) define their data types and options here and report that
  * they are not available yet.
  */
-import { join, resolve } from '@std/path';
+import { basename, join, relative, resolve } from '@std/path';
 import { createDocsFlows } from '../src/application/docs/docs-flows.ts';
 import { createMcpServer } from '../src/application/runner/mcp-server.ts';
 import type { DocRetrievalResult } from '../src/domain/docs/doc-retrieval-contract.ts';
@@ -43,8 +43,10 @@ export const AGENT_EVAL_TOKEN_SCOPE =
   'Lexical token proxy over JSON-serialized structuredContent of find_guidance plus each get_doc response (or error payload when get_doc fails).';
 
 /**
- * One required fact entry: either a single exact string (symbol, command, option, code, value)
- * or a non-empty list of prose equivalents of which any one is enough.
+ * One required fact entry:
+ * - A `string` is exact, including its case: commands, names, symbols, options, codes, values.
+ * - A `readonly string[]` holds prose alternatives of which any one is enough, and only there case
+ *   does not matter.
  */
 export type DocFact = string | readonly string[];
 
@@ -60,7 +62,10 @@ export interface DocQuestion {
     readonly old: readonly string[];
     readonly new: readonly string[];
   };
-  /** Required facts: exact strings or lists of prose equivalents of which one suffices. */
+  /**
+   * Required facts: a `string` matches with exact case (commands, names, settings), while a
+   * `readonly string[]` holds prose alternatives matched without case sensitivity.
+   */
   readonly facts: readonly DocFact[];
   /** Names that a correct answer for the release does not contain. */
   readonly removed: readonly string[];
@@ -305,9 +310,23 @@ export function median(values: readonly number[]): number {
   return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
+/** Format a filesystem path for reports without exposing absolute host directories. */
+export function formatReportPath(input: string, cwd: string = Deno.cwd()): string {
+  const resolvedInput = resolve(input);
+  const resolvedCwd = resolve(cwd);
+  const normalizedInput = resolvedInput.replace(/\\/g, '/');
+  const normalizedCwd = resolvedCwd.replace(/\\/g, '/');
+  if (normalizedInput === normalizedCwd) return '.';
+  if (normalizedInput.startsWith(`${normalizedCwd}/`)) {
+    return relative(resolvedCwd, resolvedInput).replace(/\\/g, '/');
+  }
+  const siteMatch = /(?:^|\/)(docs\/site\/_site(?:\/.*)?)$/.exec(normalizedInput);
+  if (siteMatch?.[1]) return `<dir>/${siteMatch[1]}`;
+  return `<dir>/${basename(normalizedInput)}`;
+}
+
 const WORD_CHAR_START = /^[\p{L}\p{N}_]/u;
 const WORD_CHAR_END = /[\p{L}\p{N}_]$/u;
-const PROSE_PHRASE = /^[a-z][a-z /'-]* [a-z /'-]*[a-z]$/;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -316,14 +335,17 @@ function escapeRegExp(value: string): string {
 /**
  * Match a single fact string in `haystack` with token boundaries for identifiers and values while
  * preserving literal punctuation in commands, flags, paths, and method calls.
+ *
+ * Case is exact unless `caseInsensitive` is explicitly set (used only for prose alternative lists).
  */
-export function singleFactMatches(haystack: string, fact: string): boolean {
+export function singleFactMatches(
+  haystack: string,
+  fact: string,
+  caseInsensitive = false,
+): boolean {
   const trimmed = fact.trim();
   if (!trimmed) return false;
 
-  // Multi-word all-lowercase prose equivalents (e.g. "static site") match case-insensitively across
-  // wrapped whitespace; symbols, commands, flags, paths, and codes stay strictly case-sensitive.
-  const caseInsensitive = PROSE_PHRASE.test(trimmed);
   const body = escapeRegExp(trimmed).replace(/ +/g, '\\s+');
 
   let prefix = '';
@@ -347,10 +369,14 @@ export function singleFactMatches(haystack: string, fact: string): boolean {
   return new RegExp(`${prefix}${body}${suffix}`, flags).test(haystack);
 }
 
-/** Return true when `haystack` satisfies a `DocFact` (exact string or any prose alternative). */
+/**
+ * Return true when `haystack` satisfies a `DocFact`.
+ * A plain string matches with exact case; a string array holds prose alternatives matched
+ * case-insensitively.
+ */
 export function factMatches(haystack: string, fact: DocFact): boolean {
-  if (typeof fact === 'string') return singleFactMatches(haystack, fact);
-  return fact.some((alternative) => singleFactMatches(haystack, alternative));
+  if (typeof fact === 'string') return singleFactMatches(haystack, fact, false);
+  return fact.some((alternative) => singleFactMatches(haystack, alternative, true));
 }
 
 function findLineForQuestionId(rawJson: string, id: string): number {
@@ -589,26 +615,37 @@ export function corpusFromSnapshot(
   };
 }
 
-function summarizeCohort(rows: readonly QuestionRetrievalResult[]): RetrievalCohortSummary {
-  const comparable = rows.filter((row) => row.rightPage !== null);
-  const rightPageHits = comparable.filter((row) => row.rightPage === true).length;
-  const evaluatedReach = rows.filter((row) => row.answerInReach !== null);
-  const answerInReachHits = evaluatedReach.filter((row) => row.answerInReach === true).length;
-  const twoPagesHits = evaluatedReach.filter((row) => row.twoPagesAnswerInReach === true).length;
-  const failedDocFetches = rows.reduce((sum, row) => sum + row.failedDocFetches, 0);
+function summarizeCohort(
+  rows: readonly QuestionRetrievalResult[],
+  measures: readonly (1 | 2)[],
+): RetrievalCohortSummary {
+  const runMeasure1 = measures.includes(1);
+  const runMeasure2 = measures.includes(2);
+  const comparable = runMeasure1 ? rows.filter((row) => row.rightPage !== null) : [];
+  const rightPageHits = runMeasure1 ? comparable.filter((row) => row.rightPage === true).length : 0;
+  const evaluatedReach = runMeasure2 ? rows.filter((row) => row.answerInReach !== null) : [];
+  const answerInReachHits = runMeasure2
+    ? evaluatedReach.filter((row) => row.answerInReach === true).length
+    : 0;
+  const twoPagesHits = runMeasure2
+    ? evaluatedReach.filter((row) => row.twoPagesAnswerInReach === true).length
+    : 0;
+  const failedDocFetches = runMeasure2
+    ? rows.reduce((sum, row) => sum + row.failedDocFetches, 0)
+    : 0;
   return {
     questions: rows.length,
     comparableQuestions: comparable.length,
-    unavailableQuestions: rows.length - comparable.length,
+    unavailableQuestions: runMeasure1 ? rows.length - comparable.length : 0,
     rightPageHits,
     rightPageRate: comparable.length ? rightPageHits / comparable.length : 0,
     reachEvaluated: evaluatedReach.length,
     answerInReachHits,
     answerInReachRate: evaluatedReach.length ? answerInReachHits / evaluatedReach.length : 0,
-    medianTokens: median(rows.map((row) => row.tokens)),
+    medianTokens: runMeasure2 ? median(rows.map((row) => row.tokens)) : 0,
     twoPagesAnswerInReachHits: twoPagesHits,
     twoPagesAnswerInReachRate: evaluatedReach.length ? twoPagesHits / evaluatedReach.length : 0,
-    twoPagesMedianTokens: median(rows.map((row) => row.twoPagesTokens)),
+    twoPagesMedianTokens: runMeasure2 ? median(rows.map((row) => row.twoPagesTokens)) : 0,
     failedDocFetches,
   };
 }
@@ -623,6 +660,7 @@ export async function evaluateCorpus(options: {
   readonly measures?: readonly (1 | 2)[];
 }): Promise<CorpusEvalResult> {
   const measures = options.measures ?? [1, 2];
+  const runMeasure1 = measures.includes(1);
   const runMeasure2 = measures.includes(2);
   const snapshot = options.snapshot ?? await snapshotDocsRoot(options.root);
   const corpus = corpusFromSnapshot(snapshot, options.useRouteHints);
@@ -643,15 +681,15 @@ export async function evaluateCorpus(options: {
       throw new Error(`find_guidance failed for question "${question.id}".`);
     }
     const guidance = guidanceResponse!.result!.structuredContent as GuidanceResult;
-    const guidanceTokens = tokens(JSON.stringify(guidance));
+    const guidanceTokens = runMeasure2 ? tokens(JSON.stringify(guidance)) : 0;
 
-    const topThreePages = guidance.recommendations
-      .slice(0, 3)
-      .map((rec) => normalizeExpectedPage(rec.slug));
+    const topThreePages = runMeasure1
+      ? guidance.recommendations.slice(0, 3).map((rec) => normalizeExpectedPage(rec.slug))
+      : [];
     const expectedList = options.side === 'old' ? question.pages.old : question.pages.new;
     const expectedNormalized = expectedList.map(normalizeExpectedPage);
     const expectedSet = new Set(expectedNormalized);
-    const rightPage = expectedSet.size === 0
+    const rightPage = !runMeasure1 || expectedSet.size === 0
       ? null
       : topThreePages.some((slug) => expectedSet.has(slug));
 
@@ -781,20 +819,20 @@ export async function evaluateCorpus(options: {
     const groupRows = rows.filter((row) => row.group === group);
     return {
       group,
-      all: summarizeCohort(groupRows),
-      same: summarizeCohort(groupRows.filter((row) => row.api === 'same')),
-      changed: summarizeCohort(groupRows.filter((row) => row.api === 'changed')),
+      all: summarizeCohort(groupRows, measures),
+      same: summarizeCohort(groupRows.filter((row) => row.api === 'same'), measures),
+      changed: summarizeCohort(groupRows.filter((row) => row.api === 'changed'), measures),
     };
   });
 
   return {
-    root: snapshot.root,
+    root: formatReportPath(snapshot.root),
     side: options.side,
     useRouteHints: options.useRouteHints,
     measures,
-    all: summarizeCohort(rows),
-    same: summarizeCohort(rows.filter((row) => row.api === 'same')),
-    changed: summarizeCohort(rows.filter((row) => row.api === 'changed')),
+    all: summarizeCohort(rows, measures),
+    same: summarizeCohort(rows.filter((row) => row.api === 'same'), measures),
+    changed: summarizeCohort(rows.filter((row) => row.api === 'changed'), measures),
     byGroup,
     rows,
   };
@@ -1040,7 +1078,13 @@ async function main(args: readonly string[]): Promise<number> {
     return 2;
   }
 
-  const measures: (1 | 2)[] = requestedParts.includes('2') ? [1, 2] : [1];
+  const measures: (1 | 2)[] = [];
+  if (requestedParts.includes('1')) measures.push(1);
+  if (requestedParts.includes('2')) measures.push(2);
+  if (measures.length === 0) {
+    console.error('No valid measure requested. Use 1, 2, 1,2, 3, or 4.');
+    return 2;
+  }
 
   if (countsOnly) {
     try {
@@ -1123,7 +1167,7 @@ async function main(args: readonly string[]): Promise<number> {
     schemaVersion: 2,
     scorerVersion: AGENT_EVAL_SCORER_VERSION,
     tokenScope: AGENT_EVAL_TOKEN_SCOPE,
-    questionsSource: resolve(questionsPath),
+    questionsSource: formatReportPath(questionsPath),
     questionCount: questions.length,
     ...(oldWithoutHints ? { oldWithoutHints } : {}),
     ...(oldWithHints ? { oldWithHints } : {}),
