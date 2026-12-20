@@ -219,11 +219,11 @@
     border-color: var(--ns-card-border);
     border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
     border-radius: var(--ns-radius-card);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='stats-grid'][data-part='body'] {
-    padding: var(--ns-card-padding) 0;
+    padding: var(--ns-card-padding) var(--ns-kpi-pad-x, 0);
     gap: var(--ns-space-2);
   }
 

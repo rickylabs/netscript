@@ -134,10 +134,15 @@ export interface ShuffleChoices {
   /** Colors for the sidebar and the top bar. */
   readonly areas: readonly string[];
   readonly fonts: readonly FontSettings[];
+  readonly corners: readonly string[];
+  readonly densities: readonly string[];
+  readonly shadows: readonly string[];
+  readonly borders: readonly string[];
+  readonly lines: readonly string[];
   readonly icons: readonly string[];
 }
 
-/** Another theme with other colors, fonts and icons. Locked parts stay as they are. */
+/** Another theme with other colors, fonts, shapes and icons. Locked parts stay as they are. */
 export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,
@@ -162,7 +167,7 @@ export function shuffle(
   if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
   /** Some results have an own value, the others the one of the theme. */
   const sometimes = (
-    name: 'gray' | 'tint' | 'ground' | 'sidebar' | 'topbar',
+    name: ThemeSettingName,
     values: readonly string[],
     share: number,
   ) => {
@@ -189,6 +194,14 @@ export function shuffle(
   for (const name of FONT_SETTINGS) {
     if (!locks.has(name)) next = withSetting(next, name, fonts?.[name]);
   }
+  sometimes('corners', choices.corners, 0.35);
+  // Buttons with other corners than the cards give some looks a character of their own.
+  sometimes('button-corners', choices.corners, 0.12);
+  for (const name of ['card-corners', 'field-corners'] as const) sometimes(name, [], 0);
+  sometimes('density', choices.densities, 0.25);
+  sometimes('shadows', choices.shadows, 0.25);
+  sometimes('borders', choices.borders, 0.15);
+  sometimes('lines', choices.lines, 0.15);
   if (!locks.has('icons')) {
     const icons = look.settings.icons ?? INITIAL_VALUES.icons;
     next = withSetting(next, 'icons', pick(choices.icons, icons));

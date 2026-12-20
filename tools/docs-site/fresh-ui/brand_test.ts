@@ -77,6 +77,35 @@ Deno.test('own fonts give the block that ui:theme writes', async () => {
   });
 });
 
+Deno.test('every shape setting gives the block that ui:theme writes', async () => {
+  const existingCss = await source('studio-cloud');
+  const shared = {
+    corners: 'small',
+    density: 'dense',
+    shadows: 'block',
+    borders: 'thick',
+  } as const;
+  const shape: ThemeSettings = {
+    ...shared,
+    lines: 'ink',
+    'card-corners': 'sharp',
+    'button-corners': 'round',
+    'field-corners': 'medium',
+  };
+  const outcome = applyBrand(existingCss, 'studio-cloud', shape);
+  const cli = generateBrandTheme({
+    existingCss,
+    preset: 'studio-cloud',
+    ...shared,
+    lines: 'ink',
+    cardCorners: 'sharp',
+    buttonCorners: 'round',
+    fieldCorners: 'medium',
+  });
+  assertEquals(`${existingCss.trimEnd()}\n\n${outcome.css}`, cli.css);
+  assertEquals(outcome.settings, shape);
+});
+
 Deno.test('every theme passes the check that the page shows for every pair of colors', async () => {
   for (const { id } of TOKEN_PRESETS) {
     const { pairs, css, parts } = applyBrand(await source(id), id, colors(''));

@@ -123,9 +123,6 @@
 .ns-choices:has(#ns-more-themes[hidden]) .ns-twin { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ns-more-themes { display: grid; gap: var(--ns-space-4); margin-top: var(--ns-space-4); }
 .ns-builder .ns-caption { margin-bottom: var(--ns-space-2); }
-.ns-facets { margin-top: var(--ns-space-2); }
-.ns-facets > summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--ns-muted-fg); font-size: var(--ns-text-sm); }
-.ns-facets > summary:hover { color: var(--ns-fg); }
 .ns-options { display: grid; gap: var(--ns-space-2); }
 .ns-option { position: relative; min-width: 0; border: 1px solid var(--ns-border-subtle); background: var(--ns-bg); cursor: pointer; }
 .ns-option:hover { border-color: var(--ns-border-hover); }
@@ -133,17 +130,16 @@
 /* The check of the chosen theme, also on every other choice. It lies on the sample, not on the name. */
 .ns-option:has(input:checked)::after { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; background: var(--ns-fg); content: ''; }
 .ns-option:has(input:checked)::before { position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 4px; inline-size: 9px; block-size: 5px; border: solid var(--ns-bg); border-width: 0 0 2px 2px; content: ''; transform: rotate(-45deg); }
-.ns-options--accent, .ns-options--radius, .ns-options--area { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ns-options--area, .ns-options--shadows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ns-options--pair, .ns-options--font { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ns-options--density, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ns-options--ground { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ns-options--density, .ns-options--borders, .ns-options--lines, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ns-options--ground, .ns-options--corners { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ns-option { display: grid; justify-items: center; align-content: start; gap: var(--ns-space-2); padding: var(--ns-space-2) var(--ns-space-1); font-size: var(--ns-text-caption); line-height: var(--ns-leading-label); text-align: center; }
 .ns-option__text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .ns-option--icons { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--ns-space-3); padding: var(--ns-space-2) var(--ns-space-3); text-align: start; }
 .ns-option--icons .ns-option__text { display: grid; gap: 1px; }
 .ns-option strong { font-weight: var(--ns-weight-strong); }
 .ns-option small { color: var(--ns-muted-fg); font-size: var(--ns-text-caption); line-height: var(--ns-leading-caption); }
-.ns-swatch { --t-pr: var(--sw-l-pr); width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--t-pr); }
 .ns-ramp { display: flex; width: 100%; height: 24px; border: 1px solid var(--ns-border-subtle); }
 .ns-ramp i { flex: 1; background: var(--step); }
 .ns-tint { width: 100%; height: 24px; border: 1px solid var(--ns-border-subtle); background: var(--tint); }
@@ -166,10 +162,28 @@
 .ns-area[data-value='brand'] i { background: var(--chip); }
 .ns-chip.ns-area { width: 18px; height: 18px; border-color: var(--ns-input-border); background: var(--t-bg); }
 .ns-sample-color { width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--chip); }
-.ns-corner { width: 26px; height: 26px; margin-top: var(--ns-space-1); border-top: 2px solid var(--ns-fg); border-left: 2px solid var(--ns-fg); border-top-left-radius: min(var(--corner), 20px); }
-.ns-density { display: grid; gap: var(--gap); width: 30px; padding-block: var(--ns-space-1); }
-.ns-density i { height: 3px; background: var(--ns-fg); }
-.ns-density[data-chunky] i { height: 5px; }
+/* One value of a shape setting, smaller than in an app: a corner, a card, a button, a field, three
+   rows, a card with a menu, a frame, or a card with two lines. */
+.ns-shape { position: relative; display: grid; place-content: center; width: 100%; height: 40px; }
+.ns-shape i { display: none; box-sizing: border-box; }
+.ns-shape i:first-child { display: block; width: 42px; height: 28px; border: 1.5px solid var(--ns-fg); border-radius: var(--v); }
+.ns-shape[data-shape='corners'] i:first-child { width: 26px; height: 26px; border-width: 2px 0 0 2px; border-radius: var(--v) 0 0; }
+.ns-shape[data-shape='button-corners'] i:first-child { height: 22px; background: var(--ns-fg); }
+.ns-shape[data-shape='field-corners'] i:first-child { height: 22px; border-width: 1px; background: linear-gradient(var(--ns-muted-fg) 0 0) 8px / 14px 2px no-repeat; }
+.ns-shape[data-shape='borders'] i:first-child { border: var(--v) solid var(--ns-fg); border-radius: 0; }
+.ns-shape[data-shape='density'] { gap: var(--v); }
+.ns-shape[data-shape='density'] i { display: block; width: 32px; height: var(--h); border: 0; border-radius: 0; background: var(--ns-fg); }
+/* A shadow shows only on a light page, so these two keep one in dark mode. */
+.ns-shape:is([data-shape='shadows'], [data-shape='lines']) { background: #ececee; }
+.ns-shape[data-shape='shadows'] i { display: block; grid-area: 1 / 1; width: 36px; height: 20px; border: 0; border-radius: 1px; background: #fff; box-shadow: var(--v); }
+.ns-shape[data-shape='shadows'] i:nth-child(2) { width: 16px; height: 14px; margin: 12px 0 0 28px; outline: 0.5px solid rgb(0 0 0 / 0.2); box-shadow: var(--m); }
+.ns-shape[data-shape='shadows'] i:nth-child(3) { display: none; }
+.ns-shape[data-shape='lines'] i { display: block; grid-area: 1 / 1; width: 46px; height: 1px; background: var(--r); }
+.ns-shape[data-shape='lines'] i:first-child { height: 28px; border: 1px solid var(--v); border-radius: 0; background: #fff; }
+.ns-shape[data-shape='lines'] i:nth-child(2) { margin-top: 9px; }
+.ns-shape[data-shape='lines'] i:nth-child(3) { margin-top: 18px; }
+.ns-chip.ns-chip--shape { inline-size: 24px; block-size: 20px; border: 0; background: none; }
+.ns-chip--shape .ns-shape { zoom: 0.5; }
 .ns-glyphs { display: flex; gap: var(--ns-space-2); color: var(--ns-fg); }
 .ns-glyphs svg { display: block; width: 22px; height: 22px; }
 /* Each font shows its own name. */
@@ -245,8 +259,8 @@
 /* Thumbnails: light by default, dark under the builder's preview scheme. The cards have the form of
    the theme: corners, gap, borders and a shadow without blur. */
 .ns-thumb { position: relative; --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-na: var(--sw-l-na); --t-k1: var(--sw-l-k1); --t-k2: var(--sw-l-k2); --t-k3: var(--sw-l-k3); --t-ln: var(--sw-l-ln); --t-fg: var(--sw-l-fg); --t-bd: var(--sw-l-bd); --t-pr: var(--sw-l-pr); --t-c1: var(--sw-l-c1); --t-c2: var(--sw-l-c2); --t-c3: var(--sw-l-c3); display: grid; grid-template-columns: 22% minmax(0, 1fr); aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--t-bd); background: var(--t-bg); }
-:root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-swatch, .ns-ground, .ns-areas, .ns-chip.ns-area),
-.ns-builder[data-scheme='dark'] :is(.ns-thumb, .ns-swatch, .ns-ground, .ns-areas, .ns-chip.ns-area) { --t-bg: var(--sw-d-bg); --t-sf: var(--sw-d-sf); --t-na: var(--sw-d-na); --t-k1: var(--sw-d-k1); --t-k2: var(--sw-d-k2); --t-k3: var(--sw-d-k3); --t-ln: var(--sw-d-ln); --t-fg: var(--sw-d-fg); --t-bd: var(--sw-d-bd); --t-pr: var(--sw-d-pr); --t-c1: var(--sw-d-c1); --t-c2: var(--sw-d-c2); --t-c3: var(--sw-d-c3); --t-pg: var(--sw-d-pg); --t-cd: var(--sw-d-cd); --t-cl: var(--sw-d-cl); }
+:root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-ground, .ns-areas, .ns-chip.ns-area),
+.ns-builder[data-scheme='dark'] :is(.ns-thumb, .ns-ground, .ns-areas, .ns-chip.ns-area) { --t-bg: var(--sw-d-bg); --t-sf: var(--sw-d-sf); --t-na: var(--sw-d-na); --t-k1: var(--sw-d-k1); --t-k2: var(--sw-d-k2); --t-k3: var(--sw-d-k3); --t-ln: var(--sw-d-ln); --t-fg: var(--sw-d-fg); --t-bd: var(--sw-d-bd); --t-pr: var(--sw-d-pr); --t-c1: var(--sw-d-c1); --t-c2: var(--sw-d-c2); --t-c3: var(--sw-d-c3); --t-pg: var(--sw-d-pg); --t-cd: var(--sw-d-cd); --t-cl: var(--sw-d-cl); }
 .ns-thumb__side { padding: 9px 2px; border-right: 1px solid var(--t-bd); background: var(--t-sf); }
 .ns-thumb__side i { display: block; height: 5px; border-radius: min(var(--th-r), 2px); background: var(--t-na); }
 .ns-thumb__main { display: grid; align-content: space-between; gap: 3px; min-width: 0; padding: 7% 8% 0; }
@@ -377,7 +391,7 @@
   .ns-builder :is(.ns-hint, .ns-caption, .ns-out-note), .ns-parts { font-size: var(--ns-text-sm); line-height: 1.45; }
   .ns-builder .ns-find input { height: 44px; }
   .ns-find .ns-glyph { inset-block-start: 14px; }
-  .ns-facets > summary, .ns-files > summary { min-height: 44px; }
+  .ns-files > summary { min-height: 44px; }
   .ns-code { flex-wrap: wrap; }
   .ns-builder .ns-code textarea { flex-basis: 100%; }
   /* Phones zoom into a focused field with smaller text. */
@@ -407,7 +421,6 @@
   .ns-look { flex-basis: 100%; }
   .ns-theme-link__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ns-builder__toolbar > .ns-select { flex: 1 1 0; }
-  .ns-options--accent, .ns-options--radius { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ns-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

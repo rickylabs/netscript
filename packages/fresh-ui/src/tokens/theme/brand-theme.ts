@@ -40,6 +40,7 @@ import {
   deriveBorderDeclarations,
   deriveCornerDeclarations,
   deriveDensityDeclarations,
+  deriveFrameDeclarations,
   deriveLineColors,
   deriveShadowDeclarations,
 } from './shape-roles.ts';
@@ -551,6 +552,18 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     }
     if (density) Object.assign(layer.base, deriveDensityDeclarations(density));
     if (borders) Object.assign(layer.base, deriveBorderDeclarations(borders));
+    if (corners || cardCorners || shadows || borders || lines) {
+      const frames = deriveFrameDeclarations({
+        theme,
+        cardCorners: cardCorners ?? corners,
+        shadows,
+        borders,
+        lines,
+        currentColor: colorReader(current(), scheme),
+      });
+      for (const prop of Object.keys(frames)) delete layer.oklch[prop];
+      Object.assign(layer.base, frames);
+    }
     if (fontStack) {
       Object.assign(layers[scheme].base, {
         '--ns-font-sans': fontStack,

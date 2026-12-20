@@ -44,12 +44,12 @@
     background: var(--ns-card-bg);
     border-color: var(--ns-card-border);
     border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='card'][data-part='root'][data-interactive='true']:hover {
     border-color: var(--ns-border-strong);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-sm);
   }
 
   & [data-scope='card'][data-part='root']:focus-visible {

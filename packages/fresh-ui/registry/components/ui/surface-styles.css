@@ -31,7 +31,7 @@
   & [data-scope='card'][data-part='root'],
   & [data-scope='panel'][data-part='root'] {
     border-radius: var(--ns-radius-card);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='card'][data-part='description'] {

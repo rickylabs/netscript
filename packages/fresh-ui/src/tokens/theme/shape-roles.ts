@@ -16,6 +16,7 @@ import {
   isGrayRole,
   isRampStep,
 } from './gray-roles.ts';
+import { resolveCustomProperty } from './font-roles.ts';
 import type { ColorOfRole } from './registered-pairs.ts';
 import { GRAY_FAMILIES, OWN_HUE_CHROMA } from './surface-colors.ts';
 import {
@@ -462,6 +463,68 @@ export function deriveBorderDeclarations(
   borders: ThemeBorderPreset,
 ): Readonly<Record<string, string>> {
   return { '--ns-border-width': BORDER_WIDTH_VALUES[borders] };
+}
+
+const CARD_BORDERS = ['card-border-top', 'card-border-side', 'card-border-bottom'];
+const FIGURE_BORDERS = [
+  'kpi-border-top',
+  'kpi-border-right',
+  'kpi-border-bottom',
+  'kpi-border-left',
+  'kpi-first-left',
+];
+const FRAME = 'var(--ns-border-width)';
+
+/**
+ * Give cards and figure cards the frame that a setting needs.
+ *
+ * Some themes draw only a line above a card, or place figures side by side without a gap or a
+ * padding. Round corners and shadows need a closed card, and visible lines need a border. Cards
+ * that are closed already keep their form. Another border width counts for every border they have.
+ */
+export function deriveFrameDeclarations(input: {
+  readonly theme: Readonly<Record<string, string>>;
+  readonly cardCorners?: ThemeCornerPreset;
+  readonly shadows?: ThemeShadowPreset;
+  readonly borders?: ThemeBorderPreset;
+  readonly lines?: ThemeLinePreset;
+  readonly currentColor: (role: string) => Color | undefined;
+}): Readonly<Record<string, string>> {
+  const { theme, cardCorners, shadows, borders, lines, currentColor } = input;
+  const out: Record<string, string> = {};
+  const size = (role: string): number =>
+    pxOf(resolveCustomProperty(`--ns-${role}`, theme)) ?? Number.NaN;
+  const set = (role: string, value: string): void => {
+    if (`--ns-${role}` in theme) out[`--ns-${role}`] = value;
+  };
+  const frame = (roles: readonly string[]): void => roles.forEach((role) => set(role, FRAME));
+  const isOpen = (widths: readonly number[]): boolean =>
+    widths.includes(0) && widths.some((width) => width > 0);
+
+  const needsCard = (cardCorners !== undefined && cardCorners !== 'sharp') ||
+    (shadows !== undefined && shadows !== 'none' && shadows !== 'menus');
+  const needsBorder = lines === 'clear' || lines === 'ink';
+  const otherWidth = borders !== undefined &&
+    pxOf(BORDER_WIDTH_VALUES[borders]) !== size('border-width');
+
+  const cards = CARD_BORDERS.map(size);
+  if (needsCard && isOpen(cards)) frame(CARD_BORDERS);
+  else if (otherWidth) frame(CARD_BORDERS.filter((_, index) => cards[index] > 0));
+
+  const figures = FIGURE_BORDERS.map(size);
+  const padding = size('kpi-pad-x');
+  const gap = size('kpi-gap');
+  if (
+    (needsCard && (padding === 0 || gap === 0 || isOpen(figures))) ||
+    (needsBorder && figures.every((width) => width === 0))
+  ) {
+    frame(FIGURE_BORDERS);
+    if (padding === 0) set('kpi-pad-x', 'var(--ns-card-padding)');
+    if (gap === 0) set('kpi-gap', '12px');
+    else if (gap > 16) set('kpi-gap', '16px');
+    if (Number(currentColor('kpi-border')?.alpha ?? 1) === 0) set('kpi-border', 'var(--ns-border)');
+  } else if (otherWidth) frame(FIGURE_BORDERS.filter((_, index) => figures[index] > 0));
+  return out;
 }
 
 /**

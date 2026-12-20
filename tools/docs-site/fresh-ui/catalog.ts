@@ -4,12 +4,18 @@ import type {
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
+import { SHAPE_SETTINGS, type ShapeSettings } from './shape-choices.ts';
 import {
   THEME_AREA_SURFACES,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_INITIAL_SCHEMES,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
   type ThemeGroundPreset,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
@@ -87,8 +93,8 @@ export interface PresetChoice {
   readonly group?: PresetGroup;
   /** Build-only: the settings that come closest to the gray and the page of the theme. */
   readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
-  /** Resolved control radius, for example `0px` or `999px`. */
-  readonly radius?: string;
+  /** Build-only: the settings that come closest to the shape of the theme. */
+  readonly shapeSettings?: Required<ShapeSettings>;
   /** Build-only: the font that the theme has for each font setting, by its id in the catalog. */
   readonly fonts?: Required<FontSettings>;
   /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
@@ -106,6 +112,21 @@ export interface ComponentCatalog {
   /** Build-time icon picker samples keyed by icon set id. */
   readonly icons?: Readonly<Record<string, readonly string[]>>;
   readonly surfaces?: SurfaceSamples;
+  readonly shapes?: ShapeSamples;
+}
+
+/** Build-time measures and colors of the shape settings, from the theme function. Sizes are in px. */
+export interface ShapeSamples {
+  readonly corners: Readonly<
+    Record<string, { readonly card: number; readonly button: number; readonly field: number }>
+  >;
+  /** Height of a button, and the gap between two parts. */
+  readonly density: Readonly<Record<string, { readonly height: number; readonly gap: number }>>;
+  /** Shadows of a small card and a small menu, as CSS. */
+  readonly shadows: Readonly<Record<string, { readonly card: string; readonly menu: string }>>;
+  readonly borders: Readonly<Record<string, number>>;
+  /** Colors of the border of a card and of a line in it. */
+  readonly lines: Readonly<Record<string, { readonly border: string; readonly rule: string }>>;
 }
 
 /** Build-time pictures of the gray and page settings, with real colors of the theme function. */
@@ -155,6 +176,7 @@ export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons' | 'schem
   'topbar',
   'errors',
   ...FONT_SETTINGS,
+  ...SHAPE_SETTINGS,
 ];
 
 /** A value to choose. Its id is the one of the theme code, and its label is the same word. */
@@ -191,6 +213,13 @@ export const AREA_CHOICES: readonly SurfaceChoice[] = THEME_AREA_SURFACES.map(na
 export const SCHEME_CHOICES: readonly SurfaceChoice[] = THEME_INITIAL_SCHEMES.map(named);
 /** Colors of errors and delete buttons. */
 export const ERROR_CHOICES: readonly SurfaceChoice[] = THEME_ERROR_PALETTES.map(named);
+
+/** Values of each shape setting. */
+export const CORNER_CHOICES: readonly SurfaceChoice[] = THEME_CORNER_PRESETS.map(named);
+export const DENSITY_CHOICES: readonly SurfaceChoice[] = THEME_DENSITY_PRESETS.map(named);
+export const SHADOW_CHOICES: readonly SurfaceChoice[] = THEME_SHADOW_PRESETS.map(named);
+export const BORDER_CHOICES: readonly SurfaceChoice[] = THEME_BORDER_PRESETS.map(named);
+export const LINE_CHOICES: readonly SurfaceChoice[] = THEME_LINE_PRESETS.map(named);
 
 /** Brand colors to choose from in the builder. A color picker and a field take every other color. */
 export const BRAND_CHOICES = [
@@ -260,7 +289,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
       {
         swatch: _swatch,
         shape: _shape,
-        radius: _radius,
+        shapeSettings: _shapeSettings,
         fonts: _fonts,
         label: _label,
         group: _group,

@@ -4,8 +4,13 @@ import type {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   THEME_AREA_SURFACES,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import type { BrandOutcome } from './brand.ts';
@@ -41,12 +46,42 @@ import {
   type FontSettingName,
   sameFonts,
 } from './font-choices.ts';
+import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
 
-const FACETS = ['accent', 'radius', 'density'] as const;
 const SURFACES = ['gray', 'tint', 'ground'] as const;
 const AREAS = ['sidebar', 'topbar'] as const;
 /** Settings with one radio button for each value. */
-const OWN_VALUES = [...SURFACES, ...AREAS, 'errors', 'scheme', ...FONT_SETTINGS] as const;
+const OWN_VALUES = [
+  ...SURFACES,
+  ...AREAS,
+  'errors',
+  'scheme',
+  ...FONT_SETTINGS,
+  ...SHAPE_SETTINGS,
+] as const;
+const CORNERS: ReadonlySet<string> = new Set(CORNER_SETTINGS);
+/** The word that follows a value in the header of its group, for example "Warm gray". */
+const VALUE_WORDS = {
+  color: {
+    gray: 'gray',
+    tint: 'tint',
+    ground: 'page',
+    sidebar: 'sidebar',
+    topbar: 'top bar',
+    errors: 'errors',
+    scheme: 'at the start',
+  },
+  shape: {
+    corners: 'corners',
+    'card-corners': 'cards',
+    'button-corners': 'buttons',
+    'field-corners': 'fields',
+    density: 'spacing',
+    shadows: 'shadows',
+    borders: 'borders',
+    lines: 'lines',
+  },
+} as const;
 const FROM_THEME = 'Theme default';
 const docsScheme = (): 'light' | 'dark' =>
   document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
@@ -74,7 +109,7 @@ function reference(frame: HTMLIFrameElement): void {
 }
 
 /**
- * The theme builder. Every theme, its code and its facets live in the static page, so a visit and
+ * The theme builder. Every theme, its code and its values live in the static page, so a visit and
  * the link of a theme need no catalog request. Only a code with own settings loads the codec.
  */
 async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<void> {
@@ -164,7 +199,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   /** The value of a theme for a setting without its own one. */
   const ofTheme = (
     theme: string,
-    name: typeof SURFACES[number] | FontSettingName,
+    name: typeof SURFACES[number] | FontSettingName | ShapeSettingName,
   ): string => card(theme).getAttribute(`data-${name}`)!;
   /** What a setting shows now. Without an own value, some have none that another theme could take. */
   const shown: ShownValue = (name) => {
@@ -180,7 +215,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       );
     }
     if (name !== 'primary' && name !== 'primary-dark') {
-      return look.settings[name] ?? ofTheme(look.theme, name);
+      const corners = CORNERS.has(name) ? look.settings.corners : undefined;
+      return look.settings[name] ?? corners ?? ofTheme(look.theme, name);
     }
     const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
     const color = outcome?.[name === 'primary' ? 'light' : 'dark'];
@@ -361,6 +397,19 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     q('[data-gray-own]').toggleAttribute('data-chosen', !named && !!look.settings.gray);
     q<HTMLElement>('[data-no-tint]').hidden = chroma !== '0';
   };
+  /** The shape settings. The picture in a row is the one of the value that shows. */
+  const showShape = (look: Look): void => {
+    for (const name of SHAPE_SETTINGS) {
+      showOwn(look, name);
+      const picture = radio(name, shown(name)!)!.nextElementSibling!;
+      for (const chip of all(`[data-shape-chip="${name}"]`)) {
+        chip.replaceChildren(picture.cloneNode(true));
+      }
+      if (look.settings.corners && CORNERS.has(name) && !look.settings[name]) {
+        text(`[data-current="${name}"]`, 'Same as Corners');
+      }
+    }
+  };
   /** The sidebar, the top bar, the error color and the start mode. The pictures have the theme's colors. */
   const showAreas = (look: Look): void => {
     for (const name of [...AREAS, 'errors', 'scheme'] as const) showOwn(look, name);
@@ -398,9 +447,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           .filter(Boolean).join(', '),
       );
     }
-    const { primary, 'primary-dark': dark, gray, tint, ground, sidebar, topbar, errors } =
-      look.settings;
-    const mode = look.settings.scheme;
+    const { primary, 'primary-dark': dark } = look.settings;
+    /** The own values of a group in words. */
+    const inWords = (group: keyof typeof VALUE_WORDS): string[] =>
+      Object.entries(VALUE_WORDS[group]).flatMap(([name, word]) => {
+        const value = look.settings[name as ThemeSettingName];
+        return value ? [radio(name, value)?.dataset.header ?? `${current(name)} ${word}`] : [];
+      });
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
     const picture = card(look.theme).parentElement!.querySelector('.ns-thumb')!.cloneNode(true);
     q('.ns-theme-link > .ns-thumb').replaceWith(picture);
@@ -408,15 +461,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       '[data-group-values="color"]',
       [
         primary ? current('primary') : dark ? `Dark mode ${dark}` : '',
-        gray ? `${current('gray')} gray` : '',
-        tint ? `${current('tint')} tint` : '',
-        ground ? `${current('ground')} page` : '',
-        sidebar ? `${current('sidebar')} sidebar` : '',
-        topbar ? `${current('topbar')} top bar` : '',
-        errors ? `${current('errors')} errors` : '',
-        mode ? `${current('scheme')} at the start` : '',
+        ...inWords('color'),
       ].filter(Boolean).join(', ') || FROM_THEME,
     );
+    text('[data-group-values="shape"]', inWords('shape').join(', ') || FROM_THEME);
     text('[data-group-values="fonts"]', ownFonts(look) || FROM_THEME);
     text('[data-group-values="icons"]', iconLabel(iconsOf(look)));
     const off = (selector: string, disabled: boolean): void => {
@@ -456,12 +504,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const data = selected.dataset;
     selected.checked = true;
     panel.nameTheme(selected);
-    for (const facet of FACETS) {
-      const value = data[facet] ?? '';
-      const input = radio(facet, value);
-      if (input) input.checked = true;
-      text(`[data-current="${facet}"]`, input?.dataset.label ?? value);
-    }
     const { primary, 'primary-dark': dark } = look.settings;
     text('[data-current="primary"]', color.settings.primary ?? primary ?? FROM_THEME);
     text(
@@ -474,6 +516,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     showSurfaces(look);
     showAreas(look);
     showFonts(look);
+    showShape(look);
     showChoice('icons', icons);
     showChoice('screen', screen);
     showChoice('mode', scheme());
@@ -569,6 +612,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       // The colors of the page are the start of most themes, so they would change nothing.
       areas: THEME_AREA_SURFACES.filter((surface) => surface !== 'page'),
       fonts: FONT_PAIRS,
+      corners: THEME_CORNER_PRESETS,
+      densities: THEME_DENSITY_PRESETS,
+      shadows: THEME_SHADOW_PRESETS,
+      borders: THEME_BORDER_PRESETS,
+      lines: THEME_LINE_PRESETS,
       icons: ICON_LIBRARIES.map(({ id }) => id),
     };
     let look = history.look;
@@ -631,23 +679,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     } else if (name === 'mode') takeScheme(value as 'light' | 'dark');
     else if (name === 'width') root.dataset.width = value;
     else if (name === 'use') takeUse(value);
-    else if ((FACETS as readonly string[]).includes(name)) {
-      // A facet picks the closest shipped theme with that value: same design language first, then
-      // the most matching facets, then catalog order.
-      const { theme } = history.look;
-      const current = card(theme).dataset;
-      let best = theme;
-      let score = -1;
-      for (const candidate of themes) {
-        const data = candidate.dataset;
-        if (data[name] !== value) continue;
-        const points = (data.language === current.language ? 8 : 0) +
-          FACETS.filter((facet) => facet !== name && data[facet] === current[facet]).length;
-        if (points > score) [best, score] = [candidate.value, points];
-      }
-      takeTheme(best);
-      say(`${card(best).dataset.label} is the closest theme.`);
-    }
   });
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) post();

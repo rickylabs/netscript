@@ -275,11 +275,13 @@ const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 /**
  * Builder choices for every shipped token preset, with resolved thumbnail colors.
  *
- * @param closestSurfaces Finds the gray, tint and page that come closest to a theme. The generator
- * passes it in, because it needs Color.js and the rights that Color.js asks for.
+ * @param closest Finds the settings that come closest to a theme. The generator passes it in, because
+ * it needs Color.js and the rights that Color.js asks for.
  */
 export async function presetChoices(
-  closestSurfaces?: typeof import('./surface-samples.ts').closestSurfaces,
+  closest?:
+    & Pick<typeof import('./surface-samples.ts'), 'closestSurfaces'>
+    & Pick<typeof import('./shape-samples.ts'), 'closestShape'>,
 ): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
   return TOKEN_PRESETS.map((preset) => {
@@ -297,8 +299,8 @@ export async function presetChoices(
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
-      surfaces: closestSurfaces?.({ light: token, dark: tokenResolver(schemes.dark) }),
-      radius: token('radius-control'),
+      surfaces: closest?.closestSurfaces({ light: token, dark: tokenResolver(schemes.dark) }),
+      shapeSettings: closest?.closestShape(token),
       fonts: {
         body: fontId(token('font-sans')),
         heading: fontId(token('font-heading')),
@@ -408,13 +410,15 @@ export async function generate(): Promise<ComponentCatalog> {
   ));
   // The check of a finished build imports this file without the rights that Color.js asks for.
   const { closestSurfaces, surfaceSamples } = await import('./surface-samples.ts');
+  const { closestShape, shapeSamples } = await import('./shape-samples.ts');
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
     components,
-    presets: await presetChoices(closestSurfaces),
+    presets: await presetChoices({ closestSurfaces, closestShape }),
     icons: iconSamples(),
     surfaces: surfaceSamples(),
+    shapes: shapeSamples(),
   };
   await Deno.writeTextFile(join(OUTPUT, 'catalog.json'), JSON.stringify(catalog));
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));

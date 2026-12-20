@@ -91,7 +91,14 @@ function changedPropsOf(
   return changed;
 }
 
+/** The frame of a card or of a figure card, which a few settings can close. */
+const FRAME_ROLE =
+  /^--ns-(?:card-border-(?:top|side|bottom)|kpi-(?:border(?:-top|-right|-bottom|-left)?|first-left|gap|pad-x))$/;
+
 function isAllowedRoleForSetting(setting: string, prop: string): boolean {
+  if (FRAME_ROLE.test(prop)) {
+    return ['corners', 'cardCorners', 'shadows', 'borders', 'lines'].includes(setting);
+  }
   switch (setting) {
     case 'corners':
       return /radius/.test(prop);
@@ -581,4 +588,44 @@ Deno.test('every setting value changes at least one component-read token except 
       }
     }
   }
+});
+
+Deno.test('round corners and shadows give a closed frame to cards that have only a line above them', async () => {
+  const css = await loadAllPresetCss();
+  const roles = (id: string, input: Omit<BrandThemeInput, 'existingCss' | 'preset'>) => {
+    const result = generateBrandTheme({ existingCss: css.get(id)!, preset: id, ...input });
+    const props = resolveCssSchemeTokens(result.css, id).light.customProps;
+    return (role: string) => resolveCustomProperty(`--ns-${role}`, props);
+  };
+  const open = roles('studio-atelier', { lines: 'quiet' });
+  assertEquals([open('card-border-side'), open('kpi-border-left'), open('kpi-pad-x')], [
+    '0px',
+    '0px',
+    '0px',
+  ]);
+  for (
+    const input of [{ corners: 'medium' }, { cardCorners: 'small' }, { shadows: 'float' }] as const
+  ) {
+    const role = roles('studio-atelier', input);
+    for (
+      const side of ['card-border-side', 'card-border-bottom', 'kpi-border-left', 'kpi-first-left']
+    ) {
+      assertEquals(role(side), '1px', `${JSON.stringify(input)} ${side}`);
+    }
+    assertEquals([role('kpi-pad-x'), role('kpi-gap')], ['28px', '16px']);
+  }
+  // A sharp corner, a shadow only on menus and no shadow leave the line as it is.
+  for (const input of [{ corners: 'sharp' }, { shadows: 'menus' }, { shadows: 'none' }] as const) {
+    assertEquals(roles('studio-atelier', input)('card-border-side'), '0px');
+  }
+  // Figures without a gap between them stand apart.
+  const ledger = roles('studio-ledger', { corners: 'large' });
+  assertEquals([ledger('kpi-gap'), ledger('kpi-border-left')], ['12px', '1px']);
+  // A theme without borders gets one when its lines have to show.
+  const cloud = roles('studio-cloud', { lines: 'ink' });
+  assertEquals(cloud('kpi-border-left'), '1px');
+  assertEquals(cloud('kpi-border'), cloud('border'));
+  assertEquals(roles('studio-cloud', { lines: 'quiet' })('kpi-border-left'), '0px');
+  const thick = roles('studio-utility', { borders: 'thick' });
+  assertEquals([thick('card-border-top'), thick('card-border-side')], ['2px', '0px']);
 });

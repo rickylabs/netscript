@@ -92,7 +92,9 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   // With every part locked, shuffle says why nothing changes.
   const others = ['primary-dark', 'errors', 'gray', 'tint', 'ground', 'sidebar', 'topbar'];
   const fonts = ['body', 'heading', 'label-font', 'number-font'];
-  for (const name of ['theme', ...others, ...fonts, 'icons']) {
+  const parts = ['card-corners', 'button-corners', 'field-corners'];
+  const shape = ['corners', ...parts, 'density', 'shadows', 'borders', 'lines'];
+  for (const name of ['theme', ...others, ...fonts, ...shape, 'icons']) {
     await openRow(page, name);
     await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
@@ -668,6 +670,53 @@ test('the sidebar, the top bar and the errors take their own colors', async ({ p
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await expect(code(page)).toHaveValue(all);
   await expect.poll(() => background(topbar)).toBe(after);
+});
+
+test('corners, density, shadows, borders and lines change the parts of the preview', async ({ page }) => {
+  const styleOf = (selector: string, property: string) =>
+    preview(page).locator(selector).first()
+      .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
+  const shape = page.locator('[data-group-values="shape"]').first();
+  const button = '.ns-btn[data-variant="primary"], .ns-btn';
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await pick(page, 'corners', 'sharp');
+  await expect(row(page, 'card-corners').locator('[data-current="card-corners"]'))
+    .toHaveText('Same as Corners');
+  await expect.poll(() => styleOf(button, 'border-top-left-radius')).toBe('0px');
+  await pick(page, 'button-corners', 'round');
+  await expect.poll(() => styleOf(button, 'border-top-left-radius')).not.toBe('0px');
+  const height = await styleOf(button, 'block-size');
+  await pick(page, 'density', 'dense');
+  await expect.poll(() => styleOf(button, 'block-size')).not.toBe(height);
+  await pick(page, 'shadows', 'none');
+  await pick(page, 'lines', 'ink');
+  const all =
+    'ns2_studio-cloud.corners-sharp.button-corners-round.density-dense.shadows-none.lines-ink';
+  await expect(code(page)).toHaveValue(all);
+  await expect(shape).toHaveText(
+    'Sharp corners, Round buttons, Dense spacing, No shadows, Ink lines',
+  );
+  await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
+  // The shared link opens the same look.
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(code(page)).toHaveValue(all);
+  await expect.poll(() => styleOf(button, 'border-top-left-radius')).not.toBe('0px');
+  await expect(shape).toHaveText(
+    'Sharp corners, Round buttons, Dense spacing, No shadows, Ink lines',
+  );
+});
+
+test('a locked shape goes along to another theme', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  for (const name of ['shadows', 'density']) {
+    await openRow(page, name);
+    await row(page, name).hover();
+    await page.locator(`[data-lock="${name}"]`).click();
+  }
+  await pick(page, 'theme', 'studio-utility');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.density-comfortable.shadows-float');
 });
 
 test('the start mode turns the preview until the reader chooses a mode', async ({ page }) => {

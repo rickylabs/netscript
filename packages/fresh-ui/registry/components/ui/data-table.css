@@ -220,7 +220,7 @@
     border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
     border-radius: var(--ns-radius-card);
     background: var(--ns-card-bg);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='data-table'][data-part='row'] {
