@@ -40,7 +40,7 @@ const rows: [number, number, number, string][] = [
 ];
 const positions: Record<string, number[]> = {
   sdk: [304, 304, -6, 36],
-  contracts: [377, 248, -10, -37],
+  contracts: [377, 248, -10, -28],
   service: [461, 295, 18, -44],
   config: [342, 368],
   cli: [406, 386],
@@ -56,7 +56,7 @@ const positions: Record<string, number[]> = {
   'plugin-notifications-core': [488, 90],
   'plugin-workers': [746, 190, 29, -31],
   'plugin-sagas': [699, 320, 48, 17],
-  'plugin-streams': [613, 190, 12, -45],
+  'plugin-streams': [613, 190, 12, -27],
   'plugin-triggers': [765, 236],
   database: [569, 325, 7, 36],
   kv: [682, 130, -30, -17],
@@ -124,7 +124,9 @@ function arc(a: Module, b: Module, kind: Relation, verb: string): Arc {
   } ${u} ${v}`;
   const [l, t] = a.map, [r, s] = b.map;
   const lane = a.id === 'fresh' ? 30 : a.id === 'queue' ? 44 : l + r > 850 ? 852 : 30;
-  const line = t === s ? `M${l} ${t}H${r}` : `M${l} ${t}H${lane}V${s}H${r}`;
+  // Stop arrowheads at the near side of the plate, including its left return.
+  const end = (t === s ? l : lane) < r ? r - b.width / 2 - 10 : r + b.width / 2;
+  const line = t === s ? `M${l} ${t}H${end}` : `M${l} ${t}H${lane}V${s}H${end}`;
   return { from: a.id, to: b.id, kind, verb, curve, line };
 }
 const unscoped = (name: string) => name.split('/')[1];

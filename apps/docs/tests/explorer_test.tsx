@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { renderToString } from 'preact-render-to-string';
-import { match } from '../components/explorer-guidance.tsx';
+import { clean, match } from '../components/explorer-guidance.tsx';
 import { type Corpus, type Explorer, type Module, queries } from '../content/explorer-model.ts';
 import { paths } from '../content/explorer-paths.ts';
 import SystemExplorer from '../islands/SystemExplorer.tsx';
@@ -11,6 +11,7 @@ Deno.test('each boundary names two steps and describes placement, configuration 
     const ids = new Set(path.nodes.map((n) => n.id));
     assertEquals(ids.size, path.nodes.length);
     assert(path.route.includes(path.primary));
+    assertEquals(new Set(path.edges.map((e) => e.change)).size, path.edges.length);
     for (const edge of path.edges) {
       assert(ids.has(edge.from) && ids.has(edge.to));
       for (const value of [edge.payload, edge.config, edge.change, edge.failure, edge.verb]) {
@@ -75,4 +76,11 @@ Deno.test('free text matches sections with resolved neighbors and keeps weak mat
   assert(match(corpus, 'unknown request').weak);
   assertEquals(match(corpus, 'unknown request').ids, []);
   assertEquals(match(corpus, queries[0]).example, 0);
+});
+
+Deno.test('guidance preserves technical versions and normalizes separators', () => {
+  assertEquals(
+    clean('`v1.0`  \u2014 OAuth 2.0 \u00b7 HTTP/1.1 \u2022 **A2UI v1.0**'),
+    'v1.0, OAuth 2.0, HTTP/1.1, A2UI v1.0',
+  );
 });

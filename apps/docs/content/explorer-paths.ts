@@ -26,7 +26,6 @@ function edge(
   return { from, to, verb, point: [x, y], d, payload, config, change, failure };
 }
 const request = 'The caller passes the input and request context to the typed client.';
-const transport = 'The SDK chooses the transport. The caller stays the same.';
 const denied = 'Missing credentials or a role can stop the call.';
 const placement: Scenario = {
   id: 'service-placement',
@@ -48,8 +47,8 @@ const placement: Scenario = {
   nodes: [
     node('form', 'Form', 'invite.tsx', 107, 161, 176, 'fresh'),
     node('tool', 'Tool', 'invite-agent.ts', 107, 470, 176, 'ai'),
-    node('sdk', 'SDK', 'SDK client', 314, 312, 144),
-    node('service', 'Service', 'Members service', 544, 312, 162),
+    node('sdk', 'SDK', 'SDK client', 310, 312, 134),
+    node('service', 'Service', 'Members service', 551, 312, 150),
     node('contracts', 'Contract', 'members.contract.ts', 508, 93, 230),
     node('plugin-workers', 'Plugin', 'Workers', 779, 312, 122),
     node('queue', 'Store', 'Queue', 779, 93, 162),
@@ -67,7 +66,7 @@ const placement: Scenario = {
       'M107 202V312H240',
       request,
       'The action in invite.tsx reads the form and calls the SDK.',
-      transport,
+      'The form still submits to the web app. Its server action uses the SDK to reach Members over HTTP.',
       'Invalid form data stops the invitation.',
     ),
     edge(
@@ -79,16 +78,16 @@ const placement: Scenario = {
       'M107 429V312H240',
       request,
       'The handler in invite-agent.ts forwards the tool arguments.',
-      transport,
+      'The tool handler keeps the same input. Its SDK client needs the HTTP address of Members.',
       denied,
     ),
     edge(
       'sdk',
       'service',
       'calls',
-      424,
+      422,
       285,
-      'M386 312H462',
+      'M377 312H476',
       'The contract types the input and result. The call carries the user principal, traceparent and an AbortSignal for cancellation.',
       'Set this at build time or pass createInProcessTransport({ app }) to the SDK.',
       'Members runs in its own process. HTTP replaces in-process Request and Response dispatch. The caller stays the same.',
@@ -100,7 +99,7 @@ const placement: Scenario = {
       'validates',
       544,
       171,
-      'M544 134V270',
+      'M551 134V270',
       'The invitation schema defines the email field and result.',
       'Declare the operation in members.contract.ts.',
       'Both transports use the same schema.',
@@ -112,7 +111,7 @@ const placement: Scenario = {
       'enqueues',
       671,
       289,
-      'M625 312H716',
+      'M626 312H716',
       'The service submits the invitation job and its payload.',
       'Register the job with the workers plugin.',
       'A separate worker needs access to the queue.',
@@ -151,7 +150,7 @@ const placement: Scenario = {
       'M316 134V271',
       'The session identifies the caller.',
       'Configure the auth backend and service policy.',
-      transport,
+      'Forward the caller’s credentials with the HTTP request so Members can authenticate the principal.',
       denied,
     ),
     edge(
@@ -160,7 +159,7 @@ const placement: Scenario = {
       'traces',
       544,
       404,
-      'M544 353V455',
+      'M551 353V455',
       'The operation emits a span with trace context.',
       'Configure the OpenTelemetry exporter.',
       'Forward traceparent across HTTP.',
@@ -195,10 +194,6 @@ const down = (a: string, b: string, verb: string, ...facts: Facts) =>
   edge(a, b, verb, 442, 382, 'M442 343V420', ...facts);
 const top = (a: string, b: string, verb: string, ...facts: Facts) =>
   edge(a, b, verb, 442, 241, 'M442 221V260', ...facts);
-const worker = 'The worker host needs the interpreter and the script.';
-const stream = 'The stream service needs the same topic and retention settings.';
-const plugin = 'Generate the host registry again after changing plugin contributions.';
-const directory = 'The directory adapter needs a trusted TLS connection to Active Directory.';
 export const paths: Scenario[] = [
   placement,
   path('polyglot-task', 'Polyglot task', 'background-processing/how-to/run-a-polyglot-task', [
@@ -221,7 +216,7 @@ export const paths: Scenario[] = [
       'dispatches',
       'A task names a runtime and an entry point.',
       'Use defineTask in the task module.',
-      worker,
+      'Deploy the task definition and its entry point to the worker host that handles dispatch.',
       'An unknown adapter stops dispatch.',
     ),
     top(
@@ -230,7 +225,7 @@ export const paths: Scenario[] = [
       'delivers',
       'The queue delivers the task input.',
       'Choose the task queue on the worker host.',
-      worker,
+      'The producer and worker must connect to the same queue and use the same task name.',
       'A disconnected worker cannot receive the task.',
     ),
     down(
@@ -239,7 +234,7 @@ export const paths: Scenario[] = [
       'runs',
       'The Python subprocess inherits the host environment.',
       'Set the Python entry point and the worker OS permissions.',
-      worker,
+      'Install Python and the script on each worker host. The script runs with that host’s OS permissions.',
       'A missing executable stops the task. Deno permission flags only apply to Deno tasks.',
     ),
     right(
@@ -248,7 +243,7 @@ export const paths: Scenario[] = [
       'returns',
       'The executor captures output and the exit status.',
       'Read the task result in the caller.',
-      worker,
+      'The executor on the worker host parses the last JSON line of stdout. Return that result to the caller with the exit status.',
       'A nonzero exit indicates failure.',
     ),
     edge(
@@ -260,7 +255,7 @@ export const paths: Scenario[] = [
       'M527 462H671',
       'TRACEPARENT and TRACESTATE carry the trace identity.',
       'Configure the child exporter and the trace collector.',
-      worker,
+      'Read TRACEPARENT and TRACESTATE in the child process. Export its spans to the collector that feeds the Aspire dashboard.',
       'Missing context breaks the trace chain.',
     ),
   ]),
@@ -287,7 +282,7 @@ export const paths: Scenario[] = [
       'requests',
       'The page submits a conversation turn.',
       'Configure the chat handler and model provider.',
-      stream,
+      'The web server forwards the turn to the chat endpoint. Check access to the session before writing the response.',
       'The provider can reject the request.',
     ),
     top(
@@ -296,7 +291,7 @@ export const paths: Scenario[] = [
       'configures',
       'The plugin connects the chat session to the engine.',
       'Register the chat plugin and tools.',
-      stream,
+      'Register the tools and configure the model provider in the process that runs the chat engine.',
       'A stale session writer loses ownership.',
     ),
     right(
@@ -305,7 +300,7 @@ export const paths: Scenario[] = [
       'streams',
       'Chat events update the replayable projection.',
       'Register the chat stream topics.',
-      stream,
+      'Point the snapshot reader and live subscription at the same session stream. Resume from the snapshot offset.',
       'An expired cursor needs a new snapshot.',
     ),
     down(
@@ -314,7 +309,7 @@ export const paths: Scenario[] = [
       'coordinates',
       'A durable workflow tracks agent actions.',
       'Register the workflow and recovery handlers.',
-      stream,
+      'The saga processor needs the persisted workflow state and recovery handlers to resume an interrupted turn.',
       'A failed action may need compensation.',
     ),
   ]),
@@ -338,7 +333,7 @@ export const paths: Scenario[] = [
       'contributes',
       'The connector declares services and processors.',
       'Call withService and withBackgroundProcessor in the manifest.',
-      plugin,
+      'The AppHost starts the Workers API and its background processor as separate resources.',
       'Duplicate service names fail composition.',
     ),
     top(
@@ -347,7 +342,7 @@ export const paths: Scenario[] = [
       'types',
       'The worker core supplies the shared task types.',
       'Import the worker core in the connector.',
-      plugin,
+      'Both hosts import the worker core types. Moving a processor does not change its task contract.',
       'Incompatible core types fail type checking.',
     ),
     right(
@@ -356,7 +351,7 @@ export const paths: Scenario[] = [
       'generates',
       'The CLI reads the plugin contributions.',
       'Run the plugin generation command after installation.',
-      plugin,
+      'Regenerate the registry when the manifest changes so the host can discover each entry point.',
       'A missing dependency blocks generation.',
     ),
     down(
@@ -365,7 +360,7 @@ export const paths: Scenario[] = [
       'registers',
       'The host loads the service entry point.',
       'Configure the service contribution in the plugin manifest.',
-      plugin,
+      'The API host loads the service entry point. The processor starts independently with its own permissions.',
       'A missing entry point prevents startup.',
     ),
   ]),
@@ -388,7 +383,7 @@ export const paths: Scenario[] = [
       'signs in',
       'The auth backend resolves a session to a principal.',
       'Select the WorkOS backend in auth configuration.',
-      directory,
+      'The auth host must be able to read the WorkOS session and map it to the principal used by the service.',
       'An expired session requires a new sign-in.',
     ),
     top(
@@ -397,7 +392,7 @@ export const paths: Scenario[] = [
       'defines',
       'The backend implements the authentication port.',
       'Bind an AuthBackendPort at startup.',
-      directory,
+      'Bind an AuthBackendPort in each host that authenticates requests. The port defines the contract and holds no shared session state.',
       denied,
     ),
     right(
@@ -406,7 +401,7 @@ export const paths: Scenario[] = [
       'checks',
       'A role check can use a directory reference to check group membership.',
       'Configure the LDAP adapter and group mapping.',
-      directory,
+      'The host running the LDAP adapter needs a trusted TLS connection to Active Directory.',
       'Disabled accounts fail the check.',
     ),
     down(
@@ -415,7 +410,7 @@ export const paths: Scenario[] = [
       'queries',
       'The application passes a DirectoryRef to memberOfAny.',
       'Bind DirectoryPort and select the required groups.',
-      directory,
+      'Pass the directory instance and immutable ID together so the lookup resolves the same account on the directory host.',
       'A missing group membership denies access.',
     ),
   ]),

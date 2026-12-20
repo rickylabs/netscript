@@ -26,16 +26,32 @@ const policies: Record<string, string> = {
   'plugin-workers':
     'Deno, Python, .NET, shell, PowerShell, cmd and custom executables run on the worker host. Deno defaults to --allow-all without explicit permissions. Other runtimes inherit OS permissions. The executor passes TRACEPARENT and TRACESTATE to the child.',
   ai:
-    'Authorize each tool before execution. A resumed chat reads the stored projection and follows the live stream.',
+    'Your application should check permission before a tool runs. A resumed chat reads the stored projection and follows the live stream.',
   sdk:
     'The client sends a request over HTTP or dispatches it in process. In-process calls refuse redirects.',
   'directory-ldap':
     'Use Active Directory or Samba AD over TLS. Disabled accounts fail the membership check.',
 };
+function Neighbors({ ids, unit }: { ids: string[]; unit: (id: string) => preact.VNode }) {
+  const [all, showAll] = useState(false);
+  if (!ids.length) return <dd>None</dd>;
+  return (
+    <dd>
+      {(all ? ids : ids.slice(0, 3)).map(unit)}
+      {ids.length > 3 && (
+        <button type='button' aria-expanded={all} onClick={() => showAll(!all)}>
+          {all ? 'Show less' : '+' + (ids.length - 3) + ' more'}
+        </button>
+      )}
+    </dd>
+  );
+}
+
 export default function SystemExplorer({ graph: g }: { graph: Explorer }): preact.VNode {
   const [url, update] = useState(new URLSearchParams());
   const [limit, more] = useState(30);
   const [compact, setCompact] = useState(false);
+  const [shortcut, setShortcut] = useState('Ctrl K');
   const [ready, setReady] = useState(false);
   const [search, find] = useState(''),
     [cursor, move] = useState(0),
@@ -59,6 +75,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
       setReady(true);
     };
     read();
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcut('⌘K');
     const phone = matchMedia('(max-width: 800px)');
     const resize = () => setCompact(phone.matches);
     resize();
@@ -90,9 +107,14 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
     ? 'network'
     : 'path';
   const separate = url.get('placement') === 'separate', placement = path === g.paths[0];
-  const show = url.getAll('show').flatMap((v) => v.split(',')).filter(Boolean);
+  const optional = ['telemetry', 'plugin-auth'];
+  const requested = url.getAll('show').flatMap((v) => v.split(','));
+  const show = optional.filter((id) => requested.includes(id));
+  function reveal(node: string) {
+    return optional.filter((id) => id === node || show.includes(id)).join(',');
+  }
   const steps = path.nodes.filter((n) =>
-    !placement || !['telemetry', 'plugin-auth'].includes(n.id) || show.includes(n.id)
+    !placement || !optional.includes(n.id) || show.includes(n.id)
   );
   const step = (id: string) => steps.find((n) => n.id === id);
   const edges = path.edges.filter((e) => step(e.from) && step(e.to));
@@ -114,6 +136,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
       scale,
       path: path.id,
       ...Object.fromEntries(url),
+      show: show.join(','),
       ...next,
     });
     for (const [k, v] of [...params]) if (!v) params.delete(k);
@@ -138,13 +161,14 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
       node: id,
       scale: nextScale,
       path: scale === 'path' && !step(id) && suggested ? suggested.id : path.id,
-      show: !step(id) && ['plugin-auth', 'telemetry'].includes(id) ? id : show.join(','),
+      show: reveal(id),
       entity: e ? key(e) : '',
     });
   }
   const inspect = (e: Boundary) => set({ ...clear, node: e.to, edge: edgeId(e) });
   const scenario = (id: string) => set({ ...clear, path: id, node: '', show: '' });
   const guide = g.legacy + path.guide + '/';
+  const guideTitle = g.shortcuts?.find((item) => item.href === guide)?.title ?? path.title;
   const matching = catalog.filter((e) => e.owner === m.id || e.consumers?.includes(m.id));
   const specials = matching.filter((e) => e.kind === 'Contribution' && e.owner === m.id);
   const commands = matching.filter((e) =>
@@ -174,7 +198,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
       onClick={() => pick(e.owner, e)}
     >
       {e.title}
-      <small>{e.subpath ?? '→'}</small>
+      <small>{e.subpath ?? ' →'}</small>
     </button>
   );
   const group = (title: string, items: Entity[]) =>
@@ -196,7 +220,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
         scale: 'path',
         path: target.id,
         node: target.nodes.find((n) => n.owner === m.id)!.id,
-        show: m.id,
+        show: reveal(m.id),
       });
     } else {
       setLayers(['Package imports']);
@@ -205,9 +229,9 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
   };
   const route = entity ? [m.id, ...entity.consumers ?? []] : path.route;
   const from = edge && step(edge.from)!, to = edge && step(edge.to)!;
-  const summary = edge
-    ? from!.title + ' → ' + to!.title
-    : entity?.title ?? step(node)?.title ?? m.id;
+  const nodeTitle = entity?.title ?? (scale === 'path' ? step(node)?.title : undefined) ??
+    short(m.id);
+  const summary = edge ? from!.title + ' → ' + to!.title : nodeTitle;
   const call = edge?.verb === 'calls';
   const neighbors = g.modules.filter((a) => a.imports.includes(m.id));
   const near = new Set([...m.imports, ...neighbors.map((n) => n.id)]);
@@ -269,7 +293,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
     }
   }
   const copyButton = (
-    <button type='button' class='copy' onClick={copy}>
+    <button type='button' class='copy docs-raised' onClick={copy}>
       <Glyph name='link' />
       {copied || 'Copy link'}
     </button>
@@ -277,7 +301,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
   const term = search.trim().toLowerCase();
   const hits = term
     ? catalog.filter((e) =>
-      (e.title + ' @netscript/' + e.owner + ' ' + e.title + ' ' + (e.subpath ?? '')).toLowerCase()
+      (e.title + ' @netscript/' + e.owner + ' ' + (e.subpath ?? '')).toLowerCase()
         .includes(term)
     )
     : [];
@@ -363,10 +387,15 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
               <Glyph name='search' />
               <input
                 ref={input}
-                aria-label='Find a package, method, plugin, command or guide'
+                role='combobox'
+                aria-autocomplete='list'
+                aria-expanded={results.length > 0}
+                aria-controls={results.length ? 'explorer-options' : undefined}
+                aria-activedescendant={results[cursor] ? 'hit' + cursor : undefined}
+                aria-label='Find a package, operation, command or guide'
                 placeholder={compact
                   ? 'Find a package or guide…'
-                  : 'Find a package, method, plugin, command or guide…'}
+                  : 'Find a package, operation, command or guide…'}
                 value={search}
                 onFocus={load}
                 onInput={(e) => {
@@ -385,16 +414,24 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                   }
                 }}
               />
-              <kbd>⌘K</kbd>
+              <kbd>{shortcut}</kbd>
               {term && (
-                <div class='results'>
+                <div
+                  class='results'
+                  id='explorer-options'
+                  role={results.length ? 'listbox' : 'status'}
+                  aria-label='Search results'
+                >
                   {results.map((r, i) => (
                     <button
                       key={i}
                       type='button'
                       id={'hit' + i}
-                      class='row'
-                      aria-current={cursor === i}
+                      class={cursor === i ? 'row docs-raised' : 'row'}
+                      tabIndex={-1}
+                      role='option'
+                      aria-selected={cursor === i}
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={r.select}
                     >
                       {r.title}
@@ -421,19 +458,33 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                       scale: k,
                       path: target?.id ?? path.id,
                       node: target ? m.id : path.primary,
-                      show: target ? m.id : '',
+                      show: reveal(m.id),
                     });
                   } else set({ scale: k });
                 }}
                 label='Scale'
               />
-              <select
-                aria-label='Scenario'
-                value={path.id}
-                onChange={(e) => scenario(e.currentTarget.value)}
-              >
-                {g.paths.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-              </select>
+              <div class='scenario'>
+                <select
+                  aria-label='Scenario'
+                  value={path.id}
+                  onChange={(e) => scenario(e.currentTarget.value)}
+                >
+                  {g.paths.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                </select>
+                <svg class='glyph' width='18' height='18' aria-hidden='true'>
+                  <path d='m4 7 5 5 5-5' fill='none' stroke='currentColor' stroke-width='1.5' />
+                </svg>
+              </div>
+              {scale === 'network' && path.id !== 'polyglot-task' && (
+                <button
+                  type='button'
+                  class='suggest'
+                  onClick={() => scenario('polyglot-task')}
+                >
+                  Polyglot task →
+                </button>
+              )}
               {placement && (
                 <Switch
                   items={modes}
@@ -519,7 +570,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
               <div>
                 <aside class='panel inspector' aria-label='Inspector'>
                   <div class='tools'>
-                    <Glyph name={edge || arc ? 'branch' : 'package'} />
+                    <Glyph name={edge || arc ? 'mark-fanin' : 'mark-services'} />
                     {edge || arc ? 'Boundary details' : 'Node details'}
                   </div>
                   <div class='inside' key={summary}>
@@ -549,10 +600,10 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                           <p>{edge.failure}</p>
                           <hr />
                           <a href={guide}>
-                            Open {placement ? 'Services and contracts' : path.title}→
+                            Open {guideTitle} →
                           </a>
                           <a href={module(from!.owner)!.href}>
-                            View @netscript/{from!.owner} API　→
+                            View @netscript/{from!.owner} API →
                           </a>
                         </>
                       )
@@ -560,16 +611,13 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                         <>
                           {arc && (
                             <>
-                              <h2>{arc.from} → {arc.to}</h2>
+                              <h2>{short(arc.from)} → {short(arc.to)}</h2>
                               <span class='badge'>{arc.kind}</span>
                               <p>{unit(arc.from)} {arc.verb} {unit(arc.to)}</p>
                               <hr />
                             </>
                           )}
-                          <h2>
-                            {entity?.title ??
-                              (m.id === 'service' ? 'Members' : step(node)?.title ?? short(m.id))}
-                          </h2>
+                          <h2 class='node-title'>{nodeTitle}</h2>
                           <div class='row'>
                             <b class='mono'>{m.name}</b>
                             <a href={m.id === 'bench' ? m.href : 'https://jsr.io/' + m.name}>
@@ -583,16 +631,16 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                                   ? 'documentation'
                                   : entity.kind === 'Contribution'
                                   ? 'contribution'
-                                  : 'reference'}→
+                                  : 'reference'} →
                               </a>
                               {entity.consumers?.length
-                                ? <p>Connected packages{entity.consumers.map(unit)}</p>
+                                ? <p>Connected packages {entity.consumers.map(unit)}</p>
                                 : null}
                             </>
                           )}
                           <hr />
                           <h3>Key exports</h3>
-                          {m.highlights.map(row)}
+                          {m.highlights.slice(0, 3).map(row)}
                           {!index && (
                             <button type='button' onClick={load}>
                               {error ? 'Retry' : 'All exports and connections'}
@@ -607,24 +655,28 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                           <h3>{policies[m.id] ? 'Access and runtime policy' : 'Active path'}</h3>
                           <p>{policies[m.id] ?? route.map(short).join(' → ')}</p>
                           <h3>One hop from {short(m.id)}</h3>
-                          <div class='neighbors'>
-                            Imports{m.imports.map(unit)}
-                            <br />Used by{neighbors.map((a) => unit(a.id))}
-                          </div>
+                          <dl class='neighbors'>
+                            <dt>Imports</dt>
+                            <Neighbors ids={m.imports} unit={unit} />
+                            <dt>Used by</dt>
+                            <Neighbors ids={neighbors.map((a) => a.id)} unit={unit} />
+                          </dl>
                           {extra.length > 0 && (
                             <button
                               type='button'
-                              class='expand'
+                              class='expand docs-raised'
                               aria-expanded={second}
                               onClick={() => expand(!second)}
                             >
                               {second ? 'Collapse' : 'Expand'} second hop (+{extra.length})
                             </button>
                           )}
-                          {second && <div>{extra.map((a) => unit(a.id))}</div>}
+                          {second && <div class='key'>{extra.map((a) => unit(a.id))}</div>}
                           <hr />
-                          <button type='button' onClick={focus}>Focus this path　→</button>
-                          <a href={m.href}>View {m.name} API　→</a>
+                          <button type='button' class='primary docs-raised' onClick={focus}>
+                            Focus this path →
+                          </button>
+                          <a href={m.href}>View {m.name} API →</a>
                         </>
                       )}
                   </div>
@@ -632,12 +684,19 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                 {scale === 'map' && (
                   <div class='panel legend'>
                     {g.total - g.modules.filter((a) => a.plugin).length} packages and{' '}
-                    {g.modules.filter((a) => a.plugin).length} plugins<p>
-                      <Glyph name='plug' /> Plugin connector　　 ┄　Contribution
+                    {g.modules.filter((a) => a.plugin).length} plugins
+                    <p class='key'>
+                      <span>
+                        <Glyph name='plug' /> Plugin connector
+                      </span>
+                      <span>┄ Contribution</span>
                     </p>
                     <b>→ {path.title}</b>
-                    {'　'}
-                    {g.modules.length} on map
+                    <div class='mono' title={g.referenceOnly?.join(', ')}>
+                      {g.modules.length} on map{g.referenceOnly?.length
+                        ? ', ' + g.referenceOnly.length + ' reference-only'
+                        : ''}
+                    </div>
                   </div>
                 )}
               </div>

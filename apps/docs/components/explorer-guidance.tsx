@@ -1,7 +1,7 @@
 import { Fragment } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { type Corpus, type Explorer, queries, type Section } from '../content/explorer-model.ts';
-import { action, Arrow, Dot, Glyph, Orbit, Switch } from './explorer.tsx';
+import { action, Glyph, Switch, useGraphZoom } from './explorer.tsx';
 
 const stages = ['Prerequisite', 'Implementation', 'Verification'];
 export function match(
@@ -38,22 +38,64 @@ export function match(
   ].filter((i) => !ids.includes(i)).slice(0, 3);
   return { example, response, weak, ids, related };
 }
-function clean(text: string) {
-  return text.replace(/[`*]/g, '').replace(/[\u2014\u00b7\u2022]/g, ',').replace(
-    /\bv?\d+\.\d+(?:\.\d+)?\b/g,
-    '',
-  ).trim();
+export function clean(text: string): string {
+  return text.replace(/[`*]/g, '').replace(/\s*[\u2014\u00b7\u2022]\s*/g, ', ')
+    .replace(/\s+/g, ' ').trim();
 }
+
 function wrap(text: string, n: number) {
-  const lines = [''];
+  const lines: string[] = [];
   for (const word of clean(text).split(' ')) {
-    if ((lines.at(-1)! + word).length >= n) lines.push('');
-    lines[lines.length - 1] += word + ' ';
+    const last = lines.at(-1);
+    if (last && last.length + word.length < n) lines[lines.length - 1] += ' ' + word;
+    else if (lines.length < 2) lines.push(word);
+    else {
+      lines[1] += '…';
+      break;
+    }
   }
-  return lines.slice(0, 2).map((line, i) => (
-    <tspan key={i} x='0' dy={i ? 21 : 0}>{line.slice(0, n)}</tspan>
+  return lines.map((line, i) => (
+    <tspan
+      key={i}
+      x='0'
+      dy={i ? 21 : 0}
+      textLength={line.length > n ? n * 7 : undefined}
+      lengthAdjust='spacingAndGlyphs'
+    >
+      {line}
+    </tspan>
   ));
 }
+
+function Frame({ selected, related = false }: { selected: boolean; related?: boolean }) {
+  const r = selected ? 16 : related ? 7 : 11;
+  return (
+    <>
+      {selected &&
+        [38, 30].map((size) => (
+          <rect key={size} x={-size} y={-size} width={size * 2} height={size * 2} class='pulse' />
+        ))}
+      <rect x={-r - 6} y={-r - 6} width={2 * r + 12} height={2 * r + 12} class='halo' />
+      <rect
+        x={-r}
+        y={-r}
+        width={2 * r}
+        height={2 * r}
+        stroke='currentColor'
+        fill={related && !selected ? 'var(--well)' : 'currentColor'}
+      />
+      {selected && <rect x='-5' y='-5' width='10' height='10' class='mask' />}
+    </>
+  );
+}
+
+// Route the top branch to the right of the intent label.
+const branches = [
+  'M254 332H303V229L395 137H462',
+  'M254 332H385L393 324H526',
+  'M254 332L456 534H459',
+];
+const anchors = [[462, 137], [526, 324], [459, 534], [704, 85], [760, 266], [710, 480]];
 export function Guidance(
   { graph, query, run, list, setList, copy, lookup }: {
     graph: Explorer;
@@ -68,7 +110,18 @@ export function Guidance(
   const [corpus, set] = useState<Corpus>(),
     [error, fail] = useState(false),
     [raw, drawer] = useState(false);
-  const [selected, select] = useState(1);
+  const [choice, select] = useState<number>();
+  const close = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const zoom = useGraphZoom();
+  useEffect(() => {
+    select(undefined);
+    drawer(false);
+  }, [query]);
+  function toggleDrawer(open: boolean) {
+    drawer(open);
+    requestAnimationFrame(() => (open ? close : opener).current?.focus());
+  }
   useEffect(() => {
     fetch(graph.base + 'explore/guidance.json').then((r) => r.json()).then(set).catch(() =>
       fail(true)
@@ -79,7 +132,12 @@ export function Guidance(
   const url = (s: Section) => new URL(s.slug + '/#' + s.section, legacy).href;
   const { response, ids = [], related = [], weak, example = -1 } = result ?? {};
   const all = [...ids, ...related].map((i) => corpus!.sections[i]);
-  const item = all[selected] ?? all[0];
+  const selected = choice !== undefined && choice < all.length
+    ? choice
+    : response && ids.length > 1
+    ? 1
+    : 0;
+  const item = all[selected];
   const label = (i: number) => response && i < 3 ? stages[i] : i < ids.length ? 'Match' : 'Related';
   const showList = list || weak;
   const diagram = ids.slice(0, 3).concat(related).map((i) => corpus!.sections[i]);
@@ -98,7 +156,7 @@ export function Guidance(
   return (
     <div
       onKeyDown={(e) => {
-        if (e.key === 'Escape') drawer(false);
+        if (raw && e.key === 'Escape') toggleDrawer(false);
       }}
     >
       <form
@@ -108,7 +166,7 @@ export function Guidance(
           const q = String(new FormData(e.currentTarget).get('q')).trim();
           if (q) {
             run(q);
-            select(queries.includes(q) ? 1 : 0);
+            select(undefined);
             drawer(false);
           }
         }}
@@ -125,7 +183,7 @@ export function Guidance(
         />
         <datalist id='intents'>{queries.map((q) => <option key={q} value={q} />)}</datalist>
         <span class='mono'>Corpus: {graph.channel}</span>
-        <button type='submit' class='primary'>Run</button>
+        <button type='submit' class='primary docs-raised'>Run</button>
       </form>
       <div class='controls'>
         <Switch
@@ -137,9 +195,16 @@ export function Guidance(
             drawer(false);
           }}
         />
-        <span class='mono'>
-          {response ? 'Example ranking　 /　 Static guidance links' : 'Local section search'}
+        <span class='mono disclosure'>
+          {response
+            ? 'Curated reading order. View the MCP response for the recorded find_guidance ranking.'
+            : 'Local section search'}
         </span>
+        {example === 0 && (
+          <button type='button' class='suggest' onClick={() => run(queries[3])}>
+            Try directory access over LDAP →
+          </button>
+        )}
         {copy}
       </div>
       {!corpus
@@ -156,11 +221,20 @@ export function Guidance(
             <div class='tools'>
               <b>{response ? 'find_guidance' : 'Local section search'}</b>{' '}
               {response ? 'Recorded response' : 'Static matches'}
-              <button type='button' onClick={() => drawer(false)}>Close</button>
+              <button
+                ref={close}
+                class='docs-raised'
+                type='button'
+                onClick={() => toggleDrawer(false)}
+              >
+                Close
+              </button>
             </div>
             <pre tabIndex={0}>{JSON.stringify(payload,null,2)}</pre>
             <div class='tools'>
-              <button type='button' onClick={() => drawer(false)}>Back to sections</button>
+              <button type='button' class='docs-raised' onClick={() => toggleDrawer(false)}>
+                Back to sections
+              </button>
             </div>
           </div>
         )
@@ -171,109 +245,119 @@ export function Guidance(
                 <div class='wide'>
                   <div class='tools'>
                     Intent and linked sections<span class='mono'>
-                      {ids.length} guides　 / {related.length} related sections
+                      {Math.min(3, ids.length)} guides / {related.length} related sections
                     </span>
                   </div>
-                  <svg viewBox='0 0 884 676' aria-label='Intent and linked sections'>
-                    <Arrow />
-                    <g class='sky'>
-                      {[
-                        [86, 170],
-                        [146, 111],
-                        [240, 74],
-                        [317, 136],
-                        [303, 214],
-                        [191, 226],
-                        [113, 268],
-                        [62, 348],
-                        [94, 433],
-                        [200, 493],
-                        [276, 569],
-                        [155, 600],
-                        [90, 529],
-                        [413, 63],
-                        [534, 60],
-                        [588, 151],
-                        [643, 206],
-                        [793, 150],
-                        [826, 242],
-                        [811, 363],
-                        [683, 375],
-                        [583, 429],
-                        [615, 543],
-                        [780, 585],
-                      ].map(([x, y], i) => (
-                        <g key={x}>
-                          <path
-                            d={`M${x} ${y}q${i % 2 ? 18 : -85} ${i % 2 ? 100 : -50} ${
-                              i % 2 ? 90 : -99
-                            } ${i % 2 ? 62 : -16}`}
-                          />
-                          <circle cx={x} cy={y} r='5' />
-                        </g>
-                      ))}
-                    </g>
-                    <Orbit x={254} y={329} r={195} />
-                    <Orbit x={462} y={138} r={96} />
-                    <Orbit x={525} y={323} r={132} />
-                    <Orbit x={460} y={534} r={99} />
-                    {diagram.map((s, pos) => {
-                      const i = pos < Math.min(3, ids.length)
-                        ? pos
-                        : pos + 3 - Math.min(3, ids.length);
-                      const source = all.indexOf(s);
-                      const [x, y] =
-                        [[462, 137], [526, 324], [459, 534], [704, 85], [760, 266], [710, 480]][i];
-                      const [u, v] = i < 3
-                        ? [254, 332]
-                        : [[462, 137], [526, 324], [459, 534]][i - 3];
-                      return (
-                        <g
-                          key={s.slug + s.section}
-                          class='hot'
-                          {...action(s.heading, () => select(source))}
-                        >
-                          <path
-                            class='wire'
-                            d={`M${u} ${v}Q${i < 3 ? u + 30 : x - 120} ${y - 36} ${x} ${y}`}
-                            stroke-dasharray={i >= 3 ? '4 6' : undefined}
-                          />
-                          <g transform={`translate(${x} ${y})`}>
-                            {i < 3
-                              ? (
-                                <Dot
-                                  selected={source === selected}
-                                  r={source === selected ? 17 : 11}
-                                />
-                              )
-                              : <circle class='halo' r='9' />}
-                            {i < 3 && (
-                              <text text-anchor='middle' y='47' class='mono'>
-                                0{i + 1} / {label(i)}
-                              </text>
-                            )}
-                            <text
-                              text-anchor='middle'
-                              y={i < 3 ? 78 : 36}
-                              class='section-name'
-                              font-size={i < 3 ? 16 : 13}
-                            >
-                              {wrap(s.heading, i < 3 ? 27 : 21)}
-                            </text>
+                  <svg
+                    viewBox='0 0 884 676'
+                    aria-label='Intent and linked sections'
+                    {...zoom.gestures}
+                  >
+                    <g transform={zoom.transform}>
+                      <g class='sky'>
+                        {[
+                          [86, 170],
+                          [146, 111],
+                          [240, 74],
+                          [317, 136],
+                          [303, 214],
+                          [191, 226],
+                          [113, 268],
+                          [62, 348],
+                          [94, 433],
+                          [200, 493],
+                          [276, 569],
+                          [155, 600],
+                          [90, 529],
+                          [413, 63],
+                          [534, 60],
+                          [588, 151],
+                          [643, 206],
+                          [793, 150],
+                          [826, 242],
+                          [811, 363],
+                          [683, 375],
+                          [583, 429],
+                          [615, 543],
+                          [780, 585],
+                        ].map(([x, y]) => (
+                          <g key={x}>
+                            <rect x={x - 5} y={y - 5} width='10' height='10' />
                           </g>
-                        </g>
-                      );
-                    })}
-                    <g class='hot' transform='translate(254 332)'>
-                      <Dot selected r={17} />
-                      <text class='mono' text-anchor='middle' y='-52'>INTENT</text>
+                        ))}
+                        <path d='M146 111H175L212 74H244L306 136M583 429L605 407H661L705 363M86 170L145 111H225L250 136H317V214H191L62 343V375L94 407V433L155 494H280L420 354M86 170H260L294 136M303 214H190L136 268H113L62 319M94 433L200 539H276M90 529H240L280 569H460M90 529L155 594L200 549M413 63H534V82L643 191V206H726L762 242H826V300L740 386H683L583 486V543H615L657 585H780M413 63L460 110H535L631 206H685L741 150H793V180L826 213V242M588 151L643 206H710M811 363H685L643 321H526L615 410V543L553 605H458' />
+                      </g>
+                      {diagram.map((s, pos) => {
+                        const i = pos < Math.min(3, ids.length)
+                          ? pos
+                          : pos + 3 - Math.min(3, ids.length);
+                        const source = all.indexOf(s);
+                        const [x, y] = anchors[i];
+                        let wire = branches[i];
+                        if (i >= 3) {
+                          const parent = (i - 3) % Math.min(3, ids.length);
+                          const [u, v] = anchors[parent];
+                          const start = u + (parent === selected ? 23 : 17);
+                          wire = `M${start} ${v}H${x - 100}L${x - 48} ${y}H${x}`;
+                        }
+                        return (
+                          <g
+                            key={s.slug + s.section}
+                            class='hot'
+                            {...action(s.heading, () => select(source))}
+                          >
+                            <path
+                              class='wire'
+                              d={wire}
+                              stroke-dasharray={i >= 3 ? '4 6' : undefined}
+                            />
+                            <g transform={`translate(${x} ${y})`}>
+                              <Frame selected={source === selected} related={i >= 3} />
+                              {i < 3 && (
+                                <text text-anchor='middle' y='53' class='mono stage'>
+                                  {`0${i + 1} / ${label(i)}`}
+                                </text>
+                              )}
+                              <text
+                                text-anchor='middle'
+                                y={i < 3 ? 80 : 46}
+                                class='section-name'
+                                font-size={i < 3 ? 16 : 13}
+                              >
+                                {wrap(s.heading, i < 3 ? 27 : 21)}
+                              </text>
+                            </g>
+                          </g>
+                        );
+                      })}
+                      <g class='hot' transform='translate(254 332)'>
+                        <Frame selected />
+                        <text class='mono intent' text-anchor='middle' y='-52'>INTENT</text>
+                      </g>
+                      <text
+                        class='section-name'
+                        transform='translate(130 402)'
+                        text-anchor='middle'
+                        font-size='16'
+                      >
+                        {wrap(query, 25)}
+                      </text>
                     </g>
-                    <text transform='translate(120 402)' text-anchor='middle' font-size='16'>
-                      {wrap(query, 25)}
-                    </text>
                   </svg>
                   <div class='tools'>
-                    ●　Ranked guide　　 ◎　Related section　　 ○　Other section
+                    <span class='key'>
+                      <span>
+                        <i />
+                        {response ? 'Curated guide' : 'Matching guide'}
+                      </span>
+                      <span>
+                        <i />Related section
+                      </span>
+                      <span>
+                        <i />Other section
+                      </span>
+                    </span>
+                    {zoom.controls}
                   </div>
                 </div>
               )}
@@ -288,27 +372,28 @@ export function Guidance(
                       Low confidence. Try a package name or an operation to narrow the search.
                     </p>
                   )
-                  : response && list && response.confidence === 'low'
-                  ? (
-                    <p class='warning'>
-                      Low confidence in the recorded response. The example below uses a curated
-                      reading order.
-                    </p>
-                  )
                   : null}
-                <h2 class={weak ? '' : 'rail'}>{weak ? 'Closest sections' : 'Ranked sections'}</h2>
+                <h2 class={weak ? '' : 'rail'}>
+                  {weak
+                    ? 'Closest sections'
+                    : response
+                    ? 'Curated reading order'
+                    : 'Matching sections'}
+                </h2>
                 {all.map((s, i) => (
                   <Fragment key={s.slug + s.section}>
                     {i === ids.length && <h2 class='wide'>Related sections</h2>}
                     <button
                       type='button'
-                      class={i >= ids.length ? 'related' : ''}
+                      class={i >= ids.length ? 'related' : 'docs-raised'}
                       aria-pressed={selected === i}
                       onClick={() => select(i)}
                     >
                       <span class='mono'>0{i + 1} / {label(i)}</span>
                       {clean(s.heading)}
-                      <small class='wide'>{clean(s.excerpt).slice(0, 82)}</small>
+                      <small class='wide'>
+                        {clean(s.excerpt).replace(/^(.{1,82})\s.+$/, '$1…')}
+                      </small>
                     </button>
                   </Fragment>
                 ))}
@@ -317,23 +402,35 @@ export function Guidance(
             </div>
             <aside class='panel inspector'>
               <div class='tools'>
-                <Glyph name='search' />Selected section
+                <Glyph name='mark-search' />Selected section
               </div>
               <div class='inside'>
                 {item && (
                   <>
                     <h2 aria-live='polite'>{clean(item.heading)}</h2>
                     <span class='badge'>
-                      Confidence: {response?.confidence ?? (weak ? 'low' : 'local match')}
+                      {response
+                        ? 'Recorded confidence: ' + response.confidence
+                        : weak
+                        ? 'Low confidence'
+                        : 'Local match'}
                     </span>
-                    {response ? 'Example ranking' : 'Static search'}
+
                     <hr />
                     <div class='wide'>
-                      <h3>Why it matched</h3>
+                      <h3>
+                        {recorded
+                          ? 'Why it matched'
+                          : response
+                          ? 'Reading order'
+                          : 'Why it matched'}
+                      </h3>
                       <p>
-                        {recorded?.why ?? (response
-                          ? 'Curated ' + label(selected).toLowerCase() + ' for this example.'
-                          : 'The heading or excerpt matches words in your query.')}
+                        {recorded
+                          ? clean(recorded.why)
+                          : (response
+                            ? 'Curated ' + label(selected).toLowerCase() + ' for this example.'
+                            : 'The heading or excerpt matches words in your query.')}
                       </p>
                     </div>
                     <h3>Source and heading</h3>
@@ -344,7 +441,7 @@ export function Guidance(
                       {clean(item.excerpt.split('##')[0]).split(/(?<=\.)\s/)[0]}
                     </blockquote>
                     <p class='mono'>
-                      Estimated tokens　≈ {Math.ceil(JSON.stringify(payload).length / 4)} /{' '}
+                      Estimated tokens ≈ {Math.ceil(JSON.stringify(payload).length / 4)} /{' '}
                       {Math.ceil(
                         [...cited].reduce(
                           (n, slug) => n + corpus.sizes[slug],
@@ -362,12 +459,19 @@ export function Guidance(
                   </>
                 )}
                 <div class='buttons'>
-                  <button type='button' onClick={() => drawer(true)}>
+                  <button
+                    class='docs-raised'
+                    ref={opener}
+                    type='button'
+                    onClick={() => toggleDrawer(true)}
+                  >
                     {response ? 'View MCP response' : 'View search response'}
                   </button>
-                  <button type='button' onClick={exports}>Look up exported symbols</button>
+                  <button class='docs-raised' type='button' onClick={exports}>
+                    Look up exported symbols
+                  </button>
                 </div>
-                {item && <a href={url(item)}>Open documentation　→</a>}
+                {item && <a href={url(item)}>Open documentation →</a>}
               </div>
             </aside>
           </div>

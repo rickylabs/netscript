@@ -1,4 +1,6 @@
 import { Fragment } from 'preact';
+import type { NetscriptMarkName } from '@registry/lib/netscript-icons.ts';
+import { Well } from './drawings/shapes.tsx';
 import { useRef, useState } from 'preact/hooks';
 import {
   type Arc,
@@ -21,14 +23,50 @@ export function Glyph({ name }: { name: string }): preact.VNode {
     </svg>
   );
 }
-const icons: Record<string, string> = {
-  Form: 'globe',
-  Tool: 'bot',
-  SDK: 'code',
-  Service: 'server',
-  Store: 'queue',
-  Plugin: 'workflow',
+const moduleMarks: Record<string, NetscriptMarkName> = {
+  fresh: 'pages',
+  sdk: 'sdk',
+  contracts: 'contracts',
+  service: 'services',
+  plugin: 'plugins',
+  queue: 'queue',
+  database: 'data',
+  ai: 'agents',
+  mcp: 'mcp',
+  'plugin-workers': 'jobs',
+  'plugin-sagas': 'sagas',
+  'plugin-streams': 'streams',
+  'plugin-triggers': 'triggers',
+  'plugin-auth': 'auth',
+  'plugin-notifications': 'notify',
+  aspire: 'deploy',
+  telemetry: 'telemetry',
+  cli: 'cli',
+  'fresh-ui-themes': 'themes',
 };
+const roleMarks: Record<string, NetscriptMarkName> = {
+  Form: 'pages',
+  Tool: 'agents',
+  Job: 'jobs',
+  Session: 'auth',
+  Spans: 'telemetry',
+  Task: 'jobs',
+  Trace: 'deploy',
+  Engine: 'agents',
+  Web: 'pages',
+  Registry: 'cli',
+  Connector: 'jobs',
+  Builder: 'plugins',
+  Host: 'services',
+  Backend: 'auth',
+  Port: 'contracts',
+  Directory: 'auth',
+  Core: 'contracts',
+};
+function stepIcon(s: Step) {
+  const mark = roleMarks[s.role] ?? moduleMarks[s.id];
+  return mark ? '#ex-mark-' + mark : '#ex-file';
+}
 
 export function Switch<T extends string>(
   { items, value, change, label }: {
@@ -44,6 +82,7 @@ export function Switch<T extends string>(
         <button
           key={k}
           type='button'
+          class={k === value ? 'docs-raised' : ''}
           aria-pressed={k === value}
           onClick={() => change(k)}
         >
@@ -85,6 +124,23 @@ export function Arrow(): preact.VNode {
     </defs>
   );
 }
+/** The map and path use the same eight-unit returns, two units from the face. */
+function Plate({ width, height, active }: { width: number; height: number; active: boolean }) {
+  return (
+    <g class={active ? 'plate signal' : 'plate'}>
+      <path
+        d={`M-2 1v${height - 1}l-8 8v${1 - height}z`}
+        fill='var(--docs-left, var(--ns-depth-left-quiet))'
+      />
+      <path
+        d={`M0 ${height + 2}h${width}l-8 8h${-width}z`}
+        fill='var(--docs-bottom, var(--ns-depth-bottom-quiet))'
+      />
+      <rect x='.5' y='.5' width={width - 1} height={height - 1} />
+    </g>
+  );
+}
+
 export function Focused({
   path,
   steps,
@@ -146,18 +202,19 @@ export function Focused({
                     y='210'
                     width={separate ? 171 : 412}
                     height='180'
-                    rx='8'
                   />
                   <text class='mono' x='242' y='241'>WEB APP</text>
                   {separate && (
                     <>
-                      <rect class='box' x='450' y='210' width='190' height='180' rx='8' />
+                      <rect class='box' x='450' y='210' width='190' height='180' />
                       <text class='mono' x='466' y='241'>SERVICE HOST</text>
                     </>
                   )}
                   {!show.includes('telemetry') && (
                     <g transform='translate(244 457)'>
-                      <rect class='card' width='388' height='80' rx='5' />
+                      <g class='well'>
+                        <Well x={0} y={0} width={388} height={80} />
+                      </g>
                       <text class='mono' x='16' y='24'>CALLER</text>
                       <text class='mono' x='16' y='56'>
                         return client.invite(input, {'{ context }'});
@@ -168,7 +225,7 @@ export function Focused({
               )
               : (
                 <>
-                  <rect class='box' x='303' y='86' width='278' height='450' rx='8' />
+                  <rect class='box' x='303' y='86' width='278' height='450' />
                   <text class='mono' x='323' y='116'>{job ? 'WORKER PROCESS' : 'FRAMEWORK'}</text>
                 </>
               )}
@@ -194,12 +251,13 @@ export function Focused({
                     y={y - 14}
                     width={w}
                     height='28'
-                    rx='5'
                     class={edge === e ? 'lit' : 'mask'}
                   />
                   <text text-anchor='middle' x={x} y={y + 5}>{e.verb}</text>
                   {e.verb === 'calls' && (
-                    <text text-anchor='middle' class='mono' x={x} y={y + 58}>{transport}</text>
+                    <text text-anchor='middle' class='mono transport' x={x} y={y + 58}>
+                      {transport}
+                    </text>
                   )}
                 </g>
               );
@@ -211,18 +269,19 @@ export function Focused({
                 {...action(s.title, () => pick(s))}
                 class={s.id === selected ? 'hot' : ''}
               >
-                <rect
-                  width={s.width}
-                  height='82'
-                  rx='6'
-                  class={s.id === selected ? 'lit' : 'node'}
-                />
+                {s.role === 'Store'
+                  ? (
+                    <g class='well'>
+                      <Well x={0} y={0} width={s.width} height={82} />
+                    </g>
+                  )
+                  : <Plate width={s.width} height={82} active={s.id === selected} />}
                 <use
                   x='14'
                   y='14'
                   width='18'
                   height='18'
-                  href={'#ex-' + (icons[s.role] ?? 'file')}
+                  href={stepIcon(s)}
                 />
                 <text x='40' y='28' class='mono'>{s.role.toUpperCase()}</text>
                 <text x='15' y='59' font-size='15'>{s.title}</text>
@@ -236,6 +295,7 @@ export function Focused({
               <button
                 key={key}
                 type='button'
+                class='docs-raised'
                 aria-pressed={show.includes(key)}
                 onClick={() => toggle(key)}
               >
@@ -268,11 +328,13 @@ export function Focused({
                 )}
                 <button
                   type='button'
-                  class='step'
+                  class='step docs-raised'
                   aria-pressed={selected === s.id}
                   onClick={() => pick(s)}
                 >
+                  <i aria-hidden='true' />
                   {s.role === 'Form' ? 'Form' : s.title}
+                  <span aria-hidden='true'>›</span>
                 </button>
               </Fragment>
             );
@@ -283,8 +345,18 @@ export function Focused({
           (e.from === selected || e.to === selected) &&
           !main.some((s, i) => s.id === e.from && main[i + 1]?.id === e.to)
         ).map((e) => (
-          <button key={e.from + e.to} type='button' onClick={() => inspect(e)}>
-            {names(e.from)} {e.verb} {names(e.to)}
+          <button
+            class='docs-raised'
+            key={e.from + e.to}
+            type='button'
+            onClick={() => inspect(e)}
+          >
+            {e.verb === 'validates'
+              ? 'Validates against contracts'
+              : e.verb === 'enqueues'
+              ? 'Enqueues work for Workers'
+              : names(e.from) + ' ' + e.verb + ' ' + names(e.to)}
+            <span aria-hidden='true'>›</span>
           </button>
         ))}
         <details>
@@ -310,7 +382,7 @@ export function Focused({
 }
 
 const clusters: [number, number, number, string, number, number][] = [
-  [385, 299, 114, 'Contracts & service', 361, 188],
+  [385, 299, 114, 'Contracts & service', 356, 184],
   [465, 108, 85, 'Plugins & host', 465, 36],
   [699, 241, 149, 'Execution & durability', 692, 82],
   [224, 143, 106, 'AI across the stack', 188, 37],
@@ -318,7 +390,7 @@ const clusters: [number, number, number, string, number, number][] = [
   [154, 377, 116, 'Web, desktop & UI', 139, 523],
   [700, 534, 110, 'Operations & runtime', 702, 654],
 ];
-export function Orbit({ x, y, r }: { x: number; y: number; r: number }): preact.VNode {
+function Orbit({ x, y, r }: { x: number; y: number; r: number }): preact.VNode {
   return (
     <g class='cluster'>
       <circle cx={x} cy={y} r={r} />
@@ -326,7 +398,7 @@ export function Orbit({ x, y, r }: { x: number; y: number; r: number }): preact.
     </g>
   );
 }
-export function Dot(
+function Dot(
   { r = 10, selected = false }: { r?: number; selected?: boolean },
 ): preact.VNode {
   return (
@@ -343,6 +415,55 @@ export function Dot(
     </>
   );
 }
+export function useGraphZoom(): {
+  gestures: preact.JSX.IntrinsicElements['svg'];
+  controls: preact.VNode;
+  transform: string;
+} {
+  const [zoom, setZoom] = useState(1), [pan, setPan] = useState<Point>([0, 0]);
+  const drag = useRef<Point | undefined>(undefined);
+  const gestures: preact.JSX.IntrinsicElements['svg'] = {
+    onPointerDown(e) {
+      if (!(e.target as Element).closest('[role=button]')) {
+        drag.current = [e.clientX, e.clientY];
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+    },
+    onPointerUp: () => drag.current = undefined,
+    onPointerCancel: () => drag.current = undefined,
+    onPointerMove(e) {
+      if (!drag.current) return;
+      const k = 884 / e.currentTarget.clientWidth;
+      setPan([
+        pan[0] + (e.clientX - drag.current[0]) * k,
+        pan[1] + (e.clientY - drag.current[1]) * k,
+      ]);
+      drag.current = [e.clientX, e.clientY];
+    },
+  };
+  const reset = () => {
+    setPan([0, 0]);
+    setZoom(1);
+  };
+  const controls = (
+    <div class='zoom'>
+      <button type='button' aria-label='Zoom out' onClick={() => setZoom(Math.max(.6, zoom - .2))}>
+        −
+      </button>
+      {Math.round(zoom * 100)}%
+      <button type='button' aria-label='Zoom in' onClick={() => setZoom(Math.min(3, zoom + .2))}>
+        +
+      </button>
+      <button type='button' onClick={reset}>Reset</button>
+    </div>
+  );
+  return {
+    gestures,
+    controls,
+    transform: `translate(${442 + pan[0]} ${338 + pan[1]}) scale(${zoom}) translate(-442 -338)`,
+  };
+}
+
 export function Atlas({
   graph,
   network,
@@ -370,8 +491,7 @@ export function Atlas({
   second: boolean;
   separate: boolean;
 }): preact.VNode {
-  const [zoom, setZoom] = useState(1), [pan, setPan] = useState<Point>([0, 0]);
-  const drag = useRef<Point | undefined>(undefined);
+  const zoom = useGraphZoom();
   const arcs = graph.arcs.filter((e) => enabled.includes(e.kind));
   const neighbors = (ids: string[]) =>
     new Set(
@@ -404,13 +524,9 @@ export function Atlas({
     a.kind === 'Plugin contributions' && (network || a.to === a.from + '-core') ||
     network && a.kind === 'Runtime calls'
   );
-  const reset = () => {
-    setPan([0, 0]);
-    setZoom(1);
-  };
   return (
     <div class='panel'>
-      <div class={'filters ' + (network ? 'pills' : '')}>
+      <div class={'filters ' + (network ? 'network' : '')}>
         {layers.map((k) => (
           <label key={k}>
             <input
@@ -426,35 +542,15 @@ export function Atlas({
         class='wide'
         viewBox={network ? '0 0 884 676' : '0 0 884 925'}
         aria-label={network ? 'Network graph' : 'System map'}
-        onPointerDown={(e) => {
-          if (network && !(e.target as Element).closest('[role=button]')) {
-            drag.current = [e.clientX, e.clientY];
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }
-        }}
-        onPointerUp={() => drag.current = undefined}
-        onPointerCancel={() => drag.current = undefined}
-        onPointerMove={(e) => {
-          if (!drag.current) return;
-          const k = 884 / e.currentTarget.clientWidth;
-          setPan([
-            pan[0] + (e.clientX - drag.current[0]) * k,
-            pan[1] + (e.clientY - drag.current[1]) * k,
-          ]);
-          drag.current = [e.clientX, e.clientY];
-        }}
+        {...network ? zoom.gestures : {}}
       >
         <Arrow />
-        <g
-          transform={network
-            ? `translate(${442 + pan[0]} ${338 + pan[1]}) scale(${zoom}) translate(-442 -338)`
-            : undefined}
-        >
+        <g transform={network ? zoom.transform : undefined}>
           {network
             ? clusters.map(([x, y, r, title, tx, ty]) => (
               <Fragment key={title}>
                 <Orbit x={x} y={y} r={r} />
-                <text x={tx} y={ty} text-anchor='middle'>{title}</text>
+                <text class='cluster-name' x={tx} y={ty} text-anchor='middle'>{title}</text>
               </Fragment>
             ))
             : bands.map((name, i) => (
@@ -473,13 +569,14 @@ export function Atlas({
                 {...action(a.from + ' ' + a.verb + ' ' + a.to, () => inspect(a))}
               >
                 <path
-                  id={active(a) ? 'track-' + a.from + '-' + a.to : undefined}
+                  id={network && active(a) ? 'track-' + a.from + '-' + a.to : undefined}
                   class='hit'
                   d={d}
                 />
                 <path
                   class='wire'
                   d={d}
+                  marker-end={!network && active(a) ? 'url(#arrow)' : undefined}
                   stroke-dasharray={({
                     'Runtime calls': '',
                     'Package imports': '2 4',
@@ -487,8 +584,8 @@ export function Atlas({
                     'Doc links': '9 3 2 3',
                   })[a.kind]}
                 />
-                {active(a) && (
-                  <text class='direction'>
+                {network && active(a) && (
+                  <text class='direction' text-anchor='middle' dy='5'>
                     <textPath href={'#track-' + a.from + '-' + a.to} startOffset='49%'>➜</textPath>
                   </text>
                 )}
@@ -504,7 +601,9 @@ export function Atlas({
             const [x, y] = network ? m.orbit : m.map;
             const [dx, dy] = m.label ?? [0, -20];
             const name = short(m.id);
-            const offset = m.plugin ? 10 : 0;
+            const mark = moduleMarks[m.id];
+            const icon = mark ? '#ex-mark-' + mark : m.plugin ? '#ex-plug' : undefined;
+            const offset = (network ? m.plugin : icon) ? 10 : 0;
             return (
               <g
                 key={m.id}
@@ -544,17 +643,12 @@ export function Atlas({
                   )
                   : (
                     <>
-                      <rect
-                        class={is ? 'solid' : on || near.has(m.id) ? 'lit' : 'card'}
-                        x={-m.width / 2}
-                        y='-17'
-                        width={m.width}
-                        height='34'
-                        rx='5'
-                      />
-                      {m.plugin && (
+                      <g transform={`translate(${-m.width / 2} -16)`}>
+                        <Plate width={m.width} height={30} active={is || on} />
+                      </g>
+                      {icon && (
                         <use
-                          href='#ex-plug'
+                          href={icon}
                           x={-name.length * 4 - 10}
                           y='-8'
                           width='16'
@@ -577,7 +671,9 @@ export function Atlas({
           {!network && (
             <g class='subpaths'>
               <text class='mono' x='466' y='480'>SUBPATHS</text>
-              <text class='mono' x='466' y='516'>charts/a2ui　　 fresh/ai/sandbox</text>
+              <text class='mono' x='466' y='516'>
+                charts/a2ui<tspan dx='40'>fresh/ai/sandbox</tspan>
+              </text>
             </g>
           )}
           {network && route.includes('sdk') && (
@@ -608,26 +704,20 @@ export function Atlas({
       {network && (
         <div class='tools wide'>
           <span class='key'>
-            <b>●</b>Active route <b>◎</b>1-hop neighbor <b>○</b>2-hop neighbor{' '}
-            <Glyph name='plug' />Plugin
+            <span>
+              <i class='dot' />Active route
+            </span>
+            <span>
+              <i class='dot' />1-hop neighbor
+            </span>
+            <span>
+              <i class='dot' />2-hop neighbor
+            </span>
+            <span>
+              <Glyph name='plug' />Plugin connector
+            </span>
           </span>
-          <div class='zoom'>
-            <button
-              type='button'
-              aria-label='Zoom out'
-              onClick={() => setZoom(Math.max(.6, zoom - .2))}
-            >
-              −
-            </button>
-            {Math.round(zoom * 100)}%<button
-              type='button'
-              aria-label='Zoom in'
-              onClick={() => setZoom(Math.min(3, zoom + .2))}
-            >
-              +
-            </button>
-            <button type='button' onClick={reset}>Reset</button>
-          </div>
+          {zoom.controls}
         </div>
       )}
     </div>
