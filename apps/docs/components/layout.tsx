@@ -13,7 +13,7 @@ import { pageAddress } from '../content/links.ts';
 import type { Block, Page } from '../content/page.ts';
 import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
-import { CodeSample, Output } from './code.tsx';
+import { CodeBlock } from './code/block.tsx';
 import { ProjectFiles } from './file-tree.tsx';
 import { ContentsList, Footer, Header, PageBar, PageSections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
@@ -89,8 +89,6 @@ interface Row {
   readonly wide: boolean;
   /** The number of a step. */
   readonly step?: number;
-  /** Name of a code block for a screen reader, with a number if the page has that name before. */
-  readonly label?: string;
 }
 
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
@@ -146,7 +144,6 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
 /** Sort the blocks into rows. A note belongs to the row of the block above it. */
 function readRows(blocks: readonly Block[]): readonly Row[] {
   const rows: (Omit<Row, 'wide'> & { blocks: [Block, ...Block[]]; notes: Block[] })[] = [];
-  const names = new Map<string, number>();
   let steps = 0;
   for (const [index, block] of blocks.entries()) {
     const last = rows.at(-1);
@@ -166,7 +163,6 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
         space: spaceAbove(block.role, above),
         notes: [],
         step: block.role === 'step' ? ++steps : undefined,
-        label: block.role === 'code' ? labelOf(block.notes.file, names) : undefined,
       });
     }
   }
@@ -174,13 +170,6 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
     ...row,
     wide: row.notes.length === 0 && columnsOf(row.blocks[0]) > 3,
   }));
-}
-
-function labelOf(name: string | undefined, names: Map<string, number>): string | undefined {
-  if (!name) return undefined;
-  const count = (names.get(name) ?? 0) + 1;
-  names.set(name, count);
-  return count > 1 ? `${name} (${count})` : name;
 }
 
 const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);
@@ -212,20 +201,12 @@ function codeOf({ nodes: [node] }: Block): Code {
 }
 
 function RowContent(
-  { blocks, above, step, label }: Pick<Row, 'blocks' | 'above' | 'step' | 'label'>,
+  { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
 ): VNode {
-  const [{ role, notes, nodes, part }, output] = blocks;
-  if (role === 'code') {
-    return (
-      <CodeSample
-        node={codeOf(blocks[0])}
-        name={notes.file}
-        label={label}
-        output={output && codeOf(output)}
-      />
-    );
+  const [{ role, nodes, part }, output] = blocks;
+  if (CODE_ROLES.has(role)) {
+    return <CodeBlock node={codeOf(blocks[0])} output={output && codeOf(output)} />;
   }
-  if (role === 'result') return <Output node={codeOf(blocks[0])} />;
   if (part && 'recovery' in part) {
     const recoveries = blocks.flatMap(({ part }) =>
       part && 'recovery' in part ? [part.recovery] : []

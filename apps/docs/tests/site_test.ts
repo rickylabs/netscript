@@ -150,7 +150,7 @@ Deno.test('a page lists the current pages and sections that it replaces', async 
 Deno.test('a comment gives its block a role, and folders with an underscore are not pages', async () => {
   const source = `${FRONT_MATTER}
 <!-- role: code -->
-<!-- file: send.ts (excerpt) | focus: line 3 | point at: Idempotency-Key -->
+<!-- file: send.ts (excerpt) | focus: line 1 | point at: Idempotency-Key -->
 \`\`\`ts
 send();
 \`\`\`
@@ -161,7 +161,7 @@ send();
   assertEquals([block.role, block.nodes[0].type], ['code', 'code']);
   assertEquals(block.notes, {
     file: 'send.ts (excerpt)',
-    focus: 'line 3',
+    focus: 'line 1',
     'point at': 'Idempotency-Key',
   });
 });

@@ -11,6 +11,7 @@
  *   2 = wrong usage
  */
 import { fromFileUrl, join, relative, resolve } from 'jsr:@std/path@^1';
+import { checkPageCode } from '../../../../apps/docs/tasks/code-check.ts';
 import { readToolVersions, type VersionTokens } from '../../../../apps/docs/content/tokens.ts';
 import { parseDocsChannel } from '../../../../tools/docs-site/channels.ts';
 import { readDocsVersions } from '../../../../tools/docs-site/resolve-versions.ts';
@@ -81,7 +82,14 @@ export async function gradePage(
     }
   }
 
-  const r1 = await checkR1Code({ file: relFile, source, repoRoot });
+  const isSitePage = repoRoot === DEFAULT_REPO_ROOT &&
+    relFile.startsWith(`${DEFAULT_CONTENT_DIR}/`);
+  const r1 = await checkR1Code({
+    file: relFile,
+    source,
+    repoRoot,
+    ...(isSitePage ? { checkPage: checkPageCode } : {}),
+  });
   const r2 = await checkR2Links({ file: relFile, source, contentDir, repoRoot });
   const r3 = checkR3Wording({ file: relFile, source });
   const r4 = await checkR4Size({
