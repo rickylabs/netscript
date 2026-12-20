@@ -236,3 +236,22 @@ Deno.test('Pages deploy releases the serial queue within its own finite deadline
     'ten minutes matches the deploy-pages default and covers a slow Pages backend; normal jobs take 9–10 seconds',
   );
 });
+
+Deno.test('the private checks read the pages of a pull request and execute nothing from them', async () => {
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  const checks = await Deno.readTextFile('.github/workflows/docs-checks.yml');
+  const name = /^name: (.+)$/m.exec(pages)![1];
+  assert(checks.includes(`    workflows: [${name}]\n`), 'the name of the docs build changed');
+  assertEquals(pages.split('name: docs-built-pages\n').length, 2);
+  // `workflow_run` and the environment read this file from the default branch only.
+  assert(!/^ {2}(?:pull_request|pull_request_target|push):/m.test(checks));
+  for (const job of checks.split(/^ {2}(?=[\w-]+:\n {4}name:)/m).slice(1)) {
+    assertEquals(job.includes('secrets.'), job.includes('    environment: docs-checks\n'), job);
+    // A checkout of the pull request, or a folder of the artifact, would run its code.
+    assert(!/^ +(?:ref|working-directory):/m.test(job), job);
+    assert(!/run: .*docs-built-pages\/(?!\S*")/.test(job), job);
+  }
+  for (const word of ['ANTHROPIC', 'OPENAI', 'CODEX', '--yes']) {
+    assert(!checks.includes(word), `${word}: this workflow calls no paid model`);
+  }
+});

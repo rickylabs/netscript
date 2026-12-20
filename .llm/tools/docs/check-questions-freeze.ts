@@ -9,6 +9,8 @@
  */
 import { fromFileUrl, join, resolve } from '@std/path';
 import type { DocFact, DocQuestion } from '../../../packages/mcp/benchmarks/agent-eval.ts';
+import type { HardQuestion } from '../../../packages/mcp/benchmarks/extra-checks.ts';
+import { openHardSetProblems } from '../../../packages/mcp/benchmarks/hard-questions.ts';
 
 export interface QuestionFreezeProblem {
   readonly file: string;
@@ -284,6 +286,28 @@ async function gitOutput(
   };
 }
 
+/** Each `source` is a path and a text of that file, with any white space: `path#text`. */
+export async function sourceProblems(
+  questions: readonly HardQuestion[],
+  repoRoot: string,
+): Promise<string[]> {
+  const plain = (text: string) => text.replace(/\s+/g, ' ');
+  const problems: string[] = [];
+  for (const { id, statements } of questions) {
+    for (const { source } of statements) {
+      const at = source.indexOf('#');
+      const [path, text] = [source.slice(0, at), plain(source.slice(at + 1))];
+      const content = at > 0 && text.trim()
+        ? await Deno.readTextFile(join(repoRoot, path)).catch(() => '')
+        : '';
+      if (!plain(content).includes(text) || !content) {
+        problems.push(`Question "${id}" has a source that is not in the repository: ${source}`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** Run the full freeze check against a Git repository. Fails closed on any Git error. */
 export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<FreezeCheckResult> {
   const repoRoot = resolve(options.repoRoot ?? DEFAULT_REPO_ROOT);
@@ -436,6 +460,55 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
   const headFileSet = new Set(headFiles);
   const allFiles = [...new Set([...baseFiles, ...headFiles])].sort(compareCodePoints);
 
+  // The open set came after its empty file. It is added once, complete, with its faults.
+  let introducesHard = false;
+  if (headFileSet.has(hard)) {
+    const before = baseFileSet.has(hard)
+      ? (await gitOutput(repoRoot, ['show', `${compareCommit}:${hard}`])).stdout
+      : '[]';
+    const raw = await Deno.readTextFile(join(repoRoot, hard));
+    introducesHard = before.trim() === '[]' && raw.trim() !== '[]' &&
+      !baseFiles.some((file) => file.startsWith(faults + '/'));
+    if (raw.trim() !== '[]') {
+      const invalid: string[] = [];
+      try {
+        const value: unknown = JSON.parse(raw);
+        const files = headFiles.filter((file) => file.startsWith(faults + '/'))
+          .map((file) => file.slice(faults.length + 1));
+        const folders = [...new Set(files.map((file) => file.split('/')[0]!))];
+        invalid.push(...openHardSetProblems(value, folders));
+        for (const folder of folders) {
+          for (const name of ['trigger.sh', 'output.txt']) {
+            if (!files.includes(`${folder}/${name}`)) {
+              invalid.push(`The fault "${folder}" has no ${name}.`);
+            }
+          }
+        }
+        if (introducesHard && invalid.length === 0) {
+          invalid.push(...await sourceProblems(value as HardQuestion[], repoRoot));
+        }
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        invalid.push(`The file is not valid JSON: ${error.message}.`);
+      }
+      if (invalid.length > 0) {
+        return {
+          ok: false,
+          compareCommit,
+          checkedFiles: allFiles.length,
+          problems: invalid.map((message) => ({
+            file: hard,
+            line: 1,
+            id: hard,
+            value: 'invalid',
+            message,
+          })),
+          message: `FAIL: ${hard} is not a valid set of hard questions.`,
+        };
+      }
+    }
+  }
+
   const problems: QuestionFreezeProblem[] = [];
   const seenGlobalIds = new Map<string, string>();
 
@@ -444,6 +517,7 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
     const inHead = headFileSet.has(relFile);
 
     if (relFile.startsWith(extra) || relFile === hard || relFile.startsWith(faults + '/')) {
+      if (introducesHard && (relFile === hard || relFile.startsWith(faults + '/'))) continue;
       // Introduce the public checks once. All subsequent changes require approval.
       if (
         !baseFileSet.has(hard) && !baseFiles.some((f) => f.startsWith(extra)) &&

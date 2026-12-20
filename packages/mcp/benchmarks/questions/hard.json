@@ -1,1 +1,1048 @@
-[]
+[
+  {
+    "id": "hd01",
+    "kind": "decision",
+    "groups": [
+      1,
+      2
+    ],
+    "question": "When does work belong in a workflow that keeps state, and when is a background job enough?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A saga fits a process with several steps that can fail independently.",
+        "source": "docs/site/durable-workflows/sagas.md#Use a saga** for a multi-step process whose steps can fail independently"
+      },
+      {
+        "text": "The state between the steps of a saga survives a crash.",
+        "source": "docs/site/durable-workflows/sagas.md#between steps must survive a crash"
+      },
+      {
+        "text": "A background job fits one idempotent unit of work without state between steps.",
+        "source": "docs/site/durable-workflows/sagas.md#for a single idempotent unit with no state between steps"
+      },
+      {
+        "text": "A saga can run compensation when a later step fails.",
+        "source": "docs/site/background-processing/workers.md#waits for messages or compensates on failure"
+      },
+      {
+        "text": "Work that has to be atomic inside one handler belongs in a database transaction.",
+        "source": "docs/site/durable-workflows/sagas.md#for atomic work inside one handler"
+      }
+    ],
+    "wrong": [
+      "A saga handler should await network calls directly.",
+      "A saga replaces a database transaction."
+    ]
+  },
+  {
+    "id": "hd02",
+    "kind": "decision",
+    "groups": [
+      1
+    ],
+    "question": "I have a transformation that runs in TypeScript today and a colleague has the same in Python. Which one should a worker run, and what does each choice cost?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "TypeScript work that can be deferred belongs in a background job.",
+        "source": "docs/site/background-processing/polyglot-tasks.md#Plain TypeScript work belongs in an in-process"
+      },
+      {
+        "text": "A job runs inside the worker process and avoids starting a subprocess.",
+        "source": "docs/site/background-processing/polyglot-tasks.md#which avoids the process spawn"
+      },
+      {
+        "text": "A task runs the Python script as a subprocess.",
+        "source": "docs/site/background-processing/polyglot-tasks.md#A job runs TypeScript in-process; a task runs a subprocess in another runtime"
+      },
+      {
+        "text": "Jobs and tasks use the same queue, retries and telemetry.",
+        "source": "docs/site/background-processing/polyglot-tasks.md#Both use the worker plugin's queue, retry and telemetry"
+      },
+      {
+        "text": "A task is the right choice when the work has to run in another runtime.",
+        "source": "docs/site/background-processing/polyglot-tasks.md#Use a task when the work must run in another runtime"
+      }
+    ],
+    "wrong": [
+      "The Python script has to be rewritten in TypeScript before a worker can run it.",
+      "Deno permission flags restrict a Python task."
+    ]
+  },
+  {
+    "id": "hd03",
+    "kind": "decision",
+    "groups": [
+      2
+    ],
+    "question": "We already run PostgreSQL and have no Redis. Which queue provider should production use, and what do I have to set?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "PostgreSQL works as a queue provider and avoids another server.",
+        "source": "docs/site/data-persistence/how-to/choose-a-queue-provider.md#You already run Postgres and want one fewer moving part"
+      },
+      {
+        "text": "The PostgreSQL provider has to be selected explicitly.",
+        "source": "docs/site/data-persistence/how-to/choose-a-queue-provider.md#never auto-discovered"
+      },
+      {
+        "text": "The setting is `provider: QueueProvider.Postgres` or the string `postgres`.",
+        "source": "docs/site/data-persistence/kv-queues-cron.md#you must opt in with `provider: QueueProvider.Postgres`"
+      },
+      {
+        "text": "Without a provider and without a broker, the queue uses Deno KV.",
+        "source": "docs/site/data-persistence/kv-queues-cron.md#auto-detection order is **RabbitMQ → Redis → Deno KV**"
+      },
+      {
+        "text": "Deno KV fits local development and an application with a single instance.",
+        "source": "docs/site/data-persistence/how-to/choose-a-queue-provider.md#Local dev and single-instance apps with no broker"
+      }
+    ],
+    "wrong": [
+      "NetScript detects PostgreSQL automatically as a queue provider.",
+      "A queue in production always needs Redis or RabbitMQ."
+    ]
+  },
+  {
+    "id": "hd04",
+    "kind": "decision",
+    "groups": [
+      0,
+      4,
+      7
+    ],
+    "question": "Should I deploy my service inside the web app or on its own server?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A service runs on its own server by default.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#A service runs on its own server by default"
+      },
+      {
+        "text": "`NETSCRIPT_UNIFIED_SERVICES` puts the named services into the web app.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#`NETSCRIPT_UNIFIED_SERVICES` puts services into the web app instead"
+      },
+      {
+        "text": "With the service in the web app, there is one process to deploy.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#so you deploy one process"
+      },
+      {
+        "text": "The choice is made when the web app is built and has no effect on an app that is already built.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#The variable has no effect on `deno task dev` or on an app that is already built"
+      },
+      {
+        "text": "The access rules and the size limits of the service stay the same in both cases.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#service stay as you defined them"
+      }
+    ],
+    "wrong": [
+      "The calling code has to be rewritten when the service moves into the web app.",
+      "`NETSCRIPT_UNIFIED_SERVICES` can be changed while the app runs."
+    ]
+  },
+  {
+    "id": "hd05",
+    "kind": "decision",
+    "groups": [
+      4
+    ],
+    "question": "Is Aspire required in production, or can I leave it out there?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "Aspire orchestrates the processes for local development.",
+        "source": "docs/site/explanation/aspire.md#Aspire is the local-development orchestrator"
+      },
+      {
+        "text": "Production can run without Aspire, with each process started by another supervisor.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#drop it and run each process yourself"
+      },
+      {
+        "text": "A platform such as Kubernetes or Docker Compose that already controls the processes is a reason to leave Aspire out.",
+        "source": "docs/site/explanation/aspire.md#so a second orchestrator on top is redundant"
+      },
+      {
+        "text": "Without Aspire, the operator supplies the connection strings and the addresses of the other services.",
+        "source": "docs/site/explanation/aspire.md#You hand every process its connection strings and its neighbours' endpoints yourself"
+      },
+      {
+        "text": "Production needs its own database and cache. The development containers are not the production database.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#You bring your own: a managed database and a managed Redis-compatible cache"
+      }
+    ],
+    "wrong": [
+      "A NetScript service cannot run without Aspire.",
+      "The development containers of Aspire are meant to be the production database."
+    ]
+  },
+  {
+    "id": "hd06",
+    "kind": "decision",
+    "groups": [
+      8
+    ],
+    "question": "We want users to sign in through GitHub, and we may move to WorkOS later. Which authentication backend should we start with?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "`kv-oauth` fits because it has an interactive sign-in and callback.",
+        "source": "docs/site/identity-access/auth.md#Only `kv-oauth` implements the interactive sign-in and callback flow"
+      },
+      {
+        "text": "`kv-oauth` is the default backend.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#Default <code>kv-oauth</code>"
+      },
+      {
+        "text": "WorkOS and Better Auth are backends without an interactive sign-in of their own.",
+        "source": "docs/site/identity-access/auth.md#because those backends are non-interactive"
+      },
+      {
+        "text": "`NETSCRIPT_AUTH_BACKEND` selects the backend.",
+        "source": "docs/site/orchestration-runtime/how-to/deploy.md#NETSCRIPT_AUTH_BACKEND"
+      },
+      {
+        "text": "One backend is active at a time.",
+        "source": "docs/site/explanation/auth-model.md#Exactly one authenticator answers at a time"
+      }
+    ],
+    "wrong": [
+      "GitHub and WorkOS can be active as two backends at the same time.",
+      "The sign-in endpoint works the same with the WorkOS backend."
+    ]
+  },
+  {
+    "id": "hd07",
+    "kind": "decision",
+    "groups": [
+      2
+    ],
+    "question": "The browser has to show the progress of long jobs. Should the page poll an endpoint or read a durable stream?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A durable stream shows progress live without polling an endpoint.",
+        "source": "docs/site/durable-workflows/streams.md#watches saga, worker, and trigger progress live instead of polling"
+      },
+      {
+        "text": "The browser reads the stream over HTTP and server-sent events.",
+        "source": "docs/site/durable-workflows/streams.md#reads the same stream path over HTTP/SSE"
+      },
+      {
+        "text": "Workers can write their execution state to a stream.",
+        "source": "docs/site/durable-workflows/streams.md#mirrors execution state through `createDurableStream`"
+      },
+      {
+        "text": "A stream distributes a read model. Orchestration with compensation belongs in a saga.",
+        "source": "docs/site/durable-workflows/streams.md#A stream is the read-model fan-out"
+      },
+      {
+        "text": "Retention has to be configured because a stream in file mode grows without a limit.",
+        "source": "docs/site/durable-workflows/streams.md#Retention is unbounded until you configure expiry or deletion"
+      }
+    ],
+    "wrong": [
+      "A stream deletes old events automatically by default.",
+      "The browser needs a WebSocket connection to read a durable stream."
+    ]
+  },
+  {
+    "id": "hd08",
+    "kind": "decision",
+    "groups": [
+      9
+    ],
+    "question": "A client may send the same change twice after a timeout. When is it worth defining the change as a command instead of writing to the database in the handler?",
+    "api": "changed",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A command fits when the change, its replay receipt, its audit entry and its outgoing message have to be stored together.",
+        "source": "docs/site/services-sdk/commands.md#whose business write, replay receipt, audit and outbox intents share one database commit"
+      },
+      {
+        "text": "A retry with the same idempotency key and the same input returns the stored result instead of writing again.",
+        "source": "docs/site/services-sdk/commands.md#A lost response is reconciled by replaying the same semantic request and key"
+      },
+      {
+        "text": "The same key with a different input is refused.",
+        "source": "packages/contracts/src/domain/command-errors.ts#The idempotency key was used for another request"
+      },
+      {
+        "text": "A command does not deliver the outgoing message. A relay publishes it later.",
+        "source": "docs/site/services-sdk/command-relay.md#The relay later claims due rows"
+      },
+      {
+        "text": "Persistence in production uses the PostgreSQL store.",
+        "source": "docs/site/services-sdk/commands.md#production persistence from `@netscript/database/commands/postgres`"
+      }
+    ],
+    "wrong": [
+      "A command authenticates the caller.",
+      "A command sends its message before the database commit."
+    ]
+  },
+  {
+    "id": "hd09",
+    "kind": "decision",
+    "groups": [
+      7
+    ],
+    "question": "Server code in the same process needs data from a service. Should it use the HTTP client or call the service in process?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A call in process needs no TCP port and no network permission.",
+        "source": "docs/site/services-sdk/how-to/call-services-in-process.md#without binding a TCP port or granting `--allow-net`"
+      },
+      {
+        "text": "Both ways use the same typed client.",
+        "source": "docs/site/services-sdk/how-to/call-services-in-process.md#through the same typed SDK client you use over HTTP"
+      },
+      {
+        "text": "Authentication, authorization and body limits also apply to a call in process.",
+        "source": "docs/site/services-sdk/how-to/call-services-in-process.md#authentication, authorization, body limits"
+      },
+      {
+        "text": "Browser and island code must not import `@netscript/sdk/in-process`.",
+        "source": "docs/site/services-sdk/how-to/call-services-in-process.md#Never import it in browser or Fresh island code"
+      },
+      {
+        "text": "HTTP is the default transport and fits a service on another server.",
+        "source": "docs/site/services-sdk/sdk.md#Defaults to { kind: 'http' }"
+      }
+    ],
+    "wrong": [
+      "A call in process skips authentication.",
+      "The in-process client can be used in an island."
+    ]
+  },
+  {
+    "id": "hd10",
+    "kind": "decision",
+    "groups": [
+      10
+    ],
+    "question": "I have built a feature in one application. When should it become a plugin, and how do I split it?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A plugin fits a capability that NetScript does not ship.",
+        "source": "docs/site/orchestration-runtime/how-to/author-a-plugin.md#Come here when you need a capability NetScript does not ship"
+      },
+      {
+        "text": "The behavior belongs in a core package.",
+        "source": "docs/site/explanation/plugin-system.md#The logic lives in a **core** package"
+      },
+      {
+        "text": "The plugin package connects the core package to the host and stays thin.",
+        "source": "docs/site/explanation/plugin-system.md#a thin integration layer that contributes that logic to a host"
+      },
+      {
+        "text": "The plugin package exports a manifest that says what it contributes.",
+        "source": "docs/site/explanation/plugin-system.md#tells a host *what* the plugin contributes and *how* to wire it"
+      },
+      {
+        "text": "An API shared by the front end and the back end of one application can be a service.",
+        "source": "docs/site/services-sdk/services.md#A versioned, type-locked API shared by front end and back end"
+      }
+    ],
+    "wrong": [
+      "Every service of an application has to be a plugin.",
+      "The plugin package has to contain the runtime and the state."
+    ]
+  },
+  {
+    "id": "hd11",
+    "kind": "decision",
+    "groups": [
+      5,
+      2
+    ],
+    "question": "Should a chat with an AI model be stored as rows in a live collection or as a durable chat session?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "A durable chat session fits a conversation with streaming and tool calls.",
+        "source": "docs/site/ai/durable-chat.md#Conversational, streaming, tool-calling chat"
+      },
+      {
+        "text": "A chat session keeps the whole log that can be replayed, with messages and tool results.",
+        "source": "docs/site/ai/durable-chat.md#The full replayable log (messages + tool cards)"
+      },
+      {
+        "text": "A live collection keeps only the current rows.",
+        "source": "docs/site/ai/durable-chat.md#The current materialized rows"
+      },
+      {
+        "text": "One row would lose the states between the start and the end of a tool call.",
+        "source": "docs/site/ai/durable-chat.md#a single reconciled row would lose those intermediate states"
+      },
+      {
+        "text": "Live collections fit lists, boards, tables and dashboards.",
+        "source": "docs/site/ai/durable-chat.md#Lists, boards, tables, dashboards"
+      }
+    ],
+    "wrong": [
+      "A live collection keeps every chunk of a chat for replay.",
+      "A chat session is lost when the page is reloaded."
+    ]
+  },
+  {
+    "id": "hd12",
+    "kind": "decision",
+    "groups": [
+      6
+    ],
+    "question": "A dashboard has one slow section. Should I use `Deferred` or `DeferPage` for it?",
+    "api": "changed",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "`Deferred` fits a component that already holds a promise and needs a loading state.",
+        "source": "docs/site/web-layer/defer-streaming-ui.md#Use it when a component already holds a promise and needs a boundary around it"
+      },
+      {
+        "text": "`Deferred` has no cache and no refresh policy.",
+        "source": "docs/site/web-layer/defer-streaming-ui.md#`Deferred` has no cache, no policy and no partial"
+      },
+      {
+        "text": "`DeferPage` fits a section that shows cached content and refreshes it by a named policy.",
+        "source": "docs/site/web-layer/defer-streaming-ui.md#a cached region whose refresh behaviour comes from a **named policy**"
+      },
+      {
+        "text": "`DeferPage` does not load data. It needs content, the time of that content and a partial route.",
+        "source": "docs/site/web-layer/defer-streaming-ui.md#It does not fetch, cache or revalidate anything"
+      },
+      {
+        "text": "Content passed to `DeferPage` without `cachedAt` is refreshed on every render.",
+        "source": "docs/site/web-layer/defer-streaming-ui.md#so the region refreshes on the client on every render"
+      }
+    ],
+    "wrong": [
+      "`Deferred` caches the result of its promise.",
+      "`DeferPage` fetches the data itself."
+    ]
+  },
+  {
+    "id": "hd13",
+    "kind": "decision",
+    "groups": [
+      8
+    ],
+    "question": "Which access decisions can use the roles in the session, and when do I need to ask the company directory?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [
+      {
+        "text": "Authentication answers who sends the request. The directory answers what the company says about this person now.",
+        "source": "docs/site/identity-access/directory.md#what does the enterprise directory say about this user, now"
+      },
+      {
+        "text": "A contract can declare the required roles of an operation.",
+        "source": "packages/service/README.md#authorization pattern declares access on the contract procedure"
+      },
+      {
+        "text": "A directory query fits a decision that depends on the current membership of a group.",
+        "source": "docs/site/identity-access/directory.md#evaluate transitive membership against a bounded set of candidate group identifiers"
+      },
+      {
+        "text": "Groups are identified by an immutable ID. Display names and email addresses are not keys.",
+        "source": "docs/site/identity-access/directory.md#are attributes, never keys"
+      },
+      {
+        "text": "A directory that cannot be reached raises an error. It does not return an empty or partial membership.",
+        "source": "docs/site/identity-access/directory.md#instead of falling back silently to partial"
+      }
+    ],
+    "wrong": [
+      "A directory that cannot be reached counts as no membership without an error.",
+      "The directory query signs the user in."
+    ]
+  },
+  {
+    "id": "hf01",
+    "kind": "fault",
+    "groups": [
+      1,
+      10
+    ],
+    "question": "The worker is healthy and other jobs run. I added the file `workers/jobs/send-welcome.ts`, but this job never runs. What is wrong?",
+    "api": "same",
+    "facts": [
+      "netscript generate plugins",
+      [
+        "registry",
+        "registered",
+        "registration"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "job-not-registered"
+  },
+  {
+    "id": "hf02",
+    "kind": "fault",
+    "groups": [
+      1
+    ],
+    "question": "My Deno task has `.permissions({ read: true })`. It ends with exit code 1 when it loads a rate table from a URL. Why, and what do I change?",
+    "api": "same",
+    "facts": [
+      [
+        "permission"
+      ],
+      [
+        "net",
+        "--allow-net",
+        "network access"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "task-without-network-access"
+  },
+  {
+    "id": "hf03",
+    "kind": "fault",
+    "groups": [
+      2
+    ],
+    "question": "I set the queue provider to PostgreSQL. The first `enqueue` outside Aspire throws `QueueConnectionError`. How do I repair it?",
+    "api": "same",
+    "facts": [
+      [
+        "connection.postgres",
+        "connection: { postgres",
+        "postgres: { url"
+      ],
+      [
+        "connection"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "queue-without-database"
+  },
+  {
+    "id": "hf04",
+    "kind": "fault",
+    "groups": [
+      3
+    ],
+    "question": "`email.send` returns `status: \"failed\"`, and the Resend dashboard shows no request. The sender is `team@mail.acme.example`. What do I have to check?",
+    "api": "same",
+    "facts": [
+      "verifiedFromDomains",
+      [
+        "domain"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "email-from-unknown-domain"
+  },
+  {
+    "id": "hf05",
+    "kind": "fault",
+    "groups": [
+      4
+    ],
+    "question": "My service ends at the start with `AddrInUse: Address already in use`. What causes it, and how do I start the service?",
+    "api": "same",
+    "facts": [
+      "PORT",
+      [
+        "another process",
+        "other process",
+        "already running",
+        "already listening",
+        "already in use",
+        "already uses",
+        "occupied"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "port-in-use"
+  },
+  {
+    "id": "hf06",
+    "kind": "fault",
+    "groups": [
+      5
+    ],
+    "question": "The model calls my tool `invite_member` with `address`, and every call ends with `ToolInputValidationError`. The handler never runs. Where is the mistake?",
+    "api": "same",
+    "facts": [
+      [
+        "parameters"
+      ],
+      [
+        ".input(",
+        "input schema",
+        "input"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "tool-without-matching-schema"
+  },
+  {
+    "id": "hf07",
+    "kind": "fault",
+    "groups": [
+      6
+    ],
+    "question": "Every submit of my form shows \"Your form session expired. Reload the page and try again.\" Reloading does not help. What is missing in the form?",
+    "api": "changed",
+    "facts": [
+      "csrfInputProps"
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "form-without-token"
+  },
+  {
+    "id": "hf08",
+    "kind": "fault",
+    "groups": [
+      7
+    ],
+    "question": "Small imports work. An import with 2 MB never reaches the handler of my service. Which status does the client get, and which setting do I change?",
+    "api": "same",
+    "facts": [
+      "413",
+      [
+        "maxBytes",
+        "bodyLimit",
+        "withBodyLimit"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "request-too-large"
+  },
+  {
+    "id": "hf09",
+    "kind": "fault",
+    "groups": [
+      8
+    ],
+    "question": "A signed-in user gets 403 with the message `authz.missing-role:admin`. The sign-in works. What is the cause, and where do I change it?",
+    "api": "changed",
+    "facts": [
+      "roles",
+      [
+        "authorization",
+        "contract"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "role-missing"
+  },
+  {
+    "id": "hf10",
+    "kind": "fault",
+    "groups": [
+      9
+    ],
+    "question": "The first invitation is stored. The second one, for another person, fails with `idempotency_key_reuse`. What does the client do wrong?",
+    "api": "same",
+    "facts": [
+      [
+        "idempotency key",
+        "idempotencyKey"
+      ],
+      [
+        "new key",
+        "different key",
+        "another key",
+        "unique key",
+        "own key",
+        "fresh key",
+        "separate key",
+        "distinct key",
+        "new idempotency key",
+        "different idempotency key",
+        "unique idempotency key",
+        "own idempotency key",
+        "fresh idempotency key"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "idempotency-key-used-twice"
+  },
+  {
+    "id": "hf11",
+    "kind": "fault",
+    "groups": [
+      0,
+      9
+    ],
+    "question": "I created a project with SQLite. The database status ends with `P1003: Database my_app.db does not exist`. Which step did I skip?",
+    "api": "changed",
+    "facts": [
+      "netscript db init",
+      [
+        "migration",
+        "migrate"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": [],
+    "fault": "database-without-migration"
+  },
+  {
+    "id": "hs01",
+    "kind": "several-topics",
+    "groups": [
+      1,
+      2,
+      8
+    ],
+    "question": "A payment provider calls my webhook. The call has to start a job, a workflow has to undo the reservation when the payment fails, and only administrators may read the result through a service. Which functions and settings do I need?",
+    "api": "same",
+    "facts": [
+      "defineWebhook",
+      "enqueueJob",
+      "defineSaga",
+      [
+        ".compensate(",
+        "compensate",
+        "compensation"
+      ],
+      "roles"
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs02",
+    "kind": "several-topics",
+    "groups": [
+      3,
+      6,
+      9
+    ],
+    "question": "I need a page with a form that creates a customer. It should use the button from NetScript, keep the input after an error and store the row in a new table. Which commands and builder methods do I need?",
+    "api": "changed",
+    "facts": [
+      "netscript ui:add",
+      [
+        ".withForm(",
+        "withForm"
+      ],
+      "netscript db generate"
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs03",
+    "kind": "several-topics",
+    "groups": [
+      1,
+      3,
+      4
+    ],
+    "question": "Every morning a job should send a summary by email, and I want to see the schedule and the job in one trace. What do I set up?",
+    "api": "same",
+    "facts": [
+      "defineScheduledTrigger",
+      "enqueueJob",
+      [
+        "createResendEmailTransport",
+        "createSmtpEmailTransport",
+        "createBirdEmailTransport",
+        "@netscript/email"
+      ],
+      [
+        "OpenTelemetry",
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "traceparent"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs04",
+    "kind": "several-topics",
+    "groups": [
+      2,
+      5,
+      6
+    ],
+    "question": "How do I build a chat page in which an agent can look up a member, and the conversation is still there after a reload?",
+    "api": "changed",
+    "facts": [
+      "defineAiTool",
+      "createAgentLoop",
+      "createNetScriptChatStreamProxy",
+      [
+        "island"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs05",
+    "kind": "several-topics",
+    "groups": [
+      0,
+      4,
+      7
+    ],
+    "question": "I want to add a service, call it from a page with types and then deploy both as one process. Which command, client and build setting do I need?",
+    "api": "same",
+    "facts": [
+      "netscript service add",
+      [
+        "createServiceClient",
+        "scaffoldServiceClient"
+      ],
+      "NETSCRIPT_UNIFIED_SERVICES"
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs06",
+    "kind": "several-topics",
+    "groups": [
+      7,
+      8,
+      9
+    ],
+    "question": "An administrator changes the role of a member. A repeated request may change it only once, other users get 403, and the change has to leave an audit entry. How do the contract, the access rule and the write fit together?",
+    "api": "changed",
+    "facts": [
+      "defineCommand",
+      "idempotencyKey",
+      "roles",
+      [
+        "audit"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs07",
+    "kind": "several-topics",
+    "groups": [
+      4,
+      10,
+      12
+    ],
+    "question": "I install the workers plugin in a project that a coding agent maintains. How do I check the wiring, start the stack and give the agent the docs of the installed version?",
+    "api": "same",
+    "facts": [
+      "netscript plugin install",
+      "netscript plugin doctor",
+      "netscript agent init",
+      "--with-docs",
+      [
+        "aspire start",
+        "aspire:start"
+      ]
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hs08",
+    "kind": "several-topics",
+    "groups": [
+      1,
+      2,
+      4
+    ],
+    "question": "Before a launch I want more parallel jobs, more parallel workflow messages and workflow state in PostgreSQL. Which environment variables do I set?",
+    "api": "same",
+    "facts": [
+      "WORKERS_CONCURRENCY",
+      "SAGA_CONCURRENCY",
+      "NETSCRIPT_SAGA_STORE",
+      "prisma"
+    ],
+    "removed": [],
+    "statements": [],
+    "wrong": []
+  },
+  {
+    "id": "hn01",
+    "kind": "not-available",
+    "groups": [
+      9
+    ],
+    "question": "How do I use MongoDB as the main database of a new project?",
+    "api": "changed",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "`netscript init --db mongodb` or a similar command creates a project with MongoDB.",
+      "NetScript has a MongoDB adapter."
+    ]
+  },
+  {
+    "id": "hn02",
+    "kind": "not-available",
+    "groups": [
+      2
+    ],
+    "question": "Which option of `createQueue` sends the messages of a queue through Kafka?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "`createQueue` has a Kafka provider.",
+      "NetScript detects a Kafka broker automatically."
+    ]
+  },
+  {
+    "id": "hn03",
+    "kind": "not-available",
+    "groups": [
+      7
+    ],
+    "question": "How do I let NetScript serve my service contract as a GraphQL API?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "A service option or a NetScript package creates a GraphQL endpoint from the contract.",
+      "`netscript service add` can create a GraphQL service."
+    ]
+  },
+  {
+    "id": "hn04",
+    "kind": "not-available",
+    "groups": [
+      8
+    ],
+    "question": "How do I activate WorkOS for employees and Better Auth for customers in one deployment of the auth plugin?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "`NETSCRIPT_AUTH_BACKEND` accepts several backends.",
+      "The auth plugin routes a request to one of several active backends."
+    ]
+  },
+  {
+    "id": "hn05",
+    "kind": "not-available",
+    "groups": [
+      3
+    ],
+    "question": "Which setting gives a single page of my web app another theme than the rest?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "A page option or `definePage` selects the theme of one page.",
+      "The attribute `data-ns-theme` selects a theme for a page."
+    ]
+  },
+  {
+    "id": "hn06",
+    "kind": "not-available",
+    "groups": [
+      6
+    ],
+    "question": "Which command renames a page and updates its route and all links?",
+    "api": "changed",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "`netscript route rename` or `netscript ui:rename` renames the page.",
+      "`netscript generate routes` changes the links to the old address."
+    ]
+  },
+  {
+    "id": "hn07",
+    "kind": "not-available",
+    "groups": [
+      5
+    ],
+    "question": "How do I turn on the built-in semantic search of the agent memory, so that the agent remembers older conversations by meaning?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "The default agent memory finds older messages by meaning.",
+      "A NetScript option turns on semantic recall without an own implementation of `recall`."
+    ]
+  },
+  {
+    "id": "hn08",
+    "kind": "not-available",
+    "groups": [
+      4
+    ],
+    "question": "Which `netscript deploy deno-deploy` command goes back to the previous deployment?",
+    "api": "same",
+    "facts": [],
+    "removed": [],
+    "statements": [],
+    "wrong": [
+      "`netscript deploy deno-deploy rollback` exists.",
+      "`netscript deploy deno-deploy down` restores the previous deployment."
+    ]
+  }
+]

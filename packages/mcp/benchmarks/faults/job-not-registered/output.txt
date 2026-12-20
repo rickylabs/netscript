@@ -1,0 +1,4 @@
+workspace	error	Generator-selected runtime registry matches source	.netscript/generated/plugin-workers/job-registry.ts: Missing generated entry for generator-selected source: workers/jobs/send-welcome.ts. Run: netscript generate plugins
+Error: Plugin doctor failed: workspace. Follow the remediation commands above.
+  plugins: workspace
+exit 0

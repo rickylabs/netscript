@@ -1,0 +1,12 @@
+{
+  status: "error",
+  values: { email: "ada@example.com" },
+  initialValues: {},
+  fieldErrors: { _form: [] },
+  formErrors: [ "Your form session expired. Reload the page and try again." ],
+  intent: null,
+  submissionId: "<id>",
+  csrfToken: "test",
+  collectionKeys: {}
+}
+exit 0
