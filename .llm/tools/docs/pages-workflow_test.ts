@@ -20,6 +20,7 @@ interface PagesWorkflowContract {
   buildSteps: WorkflowStep[];
   buildTimeoutMinutes: number;
   deployTimeoutMinutes: number;
+  utilityBrowserTimeoutMinutes: number;
 }
 
 function sourceLines(source: string): SourceLine[] {
@@ -113,7 +114,19 @@ function parsePagesWorkflow(source: string): PagesWorkflowContract {
     lines.slice(deploy + 1, sectionEnd(lines, deploy)).filter((line) => line.indent === 4)
       .map((line) => scalar(line, 'timeout-minutes')).find((value) => value !== undefined),
   );
-  return { eventPaths, buildSteps, buildTimeoutMinutes, deployTimeoutMinutes };
+  const utilityBrowser = childIndex(lines, jobs, sectionEnd(lines, jobs), 2, 'utility-browser');
+  const utilityBrowserTimeoutMinutes = Number(
+    lines.slice(utilityBrowser + 1, sectionEnd(lines, utilityBrowser))
+      .filter((line) => line.indent === 4)
+      .map((line) => scalar(line, 'timeout-minutes')).find((value) => value !== undefined),
+  );
+  return {
+    eventPaths,
+    buildSteps,
+    buildTimeoutMinutes,
+    deployTimeoutMinutes,
+    utilityBrowserTimeoutMinutes,
+  };
 }
 
 Deno.test('Pages structurally revalidates docs for package and plugin changes before Lume', async () => {
@@ -234,6 +247,11 @@ Deno.test('Pages deploy releases the serial queue within its own finite deadline
     workflow.deployTimeoutMinutes,
     10,
     'ten minutes matches the deploy-pages default and covers a slow Pages backend; normal jobs take 9–10 seconds',
+  );
+  assert(
+    Number.isSafeInteger(workflow.utilityBrowserTimeoutMinutes) &&
+      workflow.utilityBrowserTimeoutMinutes >= 30,
+    'utility-browser runs reproducibility, apps/docs build, and serial 4-viewport Playwright specs (16–21 min) and needs at least 30 minutes',
   );
 });
 
