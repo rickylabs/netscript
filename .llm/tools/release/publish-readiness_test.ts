@@ -64,6 +64,22 @@ Deno.test('reference-page audit resolves the four deployable aliases and name-ex
   }
 });
 
+Deno.test('reference-page audit of docs/content needs exports, because the build writes the pages', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-readiness-reference-content-' });
+  const member = { path: 'packages/new', name: '@netscript/new' };
+  try {
+    await Deno.mkdir(`${root}/packages/new`, { recursive: true });
+    const manifest = `${root}/packages/new/deno.json`;
+    await Deno.writeTextFile(manifest, JSON.stringify({ exports: { '.': './mod.ts' } }));
+    assertEquals((await auditReferencePages(root, [member])).length, 1);
+    assertEquals(await auditReferencePages(root, [member], 'docs/content'), []);
+    await Deno.writeTextFile(manifest, '{}');
+    assertEquals((await auditReferencePages(root, [member], 'docs/content')).length, 1);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
 Deno.test('publish readiness fails when a published effective member has no reference page', async () => {
   const root = await Deno.makeTempDir({ prefix: 'netscript-readiness-reference-missing-' });
   try {

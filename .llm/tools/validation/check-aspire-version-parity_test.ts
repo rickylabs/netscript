@@ -231,6 +231,7 @@ Deno.test('public docs may only name the current pin, except the upgrade guide',
       readText: () => Promise.resolve('Install Aspire 17.0.0, or Aspire 17.0.2.'),
     })).ok;
   assertEquals(await scan('docs/site/explanation/aspire.md'), false);
+  assertEquals(await scan('docs/content/guides/run-the-app.md'), false);
   assertEquals(
     await scan('docs/site/orchestration-runtime/how-to/upgrade-aspire-17.md'),
     true,

@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g12-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I give my coding assistant the right offline documantation for this release?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "ai/mcp"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/concepts/mcp/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g12-q02",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "How do I start a local docs server like the Next.js MCP server that can also see my app?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "ai/agent-tooling"
+        ],
+        "next": [
+          "services-sdk/sdk"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/concepts/mcp/"
+        ],
+        "next": [
+          "/learn/with-an-agent/01/"
+        ]
+      }
+    }
+  }
+]

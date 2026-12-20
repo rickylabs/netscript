@@ -7,17 +7,36 @@
  */
 
 import { dirname, fromFileUrl, join, relative, resolve } from 'jsr:@std/path@^1';
-import { buildLlmsFull, DOCS_SITE_LOCATION } from '../../../docs/site/_plugins/llms-policy.ts';
 import {
   AGENT_DOCS_PAGE_CARRIER,
   isSiteGeneratedAgentDocsEntry,
   readAgentDocsPages,
   renderAgentDocsPages,
 } from './agent-docs-page-carrier.ts';
+import { DOCS_ROOT_HELP, type DocsRoot, takeDocsRoot } from './docs-root.ts';
+
 const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), '../../..');
 const OUTPUT_ROOT = join(REPO_ROOT, '.llm', 'assets', 'agent-docs');
 const PROSE_PATH = join(REPO_ROOT, AGENT_DOCS_PAGE_CARRIER);
 const PROVENANCE_PATH = join(OUTPUT_ROOT, 'provenance.json');
+const SITE_POLICY = 'docs/site/_plugins/llms-policy.ts';
+const PUBLISHED_POLICY = 'packages/mcp/src/infrastructure/docs/llms-policy.generated.ts';
+
+/** The order and the text of the full corpus. The module has no imports of its own. */
+interface LlmsPolicy {
+  readonly DOCS_SITE_LOCATION: string;
+  readonly buildLlmsFull: (
+    pages: readonly { readonly url: string; readonly markdown: string }[],
+    origin: URL,
+    version: string,
+  ) => string;
+}
+
+/** The MCP package has a copy of the policy, so the new pages need no file of the old site. */
+function loadPolicy(docsRoot: DocsRoot = 'docs/site'): Promise<LlmsPolicy> {
+  const path = docsRoot === 'docs/site' ? SITE_POLICY : PUBLISHED_POLICY;
+  return import(new URL(`../../../${path}`, import.meta.url).href);
+}
 
 interface AgentDocsProseCorpus {
   readonly schemaVersion: 1;
@@ -30,6 +49,8 @@ export interface AgentDocsSiteMetadata {
   readonly sourceCommit?: string;
   readonly extractionTimestamp?: string;
   readonly preservedCorpusPath?: string;
+  /** Folder of the pages that the site was built from. The default is `docs/site`. */
+  readonly docsRoot?: DocsRoot;
 }
 
 /** Generation report; only schema and version are written to the deterministic sidecar. */
@@ -164,7 +185,11 @@ function manifestValue(manifest: string, label: string): string {
   return value.replaceAll('`', '').split(/\s+/)[0];
 }
 
-function siteFullCorpus(contents: Readonly<Record<string, string>>, version: string): string {
+async function siteFullCorpus(
+  contents: Readonly<Record<string, string>>,
+  { version, docsRoot }: AgentDocsSiteMetadata,
+): Promise<string> {
+  const { buildLlmsFull, DOCS_SITE_LOCATION } = await loadPolicy(docsRoot);
   return buildLlmsFull(
     Object.keys(contents).filter((path) => path.startsWith('pages/')).map((path) => ({
       url: '/' + path.slice('pages/'.length).replace(/index\.md$/, ''),
@@ -177,10 +202,9 @@ function siteFullCorpus(contents: Readonly<Record<string, string>>, version: str
 
 /** Publish the site's pure composition source without a runtime dependency on the site tree. */
 async function syncCompositionPolicy(check: boolean): Promise<void> {
-  const source = await Deno.readTextFile(join(REPO_ROOT, 'docs/site/_plugins/llms-policy.ts'));
-  const expected =
-    '// @generated from docs/site/_plugins/llms-policy.ts by gen:agent-docs-prose.\n' + source;
-  const output = join(REPO_ROOT, 'packages/mcp/src/infrastructure/docs/llms-policy.generated.ts');
+  const source = await Deno.readTextFile(join(REPO_ROOT, SITE_POLICY));
+  const expected = `// @generated from ${SITE_POLICY} by gen:agent-docs-prose.\n` + source;
+  const output = join(REPO_ROOT, PUBLISHED_POLICY);
   if (check) {
     if (await Deno.readTextFile(output).catch(() => '') !== expected) {
       throw new Error('CLI llms composition policy is stale; run deno task gen:agent-docs-prose');
@@ -219,18 +243,21 @@ export async function buildAgentDocsProse(
   }, outputRoot);
 }
 
-/** Rebuild site-owned entries while retaining corpus members owned outside `docs/site`. */
-export async function buildAgentDocsProseFromSite(
+/** Read the rendered pages, and keep the corpus members that another tool owns. */
+async function readSiteContents(
   siteRoot: string,
   metadata: AgentDocsSiteMetadata,
-  outputRoot: string = OUTPUT_ROOT,
-): Promise<AgentDocsProseProvenance> {
+): Promise<Record<string, string>> {
   const root = resolve(siteRoot);
   const allFiles = await collectFiles(root);
-  if (!allFiles.includes('llms.txt') || !allFiles.includes('llms-full.txt')) {
-    throw new Error('Rendered docs site must contain llms.txt and llms-full.txt');
+  // The build of docs/content/ writes no llms-full.txt, because the corpus derives it.
+  const required = metadata.docsRoot === 'docs/content' ? ['llms.txt'] : [
+    'llms.txt',
+    'llms-full.txt',
+  ];
+  if (!required.every((file) => allFiles.includes(file))) {
+    throw new Error(`Rendered docs site must contain ${required.join(' and ')}`);
   }
-
   const preserved = await readCorpus(metadata.preservedCorpusPath ?? PROSE_PATH, metadata.version);
   const contents: Record<string, string> = {};
   for (const [path, content] of Object.entries(preserved.files)) {
@@ -238,20 +265,30 @@ export async function buildAgentDocsProseFromSite(
       contents[path] = content;
     }
   }
-  contents['llms.txt'] = await Deno.readTextFile(join(root, 'llms.txt'));
-  contents['llms-full.txt'] = await Deno.readTextFile(join(root, 'llms-full.txt'));
+  for (const file of required) contents[file] = await Deno.readTextFile(join(root, file));
   for (const path of allFiles.filter((path) => path === 'index.md' || path.endsWith('/index.md'))) {
     contents[`pages/${path}`] = await Deno.readTextFile(join(root, path));
   }
   if (!/^## Task router$/m.test(contents['llms.txt'])) {
     throw new Error('Rendered docs site does not contain the #1068 task router in llms.txt');
   }
-  if (siteFullCorpus(contents, metadata.version) !== contents['llms-full.txt']) {
+  const full = await siteFullCorpus(contents, metadata);
+  contents['llms-full.txt'] ??= full;
+  if (full !== contents['llms-full.txt']) {
     throw new Error(
       'Derived full corpus does not match the rendered site; update the page composition policy',
     );
   }
-  return await writeCorpus(contents, metadata, outputRoot);
+  return contents;
+}
+
+/** Rebuild site-owned entries while retaining corpus members owned outside the site. */
+export async function buildAgentDocsProseFromSite(
+  siteRoot: string,
+  metadata: AgentDocsSiteMetadata,
+  outputRoot: string = OUTPUT_ROOT,
+): Promise<AgentDocsProseProvenance> {
+  return await writeCorpus(await readSiteContents(siteRoot, metadata), metadata, outputRoot);
 }
 
 /** Check site-derived corpus freshness by canonical content without mutating checked-in assets. */
@@ -260,53 +297,42 @@ export async function checkAgentDocsProseFromSite(
   metadata: AgentDocsSiteMetadata,
   outputRoot: string = OUTPUT_ROOT,
 ): Promise<AgentDocsProseFreshness> {
-  const root = resolve(siteRoot);
-  const allFiles = await collectFiles(root);
-  if (!allFiles.includes('llms.txt') || !allFiles.includes('llms-full.txt')) {
-    throw new Error('Rendered docs site must contain llms.txt and llms-full.txt');
-  }
-  const preserved = await readCorpus(metadata.preservedCorpusPath ?? PROSE_PATH, metadata.version);
-  const contents: Record<string, string> = {};
-  for (const [path, content] of Object.entries(preserved.files)) {
-    if (!isSiteGeneratedAgentDocsEntry(path)) {
-      contents[path] = content;
-    }
-  }
-  contents['llms.txt'] = await Deno.readTextFile(join(root, 'llms.txt'));
-  contents['llms-full.txt'] = await Deno.readTextFile(join(root, 'llms-full.txt'));
-  for (const path of allFiles.filter((path) => path === 'index.md' || path.endsWith('/index.md'))) {
-    contents[`pages/${path}`] = await Deno.readTextFile(join(root, path));
-  }
-  if (!/^## Task router$/m.test(contents['llms.txt'])) {
-    throw new Error('Rendered docs site does not contain the #1068 task router in llms.txt');
-  }
-  if (siteFullCorpus(contents, metadata.version) !== contents['llms-full.txt']) {
-    throw new Error(
-      'Derived full corpus does not match the rendered site; update the page composition policy',
-    );
-  }
-  return await checkCorpus(contents, metadata, outputRoot);
+  return await checkCorpus(await readSiteContents(siteRoot, metadata), metadata, outputRoot);
 }
 
 if (import.meta.main) {
-  if (Deno.args.includes('--help') || Deno.args.includes('-h')) {
+  const { docsRoot, rest: args } = takeDocsRoot(Deno.args);
+  if (args.includes('--help') || args.includes('-h')) {
     console.log(
-      'Usage: build-agent-docs-bundle.ts (--bundle-dir <path> | --site-dir <path>) [--check]',
+      'Usage: build-agent-docs-bundle.ts (--bundle-dir <path> | --site-dir <path>) [--check]\n' +
+        `${DOCS_ROOT_HELP}\n` +
+        '  --out <folder>        Write the pages there and leave the packages unchanged',
     );
     Deno.exit(0);
   }
-  const bundleIndex = Deno.args.indexOf('--bundle-dir');
-  const siteIndex = Deno.args.indexOf('--site-dir');
-  const bundleRoot = bundleIndex >= 0 ? Deno.args[bundleIndex + 1] : undefined;
-  const siteRoot = siteIndex >= 0 ? Deno.args[siteIndex + 1] : undefined;
+  const bundleIndex = args.indexOf('--bundle-dir');
+  const siteIndex = args.indexOf('--site-dir');
+  const bundleRoot = bundleIndex >= 0 ? args[bundleIndex + 1] : undefined;
+  const siteRoot = siteIndex >= 0 ? args[siteIndex + 1] : undefined;
   if ((bundleRoot ? 1 : 0) + (siteRoot ? 1 : 0) !== 1) {
     throw new Error('exactly one of --bundle-dir <path> or --site-dir <path> is required');
   }
-  await syncCompositionPolicy(Deno.args.includes('--check'));
+  const outIndex = args.indexOf('--out');
+  const outputRoot = outIndex >= 0 ? resolve(args[outIndex + 1]) : OUTPUT_ROOT;
+  const check = args.includes('--check');
+  if (bundleRoot && check) {
+    throw new Error('--check is only supported with --site-dir, not --bundle-dir.');
+  }
+  if (docsRoot === 'docs/content' && (!check || bundleRoot) && outputRoot === OUTPUT_ROOT) {
+    throw new Error(
+      '--docs-root docs/content requires an explicit --out <dir> separate from the production ' +
+        'embedded package carrier until step 11.',
+    );
+  }
+  if (docsRoot === 'docs/site') await syncCompositionPolicy(check);
   if (bundleRoot) {
-    console.log(JSON.stringify(await buildAgentDocsProse(bundleRoot)));
+    console.log(JSON.stringify(await buildAgentDocsProse(bundleRoot, outputRoot)));
   } else {
-    const check = Deno.args.includes('--check');
     const previous = JSON.parse(
       await Deno.readTextFile(PROVENANCE_PATH),
     ) as AgentDocsProseProvenance;
@@ -315,15 +341,18 @@ if (import.meta.main) {
     ) as { readonly version?: string };
     const metadata = {
       version: check ? previous.version : (rootConfig.version ?? previous.version),
+      docsRoot,
     };
     if (check) {
-      const freshness = await checkAgentDocsProseFromSite(siteRoot!, metadata);
+      const freshness = await checkAgentDocsProseFromSite(siteRoot!, metadata, outputRoot);
       console.log(JSON.stringify(freshness));
       if (!freshness.fresh) {
         throw new Error(`Agent docs prose is stale: ${freshness.stalePaths.join(', ')}`);
       }
     } else {
-      console.log(JSON.stringify(await buildAgentDocsProseFromSite(siteRoot!, metadata)));
+      console.log(
+        JSON.stringify(await buildAgentDocsProseFromSite(siteRoot!, metadata, outputRoot)),
+      );
     }
   }
 }

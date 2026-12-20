@@ -85,7 +85,8 @@ export async function coordinateVersionBump(
 export async function findVersionResidue(root: string, oldVersion: string): Promise<string[]> {
   const residue = new Set<string>();
   // Measured package versions identify the exact builds used for the published PG18 comparison.
-  const pg18Snapshot = join(root, 'docs/site/comparisons/_pg18.json');
+  const pg18Snapshots = ['docs/site/comparisons/_pg18.json', 'docs/content/_data/pg18.json']
+    .map((path) => join(root, path));
   for await (
     const entry of walk(root, {
       includeDirs: false,
@@ -97,7 +98,7 @@ export async function findVersionResidue(root: string, oldVersion: string): Prom
     if (!entry.path.endsWith('.json') && entry.name !== 'deno.lock' && !generatedTypeScript) {
       continue;
     }
-    if (normalize(entry.path) === pg18Snapshot) continue;
+    if (pg18Snapshots.includes(normalize(entry.path))) continue;
     if (containsExactVersion(await Deno.readTextFile(entry.path), oldVersion)) {
       residue.add(normalize(entry.path));
     }

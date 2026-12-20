@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g02-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I undo a reservaton if the customer never pays?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "durable-workflows/triggers"
+        ],
+        "next": [
+          "durable-workflows/streams"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/jobs/receive-a-webhook/"
+        ],
+        "next": [
+          "/guides/live-data/publish-changes/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g02-q03",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "What replaces a Kafka consumer offset when a browser reconnects and needs the events it missed?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/how-to/add-a-service"
+        ],
+        "next": [
+          "ai/durable-chat"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/apis/define-a-contract/"
+        ],
+        "next": [
+          "/guides/ai/build-a-chat/"
+        ]
+      }
+    }
+  }
+]
