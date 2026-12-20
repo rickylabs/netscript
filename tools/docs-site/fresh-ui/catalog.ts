@@ -30,6 +30,11 @@ export type PresetGroup = 'studio' | 'language' | 'platform';
 export interface PresetSwatch {
   readonly bg: string;
   readonly surface: string;
+  /** The place of the current page in the navigation. */
+  readonly active: string;
+  /** The first three figure cards, and their border. */
+  readonly cards: readonly string[];
+  readonly line: string;
   readonly fg: string;
   readonly muted: string;
   readonly border: string;
@@ -38,6 +43,18 @@ export interface PresetSwatch {
   readonly accent: string;
   readonly chart: readonly string[];
   readonly gray: readonly string[];
+}
+
+/** Form of the figure cards, as `StatsGrid` draws them. */
+export interface PresetShape {
+  readonly radius: string;
+  readonly gap: string;
+  /** Border widths of a card: top, right, bottom, left. */
+  readonly border: readonly string[];
+  /** Left border of the first card. */
+  readonly start: string;
+  /** Shadow without blur, for a theme that has one. */
+  readonly offset?: string;
 }
 
 /** Client-safe preset choices; effective values come from the shipped token manifest. */
@@ -61,6 +78,8 @@ export interface PresetChoice {
   readonly fonts?: { readonly heading: string; readonly body: string };
   /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
   readonly swatch?: { readonly light: PresetSwatch; readonly dark: PresetSwatch };
+  /** Build-only form of the cards in the builder thumbnails. */
+  readonly shape?: PresetShape;
 }
 
 /** Rebuilt on every site build; the freshness gate verifies its complete input digest. */
@@ -117,7 +136,7 @@ export const BRAND_CHOICES = [
 export const SCREENS = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },
-  { id: 'order', label: 'Order' },
+  { id: 'order', label: 'Order details' },
   { id: 'components', label: 'Components' },
   { id: 'command', label: 'Search' },
 ] as const;
@@ -158,6 +177,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
     presets: catalog.presets.map((
       {
         swatch: _swatch,
+        shape: _shape,
         radius: _radius,
         fonts: _fonts,
         label: _label,

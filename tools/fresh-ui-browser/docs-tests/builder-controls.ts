@@ -27,10 +27,10 @@ export async function pick(page: Page, name: string, value: string): Promise<voi
 /** The field for a code, a link or a theme id. */
 export const codeInput = (page: Page): Locator =>
   page.getByLabel('Theme code, shared link or theme id');
-/** Open a code, a link or a theme id in the field above the settings. */
+/** Paste a code, a link or a theme id in the field above the settings. */
 export async function openCode(page: Page, code: string): Promise<void> {
   if (!(await codeInput(page).isVisible())) {
-    await page.getByRole('button', { name: 'Open a code' }).click();
+    await page.getByRole('button', { name: 'Paste code' }).click();
   }
   await codeInput(page).fill(code);
   await page.getByRole('button', { name: 'Open', exact: true }).click();

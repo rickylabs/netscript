@@ -191,7 +191,9 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await expect(page.locator('[data-preset-command="agent"]')).toContainText(
     '.agents/skills/fresh-ui-theme-studio-cloud/DESIGN.md',
   );
-  await expect(page.locator('[data-group-values="theme"]')).toHaveText('Studio Cloud');
+  await expect(page.locator('[data-group="theme"] [data-group-values]')).toHaveText(
+    'Studio Cloud',
+  );
   await page.reload();
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await openCode(page, 'ns1_broken');
@@ -269,7 +271,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
     '"settings": { "primary": "#0b5fff" }',
   );
   await expect(page.locator('[data-group-count="color"]')).toHaveText('1 changed');
-  await expect(page.locator('[data-current="primary-dark"]')).toHaveText('From your color');
+  await expect(page.locator('[data-current="primary-dark"]')).toHaveText('From brand color');
   await expect(page).toHaveURL(/[?&]preset=ns2_studio-utility\.primary-0b5fff$/);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
@@ -325,7 +327,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(code).toHaveValue('ns2_studio-utility');
   await expect.poll(primary).toEqual(original);
   // So no part of the panel shows it as the value, and it does not come along to another theme.
-  await expect(page.locator('[data-current="primary"]')).toHaveText('From the theme');
+  await expect(page.locator('[data-current="primary"]')).toHaveText('Theme default');
   await expect(page.locator('[data-group-count="color"]')).toHaveText('');
   await expect(page.locator('[data-pairs-title]')).toHaveText(
     /^All \d+ color pairs have enough contrast$/,
@@ -531,7 +533,7 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await expect(
     page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
   ).toHaveAttribute('stroke-linecap', 'square');
-  await expect(page.locator('[data-icon-note]').first()).toBeVisible();
+  await expect(page.locator('[data-icon-step]').first()).toBeVisible();
   const code = await page.locator('[data-preset-code]').inputValue();
   expect(code).toBe('ns2_studio-playful.icons-sharp');
   await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));
@@ -722,8 +724,7 @@ test(
       ).toBe(true);
     }
     for (const screen of ['orders', 'order', 'command']) {
-      await page.locator(`[data-builder] label:has(> input[name="screen"][value="${screen}"])`)
-        .click();
+      await pick(page, 'screen', screen);
       await expect(page.frameLocator('[data-component-preview]').locator('html'))
         .toHaveAttribute('data-preview-ready', screen);
       expect([...external], screen).toEqual([]);

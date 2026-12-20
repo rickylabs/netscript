@@ -53,41 +53,70 @@ const label = (preset: PresetChoice): string => preset.label ?? preset.id;
 const facetLabel = (key: FacetKey, value: string): string =>
   key !== 'radius' ? value : parseFloat(value) >= 999 ? 'Pill' : value === '0px' ? 'Square' : value;
 
+/** Short names of the thumbnail colors. The stylesheet reads them as `--sw-<scheme>-<name>`. */
+const SWATCH_NAMES: Readonly<Record<keyof PresetSwatch, string>> = {
+  bg: 'bg',
+  surface: 'sf',
+  active: 'na',
+  cards: 'k',
+  line: 'ln',
+  fg: 'fg',
+  muted: 'mu',
+  border: 'bd',
+  primary: 'pr',
+  primaryFg: 'pf',
+  accent: 'ac',
+  chart: 'c',
+  gray: 'g',
+};
+
 /** Thumbnail colors as inline custom properties; chrome around them uses only theme tokens. */
-function swatchStyle(
+function swatchVars(
   swatch: PresetChoice['swatch'],
   keys: readonly (keyof PresetSwatch)[],
-): string {
-  if (!swatch) return '';
-  const short: Record<string, string> = {
-    bg: 'bg',
-    surface: 'sf',
-    fg: 'fg',
-    muted: 'mu',
-    border: 'bd',
-    primary: 'pr',
-    primaryFg: 'pf',
-    accent: 'ac',
-  };
-  const vars: string[] = [];
-  for (const scheme of ['light', 'dark'] as const) {
-    for (const key of keys) {
+): string[] {
+  if (!swatch) return [];
+  return (['light', 'dark'] as const).flatMap((scheme) =>
+    keys.flatMap((key) => {
+      const name = `--sw-${scheme[0]}-${SWATCH_NAMES[key]}`;
       const value = swatch[scheme][key];
-      if (Array.isArray(value)) {
-        value.forEach((step, index) =>
-          vars.push(`--sw-${scheme[0]}-${key === 'chart' ? 'c' : 'g'}${index + 1}:${step}`)
-        );
-      } else vars.push(`--sw-${scheme[0]}-${short[key]}:${value}`);
-    }
-  }
-  return ` style="${e(vars.join(';'))}"`;
+      return typeof value === 'string'
+        ? [`${name}:${value}`]
+        : value.map((step, index) => `${name}${index + 1}:${step}`);
+    })
+  );
+}
+const styled = (vars: readonly string[]): string =>
+  vars.length ? ` style="${e(vars.join(';'))}"` : '';
+
+/** The cards of a thumbnail are four times smaller than the cards of the theme. */
+function shapeVars(shape: PresetChoice['shape']): string[] {
+  if (!shape) return [];
+  const small = (size: string): string => `${Math.min(8, parseFloat(size) / 4)}px`;
+  return [
+    `--th-r:${small(shape.radius)}`,
+    `--th-g:${small(shape.gap)}`,
+    `--th-b:${shape.border.join(' ')}`,
+    `--th-s:${shape.start}`,
+    ...(shape.offset ? [`--th-o:1.5px 1.5px ${shape.offset}`] : []),
+  ];
 }
 
-const THUMB_KEYS = ['bg', 'surface', 'fg', 'muted', 'border', 'primary', 'chart'] as const;
+const THUMB_KEYS = [
+  'bg',
+  'surface',
+  'active',
+  'cards',
+  'line',
+  'fg',
+  'border',
+  'primary',
+  'chart',
+] as const;
 const thumb = (preset: PresetChoice): string =>
   `<span class="ns-thumb" aria-hidden="true"${
-    swatchStyle(preset.swatch, THUMB_KEYS)
-  }><span class="ns-thumb__side"></span><span class="ns-thumb__main"><span class="ns-thumb__title"></span><span class="ns-thumb__kpis"><i></i><i></i><i></i></span><span class="ns-thumb__chart"><i></i><i></i><i></i><i></i><i></i></span></span></span>`;
+    styled([...swatchVars(preset.swatch, THUMB_KEYS), ...shapeVars(preset.shape)])
+  }><span class="ns-thumb__side"><i></i></span><span class="ns-thumb__main"><span class="ns-thumb__title"></span><span class="ns-thumb__kpis"><i></i><i></i><i></i></span><span class="ns-thumb__chart"><i></i><i></i><i></i><i></i><i></i></span></span></span>`;
 
 const GLYPHS = {
   undo: 'M8 5 4 9l4 4M4 9h16v9H9',
@@ -95,8 +124,8 @@ const GLYPHS = {
   redo: 'M16 5l4 4-4 4M20 9H4v9h11',
   shuffle: 'M3 7h4l9 10h5M3 17h4l2.5-2.8M13.5 9.8 16 7h5M18 4l3 3-3 3M18 14l3 3-3 3',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.2 15.2 20 20',
-  lock: 'M5 11h14v9H5ZM8 11V4h8v7',
-  unlock: 'M5 11h14v9H5ZM8 11V4h8v3',
+  lock: 'M5 11h14v10H5ZM8 11V7.5a4 4 0 0 1 8 0V11M12 14.5v3',
+  unlock: 'M5 11h14v10H5ZM8 11V7.5a4 4 0 0 1 7.6-1.7M12 14.5v3',
   copy: 'M9 9h11v11H9ZM5 15H4V4h11v1',
   link: 'M10 8H4v8h6M14 8h6v8h-6M8 12h8',
   check: 'M20 6 9 17l-5-5',
@@ -109,6 +138,7 @@ const GLYPHS = {
   desktop: 'M3 4h18v12H3ZM8 20h8M12 16v4',
   phone: 'M7 3h10v18H7ZM11 18h2',
   terminal: 'M3 4h18v16H3ZM7 9l3 3-3 3M13 15h4',
+  file: 'M6 3h8l4 4v14H6ZM14 3v4h4',
 } as const;
 const glyph = (name: keyof typeof GLYPHS, className = ''): string =>
   `<svg class="ns-glyph${
@@ -210,10 +240,10 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
   }
   let visual = '';
   if (key === 'accent') {
-    visual = `<span class="ns-swatch"${swatchStyle(preset.swatch, ['primary'])}></span>`;
+    visual = `<span class="ns-swatch"${styled(swatchVars(preset.swatch, ['primary']))}></span>`;
   } else if (key === 'gray') {
     visual = `<span class="ns-ramp"${
-      swatchStyle(preset.swatch, ['gray'])
+      styled(swatchVars(preset.swatch, ['gray']))
     }><i></i><i></i><i></i><i></i></span>`;
   } else if (key === 'radius') {
     visual = `<span class="ns-corner" style="--corner:${e(value)}"></span>`;
@@ -233,7 +263,7 @@ export const SETTING_GROUPS = {
   icons: ['icons'],
 } as const;
 
-const FROM_THEME = 'From the theme';
+const FROM_THEME = 'Theme default';
 const USES = [
   { id: 'new', label: 'New app' },
   { id: 'existing', label: 'Existing app' },
@@ -286,7 +316,7 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         }</div></div>`
       ).join('')
     }</div></fieldset></div>` +
-    `<details class="ns-facets" data-facets><summary>Find a theme by its style<span class="ns-chevron" aria-hidden="true"></span></summary><p class="ns-caption">Each choice takes the closest theme. Your own color and icons stay.</p>${facets}</details>`;
+    `<details class="ns-facets" data-facets><summary>Browse by style<span class="ns-chevron" aria-hidden="true"></span></summary><p class="ns-caption">Each choice takes the closest theme. Your own color and icons stay.</p>${facets}</details>`;
 }
 
 function colorGroup(preset: PresetChoice): string {
@@ -318,7 +348,7 @@ function colorGroup(preset: PresetChoice): string {
     'Brand color',
     'light',
     choices('brand', 'Brand color', swatches),
-    'Buttons keep your color. Where it has too little contrast, links and the focus ring take the closest shade that has enough.',
+    'Buttons keep your color. Links and the focus ring take the nearest shade with enough contrast.',
   ) +
     field(
       'primary-dark',
@@ -401,7 +431,7 @@ const written = (value: string): string =>
 function commandSection(cli: string, preset: PresetChoice): string {
   const block = (kind: string, title: string, value: string, end = ''): string =>
     `<div class="ns-terminal" data-code-block><div class="ns-terminal__head">${
-      glyph('terminal')
+      glyph(title.startsWith('Terminal') ? 'terminal' : 'file')
     }<span>${title}</span><button type="button" class="ns-icon-button" data-copy="${kind}" aria-label="Copy: ${title}" title="Copy" data-builder-lock disabled>${
       glyph('copy')
     }${glyph('check', 'ns-copied')}</button></div><pre><code data-preset-command="${kind}">${
@@ -415,11 +445,12 @@ function commandSection(cli: string, preset: PresetChoice): string {
     `<details class="ns-files"><summary>${title}<span class="ns-chevron" aria-hidden="true"></span></summary>${body}</details>`;
   const list = (rows: readonly (readonly [string, string])[]): string =>
     `<ul>${rows.map(([term, text]) => `<li>${term}<span>${text}</span></li>`).join('')}</ul>`;
-  const iconNote =
-    '<p class="ns-out-note" data-icon-note hidden>To show the <span data-written-icons></span> icons, wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code>.</p>';
+  const iconStep =
+    '<div class="ns-step" data-icon-step hidden><p>Then wrap <code>routes/_layout.tsx</code> of your web app, so that it draws the <span data-written-icons></span> icons:</p>' +
+    block('icons', 'routes/_layout.tsx', '') + '</div>';
   const options = (rows: readonly (readonly [string, string])[]): string =>
     more(
-      'Options of the command',
+      'Command options',
       list([
         ...rows,
         [code('--preset'), 'The theme and each setting that you changed.'],
@@ -433,17 +464,17 @@ function commandSection(cli: string, preset: PresetChoice): string {
     `<div class="ns-out-head"><h2 id="ns-command-title" tabindex="-1">Use this theme</h2>${
       segmented('use', 'Use the theme in', USES)
     }</div>` +
-    '<div data-command-for="new">' + block('new', 'Terminal', create) + iconNote +
+    '<div data-command-for="new">' + block('new', 'Terminal', create) + iconStep +
     '<p class="ns-out-note">The command needs Deno, but no installed CLI. It creates <code>my-app</code> from the shop starter, with this theme.</p>' +
     options([
       [code('--from shop'), 'Leave it out for an app without the shop.'],
       [code('--yes'), 'Takes the default answer to every question.'],
     ]) + '</div>' +
     '<div data-command-for="existing">' +
-    block('existing', 'Terminal, in the folder of your web app', apply) + iconNote +
+    block('existing', 'Terminal, in the folder of your web app', apply) + iconStep +
     '<p class="ns-out-note">Your components and <code>tokens/semantic.tokens.json</code> stay as they are.</p>' +
     more(
-      'Files that the command writes',
+      'Files the command writes',
       list([
         [code('assets/tokens.css'), 'Colors, sizes and fonts of the theme.'],
         [
@@ -524,7 +555,7 @@ export function builderPage(
       glyph('redo')
     }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
-    }">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Open a code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme, brand color and icon set. Locked settings stay." data-builder-lock disabled>${
+    }">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Paste code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme, brand color and icon set. Locked settings stay." data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button></div>` +
     '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link or theme id</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
@@ -541,6 +572,12 @@ export function builderPage(
 
   const stage = '<section class="ns-builder__stage" aria-label="Live preview">' +
     '<div class="ns-builder__toolbar" id="ns-preview" tabindex="-1" role="group" aria-label="Preview settings">' +
+    // On a phone the preview comes first, so its toolbar names the theme and opens the choice.
+    `<a class="ns-theme-link" href="#ns-settings" data-choose-theme>${
+      thumb(preset)
+    }<span><span class="ns-theme-link__label">Theme</span> <strong data-group-values="theme">${
+      e(label(preset))
+    }</strong></span><span class="ns-chevron" aria-hidden="true"></span></a>` +
     segmented('screen', 'Preview screen', SCREENS) +
     choiceList('screen', 'Preview screen', SCREENS) +
     segmented('scheme', 'Preview scheme', [
@@ -563,13 +600,13 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: PREVIEW_ASSETS +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, a brand color and an icon set, and see them in a sample shop. One command puts the result into a new or an existing app.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Preview a theme, a brand color and an icon set in a sample shop. Then copy a command, or a prompt for your coding agent.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color=" The preview does not show your color."></p><a class="ns-button" href="#ns-settings">${
         glyph('settings')
       }<span>Settings</span></a>${undoButton}${copyCommand}</div><p class="ns-sr-only" role="status" data-builder-result></p></div>` +
-      `<div class="ns-builder-foot"><details class="ns-files"><summary>Ids of all ${presets.length} themes<span class="ns-chevron" aria-hidden="true"></span></summary><p>${
+      `<div class="ns-builder-foot"><details class="ns-files"><summary>All ${presets.length} theme ids<span class="ns-chevron" aria-hidden="true"></span></summary><p>${
         presets.map((p) => code(p.id)).join(', ')
       }</p></details><p class="ns-foot-links"><a href="/web-layer/how-to/theme-your-app/">Theme your app</a><a href="/design-system/components/">Component references</a><a href="/design-system/token-contract/">Token contract</a></p></div>`,
   };

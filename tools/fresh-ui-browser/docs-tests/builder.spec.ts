@@ -159,6 +159,11 @@ test('shortcuts work in the builder and not in a text field', async ({ page }) =
   await page.keyboard.type('rd');
   await expect(find).toHaveValue('rd');
   await expect(code(page)).toHaveValue(shuffled);
+  // In a list, letters choose an option.
+  await page.getByLabel('Use the theme in').and(page.locator('select')).filter({ visible: true })
+    .focus();
+  await page.keyboard.type('rd');
+  await expect(code(page)).toHaveValue(shuffled);
   // Outside the builder the keys belong to the page.
   await page.locator('h1').click();
   await page.keyboard.press('r');
@@ -180,12 +185,15 @@ test('one group is open after the first click, and its header stays in place', a
   const room = await page.evaluate(() => scrollY > 0);
   // At the top of the page there is nothing left to scroll.
   if (room) expect(moved).toBeLessThan(2);
-  // A closed group shows its value and what is changed.
+  // A closed group shows its value. With more settings it also counts the changed ones.
   await pick(page, 'icons', 'geometric');
   await header.click();
   await expect(group('icons')).not.toHaveAttribute('open');
   await expect(header).toContainText('Geometric');
-  await expect(header).toContainText('1 changed');
+  await expect(header).not.toContainText('changed');
+  await openCode(page, 'ns2_studio-utility.primary-dark-7c3aed');
+  await expect(group('color').locator('> summary')).toContainText('Dark mode #7c3aed');
+  await expect(group('color').locator('> summary')).toContainText('1 changed');
 });
 
 test('search shows matching settings and puts the panel back', async ({ page }) => {
@@ -235,6 +243,21 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
   );
   await expect(command).toHaveAccessibleName('Copy command', { timeout: 5_000 });
   await expect(command).not.toHaveAttribute('style', /min-width/);
+  // The icons need a change in the app, so the step for it comes right after the command.
+  const status = page.locator('[data-builder-status]');
+  await command.click();
+  await expect(status).toHaveText('Copied. The icons need one more step, below the command.');
+  const step = page.locator('[data-icon-step]').filter({ visible: true });
+  await expect(step).toContainText('Then wrap routes/_layout.tsx');
+  await step.getByRole('button').click();
+  await expect.poll(clipboard).toBe([
+    "import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';",
+    '',
+    '<IconProvider iconSet={ICON_SETS.minimal}>',
+    '  …',
+    '</IconProvider>',
+  ].join('\n'));
+  await expect(status).toHaveText('Copied.');
   for (
     const [kind, text] of [
       ['existing', /^deno run .* ui:apply --preset ns2_studio-ledger\.icons-minimal$/],
@@ -395,12 +418,42 @@ test('on a phone the preview comes first and stays above the settings', async ({
   await expect(page.locator('[data-group="theme"] > summary')).toBeInViewport();
 });
 
+test('the theme over the preview opens the choice of themes', async ({ page }, info) => {
+  const link = page.locator('[data-choose-theme]');
+  // On a wide screen the themes are beside the preview.
+  if (!info.project.name.endsWith('390')) return await expect(link).toBeHidden();
+  await expect(link).toBeInViewport();
+  await expect(link).toHaveAccessibleName('Theme Studio Utility');
+  const group = page.locator('[data-group="theme"]');
+  await group.locator('> summary').click();
+  await expect(group).not.toHaveAttribute('open');
+  await link.click();
+  await expect(group).toHaveAttribute('open', '');
+  await expect(page.locator('label:has(> input[value="studio-cloud"])')).toBeInViewport();
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(link).toHaveAccessibleName('Theme Studio Cloud');
+});
+
+test('a color in words for each mode is read, also one right after the other', async ({ page }) => {
+  // The module that reads other ways to write a color loads with the first one.
+  await page.evaluate(() => {
+    for (const [name, color] of [['primary', 'rebeccapurple'], ['primary-dark', 'plum']]) {
+      const field = document.querySelector<HTMLInputElement>(`[data-color-field="${name}"]`)!;
+      field.value = color;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  await expect(code(page)).toHaveValue(
+    'ns2_studio-utility.primary-663399.primary-dark-dda0dd',
+  );
+});
+
 test('a message does not move the preview', async ({ page }) => {
   const top = async () => (await page.locator('.ns-builder__window').boundingBox())!.y;
   const before = await top();
   await page.locator('[data-lock="theme"]').evaluate((button: HTMLElement) => button.click());
   const status = page.locator('[data-builder-status]');
-  await expect(status).toHaveText('Shuffle keeps this theme.');
+  await expect(status).toHaveText('Theme locked. Shuffle keeps it.');
   await expect(status).toBeInViewport();
   expect(await top()).toBe(before);
 });

@@ -192,9 +192,20 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
     }
     for (const scheme of ['light', 'dark'] as const) {
       const swatch = preset.swatch![scheme];
-      for (const color of [swatch.bg, swatch.fg, swatch.border, swatch.primary, ...swatch.chart]) {
+      for (
+        const color of [
+          ...[swatch.bg, swatch.fg, swatch.border, swatch.primary, ...swatch.chart],
+          ...[swatch.active, swatch.line, ...swatch.cards],
+        ]
+      ) {
         assert(color && !color.includes('var('), `${preset.id} ${scheme} ${color}`);
       }
+    }
+    // The thumbnail draws the cards in the form of the theme.
+    const { radius, gap, border, start } = preset.shape!;
+    assertEquals(border.length, 4, preset.id);
+    for (const size of [radius, gap, start, ...border]) {
+      assert(/^\d+(\.\d+)?(px)?$/.test(size), `${preset.id} ${size}`);
     }
   }
   assertThrows(
@@ -207,7 +218,7 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
 Deno.test('the commands create, change and describe an app at the release of the channel', () => {
   const html = builderPage(catalog, { release: '0.0.0' }).content;
   const commands = new Map(
-    [...html.matchAll(/data-preset-command="([^"]+)">(.+?)<\/code>/gs)].map(([, kind, text]) => [
+    [...html.matchAll(/data-preset-command="([^"]+)">(.*?)<\/code>/gs)].map(([, kind, text]) => [
       kind,
       text.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"'),
     ]),
@@ -215,7 +226,10 @@ Deno.test('the commands create, change and describe an app at the release of the
   const cli = 'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 ';
   const create = `${cli}init my-app --from shop --yes --preset ns2_studio-utility`;
   const apply = `${cli}ui:apply --preset ns2_studio-utility`;
-  assertEquals([...commands.keys()], ['new', 'existing', 'task', 'agent']);
+  assertEquals([...commands.keys()], ['new', 'icons', 'existing', 'task', 'agent']);
+  // The page fills the step for the icons when the theme needs it.
+  assertEquals(commands.get('icons'), '');
+  assertEquals(html.match(/data-icon-step hidden/g)?.length, 2);
   assertEquals(commands.get('new'), create);
   assertEquals(commands.get('existing'), apply);
   assertEquals(JSON.parse(commands.get('task')!), { tasks: { theme: apply } });
@@ -359,6 +373,7 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
       gray: 'Neutral',
       radius: '0px',
       fonts: { heading: 'Host Grotesk', body: 'Host Grotesk' },
+      shape: { radius: '0px', gap: '0px', border: ['1px', '0', '0', '0'], start: '0' },
       values: {
         'font-sans': 'system-ui',
         'radius-control': '4px',
@@ -368,7 +383,7 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
     }],
   });
   assertEquals(Object.keys(runtime), ['presets']);
-  for (const key of ['label', 'group', 'gray', 'radius', 'fonts', 'swatch']) {
+  for (const key of ['label', 'group', 'gray', 'radius', 'fonts', 'swatch', 'shape']) {
     assert(!(key in runtime.presets[0]), key);
   }
   assertEquals(runtime.presets[0].values, {

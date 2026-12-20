@@ -10,6 +10,7 @@ import {
   brandTheme,
   colorPairs,
   pairName,
+  ratioText,
 } from './brand.ts';
 export { readColor } from './brand.ts';
 
@@ -20,7 +21,6 @@ const create = <K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] =>
   Object.assign(document.createElement(tag), { textContent: text, className });
 
-const ratio = (value: number): string => `${value.toFixed(1)}:1`;
 const NAMES: Readonly<Record<string, string>> = { '#ffffff': 'white', '#000000': 'black' };
 
 function partRow({ label, color, ratio: contrast, adjusted }: BrandPart): HTMLElement {
@@ -32,7 +32,7 @@ function partRow({ label, color, ratio: contrast, adjusted }: BrandPart): HTMLEl
     chip,
     create('span', NAMES[color] ?? color),
     ' ',
-    create('span', contrast ? ratio(contrast) : ''),
+    create('span', contrast ? ratioText(contrast) : ''),
     ' ',
     create('span', adjusted ? 'adjusted' : label === 'Buttons' ? 'your color' : ''),
   );
@@ -58,7 +58,13 @@ export async function showColors(
         ...(outcome?.parts[scheme] ?? []).map(partRow),
       );
     }
-    if (outcome?.message) q('[data-color-message="primary"]').textContent = outcome.message;
+    if (outcome?.message) {
+      const name = colors.primary && !outcome.message.includes('--primary-dark')
+        ? 'primary'
+        : 'primary-dark';
+      q(`[data-color-message="${name}"]`).textContent = outcome.message;
+      q(`[data-color-field="${name}"]`).setAttribute('aria-invalid', 'true');
+    }
   };
   let outcome: BrandOutcome | undefined;
   try {
@@ -96,8 +102,13 @@ export function showPairs(
       create('summary', pair.others.length ? `${name} and ${pair.others.length} more` : name),
       ...[pair.pair, ...pair.others].map((tokens) => create('code', tokens.replace('/', ' on '))),
     );
-    row.insertCell().textContent = ratio(pair.ratio);
-    row.insertCell().textContent = ratio(pair.minimum);
+    if (pair.reason) more.append(create('p', pair.reason));
+    const measured = row.insertCell();
+    measured.textContent = pair.passed
+      ? ratioText(pair.ratio)
+      : `${ratioText(pair.ratio)}, too low`;
+    if (!pair.passed) measured.dataset.state = 'error';
+    row.insertCell().textContent = ratioText(pair.minimum);
   }
   body.replaceChildren(
     create(

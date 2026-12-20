@@ -14,6 +14,7 @@ import {
   presetCatalog,
   type PresetChoice,
   presetGroup,
+  type PresetShape,
   type PresetSwatch,
   SCREENS,
 } from './catalog.ts';
@@ -195,6 +196,9 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
   return {
     bg: token('bg'),
     surface: token('surface'),
+    active: token('nav-active'),
+    cards: [1, 2, 3].map((card) => token(`kpi-bg-${card}`)),
+    line: token('kpi-border'),
     fg: token('fg'),
     muted: token('muted-fg'),
     border: token('border'),
@@ -203,6 +207,21 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
     accent: token('accent'),
     chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
     gray: [3, 6, 9, 12].map((step) => token(`gray-${step}`)),
+  };
+}
+
+/** Form of the figure cards for a thumbnail, from the roles that `StatsGrid` reads. */
+export function presetShape(values: Readonly<Record<string, string>>): PresetShape {
+  const token = tokenResolver(values);
+  const blur = token('shadow-blur');
+  return {
+    radius: token('radius-card'),
+    gap: token('kpi-gap'),
+    border: ['top', 'right', 'bottom', 'left'].map((side) => token(`kpi-border-${side}`)),
+    start: token('kpi-first-left'),
+    ...(parseFloat(blur) === 0 && parseFloat(token('shadow-x')) > 0
+      ? { offset: token('shadow-color') }
+      : {}),
   };
 }
 
@@ -269,6 +288,7 @@ export async function presetChoices(): Promise<PresetChoice[]> {
         body: fontFamily(token('font-sans')),
       },
       swatch: { light: presetSwatch(schemes.light), dark: presetSwatch(schemes.dark) },
+      shape: presetShape(schemes.light),
     };
   });
 }

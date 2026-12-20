@@ -37,6 +37,11 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
   openOneAtATime(groups, root);
   openOneAtATime(rows, root);
 
+  // The theme in the toolbar of the preview opens the choice of themes.
+  q('[data-choose-theme]').addEventListener('click', () => {
+    for (const group of groups) group.open = group.dataset.group === 'theme';
+  });
+
   // The list of the other themes.
   const more = q<HTMLButtonElement>('[data-more-themes]');
   const list = q<HTMLElement>('#ns-more-themes');

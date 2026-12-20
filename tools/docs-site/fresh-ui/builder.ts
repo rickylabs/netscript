@@ -24,7 +24,7 @@ import {
 } from './catalog.ts';
 
 const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
-const FROM_THEME = 'From the theme';
+const FROM_THEME = 'Theme default';
 const docsScheme = (): 'light' | 'dark' =>
   document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
 const fromPreview = (event: MessageEvent, frame: HTMLIFrameElement, type: string): boolean =>
@@ -83,12 +83,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let use = 'new';
   let explicitScheme: 'light' | 'dark' | undefined;
   const scheme = (): 'light' | 'dark' => explicitScheme ?? docsScheme();
-  /** A message stays until the next change, and at most some seconds over the preview. */
+  /** A message stays until the next change, and at most some seconds. */
   let hiding: ReturnType<typeof setTimeout> | undefined;
-  const say = (message: string): void => {
+  const say = (message: string, time = 8_000): void => {
     clearTimeout(hiding);
     status.textContent = message;
-    if (message) hiding = setTimeout(say, 8_000, '');
+    if (message) hiding = setTimeout(say, time, '');
   };
   const fail = (error: unknown): void =>
     say(error instanceof Error ? error.message : String(error));
@@ -256,13 +256,22 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       };
       text(
         `[data-group-count="${group.dataset.group}"]`,
-        [count('[data-changed]', 'changed'), count('[data-lock][aria-pressed="true"]', 'locked')]
+        // A group with one setting shows its value already.
+        [
+          group.querySelectorAll('[data-setting]').length > 1
+            ? count('[data-changed]', 'changed')
+            : '',
+          count('[data-lock][aria-pressed="true"]', 'locked'),
+        ]
           .filter(Boolean).join(', '),
       );
     }
-    const color = q('[data-current="primary"]').textContent!;
+    const { primary, 'primary-dark': dark } = look.settings;
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
-    text('[data-group-values="color"]', color);
+    text(
+      '[data-group-values="color"]',
+      !primary && dark ? `Dark mode ${dark}` : q('[data-current="primary"]').textContent!,
+    );
     text('[data-group-values="icons"]', iconLabel(iconsOf(look)));
     const off = (selector: string, disabled: boolean): void => {
       for (const button of all(selector)) button.setAttribute('aria-disabled', String(disabled));
@@ -292,7 +301,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     text('[data-current="primary"]', color.settings.primary ?? primary ?? FROM_THEME);
     text(
       '[data-current="primary-dark"]',
-      color.settings['primary-dark'] ?? dark ?? (primary ? 'From your color' : FROM_THEME),
+      color.settings['primary-dark'] ?? dark ?? (primary ? 'From brand color' : FROM_THEME),
     );
     for (const input of all<HTMLInputElement>('input[name="primary"]')) {
       input.checked = input.value === color.settings.primary;
@@ -315,9 +324,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     text('[data-written-skill]', `fresh-ui-theme-${look.theme}`);
     const custom = icons !== DEFAULT_ICON_LIBRARY;
     const provider = `<IconProvider iconSet={ICON_SETS.${icons}}>`;
-    text('[data-icon-provider]', provider);
+    text(
+      '[data-preset-command="icons"]',
+      `import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';\n\n${provider}\n  …\n</IconProvider>`,
+    );
     text('[data-written-icons]', iconLabel(icons));
-    for (const note of all('[data-icon-note]')) note.hidden = !custom;
+    for (const step of all('[data-icon-step]')) step.hidden = !custom;
     text(
       '[data-agent-icons]',
       custom ? `\nWrap the layout in ${provider} from @netscript/fresh-ui/primitives.` : '',
@@ -460,15 +472,15 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (!explicitScheme) update();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
 
-  /** Reading another way to write a color loads the color module. Only the last entry counts. */
-  let entries = 0;
+  /** Reading another way to write a color loads the color module. The last entry of a field counts. */
+  const entries = { primary: 0, 'primary-dark': 0 };
   const enterColor = async (name: typeof COLORS[number]): Promise<void> => {
-    const entry = ++entries;
+    const entry = ++entries[name];
     const typed = colorField(name).value.trim();
     let color = typed.toLowerCase();
     if (typed && !/^#[\da-f]{6}$/.test(color)) {
       const module = await loadColors().catch(() => undefined);
-      if (entry !== entries) return;
+      if (entry !== entries[name]) return;
       try {
         if (!module) throw new Error(pairs.dataset.failed);
         color = module.readColor(typed);
@@ -507,8 +519,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       !locked
         ? ''
         : name === 'theme'
-        ? 'Shuffle keeps this theme.'
-        : `${title}: shuffle and another theme keep this value.`,
+        ? 'Theme locked. Shuffle keeps it.'
+        : `${title} locked. Shuffle and another theme keep this value.`,
+      3_000,
     );
   });
   onClick('[data-shuffle]', takeShuffle);
@@ -522,7 +535,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   });
   root.addEventListener('keydown', (event) => {
     const target = event.target as HTMLElement;
-    const typing = target.matches('textarea, input:not([type="radio"], [type="color"])');
+    const typing = target.matches(
+      'textarea, select, input:not([type="radio"], [type="color"])',
+    );
     if (typing || waiting || event.altKey || event.defaultPrevented) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
@@ -574,7 +589,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const kind = button.dataset.copy!;
     const command = kind === 'command'
       ? q(`[data-command-for="${use}"] [data-preset-command]`)
-      : root.querySelector(`[data-preset-command="${kind}"]`);
+      : button.closest('[data-code-block]')?.querySelector('[data-preset-command]');
     const themeCode = code.value;
     const value = command?.textContent ?? (kind === 'link' ? location.href : themeCode);
     try {
@@ -592,7 +607,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       }
       return say(status.dataset.noCopy!);
     }
-    say('Copied.');
+    const next = kind === 'command' && use !== 'agent' &&
+      iconsOf(history.look) !== DEFAULT_ICON_LIBRARY;
+    say(next ? 'Copied. The icons need one more step, below the command.' : 'Copied.');
     if (button.hasAttribute('data-copied')) return;
     const label = button.querySelector('[data-copy-label]');
     const before = label?.textContent;

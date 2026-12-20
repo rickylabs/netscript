@@ -161,8 +161,17 @@ const roleName = (role: string): string => {
   return role.replace(/^(studio|component|fluent|cupertino|liquid)-/, '')
     .replace(/-[ld](?=-)/, '').replace(/-bg$/, '').replace(/-fg$/, '-text').replaceAll('-', ' ');
 };
-/** A pair in words, for example "muted text on card". */
-export const pairName = (pair: string): string => pair.split('/').map(roleName).join(' on ');
+/** A pair in words, for example "muted text on card" or "text on badge solid info". */
+export const pairName = (pair: string): string => {
+  const [foreground, background] = pair.split('/').map(roleName);
+  // The text of a part on the same part needs no second name.
+  return foreground === `${background} text`
+    ? `text on ${background}`
+    : `${foreground} on ${background}`;
+};
+
+/** Rounded down, so a contrast below the minimum never reads as the minimum. */
+export const ratioText = (ratio: number): string => `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`;
 
 /** Pairs of one mode with the same two colors and the same minimum. */
 export interface ColorPair extends CssContrastMeasurement {

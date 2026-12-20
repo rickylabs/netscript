@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
-import { applyBrand, colorPairs, pairName, readColor } from './brand.ts';
+import { applyBrand, colorPairs, pairName, ratioText, readColor } from './brand.ts';
 
 const source = (id: string): Promise<string> =>
   Deno.readTextFile(
@@ -61,9 +61,19 @@ Deno.test('the names of two roles read as words', () => {
       'text on page',
       'focus ring on page',
       'muted text on card',
-      'badge solid info text on badge solid info',
+      'text on badge solid info',
     ],
   );
+});
+
+Deno.test('a contrast below the minimum never reads as the minimum', () => {
+  assertEquals([4.49, 4.5, 2.999, 3, 21].map(ratioText), [
+    '4.4:1',
+    '4.5:1',
+    '2.9:1',
+    '3.0:1',
+    '21.0:1',
+  ]);
 });
 
 Deno.test('the result names the color of every part and marks an adjusted shade', async () => {
