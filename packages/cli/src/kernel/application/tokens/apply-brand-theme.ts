@@ -1,4 +1,10 @@
 import {
+  chartChoices,
+  iconLibrary,
+  parseChartOptions,
+  stageRuntimeSettings,
+} from './runtime-settings.ts';
+import {
   BRAND_RADIUS_PRESETS,
   type BrandRadiusPreset,
   findCatalogFont,
@@ -13,7 +19,11 @@ import {
 } from '@netscript/fresh-ui/token-config';
 import type { BrandThemeResult } from '@netscript/fresh-ui/tokens';
 import { TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
-import type { UiConfig, UiThemeSettings } from '../../domain/ui/ui-config.ts';
+import {
+  UI_DEFAULT_ICON_LIBRARY,
+  type UiConfig,
+  type UiThemeSettings,
+} from '../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { TokenEnginePort } from '../../ports/token-engine-port.ts';
 import type { UiRegistryPathPort } from '../../ports/ui-registry-port.ts';
@@ -41,6 +51,8 @@ export interface ApplyBrandThemeInput {
   readonly heading?: string;
   readonly labelFont?: string;
   readonly numberFont?: string;
+  readonly icons?: string;
+  readonly chart?: readonly string[];
   readonly radius?: BrandRadiusPreset;
   readonly font?: string;
   /** Start from the theme instead of the settings that the app already has. */
@@ -51,6 +63,7 @@ export interface ApplyBrandThemeInput {
 /** Validated outcome of `applyBrandTheme`. */
 export interface ApplyBrandThemeResult {
   readonly target: string;
+  readonly runtimeFile?: string;
   readonly dryRun: boolean;
   readonly changed: boolean;
   /** Every setting that the app has now. */
@@ -126,7 +139,7 @@ export interface AppThemeState {
   readonly themeCss?: string;
 }
 
-/** Read the app's own theme settings. They count only while their block is in the stylesheet. */
+/** Read the app's own theme settings. Only CSS settings require a brand block. */
 export async function readAppThemeState(
   root: string,
   config: UiConfig,
@@ -135,17 +148,19 @@ export async function readAppThemeState(
   const project = await createPathContainment(root, { fs });
   const { path } = await project.resolve(`${config.aliases.assets}/tokens.css`);
   const css = await fs.exists(path) ? await fs.readFile(path) : '';
-  if (!css.includes('netscript:brand-theme')) return {};
+  const charts = chartChoices(config.settings);
+  const runtime = Object.keys(charts).length ? { settings: charts } : {};
+  if (!css.includes('netscript:brand-theme')) return runtime;
   const { stripBrandThemeBlock } = await import('@netscript/fresh-ui/tokens');
   try {
     const themeCss = stripBrandThemeBlock(css);
     // The name alone, for example in a comment, is not a block.
-    if (themeCss === css) return {};
+    if (themeCss === css) return runtime;
     const recorded = Object.keys(config.settings ?? {}).length > 0;
     return { themeCss, ...(recorded ? { settings: config.settings } : {}) };
   } catch {
     // The token build reports incomplete markers, and --force replaces them.
-    return {};
+    return runtime;
   }
 }
 
@@ -247,6 +262,7 @@ export async function writeBrandTheme(
       ...(brand.numberFont ? { 'number-font': brand.numberFont } : {}),
       ...(brand.radius ? { radius: brand.radius } : {}),
       ...(brand.font ? { font: brand.font } : {}),
+      ...chartChoices(wanted),
     },
     brand,
   };
@@ -256,8 +272,7 @@ export async function writeBrandTheme(
  * Apply the settings of `ui:theme` to an application's `assets/tokens.css`, together with the ones
  * of earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
  * closest passing shade before any write. `assets/theme-preset.json` gets the addresses of the
- * chosen fonts, and `components.json` records the settings. Never adds a theme item or changes
- * other files.
+ * chosen fonts. `components.json` records the settings used to generate `lib/theme/settings.ts`.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
@@ -268,7 +283,8 @@ export async function applyBrandTheme(
     input.gray === undefined && input.tint === undefined && input.ground === undefined &&
     input.body === undefined && input.heading === undefined &&
     input.labelFont === undefined && input.numberFont === undefined &&
-    input.radius === undefined && input.font === undefined && !input.reset
+    input.radius === undefined && input.font === undefined && input.icons === undefined &&
+    !input.chart?.length && !input.reset
   ) {
     throw new Error(
       'Choose a setting or pass --reset. netscript ui:theme --help lists the settings.',
@@ -299,6 +315,8 @@ export async function applyBrandTheme(
   const { fs } = dependencies;
   await assertTokenApp(input.root, fs);
   const config = await readUiConfig(input.root, fs);
+  if (input.icons !== undefined) config.iconLibrary = iconLibrary(input.icons);
+  else if (input.reset) config.iconLibrary = UI_DEFAULT_ICON_LIBRARY;
   const state = input.reset ? {} : await readAppThemeState(input.root, config, fs);
   const { font: earlierFont, body: earlierBody, ...others } = state.settings ?? {};
   // --font and --body set the same font, so the new one takes the place of the other.
@@ -319,6 +337,7 @@ export async function applyBrandTheme(
     'number-font': numberFont,
     radius: input.radius,
     font: input.font,
+    ...parseChartOptions(input.chart ?? []),
   }).filter(([, value]) => value !== undefined);
 
   const plan = planUiWrites(input.root, fs);
@@ -328,6 +347,10 @@ export async function applyBrandTheme(
     { ...earlier, ...Object.fromEntries(given) },
     { ...dependencies, fs: plan.fs },
   );
+  const runtimeFile = await stageRuntimeSettings(input.root, {
+    ...config,
+    settings: result.settings,
+  }, plan.fs);
   const dryRun = Boolean(input.dryRun);
   if (!dryRun) {
     await writeUiConfig(input.root, { ...config, settings: result.settings }, plan.fs);
@@ -335,5 +358,11 @@ export async function applyBrandTheme(
   }
   const kept = Object.keys(earlier).filter((name) => !given.some(([key]) => key === name));
   const replacedUnrecorded = state.themeCss !== undefined && !state.settings;
-  return { ...result, dryRun, kept, replacedUnrecorded };
+  return {
+    ...result,
+    ...(runtimeFile ? { runtimeFile, changed: true } : {}),
+    dryRun,
+    kept,
+    replacedUnrecorded,
+  };
 }

@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { TEXT_FONT_IDS, THEME_FONT_IDS, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
+import { createUiThemeCommand } from '../../../../../public/features/ui/apply/theme-ui-command.ts';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
@@ -358,4 +359,93 @@ Deno.test('apply accepts local JSON and fragment links, and rejects invalid edit
   const before = deps.fs.getFiles();
   await assertRejects(() => apply('/app/broken.json'), Error, 'icons');
   assertEquals(deps.fs.getFiles(), before);
+});
+
+Deno.test('a theme code, ui:theme and ui:apply share one runtime module and one record', async () => {
+  const { deps, apply, read, config, css } = await app();
+  const { fs } = deps;
+  const runtime = async () => {
+    const source = await fs.readFile('/app/lib/theme/settings.ts');
+    const { icons, charts } = await import(
+      'data:application/typescript,' + encodeURIComponent(source)
+    );
+    return { icons, charts };
+  };
+  const defaults = { icons: 'lucide', charts: {} };
+  assertEquals(await runtime(), defaults);
+  const plain = await css();
+  const code =
+    'ns2_studio-utility.icons-sharp.chart-marks-ticks.chart-grid-none.chart-time-bars.chart-share-thin';
+  await apply(code);
+  assertEquals(await css(), plain);
+  assertEquals((await read()).code, code);
+  assertEquals((await config()).settings['chart-share'], 'thin');
+  const custom = {
+    icons: 'sharp',
+    charts: { marks: 'ticks', grid: 'none', forms: { time: 'bars', share: 'thin' } },
+  };
+  assertEquals(await runtime(), custom);
+  await apply('tonal');
+  assertEquals(await runtime(), custom);
+  await apply('ns2_bloom.chart-time-line', 'font');
+  assertEquals(await runtime(), custom);
+  const run = (...args: string[]) =>
+    createUiThemeCommand({
+      installDependencies: deps,
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: () => {},
+    }).parse(args);
+  await run('--reset', '--dry-run');
+  assertEquals(await runtime(), custom);
+  await run(
+    '--icons',
+    'minimal',
+    '--chart',
+    'axis=inside',
+    '--chart',
+    'time=line',
+    '--chart',
+    'readout=flag',
+  );
+  await run('--primary', '#ad4312');
+  assertEquals(await runtime(), {
+    icons: 'minimal',
+    charts: {
+      marks: 'ticks',
+      axis: 'inside',
+      grid: 'none',
+      readout: 'flag',
+      forms: { time: 'line', share: 'thin' },
+    },
+  });
+  await run('--reset');
+  assertEquals(await runtime(), defaults);
+  await apply('ns2_tonal.chart-curve-step.chart-highlight-peak.chart-ranking-table');
+  assertEquals((await runtime()).charts, {
+    curve: 'step',
+    highlight: 'peak',
+    forms: { ranking: 'table' },
+  });
+  await apply('ns2_tonal');
+  assertEquals(await runtime(), defaults);
+});
+
+Deno.test('invalid chart choices and a collision in the lib alias leave the app untouched', async () => {
+  const { deps, config, apply } = await app();
+  const { fs } = deps;
+  const record = await config();
+  await fs.writeFile(
+    '/app/components.json',
+    JSON.stringify({ ...record, aliases: { ...record.aliases, lib: 'code' } }),
+  );
+  await fs.writeFile('/app/code/theme/settings.ts', 'export const own = true;');
+  const before = new Map(fs.getFiles());
+  assert(!UiThemeSettingsSchema.safeParse({ 'chart-time': 'ring' }).success);
+  await assertRejects(
+    () => applyBrandTheme({ root: '/app', chart: ['time=ring'] }, deps),
+    Error,
+    'Invalid --chart',
+  );
+  await assertRejects(() => apply('ns2_tonal.chart-readout-note'), Error, 'code/theme/settings.ts');
+  assertEquals(fs.getFiles(), before);
 });

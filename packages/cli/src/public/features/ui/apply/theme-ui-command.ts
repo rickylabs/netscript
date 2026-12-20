@@ -28,6 +28,8 @@ interface UiThemeCommandOptions {
   readonly heading?: string;
   readonly labelFont?: string;
   readonly numberFont?: string;
+  readonly icons?: string;
+  readonly chart?: string[];
   readonly radius?: string;
   readonly font?: string;
   readonly reset?: boolean;
@@ -69,6 +71,12 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     .option('--heading <font:string>', 'Font of the headings, for example newsreader')
     .option('--label-font <font:string>', 'Font of labels, badges and small titles')
     .option('--number-font <font:string>', 'Font of data and numbers')
+    .option('--icons <set:string>', 'Icon set (lucide, sharp, geometric or minimal)')
+    .option(
+      '--chart <choice:string>',
+      'Chart setting or form, for example marks=ticks or time=bars. Repeat for more choices',
+      { collect: true },
+    )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option(
       '--font <family:string>',
@@ -120,6 +128,8 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           heading,
           labelFont,
           numberFont,
+          icons: options.icons,
+          chart: options.chart,
           radius,
           font: options.font,
           reset: options.reset,
@@ -136,6 +146,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           JSON.stringify(
             {
               target: result.target,
+              runtimeFile: result.runtimeFile,
               dryRun: result.dryRun,
               changed: result.changed,
               settings: result.settings,
@@ -177,6 +188,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           : `${mode} ${result.target} to the values of the theme.`
         : `No brand token changes needed in ${result.target}.`;
       print(summary);
+      if (result.runtimeFile) print(`${mode} icon and chart settings in ${result.runtimeFile}.`);
       const primaries = [
         ...(result.brand.lightPrimary
           ? [`light ${result.brand.lightPrimary} (fg ${result.brand.lightPrimaryFg})`]

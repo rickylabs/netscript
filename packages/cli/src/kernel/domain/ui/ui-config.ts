@@ -1,5 +1,7 @@
 import {
   BRAND_RADIUS_PRESETS,
+  CHART_RULES,
+  type ChartChoices,
   isThemeGray,
   TEXT_FONT_IDS,
   THEME_FONT_IDS,
@@ -65,6 +67,12 @@ const catalogFontId = z.string().refine(
   `Expected one of ${THEME_FONT_IDS.join(', ')}`,
 );
 
+const chartFields = Object.fromEntries(CHART_RULES.map(({ name, values }) => [
+  name,
+  z.string().refine((value) => values.includes(value), `Expected one of ${values.join(', ')}`)
+    .optional(),
+])) as Record<keyof ChartChoices, z.ZodOptional<z.ZodString>>;
+
 /** Settings of an app that differ from its theme, as `ui:theme` and theme codes set them. */
 export const UiThemeSettingsSchema = z.object({
   primary: z.string().min(1).optional(),
@@ -84,6 +92,7 @@ export const UiThemeSettingsSchema = z.object({
   'number-font': catalogFontId.optional(),
   radius: z.enum(BRAND_RADIUS_PRESETS).optional(),
   font: z.string().min(1).optional(),
+  ...chartFields,
 }).strict();
 /** Settings of an app that differ from its theme. Colors are hex codes. */
 export type UiThemeSettings = z.infer<typeof UiThemeSettingsSchema>;

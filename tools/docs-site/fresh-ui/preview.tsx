@@ -61,11 +61,14 @@ export async function start(
     icons: query.get('icons') ?? DEFAULT_ICON_LIBRARY,
     component: initial,
     settings: Object.fromEntries(
-      STYLE_SETTINGS.flatMap((name) => {
-        // Links from before the theme codes have another name for the second color.
-        const value = query.get(name) ?? (name === 'primary-dark' ? query.get('primaryDark') : '');
-        return value ? [[name, value]] : [];
-      }),
+      [...STYLE_SETTINGS, ...[...query.keys()].filter((key) => key.startsWith('chart-'))].flatMap(
+        (name) => {
+          // Links from before the theme codes have another name for the second color.
+          const value = query.get(name) ??
+            (name === 'primary-dark' ? query.get('primaryDark') : '');
+          return value ? [[name, value]] : [];
+        },
+      ),
     ),
   };
   const resize = (): void => {
@@ -101,23 +104,25 @@ export async function start(
     fonts.after(link);
     return loaded;
   };
-  const load = async (component: string, icons: string): Promise<() => void> => {
+  const load = async ({ component, icons, settings }: PreviewState): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
     if (!view) throw new Error('Unknown component preview: ' + component);
-    return () => live.show(mount, view, icons, component === finished);
+    return () => live.show(mount, view, icons, component === finished, settings);
   };
   const paint = async (): Promise<void> => {
     const { theme, scheme, icons, component, settings, brandCss, fontIds: localFonts } = state;
+    const current = state;
     const catalog = await presets;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
     // The markup stays as the site build made it as long as nothing in it has to change.
-    const changed = component !== finished || icons !== DEFAULT_ICON_LIBRARY;
+    const changed = component !== finished || icons !== DEFAULT_ICON_LIBRARY ||
+      Object.keys(settings).some((key) => key.startsWith('chart-'));
     // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
     let failure: unknown;
     const show = changed || used
-      ? await load(component, icons).catch((error) => void (failure = error))
+      ? await load(current).catch((error) => void (failure = error))
       : undefined;
     const { css: override, fontIds = [] } = brandCss !== undefined
       ? { css: brandCss, fontIds: localFonts }
@@ -210,7 +215,7 @@ export async function start(
       if (loading) return;
       loading = true;
       try {
-        await load(state.component, state.icons);
+        await load(state);
         if (!finished) return;
         used = true;
         await update({});

@@ -115,6 +115,12 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
     ),
     '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.11.3',
     zod: `npm:zod@${root.catalog.zod}`,
+    '@netscript/charts': toFileUrl(join(ROOT, 'packages/charts/mod.ts')).href,
+    '@netscript/charts/questions': toFileUrl(join(ROOT, 'packages/charts/src/domain/mod.ts')).href,
+    '@netscript/charts/over-time':
+      toFileUrl(join(ROOT, 'packages/charts/src/questions/over-time.tsx')).href,
+    '@netscript/charts/ranking':
+      toFileUrl(join(ROOT, 'packages/charts/src/questions/ranking.tsx')).href,
     '@netscript/charts/trend':
       toFileUrl(join(ROOT, 'packages/charts/src/questions/trend.tsx')).href,
     '@netscript/fresh-ui/interactive':

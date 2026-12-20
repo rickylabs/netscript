@@ -1,3 +1,6 @@
+import { ChartProvider } from '@netscript/charts';
+import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';
+import { charts, icons } from '@app/lib/theme/settings.ts';
 import { define } from '@app/utils.ts';
 import { appTheme } from '@app/lib/theme.ts';
 
@@ -35,7 +38,11 @@ export default define.page(function AppShell({ Component, state }) {
       <body f-client-nav={!previewStylesheet}>
         <a href='#main-content' class='ns-skip-link'>Skip to main content</a>
         <div id='main-content' tabIndex={-1}>
-          <Component />
+          <IconProvider iconSet={ICON_SETS[icons]}>
+            <ChartProvider settings={charts}>
+              <Component />
+            </ChartProvider>
+          </IconProvider>
         </div>
       </body>
     </html>

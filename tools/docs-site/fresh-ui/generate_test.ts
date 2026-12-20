@@ -278,10 +278,9 @@ Deno.test('the commands create, change and describe an app at the release of the
   const cli = 'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 ';
   const create = `${cli}init my-app --from shop --yes --preset ns2_studio-utility`;
   const apply = `${cli}ui:apply --preset ns2_studio-utility`;
-  assertEquals([...commands.keys()], ['new', 'icons', 'existing', 'task', 'agent']);
-  // The page fills the step for the icons when the theme needs it.
-  assertEquals(commands.get('icons'), '');
-  assertEquals(html.match(/class="ns-step" data-icon-step hidden/g)?.length, 2);
+  assertEquals([...commands.keys()], ['new', 'existing', 'task', 'agent']);
+  assert(html.includes('lib/theme/settings.ts'));
+  assert(!html.includes('data-icon-step'));
   assertEquals(commands.get('new'), create);
   assertEquals(commands.get('existing'), apply);
   assertEquals(JSON.parse(commands.get('task')!), { tasks: { theme: apply } });

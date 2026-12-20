@@ -386,6 +386,7 @@
       "jsr:@netscript/fresh-ui@0.0.12": {
         "dependencies": [
           "jsr:@netscript/ai@0.0.12",
+          "jsr:@netscript/charts@0.0.12",
           "jsr:@netscript/fresh-ui-themes@0.0.12",
           "jsr:@netscript/sdk@0.0.12",
           "jsr:@std/assert@1",

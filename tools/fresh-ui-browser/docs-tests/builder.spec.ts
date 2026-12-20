@@ -92,7 +92,10 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   // With every part locked, shuffle says why nothing changes.
   const others = ['primary-dark', 'gray', 'tint', 'ground'];
   const fonts = ['body', 'heading', 'label-font', 'number-font'];
-  for (const name of ['theme', ...others, ...fonts, 'icons']) {
+  const charts = await page.locator('[data-group=charts] [data-setting]').evaluateAll((rows) =>
+    rows.map((row) => row.getAttribute('data-setting')!)
+  );
+  for (const name of ['theme', ...others, ...fonts, 'icons', ...charts]) {
     await openRow(page, name);
     await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
@@ -287,21 +290,8 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
   );
   await expect(command).toHaveAccessibleName('Copy command', { timeout: 5_000 });
   await expect(command).not.toHaveAttribute('style', /min-width/);
-  // The icons need a change in the app, so the step for it comes right after the command.
-  const status = page.locator('[data-builder-status]');
   await command.click();
-  await expect(status).toHaveText('Copied. The icons need one more step. Show the step');
-  const step = page.locator('.ns-step').filter({ visible: true });
-  await expect(step).toContainText('wrap the content of routes/_layout.tsx');
-  await step.getByRole('button').click();
-  await expect.poll(clipboard).toBe([
-    "import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';",
-    '',
-    '<IconProvider iconSet={ICON_SETS.minimal}>',
-    '  …',
-    '</IconProvider>',
-  ].join('\n'));
-  await expect(status).toHaveText('Copied.');
+  await expect(page.locator('[data-builder-status]')).toHaveText('Copied.');
   for (
     const [kind, text] of [
       ['existing', /^deno run .* ui:apply --preset ns2_studio-ledger\.icons-minimal$/],
@@ -318,8 +308,7 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
     await command.click();
     await expect.poll(clipboard).toMatch(text);
   }
-  // The prompt names the icon set, because an agent does not see the note about it.
-  expect(await clipboard()).toContain('<IconProvider iconSet={ICON_SETS.minimal}>');
+  expect(await clipboard()).toContain('ns2_studio-ledger.icons-minimal');
   await expect(command).toHaveAccessibleName('Copy prompt', { timeout: 5_000 });
   await page.getByRole('button', { name: 'Copy code' }).click();
   await expect.poll(clipboard).toBe('ns2_studio-ledger.icons-minimal');
@@ -546,7 +535,6 @@ test('a choice whose code does not load leaves the preview and the command as th
   await expect(preview(page)).toHaveAttribute('data-icons', 'lucide');
   await expect(code(page)).toHaveValue('ns2_studio-cloud');
   await expect(page.locator('[data-preset-command="new"]')).toContainText('ns2_studio-cloud');
-  await expect(page.locator('.ns-step').filter({ visible: true })).toHaveCount(0);
   // A theme without an own setting still works.
   await pick(page, 'theme', 'studio-signal');
   await expect(preview(page)).toHaveAttribute('data-preset', 'studio-signal');
@@ -562,14 +550,29 @@ test('a code of spaces asks for a value', async ({ page }) => {
   await expect(code(page)).toHaveValue('ns2_studio-utility');
 });
 
-test('the icon set says that it needs one more step', async ({ page }) => {
-  await openRow(page, 'icons');
-  const hint = page.getByText('icons need one more step in your app');
-  await expect(hint).toBeHidden();
-  await pick(page, 'icons', 'sharp');
-  await expect(hint).toContainText('The Sharp icons');
-  await page.getByRole('link', { name: 'Show the step' }).click();
-  await expect(page.locator('.ns-step').filter({ visible: true })).toBeInViewport();
+test('chart settings reach the shared screen, its link and its theme code', async ({ page }) => {
+  const frame = preview(page);
+  await pick(page, 'chart-time', 'bars');
+  await pick(page, 'chart-marks', 'hatch');
+  await pick(page, 'chart-grid', 'dots');
+  await pick(page, 'chart-axis', 'inside');
+  await pick(page, 'chart-readout', 'dark');
+  await pick(page, 'chart-ranking', 'numbers');
+  const value =
+    'ns2_studio-utility.chart-marks-hatch.chart-axis-inside.chart-grid-dots.chart-readout-dark.chart-time-bars.chart-ranking-numbers';
+  await expect(code(page)).toHaveValue(value);
+  await expect(frame.locator('[data-chart=axes]')).toHaveAttribute('data-form', 'bars');
+  await expect(frame.locator('[data-chart=ranking]')).toHaveAttribute('data-form', 'numbers');
+  await page.reload();
+  await expect(code(page)).toHaveValue(value);
+  await expect(
+    frame.locator(
+      '[data-chart-marks=hatch][data-chart-axis=inside][data-chart-grid=dots][data-chart-readout=dark]',
+    ),
+  ).toHaveCount(1);
+  await pick(page, 'chart-time', '');
+  await expect(frame.locator('[data-chart=axes]')).toHaveAttribute('data-form', 'area');
+  await expect(code(page)).not.toHaveValue(/chart-time/);
 });
 
 test('a color in words for each mode is read, also one right after the other', async ({ page }) => {

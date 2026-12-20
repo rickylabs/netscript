@@ -129,6 +129,7 @@ export interface ShuffleChoices {
   readonly grounds: readonly string[];
   readonly fonts: readonly FontSettings[];
   readonly icons: readonly string[];
+  readonly charts?: readonly { name: ThemeSettingName; values: readonly string[] }[];
 }
 
 /** Another theme with other colors, fonts and icons. Locked parts stay as they are. */
@@ -156,13 +157,14 @@ export function shuffle(
   if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
   /** Some results have an own value, the others the one of the theme. */
   const sometimes = (
-    name: 'gray' | 'tint' | 'ground',
+    name: ThemeSettingName,
     values: readonly string[],
     share: number,
   ) => {
     if (locks.has(name)) return;
     next = withSetting(next, name, random() < share ? pick(values, look.settings[name]) : '');
   };
+  for (const { name, values } of choices.charts ?? []) sometimes(name, values, 0.25);
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);
   // A tint shows only in a gray that has a color. A gray that came along keeps its strength.

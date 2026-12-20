@@ -35,9 +35,9 @@ body:has(.shop-app) { padding: 0; }
 .shop-widget[data-wide='of-two'] { grid-column: auto; }
 .shop-widget > .ns-card__body { display: flex; flex: 1; flex-direction: column; gap: var(--ns-space-4); min-width: 0; }
 .shop-widget > .ns-card__footer { margin-block-start: auto; }
-/* Match the list when it sits beside the chart. Keep the whole column target on phones. */
+.shop-widget .ns-plot[data-chart='axes'] { --ns-chart-height: 12rem; }
 @container (width > 600px) {
-  .shop-widget[data-wide] .ns-colchart__plot { block-size: 18rem; }
+  .shop-widget .ns-plot[data-chart='axes'] { --ns-chart-height: 18rem; }
 }
 .shop-title { display: flex; align-items: center; gap: var(--ns-space-2); min-block-size: 28px; }
 .shop-widget > .ns-card__header > .ns-card__action { grid-row: 1; align-self: center; }
@@ -47,7 +47,7 @@ body:has(.shop-app) { padding: 0; }
 .shop-buttons, .shop-badges, .shop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2); }
 .shop-tools > .shop-filters { flex: 1 1 15rem; max-inline-size: 19rem; }
 .shop-filters > .ns-input-frame { flex: 1 1 9rem; min-inline-size: 0; }
-.shop-grid > .shop-widget:has(.ns-chart) { align-self: start; }
+.shop-grid > .shop-widget:has([data-chart='ranking']) { align-self: start; }
 .ns-card > .shop-tools { flex-direction: row; }
 .shop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ns-space-3); }
 .shop-tools > .ns-toggle-group { max-inline-size: 100%; overflow-x: auto; }
@@ -280,7 +280,6 @@ html[data-component-style='style-bloom'] .shop-page {
 @container (max-width: 600px) {
   .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-widget[data-wide] { grid-column: auto; }
-  .shop-widget[data-wide] .ns-colchart__bar { max-inline-size: var(--ns-space-6); }
   .shop-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shop-states thead { display: none; }
   .shop-states tbody, .shop-states tr { display: grid; }

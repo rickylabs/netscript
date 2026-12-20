@@ -296,21 +296,23 @@ for (const theme of ['cupertino', 'tonal']) {
       await expect(root).toHaveAttribute('data-preset', theme);
       await page.evaluate(() => document.fonts.ready);
       const tonal = theme === 'tonal';
-      // A2UI is also loaded in the preview. Its chart rules must stay on its own charts.
-      const columnColor = await page.locator('.ns-colchart__bar').first().evaluate((el) =>
-        getComputedStyle(el).backgroundColor
+      const axes = page.locator('[data-chart=axes]');
+      const ranking = page.locator('[data-chart=ranking]');
+      await expect(axes).toHaveAttribute('data-status', 'ready');
+      await expect(ranking).toHaveAttribute('data-status', 'ready');
+      const line = await axes.locator('[data-part=line] path').first().evaluate((el) =>
+        getComputedStyle(el).stroke
       );
-      await expect(page.locator('.ns-chart__bar').first()).toHaveCSS(
+      await expect(ranking.locator('[data-part=reach]').first()).toHaveCSS(
         'background-color',
-        columnColor,
+        line,
       );
-      await expect(page.locator('.ns-chart').first()).toHaveCSS('padding', '0px');
       if (info.project.use.viewport!.width === 390) {
-        await expect(page.locator('.ns-colchart__plot')).toHaveCSS('height', '192px');
-        const bar = await page.locator('.ns-colchart__bar').first().boundingBox();
-        const column = await page.locator('.ns-colchart__col').first().boundingBox();
-        expect(bar!.width).toBeLessThanOrEqual(24);
-        expect(column!.width).toBeGreaterThan(bar!.width);
+        await expect(axes).toHaveCSS('--ns-chart-height', '12rem');
+        for (const chart of [axes, ranking]) {
+          const box = (await chart.boundingBox())!;
+          expect(box.x + box.width).toBeLessThanOrEqual(390);
+        }
       }
       if (tonal) {
         const cards = await page.locator('.ns-stats-grid__card').evaluateAll((cards) =>
@@ -568,9 +570,14 @@ test('Fluent uses the chart palette, disabled accents and custom brand colors', 
   await page.goto('assets/fresh-ui/preview/?component=overview&theme=fluent');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   const ink = await brush('--ns-chart-1');
-  for (const bar of ['.ns-colchart__bar', '.ns-chart__bar']) {
-    await expect(page.locator(bar).first()).toHaveCSS('background-color', ink);
-  }
+  await expect(page.locator('[data-chart=axes] [data-part=line] path').first()).toHaveCSS(
+    'stroke',
+    ink,
+  );
+  await expect(page.locator('[data-chart=ranking] [data-part=reach]').first()).toHaveCSS(
+    'background-color',
+    ink,
+  );
   await page.goto('assets/fresh-ui/preview/?component=components&theme=fluent');
   await expect(root).toHaveAttribute('data-preview-ready', 'components');
   const disabled = page.locator('button[data-variant=primary]:disabled').filter(

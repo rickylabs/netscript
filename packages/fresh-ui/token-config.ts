@@ -56,6 +56,11 @@ export {
   THEME_FONT_IDS,
 } from './src/tokens/theme/font-catalog.ts';
 export {
+  CHART_RULES,
+  type ChartChoices,
+  chartSettings,
+} from './src/tokens/theme/chart-settings.ts';
+export {
   formatThemeCode,
   parseThemeCode,
   THEME_CODE_MAX_LENGTH,

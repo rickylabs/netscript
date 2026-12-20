@@ -27,8 +27,9 @@ Deno.test('#2566: home uses shared generated overview without fabricated CRUD or
   const navigation = readTemplateAssetSync(TEMPLATE_KEYS.appNavigation);
   assertStringIncludes(home, "from './dashboard-view.tsx'");
   assertStringIncludes(dashboard, 'data.totals.records.current');
-  assertStringIncludes(dashboard, 'ChartBlock');
-  assertStringIncludes(dashboard, "variant='bar' class='workspace-status-chart'");
+  assertStringIncludes(dashboard, 'OverTime');
+  assertStringIncludes(dashboard, 'Ranking');
+  assertStringIncludes(dashboard, "name='label' value='value'");
   assertEquals(dashboard.includes('generatedPageCount()'), false);
   assertEquals(dashboard.includes('appTheme().label'), false);
   assertStringIncludes(navigation, 'walk(routePatterns)');
@@ -224,11 +225,12 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
     readTemplateAssetSync(TEMPLATE_KEYS.appRoutesComponentsDashboardView),
     variables,
   )
+    .replace(/^import .* from '@netscript\/charts\/.*';/gm, '')
     .replace(
       /^import .* from '@app\/components\/ui\/mod.ts';/m,
       `
       const Box = ({children}: {children?: ComponentChildren}) => <div>{children}</div>;
-      const Badge = Box, Button = Box, ChartBlock = Box, Donut = Box, Progress = Box;
+      const Badge = Box, Button = Box, OverTime = Box, Ranking = Box, Progress = Box;
       const PageHeader = Object.assign(Box, {Layout: Box, Main: Box, Intro: Box, Actions: Box});
       const StatsGrid = Object.assign(Box, {Card: Box});
     `,

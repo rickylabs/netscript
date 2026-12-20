@@ -1,4 +1,9 @@
 import base from '../../../packages/charts/src/styles/base.sheet.ts';
+import axis from '../../../packages/charts/src/styles/axis.sheet.ts';
+import marks from '../../../packages/charts/src/styles/marks.sheet.ts';
+import overTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
+import figure from '../../../packages/charts/src/styles/figure.sheet.ts';
+import ranking from '../../../packages/charts/src/styles/ranking.sheet.ts';
 import trend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import type { ComponentCatalog } from './catalog.ts';
 import {
@@ -78,10 +83,15 @@ export async function* previewAssets(
       content: await Deno.readTextFile(new URL('js/' + file, output)),
     };
   }
-  // Both sites consume the same two CSS modules that the Vite plugin imports in an app.
-  yield await css('charts.css', [base, trend].join('\n'), [
+  // Both sites consume the same CSS modules that the Vite plugin imports in an app.
+  yield await css('charts.css', [base, trend, axis, marks, overTime, figure, ranking].join('\n'), [
     'packages/charts/src/styles/base.sheet.ts',
     'packages/charts/src/styles/trend.sheet.ts',
+    'packages/charts/src/styles/axis.sheet.ts',
+    'packages/charts/src/styles/marks.sheet.ts',
+    'packages/charts/src/styles/over-time.sheet.ts',
+    'packages/charts/src/styles/figure.sheet.ts',
+    'packages/charts/src/styles/ranking.sheet.ts',
   ]);
   yield await css(
     'components.css',

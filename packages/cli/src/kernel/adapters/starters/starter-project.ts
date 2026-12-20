@@ -1,7 +1,7 @@
 import { dirname, join } from '@std/path';
 import { installUiRegistryItems } from '../../application/ui/registry.ts';
 import type { TemplateKey } from '../../assets/manifest.ts';
-import { JSR_SPECIFIERS, netscriptJsrSpecifier } from '../../constants/jsr-specifiers.ts';
+import { netscriptJsrSpecifier } from '../../constants/jsr-specifiers.ts';
 import type { ScaffoldResult } from '../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../domain/scaffold/scaffold-options.ts';
 import type { Starter } from '../../domain/scaffold/starters.ts';
@@ -104,10 +104,6 @@ export function starterConfiguration(
 ): string {
   const config = JSON.parse(source);
   Object.assign(config.imports, { '@std/assert': 'jsr:@std/assert@^1' }, imports);
-  // Local projects resolve the workspace package, including its chart subpaths.
-  if (options.importMode !== 'local') {
-    config.imports['@netscript/charts'] = JSR_SPECIFIERS.charts;
-  }
   config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
   config.tasks.netscript = options.importMode === 'local'
     ? 'deno run -A packages/cli/bin/netscript-dev.ts'
