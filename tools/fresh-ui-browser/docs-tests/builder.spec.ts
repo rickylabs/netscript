@@ -1347,7 +1347,18 @@ test('JSON links give way to regular codes and reset, and file errors keep the p
   const text = JSON.stringify({ version: 2, theme: 'tonal', settings: {} });
   await openCode(page, text);
   await expect(code(page)).toHaveValue('ns2_tonal');
-  await expect(page.locator('[data-builder-status]')).toHaveText('Theme opened.');
+  const status = page.locator('[data-builder-status]');
+  await expect(status).toHaveText('Theme opened.');
+  const command = page.locator('[data-preset-command="new"]');
+  await expect(command).toBeVisible();
+  await expect(command).toContainText('ns2_tonal');
+  if (page.viewportSize()!.width <= 1100) {
+    await page.locator('[data-download-theme]').scrollIntoViewIfNeeded();
+    const note = page.locator('.ns-code + .ns-out-note');
+    await expect(note).toBeInViewport();
+    const box = (await note.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await status.boundingBox())!.y);
+  }
   await codeInput(page).fill('ns2_bloom');
   await page.locator('[data-theme-file]').setInputFiles({
     name: 'broken.json',

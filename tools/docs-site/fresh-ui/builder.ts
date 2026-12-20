@@ -137,10 +137,14 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
 
   let jsonLink: ((code: string) => string) | undefined;
   let previewFragment = '';
+  const leaveJson = (): void => {
+    jsonLink = undefined;
+    previewFragment = '';
+  };
   const read = async (input: string | File): Promise<Look> => {
     const known = themes.find((entry) => entry.dataset.code === input);
     if (known) {
-      jsonLink = undefined;
+      leaveJson();
       return { theme: known.value, settings: {} };
     }
     const module = await import('./preset.ts');
@@ -148,7 +152,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       input,
       themes.map(({ value }) => value),
     );
-    jsonLink = json ? module.previewHash : undefined;
+    if (json) jsonLink = module.previewHash;
+    else leaveJson();
     if (complete) return { theme, settings };
     const look = switchTheme(history.look, theme, locks, shown);
     return settings.icons && !locks.has('icons')
@@ -801,7 +806,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   onClick('[data-undo]', () => step(undo));
   onClick('[data-redo]', () => step(redo));
   onClick('[data-reset]', () => {
-    jsonLink = undefined;
+    leaveJson();
     say('');
     locks.clear();
     showLocks();

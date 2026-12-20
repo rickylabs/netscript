@@ -270,3 +270,12 @@ Deno.test('prepared registry theme applies cached bytes without refetching after
   assertStringIncludes([...deps.fs.getFiles().values()].join('\n'), '#123456');
   assert((await readUiLock('/workspace/apps/dashboard', deps.fs))!.items[URL]);
 });
+
+Deno.test('an oversized local theme is refused before the CLI reads its contents', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  fs.stat = () => Promise.resolve({ isFile: true, isDirectory: false, size: 1_000_000 });
+  fs.readFile = () => {
+    throw new Error('unexpected read');
+  };
+  await assertRejects(() => resolveUiPreset('/large.json', { fs }), Error, '16 KiB');
+});

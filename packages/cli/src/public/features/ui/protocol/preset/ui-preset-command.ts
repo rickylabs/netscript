@@ -4,13 +4,17 @@ import {
   listThemeDocuments,
   readThemeJson,
   THEME_BUILDER_URL,
+  THEME_JSON_LIMIT,
   themeDocumentSchema,
   themePreviewFragment,
   writeThemeJson,
 } from '@netscript/fresh-ui/theme';
 import { Command } from '@cliffy/command';
 import { readAppThemeCode } from '../../../../../kernel/application/ui/v2/presets/read-preset.ts';
-import { isThemeFile } from '../../../../../kernel/application/ui/v2/presets/resolve-preset.ts';
+import {
+  isThemeFile,
+  readThemeFile,
+} from '../../../../../kernel/application/ui/v2/presets/resolve-preset.ts';
 import type { UiRegistryDependencies } from '../../../../../kernel/application/ui/v2/registry-client.ts';
 import {
   decodeUiPreset,
@@ -81,7 +85,7 @@ export function createUiPresetCommand(dependencies: UiPresetCommandDependencies)
     .option('--code', 'Print the theme code for --preset', { conflicts: ['preview'] })
     .action(async (options, source: string) => {
       const base = isThemeFile(source)
-        ? readThemeJson(await dependencies.installDependencies.fs.readFile(source))
+        ? await readThemeFile(source, dependencies.installDependencies.fs)
         : /^https?:/i.test(source)
         ? decodeUiPreset(source)
         : source.trimStart().startsWith('{')
@@ -89,6 +93,9 @@ export function createUiPresetCommand(dependencies: UiPresetCommandDependencies)
         : source;
       let overrides: unknown = {};
       if (options.settings !== undefined) {
+        if (options.settings.length > THEME_JSON_LIMIT) {
+          throw new Error(`Use at most ${THEME_JSON_LIMIT} characters for --settings.`);
+        }
         try {
           overrides = JSON.parse(options.settings);
         } catch {

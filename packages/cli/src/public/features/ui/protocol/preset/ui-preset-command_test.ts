@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert';
+import { THEME_JSON_LIMIT } from '@netscript/fresh-ui/theme';
 import { MemoryFileSystemAdapter } from '../../../../../kernel/adapters/scaffold/memory-fs.ts';
 import { createUiPresetCommand } from './ui-preset-command.ts';
 
@@ -18,6 +19,7 @@ async function run(...args: string[]): Promise<{ lines: string[]; warnings: stri
       ['assets/theme-preset.json', { id: 'studio-cloud' }],
     ] as const
   ) await fs.writeFile(`/app/${path}`, JSON.stringify(content));
+  await fs.writeFile('/app/large.json', ' '.repeat(THEME_JSON_LIMIT) + '{}');
   await fs.createDir('/app/routes');
   await fs.writeFile(
     '/app/assets/tokens.css',
@@ -110,4 +112,14 @@ Deno.test('ui:preset builds from every ID and edits an exported document without
   await assertRejects(() => run('build', 'bloom', '--settings', '{'), Error, '--settings');
   await assertRejects(() => run('build', 'bloom', '--settings', '{"icons":4}'), Error, 'icons');
   await assertRejects(() => run('build', '/app/components.json'), Error, 'version');
+});
+
+Deno.test('ui:preset bounds local JSON and --settings before parsing', async () => {
+  await assertRejects(() => run('build', '/app/large.json'), Error, '16 KiB');
+  const padded = ' '.repeat(THEME_JSON_LIMIT) + '{}';
+  await assertRejects(
+    () => run('build', 'bloom', '--settings', padded),
+    Error,
+    'characters for --settings',
+  );
 });
