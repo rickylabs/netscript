@@ -1,0 +1,29 @@
+/* The type of the default theme, because the width of a text depends on it. */
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 100 1000;
+  src: url('/fonts/dm-sans-latin.woff2') format('woff2');
+}
+body {
+  margin: 0;
+  background: var(--ns-bg);
+  color: var(--ns-fg);
+  font-family: var(--ns-font-sans);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem;
+}
+h1 {
+  margin: 0;
+  font-size: 1rem;
+}
+section {
+  display: grid;
+  gap: 1rem;
+  border: 1px solid var(--ns-border);
+  background: var(--ns-card);
+  padding: 1rem;
+}

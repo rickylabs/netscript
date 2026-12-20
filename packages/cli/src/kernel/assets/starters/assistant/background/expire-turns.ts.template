@@ -1,0 +1,24 @@
+// netscript-workers-resource: {"kind":"job","id":"expire-turns","enabled":true,"entrypoint":"workers/jobs/expire-turns.ts","topic":"default","maxRetries":3,"timeout":30000,"tags":["assistant","turns"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import { assistant, type CallOptions } from '../services.ts';
+
+const payload = z.object({});
+
+export interface ExpireTurnsPorts {
+  turns: {
+    expire(input: undefined, options: CallOptions): Promise<{ expired: number }>;
+  };
+}
+
+/** End open turns whose claim has expired as failed (interrupted) and free their threads. */
+export function createExpireTurnsJob(ports: ExpireTurnsPorts = { turns: assistant.turns }) {
+  return defineJobHandler(payload, async (job) => {
+    job.signal.throwIfAborted();
+    const result = await ports.turns.expire(undefined, { context: { signal: job.signal } });
+    return createSuccessResult(result);
+  });
+}
+
+export const expireTurnsJob = createExpireTurnsJob();
+export default expireTurnsJob;

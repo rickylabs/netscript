@@ -96,9 +96,11 @@ $ netscript init my-app --db postgres --service --yes --dry-run
 A starter is a complete application. `netscript init --list-starters` prints the available starters,
 and `--from` selects one. Without `--from`, the output of `init` does not change.
 
-| Starter | Contents                                                                           |
-| ------- | ---------------------------------------------------------------------------------- |
-| `shop`  | An online shop with a storefront, a checkout, a back office and an order assistant |
+| Starter     | Contents                                                                           |
+| ----------- | ---------------------------------------------------------------------------------- |
+| `shop`      | An online shop with a storefront, a checkout, a back office and an order assistant |
+| `assistant` | An AI assistant with chats, notes, planned tasks and changes that you approve      |
+| `analytics` | Web analytics without cookies, for several workspaces with members and websites    |
 
 ```sh
 netscript init my-shop --from shop --yes

@@ -1,0 +1,221 @@
+/* The marks of `@netscript/charts/marks`. */
+.ns-plot:where([data-chart='axes']) {
+  [data-kind='between'] {
+    :is([data-part='region'], [data-part='over'], [data-part='below']) {
+      position: absolute;
+      inset: 0;
+    }
+    [data-part='over'] {
+      background: color-mix(in oklab, var(--tone) 34%, transparent);
+    }
+    [data-part='below'] {
+      background: repeating-linear-gradient(
+        135deg,
+        var(--plot-quiet) 0 1px,
+        transparent 1px 5px
+      );
+      opacity: 0.7;
+    }
+  }
+
+  /* Names for parts of the axis. */
+  [data-part='groups'] {
+    position: relative;
+    grid-column: plot;
+    block-size: 3rem;
+    margin-block-start: 0.25rem;
+
+    /* Names without totals. */
+    &:not([data-sums]) {
+      block-size: 1.75rem;
+    }
+
+    > span {
+      position: absolute;
+      inset-inline-start: calc((var(--u0) - var(--x0)) * var(--kx) * 100% + 1px);
+      display: flex;
+      flex-wrap: wrap;
+      align-content: start;
+      box-sizing: border-box;
+      inline-size: calc((var(--u1) - var(--u0)) * var(--kx) * 100% - 2px);
+      block-size: 100%;
+      padding-block-start: 0.5rem;
+      overflow: hidden;
+      line-height: 1.25rem;
+      white-space: nowrap;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto;
+        block-size: 0.3125rem;
+        border: 1px solid var(--plot-axis);
+        border-block-start: 0;
+      }
+      &[data-on]::before {
+        border-color: var(--plot-ink);
+      }
+    }
+    /* A text that does not fit wraps under the empty box before it, where nothing shows. */
+    :is(b, em, small) {
+      display: flex;
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      justify-content: center;
+      block-size: 1.25rem;
+      overflow: hidden;
+
+      &::before {
+        content: '';
+        block-size: 100%;
+      }
+    }
+    :is(em, small) {
+      color: var(--plot-label);
+      font-size: inherit;
+    }
+    /*
+     * The short name gets the width that the long one leaves, which is none. Where the long name
+     * does not fit, it wraps to a line that the group cuts off, and the short one has the width.
+     * The total is a little wider than its group, so that no name stands in its line.
+     */
+    b {
+      flex-basis: calc(100% + 0.1px);
+    }
+    small {
+      flex-basis: 0;
+    }
+    em:has(+ small) {
+      flex: 1e5 0 auto;
+      order: 1;
+    }
+  }
+
+  /* A second measure with a scale of its own. */
+  [data-part='strip'] {
+    grid-column: plot;
+    margin-block-start: 0.5rem;
+    color: var(--plot-label);
+  }
+  [data-part='strip-bars'] {
+    --y0: 0;
+    --ky: 1;
+    position: relative;
+    block-size: 2rem;
+    margin-block-start: 0.25rem;
+
+    /* The line at zero. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: calc(var(--l) * 100%);
+      border-block-start: 1px solid var(--plot-axis);
+      translate: 0 100%;
+    }
+    > [data-part='bar'] {
+      --r: 0px;
+      --seam: 0px;
+    }
+    > [data-dim] {
+      --tone: var(--plot-quiet);
+      --dim: 55%;
+    }
+  }
+
+  /* The whole axis in small. */
+  [data-part='brush'] {
+    --knob: 0.625rem;
+    position: relative;
+    grid-column: plot;
+    block-size: 2.75rem;
+    margin-block-start: 0.625rem;
+    border-radius: var(--plot-radius);
+    background: var(--plot-track);
+    isolation: isolate;
+
+    > svg {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      overflow: clip;
+      scale: var(--flow) 1;
+
+      > path {
+        fill: color-mix(in oklab, var(--tone) 34%, transparent);
+      }
+    }
+    > [data-part='window'] {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc(var(--from) * 100%) calc((1 - var(--to)) * 100%);
+      border: 1.25px solid var(--tone);
+      border-radius: inherit;
+      background: color-mix(in oklab, var(--tone) 10%, transparent);
+      cursor: grab;
+      touch-action: none;
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+    > input {
+      --handle:
+        linear-gradient(var(--tone) 0 0) 35% 50% / 1px 0.5rem no-repeat,
+        linear-gradient(var(--tone) 0 0) 70% 50% / 1px 0.5rem no-repeat,
+        var(--plot-surface);
+      /* The transparent border is part of the target, and the handle is drawn inside it. */
+      --target: calc((2.75rem - 1.375rem) / 2) calc((var(--knob) - 0.625rem) / 2);
+      position: absolute;
+      inset-block: 0;
+      inset-inline: calc(var(--knob) / -2);
+      appearance: none;
+      inline-size: calc(100% + var(--knob));
+      block-size: 100%;
+      margin: 0;
+      outline: none;
+      background: none;
+      pointer-events: none;
+
+      /* Where the two handles meet, the one that can still move is on top. */
+      &:first-of-type {
+        z-index: calc(var(--from) * 2 - 0.5);
+      }
+      &::-webkit-slider-thumb {
+        appearance: none;
+        box-sizing: border-box;
+        inline-size: var(--knob);
+        block-size: 2.75rem;
+        border: solid transparent;
+        border-width: var(--target);
+        background: var(--handle);
+        background-clip: padding-box;
+        box-shadow: none;
+        cursor: ew-resize;
+        pointer-events: auto;
+      }
+      &::-moz-range-thumb {
+        box-sizing: border-box;
+        inline-size: var(--knob);
+        block-size: 2.75rem;
+        border: solid transparent;
+        border-width: var(--target);
+        border-radius: 0;
+        background: var(--handle);
+        background-clip: padding-box;
+        cursor: ew-resize;
+        pointer-events: auto;
+      }
+      &:focus-visible::-webkit-slider-thumb {
+        outline: var(--plot-ring);
+      }
+      &:focus-visible::-moz-range-thumb {
+        outline: var(--plot-ring);
+      }
+    }
+    @media (pointer: coarse) {
+      --knob: 2.75rem;
+    }
+  }
+}

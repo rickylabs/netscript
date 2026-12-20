@@ -1,0 +1,43 @@
+/** The parts of an answer that the open page shows, from the events of the worker. */
+import { toolDisplayTitle } from '../../../ai/tools.ts';
+
+/** A part of an answer. The stream adds to an answer that is on its way. */
+export type ShownPart =
+  | { readonly type: 'text'; text: string }
+  | {
+    readonly type: 'tool-call';
+    readonly id: string;
+    readonly title: string;
+    state: 'running' | 'done' | 'pending' | 'error';
+    readonly input?: Readonly<Record<string, unknown>>;
+    readonly result?: string | null;
+  };
+
+/** One event of the stream, with the fields that the page needs. */
+export interface StreamChunk {
+  readonly type: string;
+  readonly delta?: string;
+  readonly toolCallId?: string;
+  readonly toolCallName?: string;
+}
+
+/** Add one event to the parts of the answer. The result of a tool comes at the end. */
+export function addChunk(parts: ShownPart[], chunk: StreamChunk): void {
+  const tool = parts.find((part) => part.type === 'tool-call' && part.id === chunk.toolCallId);
+  const last = parts.at(-1);
+  // After a crash, another worker starts the answer again in the same stream.
+  if (chunk.type === 'RUN_STARTED') parts.length = 0;
+  else if (chunk.type === 'TEXT_MESSAGE_CONTENT') {
+    if (last?.type === 'text') last.text += chunk.delta ?? '';
+    else parts.push({ type: 'text', text: chunk.delta ?? '' });
+  } else if (chunk.type === 'TOOL_CALL_START' && chunk.toolCallId && chunk.toolCallName) {
+    parts.push({
+      type: 'tool-call',
+      id: chunk.toolCallId,
+      title: toolDisplayTitle(chunk.toolCallName),
+      state: 'running',
+    });
+  } else if (chunk.type === 'TOOL_CALL_RESULT' && tool?.type === 'tool-call') {
+    tool.state = 'done';
+  }
+}

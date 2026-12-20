@@ -61,7 +61,7 @@ function WorkspacesView(
         </ReportSection>
       )}
       <ReportSection title='New workspace'>
-        <form class='site-form' method='post' f-client-nav={false}>
+        <form class='page-form' method='post' f-client-nav={false}>
           <TextField
             name='name'
             label='Name'

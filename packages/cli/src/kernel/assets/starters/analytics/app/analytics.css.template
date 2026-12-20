@@ -47,21 +47,7 @@
   align-items: center;
   gap: var(--ns-space-3);
 }
-.form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ns-space-2);
-}
-.site-form {
-  display: grid;
-  justify-items: start;
-  gap: var(--ns-space-4);
-  max-width: 28rem;
-}
-.site-form > :not(button) {
-  width: 100%;
-}
-.site-form.funnel-form {
+.page-form.funnel-form {
   max-width: 48rem;
 }
 .funnel-fields {

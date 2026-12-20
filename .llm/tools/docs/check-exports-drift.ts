@@ -331,6 +331,17 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'charts',
+    packagePath: 'packages/charts',
+    docPath: 'docs/site/reference/charts/index.md',
+    packageName: '@netscript/charts',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason: 'All five published entrypoints are maintained as one complete reference surface.',
+    },
+  },
+  {
     name: 'cli',
     packagePath: 'packages/cli',
     docPath: 'docs/site/reference/cli/index.md',

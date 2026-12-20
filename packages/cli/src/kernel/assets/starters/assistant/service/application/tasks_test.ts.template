@@ -1,0 +1,223 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import type { Task, Turn } from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { AssistantValidationError } from './errors.ts';
+import { createTasks, type TaskStore } from './tasks.ts';
+import { createTurns, type ModelCatalog, type TurnStore } from './turns.ts';
+
+const NOW = new Date('2026-03-10T10:00:00.000Z');
+const THREAD_ID = '00000000-0000-4000-8000-000000000001';
+const TASK_1 = '00000000-0000-4000-8000-000000000002';
+const TASK_2 = '00000000-0000-4000-8000-000000000003';
+const TASK_3 = '00000000-0000-4000-8000-000000000004';
+const TURN_1 = '00000000-0000-4000-8000-000000000011';
+const TURN_3 = '00000000-0000-4000-8000-000000000013';
+
+const models: ModelCatalog = {
+  list: () => [{ id: 'local:test', name: 'Local test model', provider: 'local' }],
+  isAvailable: (id) => id === 'local:test',
+  defaultModel: () => ({ id: 'local:test', name: 'Local test model', provider: 'local' }),
+};
+
+function makeTurn(id: string, taskId: string): Turn {
+  return {
+    id,
+    threadId: THREAD_ID,
+    kind: 'task',
+    status: 'queued',
+    model: 'local:test',
+    userMessage: 'Run brief',
+    parts: [],
+    errorReason: null,
+    attempt: 0,
+    stopRequested: false,
+    tokensIn: 0,
+    tokensOut: 0,
+    durationMs: 0,
+    taskId,
+    createdAt: NOW.toISOString(),
+    finishedAt: null,
+  };
+}
+
+Deno.test('tasks.create and tasks.update share the past-once refusal rule unless paused', async () => {
+  const baseTask: Task = {
+    id: TASK_1,
+    threadId: THREAD_ID,
+    title: 'Daily brief',
+    message: 'Run brief',
+    model: 'local:test',
+    schedule: { kind: 'daily', timeOfDay: '09:00', timezone: 'UTC' },
+    paused: false,
+    nextRunAt: '2026-03-11T09:00:00.000Z',
+    lastRunAt: null,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const turnStore: TurnStore = {
+    get: () => Promise.resolve(null),
+    createTurn: () => Promise.resolve({ ok: false, reason: 'not-found' }),
+    failUnstarted: () => Promise.resolve(null),
+    findForRetry: () => Promise.resolve(null),
+    stop: () => Promise.resolve(null),
+    claim: () => Promise.resolve({ claimed: false, status: null }),
+    renew: () => Promise.resolve({ active: false, stopped: true }),
+    finish: () => Promise.resolve({ finished: false }),
+    expire: () => Promise.resolve({ expired: 0 }),
+  };
+
+  const taskStore: TaskStore = {
+    list: () => Promise.resolve([baseTask]),
+    get: () => Promise.resolve(baseTask),
+    create: (_u, input) =>
+      Promise.resolve({
+        ...baseTask,
+        paused: input.paused,
+        nextRunAt: input.nextRunAt?.toISOString() ?? null,
+      }),
+    update: (_u, input) =>
+      Promise.resolve({
+        ok: true,
+        task: {
+          ...baseTask,
+          paused: input.paused,
+          nextRunAt: input.nextRunAt?.toISOString() ?? null,
+        },
+      }),
+    remove: () => Promise.resolve(true),
+    listForTurn: () => Promise.resolve([baseTask]),
+    listDueIds: () => Promise.resolve([]),
+    claimDueTask: () => Promise.resolve({ status: 'skipped' }),
+  };
+
+  const turns = createTurns({
+    store: turnStore,
+    queue: { enqueue: () => Promise.resolve() },
+    models,
+    dailyLimit: 100_000,
+    now: () => NOW,
+  });
+  const tasks = createTasks({
+    store: taskStore,
+    turns,
+    models,
+    dailyLimit: 100_000,
+    now: () => NOW,
+  });
+
+  const pastOnce = {
+    kind: 'once' as const,
+    runDate: '2026-03-09',
+    timeOfDay: '09:00',
+    timezone: 'UTC',
+  };
+  await assertRejects(
+    () =>
+      tasks.create('u-1', { title: 'Past', message: 'Late', schedule: pastOnce, paused: false }),
+    AssistantValidationError,
+  );
+  await assertRejects(
+    () =>
+      tasks.update('u-1', {
+        taskId: TASK_1,
+        threadId: THREAD_ID,
+        title: 'Past',
+        message: 'Late',
+        schedule: pastOnce,
+        paused: false,
+      }),
+    AssistantValidationError,
+  );
+
+  // Paused past once tasks are allowed on both create and update.
+  const pausedUpdate = await tasks.update('u-1', {
+    taskId: TASK_1,
+    threadId: THREAD_ID,
+    title: 'Past paused',
+    message: 'Late',
+    schedule: pastOnce,
+    paused: true,
+  });
+  assertEquals(pausedUpdate.paused, true);
+  assertEquals(pausedUpdate.nextRunAt, null);
+});
+
+Deno.test('startDue enqueues each turn right after its transaction, takes fresh time per task, and isolates a failing task', async () => {
+  const events: string[] = [];
+  const claimTimes: string[] = [];
+  let tick = 0;
+  const clock = () => new Date(NOW.getTime() + tick++ * 1_000);
+  const turnStore: TurnStore = {
+    get: () => Promise.resolve(null),
+    createTurn: () => Promise.resolve({ ok: false, reason: 'not-found' }),
+    failUnstarted: () => Promise.resolve(null),
+    findForRetry: () => Promise.resolve(null),
+    stop: () => Promise.resolve(null),
+    claim: () => Promise.resolve({ claimed: false, status: null }),
+    renew: () => Promise.resolve({ active: false, stopped: true }),
+    finish: () => Promise.resolve({ finished: false }),
+    expire: () => Promise.resolve({ expired: 0 }),
+  };
+
+  const taskStore: TaskStore = {
+    list: () => Promise.resolve([]),
+    get: () => Promise.resolve(null),
+    create: () => Promise.resolve(null),
+    update: () => Promise.resolve({ ok: false, reason: 'task-not-found' }),
+    remove: () => Promise.resolve(false),
+    listForTurn: () => Promise.resolve(null),
+    listDueIds: () => Promise.resolve([TASK_1, TASK_2, TASK_3]),
+    claimDueTask(taskId, options) {
+      events.push(`claim:${taskId}`);
+      claimTimes.push(options.now.toISOString());
+      if (taskId === TASK_2) return Promise.reject(new Error('transient db error'));
+      const turnId = taskId === TASK_1 ? TURN_1 : TURN_3;
+      return Promise.resolve({
+        status: 'started',
+        userId: 'u-1',
+        started: {
+          thread: {
+            id: THREAD_ID,
+            title: 'Brief',
+            busy: true,
+            busyTurnId: turnId,
+            createdAt: NOW.toISOString(),
+            updatedAt: NOW.toISOString(),
+          },
+          turn: makeTurn(turnId, taskId),
+        },
+      });
+    },
+  };
+
+  const turns = createTurns({
+    store: turnStore,
+    queue: {
+      enqueue: (id) => {
+        events.push(`enqueue:${id}`);
+        return Promise.resolve();
+      },
+    },
+    models,
+    dailyLimit: 100_000,
+    now: clock,
+  });
+  const tasks = createTasks({ store: taskStore, turns, models, dailyLimit: 100_000, now: clock });
+
+  const due = await tasks.startDue();
+  assertEquals(due, { started: 2, skippedBusy: 0 });
+  // Each task got a fresh timestamp from now().
+  assertEquals(claimTimes, [
+    '2026-03-10T10:00:01.000Z',
+    '2026-03-10T10:00:02.000Z',
+    '2026-03-10T10:00:03.000Z',
+  ]);
+  // Turn 1 is enqueued immediately after Task 1's claim, before Task 2 fails, and Task 3 still runs.
+  assertEquals(events, [
+    `claim:${TASK_1}`,
+    `enqueue:${TURN_1}`,
+    `claim:${TASK_2}`,
+    `claim:${TASK_3}`,
+    `enqueue:${TURN_3}`,
+  ]);
+});

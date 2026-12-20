@@ -44,6 +44,7 @@ const REFERENCE_UNITS = [
   'auth-kv-oauth',
   'auth-workos',
   'aspire',
+  'charts',
   'cli',
   'config',
   'contracts',

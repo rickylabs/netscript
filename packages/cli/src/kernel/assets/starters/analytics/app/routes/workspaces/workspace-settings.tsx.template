@@ -16,7 +16,7 @@ function WorkspaceSettingsView({ name, form }: { name: string; form?: WorkspaceF
     <div class='workspace-page'>
       <PageHeader class='workspace-heading' title='Workspace settings' description={name} />
       {form?.problem && <Alert variant='destructive' title={form.problem} />}
-      <form class='site-form' method='post' f-client-nav={false}>
+      <form class='page-form' method='post' f-client-nav={false}>
         <TextField
           name='name'
           label='Name'
