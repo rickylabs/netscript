@@ -35,6 +35,40 @@ test('changing the preset replaces its component sheets and keeps the selected o
 
 for (const theme of ['cupertino', 'tonal']) {
   test(
+    `${theme} keeps keyboard focus below the sticky bar on the way back to filters`,
+    async ({ page }, info) => {
+      test.skip(info.project.use.viewport!.width !== 390, 'The narrow order toolbar wraps.');
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(`assets/fresh-ui/preview/?component=orders&theme=${theme}`);
+        await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+        await page.evaluate(() => document.fonts.ready);
+        await page.getByRole('checkbox', { name: 'Select SO-10480' }).check();
+        const search = page.getByRole('searchbox', { name: 'Find an order' });
+        const filter = page.getByRole('button', { name: 'Filter', exact: true });
+        const bar = page.locator('.ns-dashboard__topbar');
+        for (let i = 0; i < 10; i++) {
+          await page.keyboard.press('Shift+Tab');
+          const current = page.locator(':focus');
+          const top = await current.evaluate((el) => el.getBoundingClientRect().top);
+          expect(top).toBeGreaterThanOrEqual(
+            await bar.evaluate((el) => el.getBoundingClientRect().bottom),
+          );
+          if (await filter.evaluate((el) => el === document.activeElement)) {
+            await page.keyboard.press('Shift+Tab');
+            break;
+          }
+        }
+        await expect(search).toBeFocused();
+        expect(await search.evaluate((el) => el.getBoundingClientRect().top))
+          .toBeGreaterThanOrEqual(
+            await bar.evaluate((el) => el.getBoundingClientRect().bottom),
+          );
+      }
+    },
+  );
+
+  test(
     `${theme} overview trends show just the marks in the figure slots`,
     async ({ page }, info) => {
       await page.goto(`assets/fresh-ui/preview/?component=overview&theme=${theme}`);

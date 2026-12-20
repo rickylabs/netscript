@@ -19,6 +19,8 @@ a { color: var(--ns-fg); }
 @media (max-width: 600px) { body { padding: var(--ns-space-3); } }
 
 /* Acme screens: only the layout between registry components, with roles of the theme. */
+/* Leave the focused control below the sticky bar when tabbing back up the screen. */
+html:has(.shop-app) { scroll-padding-block-start: calc(var(--ns-topbar-height) + var(--ns-space-4)); }
 body:has(.shop-app) { padding: 0; }
 .shop-page { display: grid; gap: var(--ns-space-6); min-width: 0; max-width: 1280px; container-type: inline-size; }
 .shop-page > .ns-page-header { padding-block: 0; }
