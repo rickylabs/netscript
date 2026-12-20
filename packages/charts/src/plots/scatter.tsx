@@ -109,7 +109,7 @@ const REACH = 48;
 const HEIGHT = [180, 480] as const;
 const EXTENTS = [[180, 440], [400, 720], [660, 1800]] as const;
 
-const at = (u: number, v: number) => variables({ '--x': u, '--y': v });
+const placeAt = (u: number, v: number) => variables({ '--x': u, '--y': v });
 
 /** Clip a ratio segment `(0, y0) -> (1, y1)` to `y in [0, 1]` so SVG coordinates stay finite. */
 function clipLine(
@@ -119,14 +119,13 @@ function clipLine(
   if (!Number.isFinite(y0) || !Number.isFinite(y1)) return undefined;
   const half = y1 / 2 - y0 / 2;
   if (half === 0) return y0 >= 0 && y0 <= 1 ? [[0, 1], [y0, y1]] : undefined;
-  const t0 = (-y0 / 2) / half;
-  const t1 = (0.5 - y0 / 2) / half;
-  const [ta, ya, tb, yb] = half > 0 ? [t0, 0, t1, 1] : [t1, 1, t0, 0];
-  const lo = Math.max(0, ta);
-  const hi = Math.min(1, tb);
+  // Where the line crosses the bottom and the top. Inside of the plot, it keeps its own ends.
+  const crossings = [-y0 / 2 / half, (0.5 - y0 / 2) / half];
+  const lo = Math.max(0, Math.min(...crossings));
+  const hi = Math.min(1, Math.max(...crossings));
   if (lo > hi) return undefined;
-  const start = lo === 0 && y0 >= 0 && y0 <= 1 ? y0 : ya;
-  const end = hi === 1 && y1 >= 0 && y1 <= 1 ? y1 : yb;
+  const up = Number(half > 0);
+  const [start, end] = [lo ? 1 - up : y0, hi < 1 ? up : y1];
   return [[lo, hi], [start, end]];
 }
 
@@ -141,7 +140,6 @@ interface Placed {
 
 /** What a reader learns about a point: its name, optional link and its two values. */
 interface Reading {
-  readonly point: Placed;
   readonly name: string;
   readonly href?: string;
   readonly rows: readonly (readonly [label: string, value: string])[];
@@ -159,11 +157,11 @@ function Reader({ points, read, title, messages, children }: {
   const [at, setAt] = useState(-1);
   // New data can have fewer points.
   const point: Placed | undefined = points[at];
-  const under = (event: TargetedPointerEvent<HTMLElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const part = (event.clientX - box.left) / box.width;
-    const fromRight = getComputedStyle(event.currentTarget).direction === 'rtl';
-    const place = { u: fromRight ? 1 - part : part, v: (box.bottom - event.clientY) / box.height };
+  const under = ({ currentTarget, clientX, clientY }: TargetedPointerEvent<HTMLElement>) => {
+    const box = currentTarget.getBoundingClientRect();
+    const part = (clientX - box.left) / box.width;
+    const fromRight = getComputedStyle(currentTarget).direction === 'rtl';
+    const place = { u: fromRight ? 1 - part : part, v: (box.bottom - clientY) / box.height };
     setAt(closestPoint(points, place, box, REACH));
   };
   const reading = point && read(point);
@@ -182,7 +180,7 @@ function Reader({ points, read, title, messages, children }: {
       )}
       onKeyDown={inBrowser((event) => {
         if (event.key !== 'Escape') return;
-        (event.currentTarget.querySelector('[data-part=keys]') as HTMLElement | null)?.focus();
+        event.currentTarget.querySelector('input')?.focus();
         setAt(-1);
       })}
     >
@@ -202,7 +200,7 @@ function Reader({ points, read, title, messages, children }: {
         />
       )}
       {reading && (
-        <div style={variables({ '--x': point.u, '--y': point.v })}>
+        <div style={placeAt(point.u, point.v)}>
           <i data-part='cursor' aria-hidden='true' />
           <div
             data-part='readout'
@@ -309,11 +307,10 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
     ],
     [data, ratios, log],
   );
-  const read = (point: Placed): Reading => ({
-    point,
-    name: point.name,
-    href: safeHref(href?.(data[point.row])),
-    rows: [[xLabel, texts.full(rawX[point.row])], [yLabel, texts.full(rawY[point.row])]],
+  const read = ({ row, name }: Placed): Reading => ({
+    name,
+    href: safeHref(href?.(data[row])),
+    rows: [[xLabel, texts.full(rawX[row])], [yLabel, texts.full(rawY[row])]],
   });
   /** The reader keeps this element, so a movement of the pointer does not touch the points. */
   const drawing = (blank: boolean): VNode => {
@@ -325,7 +322,6 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
     const places = EXTENTS.map((width) =>
       crossLabels(points, dot / 2, lines, { width, height: HEIGHT })
     );
-    const toneOf = (row: number) => focus ? focus(data[row]) ?? 'quiet' : 1;
     return (
       <div
         data-part='points'
@@ -333,8 +329,8 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
         data-many={points.length > 100 || undefined}
         style={variables({ '--dot': dot })}
       >
-        {x.ticks.map((tick) => <i key={tick} data-part='rule-x' style={at(x.at(tick), 0)} />)}
-        {y.ticks.map((tick) => <i key={tick} data-part='rule-y' style={at(0, y.at(tick))} />)}
+        {x.ticks.map((tick) => <i key={tick} data-part='rule-x' style={placeAt(x.at(tick), 0)} />)}
+        {y.ticks.map((tick) => <i key={tick} data-part='rule-y' style={placeAt(0, y.at(tick))} />)}
         <svg viewBox='0 -1000 1000 1000' preserveAspectRatio='none'>
           {lines.map((line, i) => {
             const clipped = clipLine(line.at(0), line.at(1));
@@ -347,21 +343,21 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
             );
           })}
         </svg>
-        {points.map(({ row, u, v, focus }) => (
+        {points.map(({ row, u, v, focus: marked }) => (
           <i
             key={keys[row]}
             data-part='point'
             data-sign={props.sign?.(data[row])}
-            data-tone={toneOf(row)}
-            data-focus={focus || undefined}
-            style={at(u, v)}
+            data-tone={focus ? focus(data[row]) ?? 'quiet' : 1}
+            data-focus={marked || undefined}
+            style={placeAt(u, v)}
           />
         ))}
         {lines.map(({ label, at: height }, i) =>
           places.map(({ lines }, size) => {
             const part = lines[i];
             return part !== undefined && (
-              <small key={`${size} ${i}`} data-size={size} style={at(part, height(part))}>
+              <small key={`${size} ${i}`} data-size={size} style={placeAt(part, height(part))}>
                 <bdi>{label}</bdi>
               </small>
             );
@@ -382,7 +378,7 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
               data-wide={sides[2]}
               href={address}
               tabIndex={address === undefined ? undefined : -1}
-              style={at(u, v)}
+              style={placeAt(u, v)}
             >
               <bdi>{name}</bdi>
             </Name>
@@ -416,20 +412,19 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
               })}
             </bdi>
           </p>
-          {Array.from(
-            { length: Math.ceil((data.length - MOST_ROWS) / MOST_ROWS) },
-            (_, chunk) => {
-              const from = (chunk + 1) * MOST_ROWS;
-              const to = Math.min(data.length, from + MOST_ROWS);
-              return (
-                <details key={from} data-part='more'>
-                  <summary>
-                    <bdi>{`${texts.count(from + 1)}–${texts.count(to)}`}</bdi>
-                  </summary>
-                  {rowsTable(from)}
-                </details>
-              );
-            },
+          {data.map((_, from) =>
+            from > 0 && from % MOST_ROWS === 0 && (
+              <details key={from} data-part='more'>
+                <summary>
+                  <bdi>
+                    {`${texts.count(from + 1)}–${
+                      texts.count(Math.min(data.length, from + MOST_ROWS))
+                    }`}
+                  </bdi>
+                </summary>
+                {rowsTable(from)}
+              </details>
+            )
           )}
         </>
       )}
