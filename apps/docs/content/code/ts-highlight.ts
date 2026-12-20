@@ -166,7 +166,9 @@ function wordRole(word: string, source: string, end: number, context: Context): 
   if (previous === 'function' || (previous === '*' && before === 'function')) return 'function';
   if (/^[A-Z][A-Z_\d]+$/.test(word)) return 'type';
   if (key) return functionValue(source, next + colon.length) ? 'function' : 'property';
-  if (!member && KEYWORDS.has(word)) return 'keyword';
+  if (!member && KEYWORDS.has(word)) {
+    return type && word === 'void' && previous !== 'typeof' ? 'type' : 'keyword';
+  }
   if (!member && LITERALS.has(word)) return 'number';
   if (previous === 'new' && /^[A-Z]/.test(word)) return 'type';
   const args = source[next] === '<' ? afterList(source, next, '>') : next;

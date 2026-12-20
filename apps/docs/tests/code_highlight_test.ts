@@ -336,16 +336,18 @@ Deno.test('JSX text braces, compound object types, TSX generic arrows, generic J
     expectRoles(res, { plain: ['a', 'b'] });
   }
 
-  // P2-1 & P2-2: optional method properties and regex literals after export default / if (...)
+  // P2-1 & P2-2: optional method properties, void type vs operator, and regex literals after export default / if (...)
   const optAndRegex = tokens(
     'interface Opts { onDone?: () => void; label?: string; }\n' +
       'export default /abc/i;\n' +
-      'if (cond) /def/.test(s);',
+      'if (cond) /def/.test(s);\n' +
+      'void 0;',
   );
   expectRoles(optAndRegex, {
     function: ['onDone', 'test'],
     property: ['label'],
     type: ['Opts', 'void', 'string'],
+    keyword: ['interface', 'export', 'default', 'if', 'void'],
     string: ['/abc/i', '/def/'],
   });
 
@@ -353,16 +355,18 @@ Deno.test('JSX text braces, compound object types, TSX generic arrows, generic J
   const shell = tokens(
     'echo ok\\\\\n' +
       'netscript --port=4200 # comment \\\n' +
+      'deno --version\n' +
       'for item in a b; do echo $item; done',
     'bash',
   );
   expectRoles(shell, {
-    function: ['echo', 'netscript'],
-    tag: ['--port'],
+    function: ['echo', 'netscript', 'deno'],
+    tag: ['--port', '--version'],
     punctuation: ['='],
     comment: ['# comment \\'],
     keyword: ['for', 'in', 'do', 'done'],
     property: ['$item'],
-    plain: ['item'],
+    plain: [' item '],
   });
+  assert(!shell.some(([text, role]) => text.trim() === 'item' && Boolean(role)));
 });
