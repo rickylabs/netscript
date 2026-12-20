@@ -249,6 +249,14 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
   })),
   {
     component: 'badge',
+    props: ['dot'],
+    scenario: 'count',
+    render: () => <Badge dot={false}>12</Badge>,
+    parts: ['label'],
+    attributes: ['data-variant', 'data-emphasis'],
+  },
+  {
+    component: 'badge',
     props: [],
     scenario: 'status',
     render: () => <Badge variant='success'>Ready</Badge>,
