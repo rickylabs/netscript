@@ -134,12 +134,12 @@ The build writes files for coding agents beside the HTML:
 The build compares each copy with its HTML. A heading, a code block, a link or a name in code that
 only one of them has stops the build.
 
-The index at `/reference/` links directly to every published module, command and Fresh UI component. The build
-generates one page per exported module of a published package and one per command. It reads
-`deno doc` output and the CLI command definitions. Edit the JSDoc comment or the command to change
-its description. When a written page has the same address, the complete module stays available under
-`/exports/` and the complete command under `/generated/`. Each address serves HTML and has an
-`index.md` copy.
+The index at `/reference/` links directly to every published module, command and Fresh UI component.
+The build generates one page per exported module of a published package and one per command. It
+reads `deno doc` output and the CLI command definitions. Edit the JSDoc comment or the command to
+change its description. When a written page has the same address, the complete module stays
+available under `/exports/` and the complete command under `/generated/`. Each address serves HTML
+and has an `index.md` copy.
 
 The Fresh UI registry supplies the examples at `/design-system/components/`. Each example runs in
 its own frame. Only `/create/` loads the theme builder controls and their styles.
