@@ -43,6 +43,7 @@ Deno.test('the suites of the starters follow init/setup/start without background
     GATE.ANALYTICS_BUILD,
     GATE.ANALYTICS_START,
     GATE.ANALYTICS_WALKTHROUGH,
+    GATE.ANALYTICS_DATABASE,
     GATE.CLEANUP_ASPIRE_STOP,
   ]);
 });

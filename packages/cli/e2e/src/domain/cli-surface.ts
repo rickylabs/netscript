@@ -87,6 +87,7 @@ export const GATE = {
   ANALYTICS_BUILD: 'analytics.build',
   ANALYTICS_START: 'analytics.start',
   ANALYTICS_WALKTHROUGH: 'analytics.walkthrough',
+  ANALYTICS_DATABASE: 'analytics.database',
   PREFLIGHT_DENO: 'preflight.deno',
   PREFLIGHT_ASPIRE: 'preflight.aspire',
   SCAFFOLD_INIT: 'scaffold.init',

@@ -25,6 +25,8 @@ interface StarterSuite {
   readonly gates: Readonly<
     Record<'init' | 'setup' | 'check' | 'build' | 'start' | 'walkthrough', GateId>
   >;
+  /** Further gates after the walk through the app. */
+  readonly more?: SuiteDefinition['gates'];
 }
 
 /** Follow the documented steps of a starter without any extra wiring. */
@@ -98,6 +100,7 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         generatedAppName(context),
         context.project.projectName,
       ]),
+      ...suite.more ?? [],
       ...createCleanupGates(),
     ],
   };
@@ -138,4 +141,19 @@ export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): Suite
       start: GATE.ANALYTICS_START,
       walkthrough: GATE.ANALYTICS_WALKTHROUGH,
     },
+    more: [
+      commandGate(
+        GATE.ANALYTICS_DATABASE,
+        'Change the same data at the same time on a copy of the database',
+        GATE_PHASE.BEHAVIOR,
+        (context) => [
+          'deno',
+          'run',
+          '-A',
+          `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/showcase/probe-analytics-database.ts`,
+          context.project.projectRoot,
+          context.project.projectName,
+        ],
+      ),
+    ],
   }, overrides);
