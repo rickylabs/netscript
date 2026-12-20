@@ -30,7 +30,7 @@ export const ai_1: readonly ComponentContract[] = [
         'kind': 'boolean',
       },
       'actions': {
-        'kind': 'boolean',
+        'kind': 'slot',
       },
       'followups': {
         'kind': 'boolean',
@@ -108,7 +108,6 @@ export const ai_1: readonly ComponentContract[] = [
     'booleans': [
       'avatar',
       'header',
-      'actions',
       'followups',
       'footer',
     ],
@@ -116,6 +115,10 @@ export const ai_1: readonly ComponentContract[] = [
       {
         'name': 'children',
         'part': 'body',
+      },
+      {
+        'name': 'actions',
+        'part': 'actions',
       },
     ],
     'apg': 'noninteractive presentation',
@@ -262,6 +265,24 @@ export const ai_1: readonly ComponentContract[] = [
         ],
         'default': 'none',
       },
+      'fieldName': {
+        'kind': 'text',
+        'default': 'message',
+        'description': 'Name of the text in the form data.',
+      },
+      'defaultText': {
+        'kind': 'text',
+        'description': 'Text at the start, such as one that the server could not accept.',
+      },
+      'onSubmit': {
+        'kind': 'callback',
+        'description': 'Gets the text. Without it, the browser sends the form.',
+      },
+      'model': {
+        'kind': 'text',
+        'description':
+          'Id of the chosen model. With models, an id that is not in the list means the first one.',
+      },
     },
     'parts': [
       {
@@ -360,6 +381,7 @@ export const ai_1: readonly ComponentContract[] = [
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
       'Utility compatibility anatomy is included for existing shipped helpers; it does not implement a design gap.',
+      'While busy, the text can still be written but nothing can be sent.',
     ],
   },
 ];

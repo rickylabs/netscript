@@ -43,6 +43,7 @@ const grid = () => (
 const message = () => (
   <Message
     message={{ role: 'user', author: { name: 'Ada' }, body: 'Hello' }}
+    actions={<button type='button'>Edit</button>}
   />
 );
 
