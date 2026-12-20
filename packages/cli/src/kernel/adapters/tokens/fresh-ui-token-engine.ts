@@ -6,6 +6,7 @@ import type {
   ManagedTokensMergeResult,
   RebuiltTokensPreserveResult,
 } from '@netscript/fresh-ui/tokens';
+import type { GeneratedSourceFormatterPort } from '../../ports/generated-source-formatter-port.ts';
 import type {
   TokenEngineBuildOptions,
   TokenEngineDefaults,
@@ -14,6 +15,9 @@ import type {
 
 /** Keep Style Dictionary and its source documents out of other command startup paths. */
 export class FreshUiTokenEngine implements TokenEnginePort {
+  /** Format only the engine's generated sheets, before restoring any app-owned CSS. */
+  constructor(private readonly formatter?: Pick<GeneratedSourceFormatterPort, 'formatContent'>) {}
+
   async figmaSources(bundle: unknown): Promise<Readonly<Record<string, string>>> {
     const engine = await import('@netscript/fresh-ui/tokens');
     const snapshot = engine.importFigmaTokenBundle(bundle);
@@ -101,9 +105,14 @@ export class FreshUiTokenEngine implements TokenEnginePort {
         : undefined,
       override: options.override === undefined ? undefined : JSON.parse(options.override),
     });
-    return {
-      preset: result.preset.id,
-      files: result.files,
-    };
+    const files = { ...result.files };
+    if (this.formatter) {
+      for (const name of ['tokens.css', 'guest-tokens.css']) {
+        if (files[name] !== undefined) {
+          files[name] = await this.formatter.formatContent(name, files[name]);
+        }
+      }
+    }
+    return { preset: result.preset.id, files };
   }
 }

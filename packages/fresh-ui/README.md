@@ -289,6 +289,18 @@ NetScript CLI.
 Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
 
+Use `@netscript/fresh-ui/theme` to edit a theme without loading a compiler or an app.
+`listThemeDocuments()` returns the built-in starting documents. `readThemeJson(text)`
+validates an imported file, and `themeDocumentSchema()` returns the schema for editors.
+
+```ts
+import { buildTheme, formatThemeCode, writeThemeJson } from '@netscript/fresh-ui/theme';
+
+const document = buildTheme('studio-cloud', { primary: '#0f7a5a', icons: 'sharp' });
+console.log(writeThemeJson(document));
+console.log(formatThemeCode(document));
+```
+
 Token build metadata is available from `@netscript/fresh-ui/token-config` without
 loading Style Dictionary or the source corpus. See [token contribution and output
 budgets](tokens/README.md). Design preview styles are opt-in through

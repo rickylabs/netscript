@@ -448,3 +448,27 @@ Deno.test('a code that cannot be read changes nothing', async () => {
   );
   assertEquals(deps.fs.getFiles(), before);
 });
+
+Deno.test('apply accepts local JSON and fragment links, and rejects invalid edits before writing', async () => {
+  const { apply, read, deps } = await app();
+  const text = JSON.stringify({
+    version: 2,
+    theme: 'studio-cloud',
+    settings: { primary: '#0f7a5a', icons: 'sharp' },
+  });
+  await deps.fs.writeFile('/app/theme.json', text);
+  for (
+    const input of [
+      '/app/theme.json',
+      'https://example.org/create/#theme=' + encodeURIComponent(text),
+    ]
+  ) {
+    await apply('studio-utility');
+    await apply(input);
+    assertEquals((await read()).code, 'ns2_studio-cloud.primary-0f7a5a.icons-sharp');
+  }
+  await deps.fs.writeFile('/app/broken.json', text.replace('sharp', 'invalid'));
+  const before = deps.fs.getFiles();
+  await assertRejects(() => apply('/app/broken.json'), Error, 'icons');
+  assertEquals(deps.fs.getFiles(), before);
+});

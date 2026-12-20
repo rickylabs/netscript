@@ -1231,3 +1231,91 @@ test('a font that does not load leaves the text readable', async ({ page }) => {
   await expect(preview(page).locator('h1').filter({ visible: true }).first()).toBeVisible();
   await expect(page.locator('[data-builder-status]')).not.toContainText('did not load');
 });
+
+test('JSON preview, paste, edit, download and file import keep the document local', async ({ page }) => {
+  const doc = {
+    version: 2,
+    theme: 'studio-cloud',
+    settings: { primary: '#0f7a5a', icons: 'sharp' },
+  };
+  const hash = '#theme=' + encodeURIComponent(JSON.stringify(doc));
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.method() + ' ' + request.url()));
+  await page.goto('create/' + hash);
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0f7a5a.icons-sharp');
+  await expect(preview(page)).toHaveAttribute('data-icons', 'sharp');
+  await pick(page, 'icons', 'minimal');
+  const edited = 'ns2_studio-cloud.primary-0f7a5a.icons-minimal';
+  await expect(code(page)).toHaveValue(edited);
+  const link = new URL(page.url());
+  expect(link.searchParams.has('preset')).toBe(false);
+  expect(JSON.parse(decodeURIComponent(link.hash.slice(7)))).toEqual({
+    ...doc,
+    settings: { ...doc.settings, icons: 'minimal' },
+  });
+  await page.evaluate(() => location.hash = 'ns-settings');
+  await expect.poll(() => new URL(page.url()).hash).toBe(link.hash);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  const file = await downloading;
+  expect(file.suggestedFilename()).toBe('studio-cloud.json');
+  await openCode(page, JSON.stringify({ version: 2, theme: 'tonal', settings: {} }));
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  const choose = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open JSON file' }).click();
+  await (await choose).setFiles(await file.path());
+  await expect(code(page)).toHaveValue(edited);
+  await expect(preview(page)).toHaveAttribute('data-icons', 'minimal');
+  await page.getByRole('button', { name: 'Undo', exact: true }).filter({ visible: true }).first()
+    .click();
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await page.locator('[data-theme-file]').setInputFiles(await file.path());
+  await expect(code(page)).toHaveValue(edited);
+  await openCode(page, JSON.stringify({ ...doc, settings: { icons: 'unknown' } }));
+  await expect(codeInput(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(code(page)).toHaveValue(edited);
+  await page.reload();
+  await expect(code(page)).toHaveValue(edited);
+  expect(
+    requests.filter((request) => !request.startsWith('GET ') || /0f7a5a|%7B|#theme=/.test(request)),
+  ).toEqual([]);
+});
+
+test('an invalid theme fragment offers a field to correct it', async ({ page }) => {
+  await page.goto('create/#theme=%zz');
+  await expect(codeInput(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('[data-import-message]')).toContainText('Invalid theme preview link');
+  await openCode(page, 'ns2_tonal');
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  expect(new URL(page.url()).hash).toBe('');
+});
+
+test('JSON links give way to regular codes and reset, and file errors keep the paste field', async ({ page }) => {
+  const text = JSON.stringify({ version: 2, theme: 'tonal', settings: {} });
+  await openCode(page, text);
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await expect(page.locator('[data-builder-status]')).toHaveText('Theme opened.');
+  await codeInput(page).fill('ns2_bloom');
+  await page.locator('[data-theme-file]').setInputFiles({
+    name: 'broken.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{'),
+  });
+  await expect(codeInput(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(codeInput(page)).toHaveValue('ns2_bloom');
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await page.evaluate(() => location.hash = 'unrelated');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#unrelated');
+  await openCode(page, 'ns2_bloom');
+  await expect(code(page)).toHaveValue('ns2_bloom');
+  expect(new URL(page.url()).searchParams.get('preset')).toBe('ns2_bloom');
+  await openCode(
+    page,
+    'https://example.org/create/?preset=ns2_bloom#theme=' + encodeURIComponent(text),
+  );
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  expect(new URL(page.url()).hash).toBe('');
+  expect(new URL(page.url()).searchParams.get('preset')).toBe('ns2_studio-utility');
+});

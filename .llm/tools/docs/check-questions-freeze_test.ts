@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { join } from 'jsr:@std/path@^1';
+import { join } from '@std/path';
 import { type DocQuestion, loadQuestions } from '../../../packages/mcp/benchmarks/agent-eval.ts';
 import { checkCopy } from './copy-policy.ts';
 import {
@@ -118,7 +118,15 @@ Deno.test('runFreezeCheck resolves merge-base, fails closed on missing refs, and
       qFile,
       JSON.stringify([sameQuestion, pendingChangedQuestion], null, 2),
     );
-    await git(repo, ['add', qFile]);
+    const protectedFiles = [
+      join(qDir, 'extra/g00.json'),
+      join(qDir, 'hard.json'),
+      join(qDir, '../faults/demo/output.txt'),
+    ];
+    await Deno.mkdir(join(qDir, 'extra'));
+    await Deno.mkdir(join(qDir, '../faults/demo'), { recursive: true });
+    for (const f of protectedFiles) await Deno.writeTextFile(f, '[]');
+    await git(repo, ['add', qFile, ...protectedFiles]);
     await git(repo, ['commit', '-m', 'introduce questions']);
 
     const intro = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
@@ -130,6 +138,23 @@ Deno.test('runFreezeCheck resolves merge-base, fails closed on missing refs, and
     await git(repo, ['merge', '--ff-only', 'feat/add-questions']);
     await git(repo, ['checkout', '-b', 'feat/edit-questions']);
 
+    for (const f of protectedFiles) {
+      await Deno.writeTextFile(f, '[1]');
+      assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, f);
+      await Deno.writeTextFile(f, '[]');
+    }
+    // Post-merge add, delete, and symlink replacement under extra/ must all fail closed.
+    const addedExtra = join(qDir, 'extra/g01.json');
+    await Deno.writeTextFile(addedExtra, '[]');
+    assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, 'add');
+    await Deno.remove(addedExtra);
+
+    await Deno.remove(protectedFiles[0]!);
+    assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, 'delete');
+    await Deno.symlink(qFile, protectedFiles[0]!);
+    assertEquals((await runFreezeCheck({ repoRoot: repo, baseRef: 'next' })).ok, false, 'symlink');
+    await Deno.remove(protectedFiles[0]!);
+    await Deno.writeTextFile(protectedFiles[0]!, '[]');
     // Completing pending changed-API facts passes.
     const completedChanged: DocQuestion = {
       ...pendingChangedQuestion,
@@ -242,7 +267,9 @@ Deno.test('all 112 open benchmark questions pass copy-policy with zero findings'
   assertEquals(questions.length, 112);
   const failures: string[] = [];
   for (const q of questions) {
-    const findings = checkCopy(q.question);
+    const findings = [q.question, ...(q.extra?.wordings ?? []).map((w) => w.question)].flatMap(
+      (text) => checkCopy(text),
+    );
     if (findings.length > 0) {
       failures.push(`${q.id}: ${findings.map((f) => f.rule).join(',')}`);
     }

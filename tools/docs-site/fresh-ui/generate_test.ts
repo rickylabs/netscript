@@ -18,6 +18,11 @@ import {
   TEXT_FONT_IDS,
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import { FONT_PAIRS, FONT_SETTINGS } from './font-choices.ts';
+import {
+  listThemeDocuments,
+  themePreviewFragment,
+  writeThemeJson,
+} from '../../../packages/fresh-ui/theme.ts';
 import { readChoice, writeChoice } from './preset.ts';
 import { builderPage, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
@@ -158,6 +163,40 @@ Deno.test('builder reads theme codes, links, earlier codes and theme ids, and re
   }
   for (const input of ['ns1_broken', 'ns2_unknown', 'ns3_x', 'https://example.com/', '']) {
     await assertRejects(() => readChoice(input, themes), Error);
+  }
+});
+
+Deno.test('the builder opens the catalog, file contents and preview links as complete selections', async () => {
+  const themes = TOKEN_PRESETS.map(({ id }) => id);
+  for (const doc of listThemeDocuments()) {
+    const text = writeThemeJson(doc);
+    const fragment = themePreviewFragment(doc);
+    for (
+      const source of [
+        text,
+        new File([text], 'theme.json'),
+        fragment,
+        'https://example.org/create/' + fragment,
+      ]
+    ) {
+      assertEquals(await readChoice(source, themes), {
+        theme: doc.theme,
+        settings: {},
+        complete: true,
+        json: true,
+      });
+    }
+  }
+  for (
+    const source of [
+      new File(['studio-cloud'], 'theme.json'),
+      new File([' '.repeat(16385)], 'huge.json'),
+      '{"version":1,"theme":"glass"}',
+      '#theme=%zz',
+      '{"version":2,"theme":"glass","settings":{"extra":2}}',
+    ]
+  ) {
+    await assertRejects(() => readChoice(source, themes), Error);
   }
 });
 

@@ -1,3 +1,5 @@
+import { takeDocsRoot } from './docs-root.ts';
+import { type CliCommand, loadPublicCommandTree } from './cli-command-tree.ts';
 import { checkResolvedPluginCaveats } from './plugin-caveat-policy.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './agent-docs-page-carrier.ts';
 import { resolve } from '@std/path';
@@ -145,8 +147,8 @@ export const COMMAND_REFERENCE_PATHS: readonly string[] = [
   'docs/site/cli-reference.md',
 ];
 
-/** Ratified command paths; includes `tokens check`, `ui:theme`, `ui:preset read`, `ui:migrate`, `plugin resource`, and single-service `compile`. */
-export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 119;
+/** Ratified command paths; includes `tokens check`, `ui:theme`, `ui:preset read`, `ui:preset list`, `ui:preset build`, `ui:migrate`, `plugin resource`, and single-service `compile`. */
+export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 121;
 /** Ratified UI preset flags are checked against the live tree as well as the reference prose. */
 export const RATIFIED_UI_PRESET_OPTIONS = [
   { command: 'init', flag: '--preset' },
@@ -238,13 +240,14 @@ export function checkPublicCommandReference(
   return result;
 }
 
-/** Enforce the published golden-path module, alias, and query-dialect vocabulary. */
-export async function checkGoldenPathDocs(
-  dirPath = 'docs/site',
-  rootUrl: URL = root,
-): Promise<GoldenPathDocsResult> {
-  const pages: Array<{ path: string; content: string }> = [];
+interface DocsPage {
+  readonly path: string;
+  readonly content: string;
+}
 
+/** Pages below a folder, without the folders whose name starts with `_`. */
+async function readPages(dirPath: string, rootUrl: URL): Promise<readonly DocsPage[]> {
+  const pages: DocsPage[] = [];
   async function walk(path: string): Promise<void> {
     for await (const entry of Deno.readDir(new URL(path, rootUrl))) {
       const fullPath = `${path}/${entry.name}`;
@@ -255,18 +258,29 @@ export async function checkGoldenPathDocs(
       }
     }
   }
-
   await walk(dirPath);
+  return pages;
+}
+
+function checkGoldenPathPage({ content, path }: DocsPage): void {
+  checkForbiddenGoldenPathTerms(content, path);
+  checkResolvedPluginCaveats(content, path);
+  if (/apps\/[^/\s`]+\/client\.ts/.test(content)) {
+    throw new Error(`${path}: apps/<app>/client.ts is the CSS entry, not a data client`);
+  }
+}
+
+/** Enforce the published golden-path module, alias, and query-dialect vocabulary. */
+export async function checkGoldenPathDocs(
+  dirPath = 'docs/site',
+  rootUrl: URL = root,
+): Promise<GoldenPathDocsResult> {
+  const pages = await readPages(dirPath, rootUrl);
   const queryUtilsPages: string[] = [];
   for (const page of pages) {
-    checkForbiddenGoldenPathTerms(page.content, page.path);
-    checkResolvedPluginCaveats(page.content, page.path);
-    if (/apps\/[^/\s`]+\/client\.ts/.test(page.content)) {
-      throw new Error(`${page.path}: apps/<app>/client.ts is the CSS entry, not a data client`);
-    }
+    checkGoldenPathPage(page);
     if (page.content.includes('createServiceQueryUtils')) queryUtilsPages.push(page.path);
   }
-
   if (
     queryUtilsPages.length !== 1 || queryUtilsPages[0] !== GOLDEN_PATH_QUERY_UTILS_PAGE
   ) {
@@ -465,60 +479,20 @@ async function readShippedAgentDocsCorpus(): Promise<{
 
 /** Materialize the live public CLI registry through its recursive catalog adapter. */
 export async function listPublicCommandPaths(): Promise<readonly string[]> {
-  interface PublicCliHost {
-    readonly cwd: () => string;
-    readonly resolvePath: (path?: string) => string;
-  }
-  interface EnumerableCommand {
-    readonly getName: () => string;
-    readonly getDescription: () => string;
-    readonly getCommands: () => readonly EnumerableCommand[];
-    readonly getOptions: () => readonly { readonly flags: readonly string[] }[];
-  }
-  interface PublicTreeModule {
-    readonly createPublicCommandRegistry: () => {
-      readonly program: (input: Record<string, unknown>) => EnumerableCommand;
-    };
-  }
-  interface PublicDependenciesModule {
-    readonly createPublicCommandDependencies: (host: PublicCliHost) => unknown;
-  }
   interface PublicCatalogModule {
-    readonly PublicCliCommandCatalog: new (root: EnumerableCommand) => {
+    readonly PublicCliCommandCatalog: new (root: CliCommand) => {
       readonly listCommands: () => Promise<readonly { readonly path: string }[]>;
     };
   }
 
-  const treeUrl = new URL(
-    '../../../packages/cli/src/public/features/root/public-command-tree.ts',
-    import.meta.url,
-  ).href;
-  const dependenciesUrl = new URL(
-    '../../../packages/cli/src/public/features/root/public-command-dependencies.ts',
-    import.meta.url,
-  ).href;
   const catalogUrl = new URL(
     '../../../packages/cli/src/public/features/agent/mcp/cli-mcp-adapters.ts',
     import.meta.url,
   ).href;
-  const [treeModule, dependenciesModule, catalogModule] = await Promise.all([
-    import(treeUrl) as Promise<PublicTreeModule>,
-    import(dependenciesUrl) as Promise<PublicDependenciesModule>,
+  const [rootCommand, catalogModule] = await Promise.all([
+    loadPublicCommandTree(),
     import(catalogUrl) as Promise<PublicCatalogModule>,
   ]);
-  const host: PublicCliHost = {
-    cwd: () => Deno.cwd(),
-    resolvePath: (path) => resolve(Deno.cwd(), path ?? '.'),
-  };
-  const rootCommand = treeModule.createPublicCommandRegistry().program({
-    name: 'netscript',
-    version: 'docs-accuracy',
-    description: 'Public command documentation accuracy check',
-    context: {
-      host,
-      dependencies: dependenciesModule.createPublicCommandDependencies(host),
-    },
-  });
   for (const option of RATIFIED_UI_PRESET_OPTIONS) {
     const command = rootCommand.getCommands().find((entry) => entry.getName() === option.command);
     if (!command?.getOptions().some((entry) => entry.flags.includes(option.flag))) {
@@ -583,6 +557,22 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * The rules that hold for every page, for the pages in `docs/content/`.
+ *
+ * The other rules read one old page each and move with the page that replaces it. The reference of
+ * the commands comes from the CLI, so it needs no comparison.
+ */
+export async function runContentAccuracyCheck(rootUrl: URL = root): Promise<void> {
+  const pages = await readPages('docs/content', rootUrl);
+  for (const page of pages) checkGoldenPathPage(page);
+  const imports = await checkFreshRootImports('docs/content', rootUrl);
+  console.log(
+    `docs accuracy: PASS (${pages.length} pages in docs/content, ${imports} valid @netscript/fresh root imports checked)`,
+  );
+}
+
 if (import.meta.main) {
-  await runAccuracyCheck();
+  if (takeDocsRoot(Deno.args).docsRoot === 'docs/content') await runContentAccuracyCheck();
+  else await runAccuracyCheck();
 }

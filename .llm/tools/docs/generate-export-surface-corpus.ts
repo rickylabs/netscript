@@ -20,7 +20,8 @@ interface PackageManifest {
   readonly publish?: unknown;
 }
 
-interface SurfaceSource {
+/** One exported module of a published package, with its file. */
+export interface SurfaceSource {
   readonly packageName: string;
   readonly packageVersion: string;
   readonly subpath: string;
@@ -262,50 +263,23 @@ export async function buildExportSurfaceCorpus(
   const packageNames = [...new Set(sources.map((source) => source.packageName))].sort();
   for (const [index, packageName] of packageNames.entries()) {
     const packageSources = sources.filter((source) => source.packageName === packageName);
-    const plan = exportCorpusDocCommand(
+    const nodes = await documentPackage(
       root,
-      packageSources.map((source) => source.entrypoint),
+      packageSources,
       docOptions,
-      colorInvariantChildEnv,
+      (phase, exitCode) =>
+        docOptions.onChild?.({
+          packageName,
+          ordinal: index + 1,
+          total: packageNames.length,
+          phase,
+          ...(phase === 'complete' ? { exitCode } : {}),
+        }),
     );
-    const command = new Deno.Command(Deno.execPath(), {
-      args: plan.args,
-      cwd: root,
-      env: plan.env,
-      clearEnv: true,
-      stdout: 'piped',
-      stderr: 'piped',
-    });
-    docOptions.onChild?.({
-      packageName,
-      ordinal: index + 1,
-      total: packageNames.length,
-      phase: 'attempt',
-    });
-    const output = await command.output();
-    docOptions.onChild?.({
-      packageName,
-      ordinal: index + 1,
-      total: packageNames.length,
-      phase: 'complete',
-      exitCode: output.code,
-    });
-    if (!output.success) {
-      throw new Error(
-        `deno doc failed for ${packageName}: ${new TextDecoder().decode(output.stderr).trim()}`,
+    for (const [position, source] of packageSources.entries()) {
+      entries.push(
+        ...normalizeDenoDocNode(nodes[position], source.packageName, source.subpath),
       );
-    }
-    const document = JSON.parse(new TextDecoder().decode(output.stdout)) as unknown;
-    if (!isRecord(document) || document.version !== 2 || !isRecord(document.nodes)) {
-      throw new Error(`deno doc for ${packageName} did not emit the Deno 2.9 version-2 JSON shape`);
-    }
-    for (const source of packageSources) {
-      const nodeUrl = toFileUrl(source.entrypoint).href;
-      const node = document.nodes[nodeUrl];
-      if (node === undefined) {
-        throw new Error(`deno doc omitted ${source.packageName}${displaySubpath(source.subpath)}`);
-      }
-      entries.push(...normalizeDenoDocNode(node, source.packageName, source.subpath));
     }
   }
 
@@ -317,7 +291,56 @@ export async function buildExportSurfaceCorpus(
   };
 }
 
-async function discoverSurfaceSources(root: string): Promise<SurfaceSource[]> {
+/**
+ * Run `deno doc --json` once for all modules of one package.
+ *
+ * The result has the node of each module in the order of `packageSources`.
+ */
+export async function documentPackage(
+  root: string,
+  packageSources: readonly SurfaceSource[],
+  docOptions: ExportCorpusDocOptions = {},
+  onPhase: (phase: 'attempt' | 'complete', exitCode?: number) => void = () => {},
+): Promise<readonly unknown[]> {
+  const packageName = packageSources[0]?.packageName;
+  const plan = exportCorpusDocCommand(
+    root,
+    packageSources.map((source) => source.entrypoint),
+    docOptions,
+    colorInvariantChildEnv,
+  );
+  const command = new Deno.Command(Deno.execPath(), {
+    args: plan.args,
+    cwd: root,
+    env: plan.env,
+    clearEnv: true,
+    stdout: 'piped',
+    stderr: 'piped',
+  });
+  onPhase('attempt');
+  const output = await command.output();
+  onPhase('complete', output.code);
+  if (!output.success) {
+    throw new Error(
+      `deno doc failed for ${packageName}: ${new TextDecoder().decode(output.stderr).trim()}`,
+    );
+  }
+  const document = JSON.parse(new TextDecoder().decode(output.stdout)) as unknown;
+  if (!isRecord(document) || document.version !== 2 || !isRecord(document.nodes)) {
+    throw new Error(`deno doc for ${packageName} did not emit the Deno 2.9 version-2 JSON shape`);
+  }
+  const { nodes } = document;
+  return packageSources.map((source) => {
+    const node = nodes[toFileUrl(source.entrypoint).href];
+    if (node === undefined) {
+      throw new Error(`deno doc omitted ${source.packageName}${displaySubpath(source.subpath)}`);
+    }
+    return node;
+  });
+}
+
+/** Every exported module of every published package, sorted by package and subpath. */
+export async function discoverSurfaceSources(root: string): Promise<SurfaceSource[]> {
   const sources: SurfaceSource[] = [];
   for (const collection of ['packages', 'plugins']) {
     const collectionRoot = join(root, collection);

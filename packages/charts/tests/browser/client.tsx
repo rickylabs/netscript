@@ -18,7 +18,8 @@ function normalized(element: HTMLElement): string {
   for (const styled of element.querySelectorAll<HTMLElement>('[style]')) {
     styled.style.cssText = `${styled.style.cssText}`;
   }
-  const html = element.innerHTML;
+  // The language data of two browsers writes 1K and 1k, or 1B and 1bn.
+  const html = element.innerHTML.replace(/(\d) ?(?:[kK]|[mM]|bn|B)(?=\W)/g, '$1 short');
   return COMMAS ? html.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat), /g, '$1 ') : html;
 }
 

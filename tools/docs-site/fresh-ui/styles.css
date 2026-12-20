@@ -335,11 +335,11 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-files li > span { color: var(--ns-muted-fg); line-height: var(--ns-leading-caption); }
 .ns-builder .ns-files li code { padding: 0; background: none; font-size: inherit; }
 .ns-files .ns-terminal { margin-bottom: var(--ns-space-2); }
-.ns-code { display: flex; align-items: center; gap: var(--ns-space-2) var(--ns-space-3); margin-top: var(--ns-space-2); }
+.ns-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2) var(--ns-space-3); margin-top: var(--ns-space-2); }
 .ns-code > label { flex: none; font-size: var(--ns-text-sm); font-weight: var(--ns-weight-strong); }
-.ns-builder .ns-code textarea { display: block; flex: 1; resize: none; background: var(--ns-code-bg); font-family: var(--ns-font-mono); overflow-wrap: anywhere; field-sizing: content; }
+.ns-builder .ns-code textarea { display: block; flex: 1 1 28rem; resize: none; background: var(--ns-code-bg); font-family: var(--ns-font-mono); overflow-wrap: anywhere; field-sizing: content; }
 @supports not (field-sizing: content) { .ns-builder .ns-code textarea { height: 5.5em; resize: vertical; } }
-.ns-code__actions { display: flex; flex: none; flex-wrap: wrap; gap: var(--ns-space-2); }
+.ns-code__actions { display: flex; max-width: 100%; flex: none; margin-inline-start: auto; flex-wrap: wrap; gap: var(--ns-space-2); }
 /* A message stands over the lower edge of the screen, so nothing moves when it comes or goes. */
 .ns-builder__bar { grid-area: 1 / 1 / -1 / 2; align-self: end; position: sticky; bottom: var(--ns-space-4); z-index: 2; justify-self: stretch; pointer-events: none; }
 .ns-builder__bar > :not(.ns-builder__status) { display: none; }
@@ -371,8 +371,6 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-row > summary { grid-template-columns: 100px minmax(0, 1fr) auto; }
   .ns-set:has(> .ns-set__actions) .ns-row__value { padding-inline-end: 60px; }
   .ns-parts > div { grid-template-columns: 96px minmax(0, 1fr); }
-  .ns-code { flex-wrap: wrap; }
-  .ns-code > textarea { flex-basis: 60%; }
 }
 @media (max-width: 1100px) {
   /* The preview comes first. A part of it stays on the screen while the settings scroll by. */
@@ -401,8 +399,9 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder .ns-find input { height: 44px; }
   .ns-find .ns-glyph { inset-block-start: 14px; }
   .ns-files > summary { min-height: 44px; }
-  .ns-code { flex-wrap: wrap; }
   .ns-builder .ns-code textarea { flex-basis: 100%; }
+  .ns-code__actions { margin-inline-start: 0; }
+  .ns-code__actions .ns-button { padding-inline: var(--ns-space-2); }
   /* Phones zoom into a focused field with smaller text. */
   .ns-builder :is(input:not([type='radio'], [type='color'], [type='range']), select) { font-size: 16px; }
   .ns-hue input { height: 44px; }

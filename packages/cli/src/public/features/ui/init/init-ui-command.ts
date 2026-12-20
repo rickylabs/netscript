@@ -45,7 +45,7 @@ export function createUiInitCommand(
     )
     .option(
       '--preset <code:string>',
-      'Theme code (ns2_…), share URL, theme/preset JSON URL, or token preset id',
+      'Theme code (ns2_…), share URL, local theme JSON file, theme/preset URL, or token preset id',
     )
     .option('--force', 'Overwrite existing copied UI files', { default: false })
     .action(async (options: UiInitCommandInput): Promise<void> => {

@@ -57,33 +57,43 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
 
+  &[data-tone],
   [data-tone] {
     --tone: var(--plot-1);
   }
+  &[data-tone='2'],
   [data-tone='2'] {
     --tone: var(--plot-2);
   }
+  &[data-tone='3'],
   [data-tone='3'] {
     --tone: var(--plot-3);
   }
+  &[data-tone='4'],
   [data-tone='4'] {
     --tone: var(--plot-4);
   }
+  &[data-tone='5'],
   [data-tone='5'] {
     --tone: var(--plot-5);
   }
+  &[data-tone='6'],
   [data-tone='6'] {
     --tone: var(--plot-6);
   }
+  &[data-tone='7'],
   [data-tone='7'] {
     --tone: var(--plot-7);
   }
+  &[data-tone='8'],
   [data-tone='8'] {
     --tone: var(--plot-8);
   }
+  &[data-tone='quiet'],
   [data-tone='quiet'] {
     --tone: var(--plot-quiet);
   }
+  &[data-tone='ink'],
   [data-tone='ink'] {
     --tone: var(--plot-ink);
   }

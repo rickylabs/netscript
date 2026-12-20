@@ -110,7 +110,7 @@
 
 @scope (:is([data-chart-marks='hatch'], [data-chart-marks='outline']))
   to (:scope [data-chart-marks]) {
-  :scope .ns-plot [data-part='area'] > [data-part='middle'] {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='area'] > [data-part='middle'] {
     background: repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 5px);
   }
 }

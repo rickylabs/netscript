@@ -361,7 +361,7 @@ export function createPublicCommandDependencies(
   );
 
   const uiRegistryPaths = new DenoUiRegistryPaths();
-  const tokenEngine = new FreshUiTokenEngine();
+  const tokenEngine = new FreshUiTokenEngine(generatedSourceFormatter);
   const uiInstallDependencies = {
     fs,
     transport: new FetchUiRegistry(),
