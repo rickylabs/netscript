@@ -1866,7 +1866,7 @@
         "button"
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "type": "registry:component",
       "files": [
@@ -3216,7 +3216,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ]
     },
     {
@@ -6397,7 +6397,7 @@
       "description": "Number with a button for one less and one for one more, as a form field or as a form action.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.11"
+        "jsr:@netscript/fresh-ui@0.0.12"
       ],
       "files": [
         {
