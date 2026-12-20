@@ -34,6 +34,7 @@ export async function createExampleProject(
   // The CLI reads the schema, and it names each route by the path of its file.
   // Workspace imports, exports and catalog entries shape the flattened deno.json.
   const read = [
+    Deno.readFile(new URL(import.meta.url)),
     Deno.readFile(join(example, SCHEMA)),
     Deno.readFile(join(repoRoot, 'deno.lock')),
     hashFiles(join(repoRoot, 'packages/cli'), /\.(?:ts|tsx|json)$/).then(encode),
@@ -106,6 +107,7 @@ async function scaffold(
       strict: true,
       jsx: 'precompile',
       jsxImportSource: 'preact',
+      types: ['vite/client'],
       lib: ['dom', 'dom.asynciterable', 'dom.iterable', 'deno.ns', 'deno.unstable'],
     },
     imports: { ...imports, ...surface.imports },
