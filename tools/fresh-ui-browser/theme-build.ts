@@ -11,10 +11,11 @@ interface Item {
 
 const root = new URL('../../', import.meta.url);
 const read = (path: string): Promise<string> => Deno.readTextFile(new URL(path, root));
-const { items }: { items: readonly Item[] } = JSON.parse(
-  await read('packages/fresh-ui/registry.json'),
-);
-const sheets = items.find(({ name }) => name === 'style-netscript')!.meta!.netscriptStyleSheets!;
+const registry = async (name: string): Promise<readonly Item[]> =>
+  JSON.parse(await read(`packages/fresh-ui/${name}`)).items;
+const items = await registry('registry.json');
+const sheets = (await registry('registry.docs.json'))
+  .find(({ name }) => name === 'style-netscript')!.meta!.netscriptStyleSheets!;
 
 const css = [await read('packages/fresh-ui/registry/theme/presets/netscript.css')];
 for (const item of items) {

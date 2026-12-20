@@ -6,7 +6,6 @@ const FRESH_UI_ROOT = new URL('../../fresh-ui/', import.meta.url);
 
 const THEME_KEY_PREFIXES = [
   'registry/theme/presets/',
-  'registry/styles/',
   '../../docs/design-system/themes/',
   '../../docs/design-system/token-presets/',
 ] as const;

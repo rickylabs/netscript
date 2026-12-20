@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 158,
+  'total': 157,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -163,13 +163,6 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'kind': 'lib',
     'layer': null,
     'description': 'Shared renderable and component result types for copied registry components.',
-  },
-  {
-    'name': 'netscript-icons',
-    'kind': 'lib',
-    'layer': null,
-    'description':
-      'Icons and marks of the NetScript theme as two icon sets for Icon and IconProvider.',
   },
   {
     'name': 'control-props',

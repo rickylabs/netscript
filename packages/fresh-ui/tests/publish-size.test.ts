@@ -16,12 +16,12 @@ const PUBLISH_BUDGET_BYTES = 5_000_000;
 type CssBudget = { readonly raw: number; readonly gzip: number };
 
 /**
- * Theme CSS, and the stylesheets that a style adds for one theme, are budgeted with their own
- * package; decide on the package-relative path only.
+ * Theme CSS is budgeted with its own package, and the stylesheets of the documentation theme do not
+ * ship; decide on the package-relative path only.
  */
 function isComponentCssSource(path: string): boolean {
   return path.startsWith('registry/') && path.endsWith('.css') &&
-    !path.startsWith('registry/theme/') && !/^registry\/styles\/[^/]+\//.test(path);
+    !path.startsWith('registry/theme/') && !path.startsWith('registry/styles/netscript/');
 }
 
 /** Inventory authored component CSS under one package root, wherever the checkout lives. */

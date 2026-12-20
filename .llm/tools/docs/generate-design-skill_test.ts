@@ -55,7 +55,7 @@ async function fixture(): Promise<URL> {
         ...['studio-utility', 'studio-cloud', 'tonal', 'macos-27'].map((id) => ({
           name: `theme-${id}`,
           type: 'registry:theme',
-          meta: { preset: { id }, netscript: {} },
+          meta: { preset: { id } },
           files: ['DESIGN.md', 'SKILL.md'].map((file) => ({
             path: id === 'macos-27'
               ? `docs/design-system/token-presets/${id}/${file}`
@@ -64,7 +64,6 @@ async function fixture(): Promise<URL> {
           })),
         })),
         { name: 'theme-seed', type: 'registry:theme' },
-        { name: 'theme-own-site', type: 'registry:theme', meta: { preset: { id: 'own-site' } } },
         { name: 'button', type: 'registry:ui' },
       ],
     }),
@@ -123,7 +122,6 @@ Deno.test('current preset links follow registry targets without copying per-them
     assertStringIncludes(skill, 'themes/studio/SKILL.md');
     assertFalse(skill.includes('# macos-27 DESIGN.md'));
     assertFalse(skill.includes('fresh-ui-theme-seed/'));
-    assertFalse(skill.includes('own-site'));
     assertFalse(skill.includes('](../fresh-ui-theme-'));
     assertStringIncludes(skill, 'select `apps/<app>/`');
     assertStringIncludes(skill, 'In a standalone Fresh app, resolve them from its root');

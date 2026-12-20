@@ -300,9 +300,11 @@ resolver and formats as the other themes. `tokens:build` writes `registry/theme/
 and `netscript.json`. `tokens:check` fails when they are old, and `tokens:validate` fails when a pair
 is below its minimum.
 
-The theme has no entry in `TOKEN_PRESETS`, so `/create/`, `ui:theme` and the lists of themes do not
-offer it. Its registry items `theme-netscript` and `style-netscript` have no `meta.netscript`, like
-`style-utility`.
+The theme is for the documentation alone. It has no entry in `TOKEN_PRESETS`, so `/create/`,
+`ui:theme` and the lists of themes do not offer it. Its registry items `theme-netscript`,
+`style-netscript` and `netscript-icons` are in `registry.docs.json`, not in `registry.json`. The
+packages, the MCP server, the hosted registry and `/design` read `registry.json`, so they do not
+have them.
 
 It adds two families of names to the shared roles:
 

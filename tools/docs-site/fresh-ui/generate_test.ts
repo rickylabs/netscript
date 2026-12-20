@@ -146,16 +146,12 @@ Deno.test('builder reads theme codes, links, earlier codes and theme ids, and re
 
 Deno.test('every registered theme and flavor is a selectable, renderable builder choice', async () => {
   const registry: {
-    items: {
-      type: string;
-      meta?: { preset?: { id?: string; flavor?: string }; netscript?: object };
-    }[];
+    items: { type: string; meta?: { preset?: { id?: string; flavor?: string } } }[];
   } = JSON.parse(
     await Deno.readTextFile(new URL('../../../packages/fresh-ui/registry.json', import.meta.url)),
   );
-  const themes = registry.items.filter((item) =>
-    item.type === 'registry:theme' && item.meta?.netscript
-  ).map((item) => item.meta?.preset).filter((preset) => preset?.id);
+  const themes = registry.items.filter((item) => item.type === 'registry:theme')
+    .map((item) => item.meta?.preset).filter((preset) => preset?.id);
   const presets = await presetChoices();
   const ids = presets.map((preset) => preset.id);
   // Registry themes, token presets and builder choices are the same set; none can drift.

@@ -547,11 +547,10 @@ test('every registered preset renders in the builder in light and dark', async (
   const catalog: ComponentCatalog = await (await page.request.get('assets/fresh-ui/catalog.json'))
     .json();
   const registry: {
-    items: { type: string; meta?: { preset?: { id?: string }; netscript?: object } }[];
+    items: { type: string; meta?: { preset?: { id?: string } } }[];
   } = JSON.parse(await readFile(resolve(REPO, 'packages/fresh-ui/registry.json'), 'utf8'));
-  const registered = registry.items.filter((item) =>
-    item.type === 'registry:theme' && item.meta?.netscript
-  ).map((item) => item.meta?.preset?.id).filter(Boolean).sort();
+  const registered = registry.items.filter((item) => item.type === 'registry:theme')
+    .map((item) => item.meta?.preset?.id).filter(Boolean).sort();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('create/');
