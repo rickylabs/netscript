@@ -1,5 +1,6 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import { hexOf, toSrgb } from './color-math.ts';
+import { type CatalogFont, findCatalogFont, THEME_FONT_IDS } from './font-catalog.ts';
 import {
   type BrandRadiusPreset,
   isThemeGray,
@@ -157,6 +158,18 @@ export function parseSurfaceGround(raw: string): ThemeGroundPreset {
   }
   throw new Error(
     `Invalid --ground "${raw}": expected one of ${THEME_GROUND_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate and resolve a catalog font id (`--body`, `--heading`, `--label-font`, `--number-font`). */
+export function parseCatalogFontOption(
+  raw: string,
+  option: '--body' | '--heading' | '--label-font' | '--number-font',
+): CatalogFont {
+  const found = findCatalogFont(raw);
+  if (found) return found;
+  throw new Error(
+    `Invalid ${option} "${raw}": expected one of ${THEME_FONT_IDS.join(', ')}.`,
   );
 }
 

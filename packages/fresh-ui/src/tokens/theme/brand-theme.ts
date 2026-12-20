@@ -6,6 +6,7 @@ import {
   BRAND_RADIUS_KNOBS,
   normalizeBrandFontStack,
   parseBrandColor,
+  parseCatalogFontOption,
   parseSurfaceGray,
   parseSurfaceGround,
   parseSurfaceTint,
@@ -20,6 +21,7 @@ import { closestShade } from './contrast-shades.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
 import { belongsToTheme, checkSegmentedTokensCssContrast } from './css-contrast.ts';
 import { lineAtOffset } from './css-syntax.ts';
+import { deriveFontRoleDeclarations, resolveThemeFontImports } from './font-roles.ts';
 import {
   parseGeneratedBlock,
   type SegmentedTokensCss,
@@ -276,7 +278,26 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       `Invalid --radius "${input.radius}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
     );
   }
+  if (input.font !== undefined && input.body !== undefined) {
+    throw new Error(
+      'Cannot use --font and --body together. Use --body for a catalog font, or --font for a custom CSS font stack.',
+    );
+  }
   const fontStack = input.font !== undefined ? normalizeBrandFontStack(input.font) : undefined;
+  const bodyFont = input.body !== undefined
+    ? parseCatalogFontOption(input.body, '--body')
+    : undefined;
+  const headingFont = input.heading !== undefined
+    ? parseCatalogFontOption(input.heading, '--heading')
+    : undefined;
+  const labelFont = input.labelFont !== undefined
+    ? parseCatalogFontOption(input.labelFont, '--label-font')
+    : undefined;
+  const numberFont = input.numberFont !== undefined
+    ? parseCatalogFontOption(input.numberFont, '--number-font')
+    : undefined;
+  const hasCatalogFont = bodyFont !== undefined || headingFont !== undefined ||
+    labelFont !== undefined || numberFont !== undefined;
   const primary = input.primary !== undefined ? parseBrandColor(input.primary) : undefined;
   const ownDark = input.primaryDark !== undefined
     ? parseBrandColor(input.primaryDark, '--primary-dark')
@@ -391,6 +412,22 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         '--ns-font-kpi': 'var(--ns-font-sans)',
       });
     }
+    if (hasCatalogFont) {
+      Object.assign(
+        layers[scheme].base,
+        deriveFontRoleDeclarations({
+          scheme,
+          language,
+          theme,
+          selections: {
+            body: bodyFont,
+            heading: headingFont,
+            labelFont,
+            numberFont,
+          },
+        }),
+      );
+    }
   }
 
   const selectors = {
@@ -430,6 +467,10 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
 
+  const fontImports = hasCatalogFont
+    ? resolveThemeFontImports({ ...resolved.light.customProps, ...layers.light.base })
+    : undefined;
+
   const changedTokens = [
     ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
   ];
@@ -451,5 +492,10 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(ground ? { ground } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
+    ...(bodyFont ? { body: bodyFont.id } : {}),
+    ...(headingFont ? { heading: headingFont.id } : {}),
+    ...(labelFont ? { labelFont: labelFont.id } : {}),
+    ...(numberFont ? { numberFont: numberFont.id } : {}),
+    ...(fontImports ? { fontImports } : {}),
   };
 }
