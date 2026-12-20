@@ -218,21 +218,25 @@ export function buildOverviewReport(input: {
   };
 }
 
-/** Put the live view together from the events of the last 30 minutes. */
+/** The live view starts with a full minute, so that its rows and its events cover the same time. */
+export function liveWindowStart(now: Date): Date {
+  const minute = Math.floor(now.getTime() / MINUTE_MS);
+  return new Date((minute - LIVE_WINDOW_MINUTES + 1) * MINUTE_MS);
+}
+
+/** Put the live view together from the events since `liveWindowStart`. */
 export function buildLiveReport(
   siteId: number,
   now: Date,
   events: readonly StoredEventRecord[],
 ): LiveReport {
   const nowMs = now.getTime();
-  const currentMinuteMs = Math.floor(nowMs / MINUTE_MS) * MINUTE_MS;
-  const firstMinuteMs = currentMinuteMs - (LIVE_WINDOW_MINUTES - 1) * MINUTE_MS;
+  const firstMinuteMs = liveWindowStart(now).getTime();
   const fiveMinutesAgoMs = nowMs - ACTIVE_WINDOW_MINUTES * MINUTE_MS;
-  const thirtyMinutesAgoMs = nowMs - LIVE_WINDOW_MINUTES * MINUTE_MS;
 
   const inWindow = events.filter((event) => {
     const time = event.occurredAt.getTime();
-    return time >= thirtyMinutesAgoMs && time <= nowMs;
+    return time >= firstMinuteMs && time <= nowMs;
   });
 
   const activeVisitors = new Set<string>();

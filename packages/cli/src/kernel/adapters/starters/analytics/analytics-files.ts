@@ -63,7 +63,7 @@ export function analyticsFiles(
     ],
     [`database/${engine}/scripts/seed.ts`, TEMPLATE_KEYS.analyticsSeed],
     ['workers/services.ts', TEMPLATE_KEYS.analyticsJobServices],
-    ['workers/jobs/store-events.ts', TEMPLATE_KEYS.analyticsStoreEventsJob],
+    ['workers/jobs/store-event.ts', TEMPLATE_KEYS.analyticsStoreEventJob],
     ['workers/jobs/build-totals.ts', TEMPLATE_KEYS.analyticsBuildTotalsJob],
     ['triggers/totals-schedule.ts', TEMPLATE_KEYS.analyticsTotalsSchedule],
     [`apps/${app}/static/collect.js`, TEMPLATE_KEYS.analyticsCollectScript],

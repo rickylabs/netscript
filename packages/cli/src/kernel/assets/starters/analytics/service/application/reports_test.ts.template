@@ -97,7 +97,16 @@ Deno.test('a funnel adds up the days of the period', async () => {
 });
 
 Deno.test('a cursor that the list has not made is refused', () => {
-  for (const cursor of ['not-a-cursor', 'no-date|event-1', '2026-03-10T09:30:00.000Z|']) {
+  for (
+    const cursor of [
+      'not-a-cursor',
+      '20261',
+      'no-date|event-1',
+      '2026-03-10|event-1',
+      '2026-03-10T09:30:00.000Z|',
+      '2026-03-10T09:30:00.000Z|event-1|2',
+    ]
+  ) {
     assertThrows(() => decodeEventCursor(cursor), AnalyticsValidationError);
   }
 });

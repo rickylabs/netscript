@@ -3,8 +3,6 @@
 const DAY_MS = 24 * 60 * 60_000;
 const VISITOR_HASH_BYTES = 16;
 const SALT_BYTES = 32;
-/** Without the salt of a day, nobody can find out which address a hash came from. */
-export const SALT_RETENTION_DAYS = 2;
 
 const encoder = new TextEncoder();
 
@@ -17,11 +15,11 @@ export function utcDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The salts of the days before this one are deleted. */
-export function saltCutoffDay(now: Date): string {
-  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return utcDay(new Date(midnight - SALT_RETENTION_DAYS * DAY_MS));
-}
+/**
+ * The salts of the days before this one are deleted. Without its salt, nobody can find out whether a
+ * hash belongs to an address. Yesterday stays, for the requests around midnight.
+ */
+export const saltCutoffDay = (now: Date): string => utcDay(new Date(now.getTime() - DAY_MS));
 
 export function generateSalt(): string {
   return toHex(crypto.getRandomValues(new Uint8Array(SALT_BYTES)));

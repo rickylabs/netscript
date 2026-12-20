@@ -41,6 +41,7 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
         projectName: 'my-analytics',
         serviceName: 'analytics',
         servicePort: '3001',
+        snapshotIsolation: 'Serializable',
       }).replaceAll("from '@my-analytics/contracts'", `from '${contracts}'`).replace(
         /from '((?:@netscript\/|@orpc\/|@std\/|zod)[^']*)'/g,
         (_, specifier) => `from '${addressOf(specifier)}'`,

@@ -13,6 +13,7 @@ import { buildFunnelReport, countSteps } from '../domain/funnel.ts';
 import {
   buildLiveReport,
   buildOverviewReport,
+  liveWindowStart,
   type PeriodTotalsData,
   reportPeriods,
 } from '../domain/report.ts';
@@ -21,7 +22,6 @@ import { type StoredEventRecord, summarizeDay } from '../domain/visits.ts';
 import { AnalyticsValidationError } from './errors.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
-const LIVE_WINDOW_MS = 30 * 60_000;
 
 export interface EventCursor {
   readonly occurredAt: Date;
@@ -72,13 +72,13 @@ export function encodeEventCursor(
 }
 
 export function decodeEventCursor(raw: string): EventCursor {
-  const separator = raw.indexOf('|');
-  const occurredAt = new Date(raw.slice(0, separator));
-  const eventId = raw.slice(separator + 1);
-  if (Number.isNaN(occurredAt.getTime()) || !eventId) {
-    throw new AnalyticsValidationError('This cursor did not come from the list.', 'cursor');
-  }
-  return { occurredAt, eventId };
+  const [time = '', eventId = ''] = raw.split('|');
+  const occurredAt = new Date(time);
+  const cursor = { occurredAt, eventId };
+  const isOwn = !Number.isNaN(occurredAt.getTime()) &&
+    encodeEventCursor({ occurredAt: occurredAt.toISOString(), eventId }) === raw;
+  if (isOwn && eventId) return cursor;
+  throw new AnalyticsValidationError('This cursor did not come from the list.', 'cursor');
 }
 
 export function createReports(store: ReportStore, now: () => Date = () => new Date()) {
@@ -132,8 +132,7 @@ export function createReports(store: ReportStore, now: () => Date = () => new Da
     async live(workspaceId: number, siteId: number): Promise<LiveReport | null> {
       if (!(await store.siteExists(workspaceId, siteId))) return null;
       const current = now();
-      const from = new Date(current.getTime() - LIVE_WINDOW_MS);
-      const events = await store.eventsSince(workspaceId, siteId, from);
+      const events = await store.eventsSince(workspaceId, siteId, liveWindowStart(current));
       return buildLiveReport(siteId, current, events);
     },
 

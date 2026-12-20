@@ -33,8 +33,6 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
     new Date(invitation.expiresAt).getTime() > current.getTime();
 
   const memberKey = (workspaceId: number, userId: string) => `${workspaceId}:${userId}`;
-  const ownersOf = (workspaceId: number) =>
-    [...members.values()].filter((m) => m.workspaceId === workspaceId && m.role === 'owner').length;
 
   const toDetail = (workspaceId: number, role: WorkspaceRole): WorkspaceDetail => {
     const ws = workspaces.get(workspaceId)!;
@@ -92,30 +90,38 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
         [...members.values()].filter((m) => m.workspaceId === workspaceId).map(toMember),
       );
     },
-    isMember(workspaceId, email) {
-      return Promise.resolve(
-        [...members.values()].some(
-          (m) => m.workspaceId === workspaceId && users.get(m.userId)?.email === email,
-        ),
-      );
-    },
-    changeMemberRole(workspaceId, userId, role) {
-      const existing = members.get(memberKey(workspaceId, userId));
-      if (!existing) return Promise.resolve({ ok: false, reason: 'not-found' });
-      if (existing.role === 'owner' && role !== 'owner' && ownersOf(workspaceId) <= 1) {
-        return Promise.resolve({ ok: false, reason: 'last-owner' });
-      }
-      existing.role = role;
-      return Promise.resolve({ ok: true, member: toMember(existing) });
-    },
-    removeMember(workspaceId, userId) {
-      const existing = members.get(memberKey(workspaceId, userId));
-      if (!existing) return Promise.resolve({ ok: false, reason: 'not-found' });
-      if (existing.role === 'owner' && ownersOf(workspaceId) <= 1) {
-        return Promise.resolve({ ok: false, reason: 'last-owner' });
-      }
-      members.delete(memberKey(workspaceId, userId));
-      return Promise.resolve({ ok: true });
+    changeMembers(workspaceId, work) {
+      return work({
+        roleOf: (userId) => store.memberRole(workspaceId, userId),
+        hasEmail: async (email) =>
+          (await store.listMembers(workspaceId)).some((member) => member.email === email),
+        countOwners: async () =>
+          (await store.listMembers(workspaceId)).filter(({ role }) => role === 'owner').length,
+        changeRole(userId, role) {
+          const member = members.get(memberKey(workspaceId, userId))!;
+          member.role = role;
+          return Promise.resolve(toMember(member));
+        },
+        remove(userId) {
+          members.delete(memberKey(workspaceId, userId));
+          return Promise.resolve();
+        },
+        invite({ email, role, expiresAt }) {
+          const known = [...invitations.values()].find((invitation) =>
+            invitation.workspaceId === workspaceId && invitation.email === email
+          );
+          const invitation = {
+            id: known?.id ?? nextInvitationId++,
+            workspaceId,
+            email,
+            role,
+            expiresAt: expiresAt.toISOString(),
+            createdAt: getNow().toISOString(),
+          };
+          invitations.set(invitation.id, invitation);
+          return Promise.resolve(invitation);
+        },
+      });
     },
     listInvitations(workspaceId, current) {
       return Promise.resolve(
@@ -135,21 +141,6 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
             expiresAt,
           })),
       );
-    },
-    saveInvitation(workspaceId, { email, role, expiresAt }) {
-      const known = [...invitations.values()].find((invitation) =>
-        invitation.workspaceId === workspaceId && invitation.email === email
-      );
-      const invitation = {
-        id: known?.id ?? nextInvitationId++,
-        workspaceId,
-        email,
-        role,
-        expiresAt: expiresAt.toISOString(),
-        createdAt: getNow().toISOString(),
-      };
-      invitations.set(invitation.id, invitation);
-      return Promise.resolve(invitation);
     },
     revokeInvitation(workspaceId, invitationId) {
       return Promise.resolve(
@@ -184,12 +175,12 @@ Deno.test('the last owner can neither leave nor lose the owner role', async () =
   const ws = await useCases.create('u-owner', 'Acme');
 
   await assertRejects(
-    () => useCases.changeRole(ws.id, 'u-owner', 'member'),
+    () => useCases.changeRole(ws.id, 'u-owner', 'u-owner', 'member'),
     AnalyticsValidationError,
     'last owner',
   );
   await assertRejects(
-    () => useCases.removeMember(ws.id, { userId: 'u-owner', role: 'owner' }, 'u-owner'),
+    () => useCases.removeMember(ws.id, 'u-owner', 'u-owner'),
     AnalyticsValidationError,
     'last owner',
   );
@@ -197,18 +188,18 @@ Deno.test('the last owner can neither leave nor lose the owner role', async () =
   // With a second owner, the first one can give the role away.
   const invitation = await useCases.createInvitation(ws.id, 'u-owner', INVITEE.email, 'owner');
   await useCases.acceptInvitation(invitation.id, INVITEE);
-
-  const demoted = await useCases.changeRole(ws.id, 'u-owner', 'member');
+  const demoted = await useCases.changeRole(ws.id, 'u-owner', 'u-owner', 'member');
   assertEquals(demoted?.role, 'member');
-  // Now this person is a member, who can leave but not remove anybody.
-  await assertRejects(
-    () => useCases.removeMember(ws.id, { userId: 'u-owner', role: 'member' }, 'u-invitee'),
-    AnalyticsForbiddenError,
-  );
-  assertEquals(
-    await useCases.removeMember(ws.id, { userId: 'u-owner', role: 'member' }, 'u-owner'),
-    true,
-  );
+
+  // The router checked the role before. These checks are for a role that is lost in between.
+  for (
+    const change of [
+      () => useCases.changeRole(ws.id, 'u-owner', 'u-owner', 'owner'),
+      () => useCases.createInvitation(ws.id, 'u-owner', OTHER.email, 'owner'),
+      () => useCases.removeMember(ws.id, 'u-owner', INVITEE.id),
+    ]
+  ) await assertRejects(change, AnalyticsForbiddenError);
+  assertEquals(await useCases.removeMember(ws.id, 'u-owner', 'u-owner'), true);
 });
 
 Deno.test('an invitation is for one address, for seven days, and for one use', async () => {

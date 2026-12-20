@@ -79,9 +79,9 @@ export function createAnalyticsV1(
 
   return {
     health,
-    collect: contract.collect.handler(({ input, context }) =>
-      intake.collect(input, context.sender)
-    ),
+    collect: contract.collect.handler(async ({ input, context }) => ({
+      accepted: await intake.collect(input, context.sender),
+    })),
     account: {
       get: contract.account.get.handler(({ context }) =>
         workspaces.account(signedInIdentity(context.principal).account)
@@ -115,26 +115,22 @@ export function createAnalyticsV1(
         return { data: [...await workspaces.listMembers(input.workspaceId)] };
       }),
       changeRole: contract.members.changeRole.handler(async ({ input, context, errors }) => {
-        await requireWorkspace(context, input.workspaceId, 'owner', errors);
-        const updated = await workspaces.changeRole(input.workspaceId, input.userId, input.role)
-          .catch((error) => handleDomainError(error, errors));
+        const { account } = await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const updated = await workspaces.changeRole(
+          input.workspaceId,
+          account.id,
+          input.userId,
+          input.role,
+        ).catch((error) => handleDomainError(error, errors));
         if (!updated) {
           notFound({ errors, resourceId: input.userId, message: 'Member not found' });
         }
         return updated;
       }),
       remove: contract.members.remove.handler(async ({ input, context, errors }) => {
-        const { account, role } = await requireWorkspace(
-          context,
-          input.workspaceId,
-          'member',
-          errors,
-        );
-        const removed = await workspaces.removeMember(
-          input.workspaceId,
-          { userId: account.id, role },
-          input.userId,
-        ).catch((error) => handleDomainError(error, errors));
+        const { account } = await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const removed = await workspaces.removeMember(input.workspaceId, account.id, input.userId)
+          .catch((error) => handleDomainError(error, errors));
         if (!removed) {
           notFound({ errors, resourceId: input.userId, message: 'Member not found' });
         }
@@ -199,7 +195,9 @@ export function createAnalyticsV1(
       }),
     },
     events: {
-      store: contract.events.store.handler(({ input }) => intake.store(input.events)),
+      store: contract.events.store.handler(async ({ input }) => ({
+        stored: await intake.store(input),
+      })),
       list: contract.events.list.handler(async ({ input, context, errors }) => {
         await requireWorkspace(context, input.workspaceId, 'member', errors);
         const page = await reports.listEvents(input)

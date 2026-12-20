@@ -22,8 +22,8 @@ function forbidden(name: string) {
 function open(script: string, { insecure, prerendering, referrer = '', ...browser }: Page = {}) {
   const address = new URL('https://acme.example/pricing?utm_source=news');
   const sent: { url: string; init: RequestInit; event: Record<string, unknown> }[] = [];
-  const listeners: Record<string, () => void> = {};
-  const listen = (name: string, listener: () => void) => listeners[name] = listener;
+  const listeners: Record<string, (() => void)[]> = {};
+  const listen = (name: string, listener: () => void) => (listeners[name] ??= []).push(listener);
   const go = (path: string) => address.href = new URL(path, address).href;
   const window: Record<string, unknown> = {};
   const globals = {
@@ -40,10 +40,13 @@ function open(script: string, { insecure, prerendering, referrer = '', ...browse
       },
       'cookie',
       { get: () => assert(false), set: () => assert(false) },
-    ),
+    ) as { prerendering?: boolean },
     navigator: browser,
     location: address,
-    history: { pushState: (_state: unknown, _title: string, path: string) => go(path) },
+    history: {
+      pushState: (_state: unknown, _title: string, path: string) => go(path),
+      replaceState: (_state: unknown, _title: string, path: string) => go(path),
+    },
     localStorage: forbidden('localStorage'),
     sessionStorage: forbidden('sessionStorage'),
     crypto: insecure
@@ -51,7 +54,7 @@ function open(script: string, { insecure, prerendering, referrer = '', ...browse
       : crypto,
     addEventListener: listen,
     fetch(url: string, init: RequestInit) {
-      sent.push({ url, init, event: JSON.parse(String(init.body)).events[0] });
+      sent.push({ url, init, event: JSON.parse(String(init.body)) });
       return Promise.reject(new Error('The network is down.'));
     },
   };
@@ -60,7 +63,7 @@ function open(script: string, { insecure, prerendering, referrer = '', ...browse
     sent,
     globals,
     go,
-    fire: (name: string) => listeners[name]?.(),
+    fire: (name: string) => listeners[name]?.forEach((listener) => listener()),
     track: (...parts: unknown[]) =>
       (window.analytics as { track(...parts: unknown[]): void }).track(...parts),
   };
@@ -79,11 +82,13 @@ Deno.test('the script counts views and own events of a website', async (t) => {
     const page = open(script, { referrer: 'https://search.example/find' });
     page.globals.history.pushState({}, '', '/pricing#faq');
     page.globals.history.pushState({}, '', '/docs');
+    page.globals.history.replaceState({}, '', '/docs/start');
     page.go('/pricing');
     page.fire('popstate');
     assertEquals(page.sent.map(({ event }) => [event.url, event.referrer]), [
       ['https://acme.example/pricing?utm_source=news', 'https://search.example/find'],
       ['https://acme.example/docs', undefined],
+      ['https://acme.example/docs/start', undefined],
       ['https://acme.example/pricing', undefined],
     ]);
     const { url, init } = page.sent[0]!;
@@ -107,8 +112,8 @@ Deno.test('the script counts views and own events of a website', async (t) => {
     page.track('download');
     page.track('');
     assertEquals(page.sent.length, 4);
-    for (const { init, event } of page.sent) {
-      CollectInputSchema.parse(JSON.parse(String(init.body)));
+    for (const { event } of page.sent) {
+      CollectInputSchema.parse(event);
       assertMatch(String(event.id), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
     }
     const { name, properties } = page.sent[1]!.event;
@@ -130,9 +135,16 @@ Deno.test('the script counts views and own events of a website', async (t) => {
 
   await t.step('a page that the browser loads in advance counts when somebody opens it', () => {
     const page = open(script, { prerendering: true });
-    assertEquals(page.sent.length, 0);
+    page.globals.history.replaceState({}, '', '/docs');
+    page.track('ready');
+    assertEquals(page.sent, []);
+    page.globals.document.prerendering = false;
     page.fire('prerenderingchange');
-    assertEquals(page.sent.length, 1);
+    page.fire('popstate');
+    assertEquals(page.sent.map(({ event }) => [event.url, event.name]), [
+      ['https://acme.example/docs', undefined],
+      ['https://acme.example/docs', 'ready'],
+    ]);
   });
 
   await t.step('the script stays under 1.5 KB', async () => {

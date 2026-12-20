@@ -12,13 +12,21 @@ import { AnalyticsForbiddenError, AnalyticsValidationError } from './errors.ts';
 
 const INVITATION_MS = 7 * 24 * 60 * 60_000;
 
-export type ChangeRoleOutcome =
-  | { readonly ok: true; readonly member: Member }
-  | { readonly ok: false; readonly reason: 'not-found' | 'last-owner' };
-
-export type RemoveMemberOutcome =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'not-found' | 'last-owner' };
+/** The members of one workspace, while nobody else can change them. */
+export interface MemberChanges {
+  roleOf(userId: string): Promise<WorkspaceRole | null>;
+  hasEmail(email: string): Promise<boolean>;
+  countOwners(): Promise<number>;
+  changeRole(userId: string, role: WorkspaceRole): Promise<Member>;
+  remove(userId: string): Promise<void>;
+  /** An address has one invitation to a workspace. Saving it again replaces role and end. */
+  invite(input: {
+    readonly email: string;
+    readonly role: WorkspaceRole;
+    readonly invitedById: string;
+    readonly expiresAt: Date;
+  }): Promise<Invitation>;
+}
 
 /** Email addresses are in lower case here. */
 export interface WorkspaceStore {
@@ -35,26 +43,13 @@ export interface WorkspaceStore {
     name: string,
   ): Promise<WorkspaceDetail | null>;
   listMembers(workspaceId: number): Promise<readonly Member[]>;
-  isMember(workspaceId: number, email: string): Promise<boolean>;
-  /** `last-owner` also holds when two owners leave at the same time. */
-  changeMemberRole(
+  /** Run work that changes members. Two changes of one workspace run one after the other. */
+  changeMembers<T>(
     workspaceId: number,
-    userId: string,
-    role: WorkspaceRole,
-  ): Promise<ChangeRoleOutcome>;
-  removeMember(workspaceId: number, userId: string): Promise<RemoveMemberOutcome>;
+    work: (members: MemberChanges) => Promise<T>,
+  ): Promise<T>;
   listInvitations(workspaceId: number, now: Date): Promise<readonly Invitation[]>;
   invitationsFor(email: string, now: Date): Promise<Account['invitations']>;
-  /** An address has one invitation to a workspace. Saving it again replaces role and end. */
-  saveInvitation(
-    workspaceId: number,
-    input: {
-      readonly email: string;
-      readonly role: WorkspaceRole;
-      readonly invitedById: string;
-      readonly expiresAt: Date;
-    },
-  ): Promise<Invitation>;
   revokeInvitation(workspaceId: number, invitationId: number): Promise<boolean>;
   /** Make the person a member and remove the invitation. Null when it is over or for somebody else. */
   acceptInvitation(
@@ -68,6 +63,13 @@ export interface WorkspaceStore {
 function toSlug(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   return `${base || 'workspace'}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** Somebody can lose the owner role between the start of a request and the change itself. */
+async function requireOwner(members: MemberChanges, userId: string): Promise<void> {
+  if (await members.roleOf(userId) !== 'owner') {
+    throw new AnalyticsForbiddenError('Only an owner of the workspace can do this.');
+  }
 }
 
 export function createWorkspaces(store: WorkspaceStore, now: () => Date = () => new Date()) {
@@ -101,53 +103,58 @@ export function createWorkspaces(store: WorkspaceStore, now: () => Date = () => 
       return store.listMembers(workspaceId);
     },
 
-    async changeRole(
+    changeRole(
       workspaceId: number,
-      targetUserId: string,
+      actorId: string,
+      userId: string,
       role: WorkspaceRole,
     ): Promise<Member | null> {
-      const outcome = await store.changeMemberRole(workspaceId, targetUserId, role);
-      if (outcome.ok) return outcome.member;
-      if (outcome.reason === 'last-owner') {
-        throw new AnalyticsValidationError('The last owner cannot lose the owner role.', 'role');
-      }
-      return null;
+      return store.changeMembers(workspaceId, async (members) => {
+        await requireOwner(members, actorId);
+        const current = await members.roleOf(userId);
+        if (!current) return null;
+        if (current === 'owner' && role !== 'owner' && await members.countOwners() === 1) {
+          throw new AnalyticsValidationError('The last owner cannot lose the owner role.', 'role');
+        }
+        return await members.changeRole(userId, role);
+      });
     },
 
-    async removeMember(
-      workspaceId: number,
-      actor: { readonly userId: string; readonly role: WorkspaceRole },
-      targetUserId: string,
-    ): Promise<boolean> {
-      if (actor.role !== 'owner' && actor.userId !== targetUserId) {
-        throw new AnalyticsForbiddenError('Only an owner can remove another member.');
-      }
-      const outcome = await store.removeMember(workspaceId, targetUserId);
-      if (outcome.ok) return true;
-      if (outcome.reason === 'last-owner') {
-        throw new AnalyticsValidationError('The last owner cannot leave the workspace.');
-      }
-      return false;
+    /** An owner can remove everybody. A member can only leave. */
+    removeMember(workspaceId: number, actorId: string, userId: string): Promise<boolean> {
+      return store.changeMembers(workspaceId, async (members) => {
+        if (actorId !== userId) await requireOwner(members, actorId);
+        const current = await members.roleOf(userId);
+        if (!current) return false;
+        if (current === 'owner' && await members.countOwners() === 1) {
+          throw new AnalyticsValidationError('The last owner cannot leave the workspace.');
+        }
+        await members.remove(userId);
+        return true;
+      });
     },
 
     listInvitations(workspaceId: number): Promise<readonly Invitation[]> {
       return store.listInvitations(workspaceId, now());
     },
 
-    async createInvitation(
+    createInvitation(
       workspaceId: number,
       invitedById: string,
       email: string,
       role: WorkspaceRole,
     ): Promise<Invitation> {
-      if (await store.isMember(workspaceId, email)) {
-        throw new AnalyticsValidationError(
-          'The person with this address is already a member.',
-          'email',
-        );
-      }
-      const expiresAt = new Date(now().getTime() + INVITATION_MS);
-      return await store.saveInvitation(workspaceId, { email, role, invitedById, expiresAt });
+      return store.changeMembers(workspaceId, async (members) => {
+        await requireOwner(members, invitedById);
+        if (await members.hasEmail(email)) {
+          throw new AnalyticsValidationError(
+            'The person with this address is already a member.',
+            'email',
+          );
+        }
+        const expiresAt = new Date(now().getTime() + INVITATION_MS);
+        return await members.invite({ email, role, invitedById, expiresAt });
+      });
     },
 
     revokeInvitation(workspaceId: number, invitationId: number): Promise<boolean> {

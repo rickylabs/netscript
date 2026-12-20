@@ -46,6 +46,12 @@ Deno.test('referrer cleaning keeps only the external host and drops the own site
   assertEquals(cleanReferrer('https://acme.example/blog', 'docs.acme.example'), 'acme.example');
   assertEquals(cleanReferrer('not-a-url', 'acme.example'), null);
   assertEquals(cleanReferrer(undefined, 'acme.example'), null);
+  // An IP address can be the one of a person, and the database has no room for an endless name.
+  const long = `https://${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}`;
+  for (const host of ['http://192.0.2.1:8080', 'http://3221225985', 'http://[2001:db8::1]']) {
+    assertEquals(cleanReferrer(`${host}/`, 'acme.example'), null, host);
+  }
+  assertEquals(cleanReferrer(`${long}.${'e'.repeat(60)}.example/`, 'acme.example'), null);
 });
 
 Deno.test('a country is two letters, and anything else is unknown', () => {

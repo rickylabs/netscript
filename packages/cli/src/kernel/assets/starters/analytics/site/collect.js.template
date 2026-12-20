@@ -32,9 +32,15 @@
         .slice(0, 10),
     );
 
+  // A browser can load a page before anybody opens it. Until then, nothing counts.
+  const whenOpened = (action) =>
+    document.prerendering
+      ? document.addEventListener('prerenderingchange', action, { once: true })
+      : action();
+
   function send(name, properties) {
     if (optedOut()) return;
-    const event = { id: uuid(), url: location.href };
+    const event = { site, id: uuid(), url: location.href };
     if (referrer) event.referrer = referrer;
     referrer = '';
     if (name) Object.assign(event, { name, properties: texts(properties) });
@@ -42,15 +48,15 @@
     fetch(address, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ site, events: [event] }),
+      body: JSON.stringify(event),
       keepalive: true,
       credentials: 'omit',
     }).catch(() => {});
   }
 
-  let path = location.pathname;
+  let path;
   function view() {
-    if (location.pathname === path) return;
+    if (document.prerendering || location.pathname === path) return;
     path = location.pathname;
     send();
   }
@@ -58,18 +64,17 @@
   window.analytics = {
     track: (name, properties) => {
       const text = String(name ?? '').trim().slice(0, 64);
-      if (text) send(text, properties);
+      if (text) whenOpened(() => send(text, properties));
     },
   };
   // A single-page app changes the address without loading a page.
-  const pushState = history.pushState;
-  history.pushState = function (...parts) {
-    pushState.apply(this, parts);
-    view();
-  };
+  for (const method of ['pushState', 'replaceState']) {
+    const change = history[method];
+    history[method] = function (...parts) {
+      change.apply(this, parts);
+      view();
+    };
+  }
   addEventListener('popstate', view);
-  // A browser can load a page before anybody opens it.
-  if (document.prerendering) {
-    document.addEventListener('prerenderingchange', () => send(), { once: true });
-  } else send();
+  whenOpened(view);
 })();

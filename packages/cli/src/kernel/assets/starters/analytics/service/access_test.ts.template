@@ -60,7 +60,7 @@ function discoverContractProcedures(node: unknown, prefix: string[] = []): strin
 }
 
 function createFixture(options: { readonly countryHeader?: string } = {}) {
-  const enqueued: QueuedEvent[][] = [];
+  const enqueued: QueuedEvent[] = [];
   const memberships = new Map<string, WorkspaceRole>([
     ['1:u-owner', 'owner'],
     ['1:u-owner-2', 'owner'],
@@ -99,7 +99,6 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
         domain: 'acme.example',
         publicKey: 'site_acme_public',
         createdAt: NOW.toISOString(),
-        updatedAt: NOW.toISOString(),
       },
     ],
     [
@@ -111,7 +110,6 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
         domain: 'harbor.example',
         publicKey: 'site_harbor_public',
         createdAt: NOW.toISOString(),
-        updatedAt: NOW.toISOString(),
       },
     ],
   ]);
@@ -191,39 +189,32 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       }
       return Promise.resolve(result);
     },
-    isMember: () => Promise.resolve(false),
-    changeMemberRole(workspaceId, userId, role) {
-      const key = `${workspaceId}:${userId}`;
-      if (!memberships.has(key)) return Promise.resolve({ ok: false, reason: 'not-found' });
-      memberships.set(key, role);
-      const user = Object.values(USERS).find((u) => u.id === userId)!;
-      return Promise.resolve({
-        ok: true,
-        member: {
-          userId: user.id,
-          name: user.name,
-          email: user.email,
-          role,
-          joinedAt: NOW.toISOString(),
+    changeMembers(workspaceId, work) {
+      const key = (userId: string) => `${workspaceId}:${userId}`;
+      return work({
+        roleOf: (userId) => Promise.resolve(memberships.get(key(userId)) ?? null),
+        hasEmail: () => Promise.resolve(false),
+        countOwners: () => Promise.resolve(2),
+        async changeRole(userId, role) {
+          memberships.set(key(userId), role);
+          return (await workspaceStore.listMembers(workspaceId)).find((m) => m.userId === userId)!;
         },
+        remove(userId) {
+          memberships.delete(key(userId));
+          return Promise.resolve();
+        },
+        invite: ({ email, role, expiresAt }) =>
+          Promise.resolve({
+            ...invitation,
+            workspaceId,
+            email,
+            role,
+            expiresAt: expiresAt.toISOString(),
+          }),
       });
-    },
-    removeMember(workspaceId, userId) {
-      const key = `${workspaceId}:${userId}`;
-      if (!memberships.has(key)) return Promise.resolve({ ok: false, reason: 'not-found' });
-      memberships.delete(key);
-      return Promise.resolve({ ok: true });
     },
     listInvitations: (workspaceId) => Promise.resolve(workspaceId === 1 ? [invitation] : []),
     invitationsFor: () => Promise.resolve([]),
-    saveInvitation: (workspaceId, { email, role, expiresAt }) =>
-      Promise.resolve({
-        ...invitation,
-        workspaceId,
-        email,
-        role,
-        expiresAt: expiresAt.toISOString(),
-      }),
     revokeInvitation: (workspaceId, invitationId) =>
       Promise.resolve(workspaceId === 1 && invitationId === 1),
     acceptInvitation: (invitationId, person) =>
@@ -247,7 +238,6 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
         domain,
         publicKey,
         createdAt: NOW.toISOString(),
-        updatedAt: NOW.toISOString(),
       };
       sitesMap.set(id, site);
       return Promise.resolve({ ok: true, site });
@@ -350,7 +340,7 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
     deleteBefore: () => Promise.resolve(0),
   };
   const eventStore: EventStore = {
-    store: (events) => Promise.resolve({ stored: events.length, skipped: 0 }),
+    store: () => Promise.resolve(true),
   };
   const totalsStore: TotalsStore = {
     changedDays: () => Promise.resolve([]),
@@ -367,8 +357,8 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       },
       salts: saltStore,
       queue: {
-        add: (events) => {
-          enqueued.push([...events]);
+        add: (event) => {
+          enqueued.push(event);
           return Promise.resolve();
         },
       },
@@ -457,7 +447,8 @@ const ACCESS_TABLE: Record<string, AccessEntry> = {
     path: '/analytics/collect',
     body: {
       site: 'site_acme_public',
-      events: [{ id: crypto.randomUUID(), url: 'https://acme.example/' }],
+      id: crypto.randomUUID(),
+      url: 'https://acme.example/',
     },
     expected: { anonymous: 200, other: 200, member: 200, owner: 200, internal: 200 },
   },
@@ -546,7 +537,7 @@ const ACCESS_TABLE: Record<string, AccessEntry> = {
   'events.store': {
     method: 'POST',
     path: '/analytics/internal/events',
-    body: { events: [VALID_QUEUED_EVENT] },
+    body: VALID_QUEUED_EVENT,
     expected: { anonymous: 401, other: 403, member: 403, owner: 403, internal: 200 },
   },
   'events.list': {
@@ -651,14 +642,15 @@ Deno.test('the invited person can accept, and a member can leave', async () => {
 Deno.test('the country comes only from the header that the app names', async () => {
   const body = {
     site: 'site_acme_public',
-    events: [{ id: crypto.randomUUID(), url: 'https://acme.example/docs' }],
+    id: crypto.randomUUID(),
+    url: 'https://acme.example/docs',
   };
 
   const withoutHeader = createFixture();
   await withoutHeader.call('POST', '/analytics/collect', undefined, body, { 'x-country': 'CH' });
-  assertEquals(withoutHeader.enqueued[0]![0]!.country, null);
+  assertEquals(withoutHeader.enqueued[0]!.country, null);
 
   const withHeader = createFixture({ countryHeader: 'x-country' });
   await withHeader.call('POST', '/analytics/collect', undefined, body, { 'x-country': 'ch' });
-  assertEquals(withHeader.enqueued[0]![0]!.country, 'CH');
+  assertEquals(withHeader.enqueued[0]!.country, 'CH');
 });

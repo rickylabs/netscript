@@ -18,7 +18,8 @@ model WorkspaceMember {
   role        String    @default("member")
   createdAt   DateTime  @default(now())
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  user        AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // A person leaves their workspaces before the account goes, so that none is left without an owner.
+  user        AuthUser  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -51,10 +52,10 @@ model Site {
   // Public key placed in the script tag on the website.
   publicKey       String           @unique
   createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  // When the totals job last worked on the site. Writing it keeps the site in place for that time.
+  totalsAt        DateTime?
   workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   events          AnalyticsEvent[]
-  changedDays     ChangedDay[]
   dailyTotals     DailyTotal[]
   hourlyTotals    HourlyTotal[]
   dailyBreakdowns DailyBreakdown[]
@@ -63,7 +64,8 @@ model Site {
   @@unique([workspaceId, domain])
 }
 
-/// The random salt of one UTC day (YYYY-MM-DD). After two days it is deleted, and nobody can link visitors any more.
+/// The random salt of one UTC day (YYYY-MM-DD). It is deleted at the end of the next day. From then on,
+/// nobody can find out whether a hash belongs to an address.
 model DailySalt {
   day       String   @id
   salt      String
@@ -100,11 +102,11 @@ model AnalyticsEvent {
 }
 
 /// The mark of a day with new events. The next run of the totals job builds the day again and removes the mark.
+/// It has no relation to the site. Otherwise the removal of a site and the work on its days could block each other.
 model ChangedDay {
   siteId    Int
   day       String
   changedAt DateTime
-  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
   @@id([siteId, day])
 }

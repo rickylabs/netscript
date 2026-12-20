@@ -34,8 +34,6 @@ export const BreakdownDimensionSchema = z.enum(breakdownDimensions);
 export const reportDays = [1, 7, 30, 90] as const;
 export const ReportDaysSchema = z.literal(reportDays);
 
-/** The most events in one call of `collect`. */
-export const MAX_COLLECT_BATCH = 20;
 /** The most properties of one event. */
 export const MAX_EVENT_PROPERTIES = 10;
 /** The most rows in each list of a report. */
@@ -52,18 +50,14 @@ export const EventPropertiesSchema = z.record(text(40), text(200))
   });
 
 /** What the script of a website sends. Without `name`, the event is a page view. */
-export const CollectEventSchema = z.object({
+export const CollectInputSchema = z.object({
+  /** The public key of the site. */
+  site: text(64),
   id: z.uuid(),
   url: z.url().max(2000),
   referrer: z.string().max(2000).optional(),
   name: text(64).optional(),
   properties: EventPropertiesSchema.optional(),
-});
-
-export const CollectInputSchema = z.object({
-  /** The public key of the site. */
-  site: text(64),
-  events: z.array(CollectEventSchema).min(1).max(MAX_COLLECT_BATCH),
 });
 
 /** An event on its way to the database. It has the hash of the visitor, never the IP address. */
@@ -81,10 +75,6 @@ export const QueuedEventSchema = z.object({
   device: DeviceKindSchema,
   browser: text(64),
   properties: EventPropertiesSchema.nullable(),
-});
-
-export const StoreEventsInputSchema = z.object({
-  events: z.array(QueuedEventSchema).min(1).max(MAX_COLLECT_BATCH),
 });
 
 export const WorkspaceMembershipSchema = z.object({
@@ -141,7 +131,6 @@ export const SiteSchema = z.object({
   domain: z.string(),
   publicKey: z.string(),
   createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
 });
 
 /** A host name without scheme or path, such as `acme.example`. Subdomains belong to it. */
@@ -221,13 +210,13 @@ export const OverviewReportSchema = z.object({
   })),
 });
 
-/** What happens now. It comes from the events of the last 30 minutes, not from the totals. */
+/** What happens now. It comes from the events of this minute and the 29 before it, not from the totals. */
 export const LiveReportSchema = z.object({
   siteId: id,
   asOf: z.iso.datetime(),
   /** Visitors of the last 5 minutes. */
   activeVisitors: count,
-  /** One row for each of the last 30 minutes, the oldest first. */
+  /** One row for each of these 30 minutes, the oldest first. */
   perMinute: z.array(z.object({
     minute: z.iso.datetime(),
     pageViews: count,
@@ -336,10 +325,8 @@ export type EventKind = z.infer<typeof EventKindSchema>;
 export type DeviceKind = z.infer<typeof DeviceKindSchema>;
 export type BreakdownDimension = z.infer<typeof BreakdownDimensionSchema>;
 export type ReportDays = z.infer<typeof ReportDaysSchema>;
-export type CollectEvent = z.infer<typeof CollectEventSchema>;
 export type CollectInput = z.infer<typeof CollectInputSchema>;
 export type QueuedEvent = z.infer<typeof QueuedEventSchema>;
-export type StoreEventsInput = z.infer<typeof StoreEventsInputSchema>;
 export type WorkspaceMembership = z.infer<typeof WorkspaceMembershipSchema>;
 export type Account = z.infer<typeof AccountSchema>;
 export type WorkspaceDetail = z.infer<typeof WorkspaceDetailSchema>;
@@ -376,10 +363,10 @@ export const AnalyticsContractV1 = {
       }),
     ),
   },
-  /** Take events of a website. Robots, unknown sites and foreign addresses count as not accepted. */
+  /** Take an event of a website. It is not accepted from a robot, an unknown site or another host. */
   collect: baseContract.route({ method: 'POST', path: '/analytics/collect' }).meta(open)
     .input(CollectInputSchema)
-    .output(z.object({ accepted: count })),
+    .output(z.object({ accepted: z.boolean() })),
   account: {
     get: baseContract.route({ method: 'GET', path: '/analytics/account' }).meta(signedIn)
       .output(AccountSchema),
@@ -474,11 +461,11 @@ export const AnalyticsContractV1 = {
       .output(z.object({ removed: z.literal(true) })),
   },
   events: {
-    /** Store events from the queue. An event that is already stored changes nothing. */
+    /** Store an event from the queue. An event that is already there changes nothing. */
     store: baseContract.route({ method: 'POST', path: '/analytics/internal/events' })
       .meta(internal)
-      .input(StoreEventsInputSchema)
-      .output(z.object({ stored: count, skipped: count })),
+      .input(QueuedEventSchema)
+      .output(z.object({ stored: z.boolean() })),
     list: baseContract.route({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/events',

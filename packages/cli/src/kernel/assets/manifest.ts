@@ -55,7 +55,7 @@ export const TEMPLATE_KEYS = {
   analyticsServiceReportStore: 'starters/analytics/service/adapters/prisma-reports.ts.template',
   analyticsServiceWorkersQueue: 'starters/analytics/service/adapters/workers-queue.ts.template',
   analyticsJobServices: 'starters/analytics/background/services.ts.template',
-  analyticsStoreEventsJob: 'starters/analytics/background/store-events.ts.template',
+  analyticsStoreEventJob: 'starters/analytics/background/store-event.ts.template',
   analyticsBuildTotalsJob: 'starters/analytics/background/build-totals.ts.template',
   analyticsTotalsSchedule: 'starters/analytics/background/totals-schedule.ts.template',
   analyticsCollectScript: 'starters/analytics/site/collect.js.template',

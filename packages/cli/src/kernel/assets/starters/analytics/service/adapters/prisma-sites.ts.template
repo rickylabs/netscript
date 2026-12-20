@@ -11,7 +11,6 @@ function toSite(row: {
   domain: string;
   publicKey: string;
   createdAt: Date;
-  updatedAt: Date;
 }): Site {
   return {
     id: row.id,
@@ -20,7 +19,6 @@ function toSite(row: {
     domain: row.domain,
     publicKey: row.publicKey,
     createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
   };
 }
 
@@ -76,7 +74,7 @@ export function createPrismaSiteStore(database: PrismaClient): SiteStore & SiteL
     },
 
     async remove(workspaceId, siteId) {
-      // The events, totals and funnels of the site go with it.
+      // Events, totals and funnels go with the site. The totals job removes the marks of its days.
       const { count } = await database.site.deleteMany({ where: { id: siteId, workspaceId } });
       return count > 0;
     },

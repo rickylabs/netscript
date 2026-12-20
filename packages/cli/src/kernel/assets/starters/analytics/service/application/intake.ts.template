@@ -20,18 +20,15 @@ export interface SaltStore {
 }
 
 export interface EventQueue {
-  add(events: readonly QueuedEvent[]): Promise<void>;
+  add(event: QueuedEvent): Promise<void>;
 }
 
 export interface EventStore {
   /**
-   * Store the events and mark their days as changed, in one transaction. The queue can deliver a
-   * batch twice, so events that are already there are skipped. So are events of a removed site.
+   * Store the event and mark its day as changed, in one transaction. False when nothing changed: the
+   * queue can deliver an event twice, and somebody can remove its site in the meantime.
    */
-  store(events: readonly QueuedEvent[]): Promise<{
-    readonly stored: number;
-    readonly skipped: number;
-  }>;
+  store(event: QueuedEvent): Promise<boolean>;
 }
 
 /** Who has sent a request. Only the hash of the visitor is kept. */
@@ -53,18 +50,15 @@ export function createIntake(
   { sites, salts, queue, events, now = () => new Date() }: IntakeDependencies,
 ) {
   return {
+    /** Whether the event goes on to the queue. */
     async collect(
-      input: CollectInput,
+      { site: key, id, url, referrer, name, properties }: CollectInput,
       { address, userAgent, country }: Sender,
-    ): Promise<{ readonly accepted: number }> {
-      if (isRobot(userAgent)) return { accepted: 0 };
-      const site = await sites.findByPublicKey(input.site);
-      if (!site) return { accepted: 0 };
-      const views = input.events.flatMap((event) => {
-        const url = cleanEventUrl(event.url, site.domain);
-        return url ? [{ ...event, ...url }] : [];
-      });
-      if (views.length === 0) return { accepted: 0 };
+    ): Promise<boolean> {
+      if (isRobot(userAgent)) return false;
+      const site = await sites.findByPublicKey(key);
+      const page = site && cleanEventUrl(url, site.domain);
+      if (!page) return false;
 
       // The time comes from here, because the clock of a visitor can be wrong.
       const occurredAt = now();
@@ -73,25 +67,25 @@ export function createIntake(
       const visitorHash = await hashVisitor({ siteId: site.id, address, userAgent, salt });
       const { device, browser } = parseUserAgent(userAgent);
 
-      await queue.add(views.map(({ id, name, path, utmSource, referrer, properties }) => ({
+      await queue.add({
         siteId: site.id,
         eventId: id,
         occurredAt: occurredAt.toISOString(),
         day,
         visitorHash,
         kind: name ? 'event' : 'pageview',
-        path,
+        path: page.path,
         name: name ?? null,
-        source: utmSource ?? cleanReferrer(referrer, site.domain),
+        source: page.utmSource ?? cleanReferrer(referrer, site.domain),
         country,
         device,
         browser,
         properties: name && properties ? properties : null,
-      })));
-      return { accepted: views.length };
+      });
+      return true;
     },
 
-    store: (batch: readonly QueuedEvent[]) => events.store(batch),
+    store: (event: QueuedEvent) => events.store(event),
   };
 }
 

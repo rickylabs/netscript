@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertMatch, assertNotEquals } from '@std/assert';
+import { assertEquals, assertMatch, assertNotEquals } from '@std/assert';
 import { generateSalt, hashVisitor, saltCutoffDay, utcDay } from './visitor.ts';
 
 Deno.test('visitor hash is stable within one UTC day and changes with the next day salt', async () => {
@@ -16,8 +16,6 @@ Deno.test('visitor hash is stable within one UTC day and changes with the next d
   assertNotEquals(first, nextDay);
   assertNotEquals(first, otherSite);
   assertMatch(first, /^[0-9a-f]{32}$/);
-  assert(!first.includes(address));
-  assert(!first.includes('198'));
 });
 
 Deno.test('UTC day and salt cutoff day follow UTC calendar boundaries', () => {
@@ -25,6 +23,6 @@ Deno.test('UTC day and salt cutoff day follow UTC calendar boundaries', () => {
   const next = new Date('2026-03-11T00:00:00Z');
   assertEquals(utcDay(late), '2026-03-10');
   assertEquals(utcDay(next), '2026-03-11');
-  assertEquals(saltCutoffDay(late), '2026-03-08');
-  assertEquals(saltCutoffDay(next), '2026-03-09');
+  assertEquals(saltCutoffDay(late), '2026-03-09');
+  assertEquals(saltCutoffDay(next), '2026-03-10');
 });

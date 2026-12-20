@@ -1,7 +1,7 @@
 /** What stays of an address: the path, the source and the country. */
 
 const MAX_PATH_LENGTH = 500;
-const MAX_SOURCE_LENGTH = 100;
+const MAX_SOURCE_LENGTH = 255;
 
 /** Lower case, without a dot at the start or the end. */
 export function normalizeDomain(domain: string): string {
@@ -46,7 +46,13 @@ export function cleanEventUrl(rawUrl: string, siteDomain: string): CleanedUrl | 
   return { path, utmSource };
 }
 
-/** Keep the host of the page before. A page of the same site is no source. */
+/** An IPv4 or IPv6 address instead of a name. The URL parser writes both in one form. */
+const IP_ADDRESS = /^\[|^\d+(\.\d+){3}$/;
+
+/**
+ * Keep the host of the page before. A page of the same site is no source, and neither is an IP
+ * address: it can be the one of a person.
+ */
 export function cleanReferrer(rawReferrer: string | undefined, siteDomain: string): string | null {
   if (!rawReferrer) return null;
   let parsed: URL;
@@ -57,8 +63,8 @@ export function cleanReferrer(rawReferrer: string | undefined, siteDomain: strin
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
   const host = normalizeDomain(parsed.hostname);
-  if (!host || hostBelongsToSite(host, siteDomain)) return null;
-  return host;
+  if (!host || host.length > MAX_SOURCE_LENGTH || IP_ADDRESS.test(host)) return null;
+  return hostBelongsToSite(host, siteDomain) ? null : host;
 }
 
 /** Read the country that a proxy has found. `XX` and `T1` stand for an unknown one and for Tor. */

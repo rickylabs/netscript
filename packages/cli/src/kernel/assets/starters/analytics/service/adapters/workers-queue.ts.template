@@ -1,4 +1,4 @@
-/** The queue of events: every batch becomes a `store-events` job of the workers. */
+/** The queue of events: every event becomes a `store-event` job of the workers. */
 import { createServiceClient } from '@netscript/sdk/client';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import type { EventQueue } from '../application/intake.ts';
@@ -10,8 +10,8 @@ export function createWorkersQueue(): EventQueue {
     routerName: 'workers',
   });
   return {
-    async add(events) {
-      await workers.triggerJob({ id: 'store-events', payload: { events } });
+    async add(event) {
+      await workers.triggerJob({ id: 'store-event', payload: event });
     },
   };
 }

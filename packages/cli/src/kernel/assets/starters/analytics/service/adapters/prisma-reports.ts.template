@@ -81,21 +81,16 @@ export function createPrismaReportStore(database: PrismaClient): ReportStore {
     async periodTotals(workspaceId, siteId, fromDay, toDay, includeHourly) {
       const dayRange = { gte: fromDay, lte: toDay };
       const scopedSite = { siteId, site: { workspaceId }, day: dayRange };
-      const [daily, hourly, breakdowns] = await Promise.all([
-        database.dailyTotal.findMany({
+      // All three come from one moment, also while a day is built again.
+      const [daily, hourly, breakdowns] = await database.$transaction([
+        database.dailyTotal.findMany({ where: scopedSite, orderBy: { day: 'asc' } }),
+        database.hourlyTotal.findMany({
           where: scopedSite,
-          orderBy: { day: 'asc' },
+          orderBy: [{ day: 'asc' }, { hour: 'asc' }],
+          take: includeHourly ? undefined : 0,
         }),
-        includeHourly
-          ? database.hourlyTotal.findMany({
-            where: scopedSite,
-            orderBy: [{ day: 'asc' }, { hour: 'asc' }],
-          })
-          : Promise.resolve([]),
-        database.dailyBreakdown.findMany({
-          where: scopedSite,
-        }),
-      ]);
+        database.dailyBreakdown.findMany({ where: scopedSite }),
+      ], { isolationLevel: '{{snapshotIsolation}}' });
       return {
         daily,
         hourly,

@@ -151,4 +151,11 @@ Deno.test('live report counts 5-minute active visitors, 30-minute buckets and la
   assertEquals(live.activeVisitors, 4);
   assertEquals(live.activePages.map((page) => page.path).sort(), ['/', '/docs']);
   assertEquals(live.recentEvents.some((ev) => ev.eventId === 'old'), false);
+
+  // The rows and the events cover the same time, also in the middle of a minute.
+  const late = new Date('2026-03-10T12:30:15Z');
+  const at = (time: string) => ({ ...make(time, 0, 'v'), occurredAt: new Date(time) });
+  const edge = buildLiveReport(1, late, [at('2026-03-10T12:00:45Z'), at('2026-03-10T12:01:00Z')]);
+  assertEquals(edge.recentEvents.length, 1);
+  assertEquals(edge.perMinute[0], { minute: '2026-03-10T12:01:00.000Z', pageViews: 1 });
 });

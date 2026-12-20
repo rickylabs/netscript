@@ -17,7 +17,7 @@ Deno.test('a run builds every changed day and deletes the salts of old days', as
     },
     {
       deleteBefore(day) {
-        assertEquals(day, '2026-03-08');
+        assertEquals(day, '2026-03-09');
         return Promise.resolve(3);
       },
     },
