@@ -33,7 +33,7 @@ An administrator invites someone by email. The service checks the role and store
 
 <!-- role: figure -->
 <!-- drawing: answers -->
-The handler writes the message. The form shows it next to the field.
+The service returns the message. The form shows it beside the email field.
 
 <!-- role: subsection -->
 <!-- number: 1 -->
@@ -92,7 +92,7 @@ export const invite = v1.members.invite.handler(async ({ input, errors }) => {
 ### Send the email from a worker
 
 <!-- role: body -->
-The response does not wait for the email. If the email API fails, the worker tries up to five more times. The idempotency key tells the API that a repeated request is the same email, so it sends one.
+The response does not wait for the email. If the email API fails, the worker tries up to five more times. The idempotency key marks a repeated request as the same send, so the API delivers one email.
 
 <!-- role: margin-note -->
 Runs in the `workers` process
@@ -224,6 +224,18 @@ Fresh renders pages on the server. Only the parts that need the browser send cod
 In every project
 
 <!-- role: subsection -->
+<!-- mark: charts -->
+### Charts
+
+<!-- role: body -->
+The server renders 16 charts and plots in your theme. Use `@netscript/charts/a2ui` for generated interfaces.
+
+<!-- role: code -->
+```bash
+deno add jsr:@netscript/charts
+```
+
+<!-- role: subsection -->
 <!-- mark: contracts -->
 ### Services
 
@@ -308,7 +320,7 @@ netscript plugin install auth --name auth
 ```
 
 <!-- role: subsection -->
-<!-- mark: plugins -->
+<!-- mark: notify -->
 ### Notifications
 
 <!-- role: body -->
@@ -324,7 +336,7 @@ netscript plugin install notifications --name notifications
 ### AI agents
 
 <!-- role: body -->
-Tools with checked arguments, saved chats and a limit on the steps of a run.
+Tools with checked arguments, saved chats and a step limit per run.
 
 <!-- role: code -->
 ```bash
@@ -348,7 +360,7 @@ netscript deploy
 ### Coding agents
 
 <!-- role: body -->
-Installs this manual for your version and 26 MCP tools. They read the docs, the job runs, the logs and the traces.
+Installs the docs for your version and 28 MCP tools. They read the docs, the job runs, the logs and the traces.
 
 <!-- role: code -->
 ```bash
@@ -463,7 +475,7 @@ Create a finished app and read its pages, jobs and workflow.
 Write the four files above, step by step, with sign-in and tests.
 
 <!-- role: subsection -->
-### [Look something up](/reference/)
+### [Commands and packages](/reference/)
 
 <!-- role: body -->
 Commands, packages, configuration and error codes.

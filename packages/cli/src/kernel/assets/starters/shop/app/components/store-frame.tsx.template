@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** The frame around every public page: header, content and footer. */
 import type { ComponentChildren } from 'preact';
 import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
@@ -7,42 +8,68 @@ import type { StoreHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 
 export function StoreFrame(
-  { header, current, children }: {
+  { header, current, children, categories, category }: {
     header: StoreHeader;
     current?: 'catalogue' | 'cart' | 'purchases';
     children: ComponentChildren;
+    categories?: readonly string[];
+    category?: string;
   },
 ) {
   const { cartCount, signedIn } = header;
   const mark = (page: typeof current) => page === current ? 'page' : undefined;
+  const collections = () => (
+    <>
+      <a href={appRoutes.catalogue.href()} aria-current={!category ? mark('catalogue') : undefined}>
+        Shop all
+      </a>
+      {categories?.map((name) => (
+        <a
+          href={appRoutes.catalogue.href() + '?' + new URLSearchParams({ category: name })}
+          key={name}
+          aria-current={name === category ? 'page' : undefined}
+        >
+          {name}
+        </a>
+      ))}
+    </>
+  );
   return (
     <div class='store'>
+      <div class='store-announcement'>Free shipping on every order</div>
       <header class='store-header'>
-        <a class='workspace-brand' href={appRoutes.home.href()}>
-          <span class='workspace-mark' aria-hidden='true'>N</span>{{projectName}}
-        </a>
-        <nav aria-label='Shop'>
-          <a href={appRoutes.catalogue.href()} aria-current={mark('catalogue')}>
-            <span>Products</span>
+        <details class='store-menu'>
+          <summary aria-label='Shop menu'>
+            <Icon name='menu' />
+            <Icon name='x' />
+          </summary>
+          <nav aria-label='Shop menu' f-client-nav={false}>
+            <a href={appRoutes.catalogue.href() + '#search'}>
+              <Icon name='search' /> Search products
+            </a>
+            {collections()}
+            <a href={appRoutes.purchases.href()} aria-current={mark('purchases')}>
+              {signedIn ? 'Your orders' : 'Sign in'}
+            </a>
+          </nav>
+        </details>
+        <a class='store-wordmark' href={appRoutes.home.href()}>{{brandName}}</a>
+        <nav class='store-collection' aria-label='Collections'>{collections()}</nav>
+        <nav class='store-actions' aria-label='Shop'>
+          <a href={appRoutes.catalogue.href() + '#search'} aria-label='Search products'>
+            <Icon name='search' />
           </a>
-          <a href={appRoutes.purchases.href()} aria-current={mark('purchases')}>
-            <span>{signedIn ? 'Your orders' : 'Sign in'}</span>
+          <a href={appRoutes.purchases.href()} aria-current={mark('purchases')} aria-label={signedIn ? 'Your orders' : 'Sign in'}>
+            <img src='/pictures/account.svg' alt='' />
           </a>
-          <a href={appRoutes.cart.href()} aria-current={mark('cart')}>
-            <span>Cart</span>
-            {cartCount > 0 && (
-              <span class='store-count'>
-                {cartCount}
-                <span class='workspace-sr-only'>{cartCount === 1 ? ' item' : ' items'}</span>
-              </span>
-            )}
+          <a class='store-bag' href={appRoutes.cart.href()} aria-current={mark('cart')}>
+            <img src='/pictures/bag.svg' alt='' /> Bag ({cartCount})
           </a>
         </nav>
-        <ThemeToggle />
       </header>
       <main class='store-main'>{children}</main>
       <footer class='store-footer'>
-        <span>{{projectName}}</span>
+        <span>{{brandName}}</span><ThemeToggle />
         <nav aria-label='More'>
           <a href={appRoutes.catalogue.href()}>Products</a>
           <a href={appRoutes.purchases.href()}>Your orders</a>

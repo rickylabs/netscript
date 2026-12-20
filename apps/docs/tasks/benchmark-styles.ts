@@ -2,10 +2,13 @@ import { join } from '@std/path';
 import { preprocessCSS, resolveConfig } from 'vite';
 import {
   assertBenchmarkHtml,
+  assertHomeHtml,
   shouldStripBenchmarkAtRule,
   shouldStripBenchmarkSelector,
+  shouldStripHomeSelector,
 } from './benchmark-styles-policy.ts';
-import { removeUnusedValues } from './styles.ts';
+import { FILE_TREE } from './page-styles.ts';
+import { readValueNames, removeUnusedValues } from './styles.ts';
 
 const THEME = new URL(
   '../../../packages/fresh-ui/registry/theme/presets/netscript.css',
@@ -13,11 +16,11 @@ const THEME = new URL(
 );
 
 /** Fresh collects the server imports of the shared page route into one sheet. Keep its
- * charts on the benchmark page and omit components absent from that static article. */
-export async function benchmarkStyles(
+ * charts on the benchmark page and omit article components from the home page. */
+export async function pageSheets(
   dist: string,
   base: string,
-): Promise<(html: string, benchmark: boolean) => string> {
+): Promise<(html: string, path: string) => string> {
   const dir = join(dist, 'assets');
   const files = Array.from(Deno.readDirSync(dir)).filter((file) => file.name.endsWith('.css'));
   const sheets = await Promise.all(
@@ -54,41 +57,54 @@ export async function benchmarkStyles(
     join(dir, 'benchmark-theme.css'),
     themeConfig,
   );
-  const config = await resolveConfig({
-    configFile: false,
-    css: {
-      postcss: {
-        plugins: [{
-          postcssPlugin: 'docs:benchmark',
-          AtRule(rule) {
-            if (shouldStripBenchmarkAtRule(rule.name, rule.params)) rule.remove();
-          },
-          Rule(rule) {
-            rule.selectors = rule.selectors.filter((selector) =>
-              !shouldStripBenchmarkSelector(selector)
-            );
-            if (!rule.selector) rule.remove();
-          },
-        }],
+  function sheetConfig(page: 'home' | 'benchmark') {
+    const strip = page === 'home' ? shouldStripHomeSelector : shouldStripBenchmarkSelector;
+    return resolveConfig({
+      configFile: false,
+      css: {
+        postcss: {
+          plugins: [{
+            postcssPlugin: 'docs:' + page,
+            AtRule(rule) {
+              if (page === 'benchmark' && shouldStripBenchmarkAtRule(rule.name, rule.params)) {
+                rule.remove();
+              }
+            },
+            Rule(rule) {
+              rule.selectors = rule.selectors.filter((selector) => !strip(selector));
+              if (!rule.selector) rule.remove();
+            },
+          }],
+        },
       },
-    },
-  }, 'build');
+    }, 'build');
+  }
   const layout = await Deno.readTextFile(new URL('../assets/benchmarks.css', import.meta.url));
   const result = await preprocessCSS(
     docs.css + themeTokens.code + charts.css + layout,
     join(dir, 'benchmarks.css'),
-    config,
+    await sheetConfig('benchmark'),
   );
   const output = removeUnusedValues(result.code);
   await Deno.writeTextFile(join(dir, 'benchmarks.css'), output);
+  const home = await preprocessCSS(docs.css, join(dir, 'home.css'), await sheetConfig('home'));
+  const readers = await readValueNames(
+    join(import.meta.dirname!, '../assets/parts'),
+    join(import.meta.dirname!, '../components/drawings'),
+    FILE_TREE,
+  );
+  await Deno.writeTextFile(join(dir, 'home.css'), removeUnusedValues(home.code, readers));
   const link = (file: string) => `<link rel="stylesheet" href="${base}assets/${file}"/>`;
-  return (html, benchmark) => {
+  return (html, path) => {
+    const benchmark = path === join('benchmarks', 'index.html');
+    const homePage = path === 'index.html';
+    if (homePage) assertHomeHtml(html);
     if (benchmark) assertBenchmarkHtml(html);
     let out = html;
     for (const sheet of chartSheets) out = out.replace(link(sheet.name), '');
     return out.replace(
       link(docs.name),
-      link(benchmark ? 'benchmarks.css' : docs.name),
+      link(benchmark ? 'benchmarks.css' : homePage ? 'home.css' : docs.name),
     );
   };
 }

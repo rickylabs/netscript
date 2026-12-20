@@ -92,6 +92,8 @@
     "docs:agent-eval": "deno run --no-lock --allow-read --allow-env --allow-run=claude,codex,deno,sh --allow-write packages/mcp/benchmarks/agent-eval.ts",
     "docs:walks": "deno run --no-lock --allow-read .llm/tools/docs/walks.ts",
     "docs:grade": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/grade/mod.ts",
+    "docs:run": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/run-page.ts",
+    "docs:compare": "deno run --no-lock --allow-read --allow-write --allow-env --allow-run=git .llm/tools/docs/compare.ts",
     "docs:questions:check": "deno run --no-lock --allow-read --allow-env --allow-run=git .llm/tools/docs/check-questions-freeze.ts",
     "docs:faults": "deno run --no-lock --allow-read --allow-env --allow-run=sh --allow-write .llm/tools/docs/check-faults.ts",
     "docs:tasks:check": "deno run --no-lock --allow-read --allow-env --allow-run=sh --allow-write .llm/tools/docs/check-tasks.ts",

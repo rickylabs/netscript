@@ -36,9 +36,9 @@ export function usageFigures(report: UsageReport, locale?: string): Figure[] {
         : `${daily.format(metric.value / report.days)} per day`,
     });
   return [
-    figure('Answers', report.turns, options),
     tokens('Tokens', report.totalTokens),
     tokens('Tokens sent', report.tokensIn),
     tokens('Tokens received', report.tokensOut),
+    figure('Answers', report.turns, options),
   ];
 }

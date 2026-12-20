@@ -77,7 +77,7 @@ Updated 31 brand tokens in assets/tokens.css.
 The hover, focus, border and tint colours are derived from it. Where your colour has too little contrast, as link text for example, the command takes the closest shade that passes WCAG AA and lists it. The check covers `assets/tokens.css`, not your other CSS files.
 
 <!-- role: body -->
-Dark mode uses the same colour. The command makes it lighter if its contrast with the dark page is below 2.2:1, or below 3:1 for a grey. `--primary-dark` sets the colour yourself.
+Dark mode uses the same colour. The command makes it lighter if its contrast with the dark page is below 2.2:1, or below 3:1 for a grey. Use `--primary-dark` to set the dark colour yourself.
 
 <!-- role: body -->
 `--radius sharp`, `default` or `soft` changes the corners. `--font` sets the family, and you load the font file yourself.
@@ -127,7 +127,7 @@ ns2_cupertino.primary-1f7a4d
 ```
 
 <!-- role: body -->
-Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of it, so they go back to the theme. Without an icon set in the code, the app uses Lucide.
+Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of the code, so they reset to the theme's defaults. Without an icon set in the code, the app uses Lucide.
 
 <!-- role: section -->
 ## Limits

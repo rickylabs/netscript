@@ -2,7 +2,10 @@
   "sections": [
     {
       "title": "Start",
-      "groups": [{ "title": "Starters", "pages": ["starters/shop"] }]
+      "groups": [
+        { "title": "Starters", "pages": ["starters/shop"] },
+        { "title": "Benchmarks", "pages": ["benchmarks"] }
+      ]
     },
     { "title": "Learn", "groups": [] },
     {
@@ -23,7 +26,6 @@
     {
       "title": "Reference",
       "groups": [
-        { "title": "Performance", "pages": ["benchmarks"] },
         { "title": "CLI", "pages": ["reference/cli/service-add"] },
         { "title": "@netscript/sdk", "pages": ["reference/sdk/client"] }
       ]

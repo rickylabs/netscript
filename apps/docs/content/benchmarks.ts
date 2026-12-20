@@ -47,12 +47,18 @@ function rank(
 
 function series(
   title: string,
+  dimension: string,
   unit: string,
   names: string[],
   values: number[],
   kind?: 'share',
 ): Chart {
-  return { title, columns: ['Name', unit], rows: names.map((name, i) => [name, values[i]]), kind };
+  return {
+    title,
+    columns: [dimension, unit],
+    rows: names.map((name, i) => [name, values[i]]),
+    kind,
+  };
 }
 
 function web(title: string, unit: string, index: number, ascending = false): Chart {
@@ -78,7 +84,7 @@ const runtimeNames = ['Bun, compiled', 'Bun', 'Node A', 'Node B', 'Deno'];
 const metrics: Chart[] = [
   rank('Throughput', 'Requests/s', (c) => c.rps),
   rank('p99 latency', 'ms', (c) => c.p[3], true),
-  series('Median cold start', 'ms', [labels[next], labels[stable]], [
+  series('Median cold start', 'Stack', 'ms', [labels[next], labels[stable]], [
     cold['netscript-next.batteries'][7],
     cold['netscript-stable.batteries'][7],
   ]),
@@ -101,7 +107,7 @@ const metrics: Chart[] = [
     ],
   },
   rank('Median latency', 'ms', (c) => c.p[0], true),
-  series('NetScript-next latency', 'ms', percentiles, measured.p),
+  series('NetScript-next latency', 'Percentile', 'ms', percentiles, measured.p),
   {
     title: 'NetScript-next under increasing load',
     kind: 'scatter',
@@ -139,7 +145,14 @@ const metrics: Chart[] = [
     columns: ['Stack', 'Idle MiB', 'Peak MiB'],
     rows: stacks.map((k) => [labels[k], full[k].idle, full[k].peak]),
   },
-  series('NetScript-next CPU time per request', 'ms', components, measured.cpu, 'share'),
+  series(
+    'NetScript-next CPU time per request',
+    'Component',
+    'ms',
+    components,
+    measured.cpu,
+    'share',
+  ),
   {
     title: 'CPU time by component',
     kind: 'range',
@@ -149,7 +162,7 @@ const metrics: Chart[] = [
       i,
     ) => [name, receipts.cells['batteries.1'][stable].cpu[i], measured.cpu[i]]),
   },
-  series('NetScript-next p99 latency by operation', 'ms', [
+  series('NetScript-next p99 latency by operation', 'Operation', 'ms', [
     'List',
     'Get',
     'Create',
@@ -158,6 +171,7 @@ const metrics: Chart[] = [
   ], measured.L[0].slice(1).map((row) => row[3])),
   series(
     'NetScript-next reads over 20 seconds',
+    'Cache result',
     'Requests',
     ['Redis hits', 'Redis misses'],
     measured.cache,
@@ -171,7 +185,7 @@ const metrics: Chart[] = [
   },
   {
     title: 'Throughput at 4 vCPU relative to 1 vCPU',
-    columns: ['Stack', 'Multiple'],
+    columns: ['Stack', 'Speedup'],
     rows: cpuKeys
       .map((k): Row => [labels[k], Number((four[k].rps / full[k].rps).toFixed(2))])
       .sort((a, b) => b[1] - a[1]),
@@ -179,7 +193,9 @@ const metrics: Chart[] = [
   web('Server rendering', 'Pages/s', 1),
   web('JavaScript sent', 'KB', 2, true),
   web('Time to interactive', 'ms', 3, true),
-  series('Lighthouse performance across five cold loads', 'Median out of 100', [labels[next]], [
+  series('Lighthouse performance across five cold loads', 'Stack', 'Median out of 100', [
+    labels[next],
+  ], [
     receipts.lighthouse,
   ]),
   {

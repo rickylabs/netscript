@@ -161,6 +161,24 @@
     ],
     "plot-on-signal": [
       "brand"
+    ],
+    "code-syntax-property": [
+      "code-bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
+    ],
+    "code-syntax-tag": [
+      "code-bg",
+      "depth-plate",
+      "depth-well",
+      "depth-float",
+      "depth-focus-line",
+      "success-subtle",
+      "destructive-subtle"
     ]
   },
   "control": {

@@ -43,6 +43,12 @@ async function fillCart(base: string, slug: string, variant: string) {
   const visitor = await addToCart(base, slug, variant);
   return async (method: 'test-approved' | 'test-declined'): Promise<Purchase> => {
     const checkout = await visitor.html('/checkout');
+    // The submit button sits in the summary, outside the address form.
+    assert(
+      /<form\b[^>]*\bid="checkout"/.test(checkout) &&
+        /<button\b(?=[^>]*\bform="checkout")(?=[^>]*\btype="submit")/.test(checkout),
+      'The order summary cannot submit the checkout form',
+    );
     const address = await visitor.submit('/checkout', {
       token: field(checkout, 'token'),
       amount: field(checkout, 'amount'),

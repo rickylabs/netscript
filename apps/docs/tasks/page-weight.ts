@@ -13,9 +13,6 @@ export interface PageWeight {
 /** The limits of a page in KB. A script that the page imports later does not count. */
 export const PAGE_LIMITS: PageWeight = { scripts: 40, styles: 12, fonts: 80 };
 
-/** The home page has a layout and drawings of its own. */
-export const HOME_LIMITS: PageWeight = { ...PAGE_LIMITS, styles: 16 };
-
 const REFERENCES = {
   html: /(?:href|src)="([^"]+\.(?:js|css|woff2))"|from "([^"]+\.js)"/g,
   js: /(?:from|import)\s*["']([^"']+\.js)["']/g,

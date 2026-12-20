@@ -59,24 +59,57 @@ Deno.test('a report has one row for each day, also without an order', () => {
     revenueBefore: 70,
     orders: 1,
     ordersBefore: 1,
+    paidOrders: 1,
+    paidOrdersBefore: 1,
+    refundedOrders: 0,
+    refundedOrdersBefore: 0,
   });
-  assertEquals(daily[1]!.orders, 0);
+  assertEquals([daily[1]!.orders, daily[1]!.paidOrders, daily[1]!.refundedOrders], [0, 0, 0]);
   // The pending order counts as an order, but nobody has paid for it.
-  assertEquals([daily[6]!.revenue, daily[6]!.orders], [200, 2]);
+  assertEquals(
+    [daily[6]!.revenue, daily[6]!.orders, daily[6]!.paidOrders, daily[6]!.refundedOrders],
+    [200, 2, 1, 0],
+  );
 });
 
 Deno.test('only paid and shipped orders are revenue, and a refund counts in the refund rate', () => {
-  const { revenue, orders, averageOrder, refundRate, statuses } = report([
+  const { revenue, orders, averageOrder, refundRate, daily, statuses } = report([
     order('03-05T10:00', 300, 'shipped'),
     order('03-05T11:00', 101),
     order('03-05T12:00', -500, 'refunded'),
     order('03-06T10:00', 900, 'awaiting_payment'),
     order('03-06T11:00', 0, 'cancelled'),
+  ], [
+    order('02-26T10:00', -200, 'refunded'),
+    order('02-26T11:00', 400, 'shipped'),
   ]);
-  assertEquals(revenue, { value: 401, before: 0 });
-  assertEquals(orders, { value: 5, before: 0 });
-  assertEquals(averageOrder, { value: 201, before: null });
-  assertEquals(refundRate, { value: 1 / 3, before: null });
+  assertEquals(revenue, { value: 401, before: 400 });
+  assertEquals(orders, { value: 5, before: 2 });
+  assertEquals(averageOrder, { value: 201, before: 400 });
+  assertEquals(refundRate, { value: 1 / 3, before: 0.5 });
+  // Daily paid and refunded counts follow the same state rules as the period summary.
+  assertEquals(daily[1], {
+    day: '2026-03-05',
+    revenue: 401,
+    revenueBefore: 400,
+    orders: 3,
+    ordersBefore: 2,
+    paidOrders: 2,
+    paidOrdersBefore: 1,
+    refundedOrders: 1,
+    refundedOrdersBefore: 1,
+  });
+  assertEquals(daily[2], {
+    day: '2026-03-06',
+    revenue: 0,
+    revenueBefore: 0,
+    orders: 2,
+    ordersBefore: 0,
+    paidOrders: 0,
+    paidOrdersBefore: 0,
+    refundedOrders: 0,
+    refundedOrdersBefore: 0,
+  });
   assertEquals(
     statuses.map(({ status, orders }) => `${status} ${orders}`),
     ['pending 0', 'awaiting_payment 1', 'paid 1', 'shipped 1', 'refunded 1', 'cancelled 1'],

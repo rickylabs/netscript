@@ -15,6 +15,10 @@ Deno.test('registry enumerates the complete v1 contract surface', () => {
       tool.description,
       tool.name === 'get_doc'
         ? /faithful documentation/
+        : tool.name === 'list_themes'
+        ? /editable Fresh UI theme documents/
+        : tool.name === 'build_theme'
+        ? /local preview link/
         : tool.name === 'view_registry_item'
         ? /exact UI registry copy bytes/
         : /bounded summary/,
@@ -96,20 +100,20 @@ Deno.test('docs drift proof: documentation reflects registered tool surface and 
     new URL('../../../docs/site/ai/agent-tooling.md', import.meta.url),
   );
 
-  assertEquals(TOOL_NAMES.length, 26);
+  assertEquals(TOOL_NAMES.length, 28);
   assertEquals(TOOL_NAMES.includes('record_drift'), true);
 
   assert(
-    readme.includes('26 token-bounded tools'),
-    'README.md does not state 26 token-bounded tools',
+    readme.includes('28 token-bounded tools'),
+    'README.md does not state 28 token-bounded tools',
   );
   assert(
-    refMcp.includes('26 token-bounded tools') || refMcp.includes('26 tools'),
-    'reference/mcp/index.md missing 26 tools count',
+    refMcp.includes('28 token-bounded tools') || refMcp.includes('28 tools'),
+    'reference/mcp/index.md missing 28 tools count',
   );
   assert(
-    agentTooling.includes('Twenty-six tools') || agentTooling.includes('26 tools'),
-    'agent-tooling.md missing 26 tools count',
+    agentTooling.includes('Twenty-eight tools') || agentTooling.includes('28 tools'),
+    'agent-tooling.md missing 28 tools count',
   );
 
   for (const toolName of TOOL_NAMES) {
@@ -150,6 +154,12 @@ Deno.test('public docs activate intent guidance before unfamiliar implementation
 
 Deno.test('registry declares semantic truncation and envelope policies per tool', () => {
   const registry = createToolRegistry();
+  for (const name of ['list_themes', 'build_theme']) {
+    const theme = registry.find((tool) => tool.name === name)!;
+    assertEquals(theme.kind, 'read');
+    assertEquals(theme.truncation, 'exempt');
+    assertEquals(theme.envelopeCheck, true);
+  }
   const getDoc = registry.find((tool) => tool.name === 'get_doc')!;
   assertEquals(getDoc.truncation, 'exempt');
   assertEquals(getDoc.envelopeCheck, true);

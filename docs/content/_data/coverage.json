@@ -345,107 +345,159 @@
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#prerequisites",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-1-implement-the-adapter-contract",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-2-register-the-adapter",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-3-add-a-test-task",
-    "group": 1
+    "group": 1,
+    "to": "dropped",
+    "reason": "The Node invoice script only supplies sample output for the custom adapter walkthrough. The Python member export demonstrates task output."
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#step-4-run-it-end-to-end",
-    "group": 1
+    "group": 1,
+    "to": "dropped",
+    "reason": "The command runs the local Node invoice adapter and script from the previous steps. Neither file ships in the example project."
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#troubleshooting",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#production-notes",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/index.md",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#prerequisites",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#step-1-start-from-a-restrictive-preset",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#step-2-check-the-emitted-flags",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#troubleshooting",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#production-notes",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#prerequisites",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-1-define-the-task",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-2-write-the-script",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-3-run-the-task-with-the-workers-cli",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-4-sandbox-a-deno-task",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#troubleshooting",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#production-notes",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/how-to/tune-worker-runtime.md",
@@ -505,47 +557,69 @@
   },
   {
     "source": "background-processing/index.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/"
   },
   {
     "source": "background-processing/polyglot-tasks.md",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#how-a-task-runs",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/process-isolation/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#minimal-example",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#input-and-output",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#taskresult",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/polyglot-tasks.md#taskdefinition-runtimes",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/builders"
   },
   {
     "source": "background-processing/polyglot-tasks.md#send-private-input-on-stdin",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/polyglot-tasks.md#output-capture-and-limits",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/executor"
   },
   {
     "source": "background-processing/polyglot-tasks.md#production-notes",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
   },
   {
     "source": "background-processing/workers.md",
@@ -659,7 +733,9 @@
   },
   {
     "source": "capabilities/background-jobs.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/run-a-job/"
   },
   {
     "source": "capabilities/database.md",
@@ -687,7 +763,9 @@
   },
   {
     "source": "capabilities/polyglot-tasks.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/run-a-python-task/"
   },
   {
     "source": "capabilities/runtime-config.md",
@@ -711,7 +789,9 @@
   },
   {
     "source": "capabilities/triggers.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/"
   },
   {
     "source": "cli-reference.md",
@@ -1456,99 +1536,147 @@
   },
   {
     "source": "durable-workflows/triggers.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/guides/jobs/"
   },
   {
     "source": "durable-workflows/triggers.md#what-it-is",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
   },
   {
     "source": "durable-workflows/triggers.md#minimal-example-a-verified-payment-webhook",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#the-webhook-definition",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#hmac-verification",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#file-watch-triggers",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/builders"
   },
   {
     "source": "durable-workflows/triggers.md#scheduled-triggers-cron-without-a-daemon",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/run-on-a-schedule/"
   },
   {
     "source": "durable-workflows/triggers.md#per-trigger-retry-policy",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/runtime"
   },
   {
     "source": "durable-workflows/triggers.md#supported-trigger-actions",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/builders"
   },
   {
     "source": "durable-workflows/triggers.md#runtime-ingress-processor-retry",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/runtime"
   },
   {
     "source": "durable-workflows/triggers.md#endpoints",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#author-and-call-a-trigger",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#how-it-wires-to-the-rest-of-the-app",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#production-notes",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "durable-workflows/triggers.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
   },
   {
     "source": "explanation/architecture.md",
-    "group": 1
+    "group": 1,
+    "to": "page",
+    "target": "/start/project-structure/"
   },
   {
     "source": "explanation/architecture.md#the-published-surface",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
   },
   {
     "source": "explanation/architecture.md#four-layers-one-direction-of-dependency",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
   },
   {
     "source": "explanation/architecture.md#the-pure-backend-seam",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/plugins/"
   },
   {
     "source": "explanation/architecture.md#configuration-layers",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
   },
   {
     "source": "explanation/architecture.md#naming-conventions",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/start/project-structure/"
   },
   {
     "source": "explanation/architecture.md#durable-state-machines",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/durability/"
   },
   {
     "source": "explanation/architecture.md#built-in-observability",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/concepts/observability/"
   },
   {
     "source": "explanation/architecture.md#the-publish-gate",
-    "group": 1
+    "group": 1,
+    "to": "dropped",
+    "reason": "The publish gate lists checks for maintainers releasing framework packages. Creating an application does not run those checks."
   },
   {
     "source": "explanation/aspire.md",
@@ -1728,7 +1856,9 @@
       "4-the-web-layer",
       "5-observability",
       "go-deeper"
-    ]
+    ],
+    "to": "merged",
+    "target": "/start/project-structure/"
   },
   {
     "source": "explanation/observability.md",
@@ -2466,31 +2596,45 @@
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#generate-the-delivery-job",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/cli"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#source-deliveries-from-committed-command-outbox-rows",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/service/commands/relay"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#signing-and-receiver-deduplication",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#retry-budget-outcome-and-dead-letters",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#non-goals",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md",
@@ -3892,63 +4036,93 @@
   },
   {
     "source": "reference/plugin-triggers-core/index.md",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#receive-a-github-webhook-and-verify-its-signature",
-    "group": 1
+    "group": 1,
+    "to": "merged",
+    "target": "/guides/jobs/receive-a-webhook/"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#sub-path-exports",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#root-surface-netscriptplugin-triggers-core",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#kv-retention",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#discovery-metadata",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/discovery"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
   },
   {
     "source": "reference/plugin-workers-core/index.md",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
   },
   {
     "source": "reference/plugin-workers-core/index.md#sub-path-exports",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
   },
   {
     "source": "reference/plugin-workers-core/index.md#root-surface-netscriptplugin-workers-core",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
   },
   {
     "source": "reference/plugin-workers-core/index.md#job-context-cancellation",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
   },
   {
     "source": "reference/plugin-workers-core/index.md#checked-command-sink",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/integration/commands"
   },
   {
     "source": "reference/plugin-workers-core/index.md#kv-retention",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
   },
   {
     "source": "reference/plugin-workers-core/index.md#discovery-metadata",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/discovery"
   },
   {
     "source": "reference/plugin-workers-core/index.md#next-steps",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
   },
   {
     "source": "reference/plugin/index.md",
@@ -4480,139 +4654,207 @@
   },
   {
     "source": "reference/triggers/index.md",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
   },
   {
     "source": "reference/triggers/index.md#sub-path-exports",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
   },
   {
     "source": "reference/triggers/index.md#plugin-manifest",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
   },
   {
     "source": "reference/triggers/index.md#manifest-constants",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
   },
   {
     "source": "reference/triggers/index.md#manifest-types",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers"
   },
   {
     "source": "reference/triggers/index.md#aspire-aspire",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers/aspire"
   },
   {
     "source": "reference/triggers/index.md#core-package",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core"
   },
   {
     "source": "reference/triggers/index.md#file-watch-health",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers/runtime"
   },
   {
     "source": "reference/triggers/index.md#examples",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-triggers-core/testing"
   },
   {
     "source": "reference/watchers/index.md",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#sub-path-exports",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#factory",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#watcher",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#strategy-selection-and-failures",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#filters",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#failure-tracking",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#filesystem-helpers",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#interfaces",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#type-aliases",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#internals",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/watchers/index.md#examples",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/watchers"
   },
   {
     "source": "reference/workers/index.md",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
   },
   {
     "source": "reference/workers/index.md#sub-path-exports",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
   },
   {
     "source": "reference/workers/index.md#plugin-manifest-netscriptplugin-workers",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workersaspire",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/aspire"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workerscli",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/cli"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workerscontracts",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/contracts"
   },
   {
     "source": "reference/workers/index.md#sub-path-service",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/service"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workersservices",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/services"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workersstreams",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/streams"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workersstreamsserver",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/streams/server"
   },
   {
     "source": "reference/workers/index.md#netscriptplugin-workersworker",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers/worker"
   },
   {
     "source": "reference/workers/index.md#core-package",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core"
   },
   {
     "source": "reference/workers/index.md#examples",
-    "group": 1
+    "group": 1,
+    "to": "reference",
+    "target": "@netscript/plugin-workers-core/workflow"
   },
   {
     "source": "services-sdk/command-compatibility.md",

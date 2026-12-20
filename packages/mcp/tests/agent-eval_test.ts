@@ -819,11 +819,15 @@ Deno.test('--measure 1 and --measure 2 run only the requested measure and emit n
 Deno.test('each group adds two alternate questions and two link sets with planned targets', async () => {
   const dir = new URL('../benchmarks/questions', import.meta.url);
   const qs = await loadQuestions(dir.pathname);
-  const { routes } = JSON.parse(
+  const { routes, aliases = {} } = JSON.parse(
     await Deno.readTextFile(
       new URL('../../../docs/content/_data/planned-routes.json', import.meta.url),
     ),
-  );
+  ) as { routes: string[]; aliases?: Record<string, string> };
+  for (const [legacy, canonical] of Object.entries(aliases)) {
+    assert(!routes.includes(legacy), `alias key should not remain a canonical route: ${legacy}`);
+    assert(routes.includes(canonical), `alias target missing from planned routes: ${canonical}`);
+  }
   const kinds = new Map<string, number>();
   for (let i = 0; i < 14; i++) {
     const extra = qs.filter((q) => q.group === i && q.extra);
@@ -836,7 +840,11 @@ Deno.test('each group adds two alternate questions and two link sets with planne
       kinds.set(w.kind, (kinds.get(w.kind) ?? 0) + 1);
       for (const k of ['prerequisite', 'next'] as const) {
         assert(links!.old[k].length > 0);
-        assert(links!.new[k].length > 0 && links!.new[k].every((p) => routes.includes(p)), q.id);
+        assert(
+          links!.new[k].length > 0 &&
+            links!.new[k].every((p) => routes.includes(aliases[p] ?? p)),
+          q.id,
+        );
       }
     }
   }

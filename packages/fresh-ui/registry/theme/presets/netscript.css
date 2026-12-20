@@ -79,12 +79,12 @@
   --ns-chart-5: #7a4fc4;
   --ns-code-bg: var(--ns-depth-well);
   --ns-code-syntax-comment: #575c63;
-  --ns-code-syntax-function: var(--ns-fg);
+  --ns-code-syntax-function: #0d56b3;
   --ns-code-syntax-keyword: #7c40ad;
   --ns-code-syntax-number: #845206;
   --ns-code-syntax-punctuation: #494e59;
   --ns-code-syntax-string: #086246;
-  --ns-code-syntax-type: #085c9a;
+  --ns-code-syntax-type: #026675;
   --ns-control-ink: var(--ns-fg);
   --ns-destructive-border: #ce485b;
   --ns-destructive: var(--ns-depth-error-fill);
@@ -536,6 +536,8 @@
   --ns-plot-on-signal: #17181b;
   --ns-depth-link: var(--ns-fg);
   --ns-plot-blue-left: var(--ns-chart-sequential-5);
+  --ns-code-syntax-property: #9c2d4a;
+  --ns-code-syntax-tag: #b43214;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -599,11 +601,12 @@
   --ns-chart-4: #c08a1e;
   --ns-chart-5: #9a72dc;
   --ns-code-syntax-comment: #b5bdc8;
+  --ns-code-syntax-function: #7cc4fa;
   --ns-code-syntax-keyword: #cfacff;
   --ns-code-syntax-number: #f8c68e;
-  --ns-code-syntax-punctuation: #c4cad3;
+  --ns-code-syntax-punctuation: #b5beca;
   --ns-code-syntax-string: #87d7b9;
-  --ns-code-syntax-type: #9cc5ff;
+  --ns-code-syntax-type: #64dce6;
   --ns-destructive-border: #cf6677;
   --ns-destructive-subtle: #381b22;
   --ns-destructive-text: #ff92a1;
@@ -711,4 +714,6 @@
   --ns-plot-signal-4: #ff9a76;
   --ns-plot-signal-5: #ffc7b1;
   --ns-plot-on-heat: #17181b;
+  --ns-code-syntax-property: #f6a2b8;
+  --ns-code-syntax-tag: #ff967d;
 }

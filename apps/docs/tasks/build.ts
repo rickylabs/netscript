@@ -5,27 +5,18 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
-import { generate } from '../../../tools/docs-site/fresh-ui/generate.ts';
-import { componentPages } from '../reference/components.ts';
-import { benchmarkStyles } from './benchmark-styles.ts';
-import { themeBuilder, writePreviews } from './fresh-ui.ts';
-import { REPO_ROOT, sourceAddress } from './options.ts';
+import { pageSheets } from './benchmark-styles.ts';
+import { writePreviews } from './fresh-ui.ts';
+import { REPO_ROOT } from './options.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress, typesAddress } from '../content/links.ts';
-import { withReference } from '../reference/site.ts';
-import { assertUses, generatedPages, readRecords, writeAgentFiles } from './agent-files.ts';
-import { APP_ROOT, readWrittenSite, writeSite } from './app.ts';
+import { writeAgentFiles } from './agent-files.ts';
+import { assembleSite } from './assemble.ts';
+import { APP_ROOT } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
-import {
-  assertPageWeight,
-  gzipSize,
-  HOME_LIMITS,
-  kilobytes,
-  PAGE_LIMITS,
-  weighPage,
-} from './page-weight.ts';
+import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
 const DIST_DIR = join(APP_ROOT, 'dist');
@@ -34,15 +25,7 @@ const PAGE_LIMIT_MS = 30_000;
 const STOP_LIMIT_MS = 5_000;
 
 const started = performance.now();
-const [reference, catalog] = await Promise.all([readRecords(), generate()]);
-const written = await readWrittenSite(new Set(['create']));
-assertUses(written.pages, reference);
-const generated = [
-  ...generatedPages(written, reference),
-  ...componentPages(catalog, written.baseUrl, sourceAddress(written.version)),
-];
-const input = { ...written, pages: [...written.pages, themeBuilder(catalog, written)] };
-const site = await writeSite(withReference(input, generated));
+const { site, reference, catalog, generated } = await assembleSite();
 await (await createBuilder({ root: APP_ROOT })).buildApp();
 
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
@@ -59,13 +42,13 @@ for (const key of keys) {
   if (key === 'create') continue;
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
-  assertPageWeight(page, weight, key === '' ? HOME_LIMITS : PAGE_LIMITS);
+  assertPageWeight(page, weight);
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
 }
 
-const agentFiles = await writeAgentFiles(input, DIST_DIR, reference, generated);
+const agentFiles = await writeAgentFiles(site, DIST_DIR, reference, generated);
 
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
@@ -81,7 +64,7 @@ console.log(
 
 /** Request each page with its types from the built server, and write the answers. */
 async function savePages(keys: readonly string[]): Promise<void> {
-  const styles = await benchmarkStyles(DIST_DIR, new URL(site.baseUrl).pathname);
+  const styles = await pageSheets(DIST_DIR, new URL(site.baseUrl).pathname);
   const origin = `http://127.0.0.1:${freePort()}`;
   const server = new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', '--unstable-no-legacy-abort', './server/index.mjs'],
@@ -103,7 +86,7 @@ async function savePages(keys: readonly string[]): Promise<void> {
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(
         file,
-        path.endsWith('.html') ? styles(body, path === join('benchmarks', 'index.html')) : body,
+        path.endsWith('.html') ? styles(body, path) : body,
       );
     };
     for (const key of keys) await save(pageAddress(site.baseUrl, key), join(key, 'index.html'));

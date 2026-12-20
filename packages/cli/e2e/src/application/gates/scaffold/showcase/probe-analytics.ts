@@ -35,6 +35,14 @@ async function probeReports(staff: Visitor): Promise<void> {
   }
   assert((await staff.html(site)).includes('/pricing'), 'The report does not show its pages');
 
+  for (const days of [1, 30]) {
+    const sources = await staff.html(`${site}?days=${days}&view=sources`);
+    assert(
+      sources.includes('Traffic sources') && sources.includes('data-chart="compare"') &&
+        sources.includes('data-chart="hours"'),
+      `The sources report for ${days} days is incomplete`,
+    );
+  }
   const live = await staff.html(`${site}/live`);
   assert(
     live.includes('data-chart="axes"') && live.includes('data-form="bars"'),

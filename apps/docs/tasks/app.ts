@@ -8,12 +8,12 @@ import { readPageStyles } from './page-styles.ts';
 export const APP_ROOT: string = fromFileUrl(new URL('..', import.meta.url));
 
 /** Check the written pages before adding pages built from source. */
-export async function readWrittenSite(generatedKeys?: ReadonlySet<string>): Promise<Site> {
+export async function readWrittenSite(): Promise<Site> {
   const options = await siteOptions();
   await buildDrawings(join(APP_ROOT, 'static/drawings'));
   await using codeCheck = await openCodeCheck(options.repoRoot);
   await codeCheck.checkProject();
-  return await readSite({ ...options, codeCheck, generatedKeys });
+  return await readSite({ ...options, codeCheck });
 }
 
 /** Write the page data where the server reads it. */

@@ -1097,7 +1097,9 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     false,
   );
   expect(
-    requests.some((url) => /\/(?:brand|preset|code-block|markdown|message)-[^/]+\.js$/.test(url)),
+    requests.some((url) =>
+      /\/(?:brand|preset|builder-search|code-block|markdown|message)-[^/]+\.js$/.test(url)
+    ),
   )
     .toBe(false);
   const measured = async (
@@ -1146,7 +1148,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     'overview',
   );
   await page.waitForLoadState('networkidle');
-  expect(requests.some((url) => /\/preset-[^/]+\.js$/.test(url))).toBe(false);
+  expect(requests.some((url) => /\/(?:preset|builder-search)-[^/]+\.js$/.test(url))).toBe(false);
   await measured('builderJavaScript');
   await measured('builderPresets');
   await openCode(page, 'studio-cloud');

@@ -28,7 +28,7 @@ Your service or web app calls `workers-api`. That process writes a message to th
 The queue, the run records and the idempotency keys share one Redis-compatible store. A run writes nothing to your database unless your code does.
 
 <!-- role: table -->
-| State | Location | Local cache restarts, default | With `DataPath` |
+| State | Location | After a restart (default) | With `DataPath` |
 | --- | --- | --- | --- |
 | Your tables | SQLite or PostgreSQL | Kept | Kept |
 | Queued job | Garnet or Redis | Lost | Kept |
@@ -47,7 +47,7 @@ With `DataPath` set, we repeated the test and the job ran after the restart. Gar
 <!-- role: table -->
 | Property | NetScript | Your code |
 | --- | --- | --- |
-| Delivery | At least once. After five deliveries without a result, the message goes to the queue's dead letter list. | Make each external effect safe to repeat. |
+| Delivery | At least once. When a handler fails, it exhausts `retry.maxRetries` (3 retries by default) within one delivery and writes a job dead letter. If workers crash without acknowledging, the queue dead-letters the message after 5 deliveries. | Make each external effect safe to repeat. |
 | Order | Claims are first in, first out. A redelivered job goes to the back of the queue. | Use a saga when step two needs step one. |
 | Idempotency | One key per message. After a success the worker refuses the same key for 24 hours. | Send a business key to the payment provider or mail server. |
 | Atomicity | None between your effect and the queue. | Use the command outbox to commit a job request with your database write. |

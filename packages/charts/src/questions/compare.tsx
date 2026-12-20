@@ -456,7 +456,8 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
                 <>
                   {form === 'pairs' ? before(i) : (
                     <span class='ns-plot-words'>
-                      {`${earlier} ${texts.full(then.raw[i])}`}
+                      {words(earlier)}
+                      {texts.full(then.raw[i])}
                     </span>
                   )}
                   {now(i)}

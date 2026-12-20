@@ -20,7 +20,7 @@ symbols:
 # Handle a missing record
 
 <!-- role: lede -->
-Someone opens a link to a member who no longer exists. Return `null` for that case and respond with 404. A failed service goes to the error page.
+Someone opens a link to a member who no longer exists. Return `null` for that case and respond with 404. A failed service call renders the error page.
 
 <!-- role: meta -->
 You need a project with a service and a database. This one has a `members` service and a `Member` table. You add three files.
@@ -154,10 +154,10 @@ Five results of `findMember` and the page each one renders.
 The unknown ID and the missing route have the same code and status. `isDefined` separates them.
 
 <!-- role: section -->
-## Time limit and retries
+## Timeouts and retries
 
 <!-- role: body -->
-A call has no time limit unless you set one. `getById` changes nothing, so it can run again. Pass both options as the second argument:
+A call has no timeout unless you set one. `getById` changes nothing, so it can run again. Pass both options as the second argument:
 
 <!-- role: code -->
 <!-- file: apps/my-app-web/lib/find-member.ts | focus: lines 3 to 5 | point at: retry -->

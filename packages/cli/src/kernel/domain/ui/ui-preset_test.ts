@@ -96,3 +96,11 @@ Deno.test('unknown envelope and payload versions retain their named error throug
     }
   }
 });
+
+Deno.test('JSON fragments have their own length limit, take precedence and reject credentials', () => {
+  const doc = { version: 2 as const, theme: 'bloom', settings: { icons: 'sharp' } };
+  const hash = '#theme=' + encodeURIComponent(' '.repeat(5000) + JSON.stringify(doc));
+  assertEquals(decodeUiPreset(UI_PRESET_BASE_URL + '?preset=ns2_glass' + hash), doc);
+  assertThrows(() => decodeUiPreset('https://user@example.org/' + hash), UiPresetMalformedError);
+  assertThrows(() => decodeUiPreset(UI_PRESET_BASE_URL + hash.repeat(4)), UiPresetTooLargeError);
+});

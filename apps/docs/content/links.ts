@@ -2,6 +2,9 @@ import { dirname, join, relative } from '@std/path/posix';
 import { lineOf, type Page, visit } from './page.ts';
 import type { PassContext } from './site.ts';
 
+/** Generated destinations that authored pages can link to before the reference is assembled. */
+export const GENERATED_KEYS: ReadonlySet<string> = new Set(['create', 'reference']);
+
 /**
  * Resolve the links between pages.
  *

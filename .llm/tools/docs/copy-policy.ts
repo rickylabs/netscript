@@ -203,6 +203,20 @@ export const DOCS_CONTENT_RULES: readonly CopyRule[] = [
     fix:
       'Describe the behavior or link to a public docs page instead of citing an issue or RFC number.',
   },
+  {
+    id: 'term-paraphrase',
+    ref: 'R-COPY-TERM',
+    pattern: words('time limit', 'acked', 'equal reads'),
+    fix:
+      'Use the standard engineering and API term: timeout, acknowledged, concurrent identical reads.',
+  },
+  {
+    id: 'heading-vague-object',
+    ref: 'R-COPY-HEADING',
+    headings: true,
+    pattern: /\b(?:something|anything|stuff|things)\b/giu,
+    fix: 'Name the concrete subject instead of a vague placeholder.',
+  },
 ];
 
 /** Select the copy rules that apply to a repository-relative file path. */
