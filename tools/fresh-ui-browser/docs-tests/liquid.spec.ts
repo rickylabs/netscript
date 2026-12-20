@@ -66,7 +66,37 @@ test('Liquid keeps the inspector and all order filters within reach', async ({ p
     }
     const warning = (await page.locator('.ns-alert[data-variant=warning]').boundingBox())!;
     expect(warning.y + warning.height).toBeLessThan(track.y);
-    if (!phone) expect(warning.height).toBeLessThan(72);
+    if (phone) {
+      const note = editor.getByRole('textbox', { name: 'Internal note' });
+      const field = (await note.boundingBox())!;
+      const label = (await editor.locator('label[for=note]').boundingBox())!;
+      expect(field.y).toBeGreaterThanOrEqual(label.y + label.height);
+      expect(field.height).toBeGreaterThanOrEqual(80);
+      expect(await note.evaluate((el) => getComputedStyle(el, '::placeholder').textAlign)).toBe(
+        'start',
+      );
+      await expect(note).toHaveCSS('resize', 'vertical');
+      const action = (await page.getByRole('button', { name: 'Review orders' }).boundingBox())!;
+      const copy = (await page.locator('.ns-alert[data-variant=warning] .ns-alert__description')
+        .boundingBox())!;
+      expect(action.x).toBeCloseTo(copy.x, 0);
+      expect(action.y - copy.y - copy.height).toBeLessThanOrEqual(4);
+
+      const activity =
+        (await page.locator('.ns-detail-layout__aside > .shop-widget').boundingBox())!;
+      const surface = (await bar.boundingBox())!;
+      expect(surface.y).toBeGreaterThan(activity.y + activity.height);
+      const main = (await bar.getByRole('button', { name: 'Add a note' }).boundingBox())!;
+      for (const button of await bar.getByRole('button').all()) {
+        const box = (await button.boundingBox())!;
+        expect(box.y).toBeCloseTo(main.y, 0);
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        expect(box.x + box.width).toBeLessThanOrEqual(surface.x + surface.width);
+      }
+      if (width === 390) expect(surface.height).toBeLessThanOrEqual(56);
+    } else {
+      expect(warning.height).toBeLessThan(72);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await page.getByRole('checkbox', { name: 'Select SO-10482' }).check();
@@ -88,7 +118,7 @@ test('Liquid keeps the same switch colors in the inspector and on standalone con
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
   await page.getByRole('checkbox', { name: 'Select SO-10480' }).check();
   const on = await token('liquid-switch-on-track');
-  const off = await token('liquid-switch-off-track');
+  const off = await token('material-track');
   const track = page.locator('.ns-switch__track').first();
   const control = page.getByRole('switch').first();
   await expect(track).toHaveCSS('background-color', on);

@@ -1,7 +1,7 @@
 /* Switches use the same track inside a field group and on their own. */
 .ns-choice[data-scope='switch'] {
   & .ns-switch:not(:checked) + .ns-switch__track {
-    background: var(--ns-liquid-switch-off-track, var(--ns-muted));
+    background: var(--ns-material-track, var(--ns-muted));
     border-color: var(--ns-input-border);
     & .ns-switch__thumb {
       background: var(--ns-switch-thumb);

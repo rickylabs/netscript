@@ -39,6 +39,12 @@
     }
   }
 
+  /* Keep two lines clear of the native resize grip. */
+  & .ns-field__control > .ns-textarea:enabled {
+    min-block-size: var(--ns-space-20);
+    padding-block-end: var(--ns-space-4);
+  }
+
   @container (width >= 19rem) {
     & > .ns-field[data-orientation='vertical'] {
       grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -67,6 +73,18 @@
       &:has(.ns-textarea) > .ns-label {
         align-self: start;
         padding-block-start: var(--ns-space-1);
+      }
+    }
+  }
+
+  @container (width < 20rem) {
+    & > .ns-field[data-orientation='vertical']:has(.ns-textarea) {
+      grid-template-columns: minmax(0, 1fr);
+      & > :is(.ns-field__control, .ns-field__counter) {
+        grid-column: 1;
+      }
+      & .ns-textarea::placeholder {
+        text-align: start;
       }
     }
   }
