@@ -1,0 +1,73 @@
+/** The funnels of a site. */
+import { Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { funnelsAddress, loadFunnels } from '@app/lib/funnels.ts';
+import { stepName } from '@app/lib/report-texts.ts';
+import { openSite } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+
+interface FunnelsProps {
+  /** The address of this page. */
+  readonly address: string;
+  readonly isOwner: boolean;
+  readonly funnels: Awaited<ReturnType<typeof loadFunnels>>;
+}
+
+function FunnelsView({ address, isOwner, funnels }: FunnelsProps) {
+  const add = isOwner && <Button type='link' href={`${address}/new`}>Add funnel</Button>;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Funnels'
+        description='A funnel shows how many visits get through your steps, for example to a sign-up.'
+        actions={add}
+      />
+      {funnels.state !== 'ready'
+        ? (
+          <EmptyState class='workspace-empty' heading='The funnels are not available'>
+            <p>Start the analytics service, then reload this page.</p>
+          </EmptyState>
+        )
+        : funnels.data.length === 0
+        ? (
+          <EmptyState class='workspace-empty' heading='No funnel yet'>
+            <p>
+              {isOwner
+                ? 'Add one with at least two steps.'
+                : 'An owner of the workspace can add one.'}
+            </p>
+            {add}
+          </EmptyState>
+        )
+        : (
+          <Item.Group separators>
+            {funnels.data.map(({ id, name, steps }) => (
+              <Item
+                key={id}
+                title={<a href={`${address}/${id}`}>{name}</a>}
+                description={steps.map(stepName).join(' → ')}
+              />
+            ))}
+          </Item.Group>
+        )}
+    </div>
+  );
+}
+
+export const funnelsPage = definePage().withRoute(appRoutes.funnels)
+  .withMeta(() => ({ title: 'Funnels | {{projectName}}' }))
+  .withLayer('funnels', FunnelsView, {
+    loader: async (ctx) => {
+      const { workspace, site } = openSite(ctx.state);
+      return {
+        address: funnelsAddress(workspace, site),
+        isOwner: workspace.role === 'owner',
+        funnels: await loadFunnels(ctx.req, workspace.id, site.id),
+      };
+    },
+  })
+  .withLayout((slots) => slots.funnels())
+  .build();
+export const { handler, default: page } = funnelsPage;
+export { page as default };

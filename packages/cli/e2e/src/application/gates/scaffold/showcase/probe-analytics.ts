@@ -37,6 +37,82 @@ async function probeReports(staff: Visitor): Promise<void> {
     await statusOf(staff, `/workspaces/acme/sites/${other}`) === 404,
     'A workspace opened the site of another workspace',
   );
+
+  // The same person is only a member of the second workspace.
+  const funnels = `/workspaces/harbor-studio/sites/${other}/funnels`;
+  const list = await staff.html(funnels);
+  const funnel = new RegExp(`href="(${funnels}/\\d+)"`).exec(list)?.[1];
+  assert(funnel && !list.includes('Add funnel'), 'A member does not see the list of funnels');
+  const report = textOf(await staff.html(`${funnel}?days=90`));
+  assert(/Home \/ \d+ 100%/.test(report), `The sample funnel has no visits: ${report}`);
+  for (const page of [`${funnels}/new`, `${funnel}/edit`]) {
+    assert(await redirectOf(staff, page) === funnels, `A member opened ${page}`);
+  }
+  assert(
+    await staff.submit(`${funnels}/new`, {
+      name: 'Taken',
+      match0: '/',
+      match1: '/work',
+    }) === null,
+    'A member added a funnel',
+  );
+  await staff.submit(`${funnel}/edit`, { remove: 'yes' });
+  assert(await statusOf(staff, funnel) === 200, 'A member removed a funnel');
+}
+
+/** An owner adds a funnel. The form corrects an address and keeps what was entered. */
+async function addFunnel(owner: Visitor, funnels: string): Promise<string> {
+  const steps = {
+    name: 'Sign-up',
+    match0: 'https://kestrel.example/?from=mail',
+    kind1: 'pageview',
+    match1: '/pricing/',
+    kind2: 'event',
+    match2: 'sign_up',
+    label2: 'Signed up',
+  };
+  const mistakes: Record<string, string>[] = [{ name: '' }, { match1: 'pricing' }, {
+    match1: '',
+    match2: '',
+  }, {
+    more: 'yes',
+  }];
+  for (const wrong of mistakes) {
+    assert(
+      await owner.submit(`${funnels}/new`, { ...steps, ...wrong }) === null,
+      `The form saved a funnel with ${JSON.stringify(wrong)}`,
+    );
+  }
+  const funnel = await owner.submit(`${funnels}/new`, steps);
+  assert(funnel && funnel.startsWith(`${funnels}/`), `No new funnel (${funnel})`);
+  const form = await owner.html(`${funnel}/edit`);
+  for (const value of ['/', '/pricing', 'sign_up', 'Signed up']) {
+    assert(form.includes(`value="${value}"`), `The funnel did not keep ${value}`);
+  }
+  return funnel;
+}
+
+/** The live page, the own events and the funnel know the visit before the totals are counted. */
+async function probeVisit(owner: Visitor, site: string, funnel: string): Promise<void> {
+  const live = await eventually(
+    () => owner.json(`${site}/live/report`) as Promise<{ recentEvents: unknown[] }>,
+    ({ recentEvents }) => recentEvents.length === 3,
+    'The events did not reach the live report',
+  );
+  assert(!JSON.stringify(live).includes('secret'), 'The live report has the query of an address');
+  const now = textOf(await owner.html(`${site}/live`));
+  for (const row of [/Visitors now 1 /, /Page views 2 /, / sign_up \/pricing Unknown Desktop/]) {
+    assert(row.test(now), `The live page does not show ${row.source}: ${now}`);
+  }
+  const events = `${site}/events?event=sign_up`;
+  const latest = textOf(await owner.html(events));
+  assert(/sign_up \/pricing plan: team Direct/.test(latest), `No own event: ${latest}`);
+  const report = textOf(await owner.html(`${funnel}?days=1`));
+  for (
+    const row of [/Conversion 100% /, / \/ 1 100% First step/, /Signed up sign_up 1 100% 100%/]
+  ) {
+    assert(row.test(report), `The funnel does not show ${row.source}: ${report}`);
+  }
 }
 
 /** The report counts an event of the new website once, and only for its own domain. */
@@ -61,8 +137,9 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
   assert(key, 'The settings do not show the line for the website');
   const site = settings.replace('/settings', '');
 
+  const funnel = await addFunnel(owner, `${site}/funnels`);
   const stranger = await signIn(base, 'sam@example.com', '/workspaces');
-  for (const path of [workspace, site, settings]) {
+  for (const path of [workspace, site, settings, `${site}/live/report`, funnel]) {
     assert(await statusOf(stranger, path) === 404, `${path} opened for somebody without access`);
   }
 
@@ -107,6 +184,13 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
   assert(await send(large) === 413, 'The endpoint accepted a large body');
 
   const started = Date.now();
+  const own = { name: 'sign_up', properties: { plan: 'team' } };
+  const url = 'https://kestrel.example/pricing';
+  assert(
+    await send(JSON.stringify({ site: key, id: crypto.randomUUID(), url, ...own })) === 202,
+    'An own event was refused',
+  );
+  await probeVisit(owner, site, funnel);
   const report = await eventually(
     async () => textOf(await owner.html(`${site}?days=1`)),
     (text) => /Page views 2 /.test(text) && text.includes('/pricing'),
@@ -130,6 +214,11 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
   assert(!report.includes('/elsewhere'), 'The report counts another domain');
   assert(!report.includes('secret'), 'The report shows the query of an address');
 
+  assert(
+    await owner.submit(`${funnel}/edit`, { remove: 'yes' }) === `${site}/funnels` &&
+      await statusOf(owner, funnel) === 404,
+    'The funnel could not be removed',
+  );
   assert(
     await owner.submit(settings, { remove: 'yes' }) === workspace,
     'The site could not be removed',
@@ -169,7 +258,11 @@ async function probePeople(base: string, owner: Visitor): Promise<void> {
   const person = /name="owner" value="([^"]+)"/.exec(await owner.html(members))?.[1];
   assert(person, 'The owner cannot change the role of the new member');
   assert(!(await guest.html(members)).includes('name="owner"'), 'A member can change roles');
-  for (const form of [{ owner: person }, { email: 'more@example.com', role: 'owner' }]) {
+  const changes: Record<string, string>[] = [
+    { owner: person },
+    { email: 'more@example.com', role: 'owner' },
+  ];
+  for (const form of changes) {
     assert(await guest.submit(members, form) === null, 'The service let a member change members');
   }
   const settings = `${workspace}/settings`;
@@ -215,7 +308,9 @@ export async function probeAnalytics(appHost: string, appName: string): Promise<
       access: 'members-only',
       people: ['invite', 'withdraw', 'accept', 'change-role', 'leave'],
       reports: ['today', '7 days', '30 days', '90 days'],
-      collect: ['counted-once', 'own-domain-only', 'no-query'],
+      collect: ['counted-once', 'own-domain-only', 'no-query', 'own-event'],
+      live: 'before-the-totals',
+      funnels: ['add', 'report', 'remove'],
       secondsToReport: seconds,
     }),
   );

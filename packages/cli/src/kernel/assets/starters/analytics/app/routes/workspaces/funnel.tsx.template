@@ -1,0 +1,147 @@
+/** The report of one funnel: how many visits reach each step. */
+import {
+  Button,
+  EmptyState,
+  PageHeader,
+  Progress,
+  ResponsiveTable,
+} from '@app/components/ui/mod.ts';
+import type { Loaded } from '@app/lib/calls.ts';
+import { localeOf, rangeText } from '@app/lib/format.ts';
+import { funnelsAddress, loadFunnelReport } from '@app/lib/funnels.ts';
+import { funnelFigures, shareText, stepName } from '@app/lib/report-texts.ts';
+import { reportDaysOf } from '@app/lib/reports.ts';
+import { openSite } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { ReportDays } from '../../../../../../../../../contracts/versions/v1/analytics.contract.ts';
+import { ReportFigures, ReportSection } from '../../../../../../(_components)/report-parts.tsx';
+import { ReportPeriod } from '../../../../../../(_components)/report-period.tsx';
+
+interface FunnelProps {
+  /** The address of this page. */
+  readonly address: string;
+  readonly isOwner: boolean;
+  readonly days: ReportDays;
+  /** Undefined when the service does not answer. */
+  readonly report?: Loaded<typeof loadFunnelReport>;
+  readonly locale?: string;
+}
+
+function Steps(
+  { steps, locale }: { steps: Loaded<typeof loadFunnelReport>['steps']; locale?: string },
+) {
+  return (
+    <ReportSection title='Steps'>
+      <ResponsiveTable
+        caption='Steps'
+        captionHidden
+        rows={steps}
+        getRowKey={({ position }) => position}
+        columns={[
+          {
+            key: 'step',
+            label: 'Step',
+            cell: (step) => (
+              <span class='report-name site-name'>
+                {stepName(step)}
+                {step.label && <span>{step.match}</span>}
+              </span>
+            ),
+          },
+          {
+            key: 'visits',
+            label: 'Visits',
+            align: 'end',
+            cell: ({ visits }) => visits.toLocaleString(locale),
+          },
+          {
+            key: 'share',
+            label: 'Of the first step',
+            cell: (step) => (
+              <span class='funnel-share'>
+                <Progress
+                  size='sm'
+                  value={(step.conversionRate ?? 0) * 100}
+                  label={`Visits that reach ${stepName(step)}`}
+                />
+                {shareText(step.conversionRate, locale)}
+              </span>
+            ),
+          },
+          {
+            key: 'step-share',
+            label: 'Of the step before',
+            align: 'end',
+            cell: ({ position, stepRate }) =>
+              position === 0 ? 'First step' : shareText(stepRate, locale),
+          },
+        ]}
+      />
+    </ReportSection>
+  );
+}
+
+function FunnelView({ address, isOwner, days, report, locale }: FunnelProps) {
+  if (!report) {
+    return (
+      <div class='workspace-page'>
+        <PageHeader class='workspace-heading' title='Funnel' />
+        <EmptyState class='workspace-empty' heading='The report is not available'>
+          <p>Start the analytics service, then reload this page.</p>
+        </EmptyState>
+      </div>
+    );
+  }
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title={report.name}
+        description={`${rangeText(report, locale)} (UTC)`}
+        actions={
+          <>
+            <ReportPeriod address={address} days={days} />
+            {isOwner && (
+              <Button type='link' variant='outline' href={`${address}/edit`}>Change funnel</Button>
+            )}
+          </>
+        }
+      />
+      <ReportFigures figures={funnelFigures(report, locale)} />
+      <Steps steps={report.steps} locale={locale} />
+      <p class='report-note'>
+        A visit counts for a step when it has reached the steps before it in this order. It can open
+        other pages in between. A visit ends after 30 minutes without an event, and at midnight.
+      </p>
+    </div>
+  );
+}
+
+export const funnelPage = definePage().withRoute(appRoutes.funnel)
+  .withLayer('funnel', FunnelView, { loader: (ctx) => ctx.data as FunnelProps })
+  .withMeta(({ layerData }) => ({
+    title: `${layerData.funnel?.report?.name ?? 'Funnel'} | {{projectName}}`,
+  }))
+  .withLayout((slots) => slots.funnel())
+  .withHandler('GET', async (ctx) => {
+    const { workspace, site } = openSite(ctx.state);
+    const funnel = ctx.params.funnel ?? '';
+    const days = reportDaysOf(ctx.req);
+    const report = await loadFunnelReport(ctx.req, workspace.id, site.id, funnel, days);
+    if (report.state === 'missing') {
+      return new Response('This funnel does not exist.', { status: 404 });
+    }
+    return {
+      data: {
+        address: `${funnelsAddress(workspace, site)}/${funnel}`,
+        isOwner: workspace.role === 'owner',
+        days,
+        report: report.state === 'ready' ? report.data : undefined,
+        locale: localeOf(ctx.req),
+      } satisfies FunnelProps,
+    };
+  })
+  .build();
+export const { handler, default: page } = funnelPage;
+export { page as default };

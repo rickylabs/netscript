@@ -1,0 +1,72 @@
+/** Change or remove a funnel. */
+import { Button, PageHeader } from '@app/components/ui/mod.ts';
+import { redirect } from '@app/lib/calls.ts';
+import {
+  type FunnelForm,
+  funnelForm,
+  funnelsAddress,
+  loadFunnel,
+  submitFunnel,
+} from '@app/lib/funnels.ts';
+import { openSite } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage, type State } from '@app/utils.ts';
+import { FunnelFields } from '../../../../../../(_components)/funnel-form.tsx';
+import { ReportSection } from '../../../../../../(_components)/report-parts.tsx';
+
+interface EditFunnelProps {
+  readonly name: string;
+  readonly form: FunnelForm;
+}
+
+function EditFunnelView({ name, form }: EditFunnelProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Change funnel' description={name} />
+      <FunnelFields form={form} submit='Save' />
+      <ReportSection title='Remove funnel' text='The events of the site stay.'>
+        <form method='post' f-client-nav={false}>
+          <Button type='submit' variant='destructive' name='remove' value='yes'>
+            Remove {name}
+          </Button>
+        </form>
+      </ReportSection>
+    </div>
+  );
+}
+
+/** The funnel that an owner wants to change, or the answer for everybody else. */
+async function openFunnel(
+  { state, params, req }: {
+    state: State;
+    params: Record<string, string | undefined>;
+    req: Request;
+  },
+) {
+  const { workspace, site } = openSite(state);
+  if (workspace.role !== 'owner') return redirect(funnelsAddress(workspace, site));
+  const funnel = await loadFunnel(req, workspace.id, site.id, params.funnel ?? '');
+  if (funnel.state === 'ready') return { workspace, site, funnel: funnel.data };
+  return funnel.state === 'missing'
+    ? new Response('This funnel does not exist.', { status: 404 })
+    : new Response('The service does not answer. Try again in a moment.', { status: 503 });
+}
+
+export const editFunnelPage = definePage().withRoute(appRoutes.editFunnel)
+  .withMeta(() => ({ title: 'Change funnel | {{projectName}}' }))
+  .withLayer('funnel', EditFunnelView, { loader: (ctx) => ctx.data as EditFunnelProps })
+  .withLayout((slots) => slots.funnel())
+  .withHandler('GET', async (ctx) => {
+    const open = await openFunnel(ctx);
+    if (open instanceof Response) return open;
+    return { data: { name: open.funnel.name, form: funnelForm(open.funnel) } };
+  })
+  .withHandler('POST', async (ctx) => {
+    const open = await openFunnel(ctx);
+    if (open instanceof Response) return open;
+    const form = await submitFunnel(ctx.req, open.workspace, open.site, open.funnel);
+    return form instanceof Response ? form : { data: { name: open.funnel.name, form } };
+  })
+  .build();
+export const { handler, default: page } = editFunnelPage;
+export { page as default };

@@ -1,0 +1,73 @@
+/** Name and steps of a funnel. */
+import { FieldGroup, FormField } from '@app/components/ui/form-field.tsx';
+import { Alert, Button, Select } from '@app/components/ui/mod.ts';
+import type { FunnelForm } from '@app/lib/funnels.ts';
+import { MAX_FUNNEL_STEPS } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { TextField } from './text-field.tsx';
+
+function Step({ index, form: { values, errors } }: { index: number; form: FunnelForm }) {
+  const kind = `kind${index}`;
+  return (
+    <FieldGroup legend={`Step ${index + 1}`}>
+      <div class='funnel-fields'>
+        <FormField name={kind} label='Kind'>
+          <Select
+            id={kind}
+            name={kind}
+            value={values[kind] || 'pageview'}
+            options={[
+              { value: 'pageview', label: 'Page' },
+              { value: 'event', label: 'Own event' },
+            ]}
+          />
+        </FormField>
+        <TextField
+          name={`match${index}`}
+          label='Path or name'
+          error={errors[`match${index}`]}
+          placeholder={index === 0 ? '/pricing' : index === 1 ? 'sign_up' : undefined}
+          maxLength={500}
+          autoCapitalize='none'
+          spellcheck={false}
+          value={values[`match${index}`]}
+        />
+        <TextField
+          name={`label${index}`}
+          label='Title'
+          maxLength={80}
+          value={values[`label${index}`]}
+        />
+      </div>
+    </FieldGroup>
+  );
+}
+
+export function FunnelFields({ form, submit }: { form: FunnelForm; submit: string }) {
+  return (
+    <form class='site-form funnel-form' method='post' f-client-nav={false}>
+      {form.problem && <Alert variant='destructive' title={form.problem} />}
+      <TextField
+        name='name'
+        label='Name'
+        error={form.errors.name}
+        maxLength={80}
+        value={form.values.name}
+      />
+      <p class='report-note'>
+        A step is the path of a page, or the name of an own event. The title is optional. The form
+        leaves out a step without a path or name.
+      </p>
+      {Array.from(
+        { length: form.rows },
+        (_, index) => <Step key={index} index={index} form={form} />,
+      )}
+      {/* The Enter key presses the first button. */}
+      <div class='form-actions'>
+        <Button type='submit'>{submit}</Button>
+        {form.rows < MAX_FUNNEL_STEPS && (
+          <Button type='submit' variant='outline' name='more' value='yes'>Add step</Button>
+        )}
+      </div>
+    </form>
+  );
+}

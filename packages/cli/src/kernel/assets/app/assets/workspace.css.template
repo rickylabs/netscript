@@ -56,6 +56,7 @@
   .workspace-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); --ns-kpi-gap: 16px; }
   .workspace-stat-text { --ns-text-kpi: 20px; }
   .workspace-heading [data-part='layout'] { align-items: start; }
+  .workspace-heading [data-part='actions'] { justify-content: flex-start; }
   .workspace-form-columns, .workspace-capabilities, .workspace-settings-layout, .workspace-auth-columns { grid-template-columns: 1fr; }
   .workspace-settings-nav { flex-direction: row; flex-wrap: wrap; }
   :root[data-theme] .ns-dashboard__topbar[data-part='root'] { flex-wrap: nowrap; }

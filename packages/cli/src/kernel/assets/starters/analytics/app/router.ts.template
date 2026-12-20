@@ -9,6 +9,7 @@ const designRoute = (page: string) =>
   createRouteReference(`/design/${page}`, { id: `design.${page}`, kind: 'page' });
 
 const workspace = routes.workspaces.$workspace;
+const site = workspace.sites.$site;
 
 export const appRoutes = {
   home: routes.$route,
@@ -21,8 +22,14 @@ export const appRoutes = {
   members: workspace.members.$route,
   workspaceSettings: workspace.settings.$route,
   newSite: workspace.sites.new.$route,
-  site: workspace.sites.$site.$route,
-  siteSettings: workspace.sites.$site.settings.$route,
+  site: site.$route,
+  live: site.live.$route,
+  events: site.events.$route,
+  funnels: site.funnels.$route,
+  newFunnel: site.funnels.new.$route,
+  funnel: site.funnels.$funnel.$route,
+  editFunnel: site.funnels.$funnel.edit.$route,
+  siteSettings: site.settings.$route,
   design: routes.design.$route,
   designTokens: designRoute('tokens'),
   designComponents: designRoute('components'),

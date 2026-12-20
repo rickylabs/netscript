@@ -8,15 +8,21 @@
 .report-name {
   overflow-wrap: anywhere;
 }
-/* A ranked list stays a table on a phone. Without the name of this container,
+/* These lists stay a table on a phone. Without the name of this container,
    the component does not turn its rows into cards. */
-.report-lists .report-rank {
+.ns-responsive-table.report-rank {
   container-name: none;
 }
+.report-rank td {
+  text-wrap: balance;
+}
 @media (width <= 30rem) {
-  .report-share {
+  .report-wide {
     display: none;
   }
+}
+.report-pages {
+  margin-top: var(--ns-space-3);
 }
 .report-note {
   max-width: 48rem;
@@ -34,6 +40,18 @@
 .person > [data-part='content'] {
   flex-basis: 16rem;
 }
+/* The share of a step as a bar and as a number. */
+.funnel-share {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) 3.5rem;
+  align-items: center;
+  gap: var(--ns-space-3);
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-2);
+}
 .site-form {
   display: grid;
   justify-items: start;
@@ -42,4 +60,13 @@
 }
 .site-form > :not(button) {
   width: 100%;
+}
+.site-form.funnel-form {
+  max-width: 48rem;
+}
+.funnel-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--ns-space-4);
+  align-items: start;
 }

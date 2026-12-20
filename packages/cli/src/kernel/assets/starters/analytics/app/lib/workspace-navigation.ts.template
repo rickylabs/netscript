@@ -27,6 +27,9 @@ export function openNavigation({ workspace, site }: State): NavigationGroup[] {
       label: site.domain,
       items: [
         { href: address, label: 'Overview', match: 'exact' },
+        { href: `${address}/live`, label: 'Live', match: 'exact' },
+        { href: `${address}/events`, label: 'Events', match: 'exact' },
+        { href: `${address}/funnels`, label: 'Funnels', match: 'prefix' },
         { href: `${address}/settings`, label: 'Settings', match: 'exact' },
       ],
     });
