@@ -6,6 +6,7 @@ import {
   BRAND_RADIUS_KNOBS,
   normalizeBrandFontStack,
   parseBrandColor,
+  parseErrorPalette,
   parseSurfaceGray,
   parseSurfaceGround,
   parseSurfaceTint,
@@ -20,6 +21,7 @@ import { closestShade } from './contrast-shades.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
 import { belongsToTheme, checkSegmentedTokensCssContrast } from './css-contrast.ts';
 import { lineAtOffset } from './css-syntax.ts';
+import { deriveErrorColors } from './error-colors.ts';
 import {
   parseGeneratedBlock,
   type SegmentedTokensCss,
@@ -284,6 +286,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const gray = input.gray !== undefined ? parseSurfaceGray(input.gray) : undefined;
   const tint = input.tint !== undefined ? parseSurfaceTint(input.tint) : undefined;
   const ground = input.ground !== undefined ? parseSurfaceGround(input.ground) : undefined;
+  const errors = input.errors !== undefined ? parseErrorPalette(input.errors) : undefined;
   const hasSurfaceChange = gray !== undefined || ground !== undefined ||
     (tint !== undefined && tint !== 'medium');
 
@@ -362,7 +365,25 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       adjustments.push(...brand.adjustments);
       solved[scheme] = { primary: hexOf(brand.primary), foreground: hexOf(brand.foreground) };
     }
-    for (let pass = 0; (color || hasSurfaceChange) && pass < MAX_REPAIR_PASSES; pass++) {
+    if (errors) {
+      const errorColors = deriveErrorColors({
+        scheme,
+        palette: errors,
+        roles: Object.keys(resolved[scheme].nsTokens).filter((role) =>
+          Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
+          belongsToTheme(role, scheme, language)
+        ),
+        themeColor: hasSurfaceChange ? colorReader(current(), scheme) : themeColor,
+        referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
+      });
+      Object.assign(layer.base, errorColors.base);
+      Object.assign(layer.oklch, errorColors.oklch);
+    }
+    for (
+      let pass = 0;
+      (color || hasSurfaceChange || errors !== undefined) && pass < MAX_REPAIR_PASSES;
+      pass++
+    ) {
       const properties = current();
       const corrections = correctRegisteredPairs({
         scheme,
@@ -430,6 +451,19 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
 
+  const resolvedError = (scheme: CssTokenScheme): string | undefined => {
+    const props = {
+      ...resolved[scheme].customProps,
+      ...layers[scheme].base,
+      ...layers[scheme].oklch,
+      ...layers[scheme].mix,
+    };
+    const c = colorReader(props, scheme)('destructive');
+    return c ? hexOf(c) : undefined;
+  };
+  const lightError = resolvedError('light');
+  const darkError = resolvedError('dark');
+
   const changedTokens = [
     ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
   ];
@@ -449,6 +483,9 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(gray ? { gray } : {}),
     ...(tint ? { tint } : {}),
     ...(ground ? { ground } : {}),
+    ...(errors ? { errors } : {}),
+    ...(lightError ? { lightError } : {}),
+    ...(darkError ? { darkError } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
   };
