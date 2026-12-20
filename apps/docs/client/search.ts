@@ -1,5 +1,5 @@
 import '../assets/search.css';
-import { highlightErrorParts, type Hit, rank } from './rank.ts';
+import { findsWord, highlightErrorParts, type Hit, rank } from './rank.ts';
 
 interface Pagefind {
   init(): Promise<void>;
@@ -226,6 +226,7 @@ async function update() {
     if (id !== revision) return;
     const results = exact.slice(0, 30);
     for (const { url, excerpt, meta } of body) {
+      if (!findsWord(excerpt, q)) continue;
       const path = new URL(url, location.origin).pathname;
       const title = index.find((h) => h.kind === 'Title' && h.url === path);
       if (!results.some((h) => h.url.split('#')[0] === path)) {

@@ -1,13 +1,15 @@
-/* NetScript: an input is recessed, with an inner edge at the top and at the right. The edges are
-   backgrounds, because an input has no pseudo-elements. */
+/* NetScript: an input is recessed. A border of 1px shows where it ends, and inside of it lies an
+   edge of 3px at the top and at the right. The edges are backgrounds, because an input has no
+   pseudo-elements. */
 .ns-input,
 .ns-textarea {
   --ns-field-walls:
     linear-gradient(to bottom right, var(--ns-depth-wall-top) 50%, var(--ns-depth-wall-right) 50%)
-      100% 0 / 3px 3px no-repeat border-box,
-    linear-gradient(var(--ns-depth-wall-top) 0 0) 0 0 / 100% 3px no-repeat border-box,
-    linear-gradient(var(--ns-depth-wall-right) 0 0) 100% 0 / 3px 100% no-repeat border-box;
-  border: 1.5px solid transparent;
+      100% 0 / 3px 3px no-repeat padding-box,
+    linear-gradient(var(--ns-depth-wall-top) 0 0) 0 0 / 100% 3px no-repeat padding-box,
+    linear-gradient(var(--ns-depth-wall-right) 0 0) 100% 0 / 3px 100% no-repeat padding-box;
+  --ns-field-line: 1px;
+  border: var(--ns-field-line) solid var(--ns-input-border);
   background: var(--ns-field-walls), var(--ns-depth-well);
 }
 
@@ -21,7 +23,7 @@
 }
 
 .ns-textarea {
-  padding: 9.5px calc(var(--ns-space-3) - 1.5px);
+  padding: calc(11px - var(--ns-field-line)) calc(var(--ns-space-3) - var(--ns-field-line));
   font-size: var(--ns-text-body);
   line-height: var(--ns-leading-body);
 }
@@ -35,8 +37,8 @@
 }
 
 :root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-input {
-  padding-inline: calc(var(--ns-input-pad-start, var(--ns-space-3)) - 1.5px)
-    calc(var(--ns-input-pad-end, var(--ns-space-3)) - 1.5px);
+  padding-inline: calc(var(--ns-input-pad-start, var(--ns-space-3)) - var(--ns-field-line))
+    calc(var(--ns-input-pad-end, var(--ns-space-3)) - var(--ns-field-line));
 }
 
 :root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-select {
@@ -63,7 +65,7 @@
 
 .ns-input:hover,
 .ns-textarea:hover {
-  border-color: transparent;
+  border-color: var(--ns-input-border);
 }
 
 /* A read-only field keeps its surface under the pointer. */
@@ -73,6 +75,7 @@
 
 .ns-input:focus,
 .ns-textarea:focus {
+  --ns-field-line: 1.5px;
   border-color: var(--ns-fg);
   background: var(--ns-depth-well);
 }
@@ -92,6 +95,7 @@
 
 :where(.ns-input, .ns-textarea)[data-invalid='true'],
 :where(.ns-input, .ns-textarea)[data-invalid='true']:is(:hover, :focus) {
+  --ns-field-line: 1.5px;
   border-color: var(--ns-destructive-text);
   background: var(--ns-depth-well);
   box-shadow: none;
