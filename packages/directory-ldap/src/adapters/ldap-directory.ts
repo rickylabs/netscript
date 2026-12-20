@@ -40,12 +40,7 @@ import {
   buildUserSearchFilter,
 } from './ldap-filters.ts';
 import { runLdapHealthCheck } from './ldap-health.ts';
-import {
-  createLdapSessionRunner,
-  readBindPassword,
-  readCaFileAtStartup,
-  validateCaPem,
-} from './ldap-session.ts';
+import { createLdapSessionRunner, readBindPassword, readCaFileAtStartup } from './ldap-session.ts';
 import { defaultLdapClientFactory } from './ldapts-client.ts';
 
 /**
@@ -107,7 +102,7 @@ export async function createLdapDirectoryPort(
   const config: ResolvedLdapConfig = resolveLdapConfig(options);
   await readBindPassword(config.bindPasswordFile);
   const caPem = config.ca !== undefined
-    ? validateCaPem(config.ca)
+    ? config.ca
     : config.caFile !== undefined
     ? await readCaFileAtStartup(config.caFile)
     : undefined;

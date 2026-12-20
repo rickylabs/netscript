@@ -31,6 +31,8 @@ export class LdapAuthorizationError extends DirectoryUnauthorized {
       operation,
       errorCode === 'insufficient_access'
         ? 'Directory service account lacks read permission for this query.'
+        : circuitOpen
+        ? 'Directory bind rejected. Binds are paused until the password changes or the cooldown ends.'
         : 'Directory rejected service-account bind authentication.',
     );
   }

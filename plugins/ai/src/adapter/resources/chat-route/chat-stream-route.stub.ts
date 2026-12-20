@@ -129,7 +129,11 @@ export async function* streamChat(input: {
   readonly collaborators: ChatStreamCollaborators;
 }): AsyncGenerator<AgentChunk> {
   const { collaborators, signal } = input;
-  const model = input.model && collaborators.models?.includes(input.model)
+  // This starter binds one provider. Do not strip a different provider's prefix and
+  // inadvertently forward its model ID to the default client.
+  const provider = collaborators.defaultModel.split(':', 1)[0];
+  const model = input.model && input.model.startsWith(provider + ':') &&
+      collaborators.models?.includes(input.model)
     ? input.model
     : collaborators.defaultModel;
   if (signal.aborted) return;

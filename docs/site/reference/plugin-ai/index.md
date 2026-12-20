@@ -337,8 +337,9 @@ HTTP gateway hop and no `@netscript/plugin-streams` requirement. The route accep
 `{ message: { role: "user", text }, model? }`. The island displays earlier turns locally.
 The server sends only the current prompt to the agent. It ignores extra transcript fields and
 keeps no session history. A request over 64 KiB returns HTTP 413 before JSON parsing.
-Choose a `provider:model-id` from `AI_MODELS` in `ai/models.ts`. An unknown or omitted model
-uses `DEFAULT_CHAT_MODEL`. Cancelling the response stream stops the agent loop.
+Choose a `provider:model-id` from `AI_MODELS` in `ai/models.ts`. The starter uses one provider.
+If you omit the model, request an unknown model or choose another provider, it uses
+`DEFAULT_CHAT_MODEL`. Cancelling the response stream stops the agent loop.
 
 ### Protect the chat route
 

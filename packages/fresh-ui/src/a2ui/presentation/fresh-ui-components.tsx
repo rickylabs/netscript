@@ -513,6 +513,7 @@ const renderFreshStepper: A2uiComponentRenderer = (props, ctx) => {
       typeof item === 'object' && item !== null && !Array.isArray(item)
     )
     : [];
+  const current = items.findIndex((item) => readStringProp(item, 'status', ctx) === 'current');
   return h(
     'ol',
     {
@@ -523,7 +524,12 @@ const renderFreshStepper: A2uiComponentRenderer = (props, ctx) => {
       ...extractAccessibilityProps(ctx),
     },
     items.map((item, index) => {
-      const status = readStringProp(item, 'status', ctx) || 'upcoming';
+      const rawStatus = readStringProp(item, 'status', ctx);
+      const status = index === current
+        ? 'current'
+        : rawStatus === 'complete' || rawStatus === 'error'
+        ? rawStatus
+        : 'upcoming';
       const description = descriptions && readStringProp(item, 'description', ctx);
       const duration = readStringProp(item, 'duration', ctx);
       return h(
@@ -533,7 +539,15 @@ const renderFreshStepper: A2uiComponentRenderer = (props, ctx) => {
           ...dp('stepper', 'step', { 'data-status': status }),
           'aria-current': status === 'current' ? 'step' : undefined,
         },
-        h('span', dp('stepper', 'indicator', { 'aria-hidden': 'true' }), index + 1),
+        h(
+          'span',
+          dp('stepper', 'indicator', { 'aria-hidden': 'true' }),
+          status === 'complete'
+            ? h(Icon, { name: 'check' })
+            : status === 'error'
+            ? h(Icon, { name: 'x' })
+            : index + 1,
+        ),
         h(
           'span',
           dp('stepper', 'body'),

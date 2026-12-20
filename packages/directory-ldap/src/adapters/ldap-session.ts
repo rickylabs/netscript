@@ -23,6 +23,7 @@ import {
   mapLdapError,
   type ResolvedLdapConfig,
   type ResolvedLdapHost,
+  validateCaPem,
 } from '../domain/mod.ts';
 import type { LdapClientConnectOptions, LdapClientFactory, LdapClientPort } from '../ports/mod.ts';
 
@@ -54,21 +55,6 @@ export async function readCaFileAtStartup(path: string): Promise<string> {
     throw new Error('Failed to read LDAP tls.caFile at startup.');
   }
   return validateCaPem(content);
-}
-
-/** Validate inline and file-based CA bundles identically. */
-export function validateCaPem(content: string): string {
-  const pem = content.trim();
-  if (
-    pem.length === 0 ||
-    !pem.includes('-----BEGIN CERTIFICATE-----') ||
-    !pem.includes('-----END CERTIFICATE-----')
-  ) {
-    throw new RangeError(
-      'LDAP CA must contain PEM-encoded certificate data (-----BEGIN CERTIFICATE-----).',
-    );
-  }
-  return pem;
 }
 
 function toLdapTimeLimitSeconds(remainingMs: number): number {

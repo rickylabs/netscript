@@ -564,7 +564,7 @@ Deno.test('chat limits streamed bytes before parsing and forwards only configure
   const send = (body: BodyInit, headers?: HeadersInit) =>
     handleChatRequest(new Request('https://app.test', { method: 'POST', body, headers }), {
       defaultModel: 'test:default',
-      models: ['test:default', 'test:fast'],
+      models: ['test:default', 'test:fast', 'other:large'],
       createAssistantAgent: () => ({
         async *run(input: { model: string }) {
           seen.push(input.model);
@@ -583,13 +583,13 @@ Deno.test('chat limits streamed bytes before parsing and forwards only configure
   assertEquals((await send(stream, { 'content-length': '1' })).status, 413);
   assertEquals((await send('{}', { 'content-length': '65537' })).status, 413);
   assertEquals((await send('x'.repeat(65536))).status, 400);
-  for (const model of ['test:costly', 'test:fast']) {
+  for (const model of ['test:costly', 'test:fast', 'other:large']) {
     const response = await send(
       JSON.stringify({ model, message: { role: 'user', text: 'Hello' } }),
     );
     assertStringIncludes(await response.text(), '"done"');
   }
-  assertEquals(seen, ['default', 'fast']);
+  assertEquals(seen, ['default', 'fast', 'default']);
 });
 
 Deno.test('chat never imports a parent AI workspace or a symlink that escapes the project', async () => {

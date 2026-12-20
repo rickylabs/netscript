@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertRejects } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import {
   DirectoryTimeout,
   DirectoryUnauthorized,
@@ -10,7 +10,7 @@ import {
   DIRECTORY_CONFORMANCE_DATASET,
 } from '@netscript/plugin-directory-core/testing';
 import { InappropriateMatchingError, InvalidCredentialsError, UnavailableError } from 'ldapts';
-import { createLdapDirectoryPort, encodeAdObjectGuid } from '../mod.ts';
+import { createLdapDirectoryPort, encodeAdObjectGuid, resolveLdapConfig } from '../mod.ts';
 import { buildConformanceLdapEntries, FakeLdapServer } from './fake-ldap-client.ts';
 
 const DS = DIRECTORY_CONFORMANCE_DATASET;
@@ -471,6 +471,7 @@ Deno.test('a rejected bind pauses all hosts and concurrent callers until cooldow
       () => createLdapDirectoryPort({ ...options, tls: { ca, caFile } }),
       RangeError,
     );
+    assertThrows(() => resolveLdapConfig({ ...options, tls: { ca: 'invalid' } }), RangeError);
     await assertRejects(
       () => createLdapDirectoryPort({ ...options, tls: { ca: 'invalid' } }),
       RangeError,
@@ -493,11 +494,12 @@ Deno.test('a rejected bind pauses all hosts and concurrent callers until cooldow
     assertEquals(server.calls.length, 1);
     assert(server.calls[0]!.connectOptions.tlsOptions?.ca?.includes('MIIBTESTCA'));
     clock.advanceMs(299999);
-    await assertRejects(
+    const paused = await assertRejects(
       () => port.searchUsers({ text: 'Alice', limit: 1 }, {}),
       DirectoryUnauthorized,
     );
     assertEquals(server.calls.length, 1);
+    assert(paused.reason.includes('Binds are paused'));
     clock.advanceMs(1);
     await port.health({});
     assertEquals(server.calls.length, 2);

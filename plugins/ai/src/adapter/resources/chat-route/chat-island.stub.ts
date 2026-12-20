@@ -205,6 +205,7 @@ export function ChatIsland(): JSX.Element {
 
   return (
     <section class='ai-chat'>
+      <p>Each message starts a new conversation. Earlier messages stay on this page.</p>
       <ul class='ai-chat__log'>{messages.map(renderMessage)}</ul>
       {error ? <p class='ai-chat__error' role='alert'>{error}</p> : null}
       <form class='ai-chat__form' onSubmit={send}>

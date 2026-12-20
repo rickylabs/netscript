@@ -1083,6 +1083,7 @@ Deno.test('A2UI Stepper renders ordered steps with status, duration and optional
           steps: [
             { id: 'build', title: 'Build', status: 'complete', duration: '5 s' },
             { id: 'test', title: 'Test', status: 'current', description: 'Running tests' },
+            { id: 'release', title: 'Release', status: 'current' },
           ],
         }],
       },
@@ -1098,7 +1099,8 @@ Deno.test('A2UI Stepper renders ordered steps with status, duration and optional
     );
     assertStringIncludes(html, '<ol');
     assertStringIncludes(html, 'data-status="complete"');
-    assertStringIncludes(html, 'aria-current="step"');
+    assertEquals(html.match(/aria-current="step"/g)?.length, 1);
+    assertStringIncludes(html, 'data-status="upcoming"');
     assertStringIncludes(html, '>5 s<');
     assertStringIncludes(html, '>Build<');
     assert(html.indexOf('>Build<') < html.indexOf('>Test<'));

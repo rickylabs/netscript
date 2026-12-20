@@ -216,7 +216,9 @@ export function resolveLdapConfig(options: LdapStaticConfigOptions): ResolvedLda
   if (tls?.ca !== undefined && caFile !== undefined) {
     throw new RangeError('Set either tls.ca or tls.caFile.');
   }
-  const ca = tls?.ca instanceof Uint8Array ? new TextDecoder().decode(tls.ca) : tls?.ca;
+  const ca = tls?.ca === undefined ? undefined : validateCaPem(
+    tls.ca instanceof Uint8Array ? new TextDecoder().decode(tls.ca) : tls.ca,
+  );
   const bindRejectedCooldownMs = options.bindRejectedCooldownMs ?? 300_000;
   if (!Number.isSafeInteger(bindRejectedCooldownMs) || bindRejectedCooldownMs < 0) {
     throw new RangeError('bindRejectedCooldownMs must be a non-negative integer.');
@@ -294,4 +296,19 @@ export function resolveLdapConfig(options: LdapStaticConfigOptions): ResolvedLda
     candidateBatchSize,
     attributes,
   };
+}
+
+/** Validate inline and file-based CA bundles identically. */
+export function validateCaPem(content: string): string {
+  const pem = content.trim();
+  if (
+    pem.length === 0 ||
+    !pem.includes('-----BEGIN CERTIFICATE-----') ||
+    !pem.includes('-----END CERTIFICATE-----')
+  ) {
+    throw new RangeError(
+      'LDAP CA must contain PEM-encoded certificate data (-----BEGIN CERTIFICATE-----).',
+    );
+  }
+  return pem;
 }
