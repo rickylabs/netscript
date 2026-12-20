@@ -39,15 +39,19 @@ function cursor(
   rest?: boolean,
 ): VNode {
   return (
-    <div key={part} data-part={part} data-rest={rest || undefined} style={rowStyle(model, row)}>
+    <div data-part={part} data-rest={rest || undefined} style={rowStyle(model, row)}>
       {part !== 'column' && model.series.map((series) => {
-        const { key, kind, tone, off } = series;
-        const value = series.high[row];
-        if (kind === 'bar' || off || value === null) {
-          return null;
-        }
-        const style = variables({ '--v': placeOf(model.y, series, value) });
-        return <i key={key} data-part='dot' data-tone={tone} style={style} />;
+        const { key, kind, tone, off, high, props } = series;
+        const value = high[row];
+        // The head of a stem becomes a dot like the one of a line. A bar is strong as a whole.
+        return (kind !== 'bar' || props.shape === 'slim') && !off && value !== null && (
+          <i
+            key={key}
+            data-part='dot'
+            data-tone={tone}
+            style={variables({ '--v': placeOf(model.y, series, value) })}
+          />
+        );
       })}
     </div>
   );

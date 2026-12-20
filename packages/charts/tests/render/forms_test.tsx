@@ -35,6 +35,17 @@ Deno.test('Spread draws every form with its middle', async (t) => {
   }
 });
 
+Deno.test('the marked value is a dot on a line and on a stem, and a bar needs none', () => {
+  const dots = (form: 'line' | 'slim' | 'bars') =>
+    html(<OverTime {...SENT} form={form} />).match(/data-part="dot" data-tone="\w+"/g) ?? [];
+  assertEquals(dots('line').length, 2);
+  assertEquals(dots('slim'), [
+    'data-part="dot" data-tone="quiet"',
+    'data-part="dot" data-tone="1"',
+  ]);
+  assertEquals(dots('bars'), []);
+});
+
 Deno.test('an unknown form and a form without its data fall back', () => {
   const form = (props: object) =>
     /data-form="(\w+)"/.exec(html(<OverTime {...SENT} {...props} />))?.[1];
