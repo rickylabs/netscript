@@ -20,8 +20,11 @@ export type AnswerEvent =
   /** The answer is complete and saved, or this person has no access to it any more. */
   | { readonly type: 'end' | 'reload' };
 
-const htmlOf = (parts: readonly ShownPart[]): Promise<string> =>
-  new Response(renderToStream(<Answer parts={parts} isOpen />).stream).text();
+function htmlOf(parts: readonly ShownPart[]): Promise<string> {
+  // The worker can extend the last text or finish a tool while the renderer drains this frame.
+  const snapshot = parts.map((part) => ({ ...part }));
+  return new Response(renderToStream(<Answer parts={snapshot} isOpen />).stream).text();
+}
 
 function sharedLength(before: string, after: string): number {
   const end = Math.min(before.length, after.length);
@@ -33,6 +36,7 @@ function sharedLength(before: string, after: string): number {
 /** Follow one open answer from its start. Check first that the turn belongs to the person. */
 export async function* followAnswer(
   request: Request,
+  threadId: string,
   turnId: string,
 ): AsyncGenerator<AnswerEvent> {
   const stop = new AbortController();
@@ -78,7 +82,7 @@ export async function* followAnswer(
       if (isComplete || Date.now() >= checkAt) {
         checkAt = Date.now() + CHECK_MS;
         isComplete = false;
-        const state = await turnState(request, turnId);
+        const state = await turnState(request, threadId, turnId);
         if (state === 'end' || state === 'reload') {
           yield { type: state };
           return;
@@ -96,12 +100,14 @@ export async function* followAnswer(
 /** The saved state of the answer decides, because a worker can stop without a last word. */
 async function turnState(
   request: Request,
+  threadId: string,
   turnId: string,
 ): Promise<'open' | 'end' | 'reload' | undefined> {
   const { client, context } = assistantClient(request);
   try {
-    const { status } = await client.turns.get({ turnId }, { context });
-    return isOpen(status) ? 'open' : 'end';
+    const turn = await client.turns.get({ turnId }, { context });
+    if (turn.threadId !== threadId) return 'reload';
+    return isOpen(turn.status) ? 'open' : 'end';
   } catch (error) {
     if ([401, 404].includes(Number(problem(error, 'status')))) return 'reload';
     console.error('The state of the answer could not be read', error);
@@ -114,10 +120,14 @@ async function* lastEvent(type: 'end' | 'reload'): AsyncGenerator<AnswerEvent> {
 }
 
 /** The events for the page that shows an open answer. */
-export async function answerEvents(request: Request, turnId: string): Promise<Response> {
-  const state = await turnState(request, turnId);
+export async function answerEvents(
+  request: Request,
+  threadId: string,
+  turnId: string,
+): Promise<Response> {
+  const state = await turnState(request, threadId, turnId);
   if (!state) return new Response('The service does not answer.', { status: 503 });
-  const events = state === 'open' ? followAnswer(request, turnId) : lastEvent(state);
+  const events = state === 'open' ? followAnswer(request, threadId, turnId) : lastEvent(state);
   const body = new ReadableStream<string>({
     async pull(controller) {
       const { value, done } = await events.next();

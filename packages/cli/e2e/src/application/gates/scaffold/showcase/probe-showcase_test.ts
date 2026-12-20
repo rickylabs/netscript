@@ -50,12 +50,12 @@ Deno.test('the suites of the starters follow init/setup/start without background
       GATE[`${starter}_CHECK`],
       GATE[`${starter}_BUILD`],
       GATE.GENERATED_APP_CHECK,
+      GATE[`${starter}_DATABASE`],
       GATE[`${starter}_START`],
       GATE[`${starter}_WALKTHROUGH`],
-      GATE[`${starter}_DATABASE`],
       GATE.CLEANUP_ASPIRE_STOP,
     ]);
-    // The last gate of the walk reads the file of the database, which only SQLite has.
+    // Only SQLite can copy the seeded database before the app starts.
     assertEquals(
       createSuite({ database: 'postgres' }).gates.map((gate) => gate.id),
       gates.filter((gate) => gate !== GATE[`${starter}_DATABASE`]),

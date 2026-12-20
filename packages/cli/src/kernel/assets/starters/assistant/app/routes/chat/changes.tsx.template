@@ -22,10 +22,16 @@ export const handler = define.handlers({
     const change = await changeChat(ctx.req, thread);
     if (change instanceof Response) return change;
     if (change.kind === 'refused') {
-      return { data: { problem: change.form.problem }, status: 422 };
+      // A decision in another tab can make these buttons and the count out of date.
+      const current = change.actionId
+        ? await loadTurn(ctx.req, thread, { actionId: change.actionId })
+        : undefined;
+      const open = current?.state === 'ready' ? current.data : undefined;
+      return { data: { problem: change.form.problem, open }, status: 422 };
     }
     const isNew = change.kind === 'answering';
-    const open = await loadTurn(ctx.req, thread, isNew ? change.turn.id : change.action.turnId);
+    const turnId = isNew ? change.turn.id : change.action.turnId;
+    const open = await loadTurn(ctx.req, thread, { turnId });
     return open.state === 'ready'
       ? { data: { open: open.data, isNew } }
       : { data: { problem: 'That worked, but this page shows an old state. Reload it.' } };

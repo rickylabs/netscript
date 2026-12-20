@@ -26,8 +26,8 @@ interface StarterSuite {
   readonly gates: Readonly<
     Record<'init' | 'setup' | 'check' | 'build' | 'start' | 'walkthrough', GateId>
   >;
-  /** Further gates after the walk through the app. */
-  readonly more?: SuiteDefinition['gates'];
+  /** Test the seed before the running app or the walk can change it. */
+  readonly database?: GateId;
 }
 
 /** Follow the documented steps of a starter without any extra wiring. */
@@ -86,6 +86,7 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         (context) => context.project.projectRoot,
       ),
       ...createGeneratedAppCheckGates(),
+      ...(suite.database ? databaseGates(suite.database, suite.starter, overrides) : []),
       commandGate(
         gates.start,
         'Start the documented Aspire runtime',
@@ -102,7 +103,6 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         generatedAppName(context),
         context.project.projectName,
       ]),
-      ...suite.more ?? [],
       ...createCleanupGates(),
     ],
   };
@@ -137,7 +137,7 @@ const databaseGates = (
     commandGate(
       gate,
       'Change the same data at the same time on a copy of the database',
-      GATE_PHASE.BEHAVIOR,
+      GATE_PHASE.DATABASE,
       (context) => [
         'deno',
         'run',
@@ -165,7 +165,7 @@ export const createAssistantSuite = (overrides: Partial<RunOptions> = {}): Suite
       start: GATE.ASSISTANT_START,
       walkthrough: GATE.ASSISTANT_WALKTHROUGH,
     },
-    more: databaseGates(GATE.ASSISTANT_DATABASE, 'assistant', overrides),
+    database: GATE.ASSISTANT_DATABASE,
   }, overrides);
 
 export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): SuiteDefinition =>
@@ -184,5 +184,5 @@ export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): Suite
       start: GATE.ANALYTICS_START,
       walkthrough: GATE.ANALYTICS_WALKTHROUGH,
     },
-    more: databaseGates(GATE.ANALYTICS_DATABASE, 'analytics', overrides),
+    database: GATE.ANALYTICS_DATABASE,
   }, overrides);

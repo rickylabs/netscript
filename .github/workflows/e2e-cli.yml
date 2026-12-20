@@ -526,20 +526,22 @@ jobs:
         if: env.RUN == 'true'
         run: deno task e2e:cli run scaffold.showcase --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-showcase.json
 
-      - name: Assistant starter (one pass, with cleanup)
-        if: env.RUN == 'true'
-        run: deno task e2e:cli run scaffold.assistant --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-assistant.json
-
-      - name: Analytics starter (one pass, with cleanup)
-        if: env.RUN == 'true'
-        run: deno task e2e:cli run scaffold.analytics --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-analytics.json
-
-      - name: Prepare Northwind chat browser
+      - name: Prepare the starter chat browser
         if: env.RUN == 'true'
         run: |
           npm ci --ignore-scripts --prefix tools/fresh-ui-browser
           cd tools/fresh-ui-browser
           npx playwright install --with-deps chromium
+
+      - name: Assistant starter (one pass, with cleanup)
+        if: env.RUN == 'true'
+        env:
+          ASSISTANT_BROWSER: '1'
+        run: deno task e2e:cli run scaffold.assistant --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-assistant.json
+
+      - name: Analytics starter (one pass, with cleanup)
+        if: env.RUN == 'true'
+        run: deno task e2e:cli run scaffold.analytics --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-analytics.json
 
       - name: Stub-backed Northwind chat and mounted browser regression
         if: env.RUN == 'true'

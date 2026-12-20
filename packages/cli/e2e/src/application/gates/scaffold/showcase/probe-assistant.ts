@@ -1,4 +1,5 @@
 /** The documented way through the assistant starter, with the test model and without JavaScript. */
+import { fromFileUrl } from '@std/path';
 import { resolveResourceUrlsFromAppHost } from '../generated-app-endpoint.ts';
 import { probeSignInRequests, signIn } from './probe-sign-in.ts';
 import { assert, createVisitor, eventually, redirectOf, type Visitor } from './visitor.ts';
@@ -55,35 +56,60 @@ async function liveAddress(visitor: Visitor, chat: string): Promise<string> {
   return address;
 }
 
-/** Follow an answer to its end, as the open page does. Returns the text of each change. */
-async function follow(visitor: Visitor, live: string): Promise<string[]> {
-  const events = await (await visitor.send(live)).text();
-  assert(events.endsWith('event: end\ndata: {}\n\n'), `The live answer has no end: ${events}`);
+/** Follow the same HTML changes as the open page. A network chunk can split or join events. */
+async function* follow(visitor: Visitor, live: string): AsyncGenerator<string> {
+  const response = await visitor.send(live);
+  assert(response.ok && response.body, `The live answer returned ${response.status}`);
+  let pending = '';
   let html = '';
-  return [...events.matchAll(/event: change\ndata: (.*)\n/g)].map(([, data]) => {
-    const change = JSON.parse(data!) as { from: number; html: string };
-    html = html.slice(0, change.from) + change.html;
-    return textOf(html).trim();
-  });
+  for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+    const events = (pending + chunk).split('\n\n');
+    pending = events.pop()!;
+    for (const event of events) {
+      if (event === 'event: end\ndata: {}') return;
+      const data = /^event: change\ndata: (.*)$/.exec(event)?.[1];
+      assert(data, `Unexpected event in a live answer: ${event}`);
+      const change = JSON.parse(data) as { from: number; html: string };
+      html = html.slice(0, change.from) + change.html;
+      const text = textOf(html).trim();
+      if (text) yield text;
+    }
+  }
+  throw new Error('The live answer closed without an end event');
 }
 
 /** The text arrives while the worker writes it, also after a reload in the middle. */
-async function probeLiveAnswer(visitor: Visitor, stranger: Visitor): Promise<number> {
+async function probeLiveAnswer(visitor: Visitor, stranger: Visitor, base: string): Promise<number> {
   const chat = await ask(visitor, 'What can you do?');
   const live = await liveAddress(visitor, chat);
   const foreign = await (await stranger.send(live)).text();
   // The page of a person without access loads again, which shows that the chat does not exist.
   assert(foreign === 'event: reload\ndata: {}\n\n', `A stranger can follow an answer: ${foreign}`);
   const opened = follow(visitor, live);
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  const reloaded = follow(visitor, await liveAddress(visitor, chat));
-  const [changes, changesAfterReload] = await Promise.all([opened, reloaded]);
+  const first = await opened.next();
+  assert(!first.done, 'The answer ended before any text arrived');
+  const reload = async () => Array.fromAsync(follow(visitor, await liveAddress(visitor, chat)));
+  const [rest, changesAfterReload] = await Promise.all([Array.fromAsync(opened), reload()]);
+  const changes = [first.value, ...rest];
   const text = changes.at(-1)!;
   assert(changes.length > 3, `The answer came in ${changes.length} parts`);
+  assert(first.value !== text, 'The first event already contained the whole answer');
   assert(text.includes('to switch to a live model'), `Another live answer: ${text}`);
   assert(changesAfterReload.at(-1) === text, 'A reload loses or repeats a part of the answer');
   const page = await answered(visitor, chat, text);
   assert(page.includes('Local test model'), 'The answer does not name its model');
+  const wrongChat = live.replace(chat, `/chat/${crypto.randomUUID()}`);
+  const other = await visitor.send(wrongChat);
+  assert(
+    await other.text() === 'event: reload\ndata: {}\n\n',
+    'The stream ignored the chat address',
+  );
+  const stop = await visitor.send(wrongChat.replace('/stream', '/stop'), {
+    method: 'POST',
+    headers: { origin: new URL(base).origin },
+  });
+  await stop.body?.cancel();
+  assert(stop.status === 404, 'Stop ignored the chat address');
   return changes.length;
 }
 
@@ -129,6 +155,20 @@ async function probeApproval(visitor: Visitor, base: string): Promise<void> {
   assert(await visitor.submit(first.chat, { refuse: first.action }), 'It could not be refused');
   const late = await refusedPage(visitor, base, first.chat, { approve: first.action });
   assert(late.includes('already been decided'), 'A refused proposal was approved');
+  // Another tab still has the original controls. Refresh both the turn and the sidebar.
+  const stale = await visitor.send(`${first.chat}/changes`, {
+    method: 'POST',
+    headers: { origin: new URL(base).origin, 'Fresh-Partial': 'true' },
+    body: new URLSearchParams({ approve: first.action }),
+  });
+  const partial = await stale.text();
+  assert(
+    stale.status === 422 && partial.includes('already been decided') &&
+      partial.includes('fresh-partial:replace:turn-') &&
+      partial.includes('fresh-partial:replace:approval-count') &&
+      !partial.includes('name="approve"'),
+    'A stale decision did not refresh its turn and approval count',
+  );
   assert((await read(visitor, notes)).includes('No note with'), 'A refused note was saved');
 
   const second = await propose();
@@ -198,6 +238,21 @@ async function probeTask(visitor: Visitor, base: string): Promise<void> {
   assert(textOf(tasks).includes('Every Monday at 08:15 (Europe/Zurich)'), 'The plan is missing');
   const address = new RegExp(`href="(/tasks/[0-9a-f-]+)"[^>]*>${task.title}`).exec(tasks)?.[1];
   assert(address, 'The list does not link the task');
+  const edit = await visitor.html(address);
+  assert(
+    /<input[^>]*name="model"[^>]*value="local:test"/.test(edit),
+    'Editing a task loses its only model',
+  );
+  const cleared = await refusedPage(visitor, base, address, {
+    ...task,
+    kind: 'daily',
+    timeOfDay: '',
+  });
+  assert(
+    cleared.includes('Enter a time.') &&
+      !/<input[^>]*name="timeOfDay"[^>]*value="09:00"/.test(cleared),
+    'An empty time was replaced by the default',
+  );
   const chat = await visitor.submit(address, { run: 'yes' });
   assert(chat !== null && chat.startsWith('/chat/'), `The task did not run (${chat})`);
   await answered(visitor, chat.replace(/#.*/, ''), 'Launch checklist');
@@ -232,6 +287,17 @@ export async function probeAssistant(appHost: string, appName: string): Promise<
     'The sign-in page did not render',
   );
   await probeSignInRequests(base);
+  const expired = await createVisitor(base).send(`/chat/${crypto.randomUUID()}/changes`, {
+    method: 'POST',
+    headers: { origin: new URL(base).origin, 'Fresh-Partial': 'true' },
+    body: new URLSearchParams({ message: 'Hello' }),
+  });
+  await expired.body?.cancel();
+  assert(
+    expired.status === 204 &&
+      expired.headers.get('Fresh-Redirect') === new URL('/sign-in', base).href,
+    'The partial form of a signed-out visitor did not lead to sign-in',
+  );
   for (const path of ['/chat', '/chats', '/approvals', '/notes', '/tasks', '/usage']) {
     const guarded = await redirectOf(createVisitor(base), path);
     assert(
@@ -242,13 +308,22 @@ export async function probeAssistant(appHost: string, appName: string): Promise<
   const visitor = await signIn(base, 'owner@example.com', '/chats');
   const stranger = await signIn(base, 'sam@example.com', '/chats');
   await probeAccess(visitor, stranger);
-  const parts = await probeLiveAnswer(visitor, stranger);
+  const parts = await probeLiveAnswer(visitor, stranger, base);
   await probeStop(visitor, base);
   await probeApproval(visitor, base);
   await probeNotes(visitor, base);
   await probeTask(visitor, base);
   const usage = await read(visitor, '/usage?days=7');
   assert(usage.includes('of 200,000 tokens used'), 'The report does not show the daily limit');
+  if (Deno.env.get('ASSISTANT_BROWSER') === '1') {
+    const script = new URL('../../../../../../tests/assistant/browser.mjs', import.meta.url);
+    const { success } = await new Deno.Command('node', {
+      args: [fromFileUrl(script), base],
+      stdout: 'inherit',
+      stderr: 'inherit',
+    }).spawn().status;
+    assert(success, 'The assistant browser test failed');
+  }
   console.log(JSON.stringify({
     gate: 'assistant.walkthrough',
     ok: true,

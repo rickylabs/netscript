@@ -756,7 +756,7 @@ Deno.test('agent loop enforces 60,000-char history budget across tool steps and 
     'contracts/versions/v1/assistant.contract.ts',
   );
 
-  // 200-char note title fits inside the action title schema (point 16).
+  // 200-char note title fits inside the action title schema.
   const longNoteTitle = 'N'.repeat(200);
   assertEquals(
     ProposeActionInputSchema.safeParse({
@@ -1136,7 +1136,7 @@ Deno.test('answer job stops mid-stream keeping partial text, handles provider er
   }
 });
 
-Deno.test('end phase caps finish retries (60s normal, 10s cancelled) and stops renewals (point 1)', async () => {
+Deno.test('end phase caps finish retries (60s normal, 10s cancelled) and stops renewals', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
 
@@ -1266,7 +1266,7 @@ Deno.test('end phase caps finish retries (60s normal, 10s cancelled) and stops r
   }
 });
 
-Deno.test('in the end phase renew returning active: false does not stop finish retries (point 2)', async () => {
+Deno.test('in the end phase renew returning active: false does not stop finish retries', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
 
@@ -1320,7 +1320,7 @@ Deno.test('in the end phase renew returning active: false does not stop finish r
   assertEquals(outcome, { status: 'done', finished: true });
 });
 
-Deno.test('terminal stream event goes after finish answers, and lost claim sends no terminal event (point 3)', async () => {
+Deno.test('terminal stream event goes after finish answers, and lost claim sends no terminal event', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
 
@@ -1468,7 +1468,7 @@ Deno.test('terminal stream event goes after finish answers, and lost claim sends
   }
 });
 
-Deno.test('deadline is checked synchronously before starting writer/model and before each chunk (point 4)', async () => {
+Deno.test('deadline is checked synchronously before starting writer/model and before each chunk', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
 
@@ -1575,7 +1575,7 @@ Deno.test('deadline is checked synchronously before starting writer/model and be
   }
 });
 
-Deno.test('provider without usage counts 1 token per 4 chars for both the saved usage and the budget (point 5)', async () => {
+Deno.test('provider without usage counts 1 token per 4 chars for both the saved usage and the budget', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
 
@@ -1663,7 +1663,7 @@ Deno.test('provider without usage counts 1 token per 4 chars for both the saved 
   }
 });
 
-Deno.test('oversized current exchange (> 60,000 chars) skips model call and fails too-long keeping text (point 6)', async () => {
+Deno.test('oversized current exchange (> 60,000 chars) skips model call and fails too-long keeping text', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
 
@@ -1778,7 +1778,7 @@ Deno.test('oversized current exchange (> 60,000 chars) skips model call and fail
   }
 });
 
-Deno.test('recentDecisions go into the system prompt, never into the user message or test model rules (point 7)', async () => {
+Deno.test('recentDecisions go into the system prompt, never into the user message or test model rules', async () => {
   await using assistant = await renderAssistant();
   const { runAnswerTurn } = await assistant.load<AnswerModule>('ai/answer.ts');
   const { createTestModelProvider } = await assistant.load<TestModelModule>('ai/test-model.ts');

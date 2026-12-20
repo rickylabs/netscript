@@ -12,7 +12,7 @@ export const config = { skipAppWrapper: true, skipInheritedLayouts: true };
 export const handler = define.handlers({
   async GET(ctx) {
     const { thread, turn } = ctx.params;
-    const open = await loadTurn(ctx.req, thread, turn);
+    const open = await loadTurn(ctx.req, thread, { turnId: turn });
     if (open.state === 'ready') return { data: open.data };
     return open.state === 'missing'
       ? new Response('This answer does not exist.', { status: 404 })

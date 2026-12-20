@@ -47,19 +47,22 @@ checks.
 
 ### Assistant starter
 
-`scaffold.assistant` does the same for the `assistant` starter. It uses the test model, so it needs no
-API key. It asks a question and follows the live answer, stops an answer, approves a note and refuses
-another one, runs a planned task, and changes a note that somebody else has changed. It also checks
-that a person cannot open the chats, notes and tasks of another person. Its last gate runs the stores
-of the service on a copy of the SQLite database, as the one of `scaffold.analytics` does.
+`scaffold.assistant` creates an assistant and runs setup. With SQLite it tests concurrent writes on
+a copy of the seeded database before the app starts. The local test model needs no API key.
+The suite follows a live answer across a reload, stops another answer and tries again. It approves
+one note, refuses another, runs a planned task and checks for conflicting edits to a note. It also
+checks that each person can open only their own chats, notes and tasks.
+
+Set `ASSISTANT_BROWSER=1` to run the Chromium test in the same app, as CI does. It uses the
+[same browser setup as the shop](../tests/showcase-ai/browser/README.md). It checks that a draft
+survives a failed refresh of the saved answer and that the Stop button recovers from a failed request.
 
 ### Analytics starter
 
-`scaffold.analytics` does the same for the `analytics` starter. It opens the sample reports, checks
+`scaffold.analytics` creates an analytics app and runs setup. With SQLite it also tests concurrent
+writes on a copy of the seeded database before the app starts. It opens the sample reports, checks
 that a person sees only their own workspaces, adds a site, sends events to it as a website does, and
-waits until the report counts them. Its last gate runs the stores of the service on a copy of the
-SQLite database, with several writers at the same time. It needs SQLite, so the
-suite leaves it out with another database.
+waits until the report counts them.
 
 ### Shop starter
 

@@ -1,5 +1,6 @@
 /** An answer that is on its way. The server sends its HTML, and only what changed is replaced. */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Button } from '@app/components/ui/button.tsx';
 import { TypingIndicator } from '@app/components/ui/message.tsx';
 import { openTurn } from '@app/lib/open-turn.ts';
 import type { AnswerEvent } from '@app/lib/answer-stream.tsx';
@@ -17,23 +18,29 @@ interface LiveAnswerProps {
 /** Take over the new nodes. What is the same stays, so a selection and an open tool stay too. */
 function update(shown: Node, next: Node): void {
   const before = [...shown.childNodes];
-  [...next.childNodes].forEach((node, index) => {
+  // Moving a node into the page also removes it from the live list on the template.
+  const after = [...next.childNodes];
+  after.forEach((node, index) => {
     const old = before[index];
     if (!old) shown.appendChild(node);
     else if (old.isEqualNode(node)) return;
     else if (old.nodeName !== node.nodeName) shown.replaceChild(node, old);
     else if (old instanceof Element && node instanceof Element) {
+      for (const name of old.getAttributeNames()) {
+        if (name === 'open' && old instanceof HTMLDetailsElement) continue;
+        if (!node.hasAttribute(name)) old.removeAttribute(name);
+      }
       for (const { name, value } of node.attributes) old.setAttribute(name, value);
       update(old, node);
     } else old.nodeValue = node.nodeValue;
   });
-  before.slice(next.childNodes.length).forEach((node) => node.remove());
+  before.slice(after.length).forEach((node) => node.remove());
 }
 
 export default function LiveAnswer({ turnId, stream, finished }: LiveAnswerProps) {
   const answer = useRef<HTMLDivElement>(null);
   const load = useRef<HTMLButtonElement>(null);
-  const [state, setState] = useState<'waiting' | 'writing' | 'lost'>('waiting');
+  const [state, setState] = useState<'waiting' | 'writing' | 'lost' | 'saved'>('waiting');
 
   useEffect(() => {
     const end = document.getElementById('latest');
@@ -50,6 +57,16 @@ export default function LiveAnswer({ turnId, stream, finished }: LiveAnswerProps
     let html = '';
     let events: EventSource;
     let timer: ReturnType<typeof setTimeout>;
+    // A successful partial replaces this island and cancels the timer. A failed read can also
+    // return plain text (404 or 503), so a navigation error alone cannot tell us when to retry.
+    const showSaved = (retry: boolean) => {
+      load.current?.click();
+      timer = setTimeout(() => {
+        if (retry) return showSaved(false);
+        if (openTurn.value === turnId) openTurn.value = undefined;
+        setState('saved');
+      }, SECONDS_BEFORE_NEXT_TRY * 1000);
+    };
     const connect = () => {
       events = new EventSource(stream);
       events.addEventListener('change', ({ data }) => {
@@ -63,7 +80,7 @@ export default function LiveAnswer({ turnId, stream, finished }: LiveAnswerProps
       });
       events.addEventListener('end', () => {
         events.close();
-        load.current?.click();
+        showSaved(true);
       });
       events.addEventListener('reload', () => {
         events.close();
@@ -84,14 +101,22 @@ export default function LiveAnswer({ turnId, stream, finished }: LiveAnswerProps
       if (openTurn.value === turnId) openTurn.value = undefined;
       if (isAtEnd) requestAnimationFrame(showEnd);
     };
-  }, [turnId]);
+  }, [turnId, stream, finished]);
 
   return (
     <>
-      <div ref={answer} class='chat-answer' aria-busy='true' />
+      <div ref={answer} class='chat-answer' aria-busy={state !== 'saved'} />
       {state === 'waiting' && <TypingIndicator />}
       {state === 'lost' && (
         <p class='chat-note'>The connection is lost. The page tries again in a moment.</p>
+      )}
+      {state === 'saved' && (
+        <p class='chat-note' role='status'>
+          The answer is saved.{' '}
+          <Button type='button' variant='link' onClick={() => location.reload()}>
+            Reload the chat
+          </Button>
+        </p>
       )}
       <noscript>
         <p class='chat-note'>The answer is on its way. Reload the page to see it.</p>

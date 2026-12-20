@@ -36,7 +36,11 @@ function ChatsView({ chats, search, locale }: ChatsProps) {
             class='workspace-empty'
             heading={search ? `No chat with “${search}”` : 'No chat yet'}
           >
-            <p>{search ? 'The search looks at the titles.' : 'Start one with a question.'}</p>
+            <p>
+              {search
+                ? 'Search covers titles, messages and answers.'
+                : 'Start one with a question.'}
+            </p>
           </EmptyState>
         )
         : (

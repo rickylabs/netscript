@@ -78,7 +78,7 @@ export function TaskFields({ form, models, submit }: TaskFieldsProps) {
           type='time'
           label='Time'
           error={errors.timeOfDay}
-          value={values.timeOfDay || '09:00'}
+          value={values.timeOfDay ?? '09:00'}
         />
         <TimeZoneField
           zones={timeZones()}
@@ -86,7 +86,10 @@ export function TaskFields({ form, models, submit }: TaskFieldsProps) {
           error={errors.timezone ?? errors['schedule.timezone' as keyof typeof errors]}
         />
       </div>
-      {choices.length > 1 && (
+      {choices.length === 1 && values.model && !errors.model && (
+        <input type='hidden' name='model' value={values.model} />
+      )}
+      {(choices.length > 1 || errors.model) && (
         <FormField name='model' label='Model' error={errors.model}>
           <Select
             id='model'

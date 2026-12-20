@@ -8,7 +8,7 @@ import type {
 } from '../../../contracts/versions/v1/assistant.contract.ts';
 import { appRoutes } from '../router.ts';
 import { assistantClient } from './assistant.ts';
-import { explain, read, redirect, refuseForeign } from './calls.ts';
+import { explain, isNotFound, read, redirect, refuseForeign } from './calls.ts';
 import { type FormState, refused, textOf } from './forms.ts';
 import { listInput } from './lists.ts';
 
@@ -45,12 +45,19 @@ export interface OpenTurn extends OpenChat {
   readonly approvals: number;
 }
 
-export async function loadTurn(request: Request, threadId: string, turnId: string) {
+export async function loadTurn(
+  request: Request,
+  threadId: string,
+  target: { turnId: string } | { actionId: string },
+) {
   const [open, approvals] = await Promise.all([
     loadChat(request, threadId),
     loadApprovals(request),
   ]);
   if (open.state !== 'ready') return open;
+  const turnId = 'turnId' in target
+    ? target.turnId
+    : open.data.chat.actions.find(({ id }) => id === target.actionId)?.turnId;
   const turn = open.data.chat.turns.find(({ id }) => id === turnId);
   if (!turn) return { state: 'missing' as const };
   const count = approvals.state === 'ready' ? approvals.data.data.length : 0;
@@ -86,7 +93,7 @@ export type ChatForm = FormState<'message' | 'model'>;
 export type ChatChange =
   | { readonly kind: 'answering'; readonly turn: Turn }
   | { readonly kind: 'decided'; readonly action: Action }
-  | { readonly kind: 'refused'; readonly form: ChatForm };
+  | { readonly kind: 'refused'; readonly form: ChatForm; readonly actionId?: string };
 
 /** Send a message, try an answer again, or decide about a proposal. */
 export async function changeChat(
@@ -104,7 +111,11 @@ export async function changeChat(
       const action = await client.actions.decide({ actionId, decision }, { context });
       return { kind: 'decided', action };
     } catch (error) {
-      return { kind: 'refused', form: { values: {}, errors: {}, problem: explain(error) } };
+      return {
+        kind: 'refused',
+        actionId,
+        form: { values: {}, errors: {}, problem: explain(error) },
+      };
     }
   }
   const values = { message: String(form.get('message') ?? ''), model: textOf(form, 'model') };
@@ -153,14 +164,20 @@ export async function editChat(
 }
 
 /** Stop an answer. The worker saves the text so far. */
-export async function stopTurn(request: Request, turnId: string): Promise<Response> {
+export async function stopTurn(
+  request: Request,
+  threadId: string,
+  turnId: string,
+): Promise<Response> {
   const foreign = refuseForeign(request);
   if (foreign) return foreign;
   const { client, context } = assistantClient(request);
   try {
+    const turn = await client.turns.get({ turnId }, { context });
+    if (turn.threadId !== threadId) return new Response(null, { status: 404 });
     await client.turns.stop({ turnId }, { context });
     return new Response(null, { status: 204 });
   } catch (error) {
-    return new Response(explain(error), { status: 503 });
+    return new Response(explain(error), { status: isNotFound(error) ? 404 : 503 });
   }
 }

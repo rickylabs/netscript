@@ -310,7 +310,7 @@ test('stop and finish at once leave one terminal state, and repeating finish for
   }
 });
 
-test('TokenUse survives thread removal for usage report and daily limit (point 10)', async () => {
+test('TokenUse survives thread removal for usage report and daily limit', async () => {
   const person = await newPerson();
   const thread = await newThread(person.id);
   const t0 = new Date('2026-03-10T10:00:00.000Z');
@@ -368,7 +368,7 @@ test('TokenUse survives thread removal for usage report and daily limit (point 1
   assertEquals(blocked, { ok: false, reason: 'limit-exceeded' });
 });
 
-test('propose requires current note version under simultaneous edits (point 11)', async () => {
+test('propose requires current note version under simultaneous edits', async () => {
   const person = await newPerson();
   const thread = await newThread(person.id);
   const t0 = new Date('2026-03-10T10:00:00.000Z');
@@ -688,7 +688,7 @@ test('propose and expire serialize in both forced orders and under concurrency, 
   assertEquals(secondOnce.action.id, firstOnce.action.id);
 });
 
-test('claim selects 30 newest turns and recentDecisions contains only decisions outside history (points 5 & 7)', async () => {
+test('claim selects 30 newest turns and recentDecisions contains only decisions outside history', async () => {
   const person = await newPerson();
   const thread = await newThread(person.id);
   const baseMs = new Date('2026-03-10T08:00:00.000Z').getTime();
@@ -960,7 +960,7 @@ test('approval of a note that changed meanwhile returns CONFLICT and preserves n
   assertEquals(current?.body, 'Newer manual edit');
 });
 
-test('approving a one-time task proposal whose time has passed refuses and leaves proposal pending (point 15)', async () => {
+test('approving a one-time task proposal whose time has passed refuses and leaves proposal pending', async () => {
   const person = await newPerson();
   const thread = await newThread(person.id);
   const t0 = new Date('2026-03-10T10:00:00.000Z');
@@ -1012,7 +1012,7 @@ test('approving a one-time task proposal whose time has passed refuses and leave
   assertEquals(await database.task.count({ where: { userId: person.id } }), 0);
 });
 
-test('two due claims at once start one turn, concurrent task update is not lost, busy threads wait (point 14)', async () => {
+test('two due claims at once start one turn, concurrent task update is not lost, busy threads wait', async () => {
   const person = await newPerson();
   const dueAt = new Date('2026-03-08T09:00:00.000Z');
   const now = new Date('2026-03-10T10:00:00.000Z'); // 2 days after dueAt (missed days).
@@ -1234,6 +1234,9 @@ test('separation in every store and verification of seeded sample data', async (
   assertEquals(byTitle.data.length, 1);
   assertEquals(byMessage.data.length, 1);
   assertEquals(byAnswer.data.length, 1);
+  for (const search of ['Milestone dates', 'shell check', 'staging.lantern.example']) {
+    assertEquals((await threads.list(sam.id, { search, limit: 20 })).data, []);
+  }
 
   // Removing a thread used by a task is refused with CONFLICT.
   const taskThreadId = ownerTasks[0]!.threadId;

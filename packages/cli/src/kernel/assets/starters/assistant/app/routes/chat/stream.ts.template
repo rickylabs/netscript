@@ -3,5 +3,5 @@ import { answerEvents } from '@app/lib/answer-stream.tsx';
 import { define } from '@app/utils.ts';
 
 export const handler = define.handlers({
-  GET: (ctx) => answerEvents(ctx.req, ctx.params.turn),
+  GET: (ctx) => answerEvents(ctx.req, ctx.params.thread, ctx.params.turn),
 });

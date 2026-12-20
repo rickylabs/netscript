@@ -22,6 +22,7 @@ export default function Composer(
   const frame = useRef<HTMLDivElement>(null);
   const [isLive, setLive] = useState(false);
   const [stopping, setStopping] = useState<string>();
+  const [stopFailed, setStopFailed] = useState<string>();
   const [isUncertain, setUncertain] = useState(false);
   const turnId = openTurn.value;
   const isBusy = isLive ? turnId !== undefined : isAnswering;
@@ -44,11 +45,19 @@ export default function Composer(
   }, []);
 
   const stop = async () => {
-    if (!turnId || !changes) return;
+    if (!turnId || !changes || stopping === turnId) return;
+    setStopFailed(undefined);
     setStopping(turnId);
     const address = changes.replace(/changes$/, `turns/${turnId}/stop`);
-    const response = await fetch(address, { method: 'POST' }).catch(() => undefined);
-    if (!response?.ok) setStopping(undefined);
+    const response = await fetch(address, { method: 'POST', redirect: 'manual' })
+      .catch(() => undefined);
+    if (response?.status === 204) return;
+    if (response?.type === 'opaqueredirect' || response?.status === 401) {
+      location.reload();
+      return;
+    }
+    setStopping(undefined);
+    setStopFailed(turnId);
   };
 
   return (
@@ -76,6 +85,8 @@ export default function Composer(
           ? 'No answer from the server. Reload the page to see if your message has arrived.'
           : stopping && stopping === turnId
           ? 'Stopping …'
+          : stopFailed && stopFailed === turnId
+          ? 'Could not stop the answer. Try again.'
           : undefined}
       />
       <span class='sr-only' role='status'>{isLive && isBusy ? 'The assistant answers.' : ''}</span>

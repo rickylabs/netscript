@@ -3,5 +3,5 @@ import { stopTurn } from '@app/lib/chats.ts';
 import { define } from '@app/utils.ts';
 
 export const handler = define.handlers({
-  POST: (ctx) => stopTurn(ctx.req, ctx.params.turn),
+  POST: (ctx) => stopTurn(ctx.req, ctx.params.thread, ctx.params.turn),
 });
