@@ -49,18 +49,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-aspire-${{ runner.os }}-17.0.0-v1
+          key: nuget-aspire-${{ runner.os }}-17.0.2-v1
 
       - name: Restore pinned Aspire CLI cache
         id: aspire_cli_cache
         uses: actions/cache@v4
         with:
           path: ~/.dotnet/aspire-cli
-          key: aspire-cli-${{ runner.os }}-17.0.0-v1
+          key: aspire-cli-${{ runner.os }}-17.0.2-v1
 
       - name: Install Aspire CLI
         if: steps.aspire_cli_cache.outputs.cache-hit != 'true'
-        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.0
+        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.2
 
       - name: Expose Aspire CLI on PATH
         run: echo "$HOME/.dotnet/aspire-cli" >> "$GITHUB_PATH"
@@ -70,8 +70,8 @@ jobs:
           aspire_version="$(aspire --version)"
           echo "$aspire_version"
           case "$aspire_version" in
-            17.0.0|17.0.0+*) ;;
-            *) echo "Expected Aspire CLI 17.0.0, got $aspire_version" >&2; exit 1 ;;
+            17.0.2|17.0.2+*) ;;
+            *) echo "Expected Aspire CLI 17.0.2, got $aspire_version" >&2; exit 1 ;;
           esac
           aspire doctor --non-interactive --nologo
 
