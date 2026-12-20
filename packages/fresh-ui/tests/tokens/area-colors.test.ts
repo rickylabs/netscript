@@ -234,6 +234,15 @@ Deno.test('all 24 themes x sidebar and topbar x 4 surfaces pass all contrast and
             const primary = colorOf(areaMap, scheme, 'primary')!;
             const primaryFg = colorOf(areaMap, scheme, 'primary-fg')!;
             const ring = colorOf(areaMap, scheme, 'ring')!;
+            const fills = new Set([hexOf(bg)]);
+            for (const state of ['hover', 'active']) {
+              const fill = colorOf(areaMap, scheme, `button-quiet-${state}`);
+              assert(fill, `${id}/${scheme} ${area} missing quiet button ${state}`);
+              const ratio = leastContrast(fg, [fill]);
+              assert(ratio >= 4.5, `${id}/${scheme} ${area} quiet button ${state}: ${ratio}`);
+              fills.add(hexOf(fill));
+            }
+            assertEquals(fills.size, 3, `${id}/${scheme} ${area} button states must differ`);
             assertEquals(hexOf(primary), hexOf(fg), `${id}/${scheme} ${area}=brand primary=fg`);
             assertEquals(
               hexOf(primaryFg),

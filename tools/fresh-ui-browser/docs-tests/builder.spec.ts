@@ -773,6 +773,27 @@ test(
   },
 );
 
+test('the area picker keeps the top bar and its matching swatch in view', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'topbar');
+  const row = page.locator('[data-pick="topbar"]');
+  await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const top = (await page.locator('.docs-topbar').boundingBox())!.height;
+  const bar = preview(page).locator('.ns-dashboard__topbar').first();
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThanOrEqual(top - 1);
+  const sample = row.locator('.ns-area[data-value="brand"] i');
+  const before = (await painted(sample)).ground;
+  await pick(page, 'topbar', 'brand');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.topbar-brand');
+  await expect.poll(async () => (await painted(bar)).ground).toBe(before);
+  await openRow(page, 'errors');
+  const error = page.locator('[data-pick="errors"] input[value="magenta"] + .ns-sample-color');
+  const magenta = (await painted(error)).ground;
+  await pick(page, 'errors', 'magenta');
+  await expect(code(page)).toHaveValue(/errors-magenta/);
+  expect((await painted(error)).ground).toBe(magenta);
+});
+
 test('the start mode turns the preview until the reader chooses a mode', async ({ page }) => {
   const other = await page.evaluate(() =>
     matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark'

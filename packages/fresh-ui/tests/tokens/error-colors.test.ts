@@ -37,6 +37,9 @@ Deno.test('errors rotates error/destructive hues in both modes across all 24 the
       const targetHue = ERROR_PALETTE_HUES[palette];
       const result = generateBrandTheme({ existingCss: css, preset: id, errors: palette });
       assertEquals(result.errors, palette);
+      // Recommendations use the fill after rotation. Contrast repairs can change the text
+      // on that fill, but should not change the fill itself.
+      assert(!result.adjustments.some(({ role }) => role === 'destructive'), `${id} ${palette}`);
       assertEquals(result.contrast.failures, [], `${id} ${palette} contrast failures`);
       const after = resolveCssSchemeTokens(result.css, id);
 
@@ -148,4 +151,14 @@ Deno.test('error suggestions consider both modes and stop at the most distinct p
   }
   const dark = generateBrandTheme({ existingCss, preset, primaryDark: '#dc2626' });
   assertEquals(dark.similarErrors, ['dark']);
+});
+
+Deno.test('a suggested error color never leads to another suggestion on a shipped theme', async () => {
+  for (const [preset, existingCss] of await loadAllPresetCss()) {
+    const input = { existingCss, preset, primary: '#dc2626', primaryDark: '#0f7a5a' };
+    const { suggestedErrors } = generateBrandTheme(input);
+    if (!suggestedErrors) continue;
+    const next = generateBrandTheme({ ...input, errors: suggestedErrors });
+    assertEquals(next.suggestedErrors, undefined, `${preset}: ${suggestedErrors}`);
+  }
 });

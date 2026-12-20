@@ -76,6 +76,8 @@ const SWATCH_NAMES: Readonly<Record<keyof PresetSwatch, string>> = {
   primaryFg: 'pf',
   accent: 'ac',
   error: 'er',
+  errors: 'e',
+  areaBrand: 'ab',
   chart: 'c',
 };
 
@@ -89,6 +91,7 @@ function swatchVars(
     keys.flatMap((key) => {
       const name = `--sw-${scheme[0]}-${SWATCH_NAMES[key]}`;
       const value = swatch[scheme][key];
+      if (!value) return [];
       return typeof value === 'string'
         ? [`${name}:${value}`]
         : value.map((step, index) => `${name}${index + 1}:${step}`);
@@ -120,6 +123,8 @@ const THUMB_KEYS = [
   'fg',
   'border',
   'primary',
+  'areaBrand',
+  'errors',
   'chart',
 ] as const;
 const thumb = (preset: PresetChoice): string =>
@@ -376,7 +381,7 @@ function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces'])
       'dark',
       '',
       'Without a value, dark mode uses your brand color, or a lighter shade of it when the contrast is too low.',
-    ) + errorSetting(preset, samples) + surfaceSettings(samples) + areaSettings(preset) +
+    ) + errorSetting(preset) + surfaceSettings(samples) + areaSettings(preset) +
     `<details class="ns-pairs" data-pairs data-failed="The colors could not be checked. Reload this page to try again."><summary>${
       glyph('check')
     }<span data-pairs-title>Check the contrast</span><span class="ns-chevron" aria-hidden="true"></span></summary><div data-pairs-body role="region" tabindex="0" aria-label="Contrast of all pairs"></div></details>`;
@@ -483,19 +488,21 @@ const pictureOption = (name: string, { id, label }: SurfaceChoice, visual: strin
   `<label class="ns-option ns-option--${name}" data-option><input type="radio" name="${name}" value="${id}" data-label="${label}" data-words="${label}">${visual}<span class="ns-option__text">${label}</span></label>`;
 
 /** The color of errors, for a brand color that looks like the one of the theme. */
-function errorSetting(preset: PresetChoice, samples: ComponentCatalog['surfaces']): string {
-  const options = ERROR_CHOICES.map((item) =>
+function errorSetting(preset: PresetChoice): string {
+  const options = ERROR_CHOICES.map((item, index) =>
     pictureOption(
       'errors',
       item,
-      `<span class="ns-sample-color" style="--chip:${samples?.errors[item.id]}"></span>`,
+      `<span class="ns-sample-color" style="--light:var(--sw-l-e${index + 1});--dark:var(--sw-d-e${
+        index + 1
+      })"></span>`,
     )
   ).join('');
   return setting(
     'errors',
     'Error color',
     FROM_THEME,
-    `<div class="ns-color">${
+    `<div class="ns-color" data-area-colors${styled(swatchVars(preset.swatch, ['errors']))}>${
       choices('errors', 'Error color', options)
     }<p class="ns-hint">Applies to error messages, invalid fields and delete buttons.</p></div>`,
     {
