@@ -37,8 +37,8 @@ function Details({ action, locale }: { action: Action; locale?: string }) {
   if (action.toolName === 'save_note') {
     const { body } = action.input as SaveNoteActionInput;
     return (
-      <details class='proposal-text'>
-        <summary>Show the text</summary>
+      <details class='proposal-text' open={action.status === 'pending'}>
+        <summary>Proposed text</summary>
         <Markdown>{body}</Markdown>
       </details>
     );

@@ -1,7 +1,6 @@
 /** Revenue belongs to paid and shipped orders. The order count includes every state. */
 import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
-import { Share } from '@netscript/charts/share';
 import { useState } from 'preact/hooks';
 import { salesSeries } from '@app/lib/sales-series.ts';
 import type { SalesReport } from '../../../contracts/versions/v1/shop.contract.ts';
@@ -13,12 +12,11 @@ type Props = Pick<SalesReport, 'currency' | 'daily' | 'categories'> & { locale?:
 export default function SalesCharts({ currency, daily, categories, locale }: Props) {
   const [measure, setMeasure] = useState<typeof measures[number]>('Revenue');
   const sales = measure === 'Revenue';
-  const { values, size, mix } = salesSeries({ currency, daily, categories }, measure, locale);
+  const { values, size } = salesSeries({ currency, daily, categories }, measure, locale);
   const scope = sales ? 'Paid and shipped orders' : 'All order states, including refunds';
   const format = { style: 'currency', currency } as const;
   return (
-    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'dashed', curve: 'straight' }}>
-      <div class='report-panels'>
+    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'lines', curve: 'smooth', readout: 'dark' }}>
         <div class='report-panel'>
           <OverTime
             title={size === 5 ? `${measure} in five-day periods` : sales ? 'Daily revenue' : 'Daily orders'}
@@ -35,18 +33,6 @@ export default function SalesCharts({ currency, daily, categories, locale }: Pro
             message={sales ? 'No sales in either period.' : 'No orders in either period.'}
           />
         </div>
-        <div class='report-panel'>
-          <Share
-            title='Revenue by category'
-            data={mix}
-            name='category'
-            value='amount'
-            form='bar'
-            format={format}
-            message='No paid orders in this period.'
-          />
-        </div>
-      </div>
     </ChartScope>
   );
 }

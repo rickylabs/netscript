@@ -3,7 +3,7 @@ import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button, InlineNotice } from '@app/components/ui/mod.ts';
 import Composer from '@app/islands/Composer.tsx';
 import { redirect } from '@app/lib/calls.ts';
-import { changeChat, chatAddress, type ChatForm, loadModels } from '@app/lib/chats.ts';
+import { changeChat, chatAddress, type ChatForm, loadApprovals, loadModels } from '@app/lib/chats.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { ModelInfo } from '../../../../../contracts/versions/v1/assistant.contract.ts';
@@ -16,24 +16,18 @@ const EXAMPLES = [
 
 interface NewChatProps {
   readonly name?: string;
+  readonly approvals: Awaited<ReturnType<typeof loadApprovals>>;
   readonly models: readonly ModelInfo[];
   readonly form?: ChatForm;
 }
 
-function NewChatView({ name, models, form }: NewChatProps) {
+function NewChatView({ name, models, form, approvals }: NewChatProps) {
   const page = appRoutes.newChat.href();
+  const next = approvals.state === 'ready' && approvals.data.data[0];
   return (
     <div class='workspace-page chat-page chat-start'>
       <header class='chat-welcome'>
-        <svg width='44' height='44' viewBox='0 0 48 48' fill='currentColor' aria-hidden='true'>
-          {[0, 90, 180, 270].map((angle) => (
-            <path
-              key={angle}
-              transform={`rotate(${angle} 24 24)`}
-              d='M22 22C10 22 4 18 4 9a5 5 0 0 1 5-5c9 0 13 6 13 18Z'
-            />
-          ))}
-        </svg>
+        <img src='/cove.svg' alt='' width='400' height='142' />
         <h1>{name ? `Hello, ${name}` : 'New chat'}</h1>
         <p>What would you like to work on?</p>
       </header>
@@ -60,6 +54,13 @@ function NewChatView({ name, models, form }: NewChatProps) {
           </Button>
         ))}
       </form>
+      {next && (
+        <a class='chat-resume' href={`${chatAddress({ id: next.threadId })}#turn-${next.turnId}`}>
+          <Icon name='calendar' />
+          <span><strong>{next.title}</strong>Waiting for your approval</span>
+          <span>Review <Icon name='arrow-right' /></span>
+        </a>
+      )}
       {models[0]?.provider === 'local' && (
         <p class='chat-note'>
           In demo mode, a test model answers here. Try one of the examples.
@@ -72,13 +73,17 @@ function NewChatView({ name, models, form }: NewChatProps) {
 export const newChatPage = definePage().withRoute(appRoutes.newChat)
   .withMeta(() => ({ title: 'New chat | {{projectName}}' }))
   .withLayer('chat', NewChatView, {
-    loader: async (ctx) => ({
-      name: ctx.state.account?.name === ctx.state.account?.email
+    loader: async (ctx) => {
+      const [models, approvals] = await Promise.all([loadModels(ctx.req), loadApprovals(ctx.req)]);
+      return {
+        models,
+        approvals,
+        name: ctx.state.account?.name === ctx.state.account?.email
         ? undefined
         : ctx.state.account?.name.trim().split(/\s+/)[0],
-      models: await loadModels(ctx.req),
       form: (ctx.data as { form?: ChatForm }).form,
-    }),
+      };
+    },
   })
   .withLayout((slots) => slots.chat())
   .withHandler('GET', () => ({ data: {} }))

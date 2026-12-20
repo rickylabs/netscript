@@ -27,18 +27,33 @@ function ProductDetails(
   const address = appRoutes.product.href({ path: { slug: product.slug } });
   return (
     <div class='store-product'>
+      <section class='store-gallery' aria-label='Product photos'>
+      <a href={selected.image ?? product.image ?? undefined} f-client-nav={false} aria-label='Open full size photo'>
       <ProductCard.Picture
         src={selected.image ?? product.image}
         alt={`${product.name}, ${selected.name}`}
         eager
       />
+      </a>
+      <nav aria-label='Photos'>
+        {product.variants.filter((v,index)=>(index===0 && product.image) || v.image).map((variant) => (
+          <a key={variant.id} href={`${address}?variant=${variant.id}`} aria-current={selected.id===variant.id?'true':undefined}>
+            <img src={variant.image ?? product.image ?? undefined} alt={variant.name} />
+          </a>
+        ))}
+        {product.image === '/pictures/form-oak-chair.svg' && (
+          <a href='/pictures/detail.svg' f-client-nav={false}><img src='/pictures/detail.svg' alt='Oak joinery, close up' /></a>
+        )}
+      </nav>
+      </section>
       <div>
-        <a class='store-muted' href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category: product.category })}`}>
+        <a class='store-kicker' href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category: product.category })}`}>
           {product.category}
         </a>
         <h1>{product.name}</h1>
         <p class='store-product__price'>
           <Price amount={selected.price} currency={product.currency} locale={locale} />
+          <span class='store-availability'>{availability(selected)}</span>
         </p>
         <p>{product.description}</p>
         {product.variants.length > 1 && (
@@ -67,13 +82,18 @@ function ProductDetails(
             />
           )}
           <Button type='submit' size='lg' disabled={selected.available === 0}>
-            {selected.available === 0 ? 'Sold out' : 'Add to cart'}
+            {selected.available === 0 ? 'Sold out' : 'Add to bag'}
           </Button>
         </form>
-        <Facts class='store-facts'>
-          <Facts.Row label='Availability'>{availability(selected)}</Facts.Row>
-          <Facts.Row label='Sold by'>{product.seller}</Facts.Row>
-        </Facts>
+        <p class='store-muted'>Free standard shipping</p>
+        <details class='store-info'>
+          <summary>Product details</summary>
+          <Facts><Facts.Row label='Option'>{selected.name}</Facts.Row><Facts.Row label='Sold by'>{product.seller}</Facts.Row></Facts>
+        </details>
+        <details class='store-info'>
+          <summary>Delivery and orders</summary>
+          <p>Enter a delivery address at checkout. Keep the confirmation link to follow your order.</p>
+        </details>
       </div>
     </div>
   );
@@ -105,7 +125,8 @@ function ProductPage({ header, result, variant, locale }: ProductProps) {
   const selected = product.variants.find(({ id }) => id === variant) ??
     product.variants.find(({ available }) => available > 0) ?? product.variants[0]!;
   return (
-    <StoreFrame header={header} current='catalogue'>
+    <StoreFrame header={header} current='catalogue' categories={result.data.categories} category={product.category}>
+      <nav class='store-crumb'><a href={appRoutes.home.href()}>Shop</a> / <a href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category: product.category })}`}>{product.category}</a> / {product.name}</nav>
       <ProductDetails product={product} selected={selected} locale={locale} />
       {others.length > 0 && (
         <section class='store-section'>

@@ -1,5 +1,5 @@
 /** What happens on a site right now. */
-import { EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { EmptyState } from '@app/components/ui/mod.ts';
 import LiveReport from '@app/islands/LiveReport.tsx';
 import { localeOf } from '@app/lib/format.ts';
 import { loadLive } from '@app/lib/reports.ts';
@@ -8,6 +8,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 
 interface LiveProps {
+  readonly workspaceName: string;
   readonly domain: string;
   /** The address of this page. */
   readonly address: string;
@@ -15,10 +16,35 @@ interface LiveProps {
   readonly locale?: string;
 }
 
-function LiveView({ domain, address, report, locale }: LiveProps) {
+function LiveView({ workspaceName, domain, address, report, locale }: LiveProps) {
   return (
     <div class='workspace-page'>
-      <PageHeader class='workspace-heading' title='Live' description={domain} />
+      <header class='relay-band'>
+        <div class='relay-band__identity'>
+          <span class='relay-band__emblem'>
+            <svg
+              width='20'
+              height='20'
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              stroke-width='1.75'
+              stroke-linecap='round'
+              stroke-linejoin='round'
+              aria-hidden='true'
+            >
+              <circle cx='12' cy='12' r='10' />
+              <path d='M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' />
+            </svg>
+          </span>
+          <div class='relay-band__site'>
+            <span class='relay-band__workspace'>{workspaceName}</span>
+            <span class='relay-band__domain'>{domain}</span>
+          </div>
+          <span class='relay-band__divider' aria-hidden='true' />
+          <h1 class='relay-band__view'>Live</h1>
+        </div>
+      </header>
       {report.state === 'ready'
         ? <LiveReport address={`${address}/report`} report={report.data} locale={locale} />
         : (
@@ -36,6 +62,7 @@ export const livePage = definePage().withRoute(appRoutes.live)
     loader: async (ctx) => {
       const { workspace, site } = openSite(ctx.state);
       return {
+        workspaceName: workspace.name,
         domain: site.domain,
         address: `${siteAddress(workspace, site)}/live`,
         report: await loadLive(ctx.req, workspace.id, site.id),

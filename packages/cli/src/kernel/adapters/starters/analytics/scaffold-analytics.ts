@@ -43,7 +43,7 @@ export async function scaffoldAnalytics(
     ...workspaceFiles(options.appName),
     ...analyticsFiles(options.appName, options.dbEngine),
   ], {
-    ...starterVariables(options, service),
+    ...starterVariables(options, ANALYTICS_STARTER),
     // A report reads several tables at one moment. SQLite has only one isolation level.
     snapshotIsolation: options.dbEngine === 'postgres' ? 'RepeatableRead' : 'Serializable',
   });

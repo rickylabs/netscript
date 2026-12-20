@@ -6,6 +6,7 @@ export function analyticsFiles(
   engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
+    [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.analyticsRelay],
     ['contracts/versions/v1/analytics.contract.ts', TEMPLATE_KEYS.analyticsContract],
     ['services/analytics/src/main.ts', TEMPLATE_KEYS.analyticsServiceMain],
     ['services/analytics/src/service.ts', TEMPLATE_KEYS.analyticsServiceSetup],

@@ -2,6 +2,14 @@ import { TEMPLATE_KEYS, type TemplateKey } from '../../../assets/manifest.ts';
 
 /** Pictures of the sample products. The seed names them. */
 const PICTURES = [
+  ['account', TEMPLATE_KEYS.shopIconUserRound],
+  ['bag', TEMPLATE_KEYS.shopIconShoppingBag],
+  ['studio', TEMPLATE_KEYS.shopPictureStudio],
+  ['grid-ridge-ceramic-vase', TEMPLATE_KEYS.shopPictureGridRidgeCeramicVase],
+  ['grid-form-oak-chair', TEMPLATE_KEYS.shopPictureGridFormOakChair],
+  ['detail', TEMPLATE_KEYS.shopPictureDetail],
+  ['grid-arc-desk-lamp', TEMPLATE_KEYS.shopPictureGridArcDeskLamp],
+  ['grid-merino-wool-throw-moss', TEMPLATE_KEYS.shopPictureGridMerinoWoolThrowMoss],
   ['arc-desk-lamp', TEMPLATE_KEYS.shopPictureArcDeskLamp],
   ['arc-desk-lamp-white', TEMPLATE_KEYS.shopPictureArcDeskLampWhite],
   ['form-oak-chair', TEMPLATE_KEYS.shopPictureFormOakChair],
@@ -23,6 +31,7 @@ export function shopFiles(
   engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
+    [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.shopForma],
     ['ai/assistant/chat.ts', TEMPLATE_KEYS.shopAssistant],
     ['ai/assistant/contracts.ts', TEMPLATE_KEYS.shopAssistantContract],
     ['ai/assistant/orders.ts', TEMPLATE_KEYS.shopAssistantOrders],

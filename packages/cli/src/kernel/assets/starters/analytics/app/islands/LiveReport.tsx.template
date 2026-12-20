@@ -1,4 +1,5 @@
 /** What happens on a site right now. The browser asks for it again every few seconds. */
+import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
 import { QueryIsland, useIslandQuery } from '@netscript/fresh/query';
 import { Alert } from '@app/components/ui/alert.tsx';
@@ -7,7 +8,6 @@ import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
 import { clockText } from '@app/lib/format.ts';
 import { countryNames, DEVICES, liveFigures } from '@app/lib/report-texts.ts';
 import type { LiveReport as Report } from '../../../contracts/versions/v1/analytics.contract.ts';
-import { ReportFigures, ReportSection } from '../routes/(_components)/report-parts.tsx';
 
 const SECONDS_BETWEEN = 5;
 
@@ -35,8 +35,14 @@ function LiveView({ address, report, locale }: LiveReportProps) {
     refetchInterval: SECONDS_BETWEEN * 1000,
   });
   const countryName = countryNames(locale);
+  const figures = liveFigures(data, locale);
+
   return (
-    <>
+    <ChartScope
+      locale={locale}
+      timeZone='UTC'
+      settings={{ grid: 'lines', readout: 'dark', highlight: 'peak' }}
+    >
       {isError && (
         <Alert
           variant='warning'
@@ -46,11 +52,24 @@ function LiveView({ address, report, locale }: LiveReportProps) {
           } (UTC). The page asks again every few seconds.`}
         />
       )}
-      <ReportFigures figures={liveFigures(data, locale)} />
-      <div class='report-panel'>
+
+      <section class='relay-card relay-live-kpis' role='group' aria-label='Live summary'>
+        {figures.map((fig, index) => (
+          <div key={fig.label} class='relay-kpi'>
+            <span class='relay-kpi__head'>
+              {index === 0 && <span class='relay-live-dot' aria-hidden='true' />}
+              <span>{fig.label}</span>
+            </span>
+            <span class='relay-kpi__value'>{fig.value}</span>
+            <span class='relay-kpi__detail'>{fig.detail}</span>
+          </div>
+        ))}
+      </section>
+
+      <section class='relay-card relay-card--padded relay-live-bars'>
         <OverTime
           title='Page views per minute'
-          description={`Last ${data.perMinute.length} minutes · UTC`}
+          description={`Last ${data.perMinute.length} minutes · UTC · Updates every ${SECONDS_BETWEEN} seconds`}
           data={data.perMinute.map((row) => ({ ...row, at: new Date(row.minute) }))}
           x='at'
           y='pageViews'
@@ -62,9 +81,16 @@ function LiveView({ address, report, locale }: LiveReportProps) {
           status={data.perMinute.some(({ pageViews }) => pageViews) ? 'ready' : 'empty'}
           message={`No page views in the last ${data.perMinute.length} minutes.`}
         />
-      </div>
-      <div class='report-lists'>
-        <ReportSection title='Open pages' text='Pages of the last 5 minutes'>
+      </section>
+
+      <div class='relay-secondary-grid'>
+        <section class='relay-card relay-table-card'>
+          <header class='relay-table-card__head'>
+            <div>
+              <h2>Open pages</h2>
+              <p>Pages of the last 5 minutes</p>
+            </div>
+          </header>
           <ResponsiveTable
             layout='row'
             class='report-rank'
@@ -95,8 +121,15 @@ function LiveView({ address, report, locale }: LiveReportProps) {
               <EmptyState class='workspace-empty'>Nobody opened a page in this time.</EmptyState>
             }
           />
-        </ReportSection>
-        <ReportSection title='Latest events' text='Page views and own events, with the time in UTC'>
+        </section>
+
+        <section class='relay-card relay-table-card'>
+          <header class='relay-table-card__head'>
+            <div>
+              <h2>Latest events</h2>
+              <p>Page views and own events, with the time in UTC</p>
+            </div>
+          </header>
           <ResponsiveTable
             layout='row'
             class='report-rank'
@@ -117,7 +150,7 @@ function LiveView({ address, report, locale }: LiveReportProps) {
                 label: 'Page or event',
                 cell: ({ name, path }) => (
                   <span class='report-name site-name'>
-                    {name ?? path}
+                    <strong>{name ?? path}</strong>
                     {name && <span>{path}</span>}
                   </span>
                 ),
@@ -141,9 +174,9 @@ function LiveView({ address, report, locale }: LiveReportProps) {
               </EmptyState>
             }
           />
-        </ReportSection>
+        </section>
       </div>
-    </>
+    </ChartScope>
   );
 }
 

@@ -6,6 +6,8 @@ export function assistantFiles(
   engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
+    [`apps/${app}/static/cove.svg`, TEMPLATE_KEYS.assistantCove],
+    [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.assistantBloom],
     ['contracts/versions/v1/assistant.contract.ts', TEMPLATE_KEYS.assistantContract],
     ['services/assistant/src/main.ts', TEMPLATE_KEYS.assistantServiceMain],
     ['services/assistant/src/service.ts', TEMPLATE_KEYS.assistantServiceSetup],

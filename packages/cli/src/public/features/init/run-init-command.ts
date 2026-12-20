@@ -98,13 +98,14 @@ export async function runInitCommand(
   const includeService = resolvedOptions.service === true ||
     resolvedOptions.serviceName !== undefined ||
     resolvedOptions.servicePort !== undefined;
+  const preset = resolvedOptions.preset ?? starter?.preset;
   const dryRun = resolvedOptions.dryRun ?? false;
   let applyPreset: PreparedInitPreset | undefined;
-  if (!dryRun && resolvedOptions.preset) {
+  if (!dryRun && preset) {
     if (!dependencies.preparePreset) {
       throw new Error('Init UI preset dependencies are not configured');
     }
-    applyPreset = await dependencies.preparePreset(resolvedOptions.preset);
+    applyPreset = await dependencies.preparePreset(preset);
   }
   const initContext = dependencies.createInitContext?.({ dryRun }) ?? dependencies.initContext;
   const result = await executeInit(initContext, {
@@ -129,12 +130,12 @@ export async function runInitCommand(
     modelName: resolvedOptions.modelName,
     servicePort: resolvedOptions.servicePort,
   });
-  if (!result.dryRun && applyPreset && resolvedOptions.preset) {
+  if (!result.dryRun && applyPreset && preset) {
     await applyPreset({
       projectRoot: result.targetPath,
       name: resolved.name,
       appName: resolvedOptions.appName,
-      preset: resolvedOptions.preset,
+      preset,
     });
   }
   if (!result.dryRun && resolvedOptions.agent !== false) {

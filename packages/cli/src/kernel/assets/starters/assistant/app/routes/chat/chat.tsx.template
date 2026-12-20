@@ -4,20 +4,22 @@ import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
 import Composer from '@app/islands/Composer.tsx';
 import { pageData, redirect } from '@app/lib/calls.ts';
 import { changeChat, chatAddress, type ChatForm, loadChat } from '@app/lib/chats.ts';
-import { localeOf } from '@app/lib/format.ts';
+import { loadNotes, noteAddress } from '@app/lib/notes.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { ChatProblem } from '../../../(_components)/chat-problem.tsx';
 import { ChatTurn, turnPart } from '../../../(_components)/turn.tsx';
 
 interface ChatProps {
+  readonly notes: Awaited<ReturnType<typeof loadNotes>>;
   readonly open: Awaited<ReturnType<typeof loadChat>>;
   readonly name: string;
   readonly form?: ChatForm;
   readonly locale?: string;
 }
 
-function ChatView({ open, name, form, locale }: ChatProps) {
+function ChatView({ open, name, form, locale, notes }: ChatProps) {
   if (open.state !== 'ready') {
     return (
       <EmptyState
@@ -37,6 +39,7 @@ function ChatView({ open, name, form, locale }: ChatProps) {
   const { chat, models } = open.data;
   const path = { thread: chat.id };
   return (
+    <div class='chat-layout'>
     <div class='workspace-page chat-page'>
       <PageHeader
         class='workspace-heading'
@@ -69,12 +72,29 @@ function ChatView({ open, name, form, locale }: ChatProps) {
       </div>
       <div id='latest' />
     </div>
+    {notes.state === 'ready' && notes.data.data.length > 0 && (
+      <aside class='chat-library'>
+        <h2>Recent notes</h2>
+        <p>From your private workspace</p>
+        {notes.data.data.slice(0, 3).map((note) => (
+          <a key={note.id} class='chat-note-link' href={noteAddress(note)}>
+            <strong>{note.title}</strong>
+            <time dateTime={note.updatedAt}>{dateText(note.updatedAt, locale)}</time>
+          </a>
+        ))}
+        <Button type='link' variant='outline' href={appRoutes.notes.href()}>All notes</Button>
+        <h3>Permissions</h3>
+        <p>The assistant can read your notes. You approve each change before it takes effect.</p>
+      </aside>
+    )}
+    </div>
   );
 }
 
 export const chatPage = definePage().withRoute(appRoutes.chat)
   .withLayer('chat', ChatView, {
-    loader: (ctx) => ({
+    loader: async (ctx) => ({
+      notes: await loadNotes(ctx.req),
       ...(ctx.data as Pick<ChatProps, 'open' | 'form'>),
       name: ctx.state.account?.name ?? '',
       locale: localeOf(ctx.req),

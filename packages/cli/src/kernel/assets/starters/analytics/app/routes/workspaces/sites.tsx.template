@@ -1,6 +1,7 @@
 /** The sites of a workspace with their figures. */
+import { ChartScope } from '@netscript/charts';
 import { Ranking } from '@netscript/charts/ranking';
-import { Button, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { EmptyState, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { changeOf } from '@app/lib/figures.ts';
 import { localeOf } from '@app/lib/format.ts';
 import { loadSiteFigures } from '@app/lib/reports.ts';
@@ -23,104 +24,205 @@ function SitesView({ workspace, sites, figures, locale }: SitesProps) {
   const number = new Intl.NumberFormat(locale);
   const known = figures.state === 'ready' ? figures.data : undefined;
   const add = workspace.role === 'owner' && (
-    <Button type='link' href={appRoutes.newSite.href({ path: { workspace: workspace.slug } })}>
+    <a
+      class='relay-primary-btn'
+      href={appRoutes.newSite.href({ path: { workspace: workspace.slug } })}
+    >
+      <svg
+        width='15'
+        height='15'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='2'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+        aria-hidden='true'
+      >
+        <path d='M12 5v14 M5 12h14' />
+      </svg>
       Add site
-    </Button>
+    </a>
   );
   const figure = (site: Site, name: 'dailyVisitors' | 'pageViews') => {
-    if (!known) return { value: '', change: '' };
+    if (!known) return { value: '', change: '', delta: 'none' as const };
     const { value, before } = known.data.find(({ siteId }) => siteId === site.id)?.[name] ??
       { value: 0, before: 0 };
+    if (before > 0) {
+      return { value: number.format(value), ...changeOf(value, before, { locale }) };
+    }
     return {
       value: number.format(value),
-      change: before > 0 ? changeOf(value, before, { locale }).change : value > 0 ? 'New' : '',
+      change: value > 0 ? 'New' : '',
+      delta: 'none' as const,
     };
   };
   return (
-    <div class='workspace-page'>
-      <PageHeader
-        class='workspace-heading'
-        title='Sites'
-        description={known
-          ? `The last ${known.days} full days, next to the ${known.days} days before`
-          : 'The figures are not available. Try again in a moment.'}
-        actions={add}
-      />
-      {known && sites.length > 1 && (
-        <div class='report-panel'>
-          <Ranking
-            title='Page views by site'
-            data={sites.map((site) => {
-              const views = known.data.find((row) => row.siteId === site.id)?.pageViews;
-              return { site, views: views?.value ?? 0, before: views?.before ?? 0 };
-            }).sort((a, b) => b.views - a.views).slice(0, 10)}
-            description={sites.length > 10 ? 'Ten busiest sites' : undefined}
-            name={(row) => row.site.domain}
-            href={(row) => siteAddress(workspace, row.site)}
-            value='views'
-            before='before'
-            labels={['Previous period', 'Current period']}
-            status={known.data.some(({ pageViews }) => pageViews.value || pageViews.before)
-              ? 'ready' : 'empty'}
-            message='No page views in either period.'
-            form='range'
-            locale={locale}
-          />
-        </div>
-      )}
-      <ResponsiveTable
-        caption='Sites'
-        captionHidden
-        rows={sites}
-        getRowKey={({ id }) => id}
-        columns={[
-          {
-            key: 'site',
-            label: 'Site',
-            cell: (site) => (
-              <span class='site-name'>
-                <a href={siteAddress(workspace, site)}>{site.name}</a>
-                <span>{site.domain}</span>
-              </span>
-            ),
-          },
-          {
-            key: 'visitors',
-            label: 'Visitors',
-            align: 'end',
-            cell: (site) => figure(site, 'dailyVisitors').value,
-          },
-          {
-            key: 'visitors-change',
-            label: 'Change',
-            align: 'end',
-            cell: (site) => figure(site, 'dailyVisitors').change,
-          },
-          {
-            key: 'views',
-            label: 'Page views',
-            align: 'end',
-            cell: (site) => figure(site, 'pageViews').value,
-          },
-          {
-            key: 'views-change',
-            label: 'Change',
-            align: 'end',
-            cell: (site) => figure(site, 'pageViews').change,
-          },
-        ]}
-        emptyState={
-          <EmptyState class='workspace-empty' heading='No site yet'>
+    <ChartScope locale={locale} timeZone='UTC'>
+      <div class='workspace-page'>
+        <header class='relay-band'>
+          <div class='relay-band__identity'>
+            <span class='relay-band__emblem'>
+              <svg
+                width='20'
+                height='20'
+                viewBox='0 0 24 24'
+                fill='none'
+                stroke='currentColor'
+                stroke-width='1.75'
+                stroke-linecap='round'
+                stroke-linejoin='round'
+                aria-hidden='true'
+              >
+                <circle cx='12' cy='12' r='10' />
+                <path d='M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' />
+              </svg>
+            </span>
+            <div class='relay-band__site'>
+              <span class='relay-band__workspace'>Workspace</span>
+              <span class='relay-band__domain'>{workspace.name}</span>
+            </div>
+            <span class='relay-band__divider' aria-hidden='true' />
+            <span class='relay-band__view'>Sites</span>
+          </div>
+          {add && <div class='relay-band__actions'>{add}</div>}
+        </header>
+
+        <div class='relay-page-head'>
+          <div>
+            <h1>Sites</h1>
             <p>
-              {workspace.role === 'owner'
-                ? 'Add a website, then put one line into its pages.'
-                : 'An owner of the workspace can add one.'}
+              {known
+                ? `The last ${known.days} full days, next to the ${known.days} days before`
+                : 'The figures are not available. Try again in a moment.'}
             </p>
-            {add}
-          </EmptyState>
-        }
-      />
-    </div>
+          </div>
+        </div>
+
+        {known && sites.length > 1 && (
+          <section class='relay-card relay-card--padded relay-rank-card' data-variant='sources'>
+            <header class='relay-card-head'>
+              <div>
+                <h2>Page views by site</h2>
+                {sites.length > 10 && <p>Ten busiest sites</p>}
+              </div>
+            </header>
+            <Ranking
+              title='Page views by site'
+              data={sites.map((site) => {
+                const views = known.data.find((row) => row.siteId === site.id)?.pageViews;
+                return { site, views: views?.value ?? 0, before: views?.before ?? 0 };
+              }).sort((a, b) => b.views - a.views).slice(0, 10)}
+              description={sites.length > 10 ? 'Ten busiest sites' : undefined}
+              name={(row) => row.site.domain}
+              href={(row) => siteAddress(workspace, row.site)}
+              value='views'
+              before='before'
+              labels={['Previous period', 'Current period']}
+              status={known.data.some(({ pageViews }) => pageViews.value || pageViews.before)
+                ? 'ready'
+                : 'empty'}
+              message='No page views in either period.'
+              form='range'
+              locale={locale}
+            />
+          </section>
+        )}
+
+        <section class='relay-card relay-table-card'>
+          <header class='relay-table-card__head'>
+            <div>
+              <h2>Tracked sites</h2>
+              <p>{sites.length} {sites.length === 1 ? 'site' : 'sites'} in {workspace.name}</p>
+            </div>
+          </header>
+          <ResponsiveTable
+            caption='Sites'
+            captionHidden
+            rows={sites}
+            getRowKey={({ id }) => id}
+            columns={[
+              {
+                key: 'site',
+                label: 'Site',
+                cell: (site) => (
+                  <span class='site-name'>
+                    <a href={siteAddress(workspace, site)}><strong>{site.name}</strong></a>
+                    <span>{site.domain}</span>
+                  </span>
+                ),
+              },
+              {
+                key: 'visitors',
+                label: 'Visitors',
+                align: 'end',
+                cell: (site) => figure(site, 'dailyVisitors').value,
+              },
+              {
+                key: 'visitors-change',
+                label: 'Change',
+                align: 'end',
+                cell: (site) => {
+                  const stat = figure(site, 'dailyVisitors');
+                  return stat.change
+                    ? (
+                      <span
+                        class='relay-delta'
+                        data-tone={stat.delta === 'up'
+                          ? 'success'
+                          : stat.delta === 'down'
+                          ? 'destructive'
+                          : undefined}
+                      >
+                        {stat.change}
+                      </span>
+                    )
+                    : '';
+                },
+              },
+              {
+                key: 'views',
+                label: 'Page views',
+                align: 'end',
+                cell: (site) => figure(site, 'pageViews').value,
+              },
+              {
+                key: 'views-change',
+                label: 'Change',
+                align: 'end',
+                cell: (site) => {
+                  const stat = figure(site, 'pageViews');
+                  return stat.change
+                    ? (
+                      <span
+                        class='relay-delta'
+                        data-tone={stat.delta === 'up'
+                          ? 'success'
+                          : stat.delta === 'down'
+                          ? 'destructive'
+                          : undefined}
+                      >
+                        {stat.change}
+                      </span>
+                    )
+                    : '';
+                },
+              },
+            ]}
+            emptyState={
+              <EmptyState class='workspace-empty' heading='No site yet'>
+                <p>
+                  {workspace.role === 'owner'
+                    ? 'Add a website, then put one line into its pages.'
+                    : 'An owner of the workspace can add one.'}
+                </p>
+                {add}
+              </EmptyState>
+            }
+          />
+        </section>
+      </div>
+    </ChartScope>
   );
 }
 

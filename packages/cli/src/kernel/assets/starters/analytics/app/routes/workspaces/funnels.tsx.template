@@ -1,5 +1,5 @@
 /** The funnels of a site. */
-import { Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { EmptyState } from '@app/components/ui/mod.ts';
 import { funnelsAddress, loadFunnels } from '@app/lib/funnels.ts';
 import { stepName } from '@app/lib/report-texts.ts';
 import { openSite } from '@app/lib/workspaces.ts';
@@ -9,20 +9,68 @@ import { definePage } from '@app/utils.ts';
 interface FunnelsProps {
   /** The address of this page. */
   readonly address: string;
+  readonly workspaceName: string;
+  readonly domain: string;
   readonly isOwner: boolean;
   readonly funnels: Awaited<ReturnType<typeof loadFunnels>>;
 }
 
-function FunnelsView({ address, isOwner, funnels }: FunnelsProps) {
-  const add = isOwner && <Button type='link' href={`${address}/new`}>Add funnel</Button>;
+function FunnelsView({ address, workspaceName, domain, isOwner, funnels }: FunnelsProps) {
+  const add = isOwner && (
+    <a class='relay-primary-btn' href={`${address}/new`}>
+      <svg
+        width='15'
+        height='15'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='2'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+        aria-hidden='true'
+      >
+        <path d='M12 5v14 M5 12h14' />
+      </svg>
+      Add funnel
+    </a>
+  );
   return (
     <div class='workspace-page'>
-      <PageHeader
-        class='workspace-heading'
-        title='Funnels'
-        description='A funnel shows how many visits get through your steps, for example to a sign-up.'
-        actions={add}
-      />
+      <header class='relay-band'>
+        <div class='relay-band__identity'>
+          <span class='relay-band__emblem'>
+            <svg
+              width='20'
+              height='20'
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              stroke-width='1.75'
+              stroke-linecap='round'
+              stroke-linejoin='round'
+              aria-hidden='true'
+            >
+              <circle cx='12' cy='12' r='10' />
+              <path d='M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' />
+            </svg>
+          </span>
+          <div class='relay-band__site'>
+            <span class='relay-band__workspace'>{workspaceName}</span>
+            <span class='relay-band__domain'>{domain}</span>
+          </div>
+          <span class='relay-band__divider' aria-hidden='true' />
+          <span class='relay-band__view'>Funnels</span>
+        </div>
+      </header>
+
+      <div class='relay-page-head'>
+        <div>
+          <h1>Funnels</h1>
+          <p>A funnel shows how many visits get through your steps, for example to a sign-up.</p>
+        </div>
+        {add && <div class='relay-page-head__actions'>{add}</div>}
+      </div>
+
       {funnels.state !== 'ready'
         ? (
           <EmptyState class='workspace-empty' heading='The funnels are not available'>
@@ -31,25 +79,36 @@ function FunnelsView({ address, isOwner, funnels }: FunnelsProps) {
         )
         : funnels.data.length === 0
         ? (
-          <EmptyState class='workspace-empty' heading='No funnel yet'>
-            <p>
-              {isOwner
-                ? 'Add one with at least two steps.'
-                : 'An owner of the workspace can add one.'}
-            </p>
-            {add}
-          </EmptyState>
+          <section class='relay-card relay-card--padded'>
+            <EmptyState class='workspace-empty' heading='No funnel yet'>
+              <p>
+                {isOwner
+                  ? 'Add one with at least two steps.'
+                  : 'An owner of the workspace can add one.'}
+              </p>
+              {add}
+            </EmptyState>
+          </section>
         )
         : (
-          <Item.Group separators>
+          <div class='relay-funnel-list'>
             {funnels.data.map(({ id, name, steps }) => (
-              <Item
-                key={id}
-                title={<a href={`${address}/${id}`}>{name}</a>}
-                description={steps.map(stepName).join(', then ')}
-              />
+              <a key={id} class='relay-funnel-row' href={`${address}/${id}`}>
+                <div>
+                  <div class='relay-funnel-row__title'>{name}</div>
+                  <div class='relay-funnel-row__steps'>
+                    {steps.map((step, index) => (
+                      <span key={step.position}>
+                        <span class='relay-step-pill'>{stepName(step)}</span>
+                        {index < steps.length - 1 ? ' → ' : ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <span class='relay-ghost-btn relay-ghost-btn--sm'>View report →</span>
+              </a>
             ))}
-          </Item.Group>
+          </div>
         )}
     </div>
   );
@@ -62,6 +121,8 @@ export const funnelsPage = definePage().withRoute(appRoutes.funnels)
       const { workspace, site } = openSite(ctx.state);
       return {
         address: funnelsAddress(workspace, site),
+        workspaceName: workspace.name,
+        domain: site.domain,
         isOwner: workspace.role === 'owner',
         funnels: await loadFunnels(ctx.req, workspace.id, site.id),
       };

@@ -4,6 +4,7 @@ import type { TemplateKey } from '../../assets/manifest.ts';
 import { JSR_SPECIFIERS, netscriptJsrSpecifier } from '../../constants/jsr-specifiers.ts';
 import type { ScaffoldResult } from '../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../domain/scaffold/scaffold-options.ts';
+import type { Starter } from '../../domain/scaffold/starters.ts';
 import { UI_DEFAULT_THEME } from '../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { ScaffolderPort } from '../../ports/template-port.ts';
@@ -117,11 +118,12 @@ export function starterConfiguration(
 /** The variables that the shared files of the starters use. */
 export const starterVariables = (
   options: ValidatedInitOptions,
-  serviceName: string,
+  starter: Starter,
 ): Record<string, string> => ({
   appName: options.appName,
   projectName: options.name,
-  serviceName,
+  serviceName: starter.service.name,
+  brandName: starter.brand,
   dbEngine: options.dbEngine,
   servicePort: String(options.servicePort),
   authProvider: options.dbEngine === 'postgres' ? 'postgresql' : 'sqlite',

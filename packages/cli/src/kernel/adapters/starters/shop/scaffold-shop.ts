@@ -60,7 +60,7 @@ export async function scaffoldShop(
     ...reportFiles(options.appName),
     ...shopFiles(options.appName, options.dbEngine),
   ], {
-    ...starterVariables(options, service),
+    ...starterVariables(options, SHOP_STARTER),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
     streamPath: 'CHAT_STREAM_PATH',
@@ -116,7 +116,7 @@ export async function scaffoldShop(
       }`,
   );
   await patch(`${app}/navigation.ts`, navigation);
-  await patch(`${app}/routes/_layout.tsx`, layout);
+  await patch(`${app}/routes/_layout.tsx`, (source) => layout(source, options.name));
   await patch(`${app}/AGENTS.md`, (source) => agentGuide(source, AGENT_FILES, EXTEND_THE_SHOP));
   await patch('README.md', projectGuide);
   return await project.finish();
@@ -162,18 +162,37 @@ function navigation(source: string): string {
   );
 }
 
-function layout(source: string): string {
+function layout(source: string, projectName: string): string {
+  const brand = SHOP_STARTER.brand;
   const icons = replaceSection(
     source,
     '  Records:',
     '  Settings:',
-    "  Orders: 'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 18h4',\n" +
+    "  Storefront: 'M4 10v11h16V10 M2 10l2-7h16l2 7 M2 10q2 4 5 0 2 4 5 0 2 4 5 0 2 4 5 0 M9 21v-6h6v6',\n" +
+      "  Orders: 'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 18h4',\n" +
       "  Customers: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 4-6 8-6s8 2 8 6',\n" +
       "  Products: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',\n" +
       "  Assistant: 'M4 4h16v12H9l-5 4z M8 9h8 M8 12h5',\n",
   );
   const edits = [
     ['navIcons.Records', 'navIcons.Orders'],
+    [
+      `<span data-part='brand-name'>${projectName}</span>`,
+      `<span data-part='brand-name'>${brand}</span>`,
+    ],
+    [
+      `{ label: '${projectName}', href: appRoutes.home.href() }`,
+      `{ label: '${brand}', href: appRoutes.home.href() }`,
+    ],
+    [
+      "label: 'Resources',",
+      "label: 'Sales channels', items: [{ label: 'Storefront', href: appRoutes.home.href(), icon: navIcon('Storefront') }] }, { label: 'Resources',",
+    ],
+    [
+      "<span class='workspace-mark' aria-hidden='true'>N</span>",
+      "<span class='workspace-mark' aria-hidden='true'><img src='/mark.svg' alt='' /></span>",
+    ],
+
     ["import { appTheme } from '@app/lib/theme.ts';\n", ''],
     [
       "import { define } from '@app/utils.ts';\n",

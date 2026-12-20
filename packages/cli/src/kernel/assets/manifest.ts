@@ -1,5 +1,19 @@
 /** Typed manifest for checked-in CLI template assets. */
 export const TEMPLATE_KEYS = {
+  shopIconUserRound: 'starters/shop/app/pictures/account.svg.template',
+  shopIconShoppingBag: 'starters/shop/app/pictures/bag.svg.template',
+  shopPictureStudio: 'starters/shop/app/pictures/studio.svg.template',
+  shopPictureGridRidgeCeramicVase:
+    'starters/shop/app/pictures/grid-ridge-ceramic-vase.svg.template',
+  shopPictureGridFormOakChair: 'starters/shop/app/pictures/grid-form-oak-chair.svg.template',
+  shopPictureDetail: 'starters/shop/app/pictures/detail.svg.template',
+  shopPictureGridArcDeskLamp: 'starters/shop/app/pictures/grid-arc-desk-lamp.svg.template',
+  shopPictureGridMerinoWoolThrowMoss:
+    'starters/shop/app/pictures/grid-merino-wool-throw-moss.svg.template',
+  assistantCove: 'starters/assistant/app/cove.svg.template',
+  analyticsRelay: 'starters/analytics/app/mark.svg.template',
+  assistantBloom: 'starters/assistant/app/mark.svg.template',
+  shopForma: 'starters/shop/app/mark.svg.template',
   starterSignInPort: 'starters/shared/service/application/sign-in.ts.template',
   starterSignIn: 'starters/shared/service/adapters/sign-in.ts.template',
   starterMail: 'starters/shared/service/adapters/mail.ts.template',

@@ -2,11 +2,12 @@
 import { Alert, Button, Price, ProductCard, Quantity } from '@app/components/ui/mod.ts';
 import { changeCart } from '@app/lib/cart.ts';
 import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
-import { openCart, storeHeader } from '@app/lib/storefront.ts';
+import { loadNewProducts, openCart, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { MAX_CART_LINES, type PricedCart } from '../../../contracts/versions/v1/shop.contract.ts';
 import { StoreFrame, StoreNotice, StoreUnavailable } from './(_components)/store-frame.tsx';
+import { ProductGrid } from './(_components)/store-products.tsx';
 import { Totals } from './(_components)/store-lines.tsx';
 
 type Line = PricedCart['lines'][number];
@@ -50,11 +51,12 @@ type OpenCart = Awaited<ReturnType<typeof openCart>>;
 interface CartProps {
   readonly header: ReturnType<typeof storeHeader>;
   readonly cart: OpenCart['cart'];
+  readonly suggestions?: Awaited<ReturnType<typeof loadNewProducts>>;
   readonly full: boolean;
   readonly locale?: string;
 }
 
-function CartPage({ header, cart, full, locale }: CartProps) {
+function CartPage({ header, cart, full, locale, suggestions }: CartProps) {
   const content = () => {
     if (cart.state !== 'ready') return <StoreUnavailable />;
     const { lines, amount, currency, problem } = cart.data;
@@ -68,15 +70,19 @@ function CartPage({ header, cart, full, locale }: CartProps) {
         </StoreNotice>
       );
     }
+    const picks = suggestions?.state === 'ready'
+      ? suggestions.data.data.filter((item) => !lines.some(line => line.slug === item.slug) && item.variants.some(v=>v.available > 0)).slice(0,3)
+      : [];
     return (
       <>
         <header class='store-heading'>
-          <h1>Cart</h1>
+          <h1>Your bag</h1>
         </header>
         <div class='store-split'>
-          <CartLines cart={cart.data} locale={locale} />
+          <div><CartLines cart={cart.data} locale={locale} />
+            <a class='store-back' href={appRoutes.home.href()}>← Continue shopping</a></div>
           <aside class='store-summary'>
-            <h2>Summary</h2>
+            <h2>Order summary</h2>
             <Totals amount={amount} currency={currency} locale={locale} />
             {problem && <Alert variant='warning' title='You cannot order this cart yet'>{problem}</Alert>}
             {full && (
@@ -85,22 +91,24 @@ function CartPage({ header, cart, full, locale }: CartProps) {
               </Alert>
             )}
             {problem
-              ? <Button type='button' size='lg' disabled>Check out</Button>
-              : <Button type='link' size='lg' href={appRoutes.checkout.href()}>Check out</Button>}
+              ? <Button type='button' size='lg' disabled>Checkout →</Button>
+              : <Button type='link' size='lg' href={appRoutes.checkout.href()}>Checkout →</Button>}
           </aside>
         </div>
+        {picks.length > 0 && <section class='store-section store-suggestions'><header><h2>Complete the room</h2></header><ProductGrid products={picks} locale={locale} /></section>}
       </>
     );
   };
-  return <StoreFrame header={header} current='cart'>{content()}</StoreFrame>;
+  return <StoreFrame header={header} current='cart' categories={suggestions?.state === 'ready' ? suggestions.data.categories : undefined}>{content()}</StoreFrame>;
 }
 
 export const cartPage = definePage().withRoute(appRoutes.cart)
   .withMeta(() => ({ title: 'Cart | {{projectName}}' }))
   .withLayer('cart', CartPage, {
-    loader: (ctx) => {
+    loader: async (ctx) => {
       const { cart, cartCount } = ctx.data as OpenCart;
       return {
+        suggestions: cart.state === 'ready' && cart.data.lines.length ? await loadNewProducts(ctx.req) : undefined,
         // The answer can change the cart, so the cart of this request is not the right one.
         header: { ...storeHeader(ctx.req), cartCount },
         cart,

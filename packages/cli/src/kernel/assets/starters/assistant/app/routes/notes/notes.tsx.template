@@ -1,5 +1,8 @@
 /** The notes of the person, with a search in their titles and texts. */
 import { Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { loadTasks, taskAddress } from '@app/lib/tasks.ts';
+import { loadApprovals } from '@app/lib/chats.ts';
+import { nextRunText } from '@app/lib/chat-texts.ts';
 import { dateText, localeOf } from '@app/lib/format.ts';
 import { listInput } from '@app/lib/lists.ts';
 import { loadNotes, noteAddress } from '@app/lib/notes.ts';
@@ -9,12 +12,14 @@ import { ListSearch } from '../../(_components)/list-search.tsx';
 import { OlderEntries } from '../../(_components)/older-entries.tsx';
 
 interface NotesProps {
+  readonly tasks: Awaited<ReturnType<typeof loadTasks>>;
+  readonly approvals: Awaited<ReturnType<typeof loadApprovals>>;
   readonly notes: Awaited<ReturnType<typeof loadNotes>>;
   readonly search?: string;
   readonly locale?: string;
 }
 
-function NotesView({ notes, search, locale }: NotesProps) {
+function NotesView({ notes, search, locale, tasks, approvals }: NotesProps) {
   const address = appRoutes.notes.href();
   return (
     <div class='workspace-page'>
@@ -24,6 +29,8 @@ function NotesView({ notes, search, locale }: NotesProps) {
         description='The assistant can find and read your notes.'
         actions={<Button type='link' href={appRoutes.newNote.href()}>New note</Button>}
       />
+      <div class='notes-workspace'>
+      <div class='report-panel'>
       <ListSearch address={address} label='Search notes' search={search} />
       {notes.state !== 'ready'
         ? (
@@ -63,6 +70,34 @@ function NotesView({ notes, search, locale }: NotesProps) {
             />
           </>
         )}
+      </div>
+      <aside class='notes-sidebar'>
+        {approvals.state === 'ready' && (
+          <section class='report-panel'>
+            <h2><a href={appRoutes.approvals.href()}>Approvals</a></h2>
+            {approvals.data.data.length > 0
+              ? approvals.data.data.map((item) => (
+                <a key={item.id} class='chat-note-link' href={appRoutes.approvals.href()}>
+                  <strong>{item.title}</strong>Review proposal →
+                </a>
+              ))
+              : <p>You have no changes to review.</p>}
+          </section>
+        )}
+        {tasks.state === 'ready' && (
+          <section class='report-panel'>
+            <h2><a href={appRoutes.tasks.href()}>Tasks</a></h2>
+            {tasks.data.data.slice(0, 4).map((task) => (
+              <a key={task.id} class='chat-note-link' href={taskAddress(task)}>
+                <strong>{task.title}</strong>{nextRunText(task, locale)}
+              </a>
+            ))}
+            {tasks.data.data.length === 0 && <p>No tasks scheduled.</p>}
+          </section>
+        )}
+        <img src='/cove.svg' width='400' height='142' alt='' />
+      </aside>
+      </div>
     </div>
   );
 }
@@ -70,11 +105,15 @@ function NotesView({ notes, search, locale }: NotesProps) {
 export const notesPage = definePage().withRoute(appRoutes.notes)
   .withMeta(() => ({ title: 'Notes | {{projectName}}' }))
   .withLayer('notes', NotesView, {
-    loader: async (ctx) => ({
-      notes: await loadNotes(ctx.req),
+    loader: async (ctx) => {
+      const [notes, tasks, approvals] = await Promise.all([
+        loadNotes(ctx.req), loadTasks(ctx.req), loadApprovals(ctx.req),
+      ]);
+      return { notes, tasks, approvals,
       search: listInput(ctx.req).search,
       locale: localeOf(ctx.req),
-    }),
+      };
+    },
   })
   .withLayout((slots) => slots.notes())
   .build();

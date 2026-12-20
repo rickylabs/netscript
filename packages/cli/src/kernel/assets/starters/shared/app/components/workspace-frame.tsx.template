@@ -73,8 +73,8 @@ export function WorkspaceFrame(
       }))}
       brand={
         <a class='workspace-brand' href={appRoutes.home.href()}>
-          <span class='workspace-mark' aria-hidden='true'>N</span>
-          <span data-part='brand-name'>{{ projectName }}</span>
+          <span class='workspace-mark' aria-hidden='true'><img src='/mark.svg' alt='' /></span>
+          <span data-part='brand-name'>{{ brandName }}</span>
         </a>
       }
       topbarStart={

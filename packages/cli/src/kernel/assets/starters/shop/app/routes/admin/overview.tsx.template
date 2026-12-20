@@ -1,3 +1,6 @@
+import { Share } from '@netscript/charts/share';
+import { Goal } from '@netscript/charts/goal';
+import { salesSeries } from '@app/lib/sales-series.ts';
 import { Button, EmptyState, Item, PageHeader, ProductCard } from '@app/components/ui/mod.ts';
 import SalesCharts from '@app/islands/SalesCharts.tsx';
 import { developmentReferencesAvailable } from '@app/navigation.ts';
@@ -44,6 +47,8 @@ function OverviewView(
     )
     : undefined;
   const sales = report.state === 'ready' ? report.data : undefined;
+  const shipped = sales?.statuses.find((row) => row.status === 'shipped')?.orders ?? 0;
+  const paid = shipped + (sales?.statuses.find((row) => row.status === 'paid')?.orders ?? 0);
   return (
     <div class='workspace-page sales-overview'>
       <PageHeader class='workspace-heading'>
@@ -63,7 +68,7 @@ function OverviewView(
       {queue?.orders && <OrderQueue items={queue.orders} />}
       {sales
         ? (
-          <>
+          <div class='report-summary'>
             <ReportFigures figures={reportFigures(sales, locale)} />
             <SalesCharts
               currency={sales.currency}
@@ -71,7 +76,7 @@ function OverviewView(
               categories={sales.categories}
               locale={locale}
             />
-          </>
+          </div>
         )
         : (
           <EmptyState class='workspace-empty' heading='The figures are not available'>
@@ -89,6 +94,21 @@ function OverviewView(
             locale={locale}
           />
         </ReportSection>
+        {sales && (
+          <div class='report-panel sales-mix'>
+            <Share
+              title='Revenue by category'
+              data={salesSeries(sales, 'Revenue', locale).mix}
+              name='category'
+              value='amount'
+              form='bar'
+              format={{ style: 'currency', currency: sales.currency }}
+              message='No paid orders in this period.'
+            />
+          </div>
+        )}
+      </div>
+      <div class='workspace-overview-grid'>
         <ReportSection title='Needs attention'>
           {queue
             ? <NeedsAttention items={queue.stockAndCheckouts ?? []} />
@@ -98,9 +118,7 @@ function OverviewView(
               </EmptyState>
             )}
         </ReportSection>
-      </div>
-      <div class='workspace-overview-grid'>
-        {streams && <ActivityPanel capability={streams} locale={locale} />}
+
         {sales && sales.products.length > 0 && (
           <ReportSection
             title='Best sellers'
@@ -123,6 +141,15 @@ function OverviewView(
               ))}
             </Item.Group>
           </ReportSection>
+        )}
+      </div>
+      <div class='workspace-overview-grid'>
+        {streams && <ActivityPanel capability={streams} locale={locale} />}
+        {paid > 0 && (
+          <div class='report-panel'>
+            <Goal title='Fulfilment' form='arc' value={shipped} goal={paid}
+              description={`${shipped} of ${paid} paid orders shipped in this period`} />
+          </div>
         )}
       </div>
       {workers && <JobsPanel capability={workers} locale={locale} />}

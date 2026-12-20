@@ -1,3 +1,4 @@
+import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 import type { PreparedInitPreset } from '../../../kernel/application/ui/v2/presets/apply-init-preset.ts';
 import { resolve } from '@std/path';
 
@@ -99,12 +100,14 @@ export async function orchestrateMaintainerInit(
     );
   }
 
+  const preset = request.preset ??
+    (request.from ? DEFAULT_STARTER_REGISTRY.require(request.from).preset : undefined);
   let applyPreset: PreparedInitPreset | undefined;
-  if (!request.dryRun && request.preset) {
+  if (!request.dryRun && preset) {
     if (!dependencies.preparePreset) {
       throw new Error('Init UI preset dependencies are not configured');
     }
-    applyPreset = await dependencies.preparePreset(request.preset);
+    applyPreset = await dependencies.preparePreset(preset);
   }
 
   const localBase = '.';
@@ -124,12 +127,12 @@ export async function orchestrateMaintainerInit(
     packageCopier: { copyLocalPackages: dependencies.syncPackages },
   });
 
-  if (!request.dryRun && applyPreset && request.preset) {
+  if (!request.dryRun && applyPreset && preset) {
     await applyPreset({
       projectRoot: init.targetPath,
       name: request.name,
       appName: request.appName,
-      preset: request.preset,
+      preset,
     });
   }
   return {

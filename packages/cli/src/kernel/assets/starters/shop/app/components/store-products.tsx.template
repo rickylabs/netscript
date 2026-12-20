@@ -2,30 +2,59 @@ import { Price, ProductCard } from '@app/components/ui/mod.ts';
 import { appRoutes } from '@app/router.ts';
 import type { CatalogueProduct } from '../../../../contracts/versions/v1/shop.contract.ts';
 
+// Only the sample catalogue has separate landscape photographs.
+function gridPicture(product: CatalogueProduct) {
+  const image = product.image;
+  if (image !== `/pictures/${product.slug}.svg`) return image;
+  if (product.slug === 'merino-wool-throw') return '/pictures/grid-merino-wool-throw-moss.svg';
+  return ['form-oak-chair','arc-desk-lamp','ridge-ceramic-vase'].includes(product.slug)
+    ? `/pictures/grid-${product.slug}.svg` : image;
+}
+
 /** The price of a product is the price of its cheapest variant. */
 export function StoreProduct(
-  { product, locale, eager, featured }: {
+  { product, locale, eager }: {
     product: CatalogueProduct;
     locale?: string;
     eager?: boolean;
-    featured?: boolean;
+
   },
 ) {
   const { variants, currency } = product;
   const prices = variants.map(({ price }) => price);
   const lowest = Math.min(...prices);
   const soldOut = variants.every(({ available }) => available === 0);
+  const first = variants.find((item) => item.available > 0);
+  const image = gridPicture(product);
   return (
+    <>
     <ProductCard
       href={appRoutes.product.href({ path: { slug: product.slug } })}
       name={product.name}
-      image={product.image}
+      image={image}
       eager={eager}
       price={
         <Price amount={lowest} currency={currency} locale={locale} from={prices.some((price) => price > lowest)} />
       }
-      detail={featured ? undefined : soldOut ? 'Sold out' : variants.map(({ name }) => name).join(', ')}
+      detail={soldOut ? 'Sold out' : product.category}
     />
+    {first && (variants.length > 1
+      ? (
+        <div class='store-quick'>
+          <a href={appRoutes.product.href({ path: { slug: product.slug } })}
+             aria-label={`Choose options for ${product.name}`} title='Choose options'>+</a>
+        </div>
+      )
+      : (
+      <form class='store-quick' method='post' action={appRoutes.cart.href()} f-client-nav={false}>
+        <input type='hidden' name='mode' value='add' />
+        <input type='hidden' name='variant' value={first.id} />
+        <input type='hidden' name='quantity' value='1' />
+        <button type='submit' aria-label={`Add ${product.name}, ${first.name} to bag`} title={`Add ${first.name} to bag`}>+</button>
+      </form>
+    ))}
+    {first && variants.length === 1 && first.available <= 5 && <span class='store-low'>Only {first.available} left</span>}
+    </>
   );
 }
 

@@ -87,6 +87,7 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
       </fieldset>
       <fieldset>
         <legend>Payment</legend>
+        <span class='store-muted'>Standard shipping is free. This demo uses test payments only.</span>
         {PAYMENTS.map(([value, label, description]) => (
           <label key={value} class='store-choice'>
             <input type='radio' name='method' value={value} defaultChecked={value === method} />
@@ -121,14 +122,15 @@ function CheckoutPage({ header, view, locale }: CheckoutProps) {
     <StoreFrame header={header} current='cart'>
       <header class='store-heading'>
         <h1>Checkout</h1>
+        <nav class='store-progress' aria-label='Checkout steps'><a href={appRoutes.cart.href()}>✓ Bag</a><strong aria-current='step'>2　Checkout</strong><span>3　Confirmation</span></nav>
       </header>
       <div class='store-split'>
         <CheckoutForm view={view} total={scaffoldAmount(amount, currency!, locale)} />
         <aside class='store-summary'>
-          <h2>Your order</h2>
+          <h2>Order summary</h2>
           <PurchaseLines lines={lines} currency={currency!} locale={locale} />
           <Totals amount={amount} currency={currency!} locale={locale} />
-          <a class='store-muted' href={appRoutes.cart.href()}>Change the cart</a>
+          <a class='store-muted' href={appRoutes.cart.href()}>Edit bag</a>
         </aside>
       </div>
     </StoreFrame>

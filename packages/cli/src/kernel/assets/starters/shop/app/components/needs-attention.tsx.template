@@ -18,6 +18,14 @@ export function OrderQueue({ items }: { items: readonly AttentionItem[] }) {
     <nav class='sales-queue' aria-label='Open orders'>
       {items.map(({ id, title, target, detail }) => (
         <a key={id} href={addressOf(target)}>
+          <svg class='queue-icon' data-order={id} aria-hidden='true' viewBox='0 0 24 24'
+            fill='none' stroke='currentColor' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>
+            <path d={id === 'paid'
+              ? 'M3 17V5h11v12H8m6-8h4l3 4v4h-2M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0m10 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0'
+              : id === 'awaiting_payment'
+              ? 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0m9-5v5l3 2'
+              : 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7 5l10 4'} />
+          </svg>
           <strong>{title}</strong>
           <span>{detail}</span>
           <Icon name='arrow-right' />
