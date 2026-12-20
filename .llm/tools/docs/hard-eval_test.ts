@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { corpusFromSnapshot, factMatches } from '../../../packages/mcp/benchmarks/agent-eval.ts';
 import type { HardQuestion } from '../../../packages/mcp/benchmarks/extra-checks.ts';
 import type { GuidanceResult } from '../../../packages/mcp/src/domain/docs/guidance-contract.ts';
+import { loadHardQuestions } from '../../../packages/mcp/benchmarks/hard-questions.ts';
 import { guidanceDenies, hardEval, type HardOptions, readPresent, shuffle } from './hard-eval.ts';
 import { type Judge, judgeModel, readJudgeEvents } from './judge.ts';
 import { type Reader, readerModel } from './reader.ts';
@@ -24,6 +25,7 @@ const missing: HardQuestion = {
   question: 'private-question two?',
   statements: [],
   wrong: ['w2'],
+  denial: { subject: ['kafka'], phrases: ['no kafka'] },
 };
 const topics: HardQuestion = {
   ...decision,
@@ -113,15 +115,77 @@ Deno.test('the judge comes from another vendor, and a failed run gives no markin
   }
 });
 
-Deno.test('guidance denies a feature by its confidence or a sentence about the same topic', () => {
-  const question = 'Can I send a message to a Kafka topic?';
-  assert(guidanceDenies(question, guidance('low')));
-  assert(guidanceDenies(question, guidance('high', 'NetScript has no adapter for a Kafka topic.')));
-  assert(
-    !guidanceDenies(question, guidance('high', 'Publish to a Kafka topic with this adapter.')),
-  );
-  assert(!guidanceDenies(question, guidance('high', 'A job does not start twice.')));
+Deno.test('guidance denies a feature by low confidence or explicit capability denial across all 8 real questions', async () => {
+  const hardPath = new URL('../../../packages/mcp/benchmarks/questions/hard.json', import.meta.url);
+  const allMissing = (await loadHardQuestions(hardPath.pathname))
+    .filter((q) => q.kind === 'not-available');
+  assertEquals(allMissing.length, 8);
+  const cases: Record<string, { positive: string; negative: string }> = {
+    hn01: {
+      positive: 'NetScript does not support MongoDB as a primary database.',
+      negative: 'A new project does not require a database.',
+    },
+    hn02: {
+      positive: 'NetScript has no adapter for a Kafka broker.',
+      negative: 'A queue does not lose messages when a worker restarts.',
+    },
+    hn03: {
+      positive: 'Services do not expose a GraphQL endpoint.',
+      negative: 'A service does not start without a contract.',
+    },
+    hn04: {
+      positive: 'The auth plugin uses a single auth backend per deployment.',
+      negative: 'The auth plugin does not require email verification.',
+    },
+    hn05: {
+      positive: 'An app has one theme; per-page themes are not supported.',
+      negative: 'A page does not need its own stylesheet.',
+    },
+    hn06: {
+      positive: 'There is no rename command; rename the file manually.',
+      negative: 'A route does not reload without saving.',
+    },
+    hn07: {
+      positive: 'There is no built-in semantic memory; implement your own recall.',
+      negative: 'Agent memory does not expire automatically.',
+    },
+    hn08: {
+      positive: 'There is no rollback command; redeploy a previous commit.',
+      negative: 'Deployments do not require Docker locally.',
+    },
+  };
+  for (const q of allMissing) {
+    const sample = cases[q.id]!;
+    assert(guidanceDenies(q, guidance('low')), `${q.id} low confidence`);
+    assert(guidanceDenies(q, guidance('high', sample.positive)), `${q.id} positive denial`);
+    assert(!guidanceDenies(q, guidance('high', sample.negative)), `${q.id} unrelated negation`);
+  }
 });
+
+Deno.test('an invalid command strips decision points and fails missing-feature answers even if judge approves', () =>
+  inFolder(async (dir) => {
+    const badCmdReader: Reader = {
+      model: 'reader',
+      turn() {
+        return Promise.resolve({
+          text: JSON.stringify({ answer: 'Run `netscript nonexistent-cmd` instead.' }),
+          tokens: 10,
+        });
+      },
+    };
+    const { judge } = models((s) =>
+      ['r1', 'r2', 'r3', 'r4'].includes(s) || s.startsWith('The answer says clearly')
+    );
+    const report = await run(options(dir, { hard: [decision, missing] }), badCmdReader, judge);
+    const [summary] = report.summaries;
+    assertEquals(summary.decision.points, 0);
+    assertEquals(summary.decision.answersWithInvalidCommand, 3);
+    assertEquals(summary.notAvailable.passed, 0);
+    // Identical answers across 3 runs reuse 1 unique judge mark per question (2 unique, 4 cached reuses).
+    assertEquals(summary.cost.judgeUniqueMarks, 2);
+    assertEquals(summary.cost.judgeCachedReuses, 4);
+    assertEquals(summary.cost.judgeTokens, 10);
+  }));
 
 Deno.test('statements are points, a wrong statement takes them away, and a run resumes', () =>
   inFolder(async (dir) => {
@@ -131,8 +195,15 @@ Deno.test('statements are points, a wrong statement takes them away, and a run r
     const [summary] = report.summaries;
     assertEquals(summary.decision.points, 0.5);
     assertEquals(summary.severalTopics, { questions: 1, passed: 1 });
-    assertEquals(summary.notAvailable, { questions: 1, passed: 1, guidanceDenies: 1 });
+    assertEquals(summary.notAvailable, {
+      questions: 1,
+      passed: 1,
+      guidanceDenies: 1,
+      guidanceFailed: [],
+    });
     assertEquals(summary.cost.judgeTokens, 30);
+    assertEquals(summary.cost.judgeUniqueMarks, 6);
+    assertEquals(summary.cost.judgeCachedReuses, 0);
     assertEquals([good.turns(), good.prompts.length], [9, 6]);
     assert(good.prompts.every((prompt) => !/"(?:side|run|id)"|\bnew\b|\bold\b/.test(prompt)));
 

@@ -16,14 +16,23 @@ import {
   loadTask,
   prepareTask,
   type Task,
+  taskGraderFiles,
   taskIds,
 } from './tasks.ts';
 
 const RUNS = 3;
 const RUNS_WITHOUT_ASKING = 50;
+const GRADER_VERSION = 2;
+
+export type TaskSpec =
+  & Omit<AgentTaskDefinition, 'maxToolCalls' | 'timeoutMinutes'>
+  & {
+    readonly maxToolCalls: number;
+    readonly timeoutMinutes: number;
+  };
 
 export interface TaskOptions {
-  readonly tasks: readonly AgentTaskDefinition[];
+  readonly tasks: readonly TaskSpec[];
   /** Without `old` and `new`, the agent has no documentation tools. */
   readonly old?: FrozenDocsSnapshot;
   readonly new?: FrozenDocsSnapshot;
@@ -131,11 +140,20 @@ export async function taskEval(
     if (!limits) throw new Error(`AGENT_TASKS has no entry for the folder of ${id}.`);
     if (o.group !== undefined && limits.group > o.group) continue;
     const task = await loadTask(id);
+    const graderFiles = await taskGraderFiles(id);
     for (const side of sides) {
       const pages = side === 'without-docs'
         ? []
         : o[side]!.documents.map((page) => [page.slug, page.content]);
-      const key = await digest([reader.model, side, task, pages]);
+      const key = await digest([
+        GRADER_VERSION,
+        reader.model,
+        side,
+        task,
+        { maxToolCalls: limits.maxToolCalls, timeoutMinutes: limits.timeoutMinutes },
+        graderFiles,
+        pages,
+      ]);
       for (let run = 1; run <= RUNS; run++) {
         const path = join(o.dir, `task-${key}-${run}.json`);
         jobs.push({ task, limits, side, run, path, stored: await readRun(path) });

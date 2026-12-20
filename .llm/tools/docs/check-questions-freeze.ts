@@ -7,7 +7,7 @@
  *
  * Exit codes: 0 = no unapproved edits or deletions; 1 = violation or Git error; 2 = wrong usage.
  */
-import { fromFileUrl, join, resolve } from '@std/path';
+import { fromFileUrl, isAbsolute, join, relative, resolve } from '@std/path';
 import type { DocFact, DocQuestion } from '../../../packages/mcp/benchmarks/agent-eval.ts';
 import type { HardQuestion } from '../../../packages/mcp/benchmarks/extra-checks.ts';
 import { openHardSetProblems } from '../../../packages/mcp/benchmarks/hard-questions.ts';
@@ -292,14 +292,35 @@ export async function sourceProblems(
   repoRoot: string,
 ): Promise<string[]> {
   const plain = (text: string) => text.replace(/\s+/g, ' ');
+  const realRoot = await Deno.realPath(repoRoot);
   const problems: string[] = [];
   for (const { id, statements } of questions) {
     for (const { source } of statements) {
       const at = source.indexOf('#');
       const [path, text] = [source.slice(0, at), plain(source.slice(at + 1))];
-      const content = at > 0 && text.trim()
-        ? await Deno.readTextFile(join(repoRoot, path)).catch(() => '')
-        : '';
+      let content = '';
+      if (at > 0 && text.trim() && !isAbsolute(path)) {
+        const full = resolve(repoRoot, path);
+        const rel = relative(repoRoot, full);
+        if (rel && rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel)) {
+          try {
+            const stat = await Deno.lstat(full);
+            const realFile = await Deno.realPath(full);
+            const realRel = relative(realRoot, realFile);
+            if (
+              !stat.isSymlink &&
+              realRel &&
+              realRel !== '..' &&
+              !realRel.startsWith('../') &&
+              !isAbsolute(realRel)
+            ) {
+              content = await Deno.readTextFile(full);
+            }
+          } catch {
+            content = '';
+          }
+        }
+      }
       if (!plain(content).includes(text) || !content) {
         problems.push(`Question "${id}" has a source that is not in the repository: ${source}`);
       }
@@ -434,17 +455,26 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
   }
 
   const headFiles: string[] = [];
+  const symlinkProblems: QuestionFreezeProblem[] = [];
   async function walkQuestionFiles(dir: string, relPrefix: string): Promise<void> {
     try {
       for await (const entry of Deno.readDir(dir)) {
         const rel = `${relPrefix}/${entry.name}`;
         const full = join(dir, entry.name);
+        if (entry.isSymlink) {
+          symlinkProblems.push({
+            file: rel,
+            line: 1,
+            id: rel,
+            value: 'symlink',
+            message:
+              `${rel} is a symlink. Symbolic links are not allowed under protected benchmark trees.`,
+          });
+          continue;
+        }
         if (entry.isDirectory) {
           await walkQuestionFiles(full, rel);
-        } else if (
-          (entry.isFile || entry.isSymlink) &&
-          protectedFile(rel)
-        ) {
+        } else if (entry.isFile && protectedFile(rel)) {
           headFiles.push(rel);
         }
       }
@@ -455,6 +485,18 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
   await walkQuestionFiles(join(repoRoot, QUESTIONS_REL_DIR), QUESTIONS_REL_DIR);
   await walkQuestionFiles(join(repoRoot, faults), faults);
   headFiles.sort(compareCodePoints);
+
+  if (symlinkProblems.length > 0) {
+    return {
+      ok: false,
+      compareCommit,
+      checkedFiles: headFiles.length + symlinkProblems.length,
+      problems: symlinkProblems,
+      message: `FAIL: ${symlinkProblems.length} symlink${
+        symlinkProblems.length === 1 ? '' : 's'
+      } found under protected benchmark trees.`,
+    };
+  }
 
   const baseFileSet = new Set(baseFiles);
   const headFileSet = new Set(headFiles);
@@ -481,6 +523,11 @@ export async function runFreezeCheck(options: FreezeCheckOptions = {}): Promise<
           for (const name of ['trigger.sh', 'output.txt']) {
             if (!files.includes(`${folder}/${name}`)) {
               invalid.push(`The fault "${folder}" has no ${name}.`);
+              continue;
+            }
+            const text = await Deno.readTextFile(join(repoRoot, faults, folder, name));
+            if (text.trim().length === 0) {
+              invalid.push(`The fault "${folder}" has an empty ${name}.`);
             }
           }
         }

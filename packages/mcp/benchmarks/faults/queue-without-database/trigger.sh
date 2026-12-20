@@ -1,1 +1,1 @@
-deno run -A services/members/src/enqueue.ts
+deno run --allow-read --allow-env services/members/src/enqueue.ts

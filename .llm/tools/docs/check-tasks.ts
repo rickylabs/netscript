@@ -34,12 +34,16 @@ async function main(args: readonly string[]): Promise<number> {
   let failures = 0;
   for (const id of asked.length ? asked : ids) {
     const grades = await Promise.all(SOLUTIONS.map((solution) => grade(id, solution)));
-    for (const [index, { passed, output }] of grades.entries()) {
+    for (const [index, { passed, stage, output }] of grades.entries()) {
       const solution = SOLUTIONS[index]!;
-      const ok = passed === (solution === 'reference');
+      const expectedBehavioralFailure = solution === 'reference'
+        ? passed
+        : !passed && stage === 'test' &&
+          (solution !== 'wrong' || output.includes('One email was expected'));
+      const ok = expectedBehavioralFailure;
       if (!ok) failures++;
       console.log(
-        `${id}, solution ${solution}: the test ${passed ? 'passes' : 'fails'}${
+        `${id}, solution ${solution}: stage=${stage}, the test ${passed ? 'passes' : 'fails'}${
           ok ? '' : ' (wrong)'
         }`,
       );

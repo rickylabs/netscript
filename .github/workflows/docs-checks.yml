@@ -44,11 +44,11 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Setup Deno
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: '2.9.8'
       - name: Find the built pages
@@ -59,7 +59,7 @@ jobs:
           if [ "$count" = 0 ]; then echo '::notice::This pull request did not build the pages.'; fi
       - name: Download the built pages
         if: steps.pages.outputs.count != '0'
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: docs-built-pages
           path: ${{ runner.temp }}/docs-built-pages
@@ -85,7 +85,9 @@ jobs:
 
   held-out-questions:
     name: Held-out questions, as counts
-    if: github.repository == 'rickylabs/netscript' && github.event_name == 'workflow_dispatch'
+    if: >-
+      github.repository == 'rickylabs/netscript' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: docs-checks
@@ -94,15 +96,16 @@ jobs:
       actions: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: main
           persist-credentials: false
       - name: Setup Deno
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: '2.9.8'
       - name: Download the built pages
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: docs-built-pages
           path: ${{ runner.temp }}/docs-built-pages
@@ -140,9 +143,11 @@ jobs:
         task: ['docs:faults', 'docs:tasks:check']
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Setup Deno
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
         with:
           deno-version: '2.9.8'
       - name: Compare with a new project

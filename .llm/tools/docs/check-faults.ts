@@ -33,6 +33,7 @@ export function normalizeOutput(
   return out
     .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?/g, '<time>')
     .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<id>')
+    .replace(/\(os error \d+\)/g, '(os error <errno>)')
     // The line of source code that Deno prints above its marker.
     .replace(/^.*\n\s*\^+$/gm, '')
     .split('\n')
@@ -63,7 +64,7 @@ export async function triggerFault(name: string, workspace: ExampleWorkspace): P
   try {
     await copyFiles(changes, workspace.root);
     const script = await Deno.readTextFile(join(folder, 'trigger.sh'));
-    const { code, text } = await workspace.shell(script);
+    const { code, text } = await workspace.shell(script, { isolated: true });
     return `${normalizeOutput(text, workspace.root)}exit ${code}\n`;
   } finally {
     for (const [file, content] of before) {

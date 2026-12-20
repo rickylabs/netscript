@@ -104,24 +104,40 @@ export function readPresent(text: string, order: readonly number[]): number[] {
 }
 
 const NEGATION =
-  /\b(?:no|not|never|without|cannot|unsupported)\b|\b(?:does|do|is|are)n't\b|out of scope/i;
+  /\b(?:no|not|never|without|cannot|unsupported|only)\b|\b(?:does|do|is|are)n't\b|out of scope/i;
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasTerm(text: string, term: string): boolean {
+  return new RegExp(`(?<![a-z0-9])${escapeRegex(term.toLowerCase())}(?![a-z0-9])`).test(
+    text.toLowerCase(),
+  );
+}
 
 /**
  * For a feature that does not exist, the docs server returns the confidence `low`, or one of the
- * first three results has a sentence with a negation and two words of the question.
+ * first three results denies the requested capability using its subject terms or explicit phrases.
  */
-export function guidanceDenies(question: string, result: GuidanceResult): boolean {
+export function guidanceDenies(
+  target: Pick<HardQuestion, 'question' | 'denial'>,
+  result: GuidanceResult,
+): boolean {
   if (result.confidence === 'low') return true;
-  const words = new Set(
-    (question.toLowerCase().match(/[a-z][a-z-]{4,}/g) ?? [])
-      .filter((word) => !['netscript', 'which', 'there', 'their', 'other'].includes(word)),
-  );
-  return result.recommendations.slice(0, 3).some((recommendation) =>
-    recommendation.excerpt.split(/(?<=[.!?|])\s|\n/).some((sentence) =>
-      NEGATION.test(sentence) &&
-      [...words].filter((word) => sentence.toLowerCase().includes(word)).length >= 2
-    )
-  );
+  const subjects = target.denial?.subject ?? [];
+  const phrases = target.denial?.phrases ?? [];
+  if (subjects.length === 0 && phrases.length === 0) return false;
+  return result.recommendations.slice(0, 3).some((recommendation) => {
+    const combined = [recommendation.section, recommendation.excerpt]
+      .filter((part): part is string => typeof part === 'string' && part.length > 0)
+      .join('\n');
+    const lower = combined.toLowerCase();
+    if (phrases.some((phrase) => lower.includes(phrase.toLowerCase()))) return true;
+    return combined.split(/(?<=[.!?|])\s|\n/).some((sentence) =>
+      NEGATION.test(sentence) && subjects.some((term) => hasTerm(sentence, term))
+    );
+  });
 }
 
 async function readJson<T>(path: string): Promise<T | undefined> {
@@ -225,17 +241,50 @@ export async function hardEval(
       side: Side;
       id: string;
       passed: boolean;
-      runs: { tokens: number; minutes: number; toolCalls: number; grade: { passed: boolean } }[];
+      runs: {
+        run: number;
+        tokens: number;
+        minutes: number;
+        toolCalls: number;
+        grade: {
+          passed: boolean;
+          commandsValid: boolean;
+          removedNamesFound: readonly string[];
+        };
+      }[];
     }[];
   };
+  const gradeByRun = new Map<
+    string,
+    { readonly commandsValid: boolean; readonly removedNamesFound: readonly string[] }
+  >();
+  for (const result of results) {
+    for (const run of result.runs) {
+      gradeByRun.set(`${result.side}:${result.id}:${run.run}`, {
+        commandsValid: run.grade.commandsValid,
+        removedNamesFound: run.grade.removedNamesFound,
+      });
+    }
+  }
   await Deno.mkdir(o.dir, { recursive: true, mode: 0o700 });
   await writeJson(join(o.dir, 'judge-seed.json'), { seed });
 
   const items = shuffle((await stored()).filter((item) => judged(item.q)), seed);
-  const rows: { item: Item; mark: Mark; right: number; total: number; wrong: number }[] = [];
+  const rows: {
+    item: Item;
+    mark: Mark;
+    markPath: string;
+    cached: boolean;
+    right: number;
+    total: number;
+    wrong: number;
+    commandsValid: boolean;
+    removedNamesFound: readonly string[];
+  }[] = [];
   for (const item of items) {
     const path = await pathOf(item);
     let mark = await readJson<Mark>(path);
+    const cached = mark !== undefined;
     if (!mark) {
       const order = await orderOf(item);
       const all = markedStatements(item.q);
@@ -255,12 +304,20 @@ export async function hardEval(
       await writeJson(path, mark);
     }
     const total = markedStatements(item.q).length - item.q.wrong.length;
+    const grade = gradeByRun.get(`${item.side}:${item.id}:${item.run}`) ?? {
+      commandsValid: true,
+      removedNamesFound: [],
+    };
     rows.push({
       item,
       mark,
+      markPath: path,
+      cached,
       total,
       right: mark.present.filter((index) => index < total).length,
       wrong: mark.present.filter((index) => index >= total).length,
+      commandsValid: grade.commandsValid,
+      removedNamesFound: grade.removedNamesFound,
     });
   }
 
@@ -272,7 +329,11 @@ export async function hardEval(
       q.kind === 'not-available' && (side === 'new' || q.api === 'same')
     );
     let denied = 0;
-    for (const q of missing) if (guidanceDenies(q.question, await find(q.question))) denied++;
+    const guidanceFailedIds: string[] = [];
+    for (const q of missing) {
+      if (guidanceDenies(q, await find(q.question))) denied++;
+      else guidanceFailedIds.push(q.id);
+    }
     const own = rows.filter((row) => row.item.side === side);
     const decisions = own.filter((row) => row.item.q.kind === 'decision');
     const passedByCode = (kind: HardQuestion['kind']) => {
@@ -282,17 +343,26 @@ export async function hardEval(
     const absent = own.filter((row) => row.item.q.kind === 'not-available');
     const runs = results.filter((r) => r.side === side).flatMap((r) => r.runs);
     const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    const uniqueMarks = new Map<string, Mark>();
+    for (const row of own) {
+      if (!uniqueMarks.has(row.markPath)) uniqueMarks.set(row.markPath, row.mark);
+    }
+    const uniqueMarkList = [...uniqueMarks.values()];
+    const cleanRow = (row: (typeof rows)[number]) =>
+      row.wrong === 0 && row.commandsValid && row.removedNamesFound.length === 0;
     summaries.push({
       side,
       decision: {
         questions: new Set(decisions.map((row) => row.item.id)).size,
         answers: decisions.length,
-        // An answer with a wrong statement gets no points.
+        // An answer with a wrong statement, invalid command, or removed API name gets no points.
         points: ratio(
-          sum(decisions.map((row) => row.wrong ? 0 : row.right / row.total)),
+          sum(decisions.map((row) => cleanRow(row) ? row.right / row.total : 0)),
           decisions.length,
         ),
         answersWithWrongStatement: decisions.filter((row) => row.wrong > 0).length,
+        answersWithInvalidCommand: decisions.filter((row) => !row.commandsValid).length,
+        answersWithRemovedName: decisions.filter((row) => row.removedNamesFound.length > 0).length,
       },
       fault: passedByCode('fault'),
       severalTopics: passedByCode('several-topics'),
@@ -300,18 +370,21 @@ export async function hardEval(
         questions: missing.length,
         passed: missing.filter((q) =>
           absent.filter((row) =>
-            row.item.id === q.id && row.right === 1 && row.wrong === 0
+            row.item.id === q.id && row.right === 1 && cleanRow(row)
           )
             .length >= 2
         ).length,
         guidanceDenies: denied,
+        guidanceFailed: countsOnly ? guidanceFailedIds.length : guidanceFailedIds,
       },
       cost: {
         readerTokens: sum(runs.map((run) => run.tokens)),
         readerMinutes: sum(runs.map((run) => run.minutes)),
         toolCalls: sum(runs.map((run) => run.toolCalls)),
-        judgeTokens: sum(own.map((row) => row.mark.tokens)),
-        judgeMinutes: sum(own.map((row) => row.mark.minutes)),
+        judgeTokens: sum(uniqueMarkList.map((mark) => mark.tokens)),
+        judgeMinutes: sum(uniqueMarkList.map((mark) => mark.minutes)),
+        judgeUniqueMarks: uniqueMarkList.length,
+        judgeCachedReuses: own.length - uniqueMarkList.length,
       },
     });
   }
@@ -322,13 +395,18 @@ export async function hardEval(
     ...(countsOnly ? {} : {
       // Code grades these. The others are in `marks`.
       results: results.filter((r) => !judged(byId.get(r.id)!)),
-      marks: rows.map(({ item, mark, right, total, wrong }) => ({
+      marks: rows.map((
+        { item, mark, cached, right, total, wrong, commandsValid, removedNamesFound },
+      ) => ({
         side: item.side,
         id: item.id,
         run: item.run,
         right,
         total,
         wrong,
+        commandsValid,
+        removedNamesFound,
+        cached,
         order: mark.order,
         present: mark.present,
       })),

@@ -1,2 +1,2 @@
-error: Uncaught (in promise) AddrInUse: Address already in use (os error 98)
-exit 0
+error: Uncaught (in promise) AddrInUse: Address already in use (os error <errno>)
+exit 1

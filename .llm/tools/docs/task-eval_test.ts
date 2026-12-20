@@ -106,6 +106,11 @@ Deno.test('each run starts without the solution, stops at the limit and is store
     await taskEval({ tasks: AGENT_TASKS, dir }, host);
     assertEquals(created, 3, 'stored runs are not repeated');
 
+    // Changing task limits invalidates the cache key so the task re-runs.
+    const stricter = AGENT_TASKS.map((t) => ({ ...t, maxToolCalls: t.maxToolCalls - 1 }));
+    await taskEval({ tasks: stricter, dir }, host);
+    assertEquals(created, 6, 'changed limits must invalidate cached task runs');
+
     solving = false;
     // deno-lint-ignore no-explicit-any
     const limited: any = await taskEval({ tasks: AGENT_TASKS, dir }, {

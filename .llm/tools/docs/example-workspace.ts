@@ -12,11 +12,48 @@ export interface Output {
   readonly text: string;
 }
 
+export interface ShellOptions {
+  readonly timeoutMs?: number;
+  /** Clear inherited app/DB/service-discovery variables so fixtures cannot reach host services. */
+  readonly isolated?: boolean;
+}
+
 export interface ExampleWorkspace {
   readonly root: string;
   /** Run a POSIX shell script in the project. `netscript` is the CLI of this checkout. */
-  shell(script: string, timeoutMs?: number): Promise<Output>;
+  shell(script: string, options?: number | ShellOptions): Promise<Output>;
   remove(): Promise<void>;
+}
+
+const ISOLATED_ENV_ALLOWLIST = [
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'USER',
+  'LOGNAME',
+  'DENO_DIR',
+  'DENO_INSTALL',
+  'XDG_CACHE_HOME',
+  'LANG',
+  'LC_ALL',
+] as const;
+
+/** Build a controlled environment that excludes application DB/Redis/service-discovery variables. */
+export function isolatedShellEnv(
+  source: Readonly<Record<string, string | undefined>> = Deno.env.toObject(),
+): Record<string, string> {
+  const env: Record<string, string> = {
+    NETSCRIPT_CLI: CLI,
+    NO_COLOR: '1',
+    DENO_NO_UPDATE_CHECK: '1',
+  };
+  for (const key of ISOLATED_ENV_ALLOWLIST) {
+    const value = source[key];
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
 }
 
 /** Paths of all files below a folder, sorted. A missing folder has none. */
@@ -45,11 +82,20 @@ export async function copyFiles(from: string, to: string): Promise<string[]> {
   return files;
 }
 
-async function shell(cwd: string, script: string, timeoutMs = 120_000): Promise<Output> {
+async function shell(
+  cwd: string,
+  script: string,
+  options: number | ShellOptions = 120_000,
+): Promise<Output> {
+  const timeoutMs = typeof options === 'number' ? options : (options.timeoutMs ?? 120_000);
+  const isolated = typeof options === 'object' && options.isolated === true;
   const { code, stdout, stderr } = await new Deno.Command('sh', {
     args: ['-c', SHELL + script],
     cwd,
-    env: { NETSCRIPT_CLI: CLI, NO_COLOR: '1', DENO_NO_UPDATE_CHECK: '1' },
+    clearEnv: isolated,
+    env: isolated
+      ? isolatedShellEnv()
+      : { NETSCRIPT_CLI: CLI, NO_COLOR: '1', DENO_NO_UPDATE_CHECK: '1' },
     stdin: 'null',
     signal: AbortSignal.timeout(timeoutMs),
   }).output();
@@ -88,5 +134,5 @@ export async function createExampleWorkspace(): Promise<ExampleWorkspace> {
     await remove();
     throw error;
   }
-  return { root, shell: (script, timeoutMs) => shell(root, script, timeoutMs), remove };
+  return { root, shell: (script, options) => shell(root, script, options), remove };
 }

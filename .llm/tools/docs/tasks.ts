@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve } from '@std/path';
 import { copyFiles, type ExampleWorkspace, listFiles, REPO_ROOT } from './example-workspace.ts';
 
 export const TASKS_DIR: string = join(REPO_ROOT, 'packages/mcp/benchmarks/tasks');
+const EXAMPLE_DIR: string = join(REPO_ROOT, 'docs/content/_example');
 const READ_LIMIT = 40_000;
 /** Copied packages, installed packages and local state. They are not files of the project. */
 const HIDDEN = /^(?:packages|node_modules|\.git|\.llm|\.env[^/]*)(?:\/|$)|\/node_modules(?:\/|$)/;
@@ -52,19 +53,35 @@ export async function solveTask(
   await copyFiles(join(folderOf(task.id), solution), root);
 }
 
+/** Contents of the hidden test and example fixture so cache keys invalidate when either changes. */
+export async function taskGraderFiles(id: string): Promise<[string, string][]> {
+  const entries: [string, string][] = [];
+  for (
+    const [prefix, dir] of [
+      ['check', join(folderOf(id), 'check')],
+      ['example', EXAMPLE_DIR],
+    ] as const
+  ) {
+    for (const file of await listFiles(dir)) {
+      entries.push([`${prefix}/${file}`, await Deno.readTextFile(join(dir, file))]);
+    }
+  }
+  return entries;
+}
+
 /** Add the hidden test after the agent stopped, and run it without access to the internet. */
 export async function gradeTask(
   task: Task,
   workspace: ExampleWorkspace,
-): Promise<{ passed: boolean; output: string }> {
+): Promise<{ passed: boolean; stage: 'generate' | 'test'; output: string }> {
   const generate = await workspace.shell('netscript generate plugins');
-  if (generate.code !== 0) return { passed: false, output: generate.text };
+  if (generate.code !== 0) return { passed: false, stage: 'generate', output: generate.text };
   await copyFiles(join(folderOf(task.id), 'check'), workspace.root);
   const test = await workspace.shell(
     'deno test --cached-only --no-prompt --allow-env --allow-net=127.0.0.1 --allow-run=deno check.ts',
     300_000,
   );
-  return { passed: test.code === 0, output: test.text };
+  return { passed: test.code === 0, stage: 'test', output: test.text };
 }
 
 export const FILE_TOOLS: readonly ToolDefinition[] = [

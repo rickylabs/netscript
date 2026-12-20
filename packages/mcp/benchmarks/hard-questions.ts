@@ -27,6 +27,7 @@ const KEYS = [
   'statements',
   'wrong',
   'fault',
+  'denial',
 ];
 
 const isText = (value: unknown): value is string =>
@@ -99,6 +100,25 @@ export function hardQuestionProblems(value: unknown): string[] {
       kind === 'fault' ? isText(q.fault) && /^[a-z0-9-]+$/.test(q.fault) : q.fault === undefined,
       kind === 'fault' ? '`fault` has to name a folder.' : '`fault` is not used.',
     );
+    if (kind === 'not-available') {
+      const denial = typeof q.denial === 'object' && q.denial !== null
+        ? q.denial as Record<string, unknown>
+        : null;
+      const denialKeys = denial
+        ? Object.keys(denial).filter((k) => k !== 'subject' && k !== 'phrases')
+        : [];
+      check(
+        denial !== null &&
+          denialKeys.length === 0 &&
+          isTextList(denial.subject) &&
+          denial.subject.length > 0 &&
+          (denial.phrases === undefined ||
+            (isTextList(denial.phrases) && denial.phrases.length > 0)),
+        '`denial` needs a non-empty `subject` list and optional non-empty `phrases` list.',
+      );
+    } else {
+      check(q.denial === undefined, '`denial` is used only for `not-available` questions.');
+    }
   });
   return problems;
 }

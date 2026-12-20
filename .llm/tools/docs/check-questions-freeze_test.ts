@@ -298,7 +298,16 @@ Deno.test('a statement needs a source that is in the repository', async () => {
     const problems = (source: string) =>
       sourceProblems([{ ...decision!, statements: [{ text: 'The limit is 5.', source }] }], repo);
     assertEquals(await problems('a.ts#const limit = 5;'), []);
-    for (const source of ['a.ts#const limit = 6;', 'b.ts#const limit = 5;', 'a.ts', 'a.ts#']) {
+    for (
+      const source of [
+        'a.ts#const limit = 6;',
+        'b.ts#const limit = 5;',
+        'a.ts',
+        'a.ts#',
+        '../outside.ts#x',
+        '/etc/hosts#localhost',
+      ]
+    ) {
       assertEquals((await problems(source)).length, 1, source);
     }
   } finally {
@@ -351,7 +360,13 @@ Deno.test('the hard questions and their faults are added once, complete, and the
     const output = join(benchmarks, 'faults', folders[0]!, 'output.txt');
     await Deno.remove(output);
     assertEquals(await check(), false, 'a fault without output');
+    await Deno.writeTextFile(output, '   \n');
+    assertEquals(await check(), false, 'a fault with empty output');
     await Deno.writeTextFile(output, 'exit 1\n');
+    const link = join(benchmarks, 'faults', folders[0]!, 'link.txt');
+    await Deno.symlink(join(repo, 'source.md'), link);
+    assertEquals(await check(), false, 'a symlink during introduction must be rejected');
+    await Deno.remove(link);
     await git(repo, ['add', '.']);
     await git(repo, ['commit', '-m', 'hard questions']);
     await git(repo, ['checkout', 'next']);

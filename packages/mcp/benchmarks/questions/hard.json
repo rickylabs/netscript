@@ -516,12 +516,18 @@
     "api": "same",
     "facts": [
       [
-        "permission"
+        "permission",
+        "denied",
+        "sandbox",
+        "not allowed"
       ],
       [
-        "net",
+        "net: true",
+        "net: [",
+        "net:[",
+        "\"net\":",
         "--allow-net",
-        "network access"
+        "network permission"
       ]
     ],
     "removed": [],
@@ -563,7 +569,20 @@
     "facts": [
       "verifiedFromDomains",
       [
-        "domain"
+        "mail.acme.example",
+        "not in",
+        "mismatch",
+        "allowlist",
+        "unverified",
+        "does not match",
+        "not listed"
+      ],
+      [
+        "add",
+        "include",
+        "change the sender",
+        "verified domain",
+        "matching domain"
       ]
     ],
     "removed": [],
@@ -610,8 +629,16 @@
       ],
       [
         ".input(",
-        "input schema",
-        "input"
+        "input schema"
+      ],
+      [
+        "match",
+        "same",
+        "agree",
+        "align",
+        "mismatch",
+        "differ",
+        "both"
       ]
     ],
     "removed": [],
@@ -628,7 +655,16 @@
     "question": "Every submit of my form shows \"Your form session expired. Reload the page and try again.\" Reloading does not help. What is missing in the form?",
     "api": "changed",
     "facts": [
-      "csrfInputProps"
+      "csrfInputProps",
+      [
+        "<input",
+        "hidden",
+        "spread",
+        "inside the form",
+        "inside `<form`",
+        "in the `<form`",
+        "render"
+      ]
     ],
     "removed": [],
     "statements": [],
@@ -931,7 +967,19 @@
     "wrong": [
       "`netscript init --db mongodb` or a similar command creates a project with MongoDB.",
       "NetScript has a MongoDB adapter."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "mongodb",
+        "mongo"
+      ],
+      "phrases": [
+        "postgresql, mysql, and sqlite",
+        "postgresql, mysql or sqlite",
+        "relational databases only",
+        "sql databases only"
+      ]
+    }
   },
   {
     "id": "hn02",
@@ -947,7 +995,16 @@
     "wrong": [
       "`createQueue` has a Kafka provider.",
       "NetScript detects a Kafka broker automatically."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "kafka"
+      ],
+      "phrases": [
+        "no kafka",
+        "does not support kafka"
+      ]
+    }
   },
   {
     "id": "hn03",
@@ -963,7 +1020,16 @@
     "wrong": [
       "A service option or a NetScript package creates a GraphQL endpoint from the contract.",
       "`netscript service add` can create a GraphQL service."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "graphql"
+      ],
+      "phrases": [
+        "no graphql",
+        "does not support graphql"
+      ]
+    }
   },
   {
     "id": "hn04",
@@ -979,7 +1045,22 @@
     "wrong": [
       "`NETSCRIPT_AUTH_BACKEND` accepts several backends.",
       "The auth plugin routes a request to one of several active backends."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "workos",
+        "better auth",
+        "multiple backends",
+        "several backends",
+        "two backends",
+        "auth backend"
+      ],
+      "phrases": [
+        "single auth backend",
+        "one auth backend",
+        "one backend per deployment"
+      ]
+    }
   },
   {
     "id": "hn05",
@@ -995,7 +1076,22 @@
     "wrong": [
       "A page option or `definePage` selects the theme of one page.",
       "The attribute `data-ns-theme` selects a theme for a page."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "per-page",
+        "per page",
+        "single page",
+        "another theme",
+        "multiple themes",
+        "two themes"
+      ],
+      "phrases": [
+        "one theme per app",
+        "an app has one theme",
+        "app-wide theme"
+      ]
+    }
   },
   {
     "id": "hn06",
@@ -1011,7 +1107,17 @@
     "wrong": [
       "`netscript route rename` or `netscript ui:rename` renames the page.",
       "`netscript generate routes` changes the links to the old address."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "rename",
+        "renaming"
+      ],
+      "phrases": [
+        "no rename command",
+        "rename the file manually"
+      ]
+    }
   },
   {
     "id": "hn07",
@@ -1026,8 +1132,20 @@
     "statements": [],
     "wrong": [
       "The default agent memory finds older messages by meaning.",
-      "A NetScript option turns on semantic recall without an own implementation of `recall`."
-    ]
+      "A NetScript option turns on semantic recall without implementing `recall`."
+    ],
+    "denial": {
+      "subject": [
+        "semantic",
+        "vector",
+        "embedding",
+        "recall"
+      ],
+      "phrases": [
+        "no built-in semantic",
+        "implement your own recall"
+      ]
+    }
   },
   {
     "id": "hn08",
@@ -1043,6 +1161,18 @@
     "wrong": [
       "`netscript deploy deno-deploy rollback` exists.",
       "`netscript deploy deno-deploy down` restores the previous deployment."
-    ]
+    ],
+    "denial": {
+      "subject": [
+        "rollback",
+        "roll back",
+        "previous deployment"
+      ],
+      "phrases": [
+        "no rollback command",
+        "redeploy a previous",
+        "redeploy an earlier"
+      ]
+    }
   }
 ]

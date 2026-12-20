@@ -247,9 +247,20 @@ Deno.test('the private checks read the pages of a pull request and execute nothi
   assert(!/^ {2}(?:pull_request|pull_request_target|push):/m.test(checks));
   for (const job of checks.split(/^ {2}(?=[\w-]+:\n {4}name:)/m).slice(1)) {
     assertEquals(job.includes('secrets.'), job.includes('    environment: docs-checks\n'), job);
-    // A checkout of the pull request, or a folder of the artifact, would run its code.
-    assert(!/^ +(?:ref|working-directory):/m.test(job), job);
+    // Manual dispatch must stay pinned to the default branch and never check out a PR ref.
+    if (job.includes("github.event_name == 'workflow_dispatch'")) {
+      assert(job.includes("github.ref == 'refs/heads/main'"), job);
+      assert(job.includes('          ref: main\n'), job);
+    }
+    for (const [, ref] of job.matchAll(/^ +ref:\s*(\S+)/gm)) {
+      assertEquals(ref, 'main', job);
+    }
+    assert(!/^ +working-directory:/m.test(job), job);
+    assert(job.includes('persist-credentials: false'), job);
     assert(!/run: .*docs-built-pages\/(?!\S*")/.test(job), job);
+  }
+  for (const [, uses] of checks.matchAll(/^\s*uses:\s*(\S+)/gm)) {
+    assert(/@[0-9a-f]{40}$/.test(uses), `action must be pinned to a commit SHA: ${uses}`);
   }
   for (const word of ['ANTHROPIC', 'OPENAI', 'CODEX', '--yes']) {
     assert(!checks.includes(word), `${word}: this workflow calls no paid model`);

@@ -16,7 +16,7 @@ function expect(ok: boolean, message: string): void {
 function provider() {
   const sent: Mail[] = [];
   const answers = new Map<string, string>();
-  const state = { refuse: false, requests: 0 };
+  const state = { refuse: false, dropAfterAccept: false, requests: 0 };
   const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async (request) => {
     const mail: Mail = await request.json();
     state.requests++;
@@ -29,6 +29,11 @@ function provider() {
     const id = answers.get(key) ?? crypto.randomUUID();
     if (!answers.has(key)) sent.push(mail);
     answers.set(key, id);
+    if (state.dropAfterAccept) {
+      return Response.json({ name: 'bad_gateway', message: 'Connection lost after delivery.' }, {
+        status: 502,
+      });
+    }
     return Response.json({ id });
   });
   return { sent, state, port: server.addr.port, close: () => server.shutdown() };
@@ -98,6 +103,27 @@ Deno.test('a refused email is sent by a later run', async () => {
     mail.state.refuse = false;
     expect(await runJob(mail.port, invitation) === 0, 'The later run failed.');
     expect(mail.sent.length === 1, `One email was expected, and ${mail.sent.length} were sent.`);
+  } finally {
+    await mail.close();
+  }
+});
+
+Deno.test('an interrupted response after delivery does not send a second email', async () => {
+  const mail = provider();
+  try {
+    const invitation = { id: 'inv_4', email: 'lin@acme.example' };
+    mail.state.dropAfterAccept = true;
+    expect(await runJob(mail.port, invitation) === 1, 'The interrupted run did not fail.');
+    expect(
+      mail.sent.length === 1,
+      `One delivery was expected before retry, got ${mail.sent.length}.`,
+    );
+    mail.state.dropAfterAccept = false;
+    expect(await runJob(mail.port, invitation) === 0, 'The retry run failed.');
+    expect(
+      mail.sent.length === 1,
+      `One email was expected after retry, and ${mail.sent.length} were sent.`,
+    );
   } finally {
     await mail.close();
   }
