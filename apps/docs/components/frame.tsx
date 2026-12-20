@@ -49,7 +49,10 @@ export function Header({ site, page }: FrameProps): VNode {
 
 /** The sections of the site. A section without a page is text, because a link would lead nowhere. */
 function Sections({ site, page }: FrameProps): VNode {
-  const current = findGroup(site.contents, page?.key)?.section;
+  // The home page belongs to the first section.
+  const current = page?.key === ''
+    ? site.contents[0]
+    : findGroup(site.contents, page?.key)?.section;
   return (
     <nav class='docs-sections' aria-label='Sections'>
       <ul>
@@ -109,6 +112,7 @@ function PageLinks({ site, page, group }: FrameProps & { group: ContentsGroup })
           <a
             href={pageAddress(site.baseUrl, key)}
             aria-current={key === page?.key ? 'page' : undefined}
+            class={key === page?.key ? 'docs-raised' : undefined}
           >
             {title}
           </a>

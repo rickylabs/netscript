@@ -1,0 +1,10 @@
+[
+  { "id": "studio-utility", "hint": "Default" },
+  { "id": "studio-cloud", "hint": "Soft blue" },
+  { "id": "cupertino", "hint": "Apple" },
+  { "id": "tonal", "hint": "Material 3" },
+  { "id": "fluent", "hint": "Windows 11" },
+  { "id": "ledger", "hint": "Dense tables" },
+  { "id": "terminal", "hint": "Monospace" },
+  { "id": "brutal", "hint": "Thick outlines" }
+]
