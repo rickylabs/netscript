@@ -5,7 +5,12 @@
     "question": "How do I verify that an installed plugin's services, background runtimes, and registries are wired properly?",
     "api": "same",
     "pages": {
-      "old": ["orchestration-runtime/how-to/add-a-plugin"],
+      "old": [
+        "orchestration-runtime/how-to/add-a-plugin",
+        "orchestration-runtime/how-to/author-a-plugin",
+        "cli-reference",
+        "reference/cli/commands"
+      ],
       "new": ["guides/plugins/install-a-plugin"]
     },
     "facts": ["netscript plugin doctor", "netscript generate plugins"],
@@ -21,7 +26,7 @@
       "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin"],
       "new": ["guides/plugins/author-a-plugin", "concepts/plugins"]
     },
-    "facts": ["definePlugin", ".withService(", "name", "entrypoint", ".build()"],
+    "facts": ["definePlugin", ".withService(", "name", "entrypoint", ".build("],
     "removed": [],
     "compile": true
   },
@@ -60,7 +65,14 @@
       "old": ["orchestration-runtime/how-to/author-a-plugin", "explanation/plugin-system"],
       "new": ["concepts/plugins", "guides/plugins/author-a-plugin"]
     },
-    "facts": ["domain", "ports", "plugins/", "mod.ts"],
+    "facts": [
+      ["domain"],
+      ["ports"],
+      "plugins/",
+      "mod.ts",
+      ["packages/plugin-", "two-package", "two packages"],
+      "definePlugin"
+    ],
     "removed": [],
     "compile": false
   },
@@ -73,7 +85,7 @@
       "old": ["orchestration-runtime/how-to/add-a-plugin", "orchestration-runtime/cli-scaffold"],
       "new": ["guides/plugins/install-a-plugin", "concepts/plugins"]
     },
-    "facts": ["linking", "--service", "appsettings.json", "netscript generate plugins"],
+    "facts": [["linking"], "--service", "appsettings.json", "netscript generate plugins"],
     "removed": [],
     "compile": false
   },
@@ -86,7 +98,12 @@
       "old": ["explanation/plugin-system"],
       "new": ["concepts/plugins"]
     },
-    "facts": ["definePlugin", ["processor", "background process", "separate process"], ["API", "host"]],
+    "facts": [
+      "definePlugin",
+      ["background processor", "background-processor", "withBackgroundProcessor"],
+      ["separate process", "separate processes", "process isolation", "isolated"],
+      ["HTTP API", "web app"]
+    ],
     "removed": [],
     "compile": false
   },
@@ -96,7 +113,7 @@
     "question": "When should I ship a reusable capability as an installable plugin instead of adding an ordinary service inside my application?",
     "api": "same",
     "pages": {
-      "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin"],
+      "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin", "reference/plugin"],
       "new": ["guides/plugins"]
     },
     "facts": ["definePlugin", "scaffold.plugin.json", ["manifest", "contributions"]],

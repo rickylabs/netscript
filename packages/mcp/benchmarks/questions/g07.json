@@ -5,7 +5,7 @@
     "question": "How do I forward typed request headers when constructing a service client?",
     "api": "same",
     "pages": {
-      "old": ["services-sdk/sdk", "services-sdk/how-to/discover-services"],
+      "old": ["services-sdk/sdk", "services-sdk/how-to/discover-services", "reference/sdk"],
       "new": ["guides/apis/call-a-service"]
     },
     "facts": ["createServiceClient", "headerKeys", "contributions"],
@@ -44,10 +44,10 @@
     "question": "How do I expose an OpenAPI specification and interactive API docs from my service?",
     "api": "same",
     "pages": {
-      "old": ["services-sdk/how-to/expose-openapi-scalar"],
+      "old": ["services-sdk/how-to/expose-openapi-scalar", "reference/service"],
       "new": ["guides/apis/inspect-a-contract"]
     },
-    "facts": ["openapi", "/api/openapi.json", "/api/docs"],
+    "facts": ["openapi", "/api/openapi.json", "/api/docs", "Scalar"],
     "removed": [],
     "compile": false
   },
@@ -57,7 +57,7 @@
     "question": "How do I call a mounted service router directly in process without opening a network socket?",
     "api": "same",
     "pages": {
-      "old": ["services-sdk/how-to/call-services-in-process"],
+      "old": ["services-sdk/how-to/call-services-in-process", "services-sdk/sdk", "reference/sdk"],
       "new": ["guides/apis/call-a-service"]
     },
     "facts": ["@netscript/sdk/in-process", "createServiceClient"],
@@ -70,10 +70,15 @@
     "question": "My browser list stays stale after a mutation saves. Which cache key helper should I pass to browser query invalidation instead of the server cache key?",
     "api": "same",
     "pages": {
-      "old": ["services-sdk/sdk", "web-layer/query-bridge"],
+      "old": [
+        "services-sdk/sdk",
+        "web-layer/query-bridge",
+        "web-layer/query",
+        "tutorials/live-dashboard/04-definePage-QueryIsland"
+      ],
       "new": ["guides/apis/share-cached-reads"]
     },
-    "facts": ["invalidateQueries", "TanStack", "KV", "clientKey()"],
+    "facts": ["invalidateQueries", "TanStack", "KV", "clientKey"],
     "removed": [],
     "compile": false
   },
@@ -83,7 +88,7 @@
     "question": "How do I cap the maximum request payload size on a service so oversized bodies return 413?",
     "api": "same",
     "pages": {
-      "old": ["services-sdk/services", "services-sdk/how-to/run-a-service-in-production"],
+      "old": ["services-sdk/services", "services-sdk/how-to/run-a-service-in-production", "reference/service", "services-sdk/how-to/add-a-service"],
       "new": ["guides/apis"]
     },
     "facts": ["bodyLimit", "maxBytes", "413"],
@@ -96,7 +101,7 @@
     "question": "How do I mount a raw JSON GET endpoint beside a contract router on a service?",
     "api": "same",
     "pages": {
-      "old": ["reference/service", "services-sdk/services"],
+      "old": ["reference/service", "services-sdk/services", "services-sdk/how-to/protect-an-anonymous-route"],
       "new": ["guides/apis"]
     },
     "facts": ["createService", ".route(", "c.json("],

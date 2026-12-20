@@ -9,11 +9,12 @@
         "background-processing/polyglot-tasks",
         "background-processing/how-to/run-a-polyglot-task",
         "tutorials/erp-sync/03-polyglot-transform",
-        "comparisons/backend"
+        "comparisons/backend",
+        "background-processing/how-to/tune-worker-runtime"
       ],
       "new": ["guides/jobs/run-a-python-task"]
     },
-    "facts": ["defineTask", ".runtime('python')", ".timeout("],
+    "facts": ["defineTask", ".runtime(", "python", ".entrypoint(", ".timeout("],
     "removed": [],
     "compile": true
   },
@@ -26,11 +27,14 @@
       "old": [
         "durable-workflows/triggers",
         "tutorials/storefront/05-shipping-webhook",
-        "comparisons/backend"
+        "comparisons/backend",
+        "background-processing/workers",
+        "reference/triggers",
+        "reference/plugin-triggers-core"
       ],
       "new": ["guides/jobs/receive-a-webhook"]
     },
-    "facts": ["defineWebhook", "hmac-sha256", "secretEnv", "enqueueJob"],
+    "facts": ["defineWebhook", "verifier", "hmac-sha256", "secretEnv", "enqueueJob"],
     "removed": [],
     "compile": true
   },
@@ -40,10 +44,15 @@
     "question": "How do I schedule a recurring cron trigger that enqueues a background job?",
     "api": "same",
     "pages": {
-      "old": ["durable-workflows/triggers"],
+      "old": [
+        "durable-workflows/triggers",
+        "tutorials/erp-sync/04-queue-and-cron",
+        "comparisons/backend",
+        "durable-workflows/how-to/bound-stream-retention"
+      ],
       "new": ["guides/jobs/run-on-a-schedule"]
     },
-    "facts": ["defineScheduledTrigger", "enqueueJob"],
+    "facts": ["defineScheduledTrigger", "enqueueJob", "cron", "timezone"],
     "removed": [],
     "compile": true
   },
@@ -53,10 +62,14 @@
     "question": "How do I restrict network, filesystem, and environment permissions for a Deno task run by a worker?",
     "api": "same",
     "pages": {
-      "old": ["background-processing/how-to/restrict-worker-task-permissions", "background-processing/polyglot-tasks"],
+      "old": [
+        "background-processing/how-to/restrict-worker-task-permissions",
+        "background-processing/polyglot-tasks",
+        "background-processing/how-to/run-a-polyglot-task"
+      ],
       "new": ["concepts/process-isolation", "guides/jobs/run-a-python-task"]
     },
-    "facts": [".permissions(", "--allow-net", "--allow-read", "--allow-env"],
+    "facts": [".permissions(", "--allow-net", "--allow-read", "--allow-env", "--allow-all"],
     "removed": [],
     "compile": false
   },
@@ -112,7 +125,11 @@
     "question": "How does a script started by a worker return a structured result back to the caller?",
     "api": "same",
     "pages": {
-      "old": ["background-processing/polyglot-tasks", "background-processing/how-to/run-a-polyglot-task"],
+      "old": [
+        "background-processing/polyglot-tasks",
+        "background-processing/how-to/run-a-polyglot-task",
+        "tutorials/erp-sync/03-polyglot-transform"
+      ],
       "new": ["guides/jobs/run-a-python-task", "concepts/process-isolation"]
     },
     "facts": ["defineTask", "stdout", ["last line", "final line"], "JSON"],

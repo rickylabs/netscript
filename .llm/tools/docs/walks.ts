@@ -287,24 +287,70 @@ export function findAnchorOffset(articleHtml: string, anchor: string): number {
 }
 
 /**
- * Extract the visible text of the section starting at `anchorOffset` in `articleHtml`,
- * stopping at the next heading of the same or higher level (never borrowing text from later
- * sibling sections).
+ * Extract the visible text of the section starting at `anchorOffset` in `articleHtml`:
+ * - On a heading `<hN id="...">` or an element nested inside `<hN>...</hN>`, stops at the next
+ *   heading of level `<= N`.
+ * - On `<section id="...">`, stops at the matching `</section>`.
+ * - On any other element, stops at the next heading of any level (`<h1>` to `<h6>`).
  */
 export function extractSectionTextAtAnchor(articleHtml: string, anchorOffset: number): string {
   const clean = stripHtmlComments(articleHtml);
   const slice = clean.slice(anchorOffset);
   const headMatch = /^<h([1-6])\b/i.exec(slice);
-  let endOffset = slice.length;
   if (headMatch) {
     const level = Number(headMatch[1]);
     const rest = slice.slice(headMatch[0].length);
     const nextHeading = new RegExp(`<h[1-${level}]\\b`, 'i').exec(rest);
-    if (nextHeading) endOffset = headMatch[0].length + nextHeading.index;
-  } else if (/^<section\b/i.test(slice)) {
-    const closeSection = /<\/section>/i.exec(slice);
-    if (closeSection) endOffset = closeSection.index + closeSection[0].length;
+    const endOffset = nextHeading ? headMatch[0].length + nextHeading.index : slice.length;
+    return extractVisibleText(slice.slice(0, endOffset), false);
   }
+
+  // Check whether `anchorOffset` sits inside an open heading element (e.g. `<h2><a id="..."></a>`).
+  const before = clean.slice(0, anchorOffset);
+  const headingTagRe = /<(\/?)h([1-6])\b[^>]*>/gi;
+  let openHeading: { level: number; start: number; openTagEnd: number } | null = null;
+  let tagMatch: RegExpExecArray | null;
+  while ((tagMatch = headingTagRe.exec(before)) !== null) {
+    const isClosing = tagMatch[1] === '/';
+    const level = Number(tagMatch[2]);
+    if (!isClosing) {
+      openHeading = { level, start: tagMatch.index, openTagEnd: headingTagRe.lastIndex };
+    } else if (openHeading && openHeading.level === level) {
+      openHeading = null;
+    }
+  }
+  if (openHeading) {
+    const sectionSlice = clean.slice(openHeading.start);
+    const afterOpenTag = openHeading.openTagEnd - openHeading.start;
+    const nextHeading = new RegExp(`<h[1-${openHeading.level}]\\b`, 'i').exec(
+      sectionSlice.slice(afterOpenTag),
+    );
+    const endOffset = nextHeading ? afterOpenTag + nextHeading.index : sectionSlice.length;
+    return extractVisibleText(sectionSlice.slice(0, endOffset), false);
+  }
+
+  if (/^<section\b/i.test(slice)) {
+    const secRe = /<(\/?)section\b[^>]*>/gi;
+    let depth = 0;
+    let secMatch: RegExpExecArray | null;
+    let endOffset = slice.length;
+    while ((secMatch = secRe.exec(slice)) !== null) {
+      if (secMatch[1] === '/') {
+        depth--;
+        if (depth <= 0) {
+          endOffset = secRe.lastIndex;
+          break;
+        }
+      } else {
+        depth++;
+      }
+    }
+    return extractVisibleText(slice.slice(0, endOffset), false);
+  }
+
+  // Neither a heading, inside a heading, nor a `<section>`: stop at the next heading of any level.
+  const nextAnyHeading = /<h[1-6]\b/i.exec(slice);
+  const endOffset = nextAnyHeading ? nextAnyHeading.index : slice.length;
   return extractVisibleText(slice.slice(0, endOffset), false);
 }
 

@@ -5,7 +5,7 @@
     "question": "How do I define a typed tool that an AI agent loop can invoke and register it in a tool registry?",
     "api": "same",
     "pages": {
-      "old": ["ai/engine"],
+      "old": ["ai/engine", "reference/ai", "ai/mcp"],
       "new": ["guides/ai/define-a-tool"]
     },
     "facts": ["defineAiTool", "createToolRegistry"],
@@ -18,7 +18,7 @@
     "question": "How do I start an agent loop with my chosen model provider and registered tools?",
     "api": "same",
     "pages": {
-      "old": ["ai/engine"],
+      "old": ["ai/engine", "reference/ai", "reference/plugin-ai"],
       "new": ["guides/ai/run-an-agent"]
     },
     "facts": ["createAgentLoop", "modelProvider", ".run("],
@@ -31,7 +31,12 @@
     "question": "How do I keep a chat conversation across browser reloads and reconnections using a durable stream proxy?",
     "api": "same",
     "pages": {
-      "old": ["ai/durable-chat", "ai/how-to/build-a-durable-chat"],
+      "old": [
+        "ai/durable-chat",
+        "ai/how-to/build-a-durable-chat",
+        "tutorials/chat/02-durable-chat-route",
+        "durable-workflows/how-to/authorize-a-durable-stream"
+      ],
       "new": ["guides/ai/build-a-chat"]
     },
     "facts": ["createNetScriptChatStreamProxy", "sessionId"],
@@ -44,7 +49,13 @@
     "question": "How do I filter saved chat history and restrict which surface fields the model receives on the next turn?",
     "api": "same",
     "pages": {
-      "old": ["ai/durable-chat"],
+      "old": [
+        "ai/durable-chat",
+        "ai/how-to/build-a-durable-chat",
+        "tutorials/chat/02-durable-chat-route",
+        "tutorials/chat/03-chat-ui",
+        "tutorials/chat/06-live-streaming"
+      ],
       "new": ["guides/ai/build-a-chat"]
     },
     "facts": ["projectHistoryForModel", "nativeMessages", "modelVisiblePathsBySurface"],
@@ -57,7 +68,13 @@
     "question": "How do I load the initial chat snapshot on the server without duplicating messages when the live stream reconnects?",
     "api": "same",
     "pages": {
-      "old": ["ai/durable-chat"],
+      "old": [
+        "ai/durable-chat",
+        "ai/how-to/build-a-durable-chat",
+        "tutorials/chat/02-durable-chat-route",
+        "tutorials/chat/03-chat-ui",
+        "tutorials/chat/06-live-streaming"
+      ],
       "new": ["guides/ai/build-a-chat"]
     },
     "facts": ["resolveChatSnapshot", "initialOffset", "projectChatSnapshot"],

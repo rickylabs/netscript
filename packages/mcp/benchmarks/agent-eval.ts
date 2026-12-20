@@ -328,6 +328,10 @@ export function formatReportPath(input: string, cwd: string = Deno.cwd()): strin
 const WORD_CHAR_START = /^[\p{L}\p{N}_]/u;
 const WORD_CHAR_END = /[\p{L}\p{N}_]$/u;
 
+function normalizeQuotes(value: string): string {
+  return value.replace(/["`]/g, "'");
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -336,15 +340,17 @@ function escapeRegExp(value: string): string {
  * Match a single fact string in `haystack` with token boundaries for identifiers and values while
  * preserving literal punctuation in commands, flags, paths, and method calls.
  *
- * Case is exact unless `caseInsensitive` is explicitly set (used only for prose alternative lists).
+ * Single quotes, double quotes, and backticks are normalized so quote style never causes a false
+ * miss. Case is exact unless `caseInsensitive` is explicitly set (used only for prose lists).
  */
 export function singleFactMatches(
   haystack: string,
   fact: string,
   caseInsensitive = false,
 ): boolean {
-  const trimmed = fact.trim();
+  const trimmed = normalizeQuotes(fact.trim());
   if (!trimmed) return false;
+  const normalizedHaystack = normalizeQuotes(haystack);
 
   const body = escapeRegExp(trimmed).replace(/ +/g, '\\s+');
 
@@ -366,7 +372,7 @@ export function singleFactMatches(
       : '(?![\\p{L}\\p{N}_])';
   }
   const flags = caseInsensitive ? 'iu' : 'u';
-  return new RegExp(`${prefix}${body}${suffix}`, flags).test(haystack);
+  return new RegExp(`${prefix}${body}${suffix}`, flags).test(normalizedHaystack);
 }
 
 /**
@@ -952,16 +958,132 @@ export function unavailableTaskReport(): TaskEvalReport {
   };
 }
 
-function formatSummaryLine(label: string, summary: RetrievalCohortSummary): string {
-  const rpPct = (summary.rightPageRate * 100).toFixed(1);
-  const reachPct = (summary.answerInReachRate * 100).toFixed(1);
-  const twoPct = (summary.twoPagesAnswerInReachRate * 100).toFixed(1);
-  const unavail = summary.unavailableQuestions > 0
-    ? ` (${summary.unavailableQuestions} unavailable)`
-    : '';
-  return `${label}: right-page ${summary.rightPageHits}/${summary.comparableQuestions} (${rpPct}%)${unavail}, ` +
-    `answer-in-reach ${summary.answerInReachHits}/${summary.reachEvaluated} (${reachPct}%, median ${summary.medianTokens} tokens), ` +
-    `twoPages ${summary.twoPagesAnswerInReachHits}/${summary.reachEvaluated} (${twoPct}%, median ${summary.twoPagesMedianTokens} tokens)`;
+/** One question whose facts all appear on at least one page outside its expected page list. */
+export interface FactAuditHit {
+  readonly id: string;
+  readonly expectedPages: readonly string[];
+  readonly unexpectedPages: readonly string[];
+  readonly facts: readonly DocFact[];
+}
+
+/** Public `--audit-facts` result for one corpus. */
+export interface FactAuditReport {
+  readonly schemaVersion: 1;
+  readonly side: 'old' | 'new';
+  readonly root: string;
+  readonly questionsAudited: number;
+  readonly questionsWithHits: number;
+  readonly totalUnexpectedHits: number;
+  readonly hits: readonly FactAuditHit[];
+}
+
+/** Sanitized counts-only `--audit-facts` result for private question sets. */
+export interface CountsOnlyFactAuditReport {
+  readonly schemaVersion: 1;
+  readonly side: 'old' | 'new';
+  readonly questionsAudited: number;
+  readonly questionsWithHits: number;
+  readonly totalUnexpectedHits: number;
+}
+
+/**
+ * Find every page in `snapshot` that satisfies all `facts` of a question without being listed in
+ * `question.pages[side]` (skipping corpus index files `llms` and `llms-full`).
+ */
+export function auditFactsAgainstCorpus(options: {
+  readonly snapshot: FrozenDocsSnapshot;
+  readonly side: 'old' | 'new';
+  readonly questions: readonly DocQuestion[];
+}): FactAuditReport {
+  const hits: FactAuditHit[] = [];
+  let questionsAudited = 0;
+  let totalUnexpectedHits = 0;
+
+  for (const question of options.questions) {
+    if (question.facts.length === 0) continue;
+    questionsAudited++;
+    const expectedList = options.side === 'old' ? question.pages.old : question.pages.new;
+    const expectedNormalized = expectedList.map(normalizeExpectedPage);
+    const expectedSet = new Set(expectedNormalized);
+    const unexpectedPages: string[] = [];
+
+    for (const doc of options.snapshot.documents) {
+      if (doc.slug === 'llms' || doc.slug === 'llms-full') continue;
+      if (expectedSet.has(doc.slug)) continue;
+      if (question.facts.every((fact) => factMatches(doc.content, fact))) {
+        unexpectedPages.push(doc.slug);
+      }
+    }
+
+    if (unexpectedPages.length > 0) {
+      unexpectedPages.sort(compareCodePoints);
+      totalUnexpectedHits += unexpectedPages.length;
+      hits.push({
+        id: question.id,
+        expectedPages: expectedNormalized,
+        unexpectedPages,
+        facts: question.facts,
+      });
+    }
+  }
+
+  return {
+    schemaVersion: 1,
+    side: options.side,
+    root: formatReportPath(options.snapshot.root),
+    questionsAudited,
+    questionsWithHits: hits.length,
+    totalUnexpectedHits,
+    hits,
+  };
+}
+
+function formatSummaryLine(
+  label: string,
+  summary: RetrievalCohortSummary,
+  measures: readonly (1 | 2)[],
+): string {
+  const parts: string[] = [];
+  if (measures.includes(1)) {
+    const rpPct = (summary.rightPageRate * 100).toFixed(1);
+    const unavail = summary.unavailableQuestions > 0
+      ? ` (${summary.unavailableQuestions} unavailable)`
+      : '';
+    parts.push(
+      `right-page ${summary.rightPageHits}/${summary.comparableQuestions} (${rpPct}%)${unavail}`,
+    );
+  }
+  if (measures.includes(2)) {
+    const reachPct = (summary.answerInReachRate * 100).toFixed(1);
+    const twoPct = (summary.twoPagesAnswerInReachRate * 100).toFixed(1);
+    parts.push(
+      `answer-in-reach ${summary.answerInReachHits}/${summary.reachEvaluated} (${reachPct}%, median ${summary.medianTokens} tokens)`,
+    );
+    parts.push(
+      `twoPages ${summary.twoPagesAnswerInReachHits}/${summary.reachEvaluated} (${twoPct}%, median ${summary.twoPagesMedianTokens} tokens)`,
+    );
+  }
+  return `${label}: ${parts.join(', ')}`;
+}
+
+function formatFactLabel(fact: DocFact): string {
+  return typeof fact === 'string' ? JSON.stringify(fact) : JSON.stringify([...fact]);
+}
+
+function printFailedRows(label: string, result: CorpusEvalResult): void {
+  const failed = result.rows.filter(
+    (row) => row.rightPage === false || row.answerInReach === false,
+  );
+  if (failed.length === 0) return;
+  console.log(`Failed questions (${label}):`);
+  for (const row of failed) {
+    const pagesRead = result.measures.includes(2) ? row.fetchedPages : row.topThreePages;
+    const pagesLabel = pagesRead.length > 0 ? pagesRead.join(', ') : '(none)';
+    const missingLabel = row.missingFacts.length > 0
+      ? row.missingFacts.map(formatFactLabel).join(', ')
+      : '(none)';
+    console.log(`  ${row.id} | pages: ${pagesLabel} | missing: ${missingLabel}`);
+  }
 }
 
 function printHelp(): void {
@@ -972,12 +1094,14 @@ function printHelp(): void {
       'Usage:',
       '  deno task docs:agent-eval --old <dir> [--new <dir>] [options]',
       '  deno task docs:agent-eval --counts-only --old <dir> [--new <dir>] --questions <private-dir> [--json]',
+      '  deno task docs:agent-eval --audit-facts --old <dir> [--questions <path>] [--counts-only] [--json]',
       '',
       'Options:',
       '  --old <dir>          Baseline Markdown folder (evaluated with route hints off and on)',
       '  --new <dir>          New Markdown folder (evaluated with route hints off)',
       '  --questions <path>   Question folder or JSON file (default: packages/mcp/benchmarks/questions)',
       '  --group <n>          Evaluate only group <n> (0 to 13)',
+      '  --audit-facts        List pages outside pages.old/pages.new that match all facts of a question',
       '  --counts-only        Private mode: emit aggregate counts only and suppress paths, IDs, facts, and parser details',
       '  --measure <list>     Measures to run: 1, 2, 1,2 (default), 3, or 4 (3 and 4 are not available yet)',
       '  --tasks              Alias for --measure 4 (not available yet)',
@@ -997,6 +1121,7 @@ async function main(args: readonly string[]): Promise<number> {
 
   // Select counts-only mode before parsing any question input so failures never leak private text.
   const countsOnly = args.includes('--counts-only') || args.includes('--private');
+  const auditFacts = args.includes('--audit-facts');
   let oldDir: string | undefined;
   let newDir: string | undefined;
   let questionsPath = DEFAULT_QUESTIONS_DIR;
@@ -1006,7 +1131,9 @@ async function main(args: readonly string[]): Promise<number> {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--' || arg === '--counts-only' || arg === '--private') continue;
+    if (
+      arg === '--' || arg === '--counts-only' || arg === '--private' || arg === '--audit-facts'
+    ) continue;
     if (arg === '--old') {
       oldDir = args[++i];
       if (!oldDir || oldDir.startsWith('--')) {
@@ -1049,6 +1176,58 @@ async function main(args: readonly string[]): Promise<number> {
       console.error(`Unknown option "${arg}". Run with --help to list valid options.`);
       return 2;
     }
+  }
+
+  if (auditFacts) {
+    const targetDir = oldDir ?? newDir;
+    const targetSide: 'old' | 'new' = oldDir ? 'old' : 'new';
+    if (!targetDir) {
+      console.error(
+        'No documentation folder supplied. Pass --old <dir> or --new <dir> with --audit-facts.',
+      );
+      return 2;
+    }
+    if (countsOnly) {
+      try {
+        const questions = await loadQuestions(resolve(questionsPath), group);
+        const snapshot = await snapshotDocsRoot(targetDir);
+        const full = auditFactsAgainstCorpus({ snapshot, side: targetSide, questions });
+        const summary: CountsOnlyFactAuditReport = {
+          schemaVersion: 1,
+          side: full.side,
+          questionsAudited: full.questionsAudited,
+          questionsWithHits: full.questionsWithHits,
+          totalUnexpectedHits: full.totalUnexpectedHits,
+        };
+        if (json) {
+          console.log(JSON.stringify(summary, null, 2));
+        } else {
+          console.log(
+            `Fact audit (${summary.side}, counts-only): ${summary.questionsAudited} questions audited, ` +
+              `${summary.questionsWithHits} with unexpected matches (${summary.totalUnexpectedHits} page hits).`,
+          );
+        }
+        return 0;
+      } catch {
+        console.error('Private fact audit failed.');
+        return 1;
+      }
+    }
+    const questions = await loadQuestions(resolve(questionsPath), group);
+    const snapshot = await snapshotDocsRoot(targetDir);
+    const report = auditFactsAgainstCorpus({ snapshot, side: targetSide, questions });
+    if (json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `Fact audit (${report.side}, ${report.root}): ${report.questionsAudited} questions audited, ` +
+          `${report.questionsWithHits} with unexpected matches (${report.totalUnexpectedHits} page hits).`,
+      );
+      for (const hit of report.hits) {
+        console.log(`  ${hit.id}: ${hit.unexpectedPages.join(', ')}`);
+      }
+    }
+    return 0;
   }
 
   const requestedParts = requestedMeasure.split(',').map((part) => part.trim()).filter(Boolean);
@@ -1100,19 +1279,51 @@ async function main(args: readonly string[]): Promise<number> {
       } else {
         console.log(`Evaluated ${report.questionCount} questions (counts-only).`);
         if (report.oldWithoutHints) {
-          console.log(formatSummaryLine('old (route hints off, all) ', report.oldWithoutHints.all));
           console.log(
-            formatSummaryLine('old (route hints off, same)', report.oldWithoutHints.same),
+            formatSummaryLine(
+              'old (route hints off, all) ',
+              report.oldWithoutHints.all,
+              report.oldWithoutHints.measures,
+            ),
+          );
+          console.log(
+            formatSummaryLine(
+              'old (route hints off, same)',
+              report.oldWithoutHints.same,
+              report.oldWithoutHints.measures,
+            ),
           );
         }
         if (report.oldWithHints) {
-          console.log(formatSummaryLine('old (route hints on,  all) ', report.oldWithHints.all));
-          console.log(formatSummaryLine('old (route hints on,  same)', report.oldWithHints.same));
+          console.log(
+            formatSummaryLine(
+              'old (route hints on,  all) ',
+              report.oldWithHints.all,
+              report.oldWithHints.measures,
+            ),
+          );
+          console.log(
+            formatSummaryLine(
+              'old (route hints on,  same)',
+              report.oldWithHints.same,
+              report.oldWithHints.measures,
+            ),
+          );
         }
         if (report.newWithoutHints) {
-          console.log(formatSummaryLine('new (route hints off, all) ', report.newWithoutHints.all));
           console.log(
-            formatSummaryLine('new (route hints off, same)', report.newWithoutHints.same),
+            formatSummaryLine(
+              'new (route hints off, all) ',
+              report.newWithoutHints.all,
+              report.newWithoutHints.measures,
+            ),
+          );
+          console.log(
+            formatSummaryLine(
+              'new (route hints off, same)',
+              report.newWithoutHints.same,
+              report.newWithoutHints.measures,
+            ),
           );
         }
       }
@@ -1125,7 +1336,11 @@ async function main(args: readonly string[]): Promise<number> {
 
   const questions = await loadQuestions(resolve(questionsPath), group);
   if (questions.length === 0) {
-    console.error(`No questions loaded from ${questionsPath}. Check the path or --group filter.`);
+    console.error(
+      `No questions loaded from ${
+        formatReportPath(questionsPath)
+      }. Check the path or --group filter.`,
+    );
     return 1;
   }
 
@@ -1177,18 +1392,32 @@ async function main(args: readonly string[]): Promise<number> {
   if (json) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log(`Evaluated ${questions.length} questions from ${questionsPath}.`);
+    console.log(`Evaluated ${questions.length} questions from ${report.questionsSource}.`);
     if (oldWithoutHints) {
-      console.log(formatSummaryLine('old (route hints off, all) ', oldWithoutHints.all));
-      console.log(formatSummaryLine('old (route hints off, same)', oldWithoutHints.same));
+      console.log(
+        formatSummaryLine('old (route hints off, all) ', oldWithoutHints.all, measures),
+      );
+      console.log(
+        formatSummaryLine('old (route hints off, same)', oldWithoutHints.same, measures),
+      );
+      printFailedRows('old, route hints off', oldWithoutHints);
     }
     if (oldWithHints) {
-      console.log(formatSummaryLine('old (route hints on,  all) ', oldWithHints.all));
-      console.log(formatSummaryLine('old (route hints on,  same)', oldWithHints.same));
+      console.log(
+        formatSummaryLine('old (route hints on,  all) ', oldWithHints.all, measures),
+      );
+      console.log(
+        formatSummaryLine('old (route hints on,  same)', oldWithHints.same, measures),
+      );
     }
     if (newWithoutHints) {
-      console.log(formatSummaryLine('new (route hints off, all) ', newWithoutHints.all));
-      console.log(formatSummaryLine('new (route hints off, same)', newWithoutHints.same));
+      console.log(
+        formatSummaryLine('new (route hints off, all) ', newWithoutHints.all, measures),
+      );
+      console.log(
+        formatSummaryLine('new (route hints off, same)', newWithoutHints.same, measures),
+      );
+      printFailedRows('new, route hints off', newWithoutHints);
     }
   }
   return 0;

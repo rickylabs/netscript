@@ -466,15 +466,59 @@ Deno.test('g02-q02 rejects cron and queue pages while matching workflow schedule
     'g02-q02 must pass on a workflow page documenting schedule(message, delay)',
   );
 
-  // g12-q07 must not match a component page that only mentions deno doc in passing.
+  // g12-q07 has no dedicated baseline page and is marked changed with empty pages.old.
   const g12q07 = questions.find((q) => q.id === 'g12-q07');
   assert(g12q07, 'g12-q07 must exist');
-  const componentPage = '# Button\n\nSee deno doc for props.\n';
-  assertEquals(
-    g12q07.facts.every((fact) => factMatches(componentPage, fact)),
-    false,
-    'g12-q07 must not pass on a component page mentioning deno doc only',
-  );
+  assertEquals(g12q07.api, 'changed');
+  assertEquals(g12q07.pages.old, []);
+
+  // Five tightened open questions must reject real unrelated-topic pages.
+  const negativeCases: ReadonlyArray<{ id: string; pageName: string; content: string }> = [
+    {
+      id: 'g10-q07',
+      pageName: 'reference/plugin',
+      content:
+        '# @netscript/plugin\n\nManifest builder definePlugin and host contracts for an API service ' +
+        'and background processor.\n',
+    },
+    {
+      id: 'g10-q05',
+      pageName: 'glossary',
+      content:
+        '# Glossary\n\nAuthSession domain record, AuthBackendPort ports, manifest plugins/name/mod.ts.\n',
+    },
+    {
+      id: 'g06-q07',
+      pageName: 'web-layer/how-to/theme-your-app',
+      content:
+        '# Theme your app\n\nThe command writes routes/status/index.tsx, registers a typed route in ' +
+        'router.ts, and binds .withRoute(appRoutes["status"]).\n',
+    },
+    {
+      id: 'g13-q04',
+      pageName: 'tutorials/live-dashboard/05-live-stream',
+      content:
+        '# Live stream\n\nPublish stream updates for tenant t1 to the default durable store over Postgres ' +
+        'and kv while linking to sagas.\n',
+    },
+    {
+      id: 'g11-q08',
+      pageName: 'durable-workflows/how-to/bound-stream-retention',
+      content:
+        '# Bound stream retention\n\nimport { defineJobHandler } from "@netscript/plugin-workers-core";\n' +
+        'import { defineScheduledTrigger, enqueueJob } from "@netscript/plugin-triggers-core/builders";\n' +
+        'export default defineScheduledTrigger(() => Promise.resolve([enqueueJob(deleteSegment, {})]), { cron: "0 2 * * *" });\n',
+    },
+  ];
+  for (const tc of negativeCases) {
+    const q = questions.find((item) => item.id === tc.id);
+    assert(q, `${tc.id} must exist`);
+    assertEquals(
+      q.facts.every((fact) => factMatches(tc.content, fact)),
+      false,
+      `${tc.id} must reject unrelated page ${tc.pageName}`,
+    );
+  }
 });
 
 Deno.test('string facts are always case-sensitive while array alternatives match case-insensitively', () => {
@@ -489,6 +533,177 @@ Deno.test('string facts are always case-sensitive while array alternatives match
     factMatches('Check HMAC Signature header.', ['hmac signature', 'signed body']),
     true,
   );
+  // Quotes (', ", `) are equivalent in code facts.
+  assertEquals(factMatches('authentication: "required"', "authentication: 'required'"), true);
+  assertEquals(factMatches('authentication: `required`', "authentication: 'required'"), true);
+  assertEquals(factMatches('.runtime("python")', ".runtime('python')"), true);
+});
+
+Deno.test('normal report shows failed question IDs, pages read, and missing facts without host paths or 0/0 unrequested measures', async () => {
+  const root = await Deno.makeTempDir();
+  const docsDir = `${root}/docs/site/_site`;
+  try {
+    await Deno.mkdir(docsDir, { recursive: true });
+    await Deno.writeTextFile(
+      `${docsDir}/jobs.md`,
+      '# Background jobs\n\n## Retry\n\nCall defineJob to queue work.\n',
+    );
+    await Deno.writeTextFile(
+      `${docsDir}/other.md`,
+      '# Unrelated page\n\nMentions defineJob and idempotencyKey in passing.\n',
+    );
+    const qFile = `${root}/q.json`;
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([
+        {
+          id: 'g01-q99',
+          group: 1,
+          question: 'How do I retry a background job safely?',
+          api: 'same',
+          pages: { old: ['jobs'], new: ['guides/jobs'] },
+          facts: ['defineJob', 'idempotencyKey'],
+          removed: [],
+          compile: false,
+        },
+      ]),
+    );
+    const script = new URL('../benchmarks/agent-eval.ts', import.meta.url).pathname;
+
+    // Normal report (measures 1,2): no absolute path, lists failed ID, read pages, missing fact.
+    const normal = await new Deno.Command(Deno.execPath(), {
+      args: ['run', '--no-lock', '--allow-read', script, '--old', docsDir, '--questions', qFile],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(normal.code, 0, new TextDecoder().decode(normal.stderr));
+    const normalOut = new TextDecoder().decode(normal.stdout);
+    assert(!normalOut.includes(root), `normal report leaked host path: ${normalOut}`);
+    assert(normalOut.includes('g01-q99'), `missing failed question id: ${normalOut}`);
+    assert(normalOut.includes('jobs'), `missing read page slug: ${normalOut}`);
+    assert(normalOut.includes('idempotencyKey'), `missing fact name: ${normalOut}`);
+
+    // Measure 1 only: omits answer-in-reach / 0/0.
+    const m1 = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+        '--measure',
+        '1',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(m1.code, 0, new TextDecoder().decode(m1.stderr));
+    const m1Out = new TextDecoder().decode(m1.stdout);
+    assert(m1Out.includes('right-page'));
+    assert(!m1Out.includes('answer-in-reach'), `m1 should omit measure 2: ${m1Out}`);
+    assert(!m1Out.includes('0/0'), `m1 should not print 0/0: ${m1Out}`);
+
+    // Measure 2 only: omits right-page / 0/0.
+    const m2 = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+        '--measure',
+        '2',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(m2.code, 0, new TextDecoder().decode(m2.stderr));
+    const m2Out = new TextDecoder().decode(m2.stdout);
+    assert(m2Out.includes('answer-in-reach'));
+    assert(!m2Out.includes('right-page'), `m2 should omit measure 1: ${m2Out}`);
+    assert(!m2Out.includes('0/0'), `m2 should not print 0/0: ${m2Out}`);
+
+    // Private --counts-only mode never prints IDs, pages, or missing facts.
+    const priv = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--counts-only',
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(priv.code, 0, new TextDecoder().decode(priv.stderr));
+    const privOut = new TextDecoder().decode(priv.stdout);
+    assert(!privOut.includes('g01-q99'), `counts-only leaked id: ${privOut}`);
+    assert(!privOut.includes('idempotencyKey'), `counts-only leaked fact: ${privOut}`);
+
+    // --audit-facts finds unexpected pages in public mode and prints counts only in private mode.
+    const audit = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--audit-facts',
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+        '--json',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(audit.code, 0, new TextDecoder().decode(audit.stderr));
+    const auditData = JSON.parse(new TextDecoder().decode(audit.stdout));
+    assertEquals(auditData.questionsWithHits, 1);
+    assertEquals(auditData.hits[0].id, 'g01-q99');
+    assertEquals(auditData.hits[0].unexpectedPages, ['other']);
+
+    const privAudit = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--audit-facts',
+        '--counts-only',
+        '--old',
+        docsDir,
+        '--questions',
+        qFile,
+        '--json',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(privAudit.code, 0, new TextDecoder().decode(privAudit.stderr));
+    const privAuditText = new TextDecoder().decode(privAudit.stdout);
+    assert(!privAuditText.includes('g01-q99'), `private audit leaked id: ${privAuditText}`);
+    assert(!privAuditText.includes('other'), `private audit leaked page: ${privAuditText}`);
+    assert(
+      !privAuditText.includes('idempotencyKey'),
+      `private audit leaked fact: ${privAuditText}`,
+    );
+    const privAuditData = JSON.parse(privAuditText);
+    assertEquals(privAuditData.questionsWithHits, 1);
+    assertEquals(privAuditData.totalUnexpectedHits, 1);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });
 
 Deno.test('docs corpus and guidance identity sort by code point rather than host locale', async () => {

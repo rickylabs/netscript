@@ -5,10 +5,10 @@
     "question": "How do I create a new workspace configured for Postgres and bring up the local services for the first time?",
     "api": "same",
     "pages": {
-      "old": ["quickstart"],
+      "old": ["quickstart", "tutorials/storefront/01-scaffold", "cli-reference"],
       "new": ["start/create-a-project"]
     },
-    "facts": ["netscript init", "--db postgres", "aspire:start"],
+    "facts": ["netscript init", "--db postgres", "aspire:start", "netscript db init"],
     "removed": [],
     "compile": false
   },
@@ -31,10 +31,10 @@
     "question": "How do I apply a built-in visual theme across every page in my web app without editing each component?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/how-to/theme-your-app"],
+      "old": ["web-layer/how-to/theme-your-app", "cli-reference", "reference/cli/commands"],
       "new": ["guides/ui/change-the-theme"]
     },
-    "facts": ["ui:apply", "--preset", "tokens.css"],
+    "facts": ["ui:apply", "--preset", "tokens.css", "tokens.config.json", "theme-preset.json"],
     "removed": [],
     "compile": false
   },
@@ -47,7 +47,14 @@
       "old": ["background-processing/workers"],
       "new": ["guides/jobs/run-a-job"]
     },
-    "facts": ["defineJobHandler", "idempotencyKey", "createSuccessResult", ["at-least-once", "run twice"]],
+    "facts": [
+      "defineJobHandler",
+      "idempotencyKey",
+      "createSuccessResult",
+      "createFailureResult",
+      ["at-least-once", "run twice"],
+      ["outside the request", "request-serving", "HTTP request"]
+    ],
     "removed": [],
     "compile": true
   },
@@ -60,7 +67,13 @@
       "old": ["explanation/durability-model"],
       "new": ["concepts/durability"]
     },
-    "facts": ["defineSaga", ["durable store", "persisted state", "checkpoint"], ["in-memory", "process memory", "local state"]],
+    "facts": [
+      "defineSaga",
+      ["durable store", "persisted state", "checkpoint"],
+      ["in-memory", "process memory", "local state"],
+      ["process restart", "restarts"],
+      ["durability tier", "durability tiers"]
+    ],
     "removed": [],
     "compile": false
   },
@@ -99,7 +112,7 @@
       "old": ["comparisons/benchmarks"],
       "new": ["compare"]
     },
-    "facts": ["vCPU", "p99", "req/s"],
+    "facts": ["vCPU", "p99", "req/s", "pg18-matrix"],
     "removed": [],
     "compile": false
   }

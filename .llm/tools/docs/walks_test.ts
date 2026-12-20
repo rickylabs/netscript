@@ -391,3 +391,102 @@ Deno.test('a six-word page without code/command/setting evidence fails the walk 
     await Deno.remove(site, { recursive: true });
   }
 });
+
+Deno.test('walk section boundary stops at next heading for anchor inside h2, anchor on div, and anchor on p', async () => {
+  const site = await Deno.makeTempDir();
+  try {
+    for (const slug of ['inside-h2', 'on-div', 'on-p']) {
+      await Deno.mkdir(join(site, slug), { recursive: true });
+    }
+    await Deno.writeTextFile(
+      join(site, 'index.html'),
+      '<!doctype html><html><body><nav>' +
+        '<a href="/inside-h2/">A</a><a href="/on-div/">B</a><a href="/on-p/">C</a>' +
+        '</nav><article></article></body></html>',
+    );
+
+    // Case 1: <a id="target"> inside <h2>; evidence is under the NEXT <h2> and must NOT count.
+    await Deno.writeTextFile(
+      join(site, 'inside-h2/index.html'),
+      '<!doctype html><html><body><article class="ns-prose">' +
+        '<h2><a id="target"></a>First section</h2><p>Intro text only.</p>' +
+        '<h3>Subheading</h3><p>Subheading prose without the command.</p>' +
+        '<h2>Next section</h2><pre><code>netscript init my-app</code></pre><p>Confirm setup.</p>' +
+        '</article></body></html>',
+    );
+    // Case 2: <div id="target"> outside a heading and not a <section>; evidence under next <h2> must NOT count.
+    await Deno.writeTextFile(
+      join(site, 'on-div/index.html'),
+      '<!doctype html><html><body><article class="ns-prose">' +
+        '<div id="target"><p>Callout note only.</p></div>' +
+        '<h2>Next section</h2><pre><code>netscript init my-app</code></pre><p>Confirm setup.</p>' +
+        '</article></body></html>',
+    );
+    // Case 3: <p id="target"> outside a heading and not a <section>; evidence under next <h2> must NOT count.
+    await Deno.writeTextFile(
+      join(site, 'on-p/index.html'),
+      '<!doctype html><html><body><article class="ns-prose">' +
+        '<p id="target">Standalone paragraph only.</p>' +
+        '<h2>Next section</h2><pre><code>netscript init my-app</code></pre><p>Confirm setup.</p>' +
+        '</article></body></html>',
+    );
+
+    for (const slug of ['inside-h2', 'on-div', 'on-p']) {
+      await assertRejects(
+        () =>
+          measureWalks({
+            walks: [{
+              id: `boundary-${slug}`,
+              group: 0,
+              task: 'Check section boundary',
+              kind: 'new',
+              old: {
+                start: '/',
+                requiredPages: [`/${slug}/`],
+                answerAnchor: 'target',
+                answerEvidence: ['netscript init', ['setup', 'confirm']],
+              },
+              new: null,
+            }],
+            siteDir: site,
+            side: 'old',
+            basePath: '/',
+          }),
+        Error,
+        'missing expected answer evidence',
+        `Expected ${slug} not to borrow evidence from next <h2>`,
+      );
+    }
+
+    // Positive check: <a id="target"> inside <h2> DOES include a nested <h3> sub-section before the next <h2>.
+    await Deno.writeTextFile(
+      join(site, 'inside-h2/index.html'),
+      '<!doctype html><html><body><article class="ns-prose">' +
+        '<h2><a id="target"></a>First section</h2><p>Intro text.</p>' +
+        '<h3>Subheading</h3><pre><code>netscript init my-app</code></pre><p>Confirm setup.</p>' +
+        '<h2>Next section</h2><p>Unrelated.</p>' +
+        '</article></body></html>',
+    );
+    const ok = await measureWalks({
+      walks: [{
+        id: 'boundary-inside-h2-ok',
+        group: 0,
+        task: 'Include h3 inside h2',
+        kind: 'new',
+        old: {
+          start: '/',
+          requiredPages: ['/inside-h2/'],
+          answerAnchor: 'target',
+          answerEvidence: ['netscript init', ['setup', 'confirm']],
+        },
+        new: null,
+      }],
+      siteDir: site,
+      side: 'old',
+      basePath: '/',
+    });
+    assertEquals(ok.reachedWalks, 1);
+  } finally {
+    await Deno.remove(site, { recursive: true });
+  }
+});

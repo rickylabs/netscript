@@ -18,7 +18,15 @@
     "question": "Which authentication backends ship with NetScript and which one supports interactive browser sign-in itself?",
     "api": "same",
     "pages": {
-      "old": ["identity-access/auth", "identity-access/how-to/add-authentication"],
+      "old": [
+        "identity-access/auth",
+        "identity-access/how-to/add-authentication",
+        "explanation/auth-model",
+        "explanation/plugin-system",
+        "glossary",
+        "tutorials/workspace/02-auth",
+        "orchestration-runtime/how-to/author-a-plugin"
+      ],
       "new": ["guides/auth", "guides/auth/sign-in-users"]
     },
     "facts": ["kv-oauth", "workos", "better-auth", ["backend.interactive", "interactive sign-in", "starts sign-in"]],
@@ -31,7 +39,7 @@
     "question": "Why does browser sign-in fail with HTTP 502 after switching from the default backend to WorkOS or Better Auth?",
     "api": "same",
     "pages": {
-      "old": ["identity-access/auth", "identity-access/how-to/add-authentication"],
+      "old": ["identity-access/auth", "identity-access/how-to/add-authentication", "explanation/auth-model"],
       "new": ["guides/auth/sign-in-users"]
     },
     "facts": ["backend.interactive", "502", "kv-oauth"],
@@ -44,7 +52,7 @@
     "question": "How do I check live company directory group membership for a signed-in user before allowing an action?",
     "api": "same",
     "pages": {
-      "old": ["identity-access/directory"],
+      "old": ["identity-access/directory", "reference/plugin-directory-core"],
       "new": ["guides/auth/check-a-directory-group"]
     },
     "facts": ["DirectoryPort", "memberOfAny"],

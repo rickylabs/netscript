@@ -44,7 +44,12 @@
     "question": "How do I publish live activity events from a service and subscribe to them from a browser page without polling?",
     "api": "same",
     "pages": {
-      "old": ["tutorials/live-dashboard/05-live-stream"],
+      "old": [
+        "tutorials/live-dashboard/05-live-stream",
+        "durable-workflows/streams",
+        "reference/streams",
+        "reference/plugin-streams-core"
+      ],
       "new": ["learn/members/04"]
     },
     "facts": ["defineStreamSchema", "upsert", ["EventSource", "createNetScriptStreamEventSourceV1", "useLiveQuery"]],
@@ -57,7 +62,13 @@
     "question": "How do I compose a server-cached service query with a page loader and hydrated browser island?",
     "api": "same",
     "pages": {
-      "old": ["tutorials/live-dashboard/03-sdk-cache-first-query", "tutorials/live-dashboard/04-definePage-QueryIsland"],
+      "old": [
+        "tutorials/live-dashboard/03-sdk-cache-first-query",
+        "tutorials/live-dashboard/04-definePage-QueryIsland",
+        "tutorials/storefront/06-storefront-ui",
+        "web-layer/query",
+        "web-layer/query-bridge"
+      ],
       "new": ["learn/members/01"]
     },
     "facts": ["QueryIsland", "clientKey", ["loader", "withLayer"]],
@@ -70,7 +81,15 @@
     "question": "How do I coordinate a checkout or invitation workflow and run a compensating action when a later step fails?",
     "api": "same",
     "pages": {
-      "old": ["tutorials/storefront/04-checkout-saga", "durable-workflows/sagas"],
+      "old": [
+        "tutorials/storefront/04-checkout-saga",
+        "durable-workflows/sagas",
+        "comparisons/backend",
+        "explanation/durability-model",
+        "glossary",
+        "reference/sagas",
+        "reference/plugin-sagas-core"
+      ],
       "new": ["learn/members/02"]
     },
     "facts": ["defineSaga", ["sagaCompensate", ".compensate("]],
@@ -99,7 +118,7 @@
       "old": ["tutorials/erp-sync/02-import-job", "tutorials/erp-sync/04-queue-and-cron"],
       "new": ["learn/members/02"]
     },
-    "facts": ["defineJobHandler", "defineScheduledTrigger", "enqueueJob"],
+    "facts": ["defineJobHandler", "defineScheduledTrigger", "enqueueJob", "createSuccessResult", "cron"],
     "removed": [],
     "compile": false
   }

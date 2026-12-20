@@ -5,7 +5,7 @@
     "question": "How do I add a custom OpenTelemetry span so a single traceparent connects my service and worker?",
     "api": "same",
     "pages": {
-      "old": ["observability/telemetry", "observability/how-to/add-opentelemetry"],
+      "old": ["observability/telemetry", "observability/how-to/add-opentelemetry", "reference/telemetry"],
       "new": ["guides/ops/follow-a-trace", "concepts/observability"]
     },
     "facts": ["withSpan", "traceparent", "OTLP"],
@@ -31,7 +31,7 @@
     "question": "How do I check whether my project is compatible with Deno Deploy before pushing a preview?",
     "api": "same",
     "pages": {
-      "old": ["orchestration-runtime/how-to/deploy-deno-deploy"],
+      "old": ["orchestration-runtime/how-to/deploy-deno-deploy", "cli-reference"],
       "new": ["guides/ops/deploy-to-deno"]
     },
     "facts": ["netscript deploy deno-deploy plan", "--dry-run"],
@@ -47,7 +47,7 @@
       "old": ["orchestration-runtime/how-to/detached-start-agents-ci", "orchestration-runtime/how-to/deploy-local-aspire"],
       "new": ["guides/ops/start-the-workspace"]
     },
-    "facts": ["aspire start", "--non-interactive", "aspire stop"],
+    "facts": ["aspire start", "--non-interactive", "aspire stop", "aspire ps"],
     "removed": [],
     "compile": false
   },
@@ -60,7 +60,7 @@
       "old": ["quickstart", "orchestration-runtime/cli-scaffold", "web-layer/generated-surface"],
       "new": ["concepts/ownership"]
     },
-    "facts": [["[owned]", "yours"], ["[generated]", "generated"], ["overwritten", "rewritten", "replaced"]],
+    "facts": ["[owned]", "[generated]", "[guidance]", ["overwritten", "rewritten", "replaced"]],
     "removed": [],
     "compile": false
   },

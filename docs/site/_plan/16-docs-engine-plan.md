@@ -405,15 +405,20 @@ folder whose name starts with `_`, so that `_facts`, `_groups` and `_example` ar
 
 1. Right page: call `find_guidance` with the question. Count a hit when a page of `pages` is among the
    first three results. Anchors are ignored.
-2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every string
+2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every fact
    of `facts` occurs in the two responses. Count tokens with the `tokens()` function of
    `doc-retrieval.ts`, including the response of `find_guidance`.
 3. Correct answer: a model answers with `list_docs`, `search_docs`, `get_doc` and `find_guidance`, at
    most six calls, with one prompt for both sets. The model is a new role `docs_reader` in
-   `harness.config.json`. Code counts an answer as correct when it has every string of `facts`, none of
+   `harness.config.json`. Code counts an answer as correct when it has every fact of `facts`, none of
    `removed`, and code that compiles if `compile` is set. A question counts when two of three runs are
    correct.
 4. Tasks: the table below.
+
+Comparing words never proves an answer: a page that names all required facts on purpose can pass.
+This limit is accepted because authors write the pages and reviewers read each one. The requirement
+is that no real page about another topic passes and no correct page fails over quote style or
+equivalent phrasing.
 
 `guidance-concepts.ts` has route hints that match headings of the current pages. Both sets are measured
 with the hints switched off, and the old set once more with them.
@@ -434,7 +439,11 @@ minutes. Both limits are choices of this plan.
 
 **Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the pages the task needs in
 order, the anchor of the answer and its evidence, or a search proving a dead end when no reachable page
-answers the task. `deno task docs:walks` finds the shortest path over visible links itself on both sides
+answers the task. Every non-dead-end walk names at least two facts in `answerEvidence`, at least one
+of them code, a command, or a setting. Those facts must appear inside the anchored section: from a
+heading (or an element inside a heading) up to the next heading of the same or a higher level, inside
+a `<section>` up to its closing tag, or from any other element up to the next heading of any level.
+`deno task docs:walks` finds the shortest path over visible links itself on both sides
 with the same code: links in the header, navigation, menus and article text count alike. When two paths
 have the same click count, the one with fewer visible words wins, then alphabetical path order. The tool
 reports the path it found, clicks, pages and visible prose words above the answer, without code. The UX

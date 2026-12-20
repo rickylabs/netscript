@@ -70,7 +70,7 @@
     "question": "How do I copy a UI button component into my web app source from a specific project root so I can edit it?",
     "api": "same",
     "pages": {
-      "old": ["quickstart", "web-layer/fresh-ui", "web-layer/how-to/customize-fresh-ui"],
+      "old": ["quickstart", "web-layer/fresh-ui", "web-layer/how-to/customize-fresh-ui", "cli-reference", "reference/cli/commands"],
       "new": ["guides/ui/add-a-component"]
     },
     "facts": ["netscript ui:add", "--project-root", ["copy-source", "component source", "copied into"]],
@@ -83,7 +83,7 @@
     "question": "Where should I store custom design token overrides and which command rebuilds the generated stylesheet?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/how-to/theme-your-app", "web-layer/how-to/upgrade-tokens-v2"],
+      "old": ["web-layer/how-to/theme-your-app", "web-layer/how-to/upgrade-tokens-v2", "reference/cli/commands"],
       "new": ["guides/ui/make-your-own-theme"]
     },
     "facts": ["tokens/semantic.tokens.json", "tokens.config.json", "\"override\"", "netscript tokens build"],
@@ -96,7 +96,7 @@
     "question": "Where can I inspect the design tokens and composition rules in a running scaffolded web app?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/how-to/customize-fresh-ui", "web-layer/fresh-ui"],
+      "old": ["web-layer/how-to/customize-fresh-ui", "web-layer/fresh-ui", "quickstart"],
       "new": ["guides/ui/change-a-component"]
     },
     "facts": ["/design/tokens", "/design/composition"],

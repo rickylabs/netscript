@@ -21,7 +21,7 @@
       "old": ["comparisons/backend", "comparisons"],
       "new": ["why"]
     },
-    "facts": [["infrastructure model", "platform workflow"], ["generated resource wiring", "persistence policy"]],
+    "facts": ["Encore", "NetScript", ["infrastructure"], ["platform"]],
     "removed": [],
     "compile": false
   },
@@ -44,10 +44,10 @@
     "question": "What does durability tier t1 mean for a saga and where is it configured?",
     "api": "same",
     "pages": {
-      "old": ["explanation/durability-model", "glossary", "durable-workflows/sagas"],
+      "old": ["explanation/durability-model", "glossary", "durable-workflows/sagas", "tutorials/storefront/04-checkout-saga"],
       "new": ["glossary", "concepts/durability"]
     },
-    "facts": ["t1", "default", ["durable store", "store"], ["kv", "prisma", "Postgres"]],
+    "facts": ["t1", ["default"], ["durability tier", "durability tiers"], ".durability(", ["kv", "prisma", "Postgres"]],
     "removed": [],
     "compile": false
   },
@@ -57,7 +57,7 @@
     "question": "Which package defines the authenticated Principal interface and what fields does it carry?",
     "api": "same",
     "pages": {
-      "old": ["glossary", "identity-access/auth"],
+      "old": ["glossary", "identity-access/auth", "identity-access/session-lifecycles", "reference/service"],
       "new": ["glossary"]
     },
     "facts": ["@netscript/service/auth", "subject", "scopes", "roles", "scheme"],
@@ -96,7 +96,7 @@
     "question": "Can I run and deploy a NetScript service outside Aspire, and what must I supply myself when running independently?",
     "api": "same",
     "pages": {
-      "old": ["why", "orchestration-runtime/how-to/deploy"],
+      "old": ["why", "orchestration-runtime/how-to/deploy", "reference/cli/commands"],
       "new": ["concepts/portability"]
     },
     "facts": ["--no-aspire", "appsettings.json", "PORT"],

@@ -8,7 +8,7 @@
       "old": ["ai/agent-tooling"],
       "new": ["agents"]
     },
-    "facts": ["netscript agent init", "list_docs"],
+    "facts": ["netscript agent init", "--with-docs", "list_docs"],
     "removed": [],
     "compile": false
   },
@@ -18,7 +18,7 @@
     "question": "Which command starts the local MCP server so a coding agent can search docs and inspect my running app?",
     "api": "same",
     "pages": {
-      "old": ["ai/mcp", "ai/agent-tooling"],
+      "old": ["ai/mcp", "ai/agent-tooling", "reference/mcp", "reference/cli/commands"],
       "new": ["agents", "concepts/mcp"]
     },
     "facts": ["netscript agent mcp", ["stdin/stdout", "stdio"]],
@@ -31,7 +31,7 @@
     "question": "Which MCP tools should a coding agent call first before implementing an unfamiliar NetScript feature?",
     "api": "same",
     "pages": {
-      "old": ["ai/agent-tooling"],
+      "old": ["ai/agent-tooling", "reference/mcp"],
       "new": ["agents"]
     },
     "facts": ["find_guidance", "search_docs", "get_doc"],
@@ -81,12 +81,12 @@
     "id": "g12-q07",
     "group": 12,
     "question": "How do I inspect the exact exported API of an installed JSR package from the terminal without reading node_modules?",
-    "api": "same",
+    "api": "changed",
     "pages": {
-      "old": ["ai/agent-tooling"],
+      "old": [],
       "new": ["agents"]
     },
-    "facts": ["deno doc", ["symbol lookup", "export subpath", "find_export"]],
+    "facts": [],
     "removed": [],
     "compile": false
   },

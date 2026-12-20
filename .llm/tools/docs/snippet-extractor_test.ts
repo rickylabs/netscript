@@ -5,6 +5,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from '@std/assert';
+import { lineOf, parseBody, visit } from '../../../apps/docs/content/page.ts';
 import { checkCliExamples } from './cli-example-policy.ts';
 import { dirname, fromFileUrl, join } from '@std/path';
 import { extractFencedBlocks } from './snippet-extractor.ts';
@@ -369,4 +370,62 @@ Deno.test('package-specifier negative fixture exits the actual snippets CLI non-
     new TextDecoder().decode(output.stderr),
     'page.md:4: plugin update requires an installed plugin name',
   );
+});
+
+Deno.test('standalone extractor matches apps/docs Markdown parser across all docs/site and docs/content pages', async () => {
+  const mdFiles: string[] = [];
+  async function walk(dir: string): Promise<void> {
+    for await (const entry of Deno.readDir(dir)) {
+      if (entry.name.startsWith('_') || entry.name === 'node_modules') continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory) {
+        await walk(full);
+      } else if (entry.isFile && entry.name.endsWith('.md')) {
+        mdFiles.push(full);
+      }
+    }
+  }
+  await walk(join(repositoryRoot, 'docs/site'));
+  await walk(join(repositoryRoot, 'docs/content'));
+  mdFiles.sort();
+  assert(mdFiles.length > 200, `expected >200 docs Markdown files, found ${mdFiles.length}`);
+
+  const openingFenceRe = /^(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*[ \t]*(`{3,}|~{3,})/;
+  let totalBlocks = 0;
+
+  for (const fullPath of mdFiles) {
+    const rel = fullPath.slice(repositoryRoot.length + 1);
+    const raw = await Deno.readTextFile(fullPath);
+    const normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    const lines = normalized.split('\n');
+
+    // Strip YAML front matter identically to how Markdown pages render it (no fenced blocks inside).
+    const extracted = extractFencedBlocks(normalized, rel).map((b) => ({
+      line: b.openingLine,
+      language: b.language,
+      body: b.body,
+    }));
+
+    const parsed: Array<{ line: number; language: string; body: string }> = [];
+    const root = parseBody(normalized);
+    visit(root.children, (node) => {
+      if (node.type !== 'code') return;
+      const openingLine = lineOf(node);
+      if (!openingFenceRe.test(lines[openingLine - 1] ?? '')) return;
+      parsed.push({
+        line: openingLine,
+        language: node.lang ?? '',
+        body: node.value,
+      });
+    });
+
+    assertEquals(
+      extracted,
+      parsed,
+      `Extractor diverged from apps/docs Markdown parser on ${rel}`,
+    );
+    totalBlocks += extracted.length;
+  }
+
+  assert(totalBlocks > 500, `expected >500 fenced code blocks, compared ${totalBlocks}`);
 });
