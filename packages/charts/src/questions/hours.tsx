@@ -139,8 +139,11 @@ function Waves({ view }: PartProps): VNode {
 
 /** The sums of the hours above the sums of the days. */
 function Profile({ view, messages }: PartProps): VNode {
-  const { matrix: { rows, columns, values, highest }, labels, amounts } = view;
-  const unit = highest > 0 ? highest : 1;
+  const { matrix: { rows, columns, values }, labels, amounts } = view;
+  const unit = values.flat().reduce<number>(
+    (high, value) => value !== null ? Math.max(high, Math.abs(value)) : high,
+    0,
+  ) || 1;
   const list = (
     up: boolean,
     names: readonly string[],
@@ -148,7 +151,7 @@ function Profile({ view, messages }: PartProps): VNode {
   ) => {
     const sums = groups.map(totalOf);
     const scaled = groups.map((group) =>
-      group.reduce((sum: number, value) => sum + Math.max(value ?? 0, 0) / unit, 0)
+      group.reduce((sum: number, value) => sum + (value ?? 0) / unit, 0)
     );
     const most = scaled.reduce((high, sum) => Math.max(high, sum), 0);
     return (

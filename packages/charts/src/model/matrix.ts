@@ -68,7 +68,7 @@ export function readMatrix<Row>(
     values,
     replaced,
     highest,
-    peak: first >= 0 && all.lastIndexOf(highest) === first
+    peak: highest > 0 && first >= 0 && all.lastIndexOf(highest) === first
       ? [Math.floor(first / columns.length), first % columns.length]
       : undefined,
   };

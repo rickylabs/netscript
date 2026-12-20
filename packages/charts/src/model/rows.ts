@@ -58,5 +58,5 @@ export function laterHalf(
 ): readonly [Position, Position] | undefined {
   const { rows } = readRows(data, column);
   const at = (row: number) => readColumn(rows[row], column) as Position;
-  return rows.length ? [at(rows.length >> 1), at(rows.length - 1)] : undefined;
+  return rows.length ? [at(rows.length >>> 1), at(rows.length - 1)] : undefined;
 }

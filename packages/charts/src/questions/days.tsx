@@ -149,12 +149,13 @@ export function Days<Row>(props: DaysProps<Row>): ChartContent {
   const format = (options: Intl.DateTimeFormatOptions) =>
     dateFormat(texts.locale, { timeZone: 'UTC', ...options });
   // Browsers do not agree on the comma between a weekday and its date, so each has its own format.
-  const [number, month, name, long, full] = [
+  const [number, month, name, long, full, eraFull] = [
     format({ day: 'numeric' }),
     format({ month: 'short' }),
     format({ weekday: 'short' }),
     format({ weekday: 'long' }),
     format({ day: 'numeric', month: 'long', year: 'numeric' }),
+    format({ day: 'numeric', month: 'long', year: 'numeric', era: 'short' }),
   ];
   return (
     <ChartFigure
@@ -218,13 +219,15 @@ export function Days<Row>(props: DaysProps<Row>): ChartContent {
                     </>
                   )}
                   <Name data-part='name' href={address}>
-                    <time dateTime={date.toISOString().slice(0, 10)}>
+                    <time dateTime={date.toISOString().split('T')[0]}>
                       <span aria-hidden='true'>
                         {number.format(day)}
                         {starts && <small>{` ${month.format(day)}`}</small>}
                       </span>
                       <span class='ns-plot-words'>
-                        {`${long.format(day)}, ${full.format(day)}`}
+                        {`${long.format(day)}, ${
+                          (date.getUTCFullYear() <= 0 ? eraFull : full).format(day)
+                        }`}
                       </span>
                     </time>
                   </Name>

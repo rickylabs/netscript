@@ -524,12 +524,19 @@ Deno.test('all-negative and negative-with-zero data produce no amount marks', ()
       hour: `0${i}:00`,
       signIns: v,
     }));
-    for (const form of ['dots', 'cells', 'profile'] as const) {
+    for (const form of ['dots', 'cells', 'profile', 'waves', 'sheet', 'clock'] as const) {
       const page = html(<Hours {...HOURS} data={hData} form={form} />);
       assert(
         !page.includes('data-tint='),
         `Hours ${form} negative tint for ${vals}`,
       );
+      assert(
+        !page.includes('data-peak='),
+        `Hours ${form} negative peak for ${vals}`,
+      );
+      if (form === 'waves') {
+        assert(!page.includes('data-part="dot"'), `Hours waves negative peak dot for ${vals}`);
+      }
       for (const [, q] of page.matchAll(/--q:([^;"]+)/g)) {
         assertEquals(Number(q), 0, `Hours ${form} negative mark for ${vals}`);
       }
@@ -601,12 +608,45 @@ Deno.test('Hours profile, sheet, Rows and Flow preserve geometry when sums overf
   assertNotMatch(html(<Flow {...FLOW} links={fLinks} />), /∞|Infinity|NaN/);
 });
 
-Deno.test('Days preserves early calendar years (0..99) without shifting centuries', () => {
+Deno.test('Hours profile geometry matches signed group totals with mixed signs', () => {
+  const mixed = [
+    { day: 'Mon', hour: '00:00', signIns: 10 },
+    { day: 'Mon', hour: '01:00', signIns: -10 },
+    { day: 'Tue', hour: '00:00', signIns: 10 },
+    { day: 'Tue', hour: '01:00', signIns: 0 },
+  ];
+  const profile = html(<Hours {...HOURS} data={mixed} form='profile' />);
+  const byRow = profile.slice(profile.indexOf('data-axis="end"'));
+  const rowQs = [...byRow.matchAll(/--q:([^;"]+)/g)].map(([, q]) => Number(q));
+  assertEquals(rowQs, [0, 1]);
+  assertEquals(count(byRow, 'data-part="reach"'), 1);
+  assertStringIncludes(byRow, '<b>0</b>');
+  assertStringIncludes(byRow, '<b>10</b>');
+});
+
+Deno.test('Days preserves early (0..99) and BC calendar years without truncation or century shift', () => {
   const y99 = new Date(0);
   y99.setUTCFullYear(99, 5, 1);
-  const page = html(
-    <Days {...DAYS} data={[{ day: y99, signIns: 4 }]} timeZone='UTC' />,
+  const page99 = html(
+    <Days {...DAYS} data={[{ day: y99, signIns: 4 }]} locale='en-GB' timeZone='UTC' />,
   );
-  assertStringIncludes(page, 'datetime="0099-06-01"');
-  assert(!page.includes('1999-06-01'));
+  assertStringIncludes(page99, 'datetime="0099-06-01"');
+  assert(!page99.includes('1999-06-01'));
+
+  const y0 = new Date(0);
+  y0.setUTCFullYear(0, 5, 1);
+  const page0 = html(
+    <Days {...DAYS} data={[{ day: y0, signIns: 4 }]} locale='en-GB' timeZone='UTC' />,
+  );
+  assertStringIncludes(page0, 'datetime="0000-06-01"');
+  assertStringIncludes(page0, '1 BC');
+
+  const yNeg1 = new Date(0);
+  yNeg1.setUTCFullYear(-1, 5, 1);
+  const pageNeg1 = html(
+    <Days {...DAYS} data={[{ day: yNeg1, signIns: 4 }]} locale='en-GB' timeZone='UTC' />,
+  );
+  assertStringIncludes(pageNeg1, 'datetime="-000001-06-01"');
+  assert(!pageNeg1.includes('datetime="-000001-06"'));
+  assertStringIncludes(pageNeg1, '2 BC');
 });
