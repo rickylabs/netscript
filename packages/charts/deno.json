@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./mod.ts",
+    "./a2ui": "./src/a2ui/mod.ts",
     "./marks": "./src/axis/marks/mod.ts",
     "./questions": "./src/domain/mod.ts",
     "./over-time": "./src/questions/over-time.tsx",

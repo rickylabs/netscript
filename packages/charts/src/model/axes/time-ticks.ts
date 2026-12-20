@@ -1,11 +1,9 @@
 import { dateFormat } from './formats.ts';
 import { levelOf } from './ticks.ts';
 
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-const MONTH = 30.44 * DAY;
+const SECOND = 1e3;
+const HOUR = 36e5;
+const DAY = 864e5;
 
 /** What a step counts. Days and months have no fixed length on the clock of a time zone. */
 export type TimeUnit = 'time' | 'day' | 'month';
@@ -18,46 +16,40 @@ const steps = (unit: TimeUnit, length: number, sizes: readonly number[]): TimeSt
 
 const STEPS: readonly TimeStep[] = [
   ...steps('time', SECOND, [5, 10, 15, 30]),
-  ...steps('time', MINUTE, [1, 2, 5, 10, 15, 30]),
+  ...steps('time', 6e4, [1, 2, 5, 10, 15, 30]),
   ...steps('time', HOUR, [1, 2, 3, 6, 12]),
   ...steps('day', DAY, [1, 2, 7, 14]),
-  ...steps('month', MONTH, [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200]),
+  ...steps('month', 30.44 * DAY, [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200]),
 ];
 /** The first day of the clock was a Thursday. Weeks that start here start on a Monday. */
 const MONDAY = -3 * DAY;
 
 /** Milliseconds that the wall clock of a zone is ahead of UTC at a moment. */
 function offsetAt(moment: number, timeZone: string): number {
+  const n = 'numeric' as const;
   const clock = dateFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
+    era: 'short',
+    year: n,
+    month: n,
+    day: n,
+    hour: n,
+    minute: n,
+    second: n,
   });
-  const parts: Record<string, number> = {};
-  for (const { type, value } of clock.formatToParts(moment)) {
-    parts[type] = Number(value);
-  }
-  const wall = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute,
-    parts.second,
-  );
-  return wall - Math.floor(moment / SECOND) * SECOND;
+  const p: Record<string, string> = {};
+  for (const { type, value } of clock.formatToParts(moment)) p[type] = value;
+  const wall = new Date(Date.UTC(2000, 0, 1, +p.hour, +p.minute, +p.second));
+  return wall.setUTCFullYear(p.era === 'BC' ? 1 - +p.year : +p.year, +p.month - 1, +p.day) -
+    Math.floor(moment / SECOND) * SECOND;
 }
 
 /**
  * The moment at which the wall clock of a zone shows a time. Some zones skip midnight when their
  * summer starts. The first moment after the change counts then, and not one of the day before.
  */
-function momentOf(wall: number, timeZone: string): number {
+export function momentOf(wall: number, timeZone: string): number {
   const guess = wall - offsetAt(wall, timeZone);
   const moment = wall - offsetAt(guess, timeZone);
   return moment + offsetAt(moment, timeZone) === wall ? moment : Math.max(guess, moment);
@@ -103,7 +95,7 @@ export function timeTicks(
   // A day can have 23 hours and a month 28 days, so a step may be a little longer than the rows.
   const [length, unit, months = 1] =
     STEPS.find(([length]) => length > rows * 0.9 && (high - low) / length <= MOST) ??
-      STEPS[STEPS.length - 1];
+      STEPS.at(-1)!;
   const wall = low + offsetAt(low, timeZone);
   const day = new Date(wall);
   // Months have no fixed length. They count from 2000, so steps of many years end on round ones.

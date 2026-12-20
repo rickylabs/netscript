@@ -1,3 +1,4 @@
+import { buildDrawings } from './drawings.ts';
 import { dirname, fromFileUrl, join } from '@std/path';
 import { readSite, type Site } from '../content/site.ts';
 import { GENERATED_DIR, openCodeCheck } from './code-check.ts';
@@ -9,6 +10,7 @@ export const APP_ROOT: string = fromFileUrl(new URL('..', import.meta.url));
 /** Check the written pages before adding pages built from source. */
 export async function readWrittenSite(generatedKeys?: ReadonlySet<string>): Promise<Site> {
   const options = await siteOptions();
+  await buildDrawings(join(APP_ROOT, 'static/drawings'));
   await using codeCheck = await openCodeCheck(options.repoRoot);
   await codeCheck.checkProject();
   return await readSite({ ...options, codeCheck, generatedKeys });

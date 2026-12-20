@@ -1,0 +1,7 @@
+stateDiagram-v2
+  [*] --> pending
+  pending --> running: a worker starts it
+  running --> completed: the handler succeeds
+  running --> failed: the last retry fails
+  running --> timeout: the time limit ends
+  completed --> [*]

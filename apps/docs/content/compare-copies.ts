@@ -72,12 +72,13 @@ function readHtml(html: string, address: string): Parts {
       /<span data-scope="file-tree" data-part="name">([\s\S]*?)<\/span>/g,
       '<code>$1</code>',
     );
+  const articleWithoutDrawings = stripElement(article, 'div', 'data-drawing');
   const texts = (source: string, pattern: RegExp, clean = normalize) =>
     [...source.matchAll(pattern)].map(([, text]) => clean(decode(text.replace(/<[^>]*>/g, ''))));
   // Legacy copy buttons hold the code without prompts. Step 4 renders clean lines inside <pre><code>.
   const buttons = [...article.matchAll(/data-clipboard="([^"]*)"/g)]
     .map(([, text]) => normalizeCode(decode(text)));
-  const prose = article.replace(
+  const prose = articleWithoutDrawings.replace(
     /<figure[\s\S]*?<\/figure>/g,
     (figure) => figure.includes('ns-code') ? outputOf(figure) : figure,
   );
@@ -95,9 +96,9 @@ function readHtml(html: string, address: string): Parts {
     ),
   ].map(([, raw]) => normalizeCode(decode(raw.replace(/<[^>]*>/g, ''))));
   return {
-    headings: texts(article, /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g),
+    headings: texts(articleWithoutDrawings, /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g),
     'code blocks': [...buttons, ...preBlocks, ...commandBlocks],
-    links: [...article.matchAll(/<a [^>]*?href="([^"]*)"/g)]
+    links: [...articleWithoutDrawings.matchAll(/<a [^>]*?href="([^"]*)"/g)]
       .map(([, url]) => new URL(decode(url), address).href),
     'names in code': texts(
       prose
@@ -106,6 +107,35 @@ function readHtml(html: string, address: string): Parts {
       /<code[^>]*>([\s\S]*?)<\/code>/g,
     ).map(normalizeName),
   };
+}
+
+/** Remove every balanced `<tag ...>` whose opening tag contains `marker`. */
+function stripElement(source: string, tag: string, marker: string): string {
+  const open = new RegExp(`<${tag}\\b[^>]*${marker}[^>]*>`, 'g');
+  const openTag = `<${tag}`;
+  const closeTag = `</${tag}>`;
+  let out = '';
+  let cursor = 0;
+  while (true) {
+    open.lastIndex = cursor;
+    const match = open.exec(source);
+    if (!match) return out + source.slice(cursor);
+    out += source.slice(cursor, match.index);
+    let depth = 0;
+    let index = match.index;
+    while (index < source.length) {
+      if (source.startsWith(openTag, index) && /[\s>]/.test(source[index + openTag.length] ?? '')) {
+        depth++;
+      } else if (source.startsWith(closeTag, index)) {
+        depth--;
+        index += closeTag.length;
+        if (depth === 0) break;
+        continue;
+      }
+      index++;
+    }
+    cursor = index;
+  }
 }
 
 /** Remove every `<span class="...">...</span>` matching `className`, handling nested spans. */
