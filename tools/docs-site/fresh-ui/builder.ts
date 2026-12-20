@@ -90,7 +90,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     clearTimeout(hiding);
     status.textContent = message;
     if (link) status.append(' ', link.cloneNode(true));
-    if (message) hiding = setTimeout(say, time, '');
+    // A link in the message stays while the reader uses it.
+    const hide = (): void => {
+      if (status.matches(':hover, :focus-within')) hiding = setTimeout(hide, 1_000);
+      else say('');
+    };
+    if (message) hiding = setTimeout(hide, time);
   };
   const fail = (error: unknown): void =>
     say(error instanceof Error ? error.message : String(error));

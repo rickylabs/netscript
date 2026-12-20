@@ -232,7 +232,6 @@
 .ns-look > a { border: 1px solid var(--ns-input-border); }
 .ns-look > a + a { border-inline-start: 0; }
 .ns-look__part { display: grid; place-items: center; flex: none; min-width: 48px; padding-inline: var(--ns-space-3); color: var(--ns-fg); font-size: var(--ns-text-sm); text-decoration: none; }
-.ns-builder[data-scheme='dark'] .ns-look [data-color-chip='primary'], .ns-builder:not([data-scheme='dark']) .ns-look [data-color-chip='primary-dark'] { display: none; }
 .ns-theme-link { display: grid; flex: 1; min-width: 0; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: var(--ns-space-3); min-height: 44px; padding: 3px var(--ns-space-3) 3px 3px; color: var(--ns-fg); font-size: var(--ns-text-sm); text-decoration: none; }
 .ns-look > a:hover { background: var(--ns-hover); }
 .ns-theme-link__label { color: var(--ns-muted-fg); }
@@ -342,14 +341,15 @@
 }
 @media (max-width: 960px) { .ns-builder { --page: var(--ns-space-4); --inside: 340px; } }
 @media (max-width: 1100px) and (min-height: 640px) {
-  /* The script sets two sizes. So much of the preview lies below the settings: `--covered`. So much
-     is over the title of the screen and goes behind the header of the site: `--above`. */
+  /* The script sets three sizes. So much of the preview lies below the settings: `--covered`. So much
+     is over the title of the screen and goes behind the header of the site: `--above`. So much stays
+     in view: `--kept`. */
   .ns-builder__stage { display: contents; }
   .ns-builder__toolbar { margin-bottom: calc(var(--ns-space-1) * -1); }
-  .ns-builder__window { --hidden: min(var(--covered, 0px), 100% - var(--kept) - var(--above, 0px)); flex: none; position: sticky; z-index: 1; top: calc(var(--docs-topbar-height) - var(--above, 0px)); clip-path: inset(0 0 var(--hidden) 0); }
+  .ns-builder__window { --hidden: min(var(--covered, 0px), max(0px, 100% - var(--kept) - var(--above, 0px))); flex: none; position: sticky; z-index: 1; top: calc(var(--docs-topbar-height) - var(--above, 0px)); clip-path: inset(0 0 var(--hidden) 0); }
   .ns-builder__window::after { position: absolute; inset-block-end: var(--hidden); inset-inline: 0; height: 1px; background: var(--ns-fg); content: ''; }
   /* The page already keeps 120 px free for its header, so this adds only the rest of the preview. */
-  .ns-builder__panel, .ns-builder__panel :is(summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); scroll-margin-bottom: 72px; }
+  .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); scroll-margin-bottom: 72px; }
 }
 @media (max-width: 1100px) and (max-height: 639px) { .ns-builder__stage { position: static; } }
 @media (max-width: 600px) {

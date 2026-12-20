@@ -594,7 +594,7 @@ export function builderPage(
     }<span><span class="ns-theme-link__label">Theme</span> <strong data-group-values="theme">${
       e(label(preset))
     }</strong></span><span class="ns-chevron" aria-hidden="true"></span></a><a class="ns-look__part" href="#ns-group-color" data-choose="color" title="Color">${
-      (['light', 'dark'] as const).map((scheme) => chip(preset, scheme)).join('')
+      chip(preset, 'light')
     }<span class="ns-sr-only">Color: <span data-group-values="color">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-icons" data-choose="icons" title="Icons"><span><span class="ns-sr-only">Icons: </span><span data-group-values="icons">${
       e(icons.label)
     }</span></span></a></div>` +

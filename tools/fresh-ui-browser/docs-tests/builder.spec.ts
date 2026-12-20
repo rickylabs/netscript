@@ -213,8 +213,14 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await theme('bloom').click();
   await expect(code(page)).toHaveValue('ns2_bloom');
   // The search shows both themes with this name, so the first one has its whole name here too.
-  await find.fill('ledger');
-  await expect(theme('studio-ledger')).toHaveText('Studio Ledger', { useInnerText: true });
+  // Its first word is hidden otherwise: one pixel wide, for screen readers.
+  const word = (id: string) =>
+    theme(id).locator('.ns-twin').evaluate((node) => node.getBoundingClientRect().width);
+  for (const name of ['ledger', 'signal']) {
+    await find.fill(name);
+    await expect(theme(name)).toBeVisible();
+    expect(await word(`studio-${name}`)).toBeGreaterThan(20);
+  }
   await find.fill('colour');
   await expect(row(page, 'primary')).toBeVisible();
   await find.fill('zebra');
@@ -231,9 +237,10 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await more.click();
   await expect(more).toContainText('Fewer themes');
   // Two groups have a theme with this name, so the first one shows its whole name.
-  await expect(theme('studio-ledger')).toHaveText('Studio Ledger', { useInnerText: true });
+  expect(await word('studio-ledger')).toBeGreaterThan(20);
   await more.click();
   await expect(theme('bloom')).toBeHidden();
+  expect(await word('studio-ledger')).toBe(1);
   await expect(page.locator('[data-group="icons"]')).not.toHaveAttribute('open');
 });
 
@@ -458,7 +465,14 @@ test('the choices over the preview open their settings', async ({ page }, info) 
     await expect(choice).toHaveAccessibleName(start);
     await choice.click();
     await expect(group).not.toHaveAttribute('open');
-    await expect(page.locator(`[data-group="${name}"] > summary`)).toBeInViewport();
+    // The preview and the header of the site do not cover the start of the group.
+    const summary = page.locator(`[data-group="${name}"] > summary`);
+    await expect.poll(() =>
+      summary.evaluate((node) => {
+        const { left, top } = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(left + 8, top + 4));
+      })
+    ).toBe(true);
     if (name === 'color') await pick(page, 'primary', '#7c3aed');
     else await pick(page, 'icons', 'sharp');
     await expect(choice).toHaveAccessibleName(end);

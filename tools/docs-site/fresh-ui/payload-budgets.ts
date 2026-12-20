@@ -75,7 +75,7 @@ export const PAYLOAD_BUDGETS = {
   //   screen moved from the first load to `previewJavaScript`, so this ceiling went down from
   //   120,000 raw / 38,600 gzip.
   // + The builder has setting groups, search, undo, locks, shuffle and three kinds of command:
-  //   browser-measured 32,815 raw / 12,827 gzip, of which the docs shell is 9,360 / 2,810.
+  //   browser-measured 32,885 raw / 12,856 gzip, of which the docs shell is 9,360 / 2,810.
   builderJavaScript: { raw: 33_000, gzip: 12_900 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   previewJavaScript: { raw: 120_000, gzip: 38_600 },
