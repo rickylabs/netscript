@@ -5,10 +5,13 @@ import { compareCopy } from '../content/compare-copies.ts';
 import { writeCopy } from '../content/copies.ts';
 import { pageAddress } from '../content/links.ts';
 import type { Page } from '../content/page.ts';
+import { Problems } from '../content/problems.ts';
 import type { Site } from '../content/site.ts';
+import { checkUses } from '../reference/check-uses.ts';
 import { referencePages } from '../reference/pages.ts';
 import { readReference, type ReferenceResult } from '../reference/read-reference.ts';
 import { reportPackages } from '../reference/report.ts';
+import type { Reference } from '../reference/types.ts';
 import { APP_ROOT } from './app.ts';
 import { REPO_ROOT, sourceAddress } from './options.ts';
 
@@ -17,6 +20,21 @@ const CACHE_DIR = join(APP_ROOT, '.generated', 'reference');
 
 export function readRecords(): Promise<ReferenceResult> {
   return readReference(REPO_ROOT, CACHE_DIR);
+}
+
+/** Stop when the front matter of a page names a symbol or a command that does not exist. */
+export function assertUses(pages: readonly Page[], reference: Reference): void {
+  const problems = new Problems();
+  checkUses(
+    pages,
+    reference,
+    ({ file }, text) => {
+      const lines = Deno.readTextFileSync(join(REPO_ROOT, file)).split('\n');
+      return lines.findIndex((line) => line.includes(text)) + 1 || 1;
+    },
+    problems,
+  );
+  problems.stopIfAny();
 }
 
 /** The generated pages, without those whose address has a written page. */
@@ -33,6 +51,7 @@ export function generatedPages(site: Site, reference: ReferenceResult): readonly
 export async function writeAgentFiles(site: Site, directory: string): Promise<string> {
   const started = performance.now();
   const reference = await readRecords();
+  assertUses(site.pages, reference);
   const generated = generatedPages(site, reference);
   const copies = new Map<string, string>();
   const write = async (file: string, text: string) => {

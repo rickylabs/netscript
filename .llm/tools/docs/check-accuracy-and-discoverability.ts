@@ -1,3 +1,4 @@
+import { takeDocsRoot } from './docs-root.ts';
 import { type CliCommand, loadPublicCommandTree } from './cli-command-tree.ts';
 import { checkResolvedPluginCaveats } from './plugin-caveat-policy.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './agent-docs-page-carrier.ts';
@@ -239,13 +240,14 @@ export function checkPublicCommandReference(
   return result;
 }
 
-/** Enforce the published golden-path module, alias, and query-dialect vocabulary. */
-export async function checkGoldenPathDocs(
-  dirPath = 'docs/site',
-  rootUrl: URL = root,
-): Promise<GoldenPathDocsResult> {
-  const pages: Array<{ path: string; content: string }> = [];
+interface DocsPage {
+  readonly path: string;
+  readonly content: string;
+}
 
+/** Pages below a folder, without the folders whose name starts with `_`. */
+async function readPages(dirPath: string, rootUrl: URL): Promise<readonly DocsPage[]> {
+  const pages: DocsPage[] = [];
   async function walk(path: string): Promise<void> {
     for await (const entry of Deno.readDir(new URL(path, rootUrl))) {
       const fullPath = `${path}/${entry.name}`;
@@ -256,18 +258,29 @@ export async function checkGoldenPathDocs(
       }
     }
   }
-
   await walk(dirPath);
+  return pages;
+}
+
+function checkGoldenPathPage({ content, path }: DocsPage): void {
+  checkForbiddenGoldenPathTerms(content, path);
+  checkResolvedPluginCaveats(content, path);
+  if (/apps\/[^/\s`]+\/client\.ts/.test(content)) {
+    throw new Error(`${path}: apps/<app>/client.ts is the CSS entry, not a data client`);
+  }
+}
+
+/** Enforce the published golden-path module, alias, and query-dialect vocabulary. */
+export async function checkGoldenPathDocs(
+  dirPath = 'docs/site',
+  rootUrl: URL = root,
+): Promise<GoldenPathDocsResult> {
+  const pages = await readPages(dirPath, rootUrl);
   const queryUtilsPages: string[] = [];
   for (const page of pages) {
-    checkForbiddenGoldenPathTerms(page.content, page.path);
-    checkResolvedPluginCaveats(page.content, page.path);
-    if (/apps\/[^/\s`]+\/client\.ts/.test(page.content)) {
-      throw new Error(`${page.path}: apps/<app>/client.ts is the CSS entry, not a data client`);
-    }
+    checkGoldenPathPage(page);
     if (page.content.includes('createServiceQueryUtils')) queryUtilsPages.push(page.path);
   }
-
   if (
     queryUtilsPages.length !== 1 || queryUtilsPages[0] !== GOLDEN_PATH_QUERY_UTILS_PAGE
   ) {
@@ -544,6 +557,22 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * The rules that hold for every page, for the pages in `docs/content/`.
+ *
+ * The other rules read one old page each and move with the page that replaces it. The reference of
+ * the commands comes from the CLI, so it needs no comparison.
+ */
+export async function runContentAccuracyCheck(rootUrl: URL = root): Promise<void> {
+  const pages = await readPages('docs/content', rootUrl);
+  for (const page of pages) checkGoldenPathPage(page);
+  const imports = await checkFreshRootImports('docs/content', rootUrl);
+  console.log(
+    `docs accuracy: PASS (${pages.length} pages in docs/content, ${imports} valid @netscript/fresh root imports checked)`,
+  );
+}
+
 if (import.meta.main) {
-  await runAccuracyCheck();
+  if (takeDocsRoot(Deno.args).docsRoot === 'docs/content') await runContentAccuracyCheck();
+  else await runAccuracyCheck();
 }

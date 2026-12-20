@@ -341,7 +341,22 @@ function frontMatter(
  * A heading inside a comment would break the order of the page, so it becomes a line in bold. HTML
  * and pictures become text, and a link to a file of the package has no address on the site.
  */
-function markdown(source: string): RootContent[] {
+function markdown(source: string): readonly RootContent[] {
+  let nodes = PARSED.get(source);
+  if (!nodes) {
+    nodes = PLAIN.test(source) ? [paragraph(source)] : parseJsDoc(source);
+    PARSED.set(source, nodes);
+  }
+  return nodes;
+}
+
+/** Many modules export the same name, and the parser takes most of the time of the pages. */
+const PARSED = new Map<string, readonly RootContent[]>();
+
+/** One line that no rule of Markdown changes. */
+const PLAIN = /^[A-Za-z][\w ,.;()/'"-]*$/;
+
+function parseJsDoc(source: string): RootContent[] {
   const text = source.replace(
     /\{@link(?:code|plain)?\s+([^}|\s]+)(?:(?:\s*\|\s*|\s+)([^}]*))?\}/g,
     (_, target: string, label: string | undefined) =>

@@ -5,7 +5,7 @@ import {
 } from '../../../packages/mcp/src/infrastructure/filesystem-docs-corpus.ts';
 import { compareDocsCodePoints } from '../../../packages/mcp/src/domain/docs/docs-corpus-port.ts';
 import { describe } from './copies.ts';
-import type { Page } from './page.ts';
+import { type Page, textOf } from './page.ts';
 
 export interface AgentIndexOptions {
   readonly baseUrl: string;
@@ -47,18 +47,21 @@ export function writeLlmsIndex(options: AgentIndexOptions): string {
     '',
     ...pages.map((page) => `- [${page.frontMatter.title}](${address(page)}): ${describe(page)}`),
   ];
-  const groups: readonly (readonly [string, readonly Page[]])[] = [
-    ['Modules', modules],
-    ['Commands', commands],
-  ];
-  for (const [title, entries] of groups) {
+  for (const [title, entries] of [['Modules', modules], ['Commands', commands]] as const) {
     if (entries.length === 0) continue;
-    lines.push('', `## ${title}`, '');
+    // The situation is the same for every entry, so the list says it once.
+    lines.push('', `## ${title}`, '', `${entries[0].frontMatter.when}:`, '');
     for (const page of entries) {
-      lines.push(`- [${page.frontMatter.title}](${address(page, 'index.md')}): ${describe(page)}`);
+      lines.push(`- [${page.frontMatter.title}](${address(page, 'index.md')}): ${ledeOf(page)}`);
     }
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** The first line of a page, which says what the module or the command does. */
+function ledeOf({ blocks }: Page): string {
+  const lede = blocks.find(({ role }) => role === 'lede');
+  return textOf(lede?.nodes ?? []).replace(/\s+/g, ' ').trim();
 }
 
 /**

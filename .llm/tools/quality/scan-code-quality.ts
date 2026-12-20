@@ -1,4 +1,5 @@
 import { dirname, relative, resolve } from 'jsr:@std/path@^1';
+import { isDocsPath } from '../docs/docs-root.ts';
 import { extractFencedBlocks } from '../docs/snippet-extractor.ts';
 
 export type QualityRule =
@@ -165,18 +166,17 @@ function isSoundnessFixture(file: string): boolean {
   return file.replaceAll('\\', '/').endsWith('-soundness_test.ts');
 }
 
-function isDocsSiteFile(file: string): boolean {
-  const normalized = file.replaceAll('\\', '/');
-  return normalized.includes('/docs/site/') || normalized.startsWith('docs/site/');
+function isDocsFile(file: string): boolean {
+  return isDocsPath(file);
 }
 
 function isScannable(file: string): boolean {
-  if (isDocsSiteFile(file) && /\.md$/.test(file)) return true;
+  if (isDocsFile(file) && /\.md$/.test(file)) return true;
   if (!/\.[cm]?[jt]sx?$/.test(file) || file.endsWith('.generated.ts') || isTypeFixture(file)) {
     return false;
   }
   const testFile = /(?:_test|\.test|\.spec)\.[cm]?[jt]sx?$/.test(file);
-  return !testFile || isDocsSiteFile(file) || isSoundnessFixture(file);
+  return !testFile || isDocsFile(file) || isSoundnessFixture(file);
 }
 
 async function collect(path: string): Promise<string[]> {
@@ -1075,7 +1075,7 @@ function pluginDiscoveryCoreCoupling(
 async function scanUnits(file: string, cwd: string): Promise<ScanUnit[]> {
   const sourcePath = relative(cwd, file).replaceAll('\\', '/');
   const source = await Deno.readTextFile(file);
-  if (!sourcePath.startsWith('docs/site/') || !sourcePath.endsWith('.md')) {
+  if (!isDocsPath(sourcePath) || !sourcePath.endsWith('.md')) {
     return [{
       sourcePath,
       lines: source.split(/\r?\n/),

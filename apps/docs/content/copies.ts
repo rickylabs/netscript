@@ -1,5 +1,5 @@
 /** Writes a page as Markdown for coding agents, with the same text as its HTML. */
-import type { Nodes, RootContent } from 'mdast';
+import type { BlockContent, Nodes, RootContent } from 'mdast';
 import { gfmToMarkdown } from 'mdast-util-gfm';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { stringify } from 'yaml';
@@ -45,7 +45,7 @@ function writeBlock({ role, notes, nodes }: Block): readonly RootContent[] {
           : node
       );
     case 'callout':
-      return [{ type: 'blockquote', children: nodes as never }];
+      return [{ type: 'blockquote', children: nodes.filter(isBlock) }];
     case 'next':
       return [
         { type: 'paragraph', children: [{ type: 'text', value: 'Related pages:' }] },
@@ -54,6 +54,11 @@ function writeBlock({ role, notes, nodes }: Block): readonly RootContent[] {
     default:
       return nodes;
   }
+}
+
+/** `parts.ts` accepts a callout of paragraphs only, so this filter drops nothing. */
+function isBlock(node: RootContent): node is BlockContent {
+  return ['blockquote', 'code', 'list', 'paragraph', 'table'].includes(node.type);
 }
 
 /** A copy can be read outside the site, so its links have the host. */

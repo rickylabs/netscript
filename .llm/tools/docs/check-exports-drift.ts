@@ -1,4 +1,5 @@
 import { join } from '@std/path';
+import { takeDocsRoot } from './docs-root.ts';
 
 export interface SymbolOmissionGroup {
   reason: string;
@@ -1334,7 +1335,31 @@ export async function checkDrift(mapping: unknown): Promise<number> {
   return 0;
 }
 
+/**
+ * Check the names that the pages in `docs/content/` use.
+ *
+ * The build writes their reference pages from the source, so those have no list that could be old.
+ */
+async function checkContentSymbols(): Promise<void> {
+  const tasks = new URL('../../../apps/docs/tasks/', import.meta.url);
+  const [{ assertUses, readRecords }, { writeSite }] = await Promise.all([
+    import(new URL('agent-files.ts', tasks).href),
+    import(new URL('app.ts', tasks).href),
+  ]);
+  const { pages } = await writeSite();
+  const reference = await readRecords();
+  assertUses(pages, reference);
+  console.log(
+    `Symbols and commands of docs/content: PASS (${pages.length} pages, ` +
+      `${reference.modules.length} modules, ${reference.commands.length} commands)`,
+  );
+}
+
 if (import.meta.main) {
+  if (takeDocsRoot(Deno.args).docsRoot === 'docs/content') {
+    await checkContentSymbols();
+    Deno.exit(0);
+  }
   const referenceDocPaths = await discoverReferencePagePaths();
   const coverageErrors = validateReferencePageCoverage(
     referenceDocPaths,
