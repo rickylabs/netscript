@@ -5,7 +5,7 @@ import {
   assertObjectMatch,
   assertRejects,
 } from '@std/assert';
-import type { AuthenticatorPort } from '@netscript/service/auth';
+import type { AuthenticatorPort, Principal } from '@netscript/service/auth';
 import { renderApp, type RenderedShop, renderService } from './rendered-shop.ts';
 
 interface InboxMessage {
@@ -22,12 +22,17 @@ interface SignIn {
   signIn(email: string, code: string): Promise<{ accessToken: string; expiresAt: string }>;
   signOut(session: string): Promise<void>;
 }
+type Identify = (userId: string, session: string) => Promise<Principal | undefined>;
+interface AccountsModule {
+  createPrismaAccounts(database: unknown): { identify: Identify };
+}
 interface SignInModule {
   createSignIn(options: {
     database: unknown;
     mail: Mail;
-    shopName: string;
+    appName: string;
     key: (purpose: string) => Promise<string>;
+    identify: Identify;
   }): Promise<{ signIn: SignIn; authenticator: AuthenticatorPort }>;
 }
 interface MailModule {
@@ -105,11 +110,14 @@ function memoryDatabase() {
 }
 
 /** Load the sign-in of the starter. */
-async function loadModules(shop: RenderedShop): Promise<SignInModule & MailModule> {
+async function loadModules(
+  shop: RenderedShop,
+): Promise<SignInModule & MailModule & AccountsModule> {
   const load = <T>(path: string) => shop.load<T>(`services/shop/src/${path}`);
   return {
     ...await load<SignInModule>('adapters/sign-in.ts'),
     ...await load<MailModule>('adapters/mail.ts'),
+    ...await load<AccountsModule>('adapters/prisma-accounts.ts'),
   };
 }
 
@@ -119,9 +127,11 @@ Deno.test('the sign-in of the shop starter', async (t) => {
   await using shop = await renderService([
     'adapters/sign-in.ts',
     'adapters/mail.ts',
+    'adapters/prisma-accounts.ts',
     'application/accounts.ts',
+    'application/sign-in.ts',
   ]);
-  const { createMail, createSignIn } = await loadModules(shop);
+  const { createMail, createPrismaAccounts, createSignIn } = await loadModules(shop);
   const start = async (env: Record<string, string> = LOCAL, send?: Mail['transport']['send']) => {
     const database = memoryDatabase();
     const local = createMail(env);
@@ -130,8 +140,9 @@ Deno.test('the sign-in of the shop starter', async (t) => {
     const { signIn, authenticator } = await createSignIn({
       database,
       mail,
-      shopName: 'my-shop',
+      appName: 'my-shop',
       key,
+      identify: createPrismaAccounts(database).identify,
     });
     const newCode = async (email: string) => {
       await signIn.requestCode(email);

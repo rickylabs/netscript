@@ -1,6 +1,7 @@
-/** Email of the shop: an SMTP server, or an inbox on your own computer. */
+/** Email of the app: an SMTP server, or an inbox on your own computer. */
 import type { EmailAddress, EmailTransportPort } from '@netscript/email';
 import { createSmtpEmailTransport } from '@netscript/email/smtp';
+import type { ServiceHandler } from '@netscript/service';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -33,7 +34,8 @@ export function isLocalHost(hostname: string): boolean {
 function isLocalInstallation(env: Environment): boolean {
   if (env.NODE_ENV === 'production' || env.DENO_ENV === 'production') return false;
   if (env.DENO_DEPLOYMENT_ID) return false;
-  const addresses = env.NETSCRIPT_CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
+  const addresses =
+    env.NETSCRIPT_CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
   return addresses.length > 0 &&
     addresses.every((address) => URL.canParse(address) && isLocalHost(new URL(address).hostname));
 }
@@ -67,12 +69,12 @@ export function createMail(env: Environment): Mail {
 
   const local = isLocalInstallation(env);
   if (!local) {
-    console.warn('The shop cannot send email. Set SMTP_HOST, MAIL_FROM and the SMTP account.');
+    console.warn('This app cannot send email. Set SMTP_HOST, MAIL_FROM and the SMTP account.');
   }
   const inbox: InboxMessage[] = [];
   return {
     mode: local ? 'inbox' : 'off',
-    from: { email: 'shop@localhost.localdomain', name: '{{projectName}}' },
+    from: { email: 'app@localhost.localdomain', name: '{{projectName}}' },
     inbox,
     transport: {
       provider: 'inbox',
@@ -99,5 +101,19 @@ export function createMail(env: Environment): Mail {
         });
       },
     },
+  };
+}
+
+/** Local email contains sign-in codes, so only a program on this computer can read it. */
+export function localInbox(mail: Pick<Mail, 'inbox'>): ServiceHandler {
+  return (context) => {
+    const caller = context.env?.remoteAddr;
+    const forwarded = ['forwarded', 'x-forwarded-for', 'x-real-ip']
+      .some((name) => context.req.header(name) !== undefined);
+    const local = !forwarded && caller && 'hostname' in caller && isLocalHost(caller.hostname) &&
+      isLocalHost(new URL(context.req.url).hostname);
+    if (!local) return context.notFound();
+    context.header('cache-control', 'no-store');
+    return context.json(mail.inbox);
   };
 }

@@ -2,11 +2,12 @@
 import { notFound } from '@netscript/contracts';
 import type { ServiceHandlerContext } from '@netscript/service';
 import { v1 } from '@{{projectName}}/contracts';
-import { type SignIn, signedInAccount, SignInError } from '../application/accounts.ts';
+import { signedInAccount } from '../application/accounts.ts';
 import { CartError, type CheckoutUseCases } from '../application/checkout.ts';
 import { ProductError, type Products } from '../application/products.ts';
 import type { Reports } from '../application/reports.ts';
 import type { Shop } from '../application/shop.ts';
+import { type SignIn, SignInError } from '../application/sign-in.ts';
 import type { Storefront } from '../application/storefront.ts';
 import { CheckoutStepError } from '../domain/checkout.ts';
 import { OrderStepError } from '../domain/order.ts';
@@ -150,7 +151,10 @@ export function createShopV1(
       }),
       refund: contract.orders.refund.handler(async ({ input, errors, context }) => {
         const { name } = signedInAccount(context.principal).account;
-        const order = await shop.refund(sellerOf(context), input.id, { name, kind: 'authenticated' })
+        const order = await shop.refund(sellerOf(context), input.id, {
+          name,
+          kind: 'authenticated',
+        })
           .catch((error) => refuse(error, errors));
         if (!order) notFound({ errors, resourceId: input.id, message: 'Order not found' });
         return order;

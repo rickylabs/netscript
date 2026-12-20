@@ -6,11 +6,12 @@ import {
   createInternalCredentialAuthenticator,
   deriveInternalCredential,
 } from '@netscript/service/auth';
-import { accountPrincipal, type SignIn, SignInError } from './application/accounts.ts';
+import { accountPrincipal } from './application/accounts.ts';
 import { CartError, type CheckoutUseCases } from './application/checkout.ts';
 import { ProductError, type Products } from './application/products.ts';
 import { createReports, type Reports } from './application/reports.ts';
 import type { Shop } from './application/shop.ts';
+import { type SignIn, SignInError } from './application/sign-in.ts';
 import type { Storefront } from './application/storefront.ts';
 import { createShopService } from './service.ts';
 

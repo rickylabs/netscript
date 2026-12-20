@@ -25,6 +25,18 @@ export const cookieOptions = (request: Request) => ({
   secure: !isLocalHost(new URL(request.url).hostname),
 });
 
+/**
+ * The page that the address of the sign-in names in `next`. Addresses of other sites, and pages
+ * that do not match `pages`, do not count.
+ */
+export function pageOfRequest(request: Request, pages: RegExp): string | undefined {
+  const { origin, searchParams } = new URL(request.url);
+  const next = searchParams.get('next') ?? '';
+  if (!URL.canParse(next, origin)) return undefined;
+  const url = new URL(next, origin);
+  return url.origin === origin && pages.test(url.pathname) ? url.pathname + url.search : undefined;
+}
+
 /** Find one cookie. Cookies of other programs on the same host can be malformed, so skip them. */
 export function readCookie(request: Request, name: string): string | undefined {
   const cookies = request.headers.get('cookie')?.split(';') ?? [];
@@ -58,7 +70,12 @@ export function startSession(
   session: { accessToken: string; expiresAt: string },
 ): void {
   const { accessToken: value, expiresAt } = session;
-  setCookie(headers, { ...cookieOptions(request), name: SESSION, value, expires: new Date(expiresAt) });
+  setCookie(headers, {
+    ...cookieOptions(request),
+    name: SESSION,
+    value,
+    expires: new Date(expiresAt),
+  });
 }
 
 export function endSession(headers: Headers): void {

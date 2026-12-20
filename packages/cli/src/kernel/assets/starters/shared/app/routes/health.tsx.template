@@ -9,10 +9,13 @@ export const healthPage = definePage().withRoute(appRoutes.health)
   .withMeta(() => ({ title: 'Health | {{projectName}}' }))
   .withLayer('health', () => <p>The app works.</p>)
   .withLayout((slots) => slots.health())
-  .withHandler('GET', (ctx) =>
-    ctx.req.headers.get('accept')?.startsWith('application/json')
-      ? Response.json({ status: 'healthy' })
-      : { data: {} })
+  .withHandler(
+    'GET',
+    (ctx) =>
+      ctx.req.headers.get('accept')?.startsWith('application/json')
+        ? Response.json({ status: 'healthy' })
+        : { data: {} },
+  )
   .build();
 export const { handler, default: page } = healthPage;
 export { page as default };

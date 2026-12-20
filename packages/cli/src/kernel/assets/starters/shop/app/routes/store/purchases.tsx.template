@@ -1,8 +1,8 @@
 /** The orders of the signed-in person. They are found by the email address of the order. */
 import { Badge, Button } from '@app/components/ui/mod.ts';
 import { loadAccount } from '@app/lib/account.ts';
+import { redirect } from '@app/lib/calls.ts';
 import { scaffoldAmount, scaffoldDate, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
-import { redirect } from '@app/lib/shop.ts';
 import { loadPurchases, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -17,7 +17,9 @@ function PurchaseRow({ purchase, locale }: { purchase: Purchase; locale?: string
     <li>
       <a href={appRoutes.purchase.href({ path: { token } })}>
         <span class='store-thumbs'>
-          {lines.slice(0, 3).map((line) => <ProductPicture key={line.variantId} image={line.image} />)}
+          {lines.slice(0, 3).map((line) => (
+            <ProductPicture key={line.variantId} image={line.image} />
+          ))}
         </span>
         <span>
           <strong>{orders.map(({ reference }) => reference).join(', ')}</strong>
@@ -58,9 +60,7 @@ function PurchasesPage({ header, account, purchases, locale }: PurchasesProps) {
           </>
         )}
       </header>
-      {purchases.state !== 'ready'
-        ? <StoreUnavailable />
-        : purchases.data.length === 0
+      {purchases.state !== 'ready' ? <StoreUnavailable /> : purchases.data.length === 0
         ? (
           <StoreNotice
             heading='No orders yet'

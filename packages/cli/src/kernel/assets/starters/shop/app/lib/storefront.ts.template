@@ -2,25 +2,17 @@
 import { z } from 'zod';
 import {
   CatalogueInputSchema,
-  catalogueSorts,
   type CatalogueProduct,
+  catalogueSorts,
   CheckoutInputSchema,
   EmailSchema,
   type PricedCart,
 } from '../../../contracts/versions/v1/shop.contract.ts';
 import { loadAccount } from './account.ts';
+import { callContext, explain, type Loaded, read, redirect, refuseForeign } from './calls.ts';
 import { countUnits, readCart, sendCart, writeCart } from './cart.ts';
 import { sessionToken } from './session.ts';
-import {
-  callContext,
-  explain,
-  type Loaded,
-  read,
-  redirect,
-  refuseForeign,
-  shopClient,
-  workers,
-} from './shop.ts';
+import { shopClient, workers } from './shop.ts';
 
 /** What the header of every public page shows. It needs the cookies only. */
 export const storeHeader = (request: Request) => ({

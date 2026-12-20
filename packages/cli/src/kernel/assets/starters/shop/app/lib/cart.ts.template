@@ -8,8 +8,8 @@ import {
   MAX_CART_LINES,
   MAX_QUANTITY,
 } from '../../../contracts/versions/v1/shop.contract.ts';
+import { redirect, refuseForeign } from './calls.ts';
 import { cookieOptions, readCookie } from './session.ts';
-import { redirect, refuseForeign } from './shop.ts';
 
 /** It looks like `12x2.15x1`: the number of a variant and its quantity, for each line. */
 const CART = '{{projectName}}_cart';

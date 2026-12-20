@@ -89,7 +89,7 @@ async function probeAccess(base: string): Promise<Visitor> {
   );
   const customer = await signIn(base, 'maya@example.com', '/admin/orders');
   const closed = await redirectOf(customer, '/admin/orders');
-  assert(closed && closed.startsWith('/sign-in'), 'A customer reached the back office');
+  assert(closed === '/no-access', 'A customer reached the back office');
   assert(
     (await customer.html(closed)).includes('No access to the back office'),
     'A customer does not learn why the back office stays closed',

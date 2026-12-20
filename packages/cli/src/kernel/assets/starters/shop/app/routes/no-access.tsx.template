@@ -1,0 +1,40 @@
+/** The page for somebody who is signed in, but does not work for the shop. */
+import { Button } from '@app/components/ui/mod.ts';
+import { loadAccount } from '@app/lib/account.ts';
+import { redirect } from '@app/lib/calls.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { SignInFrame } from './(_components)/sign-in-frame.tsx';
+
+function NoAccessPage({ email }: { email: string }) {
+  return (
+    <SignInFrame>
+      <h1>No access to the back office</h1>
+      <p>
+        You are signed in as{' '}
+        <strong>{email}</strong>, but this account does not work for the shop. The owner of the shop
+        can add you.
+      </p>
+      <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+        <Button type='link' href={appRoutes.purchases.href()}>Your orders</Button>
+        <Button type='submit' variant='outline'>Sign out</Button>
+      </form>
+    </SignInFrame>
+  );
+}
+
+export const noAccessPage = definePage().withRoute(appRoutes.noAccess)
+  .withMeta(() => ({ title: 'No access | {{projectName}}' }))
+  .withLayer('account', NoAccessPage, {
+    loader: (ctx) => ({ email: (ctx.data as { email: string }).email }),
+  })
+  .withLayout((slots) => slots.account())
+  .withHandler('GET', async (ctx) => {
+    const account = await loadAccount(ctx.req).catch(() => undefined);
+    if (!account) return redirect(appRoutes.signIn.href());
+    if (account.seller) return redirect(appRoutes.dashboard.href());
+    return { data: { email: account.email }, headers: { 'cache-control': 'private, no-store' } };
+  })
+  .build();
+export const { handler, default: page } = noAccessPage;
+export { page as default };

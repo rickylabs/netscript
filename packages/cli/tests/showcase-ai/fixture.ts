@@ -37,8 +37,17 @@ export async function createFixture(): Promise<
     }
   }
   // The session of the assistant comes from the app, as in the real starter.
-  for (const file of ['account.ts', 'session.ts', 'shop.ts']) {
-    const source = await Deno.readTextFile(join(assets, '../app/lib', `${file}.template`));
+  const shared = join(assets, '../../shared/app/lib');
+  const own = join(assets, '../app/lib');
+  for (
+    const [folder, file] of [
+      [own, 'account.ts'],
+      [own, 'shop.ts'],
+      [shared, 'calls.ts'],
+      [shared, 'session.ts'],
+    ] as const
+  ) {
+    const source = await Deno.readTextFile(join(folder, `${file}.template`));
     await write(
       `apps/portal/lib/${file}`,
       renderTemplate(source, { appName: 'portal', projectName: 'my-shop' }),
