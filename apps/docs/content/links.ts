@@ -8,7 +8,10 @@ import type { PassContext } from './site.ts';
  * A link names a page by its address, such as `/guides/ui/change-the-theme/`, or by the path of its
  * Markdown file. A planned page has no Markdown file yet, and its links lead to the current site.
  */
-export function resolveLinks(pages: readonly Page[], context: PassContext): readonly Page[] {
+export function resolveLinks(
+  pages: readonly Page[],
+  context: Omit<PassContext, 'repoRoot' | 'version' | 'codeCheck' | 'contents' | 'coverage'>,
+): readonly Page[] {
   const keys = new Set(pages.map((page) => page.key));
   for (const key of Object.keys(context.planned)) {
     if (keys.has(key)) {

@@ -258,12 +258,10 @@ Deno.test('R4 Size uses shared front matter reader, excludes pipe-free GFM table
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-  // Authored page with type: reference must fail (matching apps/docs/content/front-matter.ts).
+  // A reference page has no steps, so a list of the files that they change is an error.
   const refFm = await checkR4Size({
     file: 'docs/content/guides/jobs/run.md',
-    source: VALID_GUIDE
-      .replace('type: guide', 'type: reference')
-      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
+    source: VALID_GUIDE.replace('type: guide', 'type: reference'),
     tokens: TOKENS,
   });
   assertEquals(refFm.status, 'FAIL');
