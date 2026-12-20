@@ -43,6 +43,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
     const style = shared ? 'style-utility' : `style-${theme}`;
     await expect(root).toHaveAttribute('data-component-style', style);
     await expect(frame.locator('.shop-shortcuts')).toBeVisible({ visible: theme === 'tonal' });
+    await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
     await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
@@ -121,7 +122,44 @@ for (const theme of ['cupertino', 'tonal']) {
       const bar = page.getByRole('group', { name: 'Shortcuts for SO-10480' });
       const add = bar.getByRole('button', { name: 'Add a note' });
       const phone = info.project.use.viewport!.width === 390;
+      const method = page.getByRole('combobox', { name: 'Shipping method' });
+      const review = page.getByRole('button', { name: 'Review orders' });
+      const title = page.getByRole('heading', { name: 'Order SO-10480' });
+      await expect(title).toHaveCSS('font-size', theme === 'tonal' ? '16px' : '17px');
+      await expect(page.locator('#note')).toHaveCSS('text-align', 'start');
+      await expect(method).toHaveValue('express');
+      await method.press('Home');
+      await expect(method).toHaveValue('standard');
+      await method.press('End');
+      await expect(method).toHaveValue('express');
       if (theme === 'tonal') {
+        const avatar = page.locator('.shop-editor-avatar');
+        await expect(avatar).toHaveText('AT');
+        await expect(avatar).toHaveCSS('width', '56px');
+        await expect(avatar).toHaveCSS('clip-path', /^shape\(/);
+        expect((await avatar.boundingBox())!.x).toBeLessThan((await title.boundingBox())!.x);
+        await expect(method).toHaveCSS('border-inline-end-width', '14px');
+        const shipping = page.locator('.ns-field:has(> .ns-field__control > #method)');
+        await expect(shipping).toHaveCSS('height', '56px');
+        await expect(page.locator('.ns-field:has(> .ns-field__control > #email)')).toHaveCSS(
+          'height',
+          '56px',
+        );
+        const line = shipping.locator('.ns-field__control');
+        const thickness = () =>
+          line.evaluate((el) => getComputedStyle(el, '::after').borderBottomWidth);
+        expect(await thickness()).toBe('3px');
+        await method.press('Tab');
+        expect(await thickness()).toBe('1px');
+        const lines = await page.locator('label[for=method]').evaluate((label) => {
+          const text = document.createRange();
+          text.selectNodeContents(label);
+          return text.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(label).lineHeight);
+        });
+        expect(lines).toBeLessThan(1.5);
+        await expect(review).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(review).toHaveCSS('border-radius', '9999px');
         await expect(bar).toHaveCSS('position', phone ? 'static' : 'sticky');
         const wave = progress.locator('[data-part=bar]');
         expect(await wave.evaluate((el) => getComputedStyle(el, '::before').backgroundImage))
@@ -137,6 +175,9 @@ for (const theme of ['cupertino', 'tonal']) {
         if (!phone) await expect(bar).toHaveCSS('width', '292px');
       } else {
         await expect(page.locator('.shop-shortcuts')).toBeHidden();
+        await expect(page.locator('.shop-editor-avatar')).toBeHidden();
+        await expect(page.locator('#email')).toHaveCSS('text-align', phone ? 'start' : 'end');
+        await expect(review).toHaveCSS('padding-inline-start', '0px');
         if (phone) {
           const option = page.locator('.shop-tools .ns-toggle').nth(1);
           await expect(option).toContainText('Awaiting payment');

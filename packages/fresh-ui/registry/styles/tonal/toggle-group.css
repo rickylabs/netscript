@@ -1,6 +1,7 @@
 .ns-toggle-group[data-variant='segmented'] {
   & .ns-toggle {
-    min-block-size: var(--ns-control-height);
+    min-block-size: var(--ns-space-12);
+    font-size: var(--ns-text-body);
     border-radius: var(--ns-tabs-item-radius);
     color: var(--ns-fg);
   }

@@ -4015,6 +4015,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
           "type": "registry:style"
         },
@@ -4053,6 +4057,7 @@
           "alert": "packages/fresh-ui/registry/styles/cupertino/alert.css",
           "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "card": "packages/fresh-ui/registry/styles/grouped/card.css",
           "chart-block": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
           "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
@@ -4084,6 +4089,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/card.css",
           "type": "registry:style"
         },
         {
@@ -4126,6 +4135,7 @@
           "alert": "packages/fresh-ui/registry/styles/tonal/alert.css",
           "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "card": "packages/fresh-ui/registry/styles/grouped/card.css",
           "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
           "progress": "packages/fresh-ui/registry/styles/tonal/progress.css",

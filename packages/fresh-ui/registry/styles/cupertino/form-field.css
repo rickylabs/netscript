@@ -43,7 +43,7 @@
   & .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):not(:disabled) {
     background: transparent;
     border-color: transparent;
-    text-align: end;
+    text-align: start;
     &:focus-visible {
       outline: 2px solid var(--ns-ring);
     }
@@ -58,6 +58,9 @@
       }
       & > .ns-field__control {
         grid-column: 2;
+        & > :is(.ns-input, .ns-select):not(:disabled) {
+          text-align: end;
+        }
       }
       & > :is(.ns-field__error-row, .ns-help-text) {
         grid-column: 1 / -1;
@@ -68,9 +71,6 @@
       &:has(.ns-textarea) > .ns-label {
         align-self: start;
         padding-block-start: var(--ns-space-2);
-      }
-      & > .ns-field__control > .ns-textarea:not(:disabled) {
-        text-align: start;
       }
     }
   }

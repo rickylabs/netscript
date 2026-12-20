@@ -15,9 +15,28 @@
   color: var(--ns-primary-fg);
 }
 
+.ns-card__header:has(> .ns-avatar[data-size='lg']:first-child + .ns-card__title):not(:has(> .ns-card__action)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--ns-space-4);
+  align-items: center;
+
+  & > .ns-avatar {
+    grid-row: 1 / -1;
+    font-size: var(--ns-text-heading);
+  }
+  &:has(> .ns-card__description) {
+    grid-template-rows: auto auto;
+  }
+  & > :is(.ns-card__title, .ns-card__description) {
+    grid-column: 2;
+  }
+}
+
 /* The eight lobes scale with the avatar. Older browsers keep the circle. */
 @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
-  .ns-responsive-table__row[data-state='selected'] .ns-avatar[data-content='initials'] {
+  .ns-responsive-table__row[data-state='selected'] .ns-avatar[data-content='initials'],
+  .ns-card__header > .ns-avatar[data-size='lg'][data-content='initials']:not(:has([data-presence])) {
     border-radius: 0;
     clip-path: shape(from 50% 0,
       curve to 66% 12% with 57% 0 / 59% 10%,

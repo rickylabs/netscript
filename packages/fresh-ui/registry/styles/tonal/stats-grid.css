@@ -2,6 +2,13 @@
   gap: var(--ns-space-1-5);
 }
 
+@container (width >= 10rem) {
+  .ns-stats-grid__label {
+    font-size: var(--ns-text-strong);
+    line-height: var(--ns-leading-strong);
+  }
+}
+
 .ns-stats-grid__icon {
   display: inline-grid;
   place-items: center;
@@ -54,6 +61,7 @@
 
   & > .ns-stats-grid__body {
     padding: var(--ns-hero-pad);
+    padding-block-end: var(--ns-space-3);
   }
 
   & :is(.ns-stats-grid__label, .ns-stats-grid__detail, .ns-stats-grid__delta) {

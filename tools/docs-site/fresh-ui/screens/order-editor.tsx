@@ -148,6 +148,7 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
           >
             <Card class='shop-widget'>
               <Card.Header>
+                <Avatar class='shop-editor-avatar' name={customer} size='lg' aria-hidden='true' />
                 <h2 class='ns-card__title'>Order {id}</h2>
                 <Card.Description>{customer} · {city} · {money(order.total)}</Card.Description>
               </Card.Header>
