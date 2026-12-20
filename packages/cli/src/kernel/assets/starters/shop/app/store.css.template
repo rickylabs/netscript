@@ -75,28 +75,6 @@
   color: var(--ns-muted-fg);
   font-size: .8125rem;
 }
-.store-price {
-  font-variant-numeric: tabular-nums;
-}
-
-/* A picture keeps its own background. In the dark scheme it gets darker, like a photo. */
-.store-picture {
-  display: block;
-  overflow: hidden;
-  aspect-ratio: 4 / 5;
-  border-radius: var(--ns-radius-card);
-  background: var(--ns-muted);
-}
-.store-picture img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-[data-scheme='dark'] .store-picture img {
-  filter: brightness(.82);
-}
-
 /* First page */
 .store-hero {
   display: grid;
@@ -125,26 +103,6 @@
   max-width: 32ch;
   color: var(--ns-muted-fg);
   line-height: 1.6;
-}
-.store-hero > a,
-.store-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: .25rem 1rem;
-  align-content: start;
-  font-size: .9375rem;
-}
-.store-hero > a > .store-picture,
-.store-card > .store-picture {
-  grid-column: 1 / -1;
-  margin-bottom: .5rem;
-}
-.store-hero strong,
-.store-card strong {
-  font-weight: 500;
-}
-.store-card .store-muted {
-  grid-column: 1 / -1;
 }
 .store-section {
   margin-top: clamp(3.5rem, 7vw, 6rem);
@@ -221,21 +179,7 @@
   color: var(--ns-fg);
 }
 .store-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .75rem 1rem;
-  margin-block: 1.25rem 2rem;
-}
-.store-filters > [type='search'] {
-  flex: 1 1 14rem;
-  max-width: 22rem;
-}
-.store-filters > select {
-  flex: 0 1 12rem;
-}
-.store-filters > .ns-choice {
-  align-items: center;
+  margin-block: var(--ns-space-5) var(--ns-space-8);
 }
 .store-grid {
   display: grid;
@@ -304,32 +248,12 @@
   gap: .75rem;
   margin-top: 1.75rem;
 }
-.store-product form .ns-field {
-  --ns-control-height: var(--ns-control-height-lg);
-  --ns-component-input-height: var(--ns-control-height-lg);
-  width: 5.5rem;
-}
 .store-product form > button {
   flex: 1;
   max-width: 20rem;
 }
 .store-facts {
-  margin: 2rem 0 0;
-  border-top: 1px solid var(--ns-border);
-  font-size: .875rem;
-}
-.store-facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: .75rem;
-  border-bottom: 1px solid var(--ns-border);
-}
-.store-facts dt {
-  color: var(--ns-muted-fg);
-}
-.store-facts dd {
-  margin: 0;
+  margin-block-start: var(--ns-space-8);
 }
 
 /* Cart, checkout and orders */
@@ -367,6 +291,7 @@
 }
 .store-cart form {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
   margin-top: 1rem;
@@ -374,39 +299,6 @@
 .store-problem {
   color: var(--ns-destructive-text);
   font-size: .8125rem;
-}
-.store-quantity {
-  display: inline-grid;
-  grid-template-columns: 2.25rem 2.25rem 2.25rem;
-  align-items: center;
-  border: 1px solid var(--ns-input-border);
-  border-radius: var(--ns-radius-control);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-.store-quantity button {
-  display: grid;
-  place-items: center;
-  height: 2.25rem;
-  cursor: pointer;
-}
-.store-quantity button:hover:not(:disabled) {
-  background: var(--ns-muted);
-}
-.store-quantity button:disabled {
-  color: var(--ns-muted-fg);
-  cursor: not-allowed;
-  opacity: .5;
-}
-.store-remove {
-  color: var(--ns-muted-fg);
-  cursor: pointer;
-  font-size: .8125rem;
-  text-decoration: underline;
-  text-underline-offset: .25rem;
-}
-.store-remove:hover {
-  color: var(--ns-fg);
 }
 .store-summary {
   display: grid;
@@ -429,27 +321,6 @@
   font-size: .9375rem;
   font-style: normal;
   line-height: 1.6;
-}
-.store-totals {
-  display: grid;
-  gap: .625rem;
-  margin: 0;
-  font-size: .9375rem;
-}
-.store-totals > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.store-totals > div:nth-child(2) {
-  padding-top: .75rem;
-  border-top: 1px solid var(--ns-border);
-  font-size: 1.125rem;
-  font-weight: 500;
-}
-.store-totals dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
 }
 .store-form {
   display: grid;
@@ -596,17 +467,6 @@
   }
 }
 @media (max-width: 40rem) {
-  .store-hero > a,
-  .store-card {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .store-filters > [type='search'] {
-    flex-basis: 100%;
-    max-width: none;
-  }
-  .store-filters > button {
-    margin-left: auto;
-  }
   .store-header {
     flex-wrap: wrap;
     justify-content: space-between;

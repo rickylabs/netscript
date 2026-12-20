@@ -1,4 +1,4 @@
-import { Badge, Button, DetailLayout, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { Badge, Button, DetailLayout, EmptyState, Facts, PageHeader, Price, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { scaffoldAmount, scaffoldDate, scaffoldInitials, scaffoldLocale, scaffoldStatuses } from '@app/lib/scaffold-contract.ts';
 import { loadFulfilment, loadOrder } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
@@ -13,7 +13,7 @@ interface OrderProps {
 }
 
 function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) {
-  const money = (value: number) => scaffoldAmount(value, order.currency, locale);
+  const money = (amount: number) => <Price amount={amount} currency={order.currency} locale={locale} />;
   return (
     <section class='workspace-section'>
       <header class='workspace-section-heading'>
@@ -44,12 +44,11 @@ function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) 
           { key: 'total', label: 'Total', align: 'end', cell: (line) => money(line.total) },
         ]}
       />
-      <dl class='shop-totals'>
-        <div>
-          <dt>{order.status === 'refunded' ? 'Refunded' : 'Order total'}</dt>
-          <dd>{money(Math.abs(order.amount))}</dd>
-        </div>
-      </dl>
+      <Facts class='shop-totals'>
+        <Facts.Row label={order.status === 'refunded' ? 'Refunded' : 'Order total'} strong>
+          {money(Math.abs(order.amount))}
+        </Facts.Row>
+      </Facts>
     </section>
   );
 }
@@ -115,18 +114,11 @@ function OrderAside({ order, locale }: { order: OrderDetail; locale?: string }) 
         <header class='workspace-section-heading'>
           <h2>Order</h2>
         </header>
-        <dl class='workspace-details shop-facts'>
-          {[
-            ['Reference', order.reference],
-            ['Created', scaffoldDate(order.createdAt, locale, true)],
-            ['Last updated', scaffoldDate(order.updatedAt, locale, true)],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <Facts align='start' divided={false}>
+          <Facts.Row label='Reference'>{order.reference}</Facts.Row>
+          <Facts.Row label='Created'>{scaffoldDate(order.createdAt, locale, true)}</Facts.Row>
+          <Facts.Row label='Last updated'>{scaffoldDate(order.updatedAt, locale, true)}</Facts.Row>
+        </Facts>
       </section>
       <Refund order={order} locale={locale} />
     </>
