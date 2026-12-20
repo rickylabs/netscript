@@ -41,6 +41,36 @@ Five roles have a fixed form:
 
 An error stops the build and names the file and the line.
 
+## Markdown copies and the reference
+
+The build writes files for coding agents beside the HTML:
+
+| File         | Content                                                                         |
+| ------------ | ------------------------------------------------------------------------------- |
+| `index.md`   | The Markdown copy of a page, in the folder of its `index.html`                  |
+| `llms.txt`   | The pages by task, then the modules of the packages and the commands of the CLI |
+| `pages.json` | The list of pages in the form of the tool `list_docs` of the MCP server         |
+
+The build compares each copy with its HTML. A heading, a code block, a link or a name in code that
+only one of them has stops the build.
+
+The reference has one page for each exported module and one for each command. It comes from
+`deno doc` and from the command definitions of the CLI, so correct a text in the JSDoc comment or in
+the command. Its pages have a Markdown copy and no HTML yet. A page in `docs/content/` with the same
+address replaces the generated one.
+
+```bash
+deno task reference                          # names without a description, for each package
+deno task reference --list @netscript/sdk    # those names with their file and line
+deno task reference @netscript/sdk/client    # the generated page of a module
+deno task reference "netscript service add"  # the generated page of a command
+```
+
+`symbols` and `commands` in the front matter of a page must name an export and a command that exist.
+
+`.generated/reference/` keeps the records of a package until its files, a workspace package that it
+imports or `deno.lock` change.
+
 ## Theme
 
 The site uses the theme `netscript` from `@netscript/fresh-ui`. `client.ts` loads its tokens and the
@@ -59,6 +89,7 @@ order: the styles of the component and the file with the same name in
    of the other themes and the values that no rule reads.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
    A page that loads more than the limits in `tasks/page-weight.ts` stops the build.
+4. `tasks/agent-files.ts` writes the Markdown copies, `llms.txt` and `pages.json`.
 
 The scripts in `client/` open the menu, switch the theme, copy code and mark the section that the
 reader sees. Without them, the menu and "On this page" are links to the same lists on the page.
