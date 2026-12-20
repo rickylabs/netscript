@@ -6,6 +6,7 @@ import {
   readStyledComponents,
   sharedRules,
 } from '../../scripts/style-coverage.ts';
+import type { ContractProp } from '../../src/contracts/component-contract.ts';
 import type { Registry } from '../../src/registry/registry-contract.ts';
 
 const registry: Registry = JSON.parse(
@@ -35,10 +36,17 @@ const css = `/* The button */
     border-radius: 0;
   }
 }
+
+@container (width < 20rem) {
+  :root:where([data-theme='studio-utility']) .ns-btn {
+    border-radius: 0;
+  }
+}
 `;
 const contract = {
   props: {
-    size: { kind: 'enum', values: ['sm', 'md'], description: 'Height.' },
+    size: { kind: 'enum', values: ['sm', 'md', 'lg'], description: 'Height.' },
+    height: { kind: 'number', default: 320 },
     onPress: { kind: 'callback' },
   },
   attributes: { 'data-size': { values: ['sm', 'md', 'lg'], plannedValues: ['lg'] } },
@@ -54,11 +62,13 @@ Deno.test('a theme that names a style needs a list with every component', async 
   const components = await readStyledComponents(registry);
   const named = {
     ...registry,
-    items: registry.items.map((item) =>
-      item.name === 'theme-cupertino'
-        ? { ...item, meta: { ...item.meta, preset: { style: 'style-cupertino' } } }
-        : item
-    ),
+    items: registry.items.map((item) => ({
+      ...item,
+      meta: {
+        ...item.meta,
+        preset: item.name === 'theme-cupertino' ? { style: 'style-cupertino' } : undefined,
+      },
+    })),
   };
   const list = Object.fromEntries(components.map(({ name, fingerprint }) => [name, fingerprint]));
   assertEquals(await checkStyles(named, () => Promise.resolve(list)), []);
@@ -104,13 +114,17 @@ Deno.test('the shared rules leave out comments and the rules of Studio Utility',
 
 Deno.test('a fingerprint changes with the look and not with the words', async () => {
   const before = await fingerprint(contract, [css]);
-  const { size } = contract.props;
+  const size = contract.attributes['data-size'];
+  const withSize = (change: Partial<ContractProp>) => ({
+    ...contract,
+    props: { ...contract.props, size: { ...contract.props.size, ...change } },
+  });
   const same = [
     fingerprint(contract, [
       css.replace('The button', 'A button').replaceAll('radius: 0', 'radius: 1px'),
     ]),
-    fingerprint({ ...contract, props: { size: { ...size, values: ['md', 'sm'] } } }, [css]),
-    fingerprint({ ...contract, props: { size: { ...size, default: 'sm' } } }, [css]),
+    fingerprint(withSize({ values: ['md', 'sm'] }), [css]),
+    fingerprint(withSize({ default: 'sm' }), [css]),
   ];
   const changed = [
     fingerprint(contract, [css.replace('padding', 'margin')]),
@@ -122,7 +136,15 @@ Deno.test('a fingerprint changes with the look and not with the words', async ()
       { ...contract, attributes: { 'data-size': { values: ['sm', 'md', 'lg'] } } },
       [css],
     ),
-    fingerprint({ ...contract, props: { size: { ...size, values: ['sm'] } } }, [css]),
+    fingerprint(withSize({ values: ['sm'] }), [css]),
+    fingerprint(
+      { ...contract, props: { ...contract.props, height: { kind: 'number', default: 517 } } },
+      [css],
+    ),
+    fingerprint(
+      { ...contract, attributes: { 'data-size': { ...size, parts: ['label'] } } },
+      [css],
+    ),
     fingerprint({ ...contract, slots: [{ name: 'children', part: 'root' }] }, [css]),
   ];
   for (const result of same) assertEquals(await result, before);

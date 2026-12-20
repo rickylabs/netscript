@@ -3,7 +3,7 @@
  * component that somebody looked at in this style, with a fingerprint of its contract and its CSS.
  *
  * - `styles:check` fails when a component is new, changed or gone since then. It reads the styles that
- *   a theme names, and a new default value does not count: a style draws every value.
+ *   a theme names. Another default among listed values does not count: a style draws all of them.
  * - `styles:seen <style> [component ...]` writes the fingerprints after you looked.
  */
 import type {
@@ -33,24 +33,34 @@ const COMPONENT_PAGE = 'the component page /design-system/components/ of the doc
 export function sharedRules(css: string): readonly string[] {
   return parseTopLevelCssBlocks(css)
     .filter(({ kind, header }) => kind !== 'comment' && !header.startsWith(UTILITY_RULE))
-    .map(({ kind, raw, header, body }) =>
-      kind === 'at-rule' && body.trim() !== ''
-        ? `${header} { ${sharedRules(body).join(' ')} }`
-        : normalizeSelector(raw)
-    );
+    .flatMap(({ kind, raw, header, body }) => {
+      if (kind !== 'at-rule' || body.trim() === '') return normalizeSelector(raw);
+      const rules = sharedRules(body);
+      return rules.length > 0 ? `${header} { ${rules.join(' ')} }` : [];
+    });
 }
 
 type DrawnContract = Pick<ComponentContract, 'props' | 'parts' | 'attributes' | 'slots'>;
 
-/** Everything in a contract that a style can draw. Callbacks, defaults, prose and plans do not count. */
+/**
+ * Everything in a contract that a style can draw. Callbacks, prose and plans do not count. A default
+ * counts when the values are not listed, such as a height.
+ */
 function drawnContract({ props, parts, attributes, slots }: DrawnContract): readonly string[][] {
-  const line = (name: string, values: readonly string[] = []) =>
-    [name, ...[...values].sort()].join(' ');
+  const line = (name: string, ...lists: readonly (readonly unknown[] | undefined)[]) =>
+    [name, ...lists.map((values = []) => values.map(String).sort().join(' '))].join(' | ');
+  const planned = (attribute: string) => attributes[`data-${attribute}`]?.plannedValues ?? [];
   return [
     Object.entries(props).filter(([, { kind }]) => kind !== 'callback')
-      .map(([name, { values }]) => line(name, values)),
-    Object.entries(attributes).map(([name, { values, plannedValues = [] }]) =>
-      line(name, values.filter((value) => !plannedValues.includes(value)))
+      .map(([name, { kind, values, default: value }]) =>
+        line(
+          name,
+          values?.filter((value) => !planned(name).includes(value)),
+          kind === 'number' || kind === 'text' ? [value] : [],
+        )
+      ),
+    Object.entries(attributes).map(([name, { values, plannedValues = [], parts }]) =>
+      line(name, values.filter((value) => !plannedValues.includes(value)), parts)
     ),
     parts.filter(({ planned }) => !planned).map(({ name }) => name),
     slots.map(({ name, part }) => line(name, [part])),
