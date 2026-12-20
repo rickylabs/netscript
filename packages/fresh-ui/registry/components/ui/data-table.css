@@ -277,12 +277,8 @@
   & .ns-data-grid__row + .ns-data-grid__row {
     margin-block-start: var(--ns-table-row-gap);
   }
-}
-:where(:root[data-theme='studio'], :root[data-theme='studio-utility']) .ns-card.ns-data-table {
-  background: var(--ns-studio-table-bg);
-}
-:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
+
+  /* Type and states of a row. */
   & [data-scope='data-table'][data-part='row'] {
     font-family: var(--ns-font-sans);
     font-size: var(--ns-text-body);
@@ -326,10 +322,10 @@
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']) {
     position: relative;
     /* Inset paint keeps generated boxes out of native subgrid row placement. */
-    box-shadow: inset var(--ns-space-0-5) 0 0 var(--ns-marker);
+    box-shadow: inset calc(var(--ns-deco-marker) * var(--ns-space-0-5)) 0 0 var(--ns-marker);
   }
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']):dir(rtl) {
-    box-shadow: inset calc(-1 * var(--ns-space-0-5)) 0 0 var(--ns-marker);
+    box-shadow: inset calc(var(--ns-deco-marker) * -1 * var(--ns-space-0-5)) 0 0 var(--ns-marker);
   }
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']):hover {
     background-color: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
@@ -354,6 +350,9 @@
     flex-direction: row;
     align-items: center;
   }
+}
+:where(:root[data-theme='studio'], :root[data-theme='studio-utility']) .ns-card.ns-data-table {
+  background: var(--ns-studio-table-bg);
 }
 
 /* One wide table grid sizes intrinsic tracks once; narrow rows keep their

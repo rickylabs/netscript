@@ -101,6 +101,22 @@ test('data-grid/the-header-of-numbers-stands-above-them', async ({ page }) => {
   expect(new Set(ends).size).toBe(1);
 });
 
+test('data-grid/rows-show-their-state-in-every-theme', async ({ page }) => {
+  await setTheme(page, 'bloom', {
+    '--ns-deco-marker': '0',
+    '--ns-table-hover': 'rgb(7, 8, 9)',
+    '--ns-selected': 'rgb(10, 11, 12)',
+  });
+  const rows = page.getByRole('table', { name: 'Latest orders' }).locator('tbody tr');
+  await rows.first().hover();
+  await expect(rows.first()).toHaveCSS('background-color', 'rgb(7, 8, 9)');
+  await expect(rows.last()).toHaveCSS('background-color', 'rgb(10, 11, 12)');
+  // The bar at the start of a chosen row belongs to themes with a marker.
+  await expect(rows.last()).toHaveCSS('box-shadow', / 0px 0px 0px 0px inset$/);
+  await setTheme(page, 'bloom', { '--ns-deco-marker': '1' });
+  await expect(rows.last()).toHaveCSS('box-shadow', / 2px 0px 0px 0px inset$/);
+});
+
 test('card/one-surface-except-in-studio', async ({ page }) => {
   const footer = page.getByRole('region', { name: 'Card' }).locator('.ns-card__footer');
   await expect(footer).toHaveCSS('border-top-style', 'solid');

@@ -779,8 +779,8 @@ test('data-table/shared-tracks-align-intrinsic-actions-and-selection-without-off
                 return {
                   background: style.backgroundColor,
                   expected: getComputedStyle(probe).color,
-                  ruleWidth: parseFloat(style.borderBottomWidth),
-                  ruleStyle: style.borderBottomStyle,
+                  rule: style.backgroundImage,
+                  ruleHeight: parseFloat(style.backgroundSize.split(' ')[1]),
                   fits: Array.from(row.querySelectorAll('button, input'), (control) => {
                     const box = control.getBoundingClientRect();
                     return box.left >= bounds.left - 0.75 && box.right <= bounds.right + 0.75;
@@ -791,8 +791,8 @@ test('data-table/shared-tracks-align-intrinsic-actions-and-selection-without-off
               }
             });
             expect(paint.background).toBe(paint.expected);
-            expect(paint.ruleWidth).toBeGreaterThan(0);
-            expect(paint.ruleStyle).toBe('solid');
+            expect(paint.rule).toContain('linear-gradient');
+            expect(paint.ruleHeight).toBeGreaterThan(0);
             expect(paint.fits.every(Boolean)).toBe(true);
           }
           const sort = table.getByRole('button', { name: 'Sort name', exact: true });

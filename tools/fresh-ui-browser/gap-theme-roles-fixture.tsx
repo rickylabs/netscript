@@ -59,7 +59,7 @@ export function ThemeRoles() {
             <DataGrid
               label='Latest orders'
               columns={columns}
-              rows={orders.map((data) => ({ id: data.id, data }))}
+              rows={orders.map((data) => ({ id: data.id, data, selected: data.id === 'SO-10480' }))}
             />
           </DataTable.Body>
           <DataTable.Footer>1 to 3 of 3,182</DataTable.Footer>
