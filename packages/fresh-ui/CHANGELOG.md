@@ -116,6 +116,20 @@
   `ns2_studio-cloud.primary-0f7a5a.icons-sharp`. `THEME_SETTINGS` lists the settings.
 - `generateBrandTheme` without a setting returns the stylesheet of the theme, without the brand
   block. It threw an error before.
+- Add `gray`, `tint` and `ground` surface settings to `generateBrandTheme`, `ThemeSettings`,
+  `THEME_SETTINGS`, and `ui:theme` (`--gray`, `--tint`, `--ground`). `gray` sets the neutral hue
+  (`neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to
+  `hue-359`) across core, component and active design-language neutral surfaces, borders and quiet
+  text while leaving brand, status, chart and code roles unchanged. `tint` (`low`, `medium`, `high`;
+  `medium` is omitted from codes) scales that chroma or the theme's own gray chroma. `ground`
+  (`white`, `soft`, `tinted`, `paper`, `deep`) sets the page, card, surface, border and top-bar
+  lightness relation. Foregrounds and control borders that miss WCAG AA on the new surfaces move to
+  the closest passing shade and appear in `adjustments`.
+- Theme codes read settings in any order and write `primary`, `primary-dark`, `gray`, `tint`,
+  `ground` and `icons` in that order, for example
+  `ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted`. Export `THEME_GRAY_NAMES`,
+  `THEME_TINT_LEVELS`, `THEME_GROUND_PRESETS`, `ThemeGrayName`, `ThemeTintLevel` and
+  `ThemeGroundPreset` from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`.
 
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,

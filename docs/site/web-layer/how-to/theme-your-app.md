@@ -115,7 +115,9 @@ netscript ui:theme --primary "#0f7a5a"
 Buttons keep the color in light mode. Where it has too little contrast, for example as link text,
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
-yourself. `--radius` and `--font` set the corners and the font.
+yourself. `--gray`, `--tint`, and `--ground` adjust the neutral surface hue, tint strength, and
+page-to-card lightness relation in both schemes. `--radius` and `--font` set the corners and the
+font.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.
@@ -144,6 +146,9 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | --- | --- | --- |
 | `primary` | Brand color, six hex digits without `#` | The color of the preset |
 | `primary-dark` | Brand color in dark mode, six hex digits without `#` | `primary`, made lighter where it is hard to see |
+| `gray` | `neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359` | The neutral gray of the preset |
+| `tint` | `low`, `medium`, or `high` | `medium` |
+| `ground` | `white`, `soft`, `tinted`, `paper`, or `deep` | The page and card lightness of the preset |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,
