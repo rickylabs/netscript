@@ -200,10 +200,13 @@ embedding host: clean shutdown returns and failures reject with `PluginError`.
 
 Under `deno run --watch`, the Deno watcher outlives `Deno.exit` and waits for a file change. Generated
 Aspire hosts set `NETSCRIPT_WATCH_MODE=true` for watched children, so a stop signal ends the whole
-process with `SIGKILL` once cleanup is finished. Set it yourself when you run a child with `--watch`
-under another process manager, and only together with `--watch`: the signal replaces the exit codes
-above, and telemetry that is not exported yet is lost. Aspire waits about 15 seconds for a stop, so a
-child that drains longer can still make an Aspire restart fail.
+process with `SIGKILL` once cleanup is finished, at the earliest one second after the signal. The
+watcher sends the same signal before it reloads a changed file, and gives the running code 500
+milliseconds. A child that still runs after one second was asked to stop, not to reload. Set the
+variable yourself when you run a child with `--watch` under another process manager, and only
+together with `--watch`: the signal replaces the exit codes above, and telemetry that is not exported
+yet is lost. Aspire waits about 15 seconds for a stop, so a child that drains longer can still make
+an Aspire restart fail.
 
 The optional `PluginServiceContext.dispose` callback belongs to the host. The context factory
 memoizes it but never closes lazy KV or database accessors implicitly. A service signal runs that

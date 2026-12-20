@@ -17,7 +17,9 @@ import { FileChildRestartHistory } from '../adapters/file-child-restart-history.
  * any shutdown deadline. Set exitOnShutdown to false when a host owns termination.
  * Generated Aspire hosts set NETSCRIPT_WATCH_MODE for children that run under deno --watch.
  * There a stop signal ends the process with SIGKILL after cleanup, because the Deno watcher
- * would otherwise outlive Deno.exit and wait for a file change.
+ * would otherwise outlive Deno.exit and wait for a file change. The process waits one second
+ * first: the watcher sends the same signal before it reloads a changed file, and then replaces
+ * the running code within that second.
  *
  * @example
  * ```ts
@@ -194,8 +196,12 @@ export async function runChildHealthProcess(
   }
   const exitCode = timedOut ? 2 : terminal || cleanupFailed ? 1 : 0;
   if (options.exitOnShutdown !== false) {
-    // The watcher survives Deno.exit, and any remaining listener would swallow a second SIGTERM.
     if (stopRequested && runsUnderWatcher()) {
+      // A reload sends the same signal and ends this code during the wait. Code that still runs
+      // afterwards was asked to stop. The watcher survives Deno.exit, and any remaining listener
+      // would swallow a second SIGTERM.
+      const reloadDeadline = (shutdownStarted ?? performance.now()) + WATCHER_RELOAD_MS;
+      await new Promise((resolve) => setTimeout(resolve, reloadDeadline - performance.now()));
       Deno.kill(Deno.pid, 'SIGKILL');
     }
     Deno.exit(exitCode);
@@ -208,6 +214,9 @@ export async function runChildHealthProcess(
     );
   }
 }
+
+/** The Deno watcher gives the running code 500 ms after the signal, then loads the changed files. */
+const WATCHER_RELOAD_MS = 1_000;
 
 /** Children without permission to read the variable keep the ordinary exit. */
 function runsUnderWatcher(): boolean {

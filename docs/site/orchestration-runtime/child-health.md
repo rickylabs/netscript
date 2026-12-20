@@ -105,7 +105,8 @@ Exit codes are 0 for a clean drain, 1 for failure and 2 for any shutdown deadlin
 exitOnShutdown to false when a host owns termination. Generated Aspire hosts set
 NETSCRIPT_WATCH_MODE for children that run under deno --watch. There a stop signal ends the process
 with SIGKILL after cleanup, because the Deno watcher would otherwise outlive Deno.exit and wait for
-a file change.
+a file change. The process waits one second first: the watcher sends the same signal before it
+reloads a changed file, and then replaces the running code within that second.
 
 Example:
 
