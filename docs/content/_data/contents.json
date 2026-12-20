@@ -3,7 +3,11 @@
     {
       "title": "Start",
       "groups": [
-        { "title": "Starters", "pages": ["starters/shop"] },
+        { "title": "Getting started", "pages": ["start/create-a-project"] },
+        {
+          "title": "Starters",
+          "pages": ["starters/shop", "starters/assistant", "starters/analytics"]
+        },
         { "title": "Benchmarks", "pages": ["benchmarks"] }
       ]
     },

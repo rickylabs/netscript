@@ -212,7 +212,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
       print(
-        `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed (advisory best-effort static check — a pass does not guarantee rendered contrast).`,
+        `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed in the static check. Check the rendered contrast in the browser.`,
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
