@@ -21,6 +21,8 @@ export interface ResponsiveTableProps<Row>
   columns: readonly ResponsiveTableColumn<Row>[];
   rows: readonly Row[];
   getRowKey: (row: Row, index: number) => string | number;
+  /** Highlights the selected rows. Supply a labeled control such as a checkbox in a cell. */
+  isRowSelected?: (row: Row, index: number) => boolean;
   caption?: Renderable;
   /** Keep the caption as the name of the table for screen readers, without showing it. */
   captionHidden?: boolean;
@@ -44,6 +46,7 @@ export function ResponsiveTable<Row>(
     columns,
     rows,
     getRowKey,
+    isRowSelected,
     caption,
     captionHidden = false,
     emptyState = 'No records to display.',
@@ -112,6 +115,7 @@ export function ResponsiveTable<Row>(
               : rows.map((row, rowIndex) => (
                 <tr
                   key={getRowKey(row, rowIndex)}
+                  data-state={isRowSelected?.(row, rowIndex) ? 'selected' : undefined}
                   class='ns-responsive-table__row'
                   data-part='row'
                   data-scope='table'

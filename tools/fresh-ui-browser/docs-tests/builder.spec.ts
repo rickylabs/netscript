@@ -1000,14 +1000,20 @@ test('JSON preview, paste, edit, download and file import keep the document loca
   expect(file.suggestedFilename()).toBe('studio-cloud.json');
   await openCode(page, JSON.stringify({ version: 2, theme: 'tonal', settings: {} }));
   await expect(code(page)).toHaveValue('ns2_tonal');
+  const config = page.locator('[data-written-config]');
+  await expect(config).toContainText('"style": "style-tonal"');
+  await expect(preview(page)).toHaveAttribute('data-component-style', 'style-tonal');
   const choose = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Open JSON file' }).click();
   await (await choose).setFiles(await file.path());
   await expect(code(page)).toHaveValue(edited);
+  await expect(config).toContainText('"style": "style-utility"');
+  await expect(preview(page)).toHaveAttribute('data-component-style', 'style-utility');
   await expect(preview(page)).toHaveAttribute('data-icons', 'minimal');
   await page.getByRole('button', { name: 'Undo', exact: true }).filter({ visible: true }).first()
     .click();
   await expect(code(page)).toHaveValue('ns2_tonal');
+  await expect(preview(page)).toHaveAttribute('data-component-style', 'style-tonal');
   await page.locator('[data-theme-file]').setInputFiles(await file.path());
   await expect(code(page)).toHaveValue(edited);
   await openCode(page, JSON.stringify({ ...doc, settings: { icons: 'unknown' } }));

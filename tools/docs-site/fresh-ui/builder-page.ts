@@ -9,11 +9,11 @@ import {
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   BRAND_CHOICES,
-  COMPONENT_STYLES,
   type ComponentCatalog,
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
+  DEFAULT_STYLE,
   GRAY_CHOICES,
   GROUND_CHOICES,
   ICON_LIBRARIES,
@@ -269,9 +269,9 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
       e(preset.id)
     }"${preset.id === current.id ? ' checked' : ''} data-code="${e(preset.code)}" data-label="${
       e(label(preset))
-    }" data-language="${e(preset.language)}" data-words="${
-      e(`${label(preset)} ${preset.id} ${preset.accent}`)
-    }"${
+    }"${preset.style ? ` data-style="${e(preset.style)}"` : ''} data-language="${
+      e(preset.language)
+    }" data-words="${e(`${label(preset)} ${preset.id} ${preset.accent}`)}"${
       preset.swatch
         ? ` data-primary="${e(preset.swatch.light.primary)}" data-primary-dark="${
           e(preset.swatch.dark.primary)
@@ -710,7 +710,7 @@ function commandSection(cli: string, preset: PresetChoice): string {
         ],
         [
           code('components.json'),
-          `<code data-written-config>"style": "${COMPONENT_STYLES[0].id}"</code>`,
+          `<code data-written-config>"style": "${e(preset.style ?? DEFAULT_STYLE)}"</code>`,
         ],
         [code('fresh-ui.lock.json'), 'The state of each file, for later updates.'],
         [

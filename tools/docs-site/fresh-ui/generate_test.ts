@@ -52,6 +52,7 @@ const page: ComponentPage = {
 const catalog: ComponentCatalog = {
   inputHash: 'current',
   componentCssSources: [],
+  styleCssSources: {},
   components: [page],
   presets: [{
     id: 'studio-utility',
@@ -195,7 +196,7 @@ Deno.test('the builder opens the catalog, file contents and preview links as com
 
 Deno.test('every registered theme and flavor is a selectable, renderable builder choice', async () => {
   const registry: {
-    items: { type: string; meta?: { preset?: { id?: string; flavor?: string } } }[];
+    items: { type: string; meta?: { preset?: { id?: string; flavor?: string; style?: string } } }[];
   } = JSON.parse(
     await Deno.readTextFile(new URL('../../../packages/fresh-ui/registry.json', import.meta.url)),
   );
@@ -206,6 +207,13 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   // Registry themes, token presets and builder choices are the same set; none can drift.
   assertEquals([...new Set(themes.map((theme) => theme!.id!))].sort(), [...ids].sort());
   assertEquals(TOKEN_PRESETS.map((preset) => preset.id).sort(), [...ids].sort());
+  for (const preset of presets) {
+    assertEquals(preset.style, themes.find((theme) => theme?.id === preset.id)?.style, preset.id);
+    if (!preset.style) continue;
+    const legacy = (style: string) => encodeUiPreset({ version: 1, theme: preset.id, style });
+    assertEquals((await readChoice(legacy(preset.style), ids)).theme, preset.id);
+    await assertRejects(() => readChoice(legacy('style-utility'), ids), Error, 'component style');
+  }
   const flavors = themes.filter((theme) => theme!.flavor).map((theme) => theme!.flavor!);
   assert(flavors.length >= 7, 'Studio flavors are registered');
   for (const flavor of flavors) {
@@ -214,6 +222,7 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   const catalog: ComponentCatalog = {
     inputHash: 'current',
     componentCssSources: [],
+    styleCssSources: {},
     components: [],
     presets,
     icons: iconSamples(),

@@ -60,45 +60,12 @@ export interface ShopFigure {
   readonly label: string;
   readonly value: string;
   readonly change: string;
+  readonly weeks: readonly number[];
+  readonly accent: 'primary' | 'success' | 'warning' | 'destructive';
   readonly tone: 'success' | 'destructive';
   readonly detail: string;
   readonly icon: IconName;
 }
-
-export const FIGURES: readonly ShopFigure[] = [
-  {
-    label: 'Revenue',
-    value: '$284,920',
-    change: '+8.2%',
-    tone: 'success',
-    detail: 'from $263,327',
-    icon: 'wallet',
-  },
-  {
-    label: 'Orders',
-    value: '3,182',
-    change: '+4.1%',
-    tone: 'success',
-    detail: 'from 3,057',
-    icon: 'cart',
-  },
-  {
-    label: 'Average order',
-    value: '$89.54',
-    change: '+3.9%',
-    tone: 'success',
-    detail: 'from $86.14',
-    icon: 'receipt',
-  },
-  {
-    label: 'Refund rate',
-    value: '1.8%',
-    change: '+0.2 pts',
-    tone: 'destructive',
-    detail: '57 orders',
-    icon: 'undo',
-  },
-];
 
 /** Revenue of each week, in dollars, with the first day of the week. */
 export const WEEKS = [
@@ -108,6 +75,53 @@ export const WEEKS = [
   { label: '21 Nov', value: 71076, tone: 'primary' },
   { label: '28 Nov', value: 53321, tone: 'primary' },
 ] as const;
+
+// Weekly counts add up to the totals above.
+const orders = [582, 615, 608, 769, 608];
+const refunds = [9, 10, 13, 14, 11];
+
+export const FIGURES: readonly ShopFigure[] = [
+  {
+    label: 'Revenue',
+    value: '$284,920',
+    change: '+8.2%',
+    tone: 'success',
+    detail: 'from $263,327',
+    accent: 'primary',
+    weeks: WEEKS.map(({ value }) => value),
+    icon: 'wallet',
+  },
+  {
+    label: 'Orders',
+    value: '3,182',
+    change: '+4.1%',
+    tone: 'success',
+    detail: 'from 3,057',
+    accent: 'success',
+    weeks: orders,
+    icon: 'cart',
+  },
+  {
+    label: 'Average order',
+    value: '$89.54',
+    change: '+3.9%',
+    tone: 'success',
+    detail: 'from $86.14',
+    accent: 'warning',
+    weeks: WEEKS.map(({ value }, week) => value / orders[week]),
+    icon: 'receipt',
+  },
+  {
+    label: 'Refund rate',
+    value: '1.8%',
+    change: '+0.2 pts',
+    tone: 'destructive',
+    detail: '57 orders',
+    accent: 'destructive',
+    weeks: refunds.map((count, week) => count / orders[week] * 100),
+    icon: 'undo',
+  },
+];
 
 /** Revenue of each category, in dollars. */
 export const CATEGORIES = [

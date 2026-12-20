@@ -141,5 +141,6 @@ preview inventory.
    that goes back to the theme. Add it to shuffle in `builder-state.ts`.
 3. Let the preview draw it, so that the page shows what the commands write.
 
-`COMPONENT_STYLES` lists the component styles that a theme code can name. Utility is the only one.
+The preset names its component style. The preview loads the same stylesheets that `ui:apply` adds
+to the app. Cupertino and Tonal each have their own style. Other presets use the shared Utility rules.
 A code with an unknown setting or value fails with a message. The builder never drops a part of it.

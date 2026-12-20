@@ -20,7 +20,8 @@ import {
   themePreviewFragment,
   writeThemeJson,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-document.ts';
-import { COMPONENT_STYLES, DEFAULT_ICON_LIBRARY } from './catalog.ts';
+import { tokenPreset } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_STYLE } from './catalog.ts';
 
 /** What a code, a shared link or a theme id selects in the builder. */
 export interface BuilderChoice {
@@ -77,8 +78,8 @@ export async function readChoice(
     throw new Error('Choose a shipped theme preset.');
   }
   const { theme, style, font, iconLibrary: icons } = preset;
-  if (style && !COMPONENT_STYLES.some(({ id }) => id === style)) {
-    throw new Error('Only Utility component style is available.');
+  if (style && style !== (tokenPreset(theme).style ?? DEFAULT_STYLE)) {
+    throw new Error('Choose the component style supplied by this theme.');
   }
   if (font) throw new Error('This builder uses the fonts supplied by each preset.');
   // Writing the code checks the icon set.
