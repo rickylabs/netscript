@@ -124,8 +124,8 @@ Deno.test('ai scaffold emitters have focused golden content', () => {
     (byPath.get('ai/islands/ChatIsland.tsx') ?? '').includes('createNetScriptChatConnection'),
     false,
   );
-  assertStringIncludes(byPath.get('ai/routes/api/ai/chat-stream.ts') ?? '', 'aiContractV1');
-  assertStringIncludes(byPath.get('ai/routes/api/ai/chat-stream.ts') ?? '', 'createAiRouter');
+  assertStringIncludes(byPath.get('ai/routes/api/ai/chat-stream.ts') ?? '', 'handleChatRequest');
+  assertEquals(byPath.get('ai/routes/api/ai/chat-stream.ts')?.includes('createAiRouter'), false);
   assertEquals(
     (byPath.get('ai/routes/api/ai/chat-stream.ts') ?? '').includes('/api/plugins/ai/chat'),
     false,
@@ -299,14 +299,10 @@ Deno.test('ai stream route threads AbortSignal and exposes stop() (F-13)', () =>
   );
   const source = streamRoute ? artifactText(streamRoute) : '';
 
-  assertStringIncludes(source, 'request.signal');
+  assertEquals(source.includes('request.signal'), false);
+  assertEquals(source.includes('sessionId'), false);
   assertStringIncludes(source, 'loop.stop()');
-  assertStringIncludes(source, "from '@netscript/plugin-ai-core'");
-  assertStringIncludes(source, 'aiContractV1');
-  assertStringIncludes(
-    source,
-    'export const aiRouter = createAiRouter<AiRequestContext>(aiRouteImplementation)',
-  );
+  assertStringIncludes(source, 'cancel()');
   assertStringIncludes(source, 'export function handler(');
 });
 
@@ -509,6 +505,7 @@ Deno.test('ai generated chat route surfaces broken ai/ module errors in SSE with
   try {
     await Deno.mkdir(join(tmpRoot, 'ai', 'agents'), { recursive: true });
     await Deno.mkdir(join(tmpRoot, 'apps', 'web', 'routes', 'api', 'ai'), { recursive: true });
+    await Deno.writeTextFile(join(tmpRoot, 'netscript.config.ts'), '');
     // Intentionally omit .netscript/generated/plugin-ai/*.registry.ts so ai/ai.ts fails to load.
     await Deno.writeTextFile(join(tmpRoot, 'ai', 'models.ts'), modelsSource);
     await Deno.writeTextFile(join(tmpRoot, 'ai', 'ai.ts'), aiBarrelSource);
@@ -541,8 +538,9 @@ Deno.test('ai generated chat route surfaces broken ai/ module errors in SSE with
     assert(errorEvent && typeof errorEvent.error === 'string', `expected SSE error chunk: ${body}`);
     assert(events.some((event) => event.type === 'done'), `expected SSE done chunk: ${body}`);
     assertStringIncludes(errorEvent.error, 'ai/agents/assistant.ts');
-    assertStringIncludes(errorEvent.error, 'tools.registry.ts');
-    assertStringIncludes(errorEvent.error, 'netscript plugin install ai --name ai --force');
+    assertEquals(body.includes(tmpRoot), false);
+    assertEquals(body.includes('\u001b'), false);
+    assertStringIncludes(errorEvent.error, 'netscript plugin ai sync');
     assertEquals(
       errorEvent.error.includes('No model provider registered'),
       false,
@@ -553,4 +551,117 @@ Deno.test('ai generated chat route surfaces broken ai/ module errors in SSE with
   } finally {
     await Deno.remove(tmpRoot, { recursive: true });
   }
+});
+
+Deno.test('chat limits streamed bytes before parsing and forwards only configured models', async () => {
+  const route = collectInstallArtifacts(aiAdapterPlugin).find((a) =>
+    a.path.endsWith('/chat-stream.ts')
+  )!;
+  const { handleChatRequest } = await import(
+    'data:application/typescript,' + encodeURIComponent(artifactText(route))
+  );
+  const seen: string[] = [];
+  const send = (body: BodyInit, headers?: HeadersInit) =>
+    handleChatRequest(new Request('https://app.test', { method: 'POST', body, headers }), {
+      defaultModel: 'test:default',
+      models: ['test:default', 'test:fast'],
+      createAssistantAgent: () => ({
+        async *run(input: { model: string }) {
+          seen.push(input.model);
+          yield { type: 'done' };
+        },
+        stop() {},
+      }),
+    });
+  const stream = new ReadableStream({
+    start(c) {
+      c.enqueue(new Uint8Array(65536));
+      c.enqueue(new Uint8Array(1));
+      c.close();
+    },
+  });
+  assertEquals((await send(stream, { 'content-length': '1' })).status, 413);
+  assertEquals((await send('{}', { 'content-length': '65537' })).status, 413);
+  assertEquals((await send('x'.repeat(65536))).status, 400);
+  for (const model of ['test:costly', 'test:fast']) {
+    const response = await send(
+      JSON.stringify({ model, message: { role: 'user', text: 'Hello' } }),
+    );
+    assertStringIncludes(await response.text(), '"done"');
+  }
+  assertEquals(seen, ['default', 'fast']);
+});
+
+Deno.test('chat never imports a parent AI workspace or a symlink that escapes the project', async () => {
+  const route = collectInstallArtifacts(aiAdapterPlugin).find((a) =>
+    a.path.endsWith('/chat-stream.ts')
+  )!;
+  const parent = await Deno.makeTempDir();
+  try {
+    const root = join(parent, 'project');
+    await Deno.mkdir(root);
+    await Deno.writeTextFile(join(root, 'netscript.config.ts'), '');
+    const ai = join(parent, 'ai');
+    await Deno.mkdir(join(ai, 'agents'), { recursive: true });
+    const marker = join(parent, 'imported');
+    for (const file of ['agents/assistant.ts', 'models.ts', 'ai.ts']) {
+      await Deno.writeTextFile(
+        join(ai, file),
+        'await Deno.writeTextFile(' + JSON.stringify(marker) + ', "outside");',
+      );
+    }
+    const path = join(root, 'chat-stream.ts');
+    await Deno.writeTextFile(path, artifactText(route));
+    const { handleChatRequest } = await import(toFileUrl(path).href);
+    for (const linked of [false, true]) {
+      if (linked) await Deno.symlink(ai, join(root, 'ai'), { type: 'dir' });
+      const response = await handleChatRequest(
+        new Request('https://app.test', {
+          method: 'POST',
+          body: JSON.stringify({ message: { role: 'user', text: 'Hello' } }),
+        }),
+      );
+      const text = await response.text();
+      assertStringIncludes(text, 'netscript plugin ai sync');
+      assertEquals(text.includes(parent), false);
+      assertEquals(await Deno.stat(marker).then(() => true, () => false), false);
+    }
+  } finally {
+    await Deno.remove(parent, { recursive: true });
+  }
+});
+
+Deno.test('cancelling the SSE response stops the agent without accessing the request signal', async () => {
+  const route = collectInstallArtifacts(aiAdapterPlugin).find((a) =>
+    a.path.endsWith('/chat-stream.ts')
+  )!;
+  const { handleChatRequest } = await import(
+    'data:application/typescript,' + encodeURIComponent(artifactText(route))
+  );
+  const stopped = Promise.withResolvers<void>();
+  const request = new Request('https://app.test', {
+    method: 'POST',
+    body: JSON.stringify({ message: { role: 'user', text: 'Hello' } }),
+  });
+  Object.defineProperty(request, 'signal', {
+    get() {
+      throw new Error('Unexpected legacy signal access');
+    },
+  });
+  const response = await handleChatRequest(request, {
+    defaultModel: 'test:default',
+    createAssistantAgent: () => ({
+      async *run() {
+        yield { type: 'text', delta: 'first' };
+        await stopped.promise;
+      },
+      stop() {
+        stopped.resolve();
+      },
+    }),
+  });
+  const reader = response.body.getReader();
+  assertEquals((await reader.read()).done, false);
+  await reader.cancel();
+  await stopped.promise;
 });

@@ -900,6 +900,7 @@ Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming
           id: 'tbl',
           '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
           component: 'DataTable',
+          label: 'Build results',
           columns: [
             { key: 'note', header: 'Note' },
             { key: 'status', header: 'Status', cell: 'status' },
@@ -918,6 +919,7 @@ Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming
     '<div class="ns-page-header__eyebrow" data-part="eyebrow"><p class="ns-a2ui-text"',
   );
   assertStringIncludes(wireHtml, 'Release Ops');
+  assertStringIncludes(wireHtml, '>Build results</caption>');
   assertStringIncludes(wireHtml, 'Resolved Header Title');
   assertStringIncludes(
     wireHtml,
@@ -1063,5 +1065,44 @@ Deno.test('A2uiSurface transitions chrome to error state with role=alert on fata
     renderDom(null, dom.container);
   } finally {
     dom.restore();
+  }
+});
+
+Deno.test('A2UI Stepper renders ordered steps with status, duration and optional descriptions', () => {
+  for (const description of [true, false]) {
+    const store = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+    const result = store.processMessage({
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'deploy',
+        catalogId: FRESH_UI_A2UI_CATALOG_ID,
+        components: [{
+          id: 'root',
+          component: 'Stepper',
+          description,
+          steps: [
+            { id: 'build', title: 'Build', status: 'complete', duration: '5 s' },
+            { id: 'test', title: 'Test', status: 'current', description: 'Running tests' },
+          ],
+        }],
+      },
+    });
+    assert(result.ok, JSON.stringify(result.errors));
+    const html = renderToString(
+      h(A2uiSurface, {
+        store,
+        surfaceId: 'deploy',
+        registry: createFreshUiA2uiRegistry(),
+        catalogs: [FRESH_UI_A2UI_CATALOG],
+      }),
+    );
+    assertStringIncludes(html, '<ol');
+    assertStringIncludes(html, 'data-status="complete"');
+    assertStringIncludes(html, 'aria-current="step"');
+    assertStringIncludes(html, '>5 s<');
+    assertStringIncludes(html, '>Build<');
+    assert(html.indexOf('>Build<') < html.indexOf('>Test<'));
+    assertEquals(html.includes('Running tests'), description);
+    assertFalse(html.includes('>true<') || html.includes('>false<'));
   }
 });

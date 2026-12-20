@@ -9,6 +9,7 @@ import {
   assertDirectoryCallContext,
   type CallContext,
   classifyDirectoryAbortError,
+  type DirectoryClock,
   DirectoryTimeout,
   DirectoryUnauthorized,
   DirectoryUnavailable,
@@ -18,6 +19,7 @@ import {
 import {
   isLdapBaseDnMisconfigurationError,
   isNonLdapProgramError,
+  LdapAuthorizationError,
   mapLdapError,
   type ResolvedLdapConfig,
   type ResolvedLdapHost,
@@ -28,13 +30,13 @@ function stripTrailingNewlines(value: string): string {
   return value.replace(/(?:\r?\n)+$/, '');
 }
 
-/** Reads the bind password file once at startup and rejects missing or empty files. */
-export async function readSecretFileAtStartup(path: string): Promise<string> {
+/** Reads the current bind password and rejects missing or empty files. */
+export async function readBindPassword(path: string): Promise<string> {
   let content: string;
   try {
     content = await Deno.readTextFile(path);
   } catch {
-    throw new Error('Failed to read LDAP bindPasswordFile at startup.');
+    throw new Error('Failed to read LDAP bindPasswordFile.');
   }
   const secret = stripTrailingNewlines(content);
   if (secret.length === 0) {
@@ -51,6 +53,11 @@ export async function readCaFileAtStartup(path: string): Promise<string> {
   } catch {
     throw new Error('Failed to read LDAP tls.caFile at startup.');
   }
+  return validateCaPem(content);
+}
+
+/** Validate inline and file-based CA bundles identically. */
+export function validateCaPem(content: string): string {
   const pem = content.trim();
   if (
     pem.length === 0 ||
@@ -58,7 +65,7 @@ export async function readCaFileAtStartup(path: string): Promise<string> {
     !pem.includes('-----END CERTIFICATE-----')
   ) {
     throw new RangeError(
-      'LDAP tls.caFile must contain PEM-encoded certificate data (-----BEGIN CERTIFICATE-----).',
+      'LDAP CA must contain PEM-encoded certificate data (-----BEGIN CERTIFICATE-----).',
     );
   }
   return pem;
@@ -87,11 +94,32 @@ export interface LdapSessionRunner {
 /** Creates an {@link LdapSessionRunner} encapsulating bind password, CA PEM, and host failover. */
 export function createLdapSessionRunner(
   config: ResolvedLdapConfig,
-  bindPassword: string,
+  clock: DirectoryClock,
   caPem: string | undefined,
   clientFactory: LdapClientFactory,
 ): LdapSessionRunner {
   let preferredHostIndex = 0;
+  let rejected: { password: string; until: number } | undefined;
+  let previousBind = Promise.resolve();
+
+  async function currentPassword(operation: string): Promise<string> {
+    // Re-read even for same-size replacements and files with coarse timestamps.
+    let password: string;
+    try {
+      password = await readBindPassword(config.bindPasswordFile);
+    } catch {
+      throw new DirectoryUnavailable(
+        config.name,
+        operation,
+        'LDAP bind password file is unavailable.',
+      );
+    }
+    if (rejected && rejected.password === password && clock.nowMs() < rejected.until) {
+      throw new LdapAuthorizationError(config.name, operation, 'bind_rejected', true);
+    }
+    rejected = undefined;
+    return password;
+  }
 
   function buildConnectOptions(
     host: ResolvedLdapHost,
@@ -121,35 +149,71 @@ export function createLdapSessionRunner(
     signal: AbortSignal | undefined,
     task: (client: LdapClientPort, timeLimitSeconds: number) => Promise<T>,
   ): Promise<T> {
-    const client = clientFactory(buildConnectOptions(host, remainingMs));
+    let client: LdapClientPort | undefined;
     let unbound = false;
     const safeUnbind = (): void => {
       if (unbound) return;
       unbound = true;
-      void client.unbind().catch(() => {});
+      void client?.unbind().catch(() => {});
     };
 
     const attemptDeadlineMs = Date.now() + remainingMs;
     const handshakeBudgetMs = Math.max(1, Math.min(config.connectTimeoutMs, remainingMs));
 
+    // Serialize only the handshake so concurrent probes cannot retry rejected credentials.
+    // Queue time counts against the deadline. A cancelled waiter cannot start a late bind.
+    const previous = previousBind;
+    const release = Promise.withResolvers<void>();
+    previousBind = previous.then(() => release.promise);
     try {
-      await runWithDirectoryDeadline({
-        directoryName: config.name,
-        operation: operationName,
-        timeoutMs: handshakeBudgetMs,
-        signal,
-        onCancel: safeUnbind,
-        task: async () => {
-          if (host.useStartTls) {
-            await client.startTLS({
-              rejectUnauthorized: true,
-              ...(caPem !== undefined ? { ca: caPem } : {}),
-              servername: config.servername ?? host.hostname,
-            });
-          }
-          await client.bind(config.bindDn, bindPassword);
-        },
-      });
+      try {
+        client = await runWithDirectoryDeadline({
+          directoryName: config.name,
+          operation: operationName,
+          timeoutMs: handshakeBudgetMs,
+          signal,
+          onCancel: safeUnbind,
+          task: async () => {
+            await previous;
+            if (unbound) {
+              throw new DirectoryTimeout(config.name, operationName, 'LDAP bind cancelled.');
+            }
+            const password = await currentPassword(operationName);
+            if (unbound) {
+              throw new DirectoryTimeout(config.name, operationName, 'LDAP bind cancelled.');
+            }
+            const connection = clientFactory(buildConnectOptions(host, remainingMs));
+            client = connection;
+            if (host.useStartTls) {
+              await connection.startTLS({
+                rejectUnauthorized: true,
+                ...(caPem !== undefined ? { ca: caPem } : {}),
+                servername: config.servername ?? host.hostname,
+              });
+            }
+            if (unbound) {
+              throw new DirectoryTimeout(config.name, operationName, 'LDAP bind cancelled.');
+            }
+            try {
+              await connection.bind(config.bindDn, password);
+            } catch (err) {
+              const mapped = mapLdapError(err, config.name, operationName);
+              if (
+                mapped instanceof LdapAuthorizationError && mapped.errorCode === 'bind_rejected' &&
+                config.bindRejectedCooldownMs > 0
+              ) {
+                rejected = { password, until: clock.nowMs() + config.bindRejectedCooldownMs };
+                throw new LdapAuthorizationError(config.name, operationName, 'bind_rejected', true);
+              }
+              throw err;
+            }
+            return connection;
+          },
+        });
+      } finally {
+        release.resolve();
+      }
+      const bound = client;
 
       const taskRemainingMs = Math.max(0, attemptDeadlineMs - Date.now());
       return await runWithDirectoryDeadline({
@@ -158,7 +222,7 @@ export function createLdapSessionRunner(
         timeoutMs: taskRemainingMs,
         signal,
         onCancel: safeUnbind,
-        task: () => task(client, toLdapTimeLimitSeconds(taskRemainingMs)),
+        task: () => task(bound, toLdapTimeLimitSeconds(taskRemainingMs)),
       });
     } catch (err) {
       if (isNonLdapProgramError(err)) {
@@ -172,7 +236,7 @@ export function createLdapSessionRunner(
       if (!unbound) {
         unbound = true;
         try {
-          await client.unbind();
+          await client?.unbind();
         } catch {
           // Ignore close errors after operation completion.
         }

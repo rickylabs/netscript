@@ -42,8 +42,9 @@ import {
 import { runLdapHealthCheck } from './ldap-health.ts';
 import {
   createLdapSessionRunner,
+  readBindPassword,
   readCaFileAtStartup,
-  readSecretFileAtStartup,
+  validateCaPem,
 } from './ldap-session.ts';
 import { defaultLdapClientFactory } from './ldapts-client.ts';
 
@@ -51,7 +52,7 @@ import { defaultLdapClientFactory } from './ldapts-client.ts';
  * Options accepted by {@link createLdapDirectoryPort}.
  *
  * Targets Active Directory and Samba AD over strict TLS (`rejectUnauthorized: true`), reading
- * bind credentials strictly from `bindPasswordFile` (`*_FILE`) once at startup.
+ * bind credentials strictly from `bindPasswordFile` (`*_FILE`) before each bind.
  */
 export type LdapDirectoryOptions =
   & LdapStaticConfigOptions
@@ -77,7 +78,7 @@ function uniqueStrings(values: readonly string[]): string[] {
 /**
  * Creates a configured Active Directory / Samba AD {@link DirectoryPort}.
  *
- * Reads `bindPasswordFile` (and optional PEM-validated `tls.caFile`) once at startup, validates
+ * Checks `bindPasswordFile` at startup and before each bind, validates
  * strict TLS settings (refusing plaintext `ldap://` unless `tls.allowInsecurePlaintextDev` is
  * explicitly `true`), and returns an immutable {@link DirectoryPort} ready for bounded queries.
  *
@@ -104,11 +105,15 @@ export async function createLdapDirectoryPort(
   options: LdapDirectoryOptions,
 ): Promise<DirectoryPort> {
   const config: ResolvedLdapConfig = resolveLdapConfig(options);
-  const bindPassword = await readSecretFileAtStartup(config.bindPasswordFile);
-  const caPem = config.caFile !== undefined ? await readCaFileAtStartup(config.caFile) : undefined;
+  await readBindPassword(config.bindPasswordFile);
+  const caPem = config.ca !== undefined
+    ? validateCaPem(config.ca)
+    : config.caFile !== undefined
+    ? await readCaFileAtStartup(config.caFile)
+    : undefined;
   const clientFactory = options.clientFactory ?? defaultLdapClientFactory;
   const clock: DirectoryClock = options.clock ?? createSystemDirectoryClock();
-  const session = createLdapSessionRunner(config, bindPassword, caPem, clientFactory);
+  const session = createLdapSessionRunner(config, clock, caPem, clientFactory);
 
   const capabilities = new Set<DirectoryCapability>(['search']);
   if (config.supportsInChainMatching) {

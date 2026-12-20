@@ -452,3 +452,90 @@ Deno.test('unauthorized bind fails fast, capability flag toggles transitive matc
     );
   });
 });
+
+Deno.test('a rejected bind pauses all hosts and concurrent callers until cooldown or rotation', async () => {
+  await withSecretFiles(async ({ passwordFile, caFile }) => {
+    const clock = createDeterministicClock(DS.initialTimeIso);
+    const server = new FakeLdapServer({ entries: buildConformanceLdapEntries() });
+    const options = {
+      directoryInstance: DS.directoryInstance,
+      urls: ['ldaps://dc1.example.test:636', 'ldaps://dc2.example.test:636'],
+      baseDn: 'DC=example,DC=test',
+      bindDn: 'CN=svc-dir,OU=ServiceAccounts,DC=example,DC=test',
+      bindPasswordFile: passwordFile,
+      clock,
+      clientFactory: server.createClientFactory(),
+    };
+    const ca = await Deno.readFile(caFile);
+    await assertRejects(
+      () => createLdapDirectoryPort({ ...options, tls: { ca, caFile } }),
+      RangeError,
+    );
+    await assertRejects(
+      () => createLdapDirectoryPort({ ...options, tls: { ca: 'invalid' } }),
+      RangeError,
+    );
+    await assertRejects(
+      () => createLdapDirectoryPort({ ...options, bindRejectedCooldownMs: -1 }),
+      RangeError,
+    );
+    const port = await createLdapDirectoryPort({ ...options, tls: { ca } });
+    await Deno.writeTextFile(passwordFile, 'test-bind-password-old');
+    const results = await Promise.all([port.health({}), port.health({}), port.health({})]);
+    for (const health of results) {
+      assertEquals(health.status, 'unhealthy');
+      const probe = health.probes?.[0];
+      assertEquals(probe?.errorCode, 'bind_rejected');
+      assertEquals(probe?.bindRejected, true);
+      assertEquals(probe?.circuitOpen, true);
+      assert(!JSON.stringify(health).includes('test-bind-password'));
+    }
+    assertEquals(server.calls.length, 1);
+    assert(server.calls[0]!.connectOptions.tlsOptions?.ca?.includes('MIIBTESTCA'));
+    clock.advanceMs(299999);
+    await assertRejects(
+      () => port.searchUsers({ text: 'Alice', limit: 1 }, {}),
+      DirectoryUnauthorized,
+    );
+    assertEquals(server.calls.length, 1);
+    clock.advanceMs(1);
+    await port.health({});
+    assertEquals(server.calls.length, 2);
+    await Deno.writeTextFile(passwordFile, 'test-bind-password-only');
+    assertEquals((await port.health({})).status, 'healthy');
+    assertEquals(server.calls.length, 4);
+    await Deno.writeTextFile(passwordFile, '');
+    assertEquals((await port.health({})).status, 'unhealthy');
+    assertEquals(server.calls.length, 4);
+  });
+});
+
+Deno.test('insufficient access has its own probe code and never pauses binds', async () => {
+  await withSecretFiles(async ({ passwordFile, caFile }) => {
+    const url = 'ldap://dc1.example.test:389';
+    const server = new FakeLdapServer({
+      entries: buildConformanceLdapEntries(),
+      hostBehaviors: {
+        [url]: { searchError: Object.assign(new Error('private diagnostic'), { code: 50 }) },
+      },
+    });
+    const port = await createLdapDirectoryPort({
+      directoryInstance: DS.directoryInstance,
+      urls: [url],
+      baseDn: 'DC=example,DC=test',
+      bindDn: 'CN=svc-dir,OU=ServiceAccounts,DC=example,DC=test',
+      bindPasswordFile: passwordFile,
+      tls: { mode: 'starttls', ca: await Deno.readTextFile(caFile) },
+      clientFactory: server.createClientFactory(),
+    });
+    for (let i = 0; i < 2; i++) {
+      const probe = (await port.health({})).probes?.[0];
+      assertEquals(probe?.errorCode, 'insufficient_access');
+      assertEquals(probe?.circuitOpen, false);
+      assertEquals(probe?.bindRejected, false);
+      assert(!probe?.message.includes('private diagnostic'));
+    }
+    assertEquals(server.calls.length, 2);
+    assert(server.calls[0]!.startTlsOptions?.ca?.includes('MIIBTESTCA'));
+  });
+});

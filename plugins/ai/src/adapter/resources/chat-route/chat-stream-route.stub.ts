@@ -6,480 +6,203 @@
 
 import { defineStub, type StubSource } from '@netscript/plugin/adapter';
 
-/**
- * Single canonical app-owned in-process AI stream route serving `POST /api/ai/chat-stream`.
- *
- * Runs the workspace's in-process `@netscript/ai` agent loop directly inside the app server
- * (no HTTP gateway hop, no streams dependency required, and no outbound request derived from
- * incoming request headers), streams `AgentChunk` events as Server-Sent Events, binds the
- * `/v1/ai` contract router, and propagates `request.signal` into `loop.stop()` for cancellation.
- */
+/** App-owned POST route with bounded input and cancellation on stream disconnect. */
 export const chatStreamRouteStub: StubSource<never> = defineStub({
   source: `/**
- * App-owned, in-process AI chat stream route serving POST /api/ai/chat-stream.
- *
- * Runs the workspace agent loop directly inside the Fresh server (no HTTP forwarding and no
- * external streams service required), streams AgentChunk SSE frames to ChatIsland, and threads
- * request.signal into loop.stop() so client cancellation stops generation cleanly.
+ * App-owned single-turn POST /api/ai/chat-stream. This starter is unauthenticated.
+ * Verify the session before calling handleChatRequest in a public deployment.
  */
-
-import type { AiRuntime } from '@netscript/ai';
 import type { AgentLoop } from '@netscript/ai/agent';
 import type { AgentChunk } from '@netscript/ai/contracts';
-import {
-  aiContractV1,
-  type AiRouterImplementation,
-  createAiRouter,
-} from '@netscript/plugin-ai-core';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** Minimal Fresh 2 route handler context for /api/ai/chat-stream. */
+/** Minimal Fresh route context. */
 export interface ChatStreamRouteContext {
-  /** Incoming HTTP request. */
   readonly req: Request;
 }
 
-/** Shared request payload accepted by POST /api/ai/chat-stream and sent by ChatIsland. */
+/** Each request supplies one user message, without a client transcript. */
 export interface ChatTurnRequest {
-  /** Stable conversation session identifier (defaults to \`'default'\`). */
-  readonly sessionId: string;
-  /** User prompt for this turn; any extra client transcript fields are ignored. */
-  readonly message: {
-    readonly role: 'user';
-    readonly text: string;
-  };
-  /** Optional \`provider:model-id\` override; defaults to \`DEFAULT_CHAT_MODEL\`. */
+  readonly message: { readonly role: 'user'; readonly text: string };
   readonly model?: string;
 }
 
-/** Optional collaborators injected by tests or custom host wrappers. */
+/** Hosts can inject their own agent and configured model references. */
 export interface ChatStreamCollaborators {
-  readonly createAssistantAgent?: () => AgentLoop;
-  readonly ai?: () => AiRuntime;
-  readonly chatModelId?: (ref?: string) => string;
-  readonly defaultModel?: string;
-}
-
-type AiRequestContext = {
-  readonly request: Request;
-};
-
-interface ResolvedChatCollaborators {
   readonly createAssistantAgent: () => AgentLoop;
-  readonly chatModelId: (ref?: string) => string;
+  readonly chatModelId?: (ref: string) => string;
   readonly defaultModel: string;
+  readonly models?: readonly string[];
 }
 
-const FALLBACK_CHAT_MODEL = 'anthropic:claude-sonnet-5-5';
-const AI_REMEDIATION_COMMAND = 'netscript plugin install ai --name ai --force';
+const MAX_BODY_BYTES = 64 * 1024;
+const MODULE_ERROR =
+  'Check ai/agents/assistant.ts, ai/ai.ts and ai/models.ts. Run "netscript plugin ai sync" to rebuild the generated registries.';
 
-const capabilities = {
-  pluginName: '@netscript/plugin-ai',
-  contractVersions: ['v1'],
-  routeGroups: ['ai'],
-  capabilities: ['chat', 'models', 'tools', 'embeddings', 'transcription'],
-} as const;
-
-let cachedAiDirectoryUrl: URL | undefined;
-
-function defaultChatModelId(ref: string = FALLBACK_CHAT_MODEL): string {
-  return ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : ref;
-}
-
-function mutableContent<T>(content: string | readonly T[]): string | T[] {
-  return typeof content === 'string' ? content : [...content];
-}
-
-function directoryUrlFromFsPath(fsPath: string): URL {
-  const normalized = fsPath.replaceAll('\\\\', '/').replace(/\\/+$/, '');
-  const prefix = normalized.startsWith('/') ? 'file://' : 'file:///';
-  const encoded = normalized
-    .split('/')
-    .map((segment, index) =>
-      index === 0 && /^[A-Za-z]:$/.test(segment) ? segment : encodeURIComponent(segment)
-    )
-    .join('/');
-  return new URL(\`\${prefix}\${encoded}/\`);
-}
-
-async function urlExists(url: URL): Promise<boolean> {
-  try {
-    await Deno.stat(url);
-    return true;
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return false;
-    throw error;
-  }
-}
-
-async function findAiDirectoryUrl(): Promise<URL | undefined> {
-  if (cachedAiDirectoryUrl !== undefined) {
-    return cachedAiDirectoryUrl;
-  }
-  const startDirs: URL[] = [];
-  try {
-    const moduleUrl = new URL(import.meta.url);
-    if (moduleUrl.protocol === 'file:') {
-      startDirs.push(new URL('./', moduleUrl));
-    }
-  } catch {
-    // Non-file module URL (for example data: URLs in tests).
-  }
-  try {
-    startDirs.push(directoryUrlFromFsPath(Deno.cwd()));
-  } catch {
-    // Restricted working directory access.
-  }
-
-  const visited = new Set<string>();
-  for (const startDir of startDirs) {
-    let cursor = startDir;
-    while (!visited.has(cursor.href)) {
-      visited.add(cursor.href);
-      const nestedAi = new URL('ai/', cursor);
-      if (
-        await urlExists(new URL('agents/assistant.ts', nestedAi)) ||
-        await urlExists(new URL('ai.ts', nestedAi)) ||
-        await urlExists(new URL('models.ts', nestedAi))
-      ) {
-        cachedAiDirectoryUrl = nestedAi;
-        return nestedAi;
+async function findProjectRoot(): Promise<string> {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  while (true) {
+    for (const marker of ['netscript.config.ts', 'appsettings.json']) {
+      try {
+        await Deno.stat(join(dir, marker));
+        return await Deno.realPath(dir);
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
       }
-      if (
-        await urlExists(new URL('agents/assistant.ts', cursor)) &&
-        await urlExists(new URL('models.ts', cursor))
-      ) {
-        cachedAiDirectoryUrl = cursor;
-        return cursor;
+    }
+    const parent = dirname(dir);
+    if (dir === parent) throw new Error('Cannot locate the NetScript project.');
+    dir = parent;
+  }
+}
+
+async function resolveChatCollaborators(): Promise<ChatStreamCollaborators> {
+  const root = await findProjectRoot();
+  // Check the resolved paths before loading the assistant and its composition root.
+  const [assistant, barrel] = await Promise.all(
+    ['agents/assistant.ts', 'ai.ts', 'models.ts'].map(async (name) => {
+      const path = await Deno.realPath(join(root, 'ai', name));
+      const local = relative(root, path);
+      if (isAbsolute(local) || !local.startsWith('ai' + sep)) {
+        throw new Error('AI module is outside the project AI directory.');
       }
-      const parent = new URL('../', cursor);
-      if (parent.href === cursor.href) break;
-      cursor = parent;
-    }
-  }
-  return undefined;
-}
-
-async function loadRequiredAiModule<T>(
-  aiDirUrl: URL,
-  relativePath: string,
-): Promise<T> {
-  const moduleLabel = \`ai/\${relativePath}\`;
-  const fileUrl = new URL(relativePath, aiDirUrl);
-  if (!await urlExists(fileUrl)) {
-    throw new Error(
-      \`Failed to load AI module "\${moduleLabel}": file not found. \` +
-        \`Run "\${AI_REMEDIATION_COMMAND}" (or "netscript plugin ai add ...") to scaffold it and regenerate .netscript/generated/plugin-ai/ registries.\`,
-    );
-  }
-  try {
-    return await import(/* @vite-ignore */ fileUrl.href) as T;
-  } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      \`Failed to load AI module "\${moduleLabel}": \${cause}. \` +
-        \`Run "\${AI_REMEDIATION_COMMAND}" (or "netscript plugin ai add ...") to repair the AI workspace and regenerate .netscript/generated/plugin-ai/ registries.\`,
-      { cause: error },
-    );
-  }
-}
-
-async function requireAiDirectoryUrl(expectedModule: string): Promise<URL> {
-  const aiDirUrl = await findAiDirectoryUrl();
-  if (!aiDirUrl) {
-    throw new Error(
-      \`Failed to locate workspace AI module "\${expectedModule}": no "ai/" directory was found. \` +
-        \`Run "\${AI_REMEDIATION_COMMAND}" to install the AI workspace and generate .netscript/generated/plugin-ai/ registries.\`,
-    );
-  }
-  return aiDirUrl;
-}
-
-async function resolveChatCollaborators(
-  overrides?: ChatStreamCollaborators,
-): Promise<ResolvedChatCollaborators> {
-  if (overrides?.createAssistantAgent) {
-    return {
-      createAssistantAgent: overrides.createAssistantAgent,
-      chatModelId: overrides.chatModelId ?? defaultChatModelId,
-      defaultModel: overrides.defaultModel ?? FALLBACK_CHAT_MODEL,
-    };
-  }
-
-  const aiDirUrl = await requireAiDirectoryUrl('ai/agents/assistant.ts');
-  const assistantMod = await loadRequiredAiModule<{
-    readonly createAssistantAgent?: () => AgentLoop;
-  }>(aiDirUrl, 'agents/assistant.ts');
-  if (typeof assistantMod.createAssistantAgent !== 'function') {
-    throw new Error(
-      'AI module "ai/agents/assistant.ts" does not export createAssistantAgent(). ' +
-        \`Run "\${AI_REMEDIATION_COMMAND}" (or "netscript plugin ai add agent assistant") to restore it.\`,
-    );
-  }
-
-  let defaultModel = overrides?.defaultModel ?? FALLBACK_CHAT_MODEL;
-  let chatModelIdFn = overrides?.chatModelId ?? defaultChatModelId;
-
-  if (!overrides?.chatModelId || !overrides?.defaultModel) {
-    const barrelMod = await loadRequiredAiModule<{
-      readonly chatModelId?: (ref?: string) => string;
-      readonly DEFAULT_CHAT_MODEL?: string;
-    }>(aiDirUrl, 'ai.ts');
-    if (!overrides?.chatModelId && typeof barrelMod.chatModelId === 'function') {
-      chatModelIdFn = barrelMod.chatModelId;
-    }
-    if (!overrides?.defaultModel && typeof barrelMod.DEFAULT_CHAT_MODEL === 'string') {
-      defaultModel = barrelMod.DEFAULT_CHAT_MODEL;
-    }
-  }
-
-  return {
-    createAssistantAgent: assistantMod.createAssistantAgent,
-    chatModelId: chatModelIdFn,
-    defaultModel,
-  };
-}
-
-async function resolveAiRuntime(overrides?: ChatStreamCollaborators): Promise<() => AiRuntime> {
-  if (overrides?.ai) {
-    return overrides.ai;
-  }
-  const aiDirUrl = await requireAiDirectoryUrl('ai/ai.ts');
-  const barrelMod = await loadRequiredAiModule<{ readonly ai?: () => AiRuntime }>(
-    aiDirUrl,
-    'ai.ts',
+      return pathToFileURL(path).href;
+    }),
   );
-  if (typeof barrelMod.ai !== 'function') {
-    throw new Error(
-      'AI module "ai/ai.ts" does not export ai(). ' +
-        \`Run "\${AI_REMEDIATION_COMMAND}" to restore the AI workspace and regenerate .netscript/generated/plugin-ai/ registries.\`,
-    );
+  const agent = await import(/* @vite-ignore */ assistant);
+  const config = await import(/* @vite-ignore */ barrel);
+  const models = Object.values(config.AI_MODELS as Record<string, string>);
+  if (
+    typeof agent.createAssistantAgent !== 'function' ||
+    typeof config.DEFAULT_CHAT_MODEL !== 'string' || !models.includes(config.DEFAULT_CHAT_MODEL)
+  ) {
+    throw new Error('Check the assistant factory and the default chat model.');
   }
-  return barrelMod.ai;
-}
-
-function parseChatTurnRequest(raw: unknown): ChatTurnRequest | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
-  const rawSessionId = record.sessionId;
-  const sessionId = rawSessionId === undefined
-    ? 'default'
-    : typeof rawSessionId === 'string' && rawSessionId.trim().length > 0
-    ? rawSessionId.trim()
-    : null;
-  if (sessionId === null) return null;
-
-  const rawMessage = record.message;
-  if (typeof rawMessage !== 'object' || rawMessage === null || Array.isArray(rawMessage)) {
-    return null;
-  }
-  const messageRecord = rawMessage as Record<string, unknown>;
-  if (messageRecord.role !== 'user' || typeof messageRecord.text !== 'string') return null;
-  const text = messageRecord.text.trim();
-  if (text.length === 0) return null;
-
-  const rawModel = record.model;
-  if (rawModel !== undefined && (typeof rawModel !== 'string' || rawModel.trim().length === 0)) {
-    return null;
-  }
-
   return {
-    sessionId,
-    message: { role: 'user', text },
-    ...(typeof rawModel === 'string' ? { model: rawModel.trim() } : {}),
+    createAssistantAgent: agent.createAssistantAgent,
+    chatModelId: config.chatModelId,
+    defaultModel: config.DEFAULT_CHAT_MODEL,
+    models,
   };
 }
 
-/** Run the in-process agent loop for one user prompt and yield AgentChunk events. */
+async function readTurn(request: Request): Promise<ChatTurnRequest | Response> {
+  const tooLarge = () =>
+    Response.json({ error: 'Chat requests must fit in 64 KiB.' }, { status: 413 });
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return tooLarge();
+  const reader = request.body?.getReader();
+  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  let length = 0;
+  try {
+    while (reader) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      if (length + chunk.value.byteLength > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return tooLarge();
+      }
+      bytes.set(chunk.value, length);
+      length += chunk.value.byteLength;
+    }
+    const turn = JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
+    const text = turn?.message?.text;
+    if (
+      turn?.message?.role === 'user' && typeof text === 'string' && text.trim() &&
+      (turn.model === undefined || (typeof turn.model === 'string' && turn.model.trim()))
+    ) {
+      return { message: { role: 'user', text: text.trim() }, model: turn.model?.trim() };
+    }
+  } catch {
+    return Response.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+  } finally {
+    reader?.releaseLock();
+  }
+  return Response.json({ error: 'Send a user message with nonempty text.' }, { status: 400 });
+}
+
+/** Stream a single prompt with a server-configured model. */
 export async function* streamChat(input: {
   readonly message: string;
   readonly model?: string;
-  readonly signal?: AbortSignal;
-  readonly collaborators?: ChatStreamCollaborators;
+  readonly signal: AbortSignal;
+  readonly collaborators: ChatStreamCollaborators;
 }): AsyncGenerator<AgentChunk> {
-  const collaborators = await resolveChatCollaborators(input.collaborators);
+  const { collaborators, signal } = input;
+  const model = input.model && collaborators.models?.includes(input.model)
+    ? input.model
+    : collaborators.defaultModel;
+  if (signal.aborted) return;
   const loop = collaborators.createAssistantAgent();
-  const onAbort = () => loop.stop();
-  if (input.signal?.aborted) {
-    loop.stop();
-  } else {
-    input.signal?.addEventListener('abort', onAbort, { once: true });
-  }
-  const generation = loop.run({
-    model: collaborators.chatModelId(input.model ?? collaborators.defaultModel),
-    messages: [{ role: 'user', content: input.message }],
-    system: 'You are the assistant. Be concise and precise.',
-  }, { signal: input.signal });
-
+  const stop = () => loop.stop();
+  signal.addEventListener('abort', stop, { once: true });
   try {
-    for await (const chunk of generation) {
-      yield chunk;
-    }
+    yield* loop.run({
+      model: collaborators.chatModelId?.(model) ?? model.slice(model.indexOf(':') + 1),
+      messages: [{ role: 'user', content: input.message }],
+      system: 'You are the assistant. Be concise and precise.',
+    }, { signal });
   } finally {
-    input.signal?.removeEventListener('abort', onAbort);
-    if (input.signal?.aborted) {
-      loop.stop();
-    }
+    signal.removeEventListener('abort', stop);
   }
 }
 
-const aiRouteImplementation: AiRouterImplementation<AiRequestContext> = {
-  describe: () => capabilities,
-  chat: async function* ({ input, signal }) {
-    const latestUserText = [...input.messages]
-      .reverse()
-      .find((message) => message.role === 'user')?.content;
-    const message = typeof latestUserText === 'string' ? latestUserText : '';
-    const model = typeof input.model === 'string' ? input.model : input.model.model;
-
-    for await (const chunk of streamChat({ message, model, signal })) {
-      if (chunk.type === 'message') {
-        yield {
-          ...chunk,
-          message: {
-            ...chunk.message,
-            content: mutableContent(chunk.message.content),
-            toolCalls: chunk.message.toolCalls?.map((toolCall) => ({ ...toolCall })),
-          },
-        };
-      } else if (chunk.type === 'tool-result') {
-        yield {
-          ...chunk,
-          result: { ...chunk.result, content: mutableContent(chunk.result.content) },
-        };
-      } else {
-        yield { ...chunk };
-      }
-    }
-  },
-  models: async ({ input }) => {
-    const ai = await resolveAiRuntime();
-    const providerId = input?.provider ?? ai().defaultModelProvider ?? 'anthropic';
-    const models = await ai().getModelProvider(providerId).listModels();
-    return { models: [...models] };
-  },
-  invokeTool: async ({ input }) => {
-    const ai = await resolveAiRuntime();
-    const handlerFn = ai().tools.resolveHandler(input.name);
-    if (!handlerFn) {
-      return { content: \`Tool "\${input.name}" is not registered.\`, state: 'error' };
-    }
-    const result = await handlerFn({
-      id: crypto.randomUUID(),
-      name: input.name,
-      arguments: JSON.stringify(input.arguments ?? {}),
-      state: 'input-complete',
-    });
-    return { ...result, content: mutableContent(result.content) };
-  },
-  embed: async ({ input }) => {
-    const ai = await resolveAiRuntime();
-    const values = Array.isArray(input.input) ? input.input : [input.input];
-    const model = typeof input.model === 'string' ? input.model : input.model.model;
-    const response = await ai().embeddings.embed(values, { model });
-    return {
-      embeddings: response.embeddings.map((embedding) => [...embedding]),
-      model: response.model,
-      usage: response.usage,
-    };
-  },
-  transcribe: () =>
-    Promise.resolve({
-      text: 'Transcription is not configured in this scaffold. Wire a transcription provider here.',
-    }),
-};
-
-/** Contract handle imported explicitly so this route stays tied to /v1/ai. */
-export const aiRouteContract = aiContractV1;
-
-/**
- * Contract-bound /v1/ai router handlers for host integrations and tests.
- * The request context is explicit so the binding retains its app-owned request.
- */
-export const aiRouter = createAiRouter<AiRequestContext>(aiRouteImplementation);
-
-/**
- * Handle one POST /api/ai/chat-stream request in-process and stream AgentChunk SSE frames.
- *
- * Non-POST methods return 405 Method Not Allowed; invalid payloads return 400. Any extra client
- * transcript fields are ignored so only the validated user prompt reaches the agent loop.
- */
+/** Validate the byte limit and user message before loading any AI modules. */
 export async function handleChatRequest(
   request: Request,
   collaborators?: ChatStreamCollaborators,
 ): Promise<Response> {
   if (request.method !== 'POST') {
-    return Response.json(
-      { error: 'Method not allowed. Send a POST request with { sessionId, message }.' },
-      { status: 405, headers: { allow: 'POST' } },
-    );
+    return Response.json({ error: 'Send a POST request.' }, {
+      status: 405,
+      headers: { allow: 'POST' },
+    });
   }
-
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return Response.json({ error: 'Invalid JSON request body.' }, { status: 400 });
-  }
-
-  const parsed = parseChatTurnRequest(rawBody);
-  if (!parsed) {
-    return Response.json(
-      {
-        error:
-          'Invalid chat request payload. Expected { sessionId?, message: { role: "user", text }, model? }.',
-      },
-      { status: 400 },
-    );
-  }
-
+  const turn = await readTurn(request);
+  if (turn instanceof Response) return turn;
   const encoder = new TextEncoder();
   const abort = new AbortController();
-  const onRequestAbort = () => abort.abort(request.signal.reason);
-  if (request.signal.aborted) {
-    abort.abort(request.signal.reason);
-  } else {
-    request.signal.addEventListener('abort', onRequestAbort, { once: true });
-  }
-
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const sendEvent = (payload: unknown): void => {
-        controller.enqueue(encoder.encode(\`data: \${JSON.stringify(payload)}\\n\\n\`));
+      const send = (payload: unknown) => {
+        if (!abort.signal.aborted) {
+          controller.enqueue(encoder.encode('data: ' + JSON.stringify(payload) + '\\n\\n'));
+        }
       };
+      let ready = false;
       try {
+        const resolved = collaborators ?? await resolveChatCollaborators();
+        ready = true;
         for await (
           const chunk of streamChat({
-            message: parsed.message.text,
-            model: parsed.model,
+            message: turn.message.text,
+            model: turn.model,
+            collaborators: resolved,
             signal: abort.signal,
-            collaborators,
           })
         ) {
           if (abort.signal.aborted) break;
-          if (chunk.type === 'error') {
-            sendEvent({ type: 'error', error: chunk.error });
-          } else {
-            sendEvent(chunk);
-          }
+          if (chunk.type === 'error') throw chunk.error;
+          send(chunk);
         }
       } catch (error) {
         if (!abort.signal.aborted) {
-          const message = error instanceof Error ? error.message : String(error);
-          sendEvent({ type: 'error', error: message });
-          sendEvent({ type: 'done' });
+          console.error('AI chat failed', error);
+          send({
+            type: 'error',
+            error: ready ? 'Chat failed. Check the server logs.' : MODULE_ERROR,
+          });
+          send({ type: 'done' });
         }
       } finally {
-        request.signal.removeEventListener('abort', onRequestAbort);
-        controller.close();
+        if (!abort.signal.aborted) controller.close();
       }
     },
     cancel() {
-      abort.abort(new DOMException('Client disconnected.', 'AbortError'));
+      abort.abort();
     },
   });
-
   return new Response(stream, {
-    status: 200,
     headers: {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
@@ -488,7 +211,7 @@ export async function handleChatRequest(
   });
 }
 
-/** Fresh 2 route handler serving POST /api/ai/chat-stream (also directly callable with a Request). */
+/** Fresh route handler. */
 export function handler(input: Request | ChatStreamRouteContext): Promise<Response> {
   return handleChatRequest(input instanceof Request ? input : input.req);
 }

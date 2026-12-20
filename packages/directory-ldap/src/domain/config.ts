@@ -213,6 +213,14 @@ export function resolveLdapConfig(options: LdapStaticConfigOptions): ResolvedLda
   const caFile = tls?.caFile === undefined
     ? undefined
     : requireNonEmptyString(tls.caFile, 'tls.caFile');
+  if (tls?.ca !== undefined && caFile !== undefined) {
+    throw new RangeError('Set either tls.ca or tls.caFile.');
+  }
+  const ca = tls?.ca instanceof Uint8Array ? new TextDecoder().decode(tls.ca) : tls?.ca;
+  const bindRejectedCooldownMs = options.bindRejectedCooldownMs ?? 300_000;
+  if (!Number.isSafeInteger(bindRejectedCooldownMs) || bindRejectedCooldownMs < 0) {
+    throw new RangeError('bindRejectedCooldownMs must be a non-negative integer.');
+  }
   const servername = tls?.servername === undefined
     ? undefined
     : requireNonEmptyString(tls.servername, 'tls.servername');
@@ -273,6 +281,8 @@ export function resolveLdapConfig(options: LdapStaticConfigOptions): ResolvedLda
     groupsBaseDn,
     bindDn,
     bindPasswordFile,
+    bindRejectedCooldownMs,
+    ca,
     tlsMode: effectiveTlsMode!,
     caFile,
     servername,

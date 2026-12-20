@@ -8,7 +8,7 @@ import { defineStub, type StubSource } from '@netscript/plugin/adapter';
 
 /**
  * App-owned Fresh chat island. Lives under `islands/` so Fresh hydrates client hooks, posts
- * directly to `/api/ai/chat-stream` using the shared `{ sessionId, message: { role: 'user', text } }`
+ * directly to `/api/ai/chat-stream` using the shared `{ message: { role: 'user', text } }`
  * contract, streams SSE `AgentChunk` frames without requiring a streams service at startup, and
  * renders replies through the app-owned `ChatMarkdown` component.
  */
@@ -148,7 +148,6 @@ export function ChatIsland(): JSX.Element {
           accept: 'text/event-stream',
         },
         body: JSON.stringify({
-          sessionId: 'default',
           message: { role: 'user', text },
         }),
         signal: abort.signal,
@@ -197,6 +196,9 @@ export function ChatIsland(): JSX.Element {
       if (abortRef.current === abort) {
         abortRef.current = null;
       }
+      setMessages((prev) =>
+        prev.filter((message) => message.id !== assistantId || message.content.length > 0)
+      );
       setStreaming(false);
     }
   }

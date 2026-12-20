@@ -40,5 +40,6 @@ export { resolveLdapConfig } from './config.ts';
 export {
   isLdapBaseDnMisconfigurationError,
   isNonLdapProgramError,
+  LdapAuthorizationError,
   mapLdapError,
 } from './errors.ts';

@@ -4,6 +4,13 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
+**The generated chat route is unauthenticated.** Protect it with the
+[session guard](../../docs/site/reference/plugin-ai/index.md#protect-the-chat-route) before
+deployment. The starter sends a single turn, keeps no session history and limits each request
+to 64 KiB. It uses the default model for any model outside `AI_MODELS`. Run
+`netscript plugin ai sync` to restore the generated tool and agent registries without replacing
+your files under `ai/`.
+
 **The AI plugin for NetScript: one install scaffolds an app-owned, in-process chat, tool, and agent
 surface — typed userland files that call the AI engine directly, with no gateway in between.**
 
@@ -25,7 +32,7 @@ dependencies directly, so upgrading the engine never means regenerating your cod
   dependency, never a copy of framework source; edit them like any other file in your repo.
 - **Fully in-process by default** — the generated chat stream route runs the agent loop inside your
   server, keeping latency, secrets, and observability in one place.
-- **Streaming with cancellation** — the chat route threads the request's `AbortSignal` into the
+- **Streaming with cancellation** — cancelling the response stream stops the
   agent loop and the chat connection exposes `stop()`, so clients can cancel a generation
   mid-stream.
 - **Typed model registry** — `ai/models.ts` centralizes provider ids and `provider:model-id` refs;
