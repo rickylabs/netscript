@@ -1,4 +1,4 @@
-/* The table ground shows through the gaps between the rows, even inside a card. */
+/* Keep page colour between the rows. */
 .ns-responsive-table__table {
   background: var(--ns-bg);
 }
@@ -33,7 +33,7 @@
   }
 }
 
-/* When a table is the whole body of a card the rows themselves supply its surface. */
+/* Rows supply the surface of a table card. */
 .ns-card:has(> .ns-responsive-table):where(:not(:has(> .ns-card__body), [data-interactive='true'])) {
   border: 0;
   background: none;

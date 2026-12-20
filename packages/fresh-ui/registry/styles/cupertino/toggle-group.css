@@ -5,6 +5,8 @@
   }
 
   & .ns-toggle {
+    padding-inline: var(--ns-space-1-5);
+    font-size: var(--ns-text-caption);
     color: var(--ns-fg);
     font-weight: var(--ns-weight-body);
   }
