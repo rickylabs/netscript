@@ -27,7 +27,7 @@
  * @module
  */
 import type { TargetedPointerEvent, VNode } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { ChartContent } from '../domain/content.ts';
 import type { Tone } from '../domain/marks.ts';
 import { fill, SCATTER_ENGLISH, type ScatterMessages } from '../domain/messages.ts';

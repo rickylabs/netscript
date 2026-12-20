@@ -119,11 +119,11 @@ Deno.test('the states speak, keep the drawing and have no links', async (t) => {
     await t.step(status, () => {
       for (
         const chart of [
-          <Share {...SHARE} status={status} href={href} />,
-          <Goal {...GOAL} status={status} />,
-          <Ranking {...RANKING} status={status} href={href} />,
-          <Funnel {...FUNNEL} status={status} href={href} />,
-          <Scatter {...SCATTER} status={status} href={href} />,
+          <Share key='share' {...SHARE} status={status} href={href} />,
+          <Goal key='goal' {...GOAL} status={status} />,
+          <Ranking key='ranking' {...RANKING} status={status} href={href} />,
+          <Funnel key='funnel' {...FUNNEL} status={status} href={href} />,
+          <Scatter key='scatter' {...SCATTER} status={status} href={href} />,
         ]
       ) {
         const page = html(chart);
@@ -225,10 +225,10 @@ Deno.test('a link of the app cannot run a script', () => {
   const href = () => 'javascript:alert(1)';
   for (
     const chart of [
-      <Share {...SHARE} href={href} />,
-      <Ranking {...RANKING} href={href} />,
-      <Funnel {...FUNNEL} href={href} />,
-      <Scatter {...SCATTER} href={href} />,
+      <Share key='share' {...SHARE} href={href} />,
+      <Ranking key='ranking' {...RANKING} href={href} />,
+      <Funnel key='funnel' {...FUNNEL} href={href} />,
+      <Scatter key='scatter' {...SCATTER} href={href} />,
     ]
   ) {
     const page = html(chart);
