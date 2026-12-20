@@ -1,6 +1,6 @@
 /* The other ways to show the value under the pointer. All of them use the same parts. */
 @scope ([data-chart-readout='dark']) to (:scope [data-chart-readout]) {
-  :scope .ns-plot [data-part='readout'] {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
     --plot-label: var(--ns-tooltip-muted, currentColor);
     --plot-grid: color-mix(in oklab, currentColor 20%, transparent);
     --plot-surface: var(--ns-tooltip-bg, var(--plot-ink));
@@ -25,7 +25,7 @@
   }
 }
 @scope ([data-chart-readout='flag']) to (:scope [data-chart-readout]) {
-  :scope .ns-plot [data-part='readout'] {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
     padding: 0.25rem 0.625rem;
     border-color: transparent;
     border-radius: min(var(--plot-radius), 4px);
@@ -51,7 +51,7 @@
 }
 @scope (:is([data-chart-readout='dark'], [data-chart-readout='flag']))
   to (:scope [data-chart-readout]) {
-  :scope .ns-plot [data-part='marked'] > [data-part='text'] {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='marked'] > [data-part='text'] {
     padding-inline: 0.5rem;
     border-radius: min(var(--plot-radius), 4px);
     background: var(--plot-ink);
@@ -63,7 +63,7 @@
   }
 }
 @scope ([data-chart-readout='note']) to (:scope [data-chart-readout]) {
-  :scope .ns-plot [data-part='readout'] {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
     --away: 1rem;
     padding-inline: 0.25rem;
     border-color: transparent;
@@ -85,7 +85,7 @@
     }
   }
   @container ns-plot (inline-size >= 480px) {
-    :scope .ns-plot [data-part='readout'] {
+    :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
       padding-block: 0;
       background: none;
       -webkit-text-stroke: var(--plot-halo);
@@ -120,7 +120,7 @@
 /* A flag and a note have room for one number: the total, or the first series. */
 @scope (:is([data-chart-readout='flag'], [data-chart-readout='note']))
   to (:scope [data-chart-readout]) {
-  :scope .ns-plot [data-part='readout'] dl {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] dl {
     display: block;
     margin: 0;
 
@@ -138,7 +138,7 @@
 }
 /* In a narrow chart, the values stand above the plot as in every other way, and the lines stay. */
 @scope ([data-chart-readout='cross']) to (:scope [data-chart-readout]) {
-  :scope .ns-plot {
+  :scope .ns-plot:where([data-chart='axes']) {
     :is([data-part='cursor'], [data-part='column']) {
       display: none;
     }
@@ -151,12 +151,12 @@
     }
   }
   @container ns-plot (inline-size >= 480px) {
-    :scope .ns-plot [data-part='readout'] {
+    :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
       display: none;
     }
   }
   @container ns-plot (inline-size < 480px) {
-    :scope .ns-plot [data-part='cross'] > :is(b, span) {
+    :scope .ns-plot:where([data-chart='axes']) [data-part='cross'] > :is(b, span) {
       display: none;
     }
   }

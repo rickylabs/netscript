@@ -16,7 +16,10 @@ interface Sheet {
 
 /** The modules and the files that each one contains, in order. */
 export const SHEETS: Readonly<Record<string, Sheet>> = {
-  base: { layer: 'base', parts: ['base/roles.css', 'base/fills.css', 'base/frame.css'] },
+  base: {
+    layer: 'base',
+    parts: ['base/roles.css', 'base/fills.css', 'base/frame.css', 'base/table.css'],
+  },
   axis: {
     layer: 'axis',
     parts: [
@@ -30,8 +33,16 @@ export const SHEETS: Readonly<Record<string, Sheet>> = {
     ],
   },
   marks: { layer: 'axis', parts: ['marks/marks.css'] },
+  // What the charts without a time axis share. Their own sheets lie in the layer above it.
+  figure: { layer: 'axis', parts: ['figure/figure.css', 'figure/shapes.css'] },
   'over-time': { layer: 'question', parts: ['question/over-time.css'] },
   spread: { layer: 'question', parts: ['question/spread.css'] },
+  trend: { layer: 'question', parts: ['question/trend.css'] },
+  share: { layer: 'question', parts: ['question/share.css'] },
+  goal: { layer: 'question', parts: ['question/goal.css', 'question/dial.css'] },
+  ranking: { layer: 'question', parts: ['question/ranking.css', 'question/ranking-table.css'] },
+  funnel: { layer: 'question', parts: ['question/funnel.css'] },
+  scatter: { layer: 'question', parts: ['question/scatter.css'] },
 };
 
 /** Remove the comments and the space that a browser does not need. */
@@ -39,7 +50,8 @@ function compact(css: string): string {
   return css
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\s+/g, ' ')
-    .replace(/ ?([{};,]) ?/g, '$1')
+    .replace(/ ?([{};,>]) ?/g, '$1')
+    .replace(/(?<![\w.#])0\.(?=\d)/g, '.')
     .replace(/([\w-]): /g, '$1:')
     .replace(/\( /g, '(')
     .replace(/ \)/g, ')')
