@@ -1668,6 +1668,45 @@ function evalStaticStringCandidates(
   const [s, e] = unwrapStaticExprBounds(tokens, matchIndex, source, start, end);
   if (s >= e) return [];
 
+  // Unwrap `String(expr)` and `expr.trim()` / `expr.toString()`.
+  if (
+    e - s >= 4 &&
+    tokens[s]?.kind === 'ident' &&
+    tokens[s]?.text === 'String' &&
+    tokens[s + 1]?.text === '(' &&
+    matchIndex[s + 1] === e - 1
+  ) {
+    return evalStaticStringCandidates(
+      tokens,
+      matchIndex,
+      source,
+      s + 2,
+      e - 1,
+      resolveConst,
+      resolveCandidates,
+      fromInterpolation,
+    );
+  }
+  if (
+    e - s >= 5 &&
+    tokens[e - 4]?.text === '.' &&
+    tokens[e - 3]?.kind === 'ident' &&
+    (tokens[e - 3]?.text === 'trim' || tokens[e - 3]?.text === 'toString') &&
+    tokens[e - 2]?.text === '(' &&
+    tokens[e - 1]?.text === ')'
+  ) {
+    return evalStaticStringCandidates(
+      tokens,
+      matchIndex,
+      source,
+      s,
+      e - 4,
+      resolveConst,
+      resolveCandidates,
+      fromInterpolation,
+    );
+  }
+
   // Single identifier: return all known static candidates bound in lexical scope.
   if (s + 1 === e && tokens[s]!.kind === 'ident') {
     const resolved = resolveCandidates(tokens[s]!.text);
@@ -1691,8 +1730,57 @@ function evalStaticStringCandidates(
     return [{ ...direct, offset: tokens[s]!.start }];
   }
 
-  // Split top-level `? :` and `??` / `||` branches while skipping `<Type>` after `as`/`satisfies`.
+  // Template literal with interpolations: propagate candidates through `${expr}` (e.g. `` `${version}` ``).
+  if (tokens[s]?.kind === 'tplHead' && findTemplateEnd(tokens, matchIndex, s) === e - 1) {
+    const MAX_COMBOS = 16;
+    let combos: string[] = [tokens[s]!.value ?? ''];
+    let allDirect = true;
+    let cur = s;
+    while (tokens[cur]!.kind !== 'tplTail') {
+      const nextChunk = matchIndex[cur]!;
+      if (nextChunk <= cur || nextChunk >= e) return [];
+      const exprStart = cur + 1;
+      const exprEnd = nextChunk;
+      let pieces: string[];
+      if (exprStart + 1 === exprEnd && tokens[exprStart]!.kind === 'number') {
+        pieces = [tokens[exprStart]!.text];
+      } else {
+        const inner = evalStaticStringCandidates(
+          tokens,
+          matchIndex,
+          source,
+          exprStart,
+          exprEnd,
+          resolveConst,
+          resolveCandidates,
+          fromInterpolation,
+        );
+        if (inner.length === 0) return [];
+        if (inner.some((c) => !c.isDirectLiteral)) allDirect = false;
+        pieces = [...new Set(inner.map((c) => c.value))];
+      }
+      const nextCombos: string[] = [];
+      const suffix = tokens[nextChunk]!.value ?? '';
+      for (const prefix of combos) {
+        for (const piece of pieces) {
+          nextCombos.push(prefix + piece + suffix);
+          if (nextCombos.length >= MAX_COMBOS) break;
+        }
+        if (nextCombos.length >= MAX_COMBOS) break;
+      }
+      combos = nextCombos;
+      cur = nextChunk;
+    }
+    return combos.map((value) => ({
+      value,
+      isDirectLiteral: allDirect,
+      offset: tokens[s]!.start,
+    }));
+  }
+
+  // Split top-level `? :`, `??` / `||`, and `+` while skipping `<Type>` after `as`/`satisfies`.
   const fallbackSplits: number[] = [];
+  const plusSplits: number[] = [];
   let qMarkIdx = -1;
   let colonIdx = -1;
   let ternaryDepth = 0;
@@ -1724,6 +1812,8 @@ function evalStaticStringCandidates(
         if (ternaryDepth === 0 && colonIdx < 0) colonIdx = i;
       } else if (ternaryDepth === 0 && (tok.text === '??' || tok.text === '||')) {
         fallbackSplits.push(i);
+      } else if (ternaryDepth === 0 && tok.text === '+') {
+        plusSplits.push(i);
       }
     }
   }
@@ -1774,6 +1864,49 @@ function evalStaticStringCandidates(
       branchStart = split + 1;
     }
     return results;
+  }
+
+  if (plusSplits.length > 0) {
+    const MAX_COMBOS = 16;
+    let combos: string[] = [''];
+    let allDirect = true;
+    let partStart = s;
+    for (const split of [...plusSplits, e]) {
+      if (partStart >= split) return [];
+      let pieces: string[];
+      if (partStart + 1 === split && tokens[partStart]!.kind === 'number') {
+        pieces = [tokens[partStart]!.text];
+      } else {
+        const inner = evalStaticStringCandidates(
+          tokens,
+          matchIndex,
+          source,
+          partStart,
+          split,
+          resolveConst,
+          resolveCandidates,
+          fromInterpolation,
+        );
+        if (inner.length === 0) return [];
+        if (inner.some((c) => !c.isDirectLiteral)) allDirect = false;
+        pieces = [...new Set(inner.map((c) => c.value))];
+      }
+      const nextCombos: string[] = [];
+      for (const prefix of combos) {
+        for (const piece of pieces) {
+          nextCombos.push(prefix + piece);
+          if (nextCombos.length >= MAX_COMBOS) break;
+        }
+        if (nextCombos.length >= MAX_COMBOS) break;
+      }
+      combos = nextCombos;
+      partStart = split + 1;
+    }
+    return combos.map((value) => ({
+      value,
+      isDirectLiteral: allDirect,
+      offset: tokens[s]!.start,
+    }));
   }
 
   return [];
@@ -2198,6 +2331,18 @@ function analyzeSourceSegment(
   const bindDynamic = (name: string): void => {
     scopes[scopes.length - 1]!.set(name, null);
   };
+  const mergeAssignedCandidates = (name: string, candidates: readonly string[]): void => {
+    if (candidates.length === 0) return;
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      const frame = scopes[i]!;
+      if (frame.has(name)) {
+        const existing = frame.get(name);
+        const merged = [...new Set([...(existing?.candidates ?? []), ...candidates])];
+        frame.set(name, { exact: undefined, candidates: merged });
+        return;
+      }
+    }
+  };
   const resolveConst = (name: string): string | undefined => {
     for (let i = scopes.length - 1; i >= 0; i--) {
       const frame = scopes[i]!;
@@ -2217,8 +2362,23 @@ function analyzeSourceSegment(
     return [];
   };
 
-  /** Collect every variable identifier declared inside a destructuring pattern as dynamic (`null`). */
-  const collectPatternIdentifiersAsDynamic = (start: number, end: number): void => {
+  interface PrecollectedDecl {
+    readonly name: string;
+    readonly initStart: number;
+    readonly initEnd: number;
+    readonly allowExact: boolean;
+  }
+
+  /**
+   * Collect every variable identifier declared inside a destructuring pattern as dynamic (`null`)
+   * and record any default initializers (`{ version = '0.0.10' }`, `[version = '0.0.10']`) so their
+   * fixed fallback candidates are preserved (with `allowExact: false`).
+   */
+  const collectPatternIdentifiersAndDefaults = (
+    start: number,
+    end: number,
+    decls: PrecollectedDecl[],
+  ): void => {
     let i = start;
     while (i < end) {
       const tok = tokens[i]!;
@@ -2244,9 +2404,18 @@ function analyzeSourceSegment(
                 if (tokens[p]!.text === '...') p++;
                 if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
                   if (tokens[p + 1]?.text === ':') {
-                    collectPatternIdentifiersAsDynamic(p + 2, itemEnd);
+                    collectPatternIdentifiersAndDefaults(p + 2, itemEnd, decls);
                   } else if (tokens[p]!.kind === 'ident') {
-                    bindDynamic(tokens[p]!.text);
+                    const name = tokens[p]!.text;
+                    bindDynamic(name);
+                    if (tokens[p + 1]?.text === '=' && p + 2 < itemEnd) {
+                      decls.push({
+                        name,
+                        initStart: p + 2,
+                        initEnd: itemEnd,
+                        allowExact: false,
+                      });
+                    }
                   }
                 }
               }
@@ -2262,7 +2431,7 @@ function analyzeSourceSegment(
                 close,
                 new Set([',']),
               );
-              if (cur < itemEnd) collectPatternIdentifiersAsDynamic(cur, itemEnd);
+              if (cur < itemEnd) collectPatternIdentifiersAndDefaults(cur, itemEnd, decls);
               cur = itemEnd + 1;
             }
           }
@@ -2270,7 +2439,16 @@ function analyzeSourceSegment(
         }
       }
       if (tok.kind === 'ident') {
-        bindDynamic(tok.text);
+        const name = tok.text;
+        bindDynamic(name);
+        let cur = i + 1;
+        if (cur < end && tokens[cur]!.text === '?') cur++;
+        if (cur < end && tokens[cur]!.text === ':') {
+          cur = skipTypeExpr(tokens, matchIndex, source, cur + 1, end, new Set(['=', ',', ';']));
+        }
+        if (cur < end && tokens[cur]!.text === '=' && cur + 1 < end) {
+          decls.push({ name, initStart: cur + 1, initEnd: end, allowExact: false });
+        }
         return;
       }
       i++;
@@ -2282,16 +2460,11 @@ function analyzeSourceSegment(
    *   1. First mark every direct `const`/`let`/`var`/`function`/`import` binding in this scope as
    *      dynamic (`null`) so closures defined above a later local binding observe the local TDZ
    *      shadow instead of leaking an outer constant.
-   *   2. Then resolve direct static `const` initializers (2 passes for chained local constants) so
-   *      closures defined above a later local constant (e.g. `const make = () => ({..., version});
-   *      const version = '0.0.10';`) resolve its fixed literal value.
+   *   2. Then resolve direct static `const` initializers (and `let`/destructured default candidates)
+   *      across 2 passes so closures defined above a later local constant resolve its fixed value.
    */
   const precollectScopeBindings = (rangeStart: number, rangeEnd: number): void => {
-    const constDecls: Array<{
-      readonly name: string;
-      readonly initStart: number;
-      readonly initEnd: number;
-    }> = [];
+    const precollectedDecls: PrecollectedDecl[] = [];
 
     let i = rangeStart;
     while (i < rangeEnd) {
@@ -2433,15 +2606,18 @@ function analyzeSourceSegment(
             if (cur < rangeEnd && tokens[cur]!.text === '=') {
               const initStart = cur + 1;
               const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, rangeEnd);
-              if (declKind === 'const') {
-                constDecls.push({ name: varName, initStart, initEnd });
-              }
+              precollectedDecls.push({
+                name: varName,
+                initStart,
+                initEnd,
+                allowExact: declKind === 'const',
+              });
               cur = initEnd;
             }
           } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
             const close = matchIndex[cur]!;
             if (close > cur && close < rangeEnd) {
-              collectPatternIdentifiersAsDynamic(cur, close + 1);
+              collectPatternIdentifiersAndDefaults(cur, close + 1, precollectedDecls);
               cur = close + 1;
               if (cur < rangeEnd && tokens[cur]!.text === ':') {
                 cur = skipTypeExpr(
@@ -2476,16 +2652,18 @@ function analyzeSourceSegment(
     }
 
     for (let pass = 0; pass < 2; pass++) {
-      for (const decl of constDecls) {
-        const exact = evalStaticStringExpr(
-          tokens,
-          matchIndex,
-          source,
-          decl.initStart,
-          decl.initEnd,
-          resolveConst,
-          fromInterpolation,
-        );
+      for (const decl of precollectedDecls) {
+        const exact = decl.allowExact
+          ? evalStaticStringExpr(
+            tokens,
+            matchIndex,
+            source,
+            decl.initStart,
+            decl.initEnd,
+            resolveConst,
+            fromInterpolation,
+          )
+          : undefined;
         const candidates = evalStaticStringCandidates(
           tokens,
           matchIndex,
@@ -2544,7 +2722,28 @@ function analyzeSourceSegment(
                     // `{ key: localBinding = defaultVal }`
                     bindPatternAndWalkDefaults(p + 2, itemEnd);
                   } else {
-                    if (tokens[p]!.kind === 'ident') bindDynamic(tokens[p]!.text);
+                    if (tokens[p]!.kind === 'ident') {
+                      const bindingName = tokens[p]!.text;
+                      if (tokens[p + 1]?.text === '=' && p + 2 < itemEnd) {
+                        const defaultCandidates = evalStaticStringCandidates(
+                          tokens,
+                          matchIndex,
+                          source,
+                          p + 2,
+                          itemEnd,
+                          resolveConst,
+                          resolveCandidates,
+                          fromInterpolation,
+                        );
+                        bindStaticConst(
+                          bindingName,
+                          undefined,
+                          defaultCandidates.map((c) => c.value),
+                        );
+                      } else {
+                        bindDynamic(bindingName);
+                      }
+                    }
                     if (tokens[p + 1]?.text === '=') {
                       walkRange(p + 2, itemEnd);
                     }
@@ -2580,16 +2779,32 @@ function analyzeSourceSegment(
         }
       }
       if (tok.kind === 'ident') {
-        bindDynamic(tok.text);
+        const bindingName = tok.text;
         i++;
         if (i < end && tokens[i]!.text === '?') i++;
         if (i < end && tokens[i]!.text === ':') {
           i = skipTypeExpr(tokens, matchIndex, source, i + 1, end, new Set(['=', ',', ';']));
         }
         if (i < end && tokens[i]!.text === '=') {
+          const defaultCandidates = evalStaticStringCandidates(
+            tokens,
+            matchIndex,
+            source,
+            i + 1,
+            end,
+            resolveConst,
+            resolveCandidates,
+            fromInterpolation,
+          );
+          bindStaticConst(
+            bindingName,
+            undefined,
+            defaultCandidates.map((c) => c.value),
+          );
           walkRange(i + 1, end);
           return;
         }
+        bindDynamic(bindingName);
         continue;
       }
       i++;
@@ -3132,7 +3347,21 @@ function analyzeSourceSegment(
                   candidates.map((c) => c.value),
                 );
               } else {
-                bindDynamic(varName);
+                const candidates = evalStaticStringCandidates(
+                  tokens,
+                  matchIndex,
+                  source,
+                  initStart,
+                  initEnd,
+                  resolveConst,
+                  resolveCandidates,
+                  fromInterpolation,
+                );
+                bindStaticConst(
+                  varName,
+                  undefined,
+                  candidates.map((c) => c.value),
+                );
               }
               walkRange(initStart, initEnd);
               cur = initEnd;
@@ -3173,6 +3402,34 @@ function analyzeSourceSegment(
           break;
         }
         i = cur < end && tokens[cur]!.text === ';' ? cur + 1 : cur;
+        continue;
+      }
+
+      // 6b. Reassignment `ident = <expr>`, `ident ??= <expr>`, or `ident ||= <expr>` to a bound local.
+      if (
+        tok.kind === 'ident' &&
+        (i === start || tokens[i - 1]!.text !== '.') &&
+        i + 1 < end &&
+        tokens[i + 1]!.kind === 'punct' &&
+        (tokens[i + 1]!.text === '=' || tokens[i + 1]!.text === '??=' ||
+          tokens[i + 1]!.text === '||=') &&
+        !tokens[i + 2]?.isJsxExprOpen
+      ) {
+        const rhsStart = i + 2;
+        const rhsEnd = findInitializerEnd(tokens, matchIndex, source, rhsStart, end);
+        const candidates = evalStaticStringCandidates(
+          tokens,
+          matchIndex,
+          source,
+          rhsStart,
+          rhsEnd,
+          resolveConst,
+          resolveCandidates,
+          fromInterpolation,
+        );
+        mergeAssignedCandidates(tok.text, candidates.map((c) => c.value));
+        walkRange(rhsStart, rhsEnd);
+        i = rhsEnd;
         continue;
       }
 

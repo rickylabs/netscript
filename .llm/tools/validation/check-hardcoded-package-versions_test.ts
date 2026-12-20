@@ -573,3 +573,56 @@ Deno.test('flags extracted fallback constants and branch-level type assertions w
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('flags destructured defaults, template-interpolated fallbacks, parameter defaults, and let fallbacks while passing generated controls', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/mcp/pass4-regressions.ts',
+    [
+      "import { AI_PACKAGE_VERSION } from '../package-metadata.generated.ts';",
+      'export function leakingVariants(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      "  const { version = '0.0.10' } = defaults.clientInfo ?? {};",
+      "  const destructured = { name: defaults.clientInfo?.name ?? 'netscript-ai', version };",
+      "  const extracted = defaults.clientInfo?.version ?? '0.0.11';",
+      "  const interpolated = { name: defaults.clientInfo?.name ?? 'netscript-ai', version: `${extracted}` };",
+      "  const concatenated = { name: defaults.clientInfo?.name ?? 'netscript-ai', version: '' + extracted };",
+      "  const fromParam = (ver = '0.0.12') => ({ name: 'netscript-ai', version: ver });",
+      '  let assigned = defaults.clientInfo?.version;',
+      "  if (!assigned) assigned = '0.0.13';",
+      "  const fromLet = { name: 'netscript-ai', version: assigned };",
+      '  return [destructured, interpolated, concatenated, fromParam(), fromLet];',
+      '}',
+      'export function dynamicControls(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  const { version = AI_PACKAGE_VERSION } = defaults.clientInfo ?? {};',
+      "  const destructured = { name: defaults.clientInfo?.name ?? 'netscript-ai', version };",
+      '  const extracted = defaults.clientInfo?.version ?? AI_PACKAGE_VERSION;',
+      "  const interpolated = { name: defaults.clientInfo?.name ?? 'netscript-ai', version: `${extracted}` };",
+      "  const concatenated = { name: defaults.clientInfo?.name ?? 'netscript-ai', version: '' + extracted };",
+      "  const fromParam = (ver = AI_PACKAGE_VERSION) => ({ name: 'netscript-ai', version: ver });",
+      '  let assigned = defaults.clientInfo?.version;',
+      '  if (!assigned) assigned = AI_PACKAGE_VERSION;',
+      "  const fromLet = { name: 'netscript-ai', version: assigned };",
+      '  return [destructured, interpolated, concatenated, fromParam(), fromLet];',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(
+      result.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 4, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 6, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 7, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 8, rule: 'netscript-identity-version', version: '0.0.12' },
+        { line: 11, rule: 'netscript-identity-version', version: '0.0.13' },
+      ],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
