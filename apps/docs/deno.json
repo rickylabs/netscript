@@ -28,7 +28,6 @@
     "yaml": "jsr:@eemeli/yaml@^2.9.0"
   },
   "compilerOptions": {
-    "isolatedDeclarations": false,
     "lib": ["dom", "dom.asynciterable", "dom.iterable", "deno.ns", "deno.unstable"],
     "jsx": "precompile",
     "jsxImportSource": "preact"

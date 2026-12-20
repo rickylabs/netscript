@@ -278,6 +278,7 @@ test.describe('contrast of controls', { tag: '@one-width' }, () => {
     }
     expect(found[1]).toEqual(found[0]);
     expect(contrast(found[1][0], found[1][1])).toBeGreaterThanOrEqual(
+      // Disabled controls are exempt from WCAG 1.4.11; light mode uses the shared faint thumb (2.53:1).
       colorScheme === 'dark' ? 3 : 2.5,
     );
   });

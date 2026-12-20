@@ -59,6 +59,7 @@ function show(): void {
 /** Add the options to the command. One that has no space in the box continues on a new line. */
 function writeOptions(line: Element): void {
   line.querySelector('[data-options]')?.remove();
+  line.normalize();
   const pre = line.closest('pre')!;
   const space = Math.floor((pre.clientWidth - 50) / 8.4);
   const options = document.createElement('span');
@@ -79,8 +80,9 @@ function writeOptions(line: Element): void {
   }
   if (!options.hasChildNodes()) return;
   // The line ends with a line break, which stays the last character.
-  const end = line.lastChild as Text;
-  end.splitText(end.data.trimEnd().length).before(options);
+  const end = line.lastChild;
+  if (end instanceof Text) end.splitText(end.data.trimEnd().length).before(options);
+  else line.append(options);
 }
 
 /** The class that the highlighter gives to an option such as `--yes`. */
@@ -107,6 +109,9 @@ if (controls.length > 0) {
     control.addEventListener('change', () => choose(nameOf(control), control.value));
   }
   new MutationObserver(show).observe(root, { attributeFilter: ['data-scheme'] });
+  addEventListener('resize', () => {
+    for (const line of lines) writeOptions(line);
+  });
   show();
 }
 

@@ -1,7 +1,5 @@
 /** The starters and themes that a command on a page offers. The CLI defines both. */
 import { TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
-import { DEFAULT_STARTER_REGISTRY } from '../../../packages/cli/src/kernel/application/registries/starter-registry.ts';
-import { UI_DEFAULT_THEME } from '../../../packages/cli/src/kernel/domain/ui/ui-config.ts';
 
 /** An entry of a list. Its id is the value of the option in the command. */
 export interface Choice {
@@ -20,8 +18,56 @@ export interface Choices {
   readonly themes: readonly Theme[];
 }
 
-export const STARTERS: readonly Choice[] = DEFAULT_STARTER_REGISTRY.entries()
-  .map(([id, { name }]) => ({ id, name }));
+/**
+ * Read the shipped starters in registration order from the CLI source files without pulling private
+ * CLI kernel modules into the workspace's isolated-declarations type graph.
+ */
+function readCliStarters(): readonly Choice[] {
+  const registryText = Deno.readTextFileSync(
+    new URL(
+      '../../../packages/cli/src/kernel/application/registries/starter-registry.ts',
+      import.meta.url,
+    ),
+  );
+  const startersText = Deno.readTextFileSync(
+    new URL('../../../packages/cli/src/kernel/domain/scaffold/starters.ts', import.meta.url),
+  );
+  const orderMatch = /for\s*\(\s*const\s+\w+\s+of\s*\[([^\]]+)\]\s*\)/.exec(registryText);
+  if (!orderMatch) {
+    throw new Error('Could not read starter registration order from starter-registry.ts.');
+  }
+  const symbols = orderMatch[1].split(',').map((name) => name.trim()).filter(Boolean);
+  const defs = new Map<string, Choice>();
+  for (
+    const match of startersText.matchAll(
+      /export const (\w+):\s*Starter\s*=\s*\{[\s\S]*?id:\s*'([^']+)'[\s\S]*?name:\s*'([^']+)'/g,
+    )
+  ) {
+    defs.set(match[1], { id: match[2], name: match[3] });
+  }
+  const choices = symbols.map((symbol) => {
+    const choice = defs.get(symbol);
+    if (!choice) {
+      throw new Error(`Could not find Starter definition for "${symbol}" in starters.ts.`);
+    }
+    return choice;
+  });
+  if (choices.length === 0) throw new Error('No starters found in CLI starter registry.');
+  return choices;
+}
+
+function readCliDefaultTheme(): string {
+  const configText = Deno.readTextFileSync(
+    new URL('../../../packages/cli/src/kernel/domain/ui/ui-config.ts', import.meta.url),
+  );
+  const match = /export const UI_DEFAULT_THEME\s*=\s*'([^']+)'/.exec(configText);
+  if (!match) throw new Error('Could not read UI_DEFAULT_THEME from ui-config.ts.');
+  return match[1];
+}
+
+const UI_DEFAULT_THEME = readCliDefaultTheme();
+
+export const STARTERS: readonly Choice[] = readCliStarters();
 
 /** The number of themes that the CLI has. */
 export const THEME_COUNT: number = TOKEN_PRESETS.length;

@@ -35,7 +35,7 @@ async function command(page: Page): Promise<string> {
 for (const address of PAGES) {
   test(`documentation home: /${address} fits each width`, async ({ page }) => {
     await visit(page, address);
-    for (const width of [1440, 1200, 1024, 768, 360]) {
+    for (const width of [1440, 1200, 1024, 768, 360, 320]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} px`)
         .toBeLessThanOrEqual(width);

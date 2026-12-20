@@ -88,6 +88,10 @@
     --ns-brand: Highlight;
     --ns-brand-fg: HighlightText;
     --ns-plot-bar: GrayText;
+    --ns-plot-stable-left: CanvasText;
+    --ns-plot-stable-bottom: CanvasText;
+    --ns-plot-next-left: Highlight;
+    --ns-depth-bottom-signal: Highlight;
     --ns-depth-left-quiet: CanvasText;
     --ns-depth-bottom-quiet: CanvasText;
   }

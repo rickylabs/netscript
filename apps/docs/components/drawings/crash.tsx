@@ -144,7 +144,7 @@ function Lease({ x, to, name }: { x: number; to: number; name: string }): VNode 
 }
 
 /** The time goes down, for a narrow screen. */
-function Columns({ times, label }: AxisProps): VNode {
+function Columns({ times, receiver, label }: AxisProps): VNode {
   const marks = [
     [46, times.started],
     [150, times.killed],
@@ -153,7 +153,7 @@ function Columns({ times, label }: AxisProps): VNode {
   ] as const;
   return (
     <Drawing size='phone' width={358} height={412} label={label}>
-      {['Queue', 'Worker A', 'Worker B', 'Mail'].map((name, index) => (
+      {['Queue', 'Worker A', 'Worker B', receiver].map((name, index) => (
         <Label key={name} x={50 + index * 78.5} y={16} size={13} strong>{name}</Label>
       ))}
       {marks.map(([y, time]) => (
