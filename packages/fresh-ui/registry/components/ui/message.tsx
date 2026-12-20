@@ -2,11 +2,11 @@
  * @component Message
  * @layer 2
  * @depends theme-seed
- * @description Message of a chat with author, time, text, code, charts, tool calls and suggested
- * replies.
+ * @description Chat message with author, time, text, code, charts, tool calls and suggested
+ * replies. The app can add content and actions.
  */
 
-import type { HTMLAttributes, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import { Avatar } from './avatar.tsx';
 import { CitationChip } from './citation-chip.tsx';
@@ -130,16 +130,22 @@ function renderBlock(block: MessageBlock): VNode {
   return <CodeBlock code={block.code} filename={block.filename} lang={block.lang} />;
 }
 
-interface MessageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
+interface MessageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   message: MessageData;
   ctx?: MessageCtx;
+  /** Content below the text, such as rendered Markdown or an approval. */
+  children?: ComponentChildren;
+  /** Buttons or forms below the message, such as one that copies it. */
+  actions?: ComponentChildren;
   class?: string;
 }
 
 /**
  * Renders a single chat message.
  */
-export function Message({ message, ctx, class: className, ...props }: MessageProps): VNode {
+export function Message(
+  { message, ctx, children, actions, class: className, ...props }: MessageProps,
+): VNode {
   const { role, author, time, model, body, blocks, tools, followups, pending } = message;
 
   return (
@@ -196,6 +202,7 @@ export function Message({ message, ctx, class: className, ...props }: MessagePro
                 defaultOpen={tool.defaultOpen}
               />
             ))}
+            {children}
           </div>
         </div>
         {followups && followups.length
@@ -221,26 +228,13 @@ export function Message({ message, ctx, class: className, ...props }: MessagePro
             </div>
           )
           : null}
-        <div class='ns-message__actions' data-part='actions' data-scope='message'>
-          <button
-            type='button'
-            class='ns-msg-action'
-            data-part='root'
-            data-scope='msg-action'
-            aria-label='Copy message'
-          >
-            Copy
-          </button>
-          <button
-            type='button'
-            class='ns-msg-action'
-            data-part='root'
-            data-scope='msg-action'
-            aria-label='Regenerate response'
-          >
-            Regenerate
-          </button>
-        </div>
+        {actions
+          ? (
+            <div class='ns-message__actions' data-part='actions' data-scope='message'>
+              {actions}
+            </div>
+          )
+          : null}
       </div>
     </div>
   );

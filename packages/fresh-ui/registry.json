@@ -2553,7 +2553,7 @@
     },
     {
       "name": "prompt-input",
-      "description": "Text field of a chat with attachments, tools, model choice and a send button. It grows with the text.",
+      "description": "Chat field that grows with the text. It supports attachments, tools and a model choice. The browser sends the form unless the app handles submission.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2593,7 +2593,7 @@
     },
     {
       "name": "message",
-      "description": "Message of a chat with author, time, text, code, charts, tool calls and suggested replies.",
+      "description": "Chat message with author, time, text, code, charts, tool calls and suggested replies. The app can add content and actions.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -6717,7 +6717,7 @@
     {
       "name": "tool-approval-card",
       "type": "registry:component",
-      "description": "Asks a person to approve or reject an action of an agent. It shows the risk and the time when the request ends.",
+      "description": "Asks a person to approve or reject an action. It shows the risk and when the request expires. The app can supply its own controls.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12",
