@@ -676,3 +676,58 @@ Deno.test('flags closures over later fallback assignments and trimmed padded lit
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('preserves exact values for later computed-key constants and resolves block-local fallback assignments while passing controls', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/mcp/pass6-regressions.ts',
+    [
+      "import { AI_PACKAGE_VERSION } from '../package-metadata.generated.ts';",
+      'export function leakingComputedKeyAfterClosure() {',
+      "  const makeInfo = () => ({ name: 'netscript-ai', [key]: '0.0.10' });",
+      "  const key = 'version';",
+      '  return makeInfo();',
+      '}',
+      'export function leakingBlockLocalFallback(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      '  if (!version) {',
+      "    const fallback = '0.0.11';",
+      '    version = fallback;',
+      '  }',
+      '  return makeInfo();',
+      '}',
+      'export function dynamicControls(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      "  const makeComputed = () => ({ name: 'netscript-ai', [key]: AI_PACKAGE_VERSION });",
+      "  const key = 'version';",
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeFallback = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      '  if (!version) {',
+      '    const fallback = AI_PACKAGE_VERSION;',
+      '    version = fallback;',
+      '  }',
+      '  if (defaults.clientInfo) {',
+      "    const version = '0.0.12';",
+      '    void version;',
+      '  }',
+      '  return [makeComputed(), makeFallback()];',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(
+      result.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 3, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 9, rule: 'netscript-identity-version', version: '0.0.11' },
+      ],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

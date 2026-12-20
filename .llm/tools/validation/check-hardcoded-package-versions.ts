@@ -2671,18 +2671,48 @@ function analyzeSourceSegment(
       i++;
     }
 
-    const currentFrame = scopes[scopes.length - 1]!;
-    const precollectedAssignments: Array<{
-      readonly name: string;
-      readonly rhsStart: number;
-      readonly rhsEnd: number;
-    }> = [];
+    const resolvePrecollectedDecls = (): void => {
+      for (const decl of precollectedDecls) {
+        const exact = decl.allowExact
+          ? evalStaticStringExpr(
+            tokens,
+            matchIndex,
+            source,
+            decl.initStart,
+            decl.initEnd,
+            resolveConst,
+            fromInterpolation,
+          )
+          : undefined;
+        const candidates = evalStaticStringCandidates(
+          tokens,
+          matchIndex,
+          source,
+          decl.initStart,
+          decl.initEnd,
+          resolveConst,
+          resolveCandidates,
+          fromInterpolation,
+        );
+        if (exact !== undefined || candidates.length > 0) {
+          bindStaticConst(
+            decl.name,
+            exact?.value,
+            candidates.map((c) => c.value),
+          );
+        }
+      }
+    };
 
-    const collectAssignmentsInBlock = (
-      bStart: number,
-      bEnd: number,
-      shadowed: ReadonlySet<string>,
-    ): void => {
+    // Pass 1 & 2: resolve direct declarations first so `const` exact values are intact.
+    resolvePrecollectedDecls();
+    resolvePrecollectedDecls();
+
+    // Pass 3: walk reassignments (`=`, `??=`, `||=`) in this block and nested control-flow blocks,
+    // skipping variable declarations (never reassignments) and pushing a temporary scope for each
+    // nested `{ ... }` block so block-local constants (e.g. `if (!v) { const fb = '0.0.10'; v = fb; }`)
+    // resolve in their own block without leaking out or breaking local shadows.
+    const resolveAssignmentsInBlock = (bStart: number, bEnd: number): void => {
       let k = bStart;
       while (k < bEnd) {
         const t = tokens[k]!;
@@ -2696,6 +2726,114 @@ function analyzeSourceSegment(
           }
           k = cur + 1;
           continue;
+        }
+        if (
+          t.kind === 'ident' &&
+          (t.text === 'const' || t.text === 'let' || t.text === 'var') &&
+          (k === bStart ||
+            (tokens[k - 1]!.text !== 'as' && tokens[k - 1]!.text !== '.' &&
+              tokens[k - 1]!.text !== '<'))
+        ) {
+          if (
+            t.text === 'const' && tokens[k + 1]?.kind === 'ident' && tokens[k + 1]!.text === 'enum'
+          ) {
+            k++;
+            continue;
+          }
+          let cur = k + 1;
+          while (cur < bEnd) {
+            const target = tokens[cur];
+            if (!target) break;
+            if (target.kind === 'ident') {
+              cur++;
+              if (cur < bEnd && tokens[cur]!.text === '!') cur++;
+              if (cur < bEnd && tokens[cur]!.text === ':') {
+                cur = skipTypeExpr(
+                  tokens,
+                  matchIndex,
+                  source,
+                  cur + 1,
+                  bEnd,
+                  new Set(['=', ',', ';']),
+                );
+              }
+              if (cur < bEnd && tokens[cur]!.text === '=') {
+                cur = findInitializerEnd(tokens, matchIndex, source, cur + 1, bEnd);
+              }
+            } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
+              const close = matchIndex[cur]!;
+              if (close > cur && close < bEnd) {
+                cur = close + 1;
+                if (cur < bEnd && tokens[cur]!.text === ':') {
+                  cur = skipTypeExpr(
+                    tokens,
+                    matchIndex,
+                    source,
+                    cur + 1,
+                    bEnd,
+                    new Set(['=', ',', ';']),
+                  );
+                }
+                if (cur < bEnd && tokens[cur]!.text === '=') {
+                  cur = findInitializerEnd(tokens, matchIndex, source, cur + 1, bEnd);
+                }
+              } else {
+                break;
+              }
+            } else {
+              break;
+            }
+            if (cur < bEnd && tokens[cur]!.text === ',') {
+              cur++;
+              continue;
+            }
+            break;
+          }
+          k = cur < bEnd && tokens[cur]!.text === ';' ? cur + 1 : cur;
+          continue;
+        }
+        if (
+          t.kind === 'ident' &&
+          (t.text === 'declare' || t.text === 'interface' || t.text === 'type' ||
+            t.text === 'import') &&
+          isStatementBoundary(tokens, k)
+        ) {
+          if (
+            t.text === 'declare' ||
+            (t.text === 'import' && tokens[k + 1]?.text !== '(' && tokens[k + 1]?.text !== '.')
+          ) {
+            k = findStatementEnd(tokens, matchIndex, source, k + 1, bEnd);
+            continue;
+          }
+          if (t.text === 'interface' && tokens[k + 1]?.kind === 'ident') {
+            let cur = k + 2;
+            while (cur < bEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') cur++;
+            if (cur < bEnd && tokens[cur]!.text === '{') {
+              const close = matchIndex[cur]!;
+              k = close > cur ? close + 1 : cur + 1;
+              continue;
+            }
+            k = cur + 1;
+            continue;
+          }
+          if (t.text === 'type' && tokens[k + 1]?.kind === 'ident') {
+            let cur = k + 2;
+            if (cur < bEnd && tokens[cur]!.text === '<') {
+              cur = skipBalancedAngles(tokens, cur, bEnd, matchIndex);
+            }
+            if (cur < bEnd && tokens[cur]!.text === '=') {
+              const afterType = skipTypeExpr(
+                tokens,
+                matchIndex,
+                source,
+                cur + 1,
+                bEnd,
+                new Set([';']),
+              );
+              k = afterType < bEnd && tokens[afterType]!.text === ';' ? afterType + 1 : afterType;
+              continue;
+            }
+          }
         }
         if (t.kind === 'punct' && t.text === '(') {
           const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, k, bEnd);
@@ -2733,27 +2871,9 @@ function analyzeSourceSegment(
           const close = matchIndex[k]!;
           if (close > k && close < bEnd) {
             if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
-              const innerShadowed = new Set(shadowed);
-              for (let m = k + 1; m < close; m++) {
-                const mt = tokens[m]!;
-                if (
-                  mt.kind === 'punct' && (mt.text === '{' || mt.text === '(' || mt.text === '[')
-                ) {
-                  const mc = matchIndex[m]!;
-                  if (mc > m && mc < close) {
-                    m = mc;
-                    continue;
-                  }
-                }
-                if (
-                  mt.kind === 'ident' &&
-                  (mt.text === 'const' || mt.text === 'let' || mt.text === 'var') &&
-                  tokens[m + 1]?.kind === 'ident'
-                ) {
-                  innerShadowed.add(tokens[m + 1]!.text);
-                }
-              }
-              collectAssignmentsInBlock(k + 1, close, innerShadowed);
+              pushScope();
+              precollectScopeBindings(k + 1, close);
+              popScope();
             }
             k = close + 1;
             continue;
@@ -2766,66 +2886,31 @@ function analyzeSourceSegment(
           tokens[k + 1]!.kind === 'punct' &&
           (tokens[k + 1]!.text === '=' || tokens[k + 1]!.text === '??=' ||
             tokens[k + 1]!.text === '||=') &&
-          !tokens[k + 2]?.isJsxExprOpen &&
-          currentFrame.has(t.text) &&
-          !shadowed.has(t.text)
+          !tokens[k + 2]?.isJsxExprOpen
         ) {
           const rhsStart = k + 2;
           const rhsEnd = findInitializerEnd(tokens, matchIndex, source, rhsStart, bEnd);
-          precollectedAssignments.push({ name: t.text, rhsStart, rhsEnd });
+          const candidates = evalStaticStringCandidates(
+            tokens,
+            matchIndex,
+            source,
+            rhsStart,
+            rhsEnd,
+            resolveConst,
+            resolveCandidates,
+            fromInterpolation,
+          );
+          mergeAssignedCandidates(t.text, candidates.map((c) => c.value));
           k = rhsEnd;
           continue;
         }
         k++;
       }
     };
-    collectAssignmentsInBlock(rangeStart, rangeEnd, new Set());
+    resolveAssignmentsInBlock(rangeStart, rangeEnd);
 
-    for (let pass = 0; pass < 2; pass++) {
-      for (const decl of precollectedDecls) {
-        const exact = decl.allowExact
-          ? evalStaticStringExpr(
-            tokens,
-            matchIndex,
-            source,
-            decl.initStart,
-            decl.initEnd,
-            resolveConst,
-            fromInterpolation,
-          )
-          : undefined;
-        const candidates = evalStaticStringCandidates(
-          tokens,
-          matchIndex,
-          source,
-          decl.initStart,
-          decl.initEnd,
-          resolveConst,
-          resolveCandidates,
-          fromInterpolation,
-        );
-        if (exact !== undefined || candidates.length > 0) {
-          bindStaticConst(
-            decl.name,
-            exact?.value,
-            candidates.map((c) => c.value),
-          );
-        }
-      }
-      for (const assign of precollectedAssignments) {
-        const candidates = evalStaticStringCandidates(
-          tokens,
-          matchIndex,
-          source,
-          assign.rhsStart,
-          assign.rhsEnd,
-          resolveConst,
-          resolveCandidates,
-          fromInterpolation,
-        );
-        mergeAssignedCandidates(assign.name, candidates.map((c) => c.value));
-      }
-    }
+    // Final pass: refresh any declarations that depend on variables updated by later assignments.
+    resolvePrecollectedDecls();
   };
   precollectScopeBindings(0, tokens.length);
 
