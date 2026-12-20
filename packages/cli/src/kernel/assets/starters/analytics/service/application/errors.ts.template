@@ -1,0 +1,14 @@
+/** What can go wrong in a way that the caller should read about. The router turns it into an answer. */
+
+export class AnalyticsValidationError extends Error {
+  override readonly name = 'AnalyticsValidationError';
+
+  constructor(message: string, readonly field?: string) {
+    super(message);
+  }
+}
+
+/** Something that only an owner of the workspace can do. */
+export class AnalyticsForbiddenError extends Error {
+  override readonly name = 'AnalyticsForbiddenError';
+}

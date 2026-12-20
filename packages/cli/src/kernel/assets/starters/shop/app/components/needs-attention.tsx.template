@@ -1,0 +1,37 @@
+/** What staff should look at, with links to the pages where they can act. */
+import { EmptyState, Item } from '@app/components/ui/mod.ts';
+import type { AttentionItem } from '@app/lib/report-texts.ts';
+import { appRoutes } from '@app/router.ts';
+
+function addressOf(target: AttentionItem['target']): string | undefined {
+  if (!target) return undefined;
+  if (target === 'products') return appRoutes.products.href();
+  return 'orders' in target
+    ? `${appRoutes.records.href()}?${new URLSearchParams({ status: target.orders })}`
+    : appRoutes.editProduct.href({ path: { id: String(target.product) } });
+}
+
+export function NeedsAttention({ items }: { items: readonly AttentionItem[] }) {
+  if (items.length === 0) {
+    return (
+      <EmptyState class='workspace-empty' heading='Nothing to do'>
+        <p>The shop has no open orders, no variants with low stock and no stopped checkouts.</p>
+      </EmptyState>
+    );
+  }
+  return (
+    <Item.Group separators>
+      {items.map(({ id, title, detail, target }) => {
+        const address = addressOf(target);
+        return (
+          <Item
+            key={id}
+            size='sm'
+            title={address ? <a href={address}>{title}</a> : title}
+            description={detail}
+          />
+        );
+      })}
+    </Item.Group>
+  );
+}

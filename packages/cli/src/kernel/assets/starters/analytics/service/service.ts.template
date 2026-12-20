@@ -1,0 +1,62 @@
+/** The analytics service: its API, who may call it, who has sent a request, and the local inbox. */
+import {
+  createServicePreset,
+  type DefineServiceOptions,
+  type ServiceBuilder,
+} from '@netscript/service';
+import {
+  type AuthenticatorPort,
+  createCompositeAuthenticator,
+  createContractAuthorizer,
+} from '@netscript/service/auth';
+import { localInbox, type Mail } from './adapters/mail.ts';
+import { readCountry } from './domain/address.ts';
+import { createRouter, type Router } from './router.ts';
+import type { AnalyticsRequestContext, AnalyticsV1Dependencies } from './routers/v1.ts';
+
+export interface AnalyticsServiceDependencies extends AnalyticsV1Dependencies {
+  readonly mail: Pick<Mail, 'mode' | 'inbox'>;
+  /** Ways to prove an identity: a background job of this installation, or a signed-in person. */
+  readonly authenticators: readonly AuthenticatorPort[];
+  readonly port: number;
+  readonly database?: DefineServiceOptions['db'];
+}
+
+export function createAnalyticsService(
+  { mail, authenticators, port, database, ...useCases }: AnalyticsServiceDependencies,
+): ServiceBuilder<Router, AnalyticsRequestContext> {
+  const router = createRouter(useCases);
+  const service = createServicePreset(router, {
+    auth: {
+      authn: {
+        authenticator: createCompositeAuthenticator(authenticators),
+        allowAnonymous: ['/health', '/api/docs', '/api/openapi.json'],
+      },
+      // The contract says who may call a procedure. Without a rule, nobody can call it.
+      authz: { authorizer: createContractAuthorizer(router) },
+    },
+    name: 'analytics',
+    version: '1.0.0',
+    port,
+    db: database,
+    openapi: {
+      title: 'Analytics API',
+      description: 'Visits of websites, for several workspaces',
+    },
+    bodyLimit: { maxBytes: 256 * 1024 },
+  }).withContext(({ req, env }): AnalyticsRequestContext => {
+    const caller = env?.remoteAddr;
+    return {
+      sender: {
+        // The web app and a proxy name the visitor in this header. Somebody who invents an address
+        // only changes the number of visitors, and other user agents do the same.
+        address: req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
+          (caller && 'hostname' in caller ? caller.hostname : ''),
+        userAgent: req.header('user-agent') ?? '',
+        // The web app sends it when a proxy in front of it knows the country.
+        country: readCountry(req.header('x-visitor-country')),
+      },
+    };
+  });
+  return mail.mode === 'inbox' ? service.route('get', '/inbox', localInbox(mail)) : service;
+}

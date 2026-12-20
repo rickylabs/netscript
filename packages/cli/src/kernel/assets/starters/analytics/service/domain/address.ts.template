@@ -1,0 +1,75 @@
+/** What stays of an address: the path, the source and the country. */
+
+const MAX_PATH_LENGTH = 500;
+const MAX_SOURCE_LENGTH = 255;
+
+/** Lower case, without a dot at the start or the end. */
+export function normalizeDomain(domain: string): string {
+  return domain.trim().toLowerCase().replace(/^\.+|\.+$/g, '');
+}
+
+/** Is it the domain of the site or a subdomain of it? */
+export function hostBelongsToSite(host: string, siteDomain: string): boolean {
+  const normalizedHost = normalizeDomain(host);
+  const normalizedSite = normalizeDomain(siteDomain);
+  if (!normalizedHost || !normalizedSite) return false;
+  return normalizedHost === normalizedSite || normalizedHost.endsWith(`.${normalizedSite}`);
+}
+
+export interface CleanedUrl {
+  readonly path: string;
+  readonly utmSource: string | null;
+}
+
+/** Keep the path and `utm_source`. The rest of a query can hold a name or a token. */
+export function cleanEventUrl(rawUrl: string, siteDomain: string): CleanedUrl | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  if (!hostBelongsToSite(parsed.hostname, siteDomain)) return null;
+
+  let path = parsed.pathname || '/';
+  // /docs and /docs/ are the same page.
+  if (path.length > 1 && path.endsWith('/')) {
+    path = path.replace(/\/+$/, '') || '/';
+  }
+  if (path.length > MAX_PATH_LENGTH) {
+    path = path.slice(0, MAX_PATH_LENGTH);
+  }
+
+  // Links are written by hand, so Newsletter and newsletter are the same source.
+  const rawUtm = parsed.searchParams.get('utm_source')?.replaceAll('\0', '').trim().toLowerCase();
+  const utmSource = rawUtm ? rawUtm.slice(0, MAX_SOURCE_LENGTH) : null;
+  return { path, utmSource };
+}
+
+/** An IPv4 or IPv6 address instead of a name. The URL parser writes both in one form. */
+const IP_ADDRESS = /^\[|^\d+(\.\d+){3}$/;
+
+/**
+ * Keep the host of the page before. A page of the same site is no source, and neither is an IP
+ * address: it can be the one of a person.
+ */
+export function cleanReferrer(rawReferrer: string | undefined, siteDomain: string): string | null {
+  if (!rawReferrer) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawReferrer);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  const host = normalizeDomain(parsed.hostname);
+  if (!host || host.length > MAX_SOURCE_LENGTH || IP_ADDRESS.test(host)) return null;
+  return hostBelongsToSite(host, siteDomain) ? null : host;
+}
+
+/** Read the country that a proxy has found. `XX` and `T1` stand for an unknown one and for Tor. */
+export function readCountry(header: string | undefined): string | null {
+  const code = header?.trim().toUpperCase() ?? '';
+  return /^[A-Z]{2}$/.test(code) && code !== 'XX' ? code : null;
+}

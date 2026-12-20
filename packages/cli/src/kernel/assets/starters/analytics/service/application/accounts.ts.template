@@ -1,0 +1,30 @@
+/** The signed-in person, as the service gets to know them with each call. */
+import type { Principal } from '@netscript/service/auth';
+import { z } from 'zod';
+
+const IdentitySchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  email: z.string().toLowerCase(),
+});
+
+export type AccountIdentity = z.infer<typeof IdentitySchema>;
+
+/** The roles in workspaces are not part of it. They can change while somebody is signed in. */
+export function accountPrincipal(identity: AccountIdentity, session: string): Principal {
+  return {
+    subject: identity.id,
+    scopes: [],
+    roles: ['user'],
+    scheme: 'bearer',
+    claims: { account: identity, session },
+  };
+}
+
+export function signedInIdentity(principal: Principal | undefined): {
+  readonly account: AccountIdentity;
+  readonly session: string;
+} {
+  const account = IdentitySchema.parse(principal?.claims.account);
+  return { account, session: String(principal?.claims.session) };
+}

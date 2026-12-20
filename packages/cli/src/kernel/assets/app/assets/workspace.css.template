@@ -58,7 +58,9 @@
   .workspace-heading [data-part='layout'] { align-items: start; }
   .workspace-form-columns, .workspace-capabilities, .workspace-settings-layout, .workspace-auth-columns { grid-template-columns: 1fr; }
   .workspace-settings-nav { flex-direction: row; flex-wrap: wrap; }
-  .ns-dashboard__topbar-search { flex: none; }
+  :root[data-theme] .ns-dashboard__topbar[data-part='root'] { flex-wrap: nowrap; }
+  .ns-dashboard__topbar-search, .ns-dashboard__topbar .ns-breadcrumb__item:last-child { flex: none; }
+  .ns-dashboard__topbar :is(.ns-breadcrumb__item:nth-last-child(n + 3), .ns-breadcrumb__item:nth-last-child(2) .ns-breadcrumb__separator) { display: none; }
   .workspace-search { width: 34px; height: 30px; justify-content: center; }
   .workspace-search > span:nth-child(2), .workspace-search kbd { display: none; }
   .workspace-auth { padding: 16px; }

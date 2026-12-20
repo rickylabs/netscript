@@ -1,0 +1,142 @@
+import { TEMPLATE_KEYS, type TemplateKey } from '../../../assets/manifest.ts';
+
+/** Files that the analytics starter adds to the ordinary scaffold. */
+export function analyticsFiles(
+  app: string,
+  engine: string,
+): readonly (readonly [string, TemplateKey])[] {
+  return [
+    ['contracts/versions/v1/analytics.contract.ts', TEMPLATE_KEYS.analyticsContract],
+    ['services/analytics/src/main.ts', TEMPLATE_KEYS.analyticsServiceMain],
+    ['services/analytics/src/service.ts', TEMPLATE_KEYS.analyticsServiceSetup],
+    ['services/analytics/src/router.ts', TEMPLATE_KEYS.analyticsServiceRouter],
+    ['services/analytics/src/routers/v1.ts', TEMPLATE_KEYS.analyticsServiceRouterV1],
+    ['services/analytics/src/access_test.ts', TEMPLATE_KEYS.analyticsServiceAccessTest],
+    ['services/analytics/src/domain/visitor.ts', TEMPLATE_KEYS.analyticsServiceVisitor],
+    ['services/analytics/src/domain/visitor_test.ts', TEMPLATE_KEYS.analyticsServiceVisitorTest],
+    ['services/analytics/src/domain/address.ts', TEMPLATE_KEYS.analyticsServiceAddress],
+    ['services/analytics/src/domain/address_test.ts', TEMPLATE_KEYS.analyticsServiceAddressTest],
+    ['services/analytics/src/domain/user-agent.ts', TEMPLATE_KEYS.analyticsServiceUserAgent],
+    [
+      'services/analytics/src/domain/user-agent_test.ts',
+      TEMPLATE_KEYS.analyticsServiceUserAgentTest,
+    ],
+    ['services/analytics/src/domain/visits.ts', TEMPLATE_KEYS.analyticsServiceVisits],
+    ['services/analytics/src/domain/visits_test.ts', TEMPLATE_KEYS.analyticsServiceVisitsTest],
+    ['services/analytics/src/domain/report.ts', TEMPLATE_KEYS.analyticsServiceReport],
+    ['services/analytics/src/domain/report_test.ts', TEMPLATE_KEYS.analyticsServiceReportTest],
+    ['services/analytics/src/domain/funnel.ts', TEMPLATE_KEYS.analyticsServiceFunnel],
+    ['services/analytics/src/domain/funnel_test.ts', TEMPLATE_KEYS.analyticsServiceFunnelTest],
+    ['services/analytics/src/application/accounts.ts', TEMPLATE_KEYS.analyticsServiceAccounts],
+    ['services/analytics/src/application/errors.ts', TEMPLATE_KEYS.analyticsServiceErrors],
+    ['services/analytics/src/application/intake.ts', TEMPLATE_KEYS.analyticsServiceIntake],
+    ['services/analytics/src/application/intake_test.ts', TEMPLATE_KEYS.analyticsServiceIntakeTest],
+    ['services/analytics/src/application/totals.ts', TEMPLATE_KEYS.analyticsServiceTotals],
+    ['services/analytics/src/application/totals_test.ts', TEMPLATE_KEYS.analyticsServiceTotalsTest],
+    ['services/analytics/src/application/workspaces.ts', TEMPLATE_KEYS.analyticsServiceWorkspaces],
+    [
+      'services/analytics/src/application/workspaces_test.ts',
+      TEMPLATE_KEYS.analyticsServiceWorkspacesTest,
+    ],
+    ['services/analytics/src/application/sites.ts', TEMPLATE_KEYS.analyticsServiceSites],
+    ['services/analytics/src/application/sites_test.ts', TEMPLATE_KEYS.analyticsServiceSitesTest],
+    ['services/analytics/src/application/funnels.ts', TEMPLATE_KEYS.analyticsServiceFunnels],
+    ['services/analytics/src/application/reports.ts', TEMPLATE_KEYS.analyticsServiceReports],
+    [
+      'services/analytics/src/application/reports_test.ts',
+      TEMPLATE_KEYS.analyticsServiceReportsTest,
+    ],
+    [
+      'services/analytics/src/adapters/prisma-accounts.ts',
+      TEMPLATE_KEYS.analyticsServiceAccountStore,
+    ],
+    [
+      'services/analytics/src/adapters/prisma-workspaces.ts',
+      TEMPLATE_KEYS.analyticsServiceWorkspaceStore,
+    ],
+    ['services/analytics/src/adapters/prisma-sites.ts', TEMPLATE_KEYS.analyticsServiceSiteStore],
+    ['services/analytics/src/adapters/prisma-events.ts', TEMPLATE_KEYS.analyticsServiceEventStore],
+    ['services/analytics/src/adapters/prisma-totals.ts', TEMPLATE_KEYS.analyticsServiceTotalsStore],
+    [
+      'services/analytics/src/adapters/prisma-reports.ts',
+      TEMPLATE_KEYS.analyticsServiceReportStore,
+    ],
+    [
+      'services/analytics/src/adapters/workers-queue.ts',
+      TEMPLATE_KEYS.analyticsServiceWorkersQueue,
+    ],
+    [`database/${engine}/scripts/seed.ts`, TEMPLATE_KEYS.analyticsSeed],
+    ['starter/setup.ts', TEMPLATE_KEYS.analyticsSetup],
+    ['starter/steps.ts', TEMPLATE_KEYS.starterSetupSteps],
+    ['starter/README.md', TEMPLATE_KEYS.analyticsReadme],
+    ['starter/resources/workers/services.ts', TEMPLATE_KEYS.analyticsJobServices],
+    ['starter/resources/workers/jobs/store-event.ts', TEMPLATE_KEYS.analyticsStoreEventJob],
+    ['starter/resources/workers/jobs/build-totals.ts', TEMPLATE_KEYS.analyticsBuildTotalsJob],
+    ['starter/resources/triggers/totals-schedule.ts', TEMPLATE_KEYS.analyticsTotalsSchedule],
+    ...appFiles.map(([path, template]) => [`apps/${app}/${path}`, template] as const),
+  ];
+}
+
+const appFiles: readonly (readonly [string, TemplateKey])[] = [
+  ['router.ts', TEMPLATE_KEYS.analyticsRouter],
+  ['static/collect.js', TEMPLATE_KEYS.analyticsCollectScript],
+  ['assets/analytics.css', TEMPLATE_KEYS.analyticsCss],
+  ['islands/WorkspaceCommands.tsx', TEMPLATE_KEYS.analyticsCommands],
+  ['islands/CodeSample.tsx', TEMPLATE_KEYS.analyticsCodeSample],
+  ['lib/account.ts', TEMPLATE_KEYS.analyticsAccount],
+  ['lib/analytics.ts', TEMPLATE_KEYS.analyticsClient],
+  ['lib/collect.ts', TEMPLATE_KEYS.analyticsCollect],
+  ['lib/reports.ts', TEMPLATE_KEYS.analyticsReportCalls],
+  ['lib/report-texts.ts', TEMPLATE_KEYS.analyticsReportTexts],
+  ['lib/workspaces.ts', TEMPLATE_KEYS.analyticsWorkspaceCalls],
+  ['lib/workspace-navigation.ts', TEMPLATE_KEYS.analyticsWorkspaceNavigation],
+  ['routes/_layout.tsx', TEMPLATE_KEYS.analyticsLayout],
+  ['routes/index.ts', TEMPLATE_KEYS.analyticsHomeRoute],
+  ['routes/api/collect.ts', TEMPLATE_KEYS.analyticsCollectRoute],
+  ['routes/(_components)/ranked-list.tsx', TEMPLATE_KEYS.analyticsRankedList],
+  ['routes/(_components)/site-form.tsx', TEMPLATE_KEYS.analyticsSiteForm],
+  ['routes/workspaces/_middleware.ts', TEMPLATE_KEYS.analyticsGuard],
+  ['routes/workspaces/index.tsx', TEMPLATE_KEYS.analyticsWorkspacesPage],
+  ['routes/workspaces/[workspace]/_middleware.ts', TEMPLATE_KEYS.analyticsWorkspaceGuard],
+  ['routes/workspaces/[workspace]/index.tsx', TEMPLATE_KEYS.analyticsSitesPage],
+  ['routes/workspaces/[workspace]/sites/new.tsx', TEMPLATE_KEYS.analyticsNewSitePage],
+  ['routes/workspaces/[workspace]/sites/[site]/_middleware.ts', TEMPLATE_KEYS.analyticsSiteGuard],
+  ['routes/workspaces/[workspace]/sites/[site]/index.tsx', TEMPLATE_KEYS.analyticsOverviewPage],
+  [
+    'routes/workspaces/[workspace]/sites/[site]/settings.tsx',
+    TEMPLATE_KEYS.analyticsSiteSettingsPage,
+  ],
+];
+
+/** Parts of the ordinary scaffold that the analytics starter does not use. */
+export function unusedFiles(app: string): readonly string[] {
+  return [
+    ...[
+      'adapters/prisma-site-repository.ts',
+      'adapters/record-activity.ts',
+      'application/site.ts',
+      'domain/record-activity.ts',
+      'domain/site.ts',
+      'domain/site_test.ts',
+    ].map((path) => `services/analytics/src/${path}`),
+    ...[
+      'WEB-LAYER.md',
+      'islands/RecordTable.tsx',
+      'islands/SettingsForm.tsx',
+      'lib/scaffold-capabilities.ts',
+      'lib/scaffold-contract.ts',
+      'lib/scaffold-overview.ts',
+      'lib/scaffold-plugin-capabilities.ts',
+      'lib/scaffold-projections.ts',
+      'lib/scaffold-records.ts',
+      'routes/(_components)',
+      'routes/(_shared)',
+      'routes/dashboard.tsx',
+      'routes/examples',
+      'routes/index.tsx',
+      'routes/partials',
+      'routes/records',
+      'routes/settings.tsx',
+    ].map((path) => `apps/${app}/${path}`),
+  ];
+}

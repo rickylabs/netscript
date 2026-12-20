@@ -1,0 +1,18 @@
+/** The analytics service, as the background jobs call it. */
+import {
+  createInternalCredentialSdkClientContribution,
+  createServiceClient,
+} from '@netscript/sdk/client';
+import { AnalyticsContractV1 } from '../contracts/versions/v1/analytics.contract.ts';
+
+export type CallOptions = { context: { signal: AbortSignal } };
+
+/** Its key proves that the call comes from a background job of this installation. */
+export const analytics = createServiceClient({
+  contract: AnalyticsContractV1,
+  serviceName: 'analytics',
+  routerName: 'analytics',
+  contributions: [
+    createInternalCredentialSdkClientContribution({ service: 'analytics' }),
+  ] as const,
+});

@@ -1,15 +1,18 @@
-import { dirname, join } from '@std/path';
 import type { ScaffoldResult } from '../../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../../domain/scaffold/scaffold-options.ts';
 import { SHOP_STARTER } from '../../../domain/scaffold/starters.ts';
-import { UI_DEFAULT_THEME } from '../../../domain/ui/ui-config.ts';
-import { installUiRegistryItems } from '../../../application/ui/registry.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
-import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
-import type { StarterWriterPorts } from '../scaffold-starter.ts';
 import { replaceOnce, replaceSection, replaceToEnd } from '../edit-source.ts';
+import { agentGuide, projectGuide } from '../shared/guides.ts';
+import { reportFiles } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
+import {
+  openStarterProject,
+  starterConfiguration,
+  starterVariables,
+  type StarterWriterPorts,
+} from '../starter-project.ts';
 import { orderVocabulary, replacedFiles, shopFiles } from './shop-files.ts';
 
 /** Views of the ordinary scaffold that the shop keeps, with its own words. */
@@ -34,52 +37,26 @@ export async function scaffoldShop(
   context: StarterWriterPorts,
   options: ValidatedInitOptions,
 ): Promise<ScaffoldResult> {
-  const start = performance.now();
-  const filesCreated: string[] = [];
-  const root = options.targetPath;
-  const app = `apps/${options.appName}`;
-  const write = async (path: string, source: string) => {
-    const absolute = join(root, path);
-    await context.scaffolder.createDir(dirname(absolute));
-    await context.scaffolder.writeFile(absolute, source, true);
-    filesCreated.push(absolute);
-  };
-  const read = (path: string) => context.fs.readFile(join(root, path));
-  const patch = async (path: string, transform: (source: string) => string) =>
-    write(path, transform(await read(path)));
+  const project = openStarterProject(context, options);
+  const { app, read, write, patch } = project;
 
   // The ordinary pages become the back office. Read them before their old files go away.
   const [ordersPage, settingsPage, healthPage] = await Promise.all(
     ['records/index', 'settings', 'health']
       .map((page) => read(`${app}/routes/${page}.tsx`)),
   );
-  for (const path of replacedFiles(options.appName)) await context.fs.remove(join(root, path));
-  const components = await installUiRegistryItems({
-    projectRoot: join(root, app),
-    names: UI_COMPONENTS.map(([name]) => name),
-    overwrite: false,
-    theme: UI_DEFAULT_THEME,
-  }, { fs: context.fs });
-  filesCreated.push(...components.copiedFiles);
-
-  const variables = {
-    appName: options.appName,
-    projectName: options.name,
-    serviceName: SHOP_STARTER.service.name,
-    dbEngine: options.dbEngine,
-    servicePort: String(options.servicePort),
+  await project.remove(replacedFiles(options.appName));
+  await project.addComponents(UI_COMPONENTS);
+  const service = SHOP_STARTER.service.name;
+  await project.render([
+    ...signInFiles(options.appName, service),
+    ...reportFiles(options.appName),
+    ...shopFiles(options.appName, options.dbEngine),
+  ], {
+    ...starterVariables(options, service),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
-    authProvider: options.dbEngine === 'postgres' ? 'postgresql' : 'sqlite',
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
-  };
-  for (
-    const [path, template] of [
-      ...signInFiles(options.appName, SHOP_STARTER.service.name),
-      ...shopFiles(options.appName, options.dbEngine),
-    ]
-  ) {
-    await write(path, renderTemplateAssetSync(template, variables));
-  }
+  });
   for (const [route, through] of [['fulfil', 'job'], ['webhook', 'webhook']] as const) {
     await write(
       `${app}/routes/admin/orders/[id]/${route}.ts`,
@@ -112,14 +89,8 @@ export async function scaffoldShop(
   );
   await patch(`${app}/utils.ts`, accountState);
   await patch(`${app}/vite.config.ts`, localServer);
-  await patch(
-    `${app}/components/ui/mod.ts`,
-    (source) =>
-      source +
-      UI_COMPONENTS.map(([name, component]) => `export { ${component} } from './${name}.tsx';\n`)
-        .join(''),
-  );
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
+  await patch(`${app}/lib/scaffold-contract.ts`, sharedLocale);
   await patch(`${app}/lib/scaffold-capabilities.ts`, signInCapability);
   await patch(`${app}/lib/scaffold-plugin-capabilities.ts`, sellerOverview);
   await patch('services/shop/src/domain/record-activity.ts', sellerRecord);
@@ -134,47 +105,21 @@ export async function scaffoldShop(
   );
   await patch(`${app}/navigation.ts`, navigation);
   await patch(`${app}/routes/_layout.tsx`, layout);
-  await patch(`${app}/AGENTS.md`, agentGuide);
-  await patch(
-    'README.md',
-    (source) =>
-      replaceOnce(
-        source,
-        'A NetScript application scaffolded with',
-        'Run `deno task setup`, then `deno task aspire:start`. ' +
-          'Read [the starter guide](starter/README.md).\n\n' +
-          'A NetScript application scaffolded with',
-      ),
-  );
-  if (!options.dryRun) {
-    // Load Vite tooling only when writing this starter, preserving ordinary CLI permissions.
-    const { writeFreshRouteManifestSync } = await import('../../scaffold/fresh-route-manifest.ts');
-    writeFreshRouteManifestSync(join(root, app));
-  }
-  return {
-    filesCreated,
-    filesSkipped: [],
-    directoriesCreated: [],
-    totalOperations: filesCreated.length,
-    durationMs: performance.now() - start,
-  };
+  await patch(`${app}/AGENTS.md`, (source) => agentGuide(source, AGENT_FILES, EXTEND_THE_SHOP));
+  await patch('README.md', projectGuide);
+  return await project.finish();
 }
 
 function rootConfiguration(source: string, options: ValidatedInitOptions): string {
-  const config = JSON.parse(source);
-  // Match the existing @netscript/fresh and @netscript/ai dependency pins.
-  config.imports['@tanstack/ai'] = 'npm:@tanstack/ai@0.68.0';
-  config.imports['@durable-streams/client'] = 'npm:@durable-streams/client@0.2.7';
-  config.imports['@durable-streams/tanstack-ai-transport'] =
-    'npm:@durable-streams/tanstack-ai-transport@0.0.10';
-  config.imports['@std/assert'] = 'jsr:@std/assert@^1';
-  Object.assign(config.imports, signInImports());
-  config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
+  const config = JSON.parse(starterConfiguration(source, options, {
+    // Match the existing @netscript/fresh and @netscript/ai dependency pins.
+    '@tanstack/ai': 'npm:@tanstack/ai@0.68.0',
+    '@durable-streams/client': 'npm:@durable-streams/client@0.2.7',
+    '@durable-streams/tanstack-ai-transport': 'npm:@durable-streams/tanstack-ai-transport@0.0.10',
+    ...signInImports(),
+  }));
   // `--from showcase` keeps the setup task name that its published instructions use.
   if (options.from !== SHOP_STARTER.id) config.tasks['showcase:setup'] = 'deno task setup';
-  config.tasks.netscript = options.importMode === 'local'
-    ? 'deno run -A packages/cli/bin/netscript-dev.ts'
-    : `deno run -A ${netscriptJsrSpecifier('cli')}`;
   return JSON.stringify(config, null, 2) + '\n';
 }
 
@@ -267,6 +212,15 @@ function accountState(source: string): string {
       '  account?: Account;\n',
   );
 }
+
+/** The pages of all starters read the language of the visitor with one function. */
+const sharedLocale = (source: string): string =>
+  replaceSection(
+    source,
+    "/** Negotiate the user's language",
+    '/** Format signed minor units',
+    "export { localeOf as scaffoldLocale } from './format.ts';\n\n",
+  );
 
 /** Sign-in is a part of the shop, so it needs no plugin and no identity provider. */
 function signInCapability(source: string): string {
@@ -389,51 +343,33 @@ function systemHealthPage(source: string): string {
   );
 }
 
-/** Name the files of the shop instead of the example pages that it does not have. */
-function agentGuide(source: string): string {
-  const examples = [
-    [
-      'contracts/versions/v1/shop.contract.ts',
-      'the contract of the shop service, in the project folder',
-    ],
-    [
-      'routes/admin/_middleware.ts',
-      'the guard of the back office, which finds the signed-in person',
-    ],
-    ['lib/shop.ts', 'typed calls from a page to the shop service and the plugins'],
-    ['lib/storefront.ts', 'what the storefront reads, and the start of a checkout'],
-    ['routes/products/[slug].tsx', 'a public page that works without JavaScript'],
-    ['routes/checkout.tsx', 'a form that keeps its values and shows an error at each field'],
-    [
-      'routes/admin/products/index.tsx',
-      'a list with a search and pages, an unavailable state and an empty state',
-    ],
-    ['routes/admin/products/[id].tsx', 'a form that changes saved data, for staff only'],
-    ['routes/admin/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
-    ['routes/admin/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
-    [
-      'routes/admin/index.tsx',
-      'an overview that asks the service for figures instead of reading every order',
-    ],
-    ['components/ui/mod.ts', 'the app-owned Button, Input, Card, Badge and other UI exports'],
-    ['/design/composition', 'the live L0-L4 ownership and layout guide'],
-  ];
-  const listed = replaceSection(
-    source,
-    'inspect these local canonical examples:',
-    '## Default architecture',
-    `inspect these files:\n\n${
-      examples.map(([path, purpose]) => `- \`${path}\` - ${purpose}`).join('\n')
-    }\n\n`,
-  );
-  return replaceSection(
-    listed,
-    '## Copy versus delete',
-    'Before finishing,',
-    '## Extend the shop\n\n' +
-      'Change the contract first, then the use case in `services/shop/src/application/`, its ' +
-      'storage in `services/shop/src/adapters/`, and the page last. Every read of the back office ' +
-      'names the seller, so keep the seller in new queries. Money is an integer in minor units. ' +
-      'The steps of a checkout can run twice, so a new step must not have a second effect.\n\n',
-  );
-}
+const AGENT_FILES = [
+  [
+    'contracts/versions/v1/shop.contract.ts',
+    'the contract of the shop service, in the project folder',
+  ],
+  ['routes/admin/_middleware.ts', 'the guard of the back office, which finds the signed-in person'],
+  ['lib/shop.ts', 'typed calls from a page to the shop service and the plugins'],
+  ['lib/storefront.ts', 'what the storefront reads, and the start of a checkout'],
+  ['routes/products/[slug].tsx', 'a public page that works without JavaScript'],
+  ['routes/checkout.tsx', 'a form that keeps its values and shows an error at each field'],
+  [
+    'routes/admin/products/index.tsx',
+    'a list with a search and pages, an unavailable state and an empty state',
+  ],
+  ['routes/admin/products/[id].tsx', 'a form that changes saved data, for staff only'],
+  ['routes/admin/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
+  ['routes/admin/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
+  [
+    'routes/admin/index.tsx',
+    'an overview that asks the service for figures instead of reading every order',
+  ],
+  ['components/ui/mod.ts', 'the app-owned Button, Input, Card, Badge and other UI exports'],
+  ['/design/composition', 'the live L0-L4 ownership and layout guide'],
+] as const;
+
+const EXTEND_THE_SHOP = '## Extend the shop\n\n' +
+  'Change the contract first, then the use case in `services/shop/src/application/`, its ' +
+  'storage in `services/shop/src/adapters/`, and the page last. Every read of the back office ' +
+  'names the seller, so keep the seller in new queries. Money is an integer in minor units. ' +
+  'The steps of a checkout can run twice, so a new step must not have a second effect.';
