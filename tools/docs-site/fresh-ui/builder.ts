@@ -33,7 +33,13 @@ import {
   DEFAULT_SCREEN,
   ICON_LIBRARIES,
 } from './catalog.ts';
-import { FONT_PAIRS, FONT_SETTINGS, sameFonts } from './font-choices.ts';
+import {
+  FONT_PAIRS,
+  FONT_SETTINGS,
+  fontInUse,
+  type FontSettingName,
+  sameFonts,
+} from './font-choices.ts';
 
 const FACETS = ['accent', 'radius', 'density'] as const;
 const SURFACES = ['gray', 'tint', 'ground'] as const;
@@ -156,6 +162,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (name === 'icons') return undefined;
     const { look } = history;
     if (name === 'tint' && look.settings.gray) return look.settings.tint ?? INITIAL_VALUES.tint;
+    if (FONT_SETTINGS.includes(name as FontSettingName)) {
+      return fontInUse(
+        name as FontSettingName,
+        look.settings,
+        (font) => ofTheme(look.theme, font),
+      );
+    }
     if (name !== 'primary' && name !== 'primary-dark') {
       return look.settings[name] ?? ofTheme(look.theme, name);
     }
@@ -306,7 +319,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       pair >= 0
         ? radio('pair', String(pair))!.dataset.label!
         : ownFonts(look)
-        ? 'Own choice'
+        ? 'Custom combination'
         : FROM_THEME,
     );
   };

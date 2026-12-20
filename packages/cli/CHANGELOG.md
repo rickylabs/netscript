@@ -10,7 +10,7 @@
 - `ui:theme` and theme codes set the gray (`--gray`, `--tint`), the page (`--ground`) and the fonts
   (`--body`, `--heading`, `--label-font`, `--number-font`) of an app. The stylesheets of the fonts are
   in `assets/theme-preset.json`. When `lib/theme.ts` of an older app does not read them, the command
-  prints the line to add.
+  prints the change that it needs.
 - `ui:apply --preset <theme>` keeps the recorded brand settings and calculates their shades again for
   the new theme. A theme code replaces them.
 - `init` records the components that it copies in `components.json` and `fresh-ui.lock.json`, so a new

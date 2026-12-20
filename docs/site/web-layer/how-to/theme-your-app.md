@@ -41,7 +41,8 @@ apps/dashboard/
 1. `client.ts` imports `assets/styles.css`, so every route loads the tokens, the Tailwind
    utilities, and the component CSS.
 2. `routes/_app.tsx` wraps every page. It reads `assets/theme-preset.json` through `lib/theme.ts`,
-   stamps the attributes below on `<html>`, and links the font stylesheets from `assets/fonts.json`.
+   stamps the attributes below on `<html>`, and links the stylesheets of the fonts. The addresses
+   are in `fontImports` of `theme-preset.json` when you chose own fonts, otherwise in `fonts.json`.
 3. `assets/tokens.css` selects on those attributes, so one stamp restyles the whole app.
 4. A script in `<head>` sets `data-scheme` before first paint, from `ns-theme` in `localStorage` or
    else the OS preference. `ThemeToggle` flips `data-scheme` and writes `ns-theme`, keeping the
@@ -119,22 +120,50 @@ yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, a
 light the page and the cards are. All three count for light and dark mode. `--radius` sets the
 corners.
 
-Four flags choose fonts: `--body` for text, `--heading` for headings, `--label-font` for labels and
-`--number-font` for numbers in tables.
+The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
+drops them. If an earlier version without this record set the color, pass all your settings once more.
+
+## Choose fonts
+
+Four flags of `ui:theme` choose fonts from a catalog:
+
+| Flag | Sets the font of |
+| --- | --- |
+| `--body` | Text, menus and forms. Headings, labels and numbers follow where the theme has the same font for them. |
+| `--heading` | Page titles and, in most themes, large figures |
+| `--label-font` | Field labels, badges and small titles. In some themes, buttons keep the text font. |
+| `--number-font` | Numbers in tables and charts |
 
 ```sh
 netscript ui:theme --body figtree --heading newsreader --number-font geist-mono
 ```
 
-Each flag takes the id of a font in the catalog. An unknown id prints the list. The command writes
-the fonts into `assets/tokens.css` and the stylesheets to load into `assets/theme-preset.json`. If a
-font does not have a weight of the theme, it takes the closest weight of that font. Code keeps the
-monospace font of the theme. For a font outside the catalog, pass its family to `--font` and load
-the font yourself. In an app from an earlier version, `lib/theme.ts` can need one more line to load
-the fonts. The command then prints this line.
+An unknown id prints the ids that the flag takes. `--body` takes only fonts with a bold weight,
+because text needs one. A weight of the theme that a font does not have becomes the closest one it
+has. Code keeps the monospace font of the theme.
 
-The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
-drops them. If an earlier version without this record set the color, pass all your settings once more.
+The command writes the fonts into `assets/tokens.css`, and the addresses of their stylesheets into
+`assets/theme-preset.json`. The browser of each visitor then loads the stylesheets and the fonts from
+Google Fonts. In an app from an earlier version, `lib/theme.ts` can need one change to load them. The
+command prints that change.
+
+To serve a font from your own app, or to take one outside the catalog, put the file in `static/` and
+declare it in `assets/styles.css`:
+
+```css
+@font-face {
+  font-family: 'Acme Sans';
+  src: url('/fonts/acme-sans.woff2') format('woff2');
+  font-weight: 300 800;
+  font-display: swap;
+}
+```
+
+Then pass the family to `--font`. It sets the font of text, headings, labels and large figures:
+
+```sh
+netscript ui:theme --font "Acme Sans"
+```
 
 ## Use a theme code
 
@@ -163,10 +192,10 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | `gray` | `neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359` | The neutral gray of the preset |
 | `tint` | `low`, `medium`, or `high` | `medium` |
 | `ground` | `white`, `soft`, `tinted`, `paper`, or `deep` | The page and card lightness of the preset |
-| `body` | Font for text, an id of the catalog such as `figtree` | The font of the preset |
-| `heading` | Font for headings, such as `newsreader` | The font of the preset |
-| `label-font` | Font for labels, such as `space-mono` | The font of the preset |
-| `number-font` | Font for numbers in tables, such as `geist-mono` | The font of the preset |
+| `body` | Font for text, such as `figtree`. [The other fonts](#choose-fonts) can follow it. | The font of the preset |
+| `heading` | Font for page titles, such as `newsreader` | `body` where the preset has one font for both, otherwise the font of the preset |
+| `label-font` | Font for labels, such as `space-mono` | The same rule as `heading` |
+| `number-font` | Font for numbers in tables and charts, such as `geist-mono` | The same rule as `heading` |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,

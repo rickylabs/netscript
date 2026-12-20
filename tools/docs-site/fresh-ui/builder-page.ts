@@ -474,22 +474,23 @@ const FONT_ROWS: Readonly<
   body: {
     title: 'Text font',
     words: 'body copy typeface family typography',
-    use: 'Text, menus and forms have this font.',
+    use:
+      'Text, menus and forms. Headings, labels and numbers follow where the theme has the same font for them.',
   },
   heading: {
     title: 'Heading font',
     words: 'titles display typeface family typography',
-    use: 'Page titles have this font, and in most themes the large figures.',
+    use: 'Page titles and, in most themes, large figures.',
   },
   'label-font': {
     title: 'Label font',
     words: 'buttons badges typeface family typography',
-    use: 'Buttons, field labels, badges and small titles have this font.',
+    use: 'Field labels, badges and small titles. In some themes, buttons keep the text font.',
   },
   'number-font': {
     title: 'Number font',
     words: 'figures tables data typeface family typography',
-    use: 'Numbers in tables, charts and forms have this font.',
+    use: 'Numbers in tables and charts.',
   },
 };
 
@@ -501,15 +502,19 @@ function fontsGroup(preset: PresetChoice): string {
     const words = [...new Set([heading, body, labels, numbers])].flatMap((id) =>
       id ? family(id) : []
     );
+    const others = labels === numbers && labels
+      ? `Labels, numbers: ${family(labels)}`
+      : labels
+      ? `Labels: ${family(labels)}`
+      : numbers
+      ? `Numbers: ${family(numbers)}`
+      : '';
     const detail = heading !== body
       ? `<small data-font="${body}">${family(body)}</small>`
-      : `<small>${
-        numbers
-          ? `Numbers in ${family(numbers)}`
-          : labels
-          ? `Labels in ${family(labels)}`
-          : 'For everything'
-      }</small>`;
+      : others
+      ? ''
+      : '<small>Headings and text</small>';
+    const more = others && `<small>${others}</small>`;
     return `<label class="ns-option ns-option--pair" data-option title="${
       words.join(', ')
     }"><input type="radio" name="pair" value="${index}" data-label="${
@@ -518,7 +523,7 @@ function fontsGroup(preset: PresetChoice): string {
       KIND_LABELS[findCatalogFont(heading!)!.kind]
     }"><span class="ns-option__text"><strong data-font="${heading}">${
       family(heading)
-    }</strong>${detail}</span></label>`;
+    }</strong>${detail}${more}</span></label>`;
   }).join('');
   const rows = FONT_SETTINGS.map((name) => {
     const { title, words, use } = FONT_ROWS[name];
@@ -541,7 +546,7 @@ function fontsGroup(preset: PresetChoice): string {
       name,
       title,
       FROM_THEME,
-      `<div class="ns-color"><fieldset class="ns-choices ns-fonts"><legend class="ns-sr-only">${title}</legend>${list}</fieldset><p class="ns-hint">${use} The theme has <span data-theme-font="${name}">${
+      `<div class="ns-color"><fieldset class="ns-choices ns-fonts"><legend class="ns-sr-only">${title}</legend>${list}</fieldset><p class="ns-hint">${use} Theme default: <span data-theme-font="${name}">${
         family(preset.fonts?.[name])
       }</span>.</p></div>`,
       {
@@ -553,9 +558,15 @@ function fontsGroup(preset: PresetChoice): string {
       },
     );
   }).join('');
-  return setting('pair', 'Font pair', FROM_THEME, choices('pair', 'Font pair', pairs), {
-    words: 'fonts combination typeface typography',
-  }) + rows;
+  return setting(
+    'pair',
+    'Font pair',
+    FROM_THEME,
+    `<div class="ns-color">${
+      choices('pair', 'Font pair', pairs)
+    }<p class="ns-hint">A pair replaces the fonts that you chose in the rows below.</p></div>`,
+    { words: 'fonts combination typeface typography' },
+  ) + rows;
 }
 
 /** A group with one setting shows its choices at once. */

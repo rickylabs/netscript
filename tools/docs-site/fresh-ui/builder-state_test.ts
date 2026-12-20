@@ -15,7 +15,13 @@ import {
   withFonts,
   withSetting,
 } from './builder-state.ts';
-import { FONT_PAIRS, FONT_SETTINGS, sameFonts } from './font-choices.ts';
+import {
+  FONT_PAIRS,
+  FONT_SETTINGS,
+  fontInUse,
+  type FontSettingName,
+  sameFonts,
+} from './font-choices.ts';
 
 const utility: Look = { theme: 'studio-utility', settings: {} };
 const cloud: Look = { theme: 'studio-cloud', settings: {} };
@@ -129,6 +135,15 @@ Deno.test('a locked gray takes its tint along, and a locked tint alone writes no
   const sand = withSetting(cloud, 'gray', 'sand');
   assertEquals(into(sand, 'gray'), { gray: 'sand' });
   assertEquals(into(withSetting(sand, 'tint', 'low'), 'gray'), { gray: 'sand', tint: 'low' });
+});
+
+Deno.test('a place follows the text font where the theme has one font for both', () => {
+  const ofTheme = (name: FontSettingName): string => OF_THEME[name];
+  const inter = { body: 'inter' };
+  assertEquals(fontInUse('label-font', {}, ofTheme), 'figtree');
+  assertEquals(fontInUse('label-font', inter, ofTheme), 'inter');
+  assertEquals(fontInUse('heading', inter, ofTheme), 'manrope');
+  assertEquals(fontInUse('label-font', { ...inter, 'label-font': 'lora' }, ofTheme), 'lora');
 });
 
 Deno.test('shuffle gives a tint only to a gray with a color', () => {

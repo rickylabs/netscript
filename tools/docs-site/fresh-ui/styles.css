@@ -11,7 +11,8 @@
 .ns-builder__stage { position: sticky; top: calc(var(--docs-topbar-height) + var(--ns-space-3)); min-width: 0; }
 .ns-builder__output { grid-area: output; display: grid; gap: var(--ns-space-3); min-width: 0; }
 .ns-builder [hidden] { display: none !important; }
-.ns-builder input[type='radio'] { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+/* As large as its label, so the browser scrolls all of a focused choice into view. */
+.ns-builder input[type='radio'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .ns-builder :focus-visible { outline: var(--ns-focus-ring-width) solid var(--ns-ring); outline-offset: var(--ns-focus-ring-offset); }
 .ns-builder fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .ns-builder fieldset:disabled label { cursor: progress; }
@@ -382,7 +383,9 @@
   .ns-builder__window { --hidden: min(var(--covered, 0px), max(0px, 100% - var(--kept) - var(--above, 0px))); flex: none; position: sticky; z-index: 1; top: calc(var(--docs-topbar-height) - var(--above, 0px)); clip-path: inset(0 0 var(--hidden) 0); }
   .ns-builder__window::after { position: absolute; inset-block-end: var(--hidden); inset-inline: 0; height: 1px; background: var(--ns-fg); content: ''; }
   /* The page already keeps 120 px free for its header, so this adds only the rest of the preview. */
-  .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); scroll-margin-bottom: 72px; }
+  .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); }
+  /* The bar below covers this much. */
+  html:has([data-builder]) { scroll-padding-block-end: 72px; }
 }
 @media (max-width: 1100px) and (max-height: 639px) { .ns-builder__stage { position: static; } }
 @media (max-width: 600px) {
@@ -395,6 +398,12 @@
   .ns-options--accent, .ns-options--radius { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ns-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* The font name of a changed row stands below its label, beside the buttons of the row. */
+@media (max-width: 430px) {
+  .ns-set[data-changed]:has(> .ns-set__actions) > .ns-row > summary { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--ns-space-2); }
+  .ns-set[data-changed]:has(> .ns-set__actions) > .ns-row > summary > .ns-row__value { grid-area: 2 / 1; }
+  .ns-set[data-changed] > .ns-row > summary > .ns-chevron { grid-area: 1 / 2 / 3 / 3; align-self: center; }
 }
 @media (max-width: 389px) {
   .ns-panel-head [data-shuffle] > span, .ns-builder__bar > .ns-button > .ns-glyph { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

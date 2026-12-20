@@ -47,8 +47,8 @@ and checks them in code:
 3. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
    color that is now too weak moves to the nearest OKLCH lightness that passes.
 4. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
-   chosen font does not have becomes the closest one it has, so that the browser draws
-   no bold of its own.
+   chosen font does not have becomes the closest one it has, and
+   `--ns-font-synthesis-weight: none` keeps the browser from drawing a bold itself.
 
 `BrandThemeResult.adjustments` lists each correction. `tests/tokens/brand-mixes.test.ts`
 applies random combinations of brand colors and surface settings to every built-in
