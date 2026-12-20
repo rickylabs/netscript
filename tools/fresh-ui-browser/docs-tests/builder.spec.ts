@@ -201,6 +201,18 @@ test('one group is open after the first click, and its header stays in place', a
   await expect(group('color').locator('> summary')).toContainText('1 changed');
 });
 
+test('the theme stays editable when settings search cannot load', async ({ page }) => {
+  await page.route(/\/builder-search-[^/]+\.js$/, (route) => route.abort());
+  const find = page.getByRole('searchbox', { name: 'Find a setting' });
+  const result = page.locator('[data-find-result]');
+  await find.fill('icon');
+  await expect(result).toContainText('Search could not load');
+  await find.press('Escape');
+  await expect(result).toBeEmpty();
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud');
+});
+
 test('search shows matching settings and puts the panel back', async ({ page }) => {
   const find = page.getByRole('searchbox', { name: 'Find a setting' });
   const result = page.locator('[data-find-result]');

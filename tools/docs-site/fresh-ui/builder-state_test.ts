@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import { findSettings } from './builder-search.ts';
 import {
   changeSetting,
-  findSettings,
   INITIAL_VALUES,
   type Look,
   type PartName,
