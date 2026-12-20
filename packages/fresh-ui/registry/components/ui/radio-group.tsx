@@ -2,7 +2,7 @@
  * @component RadioGroup
  * @layer 2
  * @depends theme-seed
- * @description Native grouped radio controls with a fieldset/legend and token styling.
+ * @description Native radio buttons in a group, each with a label and a description.
  */
 import type { ComponentChildren, FieldsetHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';

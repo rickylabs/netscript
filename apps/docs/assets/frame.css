@@ -582,8 +582,7 @@ dialog.docs-sheet--menu[data-side='bottom']::before {
 }
 
 @media (scripting: none) {
-  [data-theme-button],
-  .ns-code__copy {
+  [data-theme-button] {
     display: none;
   }
 }

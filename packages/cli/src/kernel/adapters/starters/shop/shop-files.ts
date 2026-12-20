@@ -100,6 +100,8 @@ export function shopFiles(
     [`apps/${app}/lib/cart.ts`, TEMPLATE_KEYS.shopCart],
     [`apps/${app}/lib/storefront.ts`, TEMPLATE_KEYS.shopStorefront],
     [`apps/${app}/routes/index.tsx`, TEMPLATE_KEYS.shopStoreHome],
+    [`apps/${app}/islands/CatalogueFilters.tsx`, TEMPLATE_KEYS.shopCatalogueFilters],
+    [`apps/${app}/islands/ProductQuantity.tsx`, TEMPLATE_KEYS.shopProductQuantity],
     [`apps/${app}/routes/products/index.tsx`, TEMPLATE_KEYS.shopStoreCatalogue],
     [`apps/${app}/routes/products/[slug].tsx`, TEMPLATE_KEYS.shopStoreProduct],
     [`apps/${app}/routes/cart.tsx`, TEMPLATE_KEYS.shopStoreCart],

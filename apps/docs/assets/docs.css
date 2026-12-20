@@ -66,8 +66,7 @@ a:hover {
 }
 
 code,
-pre,
-.ns-code code {
+pre {
   font-family: var(--ns-font-mono);
   font-variant-ligatures: none;
   letter-spacing: -0.01em;
@@ -79,7 +78,7 @@ code {
 }
 
 /* A word with a hyphen, such as `--reset`, stays on one line. */
-code > span {
+code:not(pre > *) > span {
   white-space: nowrap;
 }
 

@@ -2,7 +2,7 @@
  * @component DesktopTrayMenu
  * @layer 2
  * @depends theme-seed
- * @description Declarative tray and application-menu preview that emits stable action IDs.
+ * @description Preview of a tray menu or an application menu. Each entry reports its own ID.
  */
 
 import type { VNode } from 'preact';

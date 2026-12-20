@@ -6,6 +6,7 @@ import type { SiteOptions } from '../content/site.ts';
 import { readToolVersions } from '../content/tokens.ts';
 
 export const REPO_ROOT: string = fromFileUrl(new URL('../../..', import.meta.url));
+const TEST_PAGES = 'apps/docs/tests/fixtures';
 const PREVIEW_URL = 'https://rickylabs.github.io/netscript/next/preview/';
 
 /** Address of the built site. `DOCS_SITE_BASE_URL` replaces the address of the preview. */
@@ -25,7 +26,7 @@ export function sourceAddress(version: string): string {
  *
  * `DOCS_VERSIONS_FILE` holds the published versions of one assembly. Without it, the tokens get
  * the version of the CLI package in this checkout. `DOCS_PREVIEW=1` adds the banner, the replaced
- * pages and `noindex`.
+ * pages and `noindex`. `DOCS_TEST_PAGES=1` adds the pages of the browser tests.
  */
 export async function siteOptions(): Promise<SiteOptions> {
   const versionsFile = Deno.env.get('DOCS_VERSIONS_FILE');
@@ -36,6 +37,7 @@ export async function siteOptions(): Promise<SiteOptions> {
     repoRoot: REPO_ROOT,
     baseUrl: siteAddress().href,
     preview: Deno.env.get('DOCS_PREVIEW') === '1',
+    ...(Deno.env.get('DOCS_TEST_PAGES') === '1' ? { testPages: TEST_PAGES } : {}),
     tokens: {
       version: versions?.[channel] ?? cliPackage.version,
       'version.stable': versions?.stable ?? cliPackage.version,

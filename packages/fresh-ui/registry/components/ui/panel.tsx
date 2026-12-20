@@ -2,7 +2,7 @@
  * @component Panel
  * @layer 2
  * @depends theme-seed
- * @description Dense secondary surface for sidebars, filter rails, and grouped dashboard controls.
+ * @description Compact surface for filters and groups of settings.
  */
 
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';

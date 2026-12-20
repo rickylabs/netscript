@@ -41,6 +41,56 @@ Five roles have a fixed form:
 
 An error stops the build and names the file and the line.
 
+## Show code
+
+A code block has the role `code`, and the comment below the role says what the block shows:
+
+````markdown
+<!-- role: code -->
+<!-- file: services/members/src/routers/invite.ts | focus: line 1 -->
+
+```ts
+await jobs.triggerJob({ id: 'send-invitation', payload: invitation });
+return invitation;
+```
+````
+
+| Note      | Effect                                                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `file`    | Path of the file in the example project, or `Terminal`, or `Signature`. Text in parentheses after a path is not shown       |
+| `focus`   | Marks lines of the block, as in `line 4`, `lines 4 to 9` or `lines 4 and 9`                                                 |
+| `version` | Two blocks with this note show the change between two versions of a file, with the values as their names                    |
+| `case`    | Blocks with this note are cases of one example, and the reader switches between them. The first one compiles                |
+| `error`   | The code of the compiler error that this case shows, such as `TS2345`. The build prints the current message of the compiler |
+| `cause`   | One sentence below that message                                                                                             |
+
+Several blocks with a `file` in one `role: code` become tabs. Without JavaScript, they stand one
+below the other. A block with the role `result` below a command is its output.
+
+The build compiles every TypeScript block in the example project. Any error stops the build and
+names the line of the page:
+
+```text
+docs/content/guides/apis/define-a-contract.md:47 TS2551 [ERROR]: Property 'strin' does not exist …
+```
+
+- **A part of a file.** The build finds the same code in the file of the example project and
+  compiles the complete file. When a step changes a function or a constant, the block replaces the
+  declaration with the same name, and the next block of the page sees the new one.
+- **A file of the reader.** A block with `import` or `export` can show a file that the example
+  project does not have.
+- **A signature.** A block named `Signature` shows a function of the list `symbols` in the front
+  matter. The build compares it with the function that the package exports.
+- **No check.** Write the reason behind the language: `` ```ts no-check: The page leaves out … ``.
+  The block then has no types.
+
+[`docs/content/_example/`](../../docs/content/_example/) holds the files of the example project that
+the pages show. The CLI of the checkout creates the rest of it: a project with a database and the
+service `members`. The first build does this and takes up to a minute longer. Later builds use the
+copy in `.generated/`, until the CLI, the Prisma schema or `deno.lock` changes.
+
+`deno task docs:grade <page>` at the root of the repository runs the same check for one page.
+
 ## Markdown copies and the reference
 
 The build writes files for coding agents beside the HTML:
@@ -56,8 +106,8 @@ only one of them has stops the build.
 
 The reference has one page for each exported module and one for each command. It comes from
 `deno doc` and from the command definitions of the CLI, so correct a text in the JSDoc comment or in
-the command. Its pages have a Markdown copy and no HTML yet. A page in `docs/content/` with the same
-address replaces the generated one.
+the command. Its pages have a Markdown copy and no HTML yet. When a page in `docs/content/` has the
+same address, the complete generated record stays available under `/exports/` or `/generated/`.
 
 ```bash
 deno task reference                          # names without a description, for each package

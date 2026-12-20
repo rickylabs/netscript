@@ -7,7 +7,7 @@
  */
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
-import { pageAddress } from '../content/links.ts';
+import { pageAddress, typesAddress } from '../content/links.ts';
 import { writeAgentFiles } from './agent-files.ts';
 import { APP_ROOT, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
@@ -53,7 +53,7 @@ console.log(
     } of fonts\n${agentFiles}`,
 );
 
-/** Request each page from the built server and write its HTML. */
+/** Request each page with its types from the built server, and write the answers. */
 async function savePages(keys: readonly string[]): Promise<void> {
   const origin = `http://127.0.0.1:${freePort()}`;
   const server = new Deno.Command(Deno.execPath(), {
@@ -70,11 +70,16 @@ async function savePages(keys: readonly string[]): Promise<void> {
   });
   try {
     await Promise.race([waitForServer(origin), stopped]);
-    for (const key of keys) {
-      const body = await requestPage(origin + pageAddress(site.baseUrl, key), PAGE_LIMIT_MS);
-      const file = join(DIST_DIR, key, 'index.html');
+    const save = async (address: string, path: string) => {
+      const body = await requestPage(origin + address, PAGE_LIMIT_MS);
+      const file = join(DIST_DIR, path);
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(file, body);
+    };
+    for (const key of keys) await save(pageAddress(site.baseUrl, key), join(key, 'index.html'));
+    for (const { key, types } of site.pages) {
+      const address = typesAddress(site.baseUrl, key);
+      if (types) await save(address, address.slice(pageAddress(site.baseUrl, '').length));
     }
   } finally {
     stopped.catch(() => {});

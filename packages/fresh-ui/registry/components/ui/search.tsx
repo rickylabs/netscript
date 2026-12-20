@@ -2,10 +2,8 @@
  * @component Search
  * @layer 2
  * @depends theme-seed
- * @description Compact nav search affordance: a button styled as an input that
- * opens the command palette, with a leading search glyph and a trailing ⌘K
- * keyboard hint. Presentational — the consumer wires onOpen to its palette
- * (and any global ⌘K listener lives in an app island).
+ * @description Button that looks like a search field and shows a shortcut. Your app opens the
+ * command palette with it.
  */
 
 import type { ButtonHTMLAttributes, VNode } from 'preact';

@@ -2,7 +2,8 @@
  * @component DesktopDialog
  * @layer 2
  * @depends theme-seed
- * @description Native-dialog request controls and a browser dialog surface with a separate result port.
+ * @description Message, confirmation or question as a native dialog of the desktop app, or as a
+ * dialog in the page.
  */
 
 import type { TargetedSubmitEvent, VNode } from 'preact';

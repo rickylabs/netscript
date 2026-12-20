@@ -2,7 +2,7 @@
  * @component Badge
  * @layer 2
  * @depends theme-seed
- * @description Compact semantic status label for entity state, tags, and counters.
+ * @description Short status, tag or count.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

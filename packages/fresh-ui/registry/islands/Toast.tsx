@@ -2,7 +2,7 @@
  * @component Toast
  * @layer 2
  * @depends theme-seed, toast-support
- * @description Redirect-flash notification island for Fresh applications.
+ * @description Message that disappears after a few seconds, also after a redirect.
  */
 
 import { useEffect, useRef, useState } from 'preact/hooks';

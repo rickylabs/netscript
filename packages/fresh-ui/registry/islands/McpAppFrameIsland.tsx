@@ -2,8 +2,7 @@
  * @component McpAppFrameIsland
  * @layer 3
  * @depends theme-seed
- * @description Copy-owned Preact island mounting a two-origin sandboxed MCP Apps host frame
- * wired to a server-authorized `/api/mcp-apps/call` proxy using opaque App Invocation Grants.
+ * @description Runs an MCP app in a sandboxed frame on a separate origin.
  */
 
 import type { VNode } from 'preact';

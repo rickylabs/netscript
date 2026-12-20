@@ -2,7 +2,7 @@
  * @component Calendar
  * @layer 2
  * @depends theme-seed calendar-date
- * @description UTC Gregorian single/range calendar with an APG roving day grid.
+ * @description Month view to choose a day or a range of days with mouse or keyboard.
  */
 import type { HTMLAttributes, TargetedKeyboardEvent, VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';

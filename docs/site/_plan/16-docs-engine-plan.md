@@ -309,7 +309,7 @@ them in order.
 
 | Rule | Built from | Ready for |
 | --- | --- | --- |
-| R1 Code | `deno task docs:snippets`, with `docs/content/` as a second root | Group 0 |
+| R1 Code | The check of the code blocks in the build, for one page. Its result is the same | Group 0 |
 | R2 Links | `deno task docs:links` and pass 2 of the build | Group 0 |
 | R3 Wording | `deno task docs:copy` with its rule `version`, plus one new rule for issue and RFC numbers under `docs/content/` | Group 0 |
 | R4 Size | Pass 1 of the build and a word count of the built page | Group 0 |

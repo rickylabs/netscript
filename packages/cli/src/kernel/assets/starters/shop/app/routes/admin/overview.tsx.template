@@ -1,4 +1,4 @@
-import { EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { EmptyState, Item, PageHeader, ProductCard } from '@app/components/ui/mod.ts';
 import { developmentReferencesAvailable } from '@app/navigation.ts';
 import { rangeText } from '@app/lib/format.ts';
 import { attentionItems, reportFigures } from '@app/lib/report-texts.ts';
@@ -19,7 +19,6 @@ import { RecordTable } from '../(_components)/record-table.tsx';
 import { NeedsAttention } from '../(_components)/needs-attention.tsx';
 import { ReportFigures, ReportSection } from '../(_components)/report-parts.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
-import { ProductPicture } from '../(_components)/store-products.tsx';
 
 const LATEST_ORDERS = 7;
 const BEST_SELLERS = 5;
@@ -94,7 +93,7 @@ function OverviewView(
                 <Item
                   key={product.id}
                   size='sm'
-                  media={<ProductPicture image={product.image} />}
+                  media={<ProductCard.Picture src={product.image} />}
                   title={
                     <a href={appRoutes.editProduct.href({ path: { id: String(product.id) } })}>
                       {product.name}
