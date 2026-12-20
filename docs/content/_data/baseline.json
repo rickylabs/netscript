@@ -1,8 +1,23 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "baselineCommit": "3b6381ac211b96cfc1038aa81820c6c781ef00d2",
+  "scorerVersion": "2",
+  "runtime": {
+    "deno": "2.9.8",
+    "v8": "15.0.245.2-rusty",
+    "typescript": "6.0.3",
+    "locale": "en-US"
+  },
   "renderedMarkdownFiles": 348,
-  "renderedMarkdownSha256": "51c36cb5071a741db38655c3c4eeefb60cf4e02e91b71ff0279d02c8ea73cfbf",
+  "renderedMarkdownSha256": "f2cf6a2634895f1d355e303e3cf97f550b09185b26c263faa8a921d3f0c346bd",
+  "openQuestionsSha256": "d3a2bf96c084b479cdc8476733500f7fe27f06d33c6666a19caf97c4d474030a",
+  "walksSha256": "4fac6577f96ba793fd323d58c34d5b8f2c3d016208a2a5d88e7b7142e574612e",
+  "digestProcedure": "Sort every rendered *.md, *.mdx, and llms.txt file indexed by FilesystemDocsCorpus under <dir>/docs/site/_site by POSIX relative path (code-unit order), concatenate \"<relPath>\\0<rawBytes>\\n\" for each file, and take SHA-256.",
+  "tokenScope": "Lexical token proxy over JSON-serialized structuredContent of find_guidance plus each get_doc response (or error payload when get_doc fails).",
+  "metricDefinitions": {
+    "answerInReach": "Calls get_doc for the first and second find_guidance results only (skipping the second call when both name the same page) and counts a hit when all facts appear in the fetched text.",
+    "twoPages": "Calls get_doc for the first two distinct pages across all find_guidance results and counts a hit when all facts appear in those two pages."
+  },
   "commands": {
     "extractBaseline": "git archive 3b6381ac211b96cfc1038aa81820c6c781ef00d2 | tar -x -C <dir> && DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/ deno task --cwd <dir>/docs/site build",
     "agentEval": "deno task docs:agent-eval --old <dir>/docs/site/_site --json",
@@ -13,923 +28,1486 @@
     "runs": 2,
     "equal": true
   },
+  "coverage": {
+    "commit": "3b6381ac211b96cfc1038aa81820c6c781ef00d2",
+    "files": 243,
+    "markdown": 234,
+    "vento": 4,
+    "pageTs": 5,
+    "headings": 1555,
+    "rows": 1798,
+    "sourcesSha256": "f165436fd5713d2050e1813561a5bd5af3d28b0e658d92e9ee6068e032a9bb44",
+    "sourceGroupSha256": "56f6b651ceb5d9a325717d195237aab48033a2365614576084222bce9b26fb10"
+  },
   "agentEval": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
+    "scorerVersion": "2",
     "questionCount": 112,
     "oldWithoutHints": {
+      "root": "/home/agent/scratch/docs-figma/engine-docs/step9a-baseline/docs/site/_site",
       "side": "old",
       "useRouteHints": false,
+      "measures": [
+        1,
+        2
+      ],
       "all": {
         "questions": 112,
-        "rightPageHits": 62,
-        "rightPageRate": 0.5535714285714286,
+        "comparableQuestions": 111,
+        "unavailableQuestions": 1,
+        "rightPageHits": 63,
+        "rightPageRate": 0.5675675675675675,
         "reachEvaluated": 87,
-        "answerInReachHits": 62,
-        "answerInReachRate": 0.7126436781609196,
-        "medianTokens": 6731
+        "answerInReachHits": 51,
+        "answerInReachRate": 0.5862068965517241,
+        "medianTokens": 6109,
+        "twoPagesAnswerInReachHits": 55,
+        "twoPagesAnswerInReachRate": 0.632183908045977,
+        "twoPagesMedianTokens": 6731,
+        "failedDocFetches": 0
       },
       "same": {
         "questions": 87,
-        "rightPageHits": 49,
-        "rightPageRate": 0.5632183908045977,
+        "comparableQuestions": 87,
+        "unavailableQuestions": 0,
+        "rightPageHits": 51,
+        "rightPageRate": 0.5862068965517241,
         "reachEvaluated": 87,
-        "answerInReachHits": 62,
-        "answerInReachRate": 0.7126436781609196,
-        "medianTokens": 6393
+        "answerInReachHits": 51,
+        "answerInReachRate": 0.5862068965517241,
+        "medianTokens": 6100,
+        "twoPagesAnswerInReachHits": 55,
+        "twoPagesAnswerInReachRate": 0.632183908045977,
+        "twoPagesMedianTokens": 6592,
+        "failedDocFetches": 0
       },
       "changed": {
         "questions": 25,
-        "rightPageHits": 13,
-        "rightPageRate": 0.52,
+        "comparableQuestions": 24,
+        "unavailableQuestions": 1,
+        "rightPageHits": 12,
+        "rightPageRate": 0.5,
         "reachEvaluated": 0,
         "answerInReachHits": 0,
         "answerInReachRate": 0,
-        "medianTokens": 7531
+        "medianTokens": 6304,
+        "twoPagesAnswerInReachHits": 0,
+        "twoPagesAnswerInReachRate": 0,
+        "twoPagesMedianTokens": 7531,
+        "failedDocFetches": 0
       },
       "byGroup": [
         {
           "group": 0,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 5,
             "rightPageRate": 0.625,
             "reachEvaluated": 6,
             "answerInReachHits": 3,
             "answerInReachRate": 0.5,
-            "medianTokens": 6805.5
+            "medianTokens": 6082,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6798,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 3,
             "rightPageRate": 0.5,
             "reachEvaluated": 6,
             "answerInReachHits": 3,
             "answerInReachRate": 0.5,
-            "medianTokens": 6318.5
+            "medianTokens": 6082,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6625,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 2,
             "rightPageRate": 1,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 7386.5
+            "medianTokens": 5455.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 7386.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 1,
           "all": {
             "questions": 8,
-            "rightPageHits": 3,
-            "rightPageRate": 0.375,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 5823.5
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6170.5,
+            "twoPagesAnswerInReachHits": 4,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6415,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
-            "rightPageHits": 3,
-            "rightPageRate": 0.375,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 5823.5
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6170.5,
+            "twoPagesAnswerInReachHits": 4,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6415,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 2,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
             "answerInReachHits": 5,
             "answerInReachRate": 0.625,
-            "medianTokens": 8060.5
+            "medianTokens": 6834,
+            "twoPagesAnswerInReachHits": 5,
+            "twoPagesAnswerInReachRate": 0.625,
+            "twoPagesMedianTokens": 9285.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
             "answerInReachHits": 5,
             "answerInReachRate": 0.625,
-            "medianTokens": 8060.5
+            "medianTokens": 6834,
+            "twoPagesAnswerInReachHits": 5,
+            "twoPagesAnswerInReachRate": 0.625,
+            "twoPagesMedianTokens": 9285.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 3,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 5,
-            "answerInReachRate": 0.625,
-            "medianTokens": 3755
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.375,
+            "medianTokens": 2914,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.375,
+            "twoPagesMedianTokens": 6226.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 5,
-            "answerInReachRate": 0.625,
-            "medianTokens": 3755
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.375,
+            "medianTokens": 2914,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.375,
+            "twoPagesMedianTokens": 6226.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 4,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 8,
             "rightPageRate": 1,
             "reachEvaluated": 8,
-            "answerInReachHits": 6,
-            "answerInReachRate": 0.75,
-            "medianTokens": 5249.5
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5900,
+            "twoPagesAnswerInReachHits": 7,
+            "twoPagesAnswerInReachRate": 0.875,
+            "twoPagesMedianTokens": 5900,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 8,
             "rightPageRate": 1,
             "reachEvaluated": 8,
-            "answerInReachHits": 6,
-            "answerInReachRate": 0.75,
-            "medianTokens": 5249.5
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5900,
+            "twoPagesAnswerInReachHits": 7,
+            "twoPagesAnswerInReachRate": 0.875,
+            "twoPagesMedianTokens": 5900,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 5,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 8259.5
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 6593,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 0.75,
+            "twoPagesMedianTokens": 6593,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 8259.5
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 6593,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 0.75,
+            "twoPagesMedianTokens": 6593,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 6,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
             "reachEvaluated": 5,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.8,
-            "medianTokens": 7362.5
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.4,
+            "medianTokens": 6821.5,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.4,
+            "twoPagesMedianTokens": 7471.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 5,
-            "rightPageHits": 3,
-            "rightPageRate": 0.6,
+            "comparableQuestions": 5,
+            "unavailableQuestions": 0,
+            "rightPageHits": 2,
+            "rightPageRate": 0.4,
             "reachEvaluated": 5,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.8,
-            "medianTokens": 7762
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.4,
+            "medianTokens": 6243,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.4,
+            "twoPagesMedianTokens": 7543,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 3,
-            "rightPageHits": 2,
-            "rightPageRate": 0.6666666666666666,
+            "comparableQuestions": 3,
+            "unavailableQuestions": 0,
+            "rightPageHits": 1,
+            "rightPageRate": 0.3333333333333333,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6826
+            "medianTokens": 7400,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 7400,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 7,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 6,
+            "rightPageRate": 0.75,
             "reachEvaluated": 6,
             "answerInReachHits": 5,
             "answerInReachRate": 0.8333333333333334,
-            "medianTokens": 8613.5
+            "medianTokens": 6675.5,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 8614,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
-            "rightPageHits": 4,
-            "rightPageRate": 0.6666666666666666,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
+            "rightPageHits": 5,
+            "rightPageRate": 0.8333333333333334,
             "reachEvaluated": 6,
             "answerInReachHits": 5,
             "answerInReachRate": 0.8333333333333334,
-            "medianTokens": 7092.5
+            "medianTokens": 6468,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 7093,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 1,
             "rightPageRate": 0.5,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 10921.5
+            "medianTokens": 8825.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 10921.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 8,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 5,
             "rightPageRate": 0.625,
             "reachEvaluated": 6,
-            "answerInReachHits": 6,
-            "answerInReachRate": 1,
-            "medianTokens": 6242.5
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 6166.5,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 8271.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 5,
             "rightPageRate": 0.8333333333333334,
             "reachEvaluated": 6,
-            "answerInReachHits": 6,
-            "answerInReachRate": 1,
-            "medianTokens": 6072
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 5241.5,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 7004.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 11015.5
+            "medianTokens": 6988.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 11015.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 9,
           "all": {
             "questions": 8,
-            "rightPageHits": 7,
-            "rightPageRate": 0.875,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 8,
+            "rightPageRate": 1,
             "reachEvaluated": 2,
             "answerInReachHits": 2,
             "answerInReachRate": 1,
-            "medianTokens": 6330
+            "medianTokens": 5596,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 6432,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 2,
-            "rightPageHits": 1,
-            "rightPageRate": 0.5,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
+            "rightPageHits": 2,
+            "rightPageRate": 1,
             "reachEvaluated": 2,
             "answerInReachHits": 2,
             "answerInReachRate": 1,
-            "medianTokens": 6696
+            "medianTokens": 6786.5,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 6786.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 6,
             "rightPageRate": 1,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6330
+            "medianTokens": 5495,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 6432,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 10,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 7886.5
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 5975,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6640,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
-            "rightPageHits": 4,
-            "rightPageRate": 0.6666666666666666,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.5,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 8811
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6135.5,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6640,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 1,
             "rightPageRate": 0.5,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6982.5
+            "medianTokens": 5110,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 6982.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 11,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 3,
             "rightPageRate": 0.375,
             "reachEvaluated": 4,
-            "answerInReachHits": 3,
-            "answerInReachRate": 0.75,
-            "medianTokens": 6798
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6051,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 8334.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 4,
+            "comparableQuestions": 4,
+            "unavailableQuestions": 0,
             "rightPageHits": 3,
             "rightPageRate": 0.75,
             "reachEvaluated": 4,
-            "answerInReachHits": 3,
-            "answerInReachRate": 0.75,
-            "medianTokens": 6229
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6432.5,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 7882,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 4,
+            "comparableQuestions": 4,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 8433
+            "medianTokens": 5071.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 8334.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 12,
           "all": {
             "questions": 8,
-            "rightPageHits": 1,
-            "rightPageRate": 0.125,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
             "reachEvaluated": 6,
-            "answerInReachHits": 1,
-            "answerInReachRate": 0.16666666666666666,
-            "medianTokens": 8067
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 6179,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 8067,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
-            "rightPageHits": 0,
-            "rightPageRate": 0,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
+            "rightPageHits": 2,
+            "rightPageRate": 0.3333333333333333,
             "reachEvaluated": 6,
-            "answerInReachHits": 1,
-            "answerInReachRate": 0.16666666666666666,
-            "medianTokens": 9164
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 5891,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 8808.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 1,
             "rightPageRate": 0.5,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6919.5
+            "medianTokens": 6919.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 6919.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 13,
           "all": {
             "questions": 8,
+            "comparableQuestions": 7,
+            "unavailableQuestions": 1,
             "rightPageHits": 2,
-            "rightPageRate": 0.25,
+            "rightPageRate": 0.2857142857142857,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 6544
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 5575.5,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 5575.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 2,
             "rightPageRate": 0.3333333333333333,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 6544
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 5575.5,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 5575.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 1,
+            "unavailableQuestions": 1,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 8034
+            "medianTokens": 5198,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 8034,
+            "failedDocFetches": 0
           }
         }
       ]
     },
     "oldWithHints": {
+      "root": "/home/agent/scratch/docs-figma/engine-docs/step9a-baseline/docs/site/_site",
       "side": "old",
       "useRouteHints": true,
+      "measures": [
+        1,
+        2
+      ],
       "all": {
         "questions": 112,
-        "rightPageHits": 61,
-        "rightPageRate": 0.5446428571428571,
+        "comparableQuestions": 111,
+        "unavailableQuestions": 1,
+        "rightPageHits": 64,
+        "rightPageRate": 0.5765765765765766,
         "reachEvaluated": 87,
-        "answerInReachHits": 61,
-        "answerInReachRate": 0.7011494252873564,
-        "medianTokens": 6790.5
+        "answerInReachHits": 51,
+        "answerInReachRate": 0.5862068965517241,
+        "medianTokens": 6109,
+        "twoPagesAnswerInReachHits": 55,
+        "twoPagesAnswerInReachRate": 0.632183908045977,
+        "twoPagesMedianTokens": 6731,
+        "failedDocFetches": 0
       },
       "same": {
         "questions": 87,
-        "rightPageHits": 48,
-        "rightPageRate": 0.5517241379310345,
+        "comparableQuestions": 87,
+        "unavailableQuestions": 0,
+        "rightPageHits": 51,
+        "rightPageRate": 0.5862068965517241,
         "reachEvaluated": 87,
-        "answerInReachHits": 61,
-        "answerInReachRate": 0.7011494252873564,
-        "medianTokens": 6402
+        "answerInReachHits": 51,
+        "answerInReachRate": 0.5862068965517241,
+        "medianTokens": 6100,
+        "twoPagesAnswerInReachHits": 55,
+        "twoPagesAnswerInReachRate": 0.632183908045977,
+        "twoPagesMedianTokens": 6592,
+        "failedDocFetches": 0
       },
       "changed": {
         "questions": 25,
+        "comparableQuestions": 24,
+        "unavailableQuestions": 1,
         "rightPageHits": 13,
-        "rightPageRate": 0.52,
+        "rightPageRate": 0.5416666666666666,
         "reachEvaluated": 0,
         "answerInReachHits": 0,
         "answerInReachRate": 0,
-        "medianTokens": 7531
+        "medianTokens": 6304,
+        "twoPagesAnswerInReachHits": 0,
+        "twoPagesAnswerInReachRate": 0,
+        "twoPagesMedianTokens": 7531,
+        "failedDocFetches": 0
       },
       "byGroup": [
         {
           "group": 0,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 5,
             "rightPageRate": 0.625,
             "reachEvaluated": 6,
             "answerInReachHits": 3,
             "answerInReachRate": 0.5,
-            "medianTokens": 6805.5
+            "medianTokens": 6082,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6798,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 3,
             "rightPageRate": 0.5,
             "reachEvaluated": 6,
             "answerInReachHits": 3,
             "answerInReachRate": 0.5,
-            "medianTokens": 6318.5
+            "medianTokens": 6082,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6625,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 2,
             "rightPageRate": 1,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 7386.5
+            "medianTokens": 5455.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 7386.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 1,
           "all": {
             "questions": 8,
-            "rightPageHits": 3,
-            "rightPageRate": 0.375,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 5823.5
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6170.5,
+            "twoPagesAnswerInReachHits": 4,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6415,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
-            "rightPageHits": 3,
-            "rightPageRate": 0.375,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 5823.5
+            "answerInReachHits": 4,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6170.5,
+            "twoPagesAnswerInReachHits": 4,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6415,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 2,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
             "answerInReachHits": 5,
             "answerInReachRate": 0.625,
-            "medianTokens": 8060.5
+            "medianTokens": 6834,
+            "twoPagesAnswerInReachHits": 5,
+            "twoPagesAnswerInReachRate": 0.625,
+            "twoPagesMedianTokens": 9285.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
             "answerInReachHits": 5,
             "answerInReachRate": 0.625,
-            "medianTokens": 8060.5
+            "medianTokens": 6834,
+            "twoPagesAnswerInReachHits": 5,
+            "twoPagesAnswerInReachRate": 0.625,
+            "twoPagesMedianTokens": 9285.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 3,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 5,
-            "answerInReachRate": 0.625,
-            "medianTokens": 3755
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.375,
+            "medianTokens": 2914,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.375,
+            "twoPagesMedianTokens": 6226.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 4,
             "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 5,
-            "answerInReachRate": 0.625,
-            "medianTokens": 3755
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.375,
+            "medianTokens": 2914,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.375,
+            "twoPagesMedianTokens": 6226.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 4,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 8,
             "rightPageRate": 1,
             "reachEvaluated": 8,
-            "answerInReachHits": 6,
-            "answerInReachRate": 0.75,
-            "medianTokens": 5249.5
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5900,
+            "twoPagesAnswerInReachHits": 7,
+            "twoPagesAnswerInReachRate": 0.875,
+            "twoPagesMedianTokens": 5900,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 8,
             "rightPageRate": 1,
             "reachEvaluated": 8,
-            "answerInReachHits": 6,
-            "answerInReachRate": 0.75,
-            "medianTokens": 5249.5
+            "answerInReachHits": 7,
+            "answerInReachRate": 0.875,
+            "medianTokens": 5900,
+            "twoPagesAnswerInReachHits": 7,
+            "twoPagesAnswerInReachRate": 0.875,
+            "twoPagesMedianTokens": 5900,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 5,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 8259.5
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 6593,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 0.75,
+            "twoPagesMedianTokens": 6593,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 8,
-            "answerInReachHits": 7,
-            "answerInReachRate": 0.875,
-            "medianTokens": 8259.5
+            "answerInReachHits": 6,
+            "answerInReachRate": 0.75,
+            "medianTokens": 6593,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 0.75,
+            "twoPagesMedianTokens": 6593,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 0,
+            "comparableQuestions": 0,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 0
+            "medianTokens": 0,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 0,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 6,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 5,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.8,
-            "medianTokens": 7651
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.4,
+            "medianTokens": 6821.5,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.4,
+            "twoPagesMedianTokens": 7471.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 5,
-            "rightPageHits": 3,
-            "rightPageRate": 0.6,
+            "comparableQuestions": 5,
+            "unavailableQuestions": 0,
+            "rightPageHits": 2,
+            "rightPageRate": 0.4,
             "reachEvaluated": 5,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.8,
-            "medianTokens": 7762
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.4,
+            "medianTokens": 6243,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.4,
+            "twoPagesMedianTokens": 7543,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 3,
+            "comparableQuestions": 3,
+            "unavailableQuestions": 0,
             "rightPageHits": 2,
             "rightPageRate": 0.6666666666666666,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6826
+            "medianTokens": 7400,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 7400,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 7,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 6,
+            "rightPageRate": 0.75,
             "reachEvaluated": 6,
             "answerInReachHits": 5,
             "answerInReachRate": 0.8333333333333334,
-            "medianTokens": 9751
+            "medianTokens": 6675.5,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 8614,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
-            "rightPageHits": 4,
-            "rightPageRate": 0.6666666666666666,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
+            "rightPageHits": 5,
+            "rightPageRate": 0.8333333333333334,
             "reachEvaluated": 6,
             "answerInReachHits": 5,
             "answerInReachRate": 0.8333333333333334,
-            "medianTokens": 8228
+            "medianTokens": 6468,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 7093,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 1,
             "rightPageRate": 0.5,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 10921.5
+            "medianTokens": 8825.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 10921.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 8,
           "all": {
             "questions": 8,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
             "rightPageHits": 5,
             "rightPageRate": 0.625,
             "reachEvaluated": 6,
-            "answerInReachHits": 6,
-            "answerInReachRate": 1,
-            "medianTokens": 6242.5
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 6166.5,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 8271.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 5,
             "rightPageRate": 0.8333333333333334,
             "reachEvaluated": 6,
-            "answerInReachHits": 6,
-            "answerInReachRate": 1,
-            "medianTokens": 6072
+            "answerInReachHits": 5,
+            "answerInReachRate": 0.8333333333333334,
+            "medianTokens": 5241.5,
+            "twoPagesAnswerInReachHits": 6,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 7004.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 11015.5
+            "medianTokens": 6988.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 11015.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 9,
           "all": {
             "questions": 8,
-            "rightPageHits": 7,
-            "rightPageRate": 0.875,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 8,
+            "rightPageRate": 1,
             "reachEvaluated": 2,
             "answerInReachHits": 2,
             "answerInReachRate": 1,
-            "medianTokens": 6432
+            "medianTokens": 5596,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 6432,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 2,
-            "rightPageHits": 1,
-            "rightPageRate": 0.5,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
+            "rightPageHits": 2,
+            "rightPageRate": 1,
             "reachEvaluated": 2,
             "answerInReachHits": 2,
             "answerInReachRate": 1,
-            "medianTokens": 6696
+            "medianTokens": 6786.5,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 1,
+            "twoPagesMedianTokens": 6786.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 6,
             "rightPageRate": 1,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6432
+            "medianTokens": 5495,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 6432,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 10,
           "all": {
             "questions": 8,
-            "rightPageHits": 5,
-            "rightPageRate": 0.625,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 4,
+            "rightPageRate": 0.5,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 7886.5
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 5975,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6640,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
-            "rightPageHits": 4,
-            "rightPageRate": 0.6666666666666666,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.5,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 8811
+            "answerInReachHits": 3,
+            "answerInReachRate": 0.5,
+            "medianTokens": 6135.5,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 6640,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 1,
             "rightPageRate": 0.5,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6982.5
+            "medianTokens": 5110,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 6982.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 11,
           "all": {
             "questions": 8,
-            "rightPageHits": 2,
-            "rightPageRate": 0.25,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
             "reachEvaluated": 4,
             "answerInReachHits": 2,
             "answerInReachRate": 0.5,
-            "medianTokens": 7639
+            "medianTokens": 6051,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 8334.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 4,
-            "rightPageHits": 2,
-            "rightPageRate": 0.5,
+            "comparableQuestions": 4,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.75,
             "reachEvaluated": 4,
             "answerInReachHits": 2,
             "answerInReachRate": 0.5,
-            "medianTokens": 6798
+            "medianTokens": 6432.5,
+            "twoPagesAnswerInReachHits": 2,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 7863,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 4,
+            "comparableQuestions": 4,
+            "unavailableQuestions": 0,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 8433
+            "medianTokens": 5071.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 8334.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 12,
           "all": {
             "questions": 8,
-            "rightPageHits": 1,
-            "rightPageRate": 0.125,
+            "comparableQuestions": 8,
+            "unavailableQuestions": 0,
+            "rightPageHits": 3,
+            "rightPageRate": 0.375,
             "reachEvaluated": 6,
-            "answerInReachHits": 1,
-            "answerInReachRate": 0.16666666666666666,
-            "medianTokens": 8067
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 6179,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 8067,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
-            "rightPageHits": 0,
-            "rightPageRate": 0,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
+            "rightPageHits": 2,
+            "rightPageRate": 0.3333333333333333,
             "reachEvaluated": 6,
-            "answerInReachHits": 1,
-            "answerInReachRate": 0.16666666666666666,
-            "medianTokens": 9164
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 5891,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 8808.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 2,
+            "unavailableQuestions": 0,
             "rightPageHits": 1,
             "rightPageRate": 0.5,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 6919.5
+            "medianTokens": 6919.5,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 6919.5,
+            "failedDocFetches": 0
           }
         },
         {
           "group": 13,
           "all": {
             "questions": 8,
+            "comparableQuestions": 7,
+            "unavailableQuestions": 1,
             "rightPageHits": 2,
-            "rightPageRate": 0.25,
+            "rightPageRate": 0.2857142857142857,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 6544
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 5575.5,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 5575.5,
+            "failedDocFetches": 0
           },
           "same": {
             "questions": 6,
+            "comparableQuestions": 6,
+            "unavailableQuestions": 0,
             "rightPageHits": 2,
             "rightPageRate": 0.3333333333333333,
             "reachEvaluated": 6,
-            "answerInReachHits": 4,
-            "answerInReachRate": 0.6666666666666666,
-            "medianTokens": 6544
+            "answerInReachHits": 2,
+            "answerInReachRate": 0.3333333333333333,
+            "medianTokens": 5575.5,
+            "twoPagesAnswerInReachHits": 3,
+            "twoPagesAnswerInReachRate": 0.5,
+            "twoPagesMedianTokens": 5575.5,
+            "failedDocFetches": 0
           },
           "changed": {
             "questions": 2,
+            "comparableQuestions": 1,
+            "unavailableQuestions": 1,
             "rightPageHits": 0,
             "rightPageRate": 0,
             "reachEvaluated": 0,
             "answerInReachHits": 0,
             "answerInReachRate": 0,
-            "medianTokens": 8034
+            "medianTokens": 5198,
+            "twoPagesAnswerInReachHits": 0,
+            "twoPagesAnswerInReachRate": 0,
+            "twoPagesMedianTokens": 8034,
+            "failedDocFetches": 0
           }
         }
       ]
     }
   },
   "walks": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "side": "old",
     "basePath": "/netscript/",
+    "navigationMethod": "shortest-visible-link-path",
     "totalWalks": 16,
-    "reachedWalks": 15,
-    "deadEnds": 1,
+    "reachedWalks": 14,
+    "deadEnds": 2,
     "walks": [
       {
         "id": "g00-first-run",
@@ -937,9 +1515,14 @@
         "task": "First run from zero",
         "kind": "ux-study",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/quickstart/"
+        ],
         "clicks": 1,
         "pages": 2,
-        "wordsBeforeAnswer": 1166,
+        "wordsBeforeAnswer": 1078,
         "finalPage": "/quickstart/",
         "answerAnchor": "verify-your-progress"
       },
@@ -949,9 +1532,14 @@
         "task": "Recover from a failed first run",
         "kind": "ux-study",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/quickstart/"
+        ],
         "clicks": 1,
         "pages": 2,
-        "wordsBeforeAnswer": 1278,
+        "wordsBeforeAnswer": 1190,
         "finalPage": "/quickstart/",
         "answerAnchor": "troubleshooting"
       },
@@ -961,9 +1549,15 @@
         "task": "Make a job retry safely",
         "kind": "ux-study",
         "reached": true,
-        "clicks": 3,
-        "pages": 4,
-        "wordsBeforeAnswer": 1598,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/background-processing/how-to/tune-worker-runtime/"
+        ],
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 642,
         "finalPage": "/background-processing/how-to/tune-worker-runtime/",
         "answerAnchor": "declare-job-retry-and-dead-letter-behavior-with-the-handler"
       },
@@ -973,9 +1567,15 @@
         "task": "Undo an invitation that nobody accepts",
         "kind": "new",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/durable-workflows/sagas/"
+        ],
         "clicks": 2,
         "pages": 3,
-        "wordsBeforeAnswer": 551,
+        "wordsBeforeAnswer": 260,
         "finalPage": "/durable-workflows/sagas/",
         "answerAnchor": "minimal-example-an-order-saga-with-compensation"
       },
@@ -984,12 +1584,24 @@
         "group": 3,
         "task": "Send a message when a member joins",
         "kind": "new",
-        "reached": true,
-        "clicks": 2,
-        "pages": 3,
-        "wordsBeforeAnswer": 1238,
-        "finalPage": "/reference/plugin-notifications-core/",
-        "answerAnchor": "sub-path-exports"
+        "reached": false,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/"
+        ],
+        "clicks": null,
+        "pages": null,
+        "wordsBeforeAnswer": null,
+        "finalPage": null,
+        "answerAnchor": null,
+        "deadEndEvidence": {
+          "reachablePagesChecked": 349,
+          "matchingPages": [],
+          "searchDescription": "No reachable guide or reference page on the baseline site contains a working example showing how to define and send a notification (only sub-path export tables exist).",
+          "requiredTerms": [
+            "defineNotificationKind("
+          ]
+        }
       },
       {
         "id": "g04-generated-file",
@@ -997,9 +1609,14 @@
         "task": "Find out whether a generated file can be edited",
         "kind": "ux-study",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/quickstart/"
+        ],
         "clicks": 1,
         "pages": 2,
-        "wordsBeforeAnswer": 303,
+        "wordsBeforeAnswer": 235,
         "finalPage": "/quickstart/",
         "answerAnchor": "know-what-you-own"
       },
@@ -1009,6 +1626,12 @@
         "task": "Add a tool an AI agent may call",
         "kind": "ux-study",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/ai/engine/"
+        ],
         "clicks": 2,
         "pages": 3,
         "wordsBeforeAnswer": 600,
@@ -1021,9 +1644,17 @@
         "task": "Add a service and call it from a page, with types",
         "kind": "ux-study",
         "reached": true,
-        "clicks": 6,
-        "pages": 7,
-        "wordsBeforeAnswer": 2328,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/services-sdk/how-to/add-a-service/",
+          "/tutorials/",
+          "/tutorials/live-dashboard/04-definePage-QueryIsland/"
+        ],
+        "clicks": 4,
+        "pages": 5,
+        "wordsBeforeAnswer": 385,
         "finalPage": "/tutorials/live-dashboard/04-definePage-QueryIsland/",
         "answerAnchor": "step-2-define-the-page-and-cache-first-resource-pipeline"
       },
@@ -1033,9 +1664,15 @@
         "task": "Look up createServiceClient and its options",
         "kind": "ux-study",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/services-sdk/sdk/"
+        ],
         "clicks": 2,
         "pages": 3,
-        "wordsBeforeAnswer": 1080,
+        "wordsBeforeAnswer": 520,
         "finalPage": "/services-sdk/sdk/",
         "answerAnchor": "constructing-the-client-factory"
       },
@@ -1045,11 +1682,17 @@
         "task": "Require sign-in on one procedure",
         "kind": "ux-study",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/identity-access/how-to/add-authentication/"
+        ],
         "clicks": 2,
         "pages": 3,
-        "wordsBeforeAnswer": 2082,
-        "finalPage": "/identity-access/auth/",
-        "answerAnchor": "verify-sessions-from-another-plugins-service"
+        "wordsBeforeAnswer": 2295,
+        "finalPage": "/identity-access/how-to/add-authentication/",
+        "answerAnchor": "protect-a-plugin-api"
       },
       {
         "id": "g09-add-column",
@@ -1057,9 +1700,15 @@
         "task": "Add a column to a model",
         "kind": "new",
         "reached": true,
-        "clicks": 3,
-        "pages": 4,
-        "wordsBeforeAnswer": 1568,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/data-persistence/how-to/database-migration/"
+        ],
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 751,
         "finalPage": "/data-persistence/how-to/database-migration/",
         "answerAnchor": "iterate-on-the-schema"
       },
@@ -1069,9 +1718,15 @@
         "task": "Install a plugin and see what it added",
         "kind": "new",
         "reached": true,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/how-to/",
+          "/orchestration-runtime/how-to/add-a-plugin/"
+        ],
         "clicks": 2,
         "pages": 3,
-        "wordsBeforeAnswer": 1757,
+        "wordsBeforeAnswer": 1385,
         "finalPage": "/orchestration-runtime/how-to/add-a-plugin/",
         "answerAnchor": "step-4-verify-the-plugin-is-registered"
       },
@@ -1081,9 +1736,15 @@
         "task": "Build the first screen of the tutorial",
         "kind": "new",
         "reached": true,
-        "clicks": 3,
-        "pages": 4,
-        "wordsBeforeAnswer": 1042,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/tutorials/",
+          "/tutorials/live-dashboard/01-scaffold/"
+        ],
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 768,
         "finalPage": "/tutorials/live-dashboard/01-scaffold/",
         "answerAnchor": "verify-your-progress"
       },
@@ -1093,9 +1754,14 @@
         "task": "Give a coding agent the docs of the installed version",
         "kind": "new",
         "reached": true,
-        "clicks": 2,
-        "pages": 3,
-        "wordsBeforeAnswer": 204,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/ai/agent-tooling/"
+        ],
+        "clicks": 1,
+        "pages": 2,
+        "wordsBeforeAnswer": 891,
         "finalPage": "/ai/agent-tooling/",
         "answerAnchor": "install-into-a-project"
       },
@@ -1105,9 +1771,15 @@
         "task": "Decide between NetScript and another framework",
         "kind": "ux-study",
         "reached": true,
-        "clicks": 3,
-        "pages": 4,
-        "wordsBeforeAnswer": 564,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/",
+          "/explanation/",
+          "/comparisons/backend/"
+        ],
+        "clicks": 2,
+        "pages": 3,
+        "wordsBeforeAnswer": 42,
         "finalPage": "/comparisons/backend/",
         "answerAnchor": "choose-a-scenario"
       },
@@ -1117,16 +1789,35 @@
         "task": "Upgrade to the next release",
         "kind": "ux-study",
         "reached": false,
+        "navigationMethod": "shortest-visible-link-path",
+        "path": [
+          "/"
+        ],
         "clicks": null,
         "pages": null,
         "wordsBeforeAnswer": null,
         "finalPage": null,
-        "answerAnchor": null
+        "answerAnchor": null,
+        "deadEndEvidence": {
+          "reachablePagesChecked": 349,
+          "matchingPages": [],
+          "searchDescription": "No reachable general release-upgrade guide exists on the baseline site (only design-token v2 and Aspire pages mention upgrades).",
+          "requiredTerms": [
+            "upgrade",
+            "release",
+            "breaking"
+          ]
+        }
       }
     ]
   },
-  "retention": {
+  "retentionBenchmark": {
     "schemaVersion": 2,
+    "method": "Independent source inventory of fences, commands, config lines and links; lexical content proxy includes response metadata; fallback proxy = missing inventoried material; cold in-process retrieval latency without inference. Extract-only cohort excludes verbatim results.",
+    "dataset": {
+      "kind": "filesystem",
+      "source": "baseline-rendered-markdown"
+    },
     "summary": {
       "documents": 348,
       "returnedToVerbatimRatio": 0.8544998555774291,
@@ -1165,16 +1856,5 @@
       "baselineFallbackProxyRate": 1,
       "fullReconstruction": "pass"
     }
-  },
-  "coverage": {
-    "commit": "3b6381ac211b96cfc1038aa81820c6c781ef00d2",
-    "files": 243,
-    "markdown": 234,
-    "vento": 4,
-    "pageTs": 5,
-    "headings": 1555,
-    "rows": 1798,
-    "sourcesSha256": "f165436fd5713d2050e1813561a5bd5af3d28b0e658d92e9ee6068e032a9bb44",
-    "sourceGroupSha256": "56f6b651ceb5d9a325717d195237aab48033a2365614576084222bce9b26fb10"
   }
 }
