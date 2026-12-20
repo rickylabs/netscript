@@ -1,0 +1,52 @@
+/** Daily visitor hashing and UTC day helpers. No IP address leaves this layer. */
+
+const DAY_MS = 24 * 60 * 60_000;
+const VISITOR_HASH_BYTES = 16;
+const SALT_BYTES = 32;
+/** Daily salts older than two UTC days are deleted so visitors cannot be linked across days. */
+export const SALT_RETENTION_DAYS = 2;
+
+const encoder = new TextEncoder();
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** UTC calendar day formatted as YYYY-MM-DD. */
+export function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** UTC calendar day strictly before which daily salts are deleted. */
+export function saltCutoffDay(now: Date): string {
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return utcDay(new Date(midnight - SALT_RETENTION_DAYS * DAY_MS));
+}
+
+/** Random 32-byte salt encoded as lowercase hex for one UTC day. */
+export function generateSalt(): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(SALT_BYTES)));
+}
+
+/**
+ * Computes a daily visitor hash using HMAC-SHA-256 over site, client address and user agent,
+ * keyed by the UTC day salt and truncated to 16 bytes (32 lowercase hex characters).
+ */
+export async function hashVisitor(input: {
+  readonly siteId: number;
+  readonly address: string;
+  readonly userAgent: string;
+  readonly salt: string;
+}): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(input.salt),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  // Null-byte separators prevent boundary collisions between address and user agent.
+  const payload = encoder.encode(`${input.siteId}\0${input.address}\0${input.userAgent}`);
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, payload));
+  return toHex(signature.subarray(0, VISITOR_HASH_BYTES));
+}

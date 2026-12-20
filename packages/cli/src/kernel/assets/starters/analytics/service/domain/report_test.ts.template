@@ -1,0 +1,146 @@
+import { assertEquals } from '@std/assert';
+import { buildLiveReport, buildOverviewReport, reportPeriods } from './report.ts';
+import type { BreakdownRow, DayTotalRow, HourlyTotalRow, StoredEventRecord } from './visits.ts';
+
+const now = new Date('2026-03-10T09:30:00Z');
+
+Deno.test('report periods end at the same UTC time of day for current and before windows', () => {
+  const seven = reportPeriods(7, now);
+  assertEquals(seven.current.from, new Date('2026-03-04T00:00:00Z'));
+  assertEquals(seven.current.to, now);
+  assertEquals(seven.before.from, new Date('2026-02-25T00:00:00Z'));
+  assertEquals(seven.before.to, new Date('2026-03-03T09:30:00Z'));
+
+  const one = reportPeriods(1, now);
+  assertEquals(one.current.from, new Date('2026-03-10T00:00:00Z'));
+  assertEquals(one.before.from, new Date('2026-03-09T00:00:00Z'));
+  assertEquals(one.before.to, new Date('2026-03-09T09:30:00Z'));
+});
+
+Deno.test('overview fills empty days, computes exact multi-day rates and caps lists at ten rows', () => {
+  const periods = reportPeriods(7, now);
+  const currentDaily: DayTotalRow[] = [
+    {
+      day: '2026-03-04',
+      visitors: 10,
+      visits: 12,
+      pageViews: 30,
+      bounces: 4,
+      visitDurationSeconds: 1200,
+    },
+    {
+      day: '2026-03-10',
+      visitors: 8,
+      visits: 8,
+      pageViews: 20,
+      bounces: 6,
+      visitDurationSeconds: 400,
+    },
+  ];
+  const beforeDaily: DayTotalRow[] = [
+    {
+      day: '2026-02-25',
+      visitors: 5,
+      visits: 5,
+      pageViews: 10,
+      bounces: 2,
+      visitDurationSeconds: 250,
+    },
+  ];
+  const currentBreakdowns: BreakdownRow[] = Array.from({ length: 12 }, (_, index) => ({
+    day: '2026-03-04',
+    dimension: 'page',
+    value: `/page-${String(index + 1).padStart(2, '0')}`,
+    count: 20 - index,
+    visitors: 10 - Math.min(index, 9),
+  }));
+
+  const report = buildOverviewReport({
+    siteId: 1,
+    days: 7,
+    periods,
+    current: { daily: currentDaily, hourly: [], breakdowns: currentBreakdowns },
+    before: { daily: beforeDaily, hourly: [], breakdowns: [] },
+  });
+
+  assertEquals(report.granularity, 'day');
+  assertEquals(report.dailyVisitors, { value: 18, before: 5 });
+  assertEquals(report.visits, { value: 20, before: 5 });
+  assertEquals(report.pageViews, { value: 50, before: 10 });
+  assertEquals(report.bounceRate, { value: 0.5, before: 0.4 });
+  assertEquals(report.averageVisitSeconds, { value: 80, before: 50 });
+  assertEquals(report.series.length, 7);
+  assertEquals(report.series[0], {
+    bucket: '2026-03-04',
+    dailyVisitors: 10,
+    dailyVisitorsBefore: 5,
+    visits: 12,
+    visitsBefore: 5,
+    pageViews: 30,
+    pageViewsBefore: 10,
+  });
+  assertEquals(report.series[1]!.visits, 0);
+  assertEquals(report.pages.length, 10);
+  assertEquals(report.pages[0]!.path, '/page-01');
+});
+
+Deno.test('single-day overview returns 24 UTC hour rows and null rates without visits', () => {
+  const periods = reportPeriods(1, now);
+  const hourly: HourlyTotalRow[] = [
+    { day: '2026-03-10', hour: 9, visitors: 3, visits: 4, pageViews: 7 },
+  ];
+  const report = buildOverviewReport({
+    siteId: 1,
+    days: 1,
+    periods,
+    current: { daily: [], hourly, breakdowns: [] },
+    before: { daily: [], hourly: [], breakdowns: [] },
+  });
+  assertEquals(report.granularity, 'hour');
+  assertEquals(report.series.length, 24);
+  assertEquals(report.series[9]!.bucket, '2026-03-10T09:00:00Z');
+  assertEquals(report.series[9]!.pageViews, 7);
+  assertEquals(report.bounceRate, { value: null, before: null });
+  assertEquals(report.averageVisitSeconds, { value: null, before: null });
+});
+
+Deno.test('live report counts 5-minute active visitors, 30-minute buckets and latest 20 events', () => {
+  const make = (
+    id: string,
+    minutesAgo: number,
+    visitorHash: string,
+    path = '/',
+  ): StoredEventRecord => {
+    const occurredAt = new Date(now.getTime() - minutesAgo * 60_000);
+    return {
+      eventId: id,
+      occurredAt,
+      day: occurredAt.toISOString().slice(0, 10),
+      visitorHash,
+      kind: 'pageview',
+      path,
+      name: null,
+      source: null,
+      country: 'CH',
+      device: 'desktop',
+      browser: 'Chrome',
+    };
+  };
+
+  const events = [
+    ...Array.from(
+      { length: 22 },
+      (_, index) => make(`recent-${index}`, index % 10, `v${index % 3}`),
+    ),
+    make('active-docs', 2, 'v-live', '/docs'),
+    // Outside the 30-minute window: ignored completely.
+    make('old', 35, 'v-old', '/old'),
+  ];
+
+  const live = buildLiveReport(1, now, events);
+  assertEquals(live.perMinute.length, 30);
+  assertEquals(live.recentEvents.length, 20);
+  assertEquals(live.activeVisitors, 4);
+  assertEquals(live.activePages.map((page) => page.path).sort(), ['/', '/docs']);
+  assertEquals(live.recentEvents.some((ev) => ev.eventId === 'old'), false);
+});

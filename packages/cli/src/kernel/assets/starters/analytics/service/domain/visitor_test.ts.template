@@ -1,0 +1,30 @@
+import { assert, assertEquals, assertMatch, assertNotEquals } from '@std/assert';
+import { generateSalt, hashVisitor, saltCutoffDay, utcDay } from './visitor.ts';
+
+Deno.test('visitor hash is stable within one UTC day and changes with the next day salt', async () => {
+  const address = '198.51.100.42';
+  const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0';
+  const dayOneSalt = generateSalt();
+  const dayTwoSalt = generateSalt();
+
+  const first = await hashVisitor({ siteId: 1, address, userAgent, salt: dayOneSalt });
+  const repeat = await hashVisitor({ siteId: 1, address, userAgent, salt: dayOneSalt });
+  const nextDay = await hashVisitor({ siteId: 1, address, userAgent, salt: dayTwoSalt });
+  const otherSite = await hashVisitor({ siteId: 2, address, userAgent, salt: dayOneSalt });
+
+  assertEquals(first, repeat);
+  assertNotEquals(first, nextDay);
+  assertNotEquals(first, otherSite);
+  assertMatch(first, /^[0-9a-f]{32}$/);
+  assert(!first.includes(address));
+  assert(!first.includes('198'));
+});
+
+Deno.test('UTC day and salt cutoff day follow UTC calendar boundaries', () => {
+  const late = new Date('2026-03-10T23:59:59Z');
+  const next = new Date('2026-03-11T00:00:00Z');
+  assertEquals(utcDay(late), '2026-03-10');
+  assertEquals(utcDay(next), '2026-03-11');
+  assertEquals(saltCutoffDay(late), '2026-03-08');
+  assertEquals(saltCutoffDay(next), '2026-03-09');
+});

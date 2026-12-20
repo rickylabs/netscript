@@ -1,0 +1,250 @@
+/// A team that owns sites and reports. A person can belong to several workspaces.
+model Workspace {
+  id          Int                   @id @default(autoincrement())
+  slug        String                @unique
+  name        String
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  members     WorkspaceMember[]
+  invitations WorkspaceInvitation[]
+  sites       Site[]
+  funnels     Funnel[]
+}
+
+/// Membership of a person in a workspace. The contract lists the allowed roles: owner and member.
+model WorkspaceMember {
+  workspaceId Int
+  userId      String
+  role        String    @default("member")
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+}
+
+/// Pending invitation to join a workspace. Bound to one lower-case email address for seven days.
+model WorkspaceInvitation {
+  id          Int       @id @default(autoincrement())
+  workspaceId Int
+  email       String
+  role        String    @default("member")
+  // Secret token sent to the invited person. Never placed in a URL path.
+  token       String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy   AuthUser  @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([email])
+}
+
+/// A tracked website belonging to one workspace. Removing a site cascades to its events and totals.
+model Site {
+  id              Int              @id @default(autoincrement())
+  workspaceId     Int
+  name            String
+  // Lower-case domain name without scheme or path. Events from subdomains also match.
+  domain          String
+  // Public key placed in the script tag on the website.
+  publicKey       String           @unique
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  events          AnalyticsEvent[]
+  dirtyDays       DirtyDay[]
+  dailyTotals     DailyTotal[]
+  hourlyTotals    HourlyTotal[]
+  dailyBreakdowns DailyBreakdown[]
+  funnels         Funnel[]
+
+  @@unique([workspaceId, domain])
+  @@index([workspaceId])
+}
+
+/// Random salt for one UTC day (YYYY-MM-DD). Deleted after two days so visitors cannot be linked across days.
+model DailySalt {
+  day       String   @id
+  salt      String
+  createdAt DateTime @default(now())
+}
+
+/// One stored page view or own event. Composite primary key prevents duplicate delivery from counting twice.
+model AnalyticsEvent {
+  siteId         Int
+  eventId        String
+  occurredAt     DateTime
+  // UTC calendar day (YYYY-MM-DD) of occurredAt, used to rebuild daily totals without engine-specific SQL.
+  day            String
+  // First 16 bytes of HMAC-SHA-256 over site, address and user agent with the daily salt, as hex.
+  visitorHash    String
+  // pageview or event. The contract lists the allowed values.
+  kind           String
+  path           String
+  name           String?
+  source         String?
+  referrer       String?
+  country        String?
+  device         String
+  browser        String
+  language       String?
+  timeZone       String?
+  // Serialized short key-value map for own events. Stored as text so SQLite and PostgreSQL behave identically.
+  propertiesText String?
+  site           Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, eventId])
+  @@index([siteId, day, occurredAt])
+  @@index([siteId, occurredAt])
+  @@index([siteId, kind, occurredAt])
+  @@index([siteId, kind, name, occurredAt])
+}
+
+/// Marks a site and UTC day whose events changed since the last rebuild of totals.
+model DirtyDay {
+  siteId    Int
+  day       String
+  // Incremented on each new batch so a rebuild clears the mark only when no newer change arrived.
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, day])
+}
+
+/// Rebuilt summary for one site and one UTC day. Written only by rebuilding from stored events.
+model DailyTotal {
+  siteId               Int
+  day                  String
+  visitors             Int
+  visits               Int
+  pageViews            Int
+  bounces              Int
+  visitDurationSeconds Int
+  site                 Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, day])
+}
+
+/// Rebuilt hourly counts for one site and UTC day, used for single-day reports.
+model HourlyTotal {
+  siteId    Int
+  day       String
+  hour      Int
+  visitors  Int
+  visits    Int
+  pageViews Int
+  site      Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, day, hour])
+}
+
+/// Rebuilt top-list counts for one site, UTC day and dimension (page, entry_page, source, country, device, browser, event).
+model DailyBreakdown {
+  siteId    Int
+  day       String
+  dimension String
+  value     String
+  count     Int
+  visitors  Int
+  site      Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, day, dimension, value])
+  @@index([siteId, dimension, day])
+}
+
+/// Ordered sequence of 2 to 8 steps evaluated within single visits on one site.
+model Funnel {
+  id          Int          @id @default(autoincrement())
+  workspaceId Int
+  siteId      Int
+  name        String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  site        Site         @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  steps       FunnelStep[]
+
+  @@index([workspaceId, siteId])
+}
+
+/// One step of a funnel. Stored in a table instead of JSON or arrays so SQLite and PostgreSQL match.
+model FunnelStep {
+  funnelId Int
+  position Int
+  // pageview or event.
+  kind     String
+  // Path for a pageview step, or event name for an own event step.
+  match    String
+  label    String?
+  funnel   Funnel @relation(fields: [funnelId], references: [id], onDelete: Cascade)
+
+  @@id([funnelId, position])
+}
+
+/// A person who can sign in. The sign-in library owns this model and the three models below.
+model AuthUser {
+  id              String                @id
+  name            String
+  email           String                @unique
+  emailVerified   Boolean               @default(false)
+  image           String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  sessions        AuthSession[]
+  accounts        AuthAccount[]
+  memberships     WorkspaceMember[]
+  sentInvitations WorkspaceInvitation[]
+}
+
+model AuthSession {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A sign-in through another provider. Sign-in by email does not use it.
+model AuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+/// A code that waits for its owner. It keeps a keyed hash of the code, never the code itself.
+model AuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}

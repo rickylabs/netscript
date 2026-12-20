@@ -1,0 +1,53 @@
+import { assert, assertEquals } from '@std/assert';
+import { cleanEventUrl, cleanReferrer, hostBelongsToSite, normalizeCountry } from './address.ts';
+
+Deno.test('host matching accepts the domain and subdomains and rejects lookalike hosts', () => {
+  assert(hostBelongsToSite('acme.example', 'acme.example'));
+  assert(hostBelongsToSite('docs.acme.example', 'acme.example'));
+  assert(hostBelongsToSite('DOCS.ACME.EXAMPLE', 'acme.example'));
+  assert(!hostBelongsToSite('evilacme.example', 'acme.example'));
+  assert(!hostBelongsToSite('acme.example.evil.test', 'acme.example'));
+});
+
+Deno.test('URL cleaning strips query and hash while keeping utm_source', () => {
+  assertEquals(
+    cleanEventUrl(
+      'https://acme.example/pricing/?plan=pro&utm_source=newsletter#faq',
+      'acme.example',
+    ),
+    { path: '/pricing', utmSource: 'newsletter' },
+  );
+  assertEquals(
+    cleanEventUrl('https://docs.acme.example/?token=secret', 'acme.example'),
+    { path: '/', utmSource: null },
+  );
+  assertEquals(
+    cleanEventUrl('https://other.example/pricing?utm_source=ads', 'acme.example'),
+    null,
+  );
+  assertEquals(
+    cleanEventUrl('javascript:alert(1)', 'acme.example'),
+    null,
+  );
+});
+
+Deno.test('referrer cleaning keeps only the external host and drops the own site', () => {
+  assertEquals(
+    cleanReferrer('https://search.example/results?q=netscript', 'acme.example'),
+    'search.example',
+  );
+  assertEquals(cleanReferrer('https://acme.example/blog', 'acme.example'), null);
+  assertEquals(cleanReferrer('https://docs.acme.example/start', 'acme.example'), null);
+  assertEquals(cleanReferrer('https://acme.example/blog', 'docs.acme.example'), 'acme.example');
+  assertEquals(cleanReferrer('not-a-url', 'acme.example'), null);
+  assertEquals(cleanReferrer(undefined, 'acme.example'), null);
+});
+
+Deno.test('country normalization handles proxy headers and sentinel values', () => {
+  assertEquals(normalizeCountry('ch'), 'CH');
+  assertEquals(normalizeCountry('  de  '), 'DE');
+  assertEquals(normalizeCountry('XX'), null);
+  assertEquals(normalizeCountry('T1'), null);
+  assertEquals(normalizeCountry(''), null);
+  assertEquals(normalizeCountry(undefined), null);
+});

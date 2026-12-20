@@ -1,0 +1,80 @@
+/** URL, host, referrer and proxy country cleaning rules. */
+
+const MAX_PATH_LENGTH = 500;
+const MAX_SOURCE_LENGTH = 100;
+const MAX_COUNTRY_LENGTH = 64;
+
+/** Lower-case domain name without leading or trailing dots. */
+export function normalizeDomain(domain: string): string {
+  return domain.trim().toLowerCase().replace(/^\.+|\.+$/g, '');
+}
+
+/** True when `host` equals `siteDomain` or is a subdomain of it. */
+export function hostBelongsToSite(host: string, siteDomain: string): boolean {
+  const normalizedHost = normalizeDomain(host);
+  const normalizedSite = normalizeDomain(siteDomain);
+  if (!normalizedHost || !normalizedSite) return false;
+  return normalizedHost === normalizedSite || normalizedHost.endsWith(`.${normalizedSite}`);
+}
+
+export interface CleanedUrl {
+  readonly path: string;
+  readonly utmSource: string | null;
+}
+
+/**
+ * Validates that `rawUrl` uses HTTP(S) and belongs to `siteDomain`.
+ * Strips query parameters and hash fragments, retaining only `utm_source`.
+ */
+export function cleanEventUrl(rawUrl: string, siteDomain: string): CleanedUrl | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  if (!hostBelongsToSite(parsed.hostname, siteDomain)) return null;
+
+  let path = parsed.pathname || '/';
+  // Collapse trailing slash on non-root paths so /docs and /docs/ count as the same page.
+  if (path.length > 1 && path.endsWith('/')) {
+    path = path.replace(/\/+$/, '') || '/';
+  }
+  if (path.length > MAX_PATH_LENGTH) {
+    path = path.slice(0, MAX_PATH_LENGTH);
+  }
+
+  const rawUtm = parsed.searchParams.get('utm_source')?.trim();
+  const utmSource = rawUtm ? rawUtm.slice(0, MAX_SOURCE_LENGTH) : null;
+  return { path, utmSource };
+}
+
+/**
+ * Extracts only the lower-case host name from a referrer URL.
+ * Returns null for invalid referrers or hosts belonging to the site itself.
+ */
+export function cleanReferrer(rawReferrer: string | undefined, siteDomain: string): string | null {
+  if (!rawReferrer) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawReferrer);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  const host = normalizeDomain(parsed.hostname);
+  if (!host || hostBelongsToSite(host, siteDomain)) return null;
+  return host;
+}
+
+/** Normalizes a proxy-provided country header value, returning null when absent or unknown. */
+export function normalizeCountry(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_COUNTRY_LENGTH) return null;
+  const upper = trimmed.toUpperCase();
+  // Proxy sentinel values for unknown or anonymized addresses count as unknown.
+  if (upper === 'XX' || upper === 'T1' || upper === 'UNKNOWN') return null;
+  return /^[A-Z]{2}$/.test(upper) ? upper : trimmed;
+}

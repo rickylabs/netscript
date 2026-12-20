@@ -1,0 +1,77 @@
+/** Funnel evaluation over visits: steps must be reached in order within one visit. */
+import type {
+  EventKind,
+  FunnelReport,
+  ReportDays,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { Period } from './report.ts';
+import { groupVisits, type StoredEventRecord } from './visits.ts';
+
+export interface FunnelStepDefinition {
+  readonly position: number;
+  readonly kind: EventKind;
+  readonly match: string;
+  readonly label: string | null;
+}
+
+export interface FunnelDefinition {
+  readonly id: number;
+  readonly siteId: number;
+  readonly name: string;
+  readonly steps: readonly FunnelStepDefinition[];
+}
+
+function matchesStep(event: StoredEventRecord, step: FunnelStepDefinition): boolean {
+  if (step.kind === 'pageview') {
+    return event.kind === 'pageview' && event.path === step.match;
+  }
+  return event.kind === 'event' && event.name === step.match;
+}
+
+/** Counts visits that reached each funnel step in order within a single visit. */
+export function evaluateFunnel(input: {
+  readonly funnel: FunnelDefinition;
+  readonly days: ReportDays;
+  readonly period: Period;
+  readonly events: readonly StoredEventRecord[];
+}): FunnelReport {
+  const orderedSteps = input.funnel.steps.toSorted((a, b) => a.position - b.position);
+  const reached = orderedSteps.map(() => 0);
+
+  for (const visit of groupVisits(input.events)) {
+    let stepIndex = 0;
+    for (const event of visit.events) {
+      if (stepIndex >= orderedSteps.length) break;
+      if (matchesStep(event, orderedSteps[stepIndex]!)) {
+        reached[stepIndex] = reached[stepIndex]! + 1;
+        stepIndex += 1;
+      }
+    }
+  }
+
+  const firstVisits = reached[0] ?? 0;
+  const lastVisits = reached[reached.length - 1] ?? 0;
+
+  return {
+    funnelId: input.funnel.id,
+    siteId: input.funnel.siteId,
+    name: input.funnel.name,
+    days: input.days,
+    from: input.period.from.toISOString(),
+    to: input.period.to.toISOString(),
+    overallConversionRate: firstVisits > 0 ? lastVisits / firstVisits : null,
+    steps: orderedSteps.map((step, index) => {
+      const visits = reached[index]!;
+      const previous = index === 0 ? visits : reached[index - 1]!;
+      return {
+        position: step.position,
+        kind: step.kind,
+        match: step.match,
+        label: step.label,
+        visits,
+        conversionRate: firstVisits > 0 ? visits / firstVisits : null,
+        stepRate: previous > 0 ? visits / previous : null,
+      };
+    }),
+  };
+}

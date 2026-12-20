@@ -1,0 +1,85 @@
+/** Robot filtering and lightweight device/browser classification from the user agent. */
+import type { DeviceKind } from '../../../../contracts/versions/v1/analytics.contract.ts';
+
+const ROBOT_PATTERN = new RegExp(
+  [
+    'bot\\b',
+    'crawler',
+    'spider',
+    'slurp',
+    'bingpreview',
+    'mediapartners-google',
+    'adsbot',
+    'headlesschrome',
+    'phantomjs',
+    'playwright',
+    'puppeteer',
+    'lighthouse',
+    'curl\\/',
+    'wget\\/',
+    'python-requests',
+    'python-urllib',
+    'go-http-client',
+    'axios\\/',
+    'node-fetch',
+    'undici',
+    'httpie',
+    'scrapy',
+    'semrush',
+    'ahrefs',
+    'petalbot',
+    'yandex',
+    'baiduspider',
+    'duckduckbot',
+    'facebookexternalhit',
+    'twitterbot',
+    'linkedinbot',
+    'whatsapp',
+    'slackbot',
+    'discordbot',
+    'telegrambot',
+    'applebot',
+    'gptbot',
+    'claudebot',
+    'bytespider',
+    'uptimerobot',
+    'pingdom',
+    'kube-probe',
+  ].join('|'),
+  'i',
+);
+
+/** True when the user agent belongs to an automated crawler, probe or HTTP client. */
+export function isRobot(userAgent: string): boolean {
+  const trimmed = userAgent.trim();
+  if (!trimmed) return true;
+  return ROBOT_PATTERN.test(trimmed);
+}
+
+/** Classifies device form factor and browser family from a user-agent string without dependencies. */
+export function parseUserAgent(userAgent: string): {
+  readonly device: DeviceKind;
+  readonly browser: string;
+} {
+  return {
+    device: detectDevice(userAgent),
+    browser: detectBrowser(userAgent),
+  };
+}
+
+function detectDevice(ua: string): DeviceKind {
+  if (/ipad|tablet|playbook|silk|(?:android(?!.*mobile))/i.test(ua)) return 'tablet';
+  if (/mobile|iphone|ipod|blackberry|opera mini|iemobile|wpdesktop/i.test(ua)) return 'mobile';
+  if (/windows|macintosh|mac os x|linux|cros|x11/i.test(ua)) return 'desktop';
+  return 'other';
+}
+
+function detectBrowser(ua: string): string {
+  // Check Chromium derivatives before generic Chrome, and Chrome before Safari.
+  if (/edg(?:e|a|ios)?\//i.test(ua)) return 'Edge';
+  if (/opr\/|opera/i.test(ua)) return 'Opera';
+  if (/firefox\/|fxios\//i.test(ua)) return 'Firefox';
+  if (/chrome\/|crios\//i.test(ua)) return 'Chrome';
+  if (/safari\//i.test(ua)) return 'Safari';
+  return 'Other';
+}
