@@ -1,0 +1,118 @@
+[
+  {
+    "id": "g08-q01",
+    "group": 8,
+    "question": "How do I require sign-in and an administrator role on one contract operation?",
+    "api": "changed",
+    "pages": {
+      "old": ["identity-access/auth", "services-sdk/how-to/protect-an-anonymous-route"],
+      "new": ["guides/auth/protect-an-operation"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g08-q02",
+    "group": 8,
+    "question": "Which authentication backends ship with NetScript and which one supports interactive browser sign-in itself?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "identity-access/auth",
+        "identity-access/how-to/add-authentication",
+        "explanation/auth-model",
+        "explanation/plugin-system",
+        "glossary",
+        "tutorials/workspace/02-auth",
+        "orchestration-runtime/how-to/author-a-plugin"
+      ],
+      "new": ["guides/auth", "guides/auth/sign-in-users"]
+    },
+    "facts": ["kv-oauth", "workos", "better-auth", ["backend.interactive", "interactive sign-in", "starts sign-in"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g08-q03",
+    "group": 8,
+    "question": "Why does browser sign-in fail with HTTP 502 after switching from the default backend to WorkOS or Better Auth?",
+    "api": "same",
+    "pages": {
+      "old": ["identity-access/auth", "identity-access/how-to/add-authentication", "explanation/auth-model"],
+      "new": ["guides/auth/sign-in-users"]
+    },
+    "facts": ["backend.interactive", "502", "kv-oauth"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g08-q04",
+    "group": 8,
+    "question": "How do I check live company directory group membership for a signed-in user before allowing an action?",
+    "api": "same",
+    "pages": {
+      "old": ["identity-access/directory", "reference/plugin-directory-core"],
+      "new": ["guides/auth/check-a-directory-group"]
+    },
+    "facts": ["DirectoryPort", "memberOfAny"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g08-q05",
+    "group": 8,
+    "question": "Which cookie carries a sealed browser session and how is it forwarded to backend services?",
+    "api": "same",
+    "pages": {
+      "old": ["identity-access/session-lifecycles", "identity-access/auth"],
+      "new": ["guides/auth/sign-in-users"]
+    },
+    "facts": ["__Host-ns_session", "Sealed-Cookie"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g08-q06",
+    "group": 8,
+    "question": "How do I mark an operation as intentionally anonymous without disabling authentication on the rest of the service?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/protect-an-anonymous-route", "explanation/auth-model"],
+      "new": ["guides/auth/protect-an-operation"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g08-q07",
+    "group": 8,
+    "question": "Which directory servers are supported for live LDAP group checks and which package provides the adapter?",
+    "api": "same",
+    "pages": {
+      "old": ["identity-access/directory", "reference/directory-ldap"],
+      "new": ["guides/auth/check-a-directory-group"]
+    },
+    "facts": ["Active Directory", "Samba AD", "@netscript/directory-ldap"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g08-q08",
+    "group": 8,
+    "question": "Which commands install the auth plugin, select the default OAuth backend, and which environment variable seals its sessions?",
+    "api": "same",
+    "pages": {
+      "old": ["identity-access/how-to/add-authentication"],
+      "new": ["guides/auth/sign-in-users"]
+    },
+    "facts": [
+      "netscript plugin install @netscript/plugin-auth",
+      "netscript plugin auth backend set kv-oauth",
+      "NETSCRIPT_AUTH_KV_OAUTH_KEY"
+    ],
+    "removed": [],
+    "compile": false
+  }
+]
