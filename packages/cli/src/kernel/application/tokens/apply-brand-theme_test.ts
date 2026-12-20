@@ -93,7 +93,11 @@ Deno.test('ui:theme accepts any brand color, takes a separate dark color and lis
   const surfacePayload = JSON.parse(
     await run('--gray', 'sand', '--tint', 'high', '--ground', 'tinted', '--json'),
   );
-  assertEquals([surfacePayload.gray, surfacePayload.tint, surfacePayload.ground], ['sand','high','tinted']);
+  assertEquals([surfacePayload.gray, surfacePayload.tint, surfacePayload.ground], [
+    'sand',
+    'high',
+    'tinted',
+  ]);
   assertEquals(surfacePayload.settings, {
     primary: '#ffd400',
     'primary-dark': '#7c3aed',
@@ -444,8 +448,12 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
     'label-font': 'space-mono',
     'number-font': 'geist-mono',
   });
-  assertEquals([payload.body, payload.heading, payload.labelFont, payload.numberFont],
-    ['inter','newsreader','space-mono','geist-mono']);
+  assertEquals([payload.body, payload.heading, payload.labelFont, payload.numberFont], [
+    'inter',
+    'newsreader',
+    'space-mono',
+    'geist-mono',
+  ]);
   assertEquals(payload.fontImports, [
     'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
     'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap',

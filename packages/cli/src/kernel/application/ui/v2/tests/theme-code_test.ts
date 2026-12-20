@@ -288,13 +288,13 @@ Deno.test('a saved mode never masks an unrecorded block or drops it on a plain p
   const { deps, apply, read, css, config } = await app();
   await apply('ns2_studio-cloud.sidebar-dark.scheme-dark');
   const before = await css();
-  const {settings: _settings, ...old} = await config();
+  const { settings: _settings, ...old } = await config();
   await deps.fs.writeFile('/app/components.json', JSON.stringify(old));
   assertEquals((await read()).code, 'ns2_studio-cloud.scheme-dark');
   assertStringIncludes((await read()).notes[0], 'not recorded');
   await apply('studio-cloud');
   assertEquals(await css(), before);
-  await applyBrandTheme({root:'/app',scheme:'light'},deps);
+  await applyBrandTheme({ root: '/app', scheme: 'light' }, deps);
   assertEquals(await css(), before);
   assertEquals((await read()).code, 'ns2_studio-cloud.scheme-light');
   assertStringIncludes((await read()).notes[0], 'not recorded');
@@ -302,8 +302,8 @@ Deno.test('a saved mode never masks an unrecorded block or drops it on a plain p
   assertEquals(await css(), before);
   const replaced = await apply('ns2_studio-cloud');
   assert('warnings' in replaced);
-  assert(replaced.warnings?.some(w => w.includes('no record')));
-  assertEquals(await read(), {code:'ns2_studio-cloud',notes:[]});
+  assert(replaced.warnings?.some((w) => w.includes('no record')));
+  assertEquals(await read(), { code: 'ns2_studio-cloud', notes: [] });
 });
 
 Deno.test('a record without a block in the stylesheet does not count and goes away', async () => {

@@ -137,7 +137,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
           : `${mode} ${result.target} to the values of the theme.`
         : result.changed
-        ? `${mode} the start mode in ${result.presetTarget} to ${result.settings.scheme ?? 'device'}.`
+        ? `${mode} the start mode in ${result.presetTarget} to ${
+          result.settings.scheme ?? 'device'
+        }.`
         : 'No theme changes needed.';
       print(summary);
       const primaries = [

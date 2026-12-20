@@ -72,7 +72,11 @@ export interface AppThemeState {
 /** Write the metadata that the app reads, and only when it changes. Other fields stay. */
 async function syncAppPreset(
   path: string,
-  wanted: { readonly fontImports?: readonly string[]; readonly scheme?: 'light' | 'dark'; readonly preserveCss?: boolean },
+  wanted: {
+    readonly fontImports?: readonly string[];
+    readonly scheme?: 'light' | 'dark';
+    readonly preserveCss?: boolean;
+  },
   fs: FileSystemPort,
 ): Promise<boolean> {
   if (!await fs.exists(path)) return false;
@@ -99,7 +103,10 @@ async function schemeWarning(
   const { path } = await project.resolve('routes/_app.tsx');
   if (!await fs.exists(path)) return;
   const shell = (await fs.readFile(path)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
-  if (/data-default-scheme\s*=/.test(shell) && /getAttribute\(['"]data-default-scheme['"]\)/.test(shell)) return;
+  if (
+    /data-default-scheme\s*=/.test(shell) &&
+    /getAttribute\(['"]data-default-scheme['"]\)/.test(shell)
+  ) return;
   return `routes/_app.tsx does not read the start mode yet. Expose the optional scheme from ${config.aliases.assets}/${TOKEN_PRESET_FILE} on the preset in ${config.aliases.lib}/theme.ts. Set data-default-scheme on <html> from the preset. Read it after the saved preference and before the device setting.`;
 }
 
@@ -175,7 +182,12 @@ export async function writeBrandTheme(
   wanted: UiThemeSettings,
   { fs, tokenEngine }: ApplyBrandThemeDependencies,
   preserveCss = false,
-): Promise<Pick<ApplyBrandThemeResult, 'target' | 'changed' | 'cssChanged' | 'presetTarget' | 'settings' | 'warnings' | 'brand'>> {
+): Promise<
+  Pick<
+    ApplyBrandThemeResult,
+    'target' | 'changed' | 'cssChanged' | 'presetTarget' | 'settings' | 'warnings' | 'brand'
+  >
+> {
   const project = await createPathContainment(root, { fs });
   const target = `${config.aliases.assets}/tokens.css`;
   const { path } = await project.resolve(target);
@@ -201,8 +213,10 @@ export async function writeBrandTheme(
       changedTokens: [],
       adjustments: [],
       contrast: tokenEngine?.checkCssContrast
-        ? await tokenEngine.checkCssContrast(existingCss, {preset})
-        : (await import('@netscript/fresh-ui/tokens')).checkTokensCssContrast(existingCss, {preset}),
+        ? await tokenEngine.checkCssContrast(existingCss, { preset })
+        : (await import('@netscript/fresh-ui/tokens')).checkTokensCssContrast(existingCss, {
+          preset,
+        }),
     }
     : tokenEngine?.generateBrandTheme
     ? await tokenEngine.generateBrandTheme(brandInput)
@@ -237,7 +251,7 @@ export async function writeBrandTheme(
     scheme && await schemeWarning(project, config, fs),
     brand.similarErrors &&
     `The brand and error colors may look alike in ${brand.similarErrors.join(' and ')} mode.` +
-    (brand.suggestedErrors ? ` Try netscript ui:theme --errors ${brand.suggestedErrors}` : ''),
+      (brand.suggestedErrors ? ` Try netscript ui:theme --errors ${brand.suggestedErrors}` : ''),
   ].filter((warning) => typeof warning === 'string');
 
   return {
