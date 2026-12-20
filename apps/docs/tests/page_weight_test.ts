@@ -55,3 +55,14 @@ Deno.test('a page over a limit names the part and the limit', () => {
     );
   }
 });
+
+Deno.test('only the benchmark dashboard has a 60 KB script allowance', () => {
+  const size = { styles: 12 * 1024, scripts: 60 * 1024, fonts: 0 };
+  assertPageWeight(join('benchmarks', 'index.html'), size);
+  assertThrows(() => assertPageWeight('index.html', size));
+  for (const field of ['scripts', 'styles'] as const) {
+    assertThrows(() =>
+      assertPageWeight(join('benchmarks', 'index.html'), { ...size, [field]: size[field] + 1 })
+    );
+  }
+});

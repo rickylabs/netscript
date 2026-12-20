@@ -54,7 +54,9 @@ export async function weighPage(dist: string, page: string, baseUrl: string): Pr
 export function assertPageWeight(
   page: string,
   weight: PageWeight,
-  limits: PageWeight = PAGE_LIMITS,
+  limits: PageWeight = page === join('benchmarks', 'index.html')
+    ? { ...PAGE_LIMITS, scripts: 60 }
+    : PAGE_LIMITS,
 ): void {
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     if (weight[part] <= limits[part] * 1024) continue;

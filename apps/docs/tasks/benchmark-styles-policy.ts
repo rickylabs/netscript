@@ -4,7 +4,31 @@
  * Kept free of Vite/Node-API imports so `apps/docs` unit tests can exercise it without `--allow-ffi`.
  */
 
-const ALLOWED_FORMS = new Set(['bar', 'bars', 'bump', 'range']);
+const CHARTS = new Set([
+  'axes',
+  'scatter',
+  'radar',
+  'swarm',
+  'flow',
+  'share',
+  'rows',
+  'ranking',
+  'compare',
+  'goal',
+]);
+const ALLOWED_FORMS = new Set([
+  'units',
+  'line',
+  'pair',
+  'steps',
+  'stack',
+  'share',
+  'range',
+  'dial',
+  'ring',
+  'waffle',
+  'bump',
+]);
 const ALLOWED_STATUSES = new Set(['ready']);
 const STRIPPED_CHART_ATTRS = new Set([
   'data-chart-marks',
@@ -20,6 +44,7 @@ const STRIPPED_CLASS_NAME =
 const ARTICLE_ONLY =
   /^(?:ns-(?:alert|card|panel|inline-notice)|docs-(?:article|related|callout|step|note|page-bar|page-sections|section-links|contents|breadcrumb|replaces|row|subsection|folders)|code-block__(?:tabs|file))(?=$|__|--)/;
 
+const SHAPES = new Set(['arc', 'dots', 'cells']);
 const DATA_SHAPE_ATTR = /^data-shape$/i;
 const DATA_FORM_ATTR = /^data-form$/i;
 const DATA_STATUS_ATTR = /^data-status$/i;
@@ -151,8 +176,12 @@ function hasDeadOuterToken(outer: string, home: boolean): boolean {
       const end = skipBrackets(outer, i);
       const parsed = parseCssAttribute(outer.slice(i + 1, outer[end - 1] === ']' ? end - 1 : end));
       if (parsed && !home) {
-        if (DATA_SHAPE_ATTR.test(parsed.name)) return true;
-        if (DATA_CHART_ATTR.test(parsed.name) && parsed.value === 'trend') return true;
+        if (DATA_SHAPE_ATTR.test(parsed.name) && parsed.value && !SHAPES.has(parsed.value)) {
+          return true;
+        }
+        if (DATA_CHART_ATTR.test(parsed.name) && parsed.value && !CHARTS.has(parsed.value)) {
+          return true;
+        }
         if (
           DATA_FORM_ATTR.test(parsed.name) && parsed.value !== undefined &&
           !ALLOWED_FORMS.has(parsed.value)
@@ -273,8 +302,8 @@ function* readHtmlTagAttributes(html: string): Generator<{ name: string; value?:
 /** Assert that rendered `/benchmarks/` HTML does not rely on any class or attribute stripped from `benchmarks.css`. */
 export function assertBenchmarkHtml(html: string): void {
   for (const { name, value } of readHtmlTagAttributes(html)) {
-    if (name === 'data-chart' && value === 'trend') {
-      throw new Error('benchmarks.css strips data-chart="trend"; update benchmark-styles.ts.');
+    if (name === 'data-chart' && (!value || !CHARTS.has(value))) {
+      throw new Error(`benchmarks.css strips data-chart="${value}". Update benchmark-styles.ts.`);
     }
     if (name === 'data-form' && value !== undefined && !ALLOWED_FORMS.has(value)) {
       throw new Error(`benchmarks.css strips data-form="${value}"; update benchmark-styles.ts.`);
@@ -282,7 +311,7 @@ export function assertBenchmarkHtml(html: string): void {
     if (name === 'data-status' && value !== undefined && !ALLOWED_STATUSES.has(value)) {
       throw new Error(`benchmarks.css strips data-status="${value}"; update benchmark-styles.ts.`);
     }
-    if (name === 'data-shape') {
+    if (name === 'data-shape' && (!value || !SHAPES.has(value))) {
       throw new Error('benchmarks.css strips [data-shape]; update benchmark-styles.ts.');
     }
     if (STRIPPED_CHART_ATTRS.has(name)) {
