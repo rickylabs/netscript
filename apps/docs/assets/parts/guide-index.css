@@ -1,0 +1,61 @@
+.docs-article .docs-search {
+  width: 100%;
+  margin-top: var(--ns-space-6);
+  padding-inline: var(--ns-space-4);
+  border: 1px solid var(--ns-border);
+  background: var(--ns-code-bg);
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-body);
+}
+
+.docs-article .docs-search kbd {
+  margin-inline-start: auto;
+}
+
+.docs-section {
+  border-top: 1px solid var(--ns-border);
+  margin-top: var(--ns-space-7);
+  padding-top: var(--ns-space-5);
+}
+
+.docs-section h2 {
+  font-size: var(--ns-text-label);
+  line-height: var(--ns-leading-label);
+  letter-spacing: normal;
+  color: var(--ns-muted-fg);
+}
+
+.docs-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ns-space-2) var(--ns-space-5);
+  margin-top: var(--ns-space-2);
+}
+
+.docs-body p:first-child {
+  flex: 1 1 var(--ns-sidebar-width);
+  font-weight: var(--ns-weight-label);
+}
+
+.docs-body p:last-child {
+  margin: 0;
+  font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-mono);
+}
+
+.docs-body p:last-child a {
+  color: var(--ns-accent-text);
+}
+
+.docs-body a:not(:hover) {
+  text-decoration: none;
+}
+
+.docs-body p:first-child a {
+  display: block;
+  width: fit-content;
+}
+
+.docs-body p:first-child a::after {
+  content: ' →';
+}

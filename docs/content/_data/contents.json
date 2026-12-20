@@ -41,22 +41,49 @@
           ]
         },
         {
-          "title": "Services and contracts",
+          "title": "Services and commands",
           "pages": [
             "guides/apis/define-a-contract",
             "guides/apis/handle-a-missing-record"
           ]
         },
         {
+          "title": "Plugins",
+          "pages": [
+            "guides/plugins/author-a-plugin"
+          ]
+        },
+        {
           "title": "Background processing",
           "pages": [
-            "guides/jobs/run-a-job"
+            "guides/jobs/run-a-job",
+            "guides/jobs/run-a-polyglot-task",
+            "guides/jobs/sagas-streams-and-triggers"
+          ]
+        },
+        {
+          "title": "AI and generative UI",
+          "pages": [
+            "guides/ai/build-a-durable-chat"
+          ]
+        },
+        {
+          "title": "Identity and notifications",
+          "pages": [
+            "guides/auth/configure-auth-and-directory",
+            "guides/notifications/send-notifications"
           ]
         },
         {
           "title": "Components and themes",
           "pages": [
             "guides/ui/change-the-theme"
+          ]
+        },
+        {
+          "title": "Operations and deployment",
+          "pages": [
+            "guides/operations/deploy-and-operate"
           ]
         }
       ]
