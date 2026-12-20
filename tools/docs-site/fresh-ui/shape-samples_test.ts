@@ -8,7 +8,7 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import { presetChoices } from './generate.ts';
 import { closestShape, shapeSamples } from './shape-samples.ts';
-import { closestSurfaces } from './surface-samples.ts';
+import { closestSurfaces, paletteSamples } from './surface-samples.ts';
 
 Deno.test('every value of a shape setting has a picture of its own', () => {
   const samples = shapeSamples();
@@ -28,7 +28,7 @@ Deno.test('every value of a shape setting has a picture of its own', () => {
 });
 
 Deno.test('a theme shows the shape settings that come closest to it', async () => {
-  const presets = await presetChoices({ closestSurfaces, closestShape });
+  const presets = await presetChoices({ closestSurfaces, closestShape, paletteSamples });
   const shapeOf = (id: string): string =>
     Object.values(presets.find((preset) => preset.id === id)!.shapeSettings!).join(' ');
   assertEquals(shapeOf('studio-cloud'), 'large large large large comfortable float thin clear');
