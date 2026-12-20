@@ -620,6 +620,18 @@ summary::-webkit-details-marker {
   .docs-step__number {
     border: 2px solid CanvasText;
   }
+
+  .diagram {
+    display: none;
+  }
+}
+
+@media (scripting: none) {
+  [data-drawing] {
+    visibility: visible !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
 }
 
 .diagram-list > li + li {

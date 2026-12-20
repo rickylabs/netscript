@@ -14,6 +14,13 @@ export function siteAddress(): URL {
   return resolveDocsSiteBaseUrl(PREVIEW_URL, Deno.env.get('DOCS_SITE_BASE_URL'));
 }
 
+/** Address of the source files of this copy of the docs, up to their path in the repository. */
+export function sourceAddress(version: string): string {
+  const channel = parseDocsChannel(Deno.env.get('DOCS_CHANNEL') || 'next');
+  const refs = { stable: `v${version}`, canary: 'main', next: 'next' };
+  return `https://github.com/rickylabs/netscript/blob/${refs[channel]}/`;
+}
+
 /**
  * Options of a build from the environment.
  *

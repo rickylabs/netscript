@@ -1,4 +1,3 @@
-import { writeCopy } from '../content/copies.ts';
 /**
  * Build the static documentation into `dist/`.
  *
@@ -6,9 +5,11 @@ import { writeCopy } from '../content/copies.ts';
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
+import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress, typesAddress } from '../content/links.ts';
+import { writeAgentFiles } from './agent-files.ts';
 import { APP_ROOT, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
 import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
@@ -28,9 +29,7 @@ await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 // The start page exists without a home page. It then lists the pages.
 const keys = new Set(['', ...site.pages.map((page) => page.key)]);
 await savePages([...keys]);
-for (const page of site.pages) {
-  await Deno.writeTextFile(join(DIST_DIR, page.key, 'index.md'), writeCopy(page, site.baseUrl));
-}
+await buildSearch(site, DIST_DIR);
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
@@ -42,6 +41,8 @@ for (const key of keys) {
   }
 }
 
+const agentFiles = await writeAgentFiles(site, DIST_DIR);
+
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
 const styles = await measure(DIST_DIR, /\.css$/);
@@ -49,7 +50,9 @@ console.log(
   `Built ${keys.size} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
     `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}\n` +
     `  The most that one page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
-    `${kilobytes(heaviest.styles)} of styles with gzip, ${kilobytes(heaviest.fonts)} of fonts`,
+    `${kilobytes(heaviest.styles)} of styles with gzip, ${
+      kilobytes(heaviest.fonts)
+    } of fonts\n${agentFiles}`,
 );
 
 /** Request each page with its types from the built server, and write the answers. */

@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g00-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I start a new Postgres projet and run everything locally?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "why"
+        ],
+        "next": [
+          "tutorials/live-dashboard/02-contract-to-service"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/why/"
+        ],
+        "next": [
+          "/learn/members/01/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g00-q03",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "What replaces a Tailwind preset if I want every screen to use the same colors?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "web-layer/builders"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/pages/build-a-page/"
+        ]
+      }
+    }
+  }
+]

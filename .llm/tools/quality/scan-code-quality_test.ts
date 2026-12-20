@@ -219,6 +219,19 @@ Deno.test('scanner reports TypeScript findings inside docs/site fences at source
   }]);
 });
 
+Deno.test('scanner reads the fences of docs/content as it reads those of docs/site', async () => {
+  const root = await Deno.makeTempDir();
+  await Deno.mkdir(join(root, 'docs/content/guides'), { recursive: true });
+  await Deno.writeTextFile(
+    join(root, 'docs/content/guides/example.md'),
+    ['# Example', '', '```ts', 'const unsafe = value as any;', '```'].join('\n'),
+  );
+  assertEquals(
+    (await scanCodeQuality(['docs/content'], root)).map(({ file, line }) => `${file}:${line}`),
+    ['docs/content/guides/example.md:4'],
+  );
+});
+
 Deno.test('scanner rejects discarded results from known saga publisher bindings', async () => {
   const root = await Deno.makeTempDir();
   const sourceDir = join(root, 'packages/example/src');

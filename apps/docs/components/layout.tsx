@@ -40,7 +40,7 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
       {page && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
-        <main id='main-content' tabIndex={-1}>{children}</main>
+        <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
       </div>
       <Footer site={site} page={page} />
     </IconProvider>
@@ -104,23 +104,20 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
     <article class='docs-article'>
       {assets.diagramWidths.length > 0 && (
         <style>
-          {assets.diagramWidths.map((w) =>
-            `@container(max-width:${w - 0.01}px){.diagram-${w}{display:none}}`
-          ).join('') +
+          {assets.diagramWidths.map((w) => `@container(width<${w}px){.diagram-${w}{display:none}}`)
+            .join('') +
             `@media(forced-colors:none){${
               assets.diagramWidths.map((w) =>
-                `@container(min-width:${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
+                `@container(width>=${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
               ).join('')
-            }}@media(forced-colors:active){.diagram{display:none}}`}
+            }}`}
         </style>
       )}
       {assets.drawingAssets && (
         <>
           <script type='module' src={assets.drawingAssets + 'load.js'} />
           <noscript>
-            <style>
-              {`@import url(${assets.drawingAssets}sim.css);[data-drawing]{visibility:visible!important;height:auto!important;overflow:visible!important}`}
-            </style>
+            <style>{`@import url(${assets.drawingAssets}sim.css);`}</style>
           </noscript>
         </>
       )}

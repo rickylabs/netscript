@@ -10,6 +10,7 @@ import {
 } from '../validation/check-jsr-tagline-length.ts';
 import { validateReadmeStandard } from '../validation/check-readme-standard.ts';
 import { exists } from '../deps/workspace.ts';
+import { DOCS_ROOT_HELP, type DocsRoot, takeDocsRoot } from '../docs/docs-root.ts';
 import { join, normalize, relative } from 'jsr:@std/path@^1.0.0';
 import { readRegistryVersions } from './canary.ts';
 import {
@@ -69,6 +70,7 @@ export interface PublishReadinessDependencies {
   readonly auditReferencePages: (
     root: string,
     members: readonly PublishableMember[],
+    docsRoot?: DocsRoot,
   ) => Promise<readonly ReferencePageViolation[]>;
   readonly readRegistryVersions: (packageName: string) => Promise<readonly string[] | null>;
   readonly auditFirstPublish: (
@@ -107,6 +109,7 @@ export async function collectPublishReadiness(
   root: string,
   version: string,
   dependencies: PublishReadinessDependencies = defaultDependencies,
+  docsRoot: DocsRoot = 'docs/site',
 ): Promise<PublishReadinessReport> {
   const checks: ReadinessCheckEvidence[] = [];
   let publishSet: PublishSetAuditResult | undefined;
@@ -133,7 +136,11 @@ export async function collectPublishReadiness(
     checks.push(skip('docs-reference', 'publish-set evidence unavailable'));
   } else {
     await capture(checks, 'docs-reference', async () => {
-      const violations = await dependencies.auditReferencePages(root, publishSet!.effective);
+      const violations = await dependencies.auditReferencePages(
+        root,
+        publishSet!.effective,
+        docsRoot,
+      );
       if (violations.length > 0) {
         throw new Error(
           violations.map((violation) =>
@@ -144,7 +151,7 @@ export async function collectPublishReadiness(
       return {
         summary: `${publishSet!.effective.length} publishable package reference page(s) present`,
         details: publishSet!.effective.map((member) =>
-          `${member.name} (${referencePagePath(member.name)})`
+          `${member.name} (${referencePagePath(member.name, docsRoot)})`
         ),
       };
     });
@@ -346,15 +353,24 @@ export async function auditFirstPublishPackages(
   return violations;
 }
 
-/** Audit reference-page existence for every member in the coordinated publish set. */
+/**
+ * Audit reference-page existence for every member in the coordinated publish set.
+ *
+ * The build of `docs/content` writes the page of a package from its modules, so there the package
+ * needs an export instead of a file.
+ */
 export async function auditReferencePages(
   root: string,
   members: readonly PublishableMember[],
+  docsRoot: DocsRoot = 'docs/site',
 ): Promise<readonly ReferencePageViolation[]> {
   const violations: ReferencePageViolation[] = [];
   for (const member of members) {
-    const path = referencePagePath(member.name);
-    if (!(await exists(join(root, path)))) {
+    const path = referencePagePath(member.name, docsRoot);
+    const present = docsRoot === 'docs/site'
+      ? await exists(join(root, path))
+      : await exportsModules(join(root, member.path, 'deno.json'));
+    if (!present) {
       violations.push({
         packageName: member.name,
         path,
@@ -471,7 +487,13 @@ function packageSegment(packageName: string): string {
   return segment;
 }
 
-function referencePagePath(packageName: string): string {
+async function exportsModules(manifestPath: string): Promise<boolean> {
+  const manifest: unknown = JSON.parse(await Deno.readTextFile(manifestPath));
+  return isJsonObject(manifest) && hasExports(manifest.exports);
+}
+
+function referencePagePath(packageName: string, docsRoot: DocsRoot = 'docs/site'): string {
+  if (docsRoot === 'docs/content') return `/reference/${packageSegment(packageName)}/`;
   const segment = REFERENCE_PAGE_ALIASES[packageName] ?? packageSegment(packageName);
   return `docs/site/reference/${segment}/index.md`;
 }
@@ -508,17 +530,20 @@ function parseArgs(argv: readonly string[]): { root: string; version?: string } 
     if (arg === '--') continue;
     if (arg === '--root') root = argv[++index] ?? '';
     else if (arg === '--version') version = argv[++index];
-    else throw new Error(`Unknown argument: ${arg}`);
+    else throw new Error(`Unknown argument: ${arg}. Use --root, --version or\n${DOCS_ROOT_HELP}`);
   }
   if (!root) throw new Error('--root requires a value.');
   return { root, version };
 }
 
 async function main(): Promise<void> {
-  const args = parseArgs(Deno.args);
+  const { docsRoot, rest } = takeDocsRoot(Deno.args);
+  const args = parseArgs(rest);
   const report = await collectPublishReadiness(
     args.root,
     args.version ?? await readRootVersion(args.root),
+    defaultDependencies,
+    docsRoot,
   );
   for (const check of report.checks) console.log(JSON.stringify({ gate: report.gate, ...check }));
   console.log(JSON.stringify({ gate: report.gate, ok: report.ok, version: report.version }));

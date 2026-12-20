@@ -21,6 +21,7 @@
   },
   "routing": {
     "models": {
+      "docs_answer": { "family": "anthropic", "id": "claude-sonnet-4-6" },
       "neon":     { "family": "google",    "id": "gemini-4-neon" },
       "helium":   { "family": "google",    "id": "gemini-helium" },
       "carbon":   { "family": "google",    "id": "gemini-4-carbon" },
@@ -31,6 +32,8 @@
       "astra":    { "family": "openai",    "id": "gpt-6.3-astra" }
     },
     "roles": {
+      "docs_reader": ["docs_answer"],
+      "docs_judge": ["astra"],
       "builder":               [{ "model": "neon", "when": "on-pace" }, "opus", "sol"],
       "complex_builder":       ["opus", "neon", "sol"],
       "design":                ["opus", "astra"],

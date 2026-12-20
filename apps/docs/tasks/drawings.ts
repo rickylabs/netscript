@@ -1,10 +1,10 @@
-import { rolldown } from 'rolldown';
 import { join } from '@std/path';
 import { drawingCss } from '../content/figures.ts';
 import { gzipSize } from './page-weight.ts';
 
 /** Independent entry points keep one drawing from fetching the other two. */
 export async function buildDrawings(out: string): Promise<void> {
+  const { rolldown } = await import('rolldown');
   const source = join(import.meta.dirname!, '../client/drawings');
   await Deno.mkdir(out, { recursive: true });
   await Deno.writeTextFile(

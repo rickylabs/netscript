@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Subtle badges use the text color of their tone in NS One. Menu items keep a focus ring under
+  the pointer. Sidebar links keep theirs when a theme leaves the ring dimensions unset.
+- A surface can set `--ns-button-quiet-hover` and `--ns-button-quiet-active` for ghost and outline
+  buttons. Both use the theme’s state opacity when the surface supplies no fill.
+
 - The registry and `ui:list --json` describe what each component, style and theme does. Copied files
   with a description in the header use the same wording.
 - Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,

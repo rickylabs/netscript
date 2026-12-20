@@ -733,6 +733,7 @@ Deno.test('agent init installs the consumer tool surface for every host', async 
         'consumer-tools.json',
         'README.md',
         'release.json',
+        'docs/docs-root.ts',
         'docs/snippet-extractor.ts',
         'run-deno-check.ts',
         'run-deno-lint.ts',
