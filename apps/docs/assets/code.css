@@ -1,0 +1,866 @@
+/* Code blocks, their type cards and the line with the last type check. */
+
+.code-block,
+.code-output {
+  --code-number: 38px;
+  position: relative;
+  container-type: inline-size;
+  background: var(--ns-code-bg);
+  color: var(--ns-fg);
+}
+
+/* The inner walls of the well. A marked line covers them. */
+.code-block::before,
+.code-block::after,
+.code-output::before,
+.code-output::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+}
+
+:is(.code-block, .code-output)::before {
+  inset-inline: 0;
+  block-size: 3px;
+  background: var(--ns-depth-wall-top);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+
+:is(.code-block, .code-output)::after {
+  inset-block-end: 0;
+  right: 0;
+  inline-size: 3px;
+  background: var(--ns-depth-wall-right);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%, 0 3px);
+}
+
+:is(.code-block, .code-output, .code-card, .code-sheet, .code-definition) :is(pre, code) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: inherit;
+}
+
+:is(.code-block, .code-output, .code-card, .code-sheet, .code-definition) pre {
+  font: 400 var(--ns-text-code) / var(--ns-leading-code) var(--ns-font-mono);
+  font-variant-ligatures: none;
+  letter-spacing: -0.01em;
+}
+
+.code-comment {
+  color: var(--ns-code-syntax-comment);
+}
+
+.code-keyword {
+  color: var(--ns-code-syntax-keyword);
+}
+
+.code-number {
+  color: var(--ns-code-syntax-number);
+}
+
+.code-string {
+  color: var(--ns-code-syntax-string);
+}
+
+.code-type {
+  color: var(--ns-code-syntax-type);
+}
+
+/* Name of the file and buttons */
+
+.code-block__head,
+.code-block__tabs {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 16px 6px;
+  border-block-end: 1px solid var(--ns-depth-line);
+}
+
+.code-block:not([data-type='files']) > .code-block__head {
+  min-block-size: 48px;
+}
+
+:is(.code-block__head, .code-definition__head) > svg {
+  flex: none;
+  margin-inline-end: 10px;
+  color: var(--ns-muted-fg);
+}
+
+.code-block__name {
+  flex: 1;
+  overflow: hidden;
+  font: 400 var(--ns-text-caption) / 20px var(--ns-font-mono);
+  font-variant-ligatures: none;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-block__copy,
+.code-card button,
+.code-sheet button,
+.code-definition button,
+.code-definition__head a {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ns-muted-fg);
+  cursor: pointer;
+}
+
+.code-block > .code-block__copy {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 6px;
+}
+
+:is(.code-block__copy, .code-card button, .code-sheet button, .code-definition__head > :is(a, button)):hover {
+  color: var(--ns-fg);
+}
+
+.code-block__copy:not([data-copied]) > svg:last-of-type,
+.code-block__copy[data-copied] > svg:first-of-type {
+  display: none;
+}
+
+.code-block__answer:not(:empty) {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 8px;
+  inset-inline-end: 42px;
+  max-inline-size: calc(100% - 58px);
+  padding: 5px 8px;
+  background: var(--ns-code-bg);
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-sans);
+}
+
+/* Below the buttons of the block. */
+.code-block:has(> .code-block__tabs, [aria-pressed]) > .code-block__answer {
+  inset-block-start: 52px;
+  inset-inline-end: 12px;
+}
+
+:is(.code-card, .code-sheet) > .code-block__answer:not(:empty) {
+  display: block;
+  position: static;
+  max-inline-size: none;
+  padding: 0 16px 14px;
+  background: none;
+}
+
+/* Files of one example */
+
+.code-block__tabs {
+  padding-inline-start: 0;
+}
+
+.code-block__tabs > [role='tablist'] {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.code-block__tabs [role='tab'] {
+  position: relative;
+  flex: none;
+  block-size: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-inline-end: 1px solid var(--ns-depth-line);
+  background: none;
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-caption) / 20px var(--ns-font-mono);
+  font-variant-ligatures: none;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.code-block__tabs [role='tab']:hover {
+  background: var(--ns-depth-hover);
+  color: var(--ns-fg);
+}
+
+.code-block__tabs [role='tab'][aria-selected='true'] {
+  z-index: 2;
+  background: var(--ns-depth-plate);
+  color: var(--ns-fg);
+}
+
+.code-block__tabs [aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--ns-brand);
+}
+
+.code-block :is(button, [role='tab']):focus-visible {
+  outline-offset: -2px;
+}
+
+/* Two versions of a file */
+
+.code-block__views {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--ns-depth-well);
+  box-shadow: inset 0 3px var(--ns-depth-wall-top), inset -3px 0 var(--ns-depth-wall-right);
+}
+
+.code-block__views > button {
+  block-size: 34px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--ns-muted-fg);
+  font: 500 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+  cursor: pointer;
+}
+
+.code-block__views > button:hover {
+  color: var(--ns-fg);
+}
+
+.code-block__views > button[aria-pressed='true'] {
+  z-index: 1;
+  background: var(--ns-depth-plate);
+  color: var(--ns-fg);
+  box-shadow: 0 0 0 1px var(--ns-depth-control);
+}
+
+/* States of an example */
+
+.code-block__cases {
+  display: flex;
+  gap: 8px;
+  padding-inline-end: 8px;
+}
+
+.code-block__cases > button {
+  block-size: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ns-depth-line);
+  background: var(--ns-bg);
+  color: var(--ns-muted-fg);
+  font: 500 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+  cursor: pointer;
+}
+
+.code-block__cases > button:hover {
+  border-color: var(--ns-depth-edge);
+  color: var(--ns-fg);
+}
+
+.code-block__cases > button[aria-pressed='true'] {
+  border-color: var(--ns-fg);
+  background: var(--ns-depth-plate);
+  color: var(--ns-fg);
+}
+
+.code-block__case-name {
+  margin: 0;
+  padding: 14px 16px 0;
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-sans);
+}
+
+/* Lines */
+
+.code-block pre {
+  position: relative;
+  overflow-x: auto;
+  padding-block: 14px 16px;
+}
+
+.code-block code {
+  display: block;
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.code-block__line {
+  position: relative;
+  display: block;
+  padding-inline: 16px;
+  scroll-margin-block: 25vh;
+}
+
+.code-block__line[data-number] {
+  padding-inline-start: var(--code-number);
+}
+
+.code-block__line[data-number]::before {
+  content: attr(data-number);
+  content: attr(data-number) / '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--code-number) - 14px);
+  color: var(--ns-depth-subtle);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-align: end;
+}
+
+.code-block[data-type='cases'] {
+  --code-number: 44px;
+}
+
+.code-block[data-type='cases'] .code-block__line::before {
+  inline-size: 28px;
+}
+
+.code-block__line[data-prompt] {
+  padding-inline-start: 34px;
+}
+
+.code-block__line[data-prompt='$']::before {
+  content: '$';
+  content: '$' / '';
+  position: absolute;
+  inset-inline-start: 16px;
+  color: var(--ns-depth-subtle);
+}
+
+.code-block__line[data-focus],
+.code-block__line:target,
+.code-definition__line:first-child {
+  background: var(--ns-depth-focus-line);
+}
+
+:is(.code-block__line[data-focus], .code-block__line:target, .code-definition__line:first-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  background: var(--ns-brand);
+}
+
+[data-type='changes'] .code-block__line {
+  padding-inline-start: 36px;
+}
+
+.code-block__sign {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: 36px;
+  color: var(--ns-depth-subtle);
+  text-align: center;
+  user-select: none;
+}
+
+.code-block__line[data-change='added'] {
+  background: var(--ns-success-subtle);
+}
+
+.code-block__line[data-change='removed'] {
+  background: var(--ns-destructive-subtle);
+}
+
+[data-change='added'] > .code-block__sign {
+  color: var(--ns-success-text);
+}
+
+[data-change='removed'] > .code-block__sign {
+  color: var(--ns-destructive-text);
+}
+
+[data-view='before'] [data-change='added'],
+[data-view='after'] [data-change='removed'] {
+  display: none;
+}
+
+:is([data-view='before'], [data-view='after']) .code-block__line {
+  background: none;
+}
+
+:is([data-view='before'], [data-view='after']) .code-block__sign {
+  visibility: hidden;
+}
+
+/* Message of the compiler below the line that it rejects */
+
+[data-wrong] {
+  text-decoration: underline 2px var(--ns-destructive-text);
+  text-underline-offset: 4px;
+}
+
+/* The message stays in view when the code scrolls sideways. */
+.code-block__message {
+  position: sticky;
+  inset-inline-start: 44px;
+  display: flex;
+  gap: 12px;
+  inline-size: calc(100cqi - 60px);
+  margin: 6px 16px 10px 44px;
+  padding: 11px 14px 12px;
+  border-inline-start: 3px solid var(--ns-destructive-text);
+  background: var(--ns-destructive-subtle);
+  font-size: var(--ns-text-caption);
+  line-height: 20px;
+  white-space: pre-wrap;
+  user-select: none;
+}
+
+.code-block__message > span {
+  overflow-wrap: anywhere;
+}
+
+.code-block__message > svg {
+  flex: none;
+  color: var(--ns-destructive-text);
+}
+
+.code-block__cause {
+  display: block;
+  margin-block-start: 4px;
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+  letter-spacing: 0;
+}
+
+.code-block__hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Output of a command, in a box of its own or below the command */
+
+.code-output__text {
+  padding: 14px 16px 16px;
+}
+
+.code-block > .code-output__text {
+  padding-block: 12px 14px;
+  border-block-start: 1px solid var(--ns-depth-line);
+  color: var(--ns-muted-fg);
+}
+
+.code-output__text > p {
+  margin: 0;
+  padding-block-end: 6px;
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-sans);
+}
+
+.code-output__text > pre {
+  padding: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Names with a type */
+
+.code-block [data-type][tabindex] {
+  cursor: pointer;
+}
+
+.code-block [data-type]:is(:hover, [aria-expanded='true']) {
+  text-decoration: underline 2px var(--ns-fg);
+  text-underline-offset: 4px;
+}
+
+.code-card {
+  position: absolute;
+  inset: auto;
+  inline-size: max-content;
+  min-inline-size: 280px;
+  max-inline-size: min(480px, 100vw - 32px);
+  max-block-size: 60vh;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ns-depth-edge);
+  overflow: auto;
+  background: var(--ns-depth-float);
+  color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-md);
+}
+
+:is(.code-card, .code-sheet) pre {
+  padding: 14px 16px 12px;
+  font-size: var(--ns-text-caption);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The rest of a long line stands two characters further in than its start. */
+.code-signature {
+  display: block;
+  padding-inline-start: calc((var(--indent) + 2) * 1ch);
+  text-indent: calc((var(--indent) + 2) * -1ch);
+}
+
+:is(.code-card, .code-sheet) p {
+  margin: 0;
+  padding: 0 16px 14px;
+  font: 400 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+}
+
+.code-card p code {
+  font: 400 var(--ns-text-caption) / 20px var(--ns-font-mono);
+}
+
+:is(.code-card, .code-sheet) > div {
+  display: flex;
+  align-items: center;
+  min-block-size: 40px;
+  padding-inline: 16px 8px;
+  border-block-start: 1px solid var(--ns-depth-line);
+}
+
+:is(.code-card, .code-sheet) > div > :first-child {
+  display: block;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: auto;
+  overflow: hidden;
+  color: var(--ns-muted-fg);
+  font: 400 12px / 18px var(--ns-font-mono);
+  letter-spacing: -0.01em;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.code-card, .code-sheet) > div > a:first-child {
+  text-decoration: none;
+}
+
+:is(.code-card, .code-sheet) > div > :is(a, button):first-child:hover {
+  color: var(--ns-fg);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+:is(.code-card, .code-sheet) [data-more] {
+  padding-inline: 12px;
+  color: var(--ns-fg);
+  font: 500 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+}
+
+/* The same content in a sheet on a phone */
+
+.code-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: 80dvh;
+  margin: 0;
+  padding: 10px 0 0;
+  border: 0;
+  overflow: auto;
+  background: var(--ns-depth-float);
+  color: var(--ns-fg);
+}
+
+.code-sheet::backdrop {
+  background: rgb(23 24 27 / 46%);
+}
+
+.code-sheet::before {
+  content: '';
+  display: block;
+  inline-size: 40px;
+  block-size: 4px;
+  margin-inline: auto;
+  background: var(--ns-depth-edge);
+}
+
+.code-sheet__head {
+  padding: 6px 6px 6px 16px !important;
+  border: 0 !important;
+}
+
+.code-sheet > .code-sheet__head > :first-child {
+  color: var(--ns-fg);
+  font-size: var(--ns-text-code);
+  line-height: 23px;
+}
+
+.code-sheet button {
+  min-inline-size: 44px;
+  block-size: 44px;
+}
+
+.code-sheet pre {
+  padding: 14px 16px 16px;
+  border-block-start: 1px solid var(--ns-depth-line);
+}
+
+.code-sheet > div:last-child {
+  padding: 0 16px 28px;
+  border: 0;
+}
+
+.code-sheet > div:last-child > :first-child {
+  font: 400 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+}
+
+/* The secondary button of the theme, with its two sides. */
+.code-sheet [data-copy]::before,
+.code-sheet [data-copy]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.code-sheet [data-copy]::before {
+  inset-block: 0 -4px;
+  inset-inline-start: -7px;
+  inline-size: 3px;
+  background: var(--ns-depth-left-quiet);
+  clip-path: polygon(100% 0, 100% calc(100% - 3px), 0 100%, 0 3px);
+}
+
+.code-sheet [data-copy]::after {
+  inset-block-end: -7px;
+  inset-inline: -5px 1px;
+  block-size: 3px;
+  background: var(--ns-depth-bottom-quiet);
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+
+.code-sheet [data-copy] {
+  padding-inline: 18px;
+  border: 1px solid var(--ns-depth-control);
+  background: var(--ns-depth-plate);
+  color: var(--ns-fg);
+  font: 500 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+}
+
+/* A definition from another file, below the line with the name */
+
+.code-definition {
+  position: sticky;
+  inset-inline-start: 16px;
+  display: block;
+  inline-size: min(640px, 100cqi - 32px);
+  margin: 6px 16px 10px;
+  border: 1px solid var(--ns-depth-edge);
+  background: var(--ns-depth-float);
+  font-size: var(--ns-text-caption);
+  line-height: 20px;
+}
+
+.code-definition__head {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 16px 6px;
+  border-block-end: 1px solid var(--ns-depth-line);
+}
+
+.code-definition__head > span {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-definition__lines {
+  display: block;
+  overflow-x: auto;
+  padding-block: 12px 14px;
+}
+
+.code-definition__line {
+  position: relative;
+  display: block;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  padding: 1px 16px;
+}
+
+/* Last type check of the page */
+
+.code-check {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding-block: 13px;
+  border-block: 1px solid var(--ns-depth-line);
+  color: var(--ns-muted-fg);
+  font: 400 var(--ns-text-small) / var(--ns-leading-small) var(--ns-font-sans);
+}
+
+.code-check > svg {
+  flex: none;
+  color: var(--ns-success-text);
+}
+
+/* Without a script, no button works. All files and cases stand below one another. */
+
+@media (scripting: none) {
+  :is(.code-block__tabs, .code-block__copy, .code-block__views, .code-block__cases) {
+    display: none;
+  }
+
+  .code-block__file + .code-block__file {
+    border-block-start: 1px solid var(--ns-depth-line);
+  }
+}
+
+@media (scripting: enabled) {
+  .code-block__file > .code-block__head,
+  .code-block__case-name {
+    display: none;
+  }
+
+  @media screen {
+    :is(.code-block__file, .code-block__case):not([data-selected]) {
+      display: none;
+    }
+  }
+}
+
+@media (width < 768px) {
+  .code-block,
+  .code-output {
+    --code-number: 36px;
+  }
+
+  .code-block__folder {
+    display: none;
+  }
+
+  :is(.code-block, .code-output) pre {
+    font-size: var(--ns-text-caption);
+    line-height: 20px;
+  }
+
+  .code-block code {
+    inline-size: auto;
+  }
+
+  .code-block__line {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .code-block__line[data-number]::before {
+    inline-size: calc(var(--code-number) - 12px);
+  }
+
+  .code-block:not([data-type='files']) > .code-block__head {
+    flex-wrap: wrap;
+    padding-block: 12px 6px;
+  }
+
+  :is(.code-block__views, .code-block__cases) {
+    flex: 1 0 calc(100% - 10px);
+    order: 1;
+    margin-block-start: 6px;
+    margin-inline-end: 10px;
+    padding-inline-end: 0;
+  }
+
+  .code-block:not([data-type='files']) > .code-block__answer {
+    inset-block-start: 102px;
+  }
+
+  .code-block__copy::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+
+  .code-block__message {
+    inset-inline-start: 16px;
+    inline-size: calc(100cqi - 32px);
+    margin-inline-start: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .code-card {
+    animation: code-appear var(--ns-motion-duration-enter) var(--ns-motion-easing-enter);
+  }
+
+  .code-sheet {
+    animation: code-rise var(--ns-motion-duration-slow) var(--ns-motion-easing-slow);
+  }
+
+  .code-sheet::backdrop {
+    animation: code-appear var(--ns-motion-duration-slow) var(--ns-motion-easing-slow);
+  }
+}
+
+@keyframes code-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes code-rise {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.code-block, .code-output, .code-card, .code-sheet, .code-definition) {
+    border: 2px solid CanvasText;
+  }
+
+  .code-block__line:is([data-focus], [data-change]) {
+    border-inline-start: 3px solid Highlight;
+  }
+
+  .code-block :is([aria-selected='true'], [aria-pressed='true']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media print {
+  :is(.code-block__tabs, .code-block__copy, .code-block__views, .code-block__cases, .code-card) {
+    display: none;
+  }
+
+  .code-block__file > .code-block__head {
+    display: flex;
+  }
+
+  .code-block__case-name {
+    display: block;
+  }
+
+  /* Paper is as narrow as a phone, but it has space for the path. */
+  .code-block .code-block__folder {
+    display: inline;
+  }
+
+  .code-block code {
+    inline-size: auto;
+  }
+
+  .code-block__line {
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}

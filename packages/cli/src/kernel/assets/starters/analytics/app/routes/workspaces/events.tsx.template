@@ -69,6 +69,7 @@ function LatestEvents({ data, names, nextCursor, address, name, isFirst, locale 
         </FilterForm.Body>
       </FilterForm>
       <ResponsiveTable
+        layout='row'
         class='report-rank'
         caption='Latest events'
         captionHidden
