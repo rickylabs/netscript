@@ -325,7 +325,7 @@ h3 {
 
 .docs-table :is(th, td) {
   padding: 13px var(--ns-table-cell-padding-x) 14px 0;
-  border-bottom: 1px solid var(--ns-table-row-rule);
+  border-bottom: var(--ns-table-row-rule-width) solid var(--ns-table-row-rule);
   vertical-align: top;
 }
 
@@ -335,7 +335,7 @@ h3 {
 
 .docs-table th {
   padding-block: 0 var(--ns-space-2-5);
-  border-color: var(--ns-table-head-rule);
+  border-bottom: var(--ns-table-head-rule-width) solid var(--ns-table-head-rule);
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-small);
   font-weight: var(--ns-weight-body);
@@ -668,12 +668,12 @@ summary::-webkit-details-marker {
   }
 
   .docs-table tbody {
-    border-top: 1px solid var(--ns-table-head-rule);
+    border-top: var(--ns-table-head-rule-width) solid var(--ns-table-head-rule);
   }
 
   .docs-table tr {
     padding: var(--ns-space-3-5) 0 var(--ns-space-4);
-    border-bottom: 1px solid var(--ns-table-row-rule);
+    border-bottom: var(--ns-table-row-rule-width) solid var(--ns-table-row-rule);
   }
 
   .docs-table td {

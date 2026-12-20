@@ -234,15 +234,21 @@ Deno.test('R4 Size uses shared front matter reader, excludes pipe-free GFM table
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-  // Authored page with type: reference must fail (matching apps/docs/content/front-matter.ts).
-  const refFm = await checkR4Size({
-    file: 'docs/content/guides/jobs/run.md',
-    source: VALID_GUIDE
-      .replace('type: guide', 'type: reference')
-      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
-    tokens: TOKENS,
-  });
-  assertEquals(refFm.status, 'FAIL');
+  // The types come from apps/docs/content/front-matter.ts, so a type that it does not know fails.
+  const ofType = (type: string) =>
+    checkR4Size({
+      file: 'docs/content/guides/jobs/run.md',
+      source: VALID_GUIDE
+        .replace('type: guide', `type: ${type}`)
+        .replace(/touches:[\s\S]*?commands:/, 'commands:'),
+      tokens: TOKENS,
+    });
+  assertEquals((await ofType('handbook')).status, 'FAIL');
+  for (const type of ['reference', 'command']) {
+    const page = await ofType(type);
+    assertEquals(page.status, 'PASS', JSON.stringify(page));
+    assert(page.summary.includes('/1200 words'), page.summary);
+  }
 
   // Generated reference pages have their own path with 1200-word limit.
   const genRef = await checkR4Size({
