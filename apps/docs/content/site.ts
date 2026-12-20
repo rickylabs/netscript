@@ -1,6 +1,7 @@
 import { join, relative } from '@std/path';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
+import { readDrawings } from './drawings.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
 import { readParts } from './parts.ts';
@@ -31,6 +32,8 @@ export interface Site {
   readonly version: string;
   readonly contents: readonly ContentsSection[];
   readonly pages: readonly Page[];
+  /** The styles that stand in a page, by its key. `tasks/page-styles.ts` reads them. */
+  readonly styles?: Readonly<Record<string, string>>;
 }
 
 export interface PassContext {
@@ -69,6 +72,7 @@ export type Pass = (
 const PASSES: readonly Pass[] = [
   checkRoles,
   resolveLinks,
+  readDrawings,
   prepareCode,
   readParts,
   listReplacedPages,
