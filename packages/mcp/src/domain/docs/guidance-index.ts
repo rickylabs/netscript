@@ -77,6 +77,12 @@ export interface RankedGuidanceSection {
   readonly matchedTerms: readonly GuidanceTerm[];
 }
 
+/** Options configuring offline guidance ranking. */
+export interface GuidanceIndexOptions {
+  /** Enable curated guidance route hints from `guidance-concepts.ts`. Defaults to true. */
+  readonly useRouteHints?: boolean;
+}
+
 /** Immutable section-level parser, link graph, and deterministic ranker. */
 export class GuidanceIndex {
   readonly #sections: readonly IndexedGuidanceSection[];
@@ -84,9 +90,11 @@ export class GuidanceIndex {
   readonly #links: ReadonlyMap<string, readonly ResolvedGuidanceLink[]>;
   readonly #searchable: ReadonlyMap<string, string>;
   readonly #averageLength: number;
+  readonly #useRouteHints: boolean;
 
   /** Parse current canonical documents into one shared offline index. */
-  constructor(documents: Iterable<DocsDocument>) {
+  constructor(documents: Iterable<DocsDocument>, options: GuidanceIndexOptions = {}) {
+    this.#useRouteHints = options.useRouteHints ?? true;
     this.#sections = indexGuidanceDocuments(documents).sort(compareGuidanceSectionIdentity);
     this.#weights = new GuidanceTermWeights(
       this.#sections.map((entry) => entry.tokens),
@@ -106,7 +114,7 @@ export class GuidanceIndex {
   /** Return bounded ordered guidance for a natural-language intent. */
   find(intent: string): GuidanceResult {
     const normalizedIntent = guidanceOneLine(intent).toLocaleLowerCase();
-    const concepts = activatedGuidanceConcepts(normalizedIntent);
+    const concepts = this.#useRouteHints ? activatedGuidanceConcepts(normalizedIntent) : [];
     const component = componentGuidance(this.#sections, intent, concepts.length > 0);
     if (component) return component;
     // A concept's expansion obeys the same content-term rule as the intent: stop words such as

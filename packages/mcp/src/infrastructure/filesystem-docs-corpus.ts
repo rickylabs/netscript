@@ -16,8 +16,6 @@ import { docSourceBlocks } from '../domain/docs/faithful-extraction.ts';
 import { GuidanceIndex } from '../domain/docs/guidance-index.ts';
 import type { GuidanceResult } from '../domain/docs/guidance-contract.ts';
 
-const EXCLUDED_DIRECTORIES = new Set(['_plan', '_data', '_components', '_includes']);
-
 interface CachedSource {
   readonly mtime: number;
   readonly source: string;
@@ -29,6 +27,8 @@ export interface FilesystemDocsCorpusOptions {
   readonly root: string;
   /** Source admission ceiling; oversized documents are rejected individually, never truncated. */
   readonly maxDocumentLength?: number;
+  /** Enable curated guidance route hints from `guidance-concepts.ts`. Defaults to true. */
+  readonly useRouteHints?: boolean;
 }
 
 /** Raw Markdown source input prior to alias resolution. */
@@ -48,17 +48,20 @@ export interface DocsCorpusIndexedState {
 export class FilesystemDocsCorpus implements DocsCorpusPort {
   readonly #root: string;
   readonly #maxDocumentLength: number;
+  readonly #useRouteHints: boolean;
   #cache = new Map<string, CachedSource>();
   #documents = new Map<string, DocsDocument>();
   #aliases = new Map<string, string>();
   #rejected = new Map<string, DocsDocumentTooLargeError>();
-  #guidance = new GuidanceIndex([]);
+  #guidance: GuidanceIndex;
   #fingerprint: string | undefined;
 
   /** Configure a corpus rooted at a public Markdown directory. */
   constructor(options: FilesystemDocsCorpusOptions) {
     this.#root = resolve(options.root);
     this.#maxDocumentLength = options.maxDocumentLength ?? MAX_INDEXED_DOC_LENGTH;
+    this.#useRouteHints = options.useRouteHints ?? true;
+    this.#guidance = new GuidanceIndex([], { useRouteHints: this.#useRouteHints });
   }
 
   /** List current public document summaries in stable slug order. */
@@ -166,7 +169,7 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
     this.#documents = documents;
     this.#aliases = aliases;
     this.#rejected = rejected;
-    this.#guidance = new GuidanceIndex(documents.values());
+    this.#guidance = new GuidanceIndex(documents.values(), { useRouteHints: this.#useRouteHints });
     this.#fingerprint = fingerprint;
   }
 }
@@ -179,7 +182,7 @@ async function* walkDocsSources(directory: string): AsyncGenerator<string> {
     if (entry.name.startsWith('_')) continue;
     const path = resolve(directory, entry.name);
     if (entry.isDirectory) {
-      if (!EXCLUDED_DIRECTORIES.has(entry.name)) yield* walkDocsSources(path);
+      yield* walkDocsSources(path);
     } else if (
       (entry.isFile || entry.isSymlink) &&
       ['.md', '.mdx', '.txt'].includes(extname(entry.name).toLowerCase())
@@ -224,7 +227,7 @@ function* walkDocsSourcesSync(directory: string): Generator<string> {
     if (entry.name.startsWith('_')) continue;
     const path = resolve(directory, entry.name);
     if (entry.isDirectory) {
-      if (!EXCLUDED_DIRECTORIES.has(entry.name)) yield* walkDocsSourcesSync(path);
+      yield* walkDocsSourcesSync(path);
     } else if (
       (entry.isFile || entry.isSymlink) &&
       ['.md', '.mdx', '.txt'].includes(extname(entry.name).toLowerCase())
@@ -513,6 +516,7 @@ function isWithinRoot(root: string, candidate: string): boolean {
 
 function isPublicDocsPath(path: string): boolean {
   const segments = path.split(SEPARATOR);
+  if (segments.some((segment) => segment.startsWith('_'))) return false;
   if (segments.at(-1)?.toLocaleLowerCase() === 'roadmap.md') return false;
   return !segments.some((segment, index) =>
     segment === 'architecture' && segments[index + 1] === 'doctrine'
