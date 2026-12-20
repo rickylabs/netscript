@@ -14,8 +14,19 @@
 - `IconButton`: `size` sets the same heights as the other controls, and each size reacts on at least
   44 px with touch. `done` shows a check and announces `doneLabel` after an action such as copying.
   `useDone` ends this state after two seconds.
-- `Button` has the corners of its theme at every size. Small and large buttons had fixed ones. An icon
-  alone in a button has the icon size of the theme and stands in the middle.
+- `Button` has the corners of its theme at every size, except in NS One. Small and large buttons had
+  fixed ones. An icon alone in a button has the icon size of the theme and stands in the middle.
+- Pages fit on a phone in every theme. The margin of `SidebarShell` is at most 24 px on a small
+  screen, a long title in `PageHeader` gets smaller instead of breaking inside a word, and the buttons
+  of an `AlertDialog` wrap.
+- `Pagination` shows arrows without words on a phone, so the pages stand in one row. The links keep
+  their names for screen readers. The current page has the fill of a chosen element.
+- `ResponsiveTable`: in rows with labels, the longest label sets the width of all labels, up to half of
+  the row.
+- `Calendar` gets narrower with its container. It kept a minimum width before.
+- `Input`, `Textarea`, `Select`, `Checkbox` and `Switch` with `error` set `aria-invalid` on the native
+  control.
+- `CommandPalette` without a dialog says that Esc clears the search. It said "to close".
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
   stands in its row.
 - `StatsGrid.Card`: `change` writes the value of the change next to its arrow, `deltaTone` sets its

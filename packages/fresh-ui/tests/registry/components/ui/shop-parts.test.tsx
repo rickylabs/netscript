@@ -3,6 +3,7 @@ import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { Facts } from '../../../../registry/components/ui/facts.tsx';
 import { FilterForm } from '../../../../registry/components/ui/filter-form.tsx';
 import { IconButton } from '../../../../registry/components/ui/icon-button.tsx';
+import { Pagination } from '../../../../registry/components/ui/pagination.tsx';
 import { Price, type PriceProps } from '../../../../registry/components/ui/price.tsx';
 import { ProductCard } from '../../../../registry/components/ui/product-card.tsx';
 import { Quantity, type QuantityProps } from '../../../../registry/components/ui/quantity.tsx';
@@ -146,7 +147,7 @@ Deno.test('filters with a layout keep the search and the filters in use outside 
   assertMatch(html, /<form aria-labelledby="orders-panel-title"/);
   assertMatch(html, /<button[^>]*popovertarget="orders-panel"[\s\S]*?>2</);
   assertMatch(html, /<div id="orders-panel"[^>]*popover="auto" role="group"/);
-  assertMatch(html, /popovertargetaction="hide" aria-label="Close filters"/);
+  assertMatch(html, /popovertargetaction="hide"[^>]*aria-label="Close filters"/);
   assertMatch(html, /<a [^>]*aria-label="Remove filter: Paid"[^>]*href="\/orders\?sort=date"/);
   assertMatch(html, /<button [^>]*aria-label="Remove filter: Open"[^>]*type="button"/);
   assertMatch(html, /<a href="\/orders"[^>]*>Clear all<\/a>/);
@@ -166,4 +167,14 @@ Deno.test('a finished action shows a check and speaks outside the button', () =>
   assertMatch(html(true), /data-done="true"[\s\S]*<svg[\s\S]*<\/button><span[^>]*>Copied<\/span>$/);
   assert(!html(true).includes('★'));
   assertMatch(html(true), /aria-label="Copy" title="Copied"/, 'the button keeps its name');
+  const working = render(<IconButton label='Copy' icon='★' loading done doneLabel='Copied' />);
+  assert(!/Copied|data-done/.test(working), 'an action that still runs has not finished');
+});
+
+Deno.test('a page link names its text, so a phone can show the arrow only', () => {
+  const html = (type: 'previous' | 'next' | 'page', children?: string) =>
+    render(<Pagination.Link type={type} href='#2'>{children}</Pagination.Link>);
+  assertMatch(html('next'), /data-part="label">Next<\/span><span class="ns-pagination__icon"/);
+  assertMatch(html('previous', 'Older'), /<\/svg><\/span><span[^>]*data-part="label">Older</);
+  assertMatch(html('page', '2'), />2<\/a>$/);
 });

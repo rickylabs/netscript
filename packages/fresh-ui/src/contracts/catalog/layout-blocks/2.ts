@@ -196,6 +196,7 @@ export const layout_blocks_2: readonly ComponentContract[] = [
       'text/fg',
     ],
     'notes': [
+      'FilterForm.Active takes clearHref and clearLabel. FilterForm.Chip takes label, removeLabel and either href or onRemove.',
       'Native DOM attributes pass through where the implementation accepts them.',
     ],
   },

@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 import { Badge } from './badge.tsx';
 import { Button } from './button.tsx';
+import { IconButton } from './icon-button.tsx';
 
 interface FilterFormProps
   extends Omit<FormHTMLAttributes<HTMLFormElement>, 'class' | 'children' | 'role' | 'title'> {
@@ -17,7 +18,8 @@ interface FilterFormProps
   ['f-client-nav']?: boolean;
   /**
    * `inline` puts the fields in one row above a list, `stacked` in a column beside it. On a phone
-   * both fold into a sheet behind a button. Without a layout, the form is a plain card.
+   * both fold into a sheet behind a button, and sending the form closes the sheet. Without a layout,
+   * the form is a plain card.
    */
   layout?: 'inline' | 'stacked';
   /** With `layout`: the form in a card, or directly on the page. */
@@ -46,17 +48,26 @@ interface FilterFormActiveProps extends FilterFormSectionProps {
   clearLabel?: string;
 }
 
-interface FilterFormChipProps {
-  /** The filter in use, such as `Status: Paid`. */
-  label: string;
-  /** Address of the list without this filter. */
-  href?: string;
-  /** Removes the filter in the browser, instead of `href`. */
-  onRemove?: () => void;
-  /** Name of the action, before the label. */
-  removeLabel?: string;
-  class?: string;
-}
+type FilterFormChipProps =
+  & {
+    /** The filter in use, such as `Status: Paid`. */
+    label: string;
+    /** Name of the action, before the label. */
+    removeLabel?: string;
+    class?: string;
+  }
+  & (
+    | {
+      /** Address of the list without this filter. */
+      href: string;
+      onRemove?: never;
+    }
+    | {
+      href?: never;
+      /** Removes the filter in the browser. */
+      onRemove: () => void;
+    }
+  );
 
 type FilterFormComponent = ((props: FilterFormProps) => VNode) & {
   Body: (props: FilterFormSectionProps) => VNode;
@@ -153,16 +164,13 @@ function FilterFormLayout({
       >
         <div class='ns-filter-form__header' data-part='header' data-scope='filter-form'>
           <span aria-hidden='true'>{title}</span>
-          <Button
-            type='button'
+          <IconButton
             variant='ghost'
-            size='icon'
+            label={closeLabel}
+            icon={<Icon name='x' />}
             popovertarget={panel}
             popovertargetaction='hide'
-            aria-label={closeLabel}
-          >
-            <Icon name='x' />
-          </Button>
+          />
         </div>
         {children}
       </div>

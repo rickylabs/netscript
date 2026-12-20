@@ -212,7 +212,7 @@ export const data_display_6: readonly ComponentContract[] = [{
     'space/inline/gap',
   ],
   notes: [
-    'ProductCard.Picture is the same picture without the link, for a cart or an order.',
+    'ProductCard.Picture is the same picture without the link, for a cart or an order. It takes src, alt and eager.',
     'Native DOM attributes pass through where the implementation accepts them.',
   ],
 }, {
@@ -261,7 +261,13 @@ export const data_display_6: readonly ComponentContract[] = [{
       name: 'amount',
     },
   ],
-  attributes: {},
+  attributes: {
+    'data-range': {
+      values: [
+        'true',
+      ],
+    },
+  },
   booleans: [],
   slots: [],
   apg: 'plain text',

@@ -28,6 +28,9 @@ test('quantity/number-field', async ({ page }) => {
   await expect(less).toHaveAttribute('aria-disabled', 'true');
   await product.getByRole('button', { name: 'Add to cart' }).click();
   await expect(page.getByLabel('Sent')).toHaveText('stools=1');
+  await more.click();
+  await product.getByRole('button', { name: 'Start again' }).click();
+  await expect(field).toHaveValue('1');
 });
 
 test('quantity/each-button-sends-the-form', async ({ page }) => {
@@ -99,16 +102,39 @@ test('icon-button/sizes-and-finished-action', async ({ page }) => {
   await expect(group.getByRole('status')).toHaveText('');
 });
 
-test('icon-button/reacts-on-the-size-of-a-finger @touch', async ({ page }) => {
-  const button = page.getByRole('button', { name: 'Open xs' });
-  const box = (await button.boundingBox())!;
-  expect(box.height).toBeLessThan(44);
-  const hit = await page.evaluate(
-    ([x, y]) => document.elementFromPoint(x, y)?.getAttribute('aria-label'),
-    [box.x - (44 - box.width) / 2 + 1, box.y - (44 - box.height) / 2 + 1],
+test('product-list/fits-a-phone', async ({ page }) => {
+  const phone = page.viewportSize()!.width <= 640;
+  const pages = page.getByRole('navigation', { name: 'Pages of products' });
+  const next = pages.getByRole('link', { name: 'Next' });
+  await expect(next).toBeVisible();
+  // A phone keeps the arrow and the name of the link, and all pages stand in one row.
+  expect((await next.boundingBox())!.width > 50).toBe(!phone);
+  const tops = await pages.locator('.ns-pagination__key').evaluateAll((keys) =>
+    keys.map((key) => Math.round(key.getBoundingClientRect().top))
   );
-  expect(hit).toBe('Open xs');
+  expect(new Set(tops).size).toBe(1);
+  if (!phone) return;
+  // The values of a row stand in one line, right after the longest label.
+  const values = page.locator('.ns-responsive-table__cell-value');
+  const starts = await values.evaluateAll((cells) =>
+    cells.map((cell) => Math.round(cell.getBoundingClientRect().left))
+  );
+  expect(new Set(starts).size).toBe(1);
+  expect(starts[0]).toBeLessThan(page.viewportSize()!.width / 2);
 });
+
+for (const [name, label] of [['icon-button', 'Open xs'], ['quantity', 'Add one: Desk lamp']]) {
+  test(`${name}/reacts-on-the-size-of-a-finger @touch`, async ({ page }) => {
+    const button = page.getByRole('button', { name: label });
+    const box = (await button.boundingBox())!;
+    expect(box.height).toBeLessThan(44);
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.getAttribute('aria-label'),
+      [box.x + box.width / 2, box.y - (44 - box.height) / 2 + 1],
+    );
+    expect(hit).toBe(label);
+  });
+}
 
 test('shop parts have no accessibility findings', async ({ page }) => {
   const results = await new AxeBuilder({ page }).analyze();

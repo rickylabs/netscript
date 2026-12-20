@@ -1,4 +1,4 @@
-import { assert } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import {
   type CommandGroup,
@@ -63,6 +63,12 @@ Deno.test('CommandPalette preserves scaffold dismiss and keyboard-help behavior'
   assert(html.includes('Close command palette'), 'visible dismiss control');
   assert(html.includes('Command keyboard help'), 'keyboard instructions');
   assert(!html.includes('No matching commands'), 'populated palette has no empty message');
+  const hint = (scrim: boolean) =>
+    /<kbd>esc<\/kbd> ([a-z ]+)/.exec(
+      render(<CommandPalette open scrim={scrim} groups={GROUPS} />),
+    )?.[1];
+  assertEquals(hint(true), 'to close');
+  assertEquals(hint(false), 'to clear', 'without a dialog, Esc clears the search');
   const inline = render(<CommandPalette scrim={false} groups={GROUPS} footer={false} />);
   assert(
     !inline.includes('Close command palette'),

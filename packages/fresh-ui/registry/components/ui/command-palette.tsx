@@ -155,7 +155,7 @@ export function CommandPalette({
           <kbd>↵</kbd> to open
         </span>
         <span>
-          <kbd>esc</kbd> to close
+          <kbd>esc</kbd> {scrim ? 'to close' : 'to clear'}
         </span>
       </>
     )

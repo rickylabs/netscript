@@ -19,14 +19,15 @@ export interface QuantityProps
   name?: string;
   /** Id of the number field, for a label outside. */
   id?: string;
-  /** The number at the start. */
+  /** The number at the start. The field follows a new value. */
   value?: number;
   min?: number;
   max?: number;
   /**
    * `field` is a number field that the form sends with its other fields. Its two buttons appear once
    * the component runs in the browser. With `submit`, each button sends the form with the new
-   * number, so it needs no JavaScript.
+   * number, so it needs no JavaScript. Give it a form of its own: Enter in another field of the form
+   * would press its first button.
    */
   mode?: 'field' | 'submit';
   size?: 'sm' | 'md' | 'lg';
@@ -67,6 +68,11 @@ export function Quantity({
 }: QuantityProps): VNode {
   const input = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useState(value);
+  const [given, setGiven] = useState(value);
+  if (value !== given) {
+    setGiven(value);
+    setCurrent(value);
+  }
   const [ready, setReady] = useState(mode === 'submit');
   useEffect(() => setReady(true), []);
 

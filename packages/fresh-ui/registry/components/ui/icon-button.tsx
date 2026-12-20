@@ -74,20 +74,21 @@ type IconButtonProps = IconButtonAsButtonProps | IconButtonAsLinkProps;
 export function IconButton(
   { icon, label, size = 'md', done, doneLabel = 'Done', ...props }: IconButtonProps,
 ): VNode {
+  const finished = done && !props.loading;
   const button = (
     <Button
       {...props}
       size={size}
       data-scope='icon-button'
       data-icon='true'
-      data-done={done ? 'true' : undefined}
+      data-done={finished ? 'true' : undefined}
       icon={
         <span data-part='glyph' data-scope='icon-button' style={{ display: 'contents' }}>
-          {done ? <Icon name='check' /> : icon}
+          {finished ? <Icon name='check' /> : icon}
         </span>
       }
       aria-label={label}
-      title={done ? doneLabel : props.title ?? label}
+      title={finished ? doneLabel : props.title ?? label}
     >
       <span class='sr-only'>{label}</span>
     </Button>
@@ -97,7 +98,7 @@ export function IconButton(
     <>
       {button}
       <span class='sr-only' role='status' data-scope='icon-button' data-part='status'>
-        {done ? doneLabel : ''}
+        {finished ? doneLabel : ''}
       </span>
     </>
   );

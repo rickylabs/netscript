@@ -43,11 +43,16 @@ export function Price({
 }: PriceProps): VNode {
   const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
   const unit = 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2);
-  const text = to === undefined || to === amount
-    ? format.format(amount / unit)
-    : format.formatRange(amount / unit, to / unit);
+  const range = to !== undefined && to !== amount;
+  const text = range ? format.formatRange(amount / unit, to / unit) : format.format(amount / unit);
   return (
-    <span {...props} class={cn('ns-price', className)} data-scope='price' data-part='root'>
+    <span
+      {...props}
+      class={cn('ns-price', className)}
+      data-scope='price'
+      data-part='root'
+      data-range={range ? 'true' : undefined}
+    >
       {from && <span data-scope='price' data-part='prefix'>{`${fromLabel} `}</span>}
       <span data-scope='price' data-part='amount'>{text}</span>
     </span>

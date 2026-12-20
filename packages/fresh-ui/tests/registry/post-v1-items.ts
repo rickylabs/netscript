@@ -107,7 +107,7 @@ export const LEGACY_REGISTRY_DEPENDENCY_REPAIRS: Readonly<Record<string, readonl
   'desktop-window-chrome': ['cn'],
   'desktop-tray-menu': ['cn'],
   'sidebar-shell': ['sidebar-support'],
-  'filter-form': ['cn', 'badge', 'button'],
+  'filter-form': ['cn', 'badge', 'button', 'icon-button'],
 };
 
 /** The registry and its package-owned runtime must install at the same release. */

@@ -52,6 +52,7 @@ export function Select({
 
   return (
     <select
+      aria-invalid={error || undefined}
       {...props}
       value={value}
       defaultValue={defaultValue}

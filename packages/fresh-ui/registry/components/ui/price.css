@@ -2,3 +2,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* A long range may take two lines. */
+.ns-price[data-range='true'] {
+  white-space: normal;
+}

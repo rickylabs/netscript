@@ -185,7 +185,7 @@
   --ns-btn-active: 99px;
 }
 
-:where(.ns-btn)[data-size='sm'] {
+:where(.ns-btn):is([data-size='xs'], [data-size='sm']) {
   font-size: var(--ns-text-xs);
   padding: var(--ns-space-1-5) var(--ns-space-3);
   border-radius: var(--ns-radius-sm);
@@ -195,7 +195,6 @@
   --ns-btn-icon: var(--ns-size-icon-sm, 14px);
   --ns-btn-square: var(--ns-control-height-xs);
   min-height: var(--ns-control-height-xs);
-  font-size: var(--ns-text-xs);
   padding: 0 var(--ns-space-2);
   gap: var(--ns-space-1);
 }

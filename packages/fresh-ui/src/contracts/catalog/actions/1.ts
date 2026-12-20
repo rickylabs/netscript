@@ -273,6 +273,7 @@ export const actions_1: readonly ComponentContract[] = [
       },
       'doneLabel': {
         'kind': 'text',
+        'default': 'Done',
         'description': 'Text for screen readers once the action has finished.',
       },
     },
@@ -332,6 +333,11 @@ export const actions_1: readonly ComponentContract[] = [
         ],
         'description':
           'Transient hover, focus and pressed behavior also uses native CSS pseudo-classes.',
+      },
+      'data-done': {
+        'values': [
+          'true',
+        ],
       },
     },
     'booleans': [

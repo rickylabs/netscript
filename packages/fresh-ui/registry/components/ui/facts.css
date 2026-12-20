@@ -21,6 +21,9 @@
   padding-block-end: 0;
   border-block-end: 0;
 }
+.ns-facts__row > :is(dt, dd) {
+  overflow-wrap: anywhere;
+}
 .ns-facts__row > dt {
   flex: none;
   max-inline-size: 60%;
@@ -32,7 +35,6 @@
   color: var(--ns-fg);
   font-variant-numeric: tabular-nums;
   text-align: end;
-  overflow-wrap: anywhere;
 }
 .ns-facts[data-align='start'] > .ns-facts__row {
   display: grid;

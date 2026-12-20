@@ -3181,7 +3181,8 @@
         "card",
         "cn",
         "badge",
-        "button"
+        "button",
+        "icon-button"
       ],
       "type": "registry:block",
       "files": [
