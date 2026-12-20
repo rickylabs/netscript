@@ -1,3 +1,4 @@
+import { defaultPluginName } from '../../../../public/features/plugins/install/plugin-package-resolver.ts';
 import { renderDoctorReport } from '../../../../kernel/presentation/output/render-doctor-report.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import { Command } from '@cliffy/command';
@@ -31,7 +32,7 @@ export function createLocalPluginInstallCommand(
     .name('install')
     .description('Install a plugin workspace and register it with local contributor wiring')
     .arguments('<kind:string>')
-    .option('--name <name:string>', 'Plugin name (kebab-case)')
+    .option('--name <name:string>', 'Plugin name (defaults to the package name without plugin-)')
     .option('--app <name:string>', 'Link an enabled web app (defaults to all enabled web apps)')
     .option('--service <name:string>', 'Link an enabled application service to the plugin API')
     .option('--port <port:number>', 'Plugin port override')
@@ -59,7 +60,7 @@ export function createLocalPluginInstallCommand(
         dependencies.resolveProjectRoot,
         options.projectRoot,
       );
-      const pluginName = requireString('--name', options.name);
+      const pluginName = requireString('--name', options.name ?? defaultPluginName(kind));
       const result = await installLocalPlugin({
         kind,
         pluginName,

@@ -169,6 +169,16 @@ for (const publicInstall of [false, true]) {
       await run([
         'plugin',
         'install',
+        'streams',
+        '--project-root',
+        root,
+        '--local-path',
+        join(REPO, 'plugins/streams'),
+        '--no-db',
+      ], { public: publicInstall });
+      await run([
+        'plugin',
+        'install',
         'workers',
         '--name',
         'workers',

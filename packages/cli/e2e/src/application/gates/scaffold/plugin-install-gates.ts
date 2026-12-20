@@ -88,7 +88,11 @@ function pluginInstallCwd(kind: PluginKind): WorkingDirectoryFactory {
 export function createPluginInstallGates(
   state: PluginSuiteState,
 ): readonly GateDefinition[] {
-  const gates = state.plugins.map((kind) =>
+  // Install the shared stream service before manifests that require it.
+  const ordered = [...state.plugins].sort((a, b) =>
+    Number(b === PLUGIN.STREAM) - Number(a === PLUGIN.STREAM)
+  );
+  const gates = ordered.map((kind) =>
     commandGate(
       `scaffold.plugin.${kind}`,
       `Install official ${kind} plugin`,

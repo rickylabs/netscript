@@ -17,7 +17,10 @@ import { PluginKindRegistry } from '../../../../kernel/application/registries/pl
 import type { PluginWorkspaceMutator } from '../../../../kernel/adapters/plugin/workspace-mutator.ts';
 import { regenerateAspireHelpersWithDependencies } from '../../../../kernel/adapters/service/workspace-mutator.ts';
 import { formatGeneratedFiles } from '../../../../kernel/application/scaffold/support/format-generated-files.ts';
-import { reconcilePluginReferences } from '../../../../kernel/adapters/plugin/plugin-reference-reconciler.ts';
+import {
+  missingPluginDependencies,
+  reconcilePluginReferences,
+} from '../../../../kernel/adapters/plugin/plugin-reference-reconciler.ts';
 import { SCAFFOLD_DIRS } from '../../../../kernel/constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../../../kernel/constants/scaffold/scaffold-files.ts';
 import type {
@@ -488,6 +491,12 @@ export async function resolvePluginDescriptorBeforePlanning(
       'The selected plugin backend requires a database; remove --no-db.',
     );
   }
+  const { linking, officialSource } = selected.manifest;
+  const missing = await missingPluginDependencies(request.projectRoot, fs, {
+    canonicalName: linking?.canonicalName ?? officialSource?.canonicalName ?? request.pluginName,
+    dependencies: linking?.dependencies ?? officialSource?.dependencies ?? [],
+  });
+  if (missing.length) throw new ScaffoldValidationError(missing.join(' '));
   const provider = normalizeManifestProvider(selected.manifest.provider);
   if (provider !== undefined) registry.register(provider.kind, provider);
   return {
