@@ -121,13 +121,13 @@ function clipLine(
   if (half === 0) return y0 >= 0 && y0 <= 1 ? [[0, 1], [y0, y1]] : undefined;
   const t0 = (-y0 / 2) / half;
   const t1 = (0.5 - y0 / 2) / half;
-  const lo = Math.max(0, Math.min(t0, t1));
-  const hi = Math.min(1, Math.max(t0, t1));
+  const [ta, ya, tb, yb] = half > 0 ? [t0, 0, t1, 1] : [t1, 1, t0, 0];
+  const lo = Math.max(0, ta);
+  const hi = Math.min(1, tb);
   if (lo > hi) return undefined;
-  const yAt = (t: number) =>
-    t === t0 ? 0 : t === t1 ? 1 : t === 0 ? y0 : t === 1 ? y1 : y0 + 2 * t * half;
-  const ends = [yAt(lo), yAt(hi)] as const;
-  return ends.every(Number.isFinite) ? [[lo, hi], ends] : undefined;
+  const start = lo === 0 && y0 >= 0 && y0 <= 1 ? y0 : ya;
+  const end = hi === 1 && y1 >= 0 && y1 <= 1 ? y1 : yb;
+  return [[lo, hi], [start, end]];
 }
 
 /** A row that has a place in the plot. */
