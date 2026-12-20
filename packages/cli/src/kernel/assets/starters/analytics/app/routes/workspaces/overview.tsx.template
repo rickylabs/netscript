@@ -291,33 +291,35 @@ function SourcesView({
             </div>
           </div>
         )}
-        {high > 0 && (
-          <div class='relay-source-axis' aria-hidden='true'>
-            <span>Source</span>
-            <span class='relay-source-scale'>
-              {ticks.map((tick) => (
-                <span key={tick} style={{ insetInlineStart: `${100 * (tick - low) / (high - low)}%` }}>
-                  {number.format(tick)}
-                </span>
-              ))}
-            </span>
-            <span>Previous</span>
-            <span>Current</span>
-            <span>Change</span>
-          </div>
-        )}
-        <Compare
-          title='Visits by source'
-          description={days === 1 ? 'Compared with yesterday' : `Compared with the previous ${days} days`}
-          data={sources}
-          name='name'
-          value='visits'
-          before='before'
-          labels={['Previous', 'Current']}
-          form='range'
-          status={sources.some((row) => row.visits > 0 || row.before > 0) ? 'ready' : 'empty'}
-          message='No visits in either period.'
-        />
+        <div class='relay-source-plot'>
+          {high > 0 && (
+            <div class='relay-source-axis' aria-hidden='true'>
+              <span>Source</span>
+              <span class='relay-source-scale'>
+                {ticks.map((tick) => (
+                  <span key={tick} style={{ insetInlineStart: `${100 * (tick - low) / (high - low)}%` }}>
+                    {number.format(tick)}
+                  </span>
+                ))}
+              </span>
+              <span>Previous</span>
+              <span>Current</span>
+              <span>Change</span>
+            </div>
+          )}
+          <Compare
+            title='Visits by source'
+            description={days === 1 ? 'Compared with yesterday' : `Compared with the previous ${days} days`}
+            data={sources}
+            name='name'
+            value='visits'
+            before='before'
+            labels={['Previous', 'Current']}
+            form='range'
+            status={high > 0 ? 'ready' : 'empty'}
+            message='No visits in either period.'
+          />
+        </div>
       </section>
 
       <section

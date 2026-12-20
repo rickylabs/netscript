@@ -2239,10 +2239,11 @@ a.relay-filter-chip {
 }
 .relay-source-axis, .relay-source-heading { display: none; }
 @media (width >= 66rem) {
-  .relay-sources-card {
+  .relay-source-plot {
     --source-columns: minmax(8rem, 1fr) minmax(12rem, 2.5fr) 8rem 5rem 5rem;
     position: relative;
   }
+  .relay-source-plot:has(.relay-source-axis) { padding-block-start: 1.5rem; }
   .relay-source-axis,
   .relay-sources-card .ns-plot[data-chart='compare'][data-form='range'] [data-part='rows'] > li {
     display: grid;
@@ -2251,15 +2252,37 @@ a.relay-filter-chip {
     align-items: center;
   }
   .relay-source-axis {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    align-items: start;
     color: var(--relay-muted);
     font-size: .8125rem;
     font-weight: 550;
     text-align: end;
-    margin-bottom: -.75rem;
   }
   .relay-source-axis > :first-child { text-align: start; }
-  .relay-source-scale { position: relative; height: 1.5em; font-variant-numeric: tabular-nums; }
-  .relay-source-scale > span { position: absolute; translate: -50% 0; }
+  .relay-source-scale {
+    position: relative;
+    align-self: stretch;
+    margin-inline: .3125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .relay-source-scale > span {
+    position: absolute;
+    inset-block: 0;
+    translate: -50% 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .5rem;
+  }
+  .relay-source-scale > span:dir(rtl) { translate: 50% 0; }
+  .relay-source-scale > span::after {
+    content: '';
+    flex: 1;
+    border-inline-start: 1px dashed var(--relay-border);
+  }
   .relay-card-head.relay-source-heading { display: flex; margin-bottom: 1rem; }
   .relay-sources-card:has(.relay-source-axis) .ns-plot :is([data-part='header'], [data-part='legend']) {
     position: absolute;
@@ -2270,7 +2293,7 @@ a.relay-filter-chip {
   }
   .relay-sources-card:has(.relay-source-axis) .ns-plot [data-part='rows'] {
     display: block;
-    margin-block-start: 1.125rem;
+    margin-block-start: 0;
   }
   .relay-sources-card .ns-plot[data-chart='compare'][data-form='range'] [data-part='rows'] > li {
     > [data-part='name'] { grid-area: 1 / 1; }
