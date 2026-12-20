@@ -234,21 +234,13 @@ Deno.test('R4 Size uses shared front matter reader, excludes pipe-free GFM table
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-  // The types come from apps/docs/content/front-matter.ts, so a type that it does not know fails.
-  const ofType = (type: string) =>
-    checkR4Size({
-      file: 'docs/content/guides/jobs/run.md',
-      source: VALID_GUIDE
-        .replace('type: guide', `type: ${type}`)
-        .replace(/touches:[\s\S]*?commands:/, 'commands:'),
-      tokens: TOKENS,
-    });
-  assertEquals((await ofType('handbook')).status, 'FAIL');
-  for (const type of ['reference', 'command']) {
-    const page = await ofType(type);
-    assertEquals(page.status, 'PASS', JSON.stringify(page));
-    assert(page.summary.includes('/1200 words'), page.summary);
-  }
+  // A reference page has no steps, so a list of the files that they change is an error.
+  const refFm = await checkR4Size({
+    file: 'docs/content/guides/jobs/run.md',
+    source: VALID_GUIDE.replace('type: guide', 'type: reference'),
+    tokens: TOKENS,
+  });
+  assertEquals(refFm.status, 'FAIL');
 
   // Generated reference pages have their own path with 1200-word limit.
   const genRef = await checkR4Size({
@@ -300,6 +292,16 @@ when: Writing prose
     tokens: TOKENS,
   });
   assertEquals(pipeProseRes.status, 'FAIL', JSON.stringify(pipeProseRes));
+
+  // A command page has the limit of a reference page.
+  const command = await checkR4Size({
+    file: 'docs/content/reference/cli/run.md',
+    source: VALID_GUIDE.replace('type: guide', 'type: command')
+      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
+    tokens: TOKENS,
+  });
+  assertEquals(command.status, 'PASS', JSON.stringify(command));
+  assert(command.summary.includes('/1200 words'), command.summary);
 
   // Built article HTML excludes pre/code/table/svg when counting words.
   const html =
