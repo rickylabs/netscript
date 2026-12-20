@@ -258,26 +258,26 @@ export type ServiceClientShape<
     ProcedureOutputFromNode<TContract>,
     TContract extends {
       readonly '~orpc': {
-        readonly errorMap: infer TErrorMap extends Record<
-          string,
-          { readonly data?: unknown } | undefined
-        >;
+        readonly errorMap: infer TErrorMap extends Record<string, object | undefined>;
       };
     } ?
         | {
-          [K in keyof TErrorMap]: K extends string
-            ? TErrorMap[K] extends { readonly data?: infer TDataSchema } ? Error & {
+          [K in keyof TErrorMap]-?: K extends string ? TErrorMap[K] extends object ? Error & {
                 readonly defined: true;
                 readonly code: K;
                 readonly status: number;
-                readonly data: ContractSchemaOutput<TDataSchema>;
+                readonly data: TErrorMap[K] extends { readonly data: infer TDataSchema }
+                  ? ContractSchemaOutput<TDataSchema>
+                  : undefined;
                 // Mirrors ORPCError#toJSON so oRPC's native safe()/isDefinedError narrow too.
                 toJSON(): {
                   readonly defined: boolean;
                   readonly code: K;
                   readonly status: number;
                   readonly message: string;
-                  readonly data: ContractSchemaOutput<TDataSchema>;
+                  readonly data: TErrorMap[K] extends { readonly data: infer TDataSchema }
+                    ? ContractSchemaOutput<TDataSchema>
+                    : undefined;
                 };
               }
             : never
