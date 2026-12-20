@@ -86,6 +86,7 @@
   inline-size: 36px;
   color: var(--ns-depth-subtle);
   text-align: center;
+  text-indent: 0;
   user-select: none;
 }
 

@@ -463,7 +463,7 @@ document.addEventListener('click', (event) => {
   else if (control.matches('.code-block__wrap')) {
     const wrapped = block.toggleAttribute('data-wrap');
     control.ariaPressed = String(wrapped);
-    control.ariaLabel = control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
+    control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
     if (open && block.contains(open.name)) close();
   } else if (file) {
     chooseFile(file);

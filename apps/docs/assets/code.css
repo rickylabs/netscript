@@ -148,8 +148,8 @@
   position: absolute;
   z-index: 2;
   inset-block-start: 8px;
-  inset-inline-end: 42px;
-  max-inline-size: calc(100% - 58px);
+  inset-inline-end: 78px;
+  max-inline-size: calc(100% - 94px);
   padding: 5px 8px;
   background: var(--ns-code-bg);
   color: var(--ns-muted-fg);
@@ -157,9 +157,10 @@
 }
 
 /* Below the buttons of the block. */
-.code-block:has(> .code-block__tabs, [aria-pressed]) > .code-block__answer {
+.code-block:has(> .code-block__tabs, .code-block__views, .code-block__cases) > .code-block__answer {
   inset-block-start: 52px;
   inset-inline-end: 12px;
+  max-inline-size: calc(100% - 24px);
 }
 
 :is(.code-card, .code-sheet) > .code-block__answer:not(:empty) {
@@ -244,6 +245,10 @@
   scroll-margin-block: 25vh;
 }
 
+.code-block:not(:has(> .code-block__head, > .code-block__tabs)) .code-block__line {
+  padding-inline-end: 78px;
+}
+
 .code-block__line[data-number] {
   --code-pad: var(--code-number);
 }
@@ -259,6 +264,7 @@
   font-size: 12px;
   letter-spacing: 0;
   text-align: end;
+  text-indent: 0;
 }
 
 .code-block__line[data-prompt] {
@@ -283,6 +289,7 @@
   position: absolute;
   inset-inline-start: 16px;
   color: var(--ns-depth-subtle);
+  text-indent: 0;
 }
 
 .code-block__line[data-focus],

@@ -234,29 +234,49 @@ test('code: blocks scroll by default and toggle wrap with hanging indentation', 
 
   await wrap.click();
   await expect(block).toHaveAttribute('data-wrap', '');
-  const scrollBtn = block.getByRole('button', { name: 'Scroll lines' });
-  await expect(scrollBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(wrap).toHaveAttribute('title', 'Scroll lines');
   const wrapMetrics = await longLine.evaluate((el) => {
     const style = getComputedStyle(el);
     return {
       whiteSpace: style.whiteSpace,
       paddingLeft: parseFloat(style.paddingLeft),
       textIndent: parseFloat(style.textIndent),
+      beforeIndent: parseFloat(getComputedStyle(el, '::before').textIndent),
     };
   });
   expect(wrapMetrics.whiteSpace).toBe('pre-wrap');
   expect(wrapMetrics.textIndent).toBeLessThan(0);
   expect(wrapMetrics.paddingLeft + wrapMetrics.textIndent).toBeGreaterThan(0);
+  expect(wrapMetrics.beforeIndent).toBe(0);
 
   const copied = await copiedFrom(page, block);
   expect(copied).toContain("if (result.isDefined && result.error.code === 'ALREADY_MEMBER') {");
+  const answerBox = await block.getByRole('status').boundingBox();
+  const wrapBox = await wrap.boundingBox();
+  expect(answerBox!.x + answerBox!.width).toBeLessThanOrEqual(wrapBox!.x + 1);
 
-  await scrollBtn.click();
+  // Prompted terminal blocks and diff blocks keep their gutter markers unshifted when wrapped.
+  const promptBlock = blockWith(page, 'curl -X POST');
+  await promptBlock.getByRole('button', { name: 'Wrap lines' }).click();
+  const promptIndent = await promptBlock.locator('.code-block__line[data-prompt="$"]').first()
+    .evaluate((el) => parseFloat(getComputedStyle(el, '::before').textIndent));
+  expect(promptIndent).toBe(0);
+
+  const diffBlock = blockWith(page, 'defineService');
+  await diffBlock.getByRole('button', { name: 'Wrap lines' }).click();
+  const signMetrics = await diffBlock.locator('.code-block__sign').first().evaluate((el) => {
+    const preLeft = el.closest('pre')!.getBoundingClientRect().left;
+    const rect = el.getBoundingClientRect();
+    return { textIndent: parseFloat(getComputedStyle(el).textIndent), offset: rect.left - preLeft };
+  });
+  expect(signMetrics.textIndent).toBe(0);
+  expect(signMetrics.offset).toBeGreaterThanOrEqual(-1);
+
+  await wrap.click();
   await expect(block).not.toHaveAttribute('data-wrap');
-  await expect(block.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(wrap).toHaveAttribute('title', 'Wrap lines');
   expect(await longLine.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre');
 });
 
