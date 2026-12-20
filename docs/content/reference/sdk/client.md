@@ -19,7 +19,7 @@ symbols:
 `createServiceClient` returns a typed client for one service. Each operation in the contract becomes a method. Calls use HTTP by default, or reach a service in the same process without a network request.
 
 <!-- role: code -->
-<!-- file: apps/my-app-web/lib/members.ts | focus: line 4 | point at: createServiceClient -->
+<!-- file: apps/my-app-web/lib/members.ts | focus: lines 4 to 7 | point at: createServiceClient -->
 ```ts
 import { createServiceClient } from '@netscript/sdk/client';
 import { MembersContractV1 } from '@my-app/contracts';
@@ -41,7 +41,7 @@ Package `@netscript/sdk`, entry point `@netscript/sdk/client`. It runs on the se
 ## createServiceClient
 
 <!-- role: code -->
-<!-- file: Signature | focus: line 1 | point at: TContract -->
+<!-- file: Signature | focus: line 2 | point at: TContract -->
 ```ts
 function createServiceClient<
   TContract extends ContractLike,
@@ -165,7 +165,7 @@ export const loadMember = (id: string) => members.getById({ id }, {
 ## safe
 
 <!-- role: code -->
-<!-- file: Signature | focus: line 1 | point at: SafeResult -->
+<!-- file: Signature | focus: line 3 | point at: SafeResult -->
 ```ts
 async function safe<TOutput, TError = Error>(
   promise: Promise<TOutput> & { __error?: { type: TError } },

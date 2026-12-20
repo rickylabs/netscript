@@ -99,6 +99,7 @@ export function assistantFiles(
 const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['router.ts', TEMPLATE_KEYS.assistantRouter],
   ['assets/assistant.css', TEMPLATE_KEYS.assistantCss],
+  ['islands/UsageCharts.tsx', TEMPLATE_KEYS.assistantUsageCharts],
   ['islands/Composer.tsx', TEMPLATE_KEYS.assistantComposer],
   ['islands/CopyAnswer.tsx', TEMPLATE_KEYS.assistantCopyAnswer],
   ['islands/LiveAnswer.tsx', TEMPLATE_KEYS.assistantLiveAnswer],

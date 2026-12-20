@@ -78,7 +78,7 @@ With the auth plugin installed, the service returns 403 for an operation without
 Put the handler in its own file and add `invite` to the object in `routers/v1.ts`. `input` and `errors` get their types from the contract.
 
 <!-- role: code -->
-<!-- file: services/members/src/routers/invite.ts | focus: lines 9 to 14 | point at: errors.ALREADY_MEMBER -->
+<!-- file: services/members/src/routers/invite.ts | focus: lines 8 to 13 | point at: errors.ALREADY_MEMBER -->
 ```ts
 import { db } from '@database';
 import { v1 } from '@my-app/contracts';
@@ -143,7 +143,7 @@ Give each declared error a `data` schema. Without one, the client loses the type
 Copy the address of `members` from the Aspire dashboard. Maya is in the `Member` table.
 
 <!-- role: code -->
-<!-- file: Terminal | focus: line 2 | point at: maya -->
+<!-- file: Terminal | focus: lines 2 to 3 | point at: maya -->
 ```bash
 MEMBERS=http://localhost:58804   # your port differs
 curl -X POST $MEMBERS/api/members/invitations \

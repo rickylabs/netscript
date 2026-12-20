@@ -1,4 +1,5 @@
 /** The report of one funnel: how many visits reach each step. */
+import { Funnel } from '@netscript/charts/funnel';
 import {
   Button,
   EmptyState,
@@ -72,11 +73,13 @@ function Steps(
             ),
           },
           {
-            key: 'step-share',
-            label: 'Of the step before',
+            key: 'lost',
+            label: 'Visits lost',
             align: 'end',
-            cell: ({ position, stepRate }) =>
-              position === 0 ? 'First step' : shareText(stepRate, locale),
+            cell: ({ position, visits }) => {
+              const previous = steps[position - 1];
+              return previous ? (previous.visits - visits).toLocaleString(locale) : 'First step';
+            },
           },
         ]}
       />
@@ -110,7 +113,22 @@ function FunnelView({ address, isOwner, days, report, locale }: FunnelProps) {
           </>
         }
       />
-      <ReportFigures figures={funnelFigures(report, locale)} />
+      <div class='funnel-kpis'>
+        <ReportFigures figures={funnelFigures(report, locale)} />
+      </div>
+      <div class='report-panel'>
+        <Funnel
+          title='Visits through the funnel'
+          data={report.steps}
+          name={stepName}
+          value='visits'
+          form='lost'
+          description='Each percentage shows how many visits continued from the previous step.'
+          locale={locale}
+          status={report.steps[0]?.visits ? 'ready' : 'empty'}
+          message='No visits reached the first step.'
+        />
+      </div>
       <Steps steps={report.steps} locale={locale} />
       <p class='report-note'>
         A visit counts for a step when it has reached the steps before it in this order. It can open

@@ -1,4 +1,5 @@
 /** What happens on a site right now. The browser asks for it again every few seconds. */
+import { OverTime } from '@netscript/charts/over-time';
 import { QueryIsland, useIslandQuery } from '@netscript/fresh/query';
 import { Alert } from '@app/components/ui/alert.tsx';
 import { EmptyState } from '@app/components/ui/empty-state.tsx';
@@ -46,6 +47,22 @@ function LiveView({ address, report, locale }: LiveReportProps) {
         />
       )}
       <ReportFigures figures={liveFigures(data, locale)} />
+      <div class='report-panel'>
+        <OverTime
+          title='Page views per minute'
+          description={`Last ${data.perMinute.length} minutes · UTC`}
+          data={data.perMinute.map((row) => ({ ...row, at: new Date(row.minute) }))}
+          x='at'
+          y='pageViews'
+          label='Page views'
+          form='bars'
+          rest='peak'
+          timeZone='UTC'
+          locale={locale}
+          status={data.perMinute.some(({ pageViews }) => pageViews) ? 'ready' : 'empty'}
+          message={`No page views in the last ${data.perMinute.length} minutes.`}
+        />
+      </div>
       <div class='report-lists'>
         <ReportSection title='Open pages' text='Pages of the last 5 minutes'>
           <ResponsiveTable

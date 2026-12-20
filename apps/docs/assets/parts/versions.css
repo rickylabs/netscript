@@ -77,7 +77,7 @@
 }
 
 [data-type='changes'] .code-block__line {
-  padding-inline-start: 36px;
+  --code-pad: 36px;
 }
 
 .code-block__sign {
@@ -86,6 +86,7 @@
   inline-size: 36px;
   color: var(--ns-depth-subtle);
   text-align: center;
+  text-indent: 0;
   user-select: none;
 }
 

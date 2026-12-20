@@ -60,7 +60,7 @@ export const getById = v1.members.getById.handler(async ({ input, errors }) => {
 ## Return null to the page
 
 <!-- role: code -->
-<!-- file: apps/my-app-web/lib/find-member.ts | focus: lines 13 to 16 | point at: result.isDefined -->
+<!-- file: apps/my-app-web/lib/find-member.ts | focus: lines 13 to 15 | point at: result.isDefined -->
 ```ts
 import { createServiceClient, safe } from '@netscript/sdk/client';
 import { MembersContractV1 } from '@my-app/contracts';

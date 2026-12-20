@@ -23,8 +23,9 @@ export function partsOf(page: Page): readonly string[] {
     for (const name of Object.keys(part ?? {})) parts.add(name);
     if (part && 'drawing' in part) drawings.add(part.drawing.name);
     visit(block.nodes, (node) => {
-      const type = node.type === 'code' ? node.data?.block?.type : undefined;
-      if (type === 'changes' || type === 'cases') parts.add('versions');
+      const code = node.type === 'code' ? node.data?.block : undefined;
+      if (code?.type === 'changes' || code?.type === 'cases') parts.add('versions');
+      if (code && code.type !== 'check' && code.cards.length > 0) parts.add('code-types');
     });
   }
   const isHome = page.frontMatter.type === 'home';
@@ -33,6 +34,7 @@ export function partsOf(page: Page): readonly string[] {
     [FILE_TREE, parts.has('tree')],
     ['tree', parts.has('tree')],
     ['recovery', parts.has('recovery')],
+    ['code-types', Boolean(page.types) || parts.has('code-types')],
     ['versions', parts.has('versions')],
     ['choices', parts.has('choices')],
     ['facts', parts.has('facts')],

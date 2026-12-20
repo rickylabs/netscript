@@ -51,3 +51,9 @@
   gap: var(--ns-space-4);
   align-items: start;
 }
+
+@media (width <= 36rem) {
+  .funnel-kpis [data-scope='stats-grid'][data-part='card']:last-child {
+    grid-column: 1 / -1;
+  }
+}

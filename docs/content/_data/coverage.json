@@ -789,7 +789,7 @@
     "source": "comparisons/benchmarks.page.ts",
     "group": 0,
     "to": "page",
-    "target": "/compare/",
+    "target": "/benchmarks/",
     "renderedAnchors": [
       "postgresql-18",
       "fresh-3-multi-runtime",

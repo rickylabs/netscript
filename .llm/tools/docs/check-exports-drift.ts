@@ -338,7 +338,7 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     excludedExports: [],
     symbolCoverage: {
       mode: 'complete',
-      reason: 'All eleven published entrypoints are maintained as one complete reference surface.',
+      reason: 'All nineteen published entrypoints are maintained as one complete reference surface.',
     },
   },
   {

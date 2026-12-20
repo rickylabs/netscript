@@ -30,8 +30,9 @@ export function resolveLinks(
         const key = target.endsWith('.md') && !target.startsWith('/')
           ? pageKey(join(dirname(relative(context.contentDir, page.file)), target))
           : pageKey(target);
+        const local = keys.has(key) || context.generatedKeys?.has(key);
         const planned = context.planned[key];
-        if (!keys.has(key) && planned === undefined) {
+        if (!local && planned === undefined) {
           context.problems.add(
             page.file,
             lineOf(node),
@@ -40,7 +41,7 @@ export function resolveLinks(
           );
           return;
         }
-        const address = keys.has(key)
+        const address = local
           ? pageAddress(context.baseUrl, key)
           : new URL(planned.slice(1), context.currentSiteUrl).href;
         node.url = anchor ? `${address}#${anchor}` : address;

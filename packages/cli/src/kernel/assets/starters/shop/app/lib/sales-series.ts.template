@@ -1,0 +1,29 @@
+/** Values for the sales charts. Keep money in minor units until the last division. */
+import type { SalesReport } from '../../../contracts/versions/v1/shop.contract.ts';
+
+export function salesSeries(
+  { currency, daily, categories }: Pick<SalesReport, 'currency' | 'daily' | 'categories'>,
+  measure: 'Revenue' | 'Orders',
+  locale?: string,
+) {
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  const unit = 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2);
+  const sales = measure === 'Revenue';
+  // Ninety days divide into eighteen equal windows. Add cents before formatting a window.
+  const size = daily.length === 90 ? 5 : 1;
+  const values = daily.filter((_, i) => i % size === 0).map((first, index) => {
+    const days = daily.slice(index * size, (index + 1) * size);
+    return {
+      date: new Date(first.day),
+      current: sales
+        ? days.reduce((sum, row) => sum + row.revenue, 0) / unit
+        : days.reduce((sum, row) => sum + row.orders, 0),
+      previous: sales
+        ? days.reduce((sum, row) => sum + row.revenueBefore, 0) / unit
+        : days.reduce((sum, row) => sum + row.ordersBefore, 0),
+    };
+  });
+  const mix = categories.filter((row) => row.revenue > 0)
+    .map((row) => ({ category: row.category, amount: row.revenue / unit }));
+  return { values, size, mix };
+}

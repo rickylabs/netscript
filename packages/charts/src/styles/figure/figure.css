@@ -104,8 +104,11 @@
     &[data-kind='dash'] > [data-part='swatch'] {
       border-block-start-style: dashed;
     }
+    &[data-kind='dots'] > [data-part='swatch'] {
+      border-block-start-style: dotted;
+    }
     > [data-dim] {
-      background: color-mix(in oklab, var(--tone) 42%, var(--plot-surface));
+      background: color-mix(in oklab, var(--tone) var(--dim, 42%), var(--plot-surface));
     }
   }
   /* The number inside a ring or a half of one. */
@@ -151,7 +154,7 @@
     }
   }
   /* The message stands beside the title, so the chart keeps its height. */
-  &[data-status='partial']:not([data-chart='scatter']) {
+  &[data-status='partial']:not([data-table]) {
     grid-template-columns: minmax(0, 1fr) auto;
 
     > [data-part='header'] {
