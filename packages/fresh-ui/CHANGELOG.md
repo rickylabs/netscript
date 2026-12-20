@@ -51,6 +51,7 @@
   draw one bar.
 - `ButtonGroup` marks the chosen button with the color of a selection: set `aria-current` on a link or
   `aria-pressed` on a button.
+- The title of a page header becomes smaller on a phone, so a long word fits.
 - `Avatar` has the corners of its theme. It was a circle in every theme except Studio Utility.
 - A small icon button is square at the size `sm` in Studio Utility, also the one that opens the sidebar.
 - The corner of `Checkbox` follows the theme. In Studio Cloud the box was a circle, like a radio

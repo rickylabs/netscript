@@ -308,7 +308,9 @@
 }
 
 .ns-page-header h1 {
-  font-size: var(--ns-text-4xl);
+  /* A long word fits on a phone. */
+  font-size: min(var(--ns-text-4xl), 12vw);
+  overflow-wrap: anywhere;
   font-weight: 700;
   letter-spacing: var(--ns-tracking-tight);
   line-height: var(--ns-leading-tight);

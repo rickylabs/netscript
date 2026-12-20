@@ -46,8 +46,8 @@ export const PAYLOAD_BUDGETS = {
   //   398,826 -> 404,936 raw. The theme selectors in :where() add 194 bytes; raw raised to 406,000.
   // + #3070 stacked rows of the table inside its container, value and track of the slider, stepper
   //   titles below the marks, calendar that fills its box, figures that fit their tile, a sidebar
-  //   that keeps the place of its mark and a floating top bar: measured 404,936 -> 412,454 raw and
-  //   57,293 gzip.
+  //   that keeps the place of its mark and a floating top bar: measured 404,936 -> 412,710 raw and
+  //   57,360 gzip.
   componentCss: { raw: 413_000, gzip: 57_400 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
@@ -57,8 +57,8 @@ export const PAYLOAD_BUDGETS = {
   //   and 100 gzip bytes.
   // + #3070 figure change and tone (stats-grid): measured 36,505 raw / 6,120 gzip.
   // + #3070 formatted stylesheets and figures that fit their tile (stats-grid): measured
-  //   37,822 raw / 6,612 gzip.
-  blocksCss: { raw: 38_000, gzip: 6_700 },
+  //   38,004 raw / 6,653 gzip.
+  blocksCss: { raw: 39_000, gzip: 6_700 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
