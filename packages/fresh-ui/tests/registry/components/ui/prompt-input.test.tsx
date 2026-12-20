@@ -100,6 +100,11 @@ Deno.test('PromptInput without onSubmit puts its settings into the form', () => 
   assert(!render(<PromptInput models={MODELS} onSubmit={() => {}} />).includes('type="hidden"'));
 });
 
+Deno.test('PromptInput can start with a text', () => {
+  const html = render(<PromptInput defaultText='A <draft>' />);
+  assertMatch(html, />A &lt;draft><\/textarea>/);
+});
+
 Deno.test('PromptInput keeps its field usable while busy', () => {
   const html = render(<PromptInput busy />);
   assertMatch(html, /^<form[^>]* aria-busy="true"/);

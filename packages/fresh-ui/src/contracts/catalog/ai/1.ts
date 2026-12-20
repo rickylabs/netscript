@@ -270,6 +270,10 @@ export const ai_1: readonly ComponentContract[] = [
         'default': 'message',
         'description': 'Name of the text in the form data.',
       },
+      'defaultText': {
+        'kind': 'text',
+        'description': 'Text at the start, such as one that the server could not accept.',
+      },
       'onSubmit': {
         'kind': 'callback',
         'description': 'Gets the text. Without it, the browser sends the form.',

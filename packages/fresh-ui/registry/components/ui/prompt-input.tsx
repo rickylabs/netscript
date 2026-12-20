@@ -88,6 +88,8 @@ export interface PromptInputProps
   placeholder?: string;
   /** Name of the text in the form data. */
   fieldName?: string;
+  /** Text at the start, such as one that the server could not accept. */
+  defaultText?: string;
   /** Gets the text instead of the server. Without it, the browser sends the form. */
   onSubmit?: (text: string, meta: PromptSubmitMeta) => void;
   models?: ModelOption[];
@@ -120,6 +122,7 @@ export function PromptInput(
   {
     placeholder = 'Ask anything…',
     fieldName = 'message',
+    defaultText,
     onSubmit,
     models,
     model = '',
@@ -183,7 +186,9 @@ export function PromptInput(
           ? 'Control+Enter Meta+Enter'
           : undefined}
         onKeyDown={handleKeyDown}
-      />
+      >
+        {defaultText}
+      </textarea>
       <div class='ns-prompt-input__bar' data-part='bar' data-scope='prompt-input'>
         <div class='ns-prompt-input__tools' data-part='tools' data-scope='prompt-input'>
           {leadingActions}
