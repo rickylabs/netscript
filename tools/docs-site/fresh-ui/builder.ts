@@ -199,12 +199,22 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const COLORS = ['primary', 'primary-dark'] as const;
   const colorField = (name: typeof COLORS[number]): HTMLInputElement =>
     q(`[data-color-field="${name}"]`);
+  const quickColor = q<HTMLInputElement>('#ns-quick-color');
+  const pickers = (name: typeof COLORS[number]) =>
+    all<HTMLInputElement>(
+      `[data-color-picker="${name}"]${name === 'primary' ? ', [data-quick-picker]' : ''}`,
+    );
   /** Text that is not a color stays in its field with the reason, until the next change. */
   const showMistake = (name: typeof COLORS[number], message: string): void => {
+    if (name === 'primary') {
+      quickColor.setAttribute('aria-invalid', String(!!message));
+      q('#ns-quick-error').textContent = message;
+    }
     colorField(name).setAttribute('aria-invalid', String(!!message));
     q(`[data-color-message="${name}"]`).textContent = message;
   };
   const showFields = (): void => {
+    quickColor.value = history.look.settings.primary ?? '';
     for (const name of COLORS) {
       colorField(name).value = history.look.settings[name] ?? '';
       showMistake(name, '');
@@ -217,6 +227,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const results = unavailable ? undefined : checked?.outcome.pairs;
     const failed = results?.filter((pair) => !pair.passed).length;
     pairs.dataset.state = unavailable ? 'unavailable' : !results ? '' : failed ? 'error' : 'passed';
+    const contrast = q<HTMLElement>('[data-quick-contrast]');
+    contrast.dataset.state = pairs.dataset.state;
+    contrast.textContent = unavailable
+      ? 'Contrast unavailable'
+      : !results
+      ? 'Check contrast'
+      : `${results.length - (failed ?? 0)} of ${results.length} contrast pairs pass`;
     text(
       '[data-pairs-title]',
       unavailable
@@ -274,7 +291,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         for (const chip of all(`[data-color-chip="${name}"]`)) {
           chip.style.setProperty('--chip', color);
         }
-        q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
+        for (const picker of pickers(name)) picker.value = color;
+        if (name === 'primary') {
+          quickColor.placeholder = q<HTMLInputElement>('[data-quick-picker]').value;
+        }
       }
       const { error, errorDark } = card(theme).dataset;
       const [own, ofCard] = scheme() === 'dark'
@@ -494,6 +514,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (checked) colorPanel!.showSamples(root, checked.outcome, scheme());
     showFonts(look);
     showShape(look);
+    q<HTMLSelectElement>('[data-choices="corners"]').value = look.settings.corners ?? '';
     showChoice('icons', icons);
     showChoice('screen', screen);
     showChoice('mode', scheme());
@@ -619,6 +640,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   for (const list of all<HTMLSelectElement>('[data-choices]')) {
     list.addEventListener('change', () => {
+      if (list.dataset.choices === 'corners' && !list.value) return apply(change('corners', ''));
       const input = radio(list.dataset.choices!, list.value)!;
       input.checked = true;
       input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -684,11 +706,22 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     apply(change(name, color));
   };
+  quickColor.addEventListener('change', () => {
+    colorField('primary').value = quickColor.value;
+    enterColor('primary').catch(fail);
+  });
+  quickColor.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') quickColor.blur();
+  });
   for (const name of COLORS) {
-    const picker = q<HTMLInputElement>(`[data-color-picker="${name}"]`);
-    picker.addEventListener('input', () => apply(change(name, picker.value), name));
-    picker.addEventListener('change', () => apply(change(name, picker.value)));
-    colorField(name).addEventListener('change', () => enterColor(name).catch(fail));
+    for (const picker of pickers(name)) {
+      picker.addEventListener('input', () => apply(change(name, picker.value), name));
+      picker.addEventListener('change', () => apply(change(name, picker.value)));
+    }
+    colorField(name).addEventListener('change', () => {
+      if (name === 'primary') quickColor.value = colorField(name).value;
+      enterColor(name).catch(fail);
+    });
   }
   // The check of all colors takes a moment, so the look follows when the slider stands still. All
   // moves from one press, of the pointer or of a key, are one step.
@@ -718,6 +751,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   for (const type of ['click', 'change', 'input', 'keydown']) {
     root.addEventListener(type, (event) => event.target !== hue && endSlide(), true);
   }
+  q('[data-quick-contrast]').addEventListener('click', () => {
+    q<HTMLDetailsElement>('[data-group="color"]').open = true;
+    pairs.open = true;
+    pairs.querySelector('summary')!.focus();
+    pairs.scrollIntoView({ block: 'center' });
+  });
   pairs.addEventListener('toggle', () => pairs.open && update());
   // The list shows each font by its name, so the samples load when the reader opens it.
   q('[data-group="fonts"]').addEventListener('toggle', () => {

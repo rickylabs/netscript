@@ -766,6 +766,18 @@ const choiceList = (name: string, legend: string, items: readonly Choice[]): str
     items.map(({ id, label }) => `<option value="${id}">${e(label)}</option>`).join('')
   }</select><span class="ns-chevron" aria-hidden="true"></span></span>`;
 
+/** The same three settings stay within reach while the desktop preview follows the panel. */
+const quickSettings = '<div class="ns-quick" role="group" aria-label="Quick settings">' +
+  '<div><label for="ns-quick-color">Brand color</label><div class="ns-color__row">' +
+  '<input type="color" data-quick-picker aria-label="Choose a brand color" data-builder-lock disabled>' +
+  '<input type="text" id="ns-quick-color" aria-describedby="ns-quick-error" maxlength="128" autocomplete="off" spellcheck="false" data-builder-lock disabled>' +
+  '</div><p class="ns-color__message" data-tone="error" id="ns-quick-error" role="status"></p></div>' +
+  `<label>Corners${
+    choiceList('corners', 'Corners', [{ id: '', label: FROM_THEME }, ...CORNER_CHOICES])
+  }</label>` +
+  `<label>Icons${choiceList('icons', 'Icons', ICON_LIBRARIES)}</label>` +
+  '<button type="button" class="ns-quick__contrast" data-quick-contrast data-builder-lock disabled>Check contrast</button></div>';
+
 const copyButton = (kind: string, title: string): string =>
   `<button type="button" class="ns-button" data-copy="${kind}" data-builder-lock disabled>${
     glyph(kind === 'link' ? 'link' : 'copy')
@@ -965,7 +977,7 @@ export function builderPage(
     `<a class="ns-icon-button" data-full-page href="${previewSrc}" target="_blank" rel="noopener" aria-label="Open the preview in a new tab" title="Open in a new tab">${
       glyph('open')
     }</a>${copyCommand}</div>` +
-    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Acme preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
+    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Acme preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div>${quickSettings}</section>`;
 
   return {
     url: '/create/',
@@ -974,7 +986,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: previewAssets('builder') +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, colors, fonts, shapes and icons. Then copy a command or a prompt for your agent.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Start with a theme. Change its colors, type and shape, then copy the command or download the JSON.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${

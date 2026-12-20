@@ -58,11 +58,13 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
     more.ariaLabel = list.hidden && listed ? `${listed}. ${all}` : null;
     more.toggleAttribute('data-selected', list.hidden && !!listed);
   };
-  more.addEventListener('click', () => {
-    list.hidden = !list.hidden;
+  const expandThemes = (expanded: boolean): void => {
+    list.hidden = !expanded;
     more.setAttribute('aria-expanded', String(!list.hidden));
     nameMore();
-  });
+  };
+  expandThemes(matchMedia('(min-width: 1101px)').matches);
+  more.addEventListener('click', () => expandThemes(!!list.hidden));
 
   // The field for a code.
   const openCode = q<HTMLButtonElement>('[data-open-code]');

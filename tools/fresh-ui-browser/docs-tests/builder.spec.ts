@@ -208,6 +208,11 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   const find = page.getByRole('searchbox', { name: 'Find a setting' });
   const result = page.locator('[data-find-result]');
   const theme = (id: string) => page.locator(`label:has(> input[name="theme"][value="${id}"])`);
+  const more = page.locator('[data-more-themes]');
+  if (page.viewportSize()!.width > 1100) {
+    await expect(page.locator('.ns-theme-card:visible input[name="theme"]')).toHaveCount(24);
+    await more.click();
+  }
   await find.fill('icon');
   await expect(result).toHaveText('1 setting found.');
   await expect(page.getByRole('radio', { name: /Sharp/ })).toBeVisible();
@@ -245,7 +250,6 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await expect(theme('studio-utility')).toBeVisible();
   await expect(theme('bloom')).toBeHidden();
   // The button of the list names the chosen theme that only the list shows.
-  const more = page.locator('[data-more-themes]');
   await expect(more).toHaveAccessibleName('Bloom. All themes');
   await expect(more).toContainText('Bloom');
   await more.click();
@@ -384,7 +388,14 @@ test('the preview shows the desktop layout, and the command stays free', async (
   const inside = () => preview(page).evaluate((html) => html.clientWidth);
   const frame = page.locator('[data-builder-frame]');
   const view = page.locator('.ns-builder__window');
-  expect(await inside()).toBeGreaterThanOrEqual(1040);
+  expect(await inside()).toBeGreaterThanOrEqual(1280);
+  const metrics = preview(page).locator('.ns-stats-grid__card');
+  await expect(metrics).toHaveCount(4);
+  expect(
+    await metrics.evaluateAll((cards) =>
+      new Set(cards.map((card) => card.getBoundingClientRect().top)).size
+    ),
+  ).toBe(1);
   const [drawn, box] = [(await frame.boundingBox())!, (await view.boundingBox())!];
   expect(Math.abs(drawn.width - box.width)).toBeLessThanOrEqual(3);
   expect(Math.abs(drawn.height - box.height)).toBeLessThanOrEqual(3);
@@ -396,7 +407,7 @@ test('the preview shows the desktop layout, and the command stays free', async (
   await expect.poll(inside).toBeLessThanOrEqual(390);
   await expect(frame).toHaveCSS('scale', '1');
   // While a long panel scrolls, the preview stays in view and ends above the command.
-  await page.locator('[data-more-themes]').click();
+  await expect(page.locator('[data-more-themes]')).toHaveAttribute('aria-expanded', 'true');
   await openRow(page, 'primary');
   for (const y of [300, 700, 1100, 4000]) {
     await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
@@ -780,6 +791,48 @@ test(
     );
   },
 );
+
+test('quick settings follow edits, import, individual corner overrides and undo', async ({ page }) => {
+  const color = page.locator('#ns-quick-color');
+  const corners = page.locator('[data-choices="corners"]');
+  const icons = page.locator('[data-choices="icons"]');
+  await expect(color).toBeVisible();
+  await expect(color).toHaveAttribute('placeholder', /^#[0-9a-f]{6}$/);
+  await color.fill('bad color');
+  await color.press('Enter');
+  await expect(color).toHaveAttribute('aria-invalid', 'true');
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  await color.fill('#0f7a5a');
+  await color.press('Enter');
+  await expect(page.locator('[data-color-field="primary"]')).toHaveValue('#0f7a5a');
+  await expect(page.locator('[data-quick-contrast]')).toContainText('pairs pass');
+  await corners.selectOption('sharp');
+  await icons.selectOption('sharp');
+  await expect(code(page)).toHaveValue(
+    'ns2_studio-utility.primary-0f7a5a.corners-sharp.icons-sharp',
+  );
+  await pick(page, 'button-corners', 'round');
+  await corners.selectOption('');
+  await expect(code(page)).toHaveValue(
+    'ns2_studio-utility.primary-0f7a5a.button-corners-round.icons-sharp',
+  );
+  await page.locator('[data-undo]:visible').first().click();
+  await expect(corners).toHaveValue('sharp');
+  await openCode(
+    page,
+    JSON.stringify({
+      version: 2,
+      theme: 'bloom',
+      settings: { corners: 'small', icons: 'geometric' },
+    }),
+  );
+  await expect(color).toHaveValue('');
+  await expect(icons).toHaveValue('geometric');
+  await expect(corners).toHaveValue('small');
+  await page.locator('[data-quick-contrast]').click();
+  await expect(page.locator('[data-pairs]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-pairs] > summary')).toBeInViewport();
+});
 
 test('corners, density, shadows, borders and lines change the parts of the preview', async ({ page }) => {
   const styleOf = (selector: string, property: string) =>

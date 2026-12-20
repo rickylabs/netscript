@@ -4,7 +4,7 @@
 .ns-builder-intro h1 { margin-bottom: var(--ns-space-2); }
 .ns-builder-intro p { margin: 0; color: var(--ns-fg-subtle); }
 /* The first row takes the free height, so the preview stays in view while the settings scroll. */
-.ns-builder { display: grid; grid-template: 'settings stage' 1fr 'settings output' auto / 372px minmax(0, 1fr); gap: var(--ns-space-6) var(--ns-space-8); align-items: start; margin-block: var(--ns-space-6) var(--ns-space-10); }
+.ns-builder { display: grid; grid-template: 'settings stage' 1fr 'settings output' auto / 348px minmax(0, 1fr); gap: var(--ns-space-6) var(--ns-space-8); align-items: start; margin-block: var(--ns-space-6) var(--ns-space-10); }
 .ns-builder__panel { grid-area: settings; min-width: 0; isolation: isolate; }
 /* Keep the top of the preview beside the area choices, even when the command is tall. */
 .ns-builder:has(.ns-group[open] :is([data-pick='sidebar'], [data-pick='topbar'])[open]) { grid-template-areas: 'settings stage' '. output'; }
@@ -287,13 +287,35 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-thumb__chart i:nth-child(5) { height: 72%; background: var(--t-c3); }
 .ns-theme-more .ns-thumb { display: grid; grid-template-columns: none; place-items: center; border: 1px solid var(--ns-border-strong); background: var(--ns-bg); color: var(--ns-fg); font-size: var(--ns-text-sm); }
 
-/* Preview. On a wide screen the page inside is at least 1040 px wide and drawn smaller, so it shows
-   the desktop layout. The tangent divides two lengths into the scale. */
+/* Use the space beside each small preview for its name on wider screens. */
+@media (min-width: 1101px) {
+  .ns-theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-1) var(--ns-space-2); }
+  .ns-theme-card { grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: var(--ns-space-2); min-height: 46px; padding: 4px; border: 1px solid transparent; }
+  .ns-theme-card .ns-thumb { width: 48px; height: 36px; }
+  .ns-theme-card .ns-thumb__main { padding-top: 4px; gap: 2px; }
+  .ns-theme-card .ns-thumb__title { height: 3px; }
+  .ns-theme-card .ns-thumb__kpis i { height: 8px; }
+  .ns-theme-card .ns-thumb__chart { height: 11px; gap: 2px; }
+  .ns-theme-card:hover { border-color: var(--ns-border-hover); }
+  .ns-theme-card:has(input:checked), .ns-theme-more[data-selected] { border-color: var(--ns-fg); box-shadow: -3px 3px var(--ns-fg); }
+  .ns-theme-card__name { white-space: normal; overflow-wrap: anywhere; }
+}
+/* Show a full desktop dashboard in the window. The tangent divides two lengths into the scale. */
 .ns-builder__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2) var(--ns-space-3); margin-bottom: var(--ns-space-3); }
 .ns-builder__toolbar > .ns-copy { margin-inline-start: auto; }
-.ns-builder__window { container-type: size; height: clamp(480px, calc(100dvh - var(--docs-topbar-height) - 88px), 900px); overflow: hidden; border: 1px solid var(--ns-border); background: var(--ns-surface); }
-.ns-builder__frame { --scale: min(0.8333, tan(atan2(100cqw, 1040px))); display: block; width: max(1040px, 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
+.ns-builder__window { container-type: size; height: clamp(424px, min(40vw, 100dvh - var(--docs-topbar-height) - 206px), 800px); overflow: hidden; border: 1px solid var(--ns-border); background: var(--ns-surface); }
+.ns-builder__frame { --scale: min(0.8333, tan(atan2(100cqw, 1280px))); display: block; width: max(1280px, 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
 .ns-builder[data-width='phone'] .ns-builder__frame { width: min(390px, 100cqw); height: 100cqh; margin-inline: auto; border-inline: 1px solid var(--ns-border); scale: 1; }
+
+/* Common settings stay next to the preview, including when their full group is closed. */
+.ns-quick { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: var(--ns-space-2) var(--ns-space-6); margin-top: var(--ns-space-6); font-size: var(--ns-text-sm); }
+.ns-quick > :is(label, div) { display: grid; min-width: 0; align-content: start; gap: var(--ns-space-1); font-weight: var(--ns-weight-strong); }
+.ns-quick .ns-select, .ns-quick .ns-color__row > input { min-height: 42px; }
+.ns-quick .ns-select > select { width: 100%; }
+.ns-quick__contrast { min-height: 28px; grid-column: 1 / -1; justify-self: start; padding: 0; border: 0; background: none; color: var(--ns-fg-subtle); font: inherit; cursor: pointer; text-underline-offset: 3px; }
+.ns-quick__contrast:hover { text-decoration: underline; }
+.ns-quick__contrast[data-state='passed']::before { display: inline-block; width: 11px; height: 6px; margin: 0 10px 3px 2px; border: solid var(--ns-success-text); border-width: 0 0 2px 2px; transform: rotate(-45deg); content: ''; }
+.ns-quick__contrast[data-state='error'] { color: var(--ns-destructive-text); }
 
 /* The choices in the toolbar of the preview, for a screen on which the settings come later. */
 .ns-look { display: none; flex: 1 1 300px; min-width: 0; }
@@ -381,6 +403,9 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder__frame, .ns-builder[data-width='phone'] .ns-builder__frame { --scale: min(1, tan(atan2(100cqw, var(--inside)))); width: max(var(--inside), 100cqw); height: calc(100cqh / var(--scale)); margin: 0; border: 0; scale: var(--scale); }
   .ns-builder [data-seg='width'], .ns-builder__toolbar > .ns-copy { display: none; }
   .ns-look { display: flex; }
+  .ns-quick { margin-top: 0; }
+  .ns-quick .ns-select { min-height: 44px; }
+  .ns-quick__contrast { min-height: 44px; }
   .ns-builder__bar { display: flex; justify-self: auto; align-self: auto; align-items: center; gap: var(--ns-space-2); bottom: 0; margin-inline: calc(var(--page) * -1); padding: var(--ns-space-2) var(--page) calc(var(--ns-space-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--ns-fg); background: var(--ns-bg); pointer-events: auto; }
   .ns-builder__bar > :not(.ns-builder__status) { display: flex; }
   .ns-builder__bar > .ns-copy { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
@@ -417,7 +442,7 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder__window { --hidden: min(var(--covered, 0px), max(0px, 100% - var(--kept) - var(--above, 0px))); flex: none; position: sticky; z-index: 1; top: calc(var(--docs-topbar-height) - var(--above, 0px)); clip-path: inset(0 0 var(--hidden) 0); }
   .ns-builder__window::after { position: absolute; inset-block-end: var(--hidden); inset-inline: 0; height: 1px; background: var(--ns-fg); content: ''; }
   /* The page already keeps 120 px free for its header, so this adds only the rest of the preview. */
-  .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); }
+  .ns-quick :is(input, button, select), .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); }
   /* The bar below covers this much. */
   html:has([data-builder]) { scroll-padding-block-end: 72px; }
 }
@@ -427,6 +452,12 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder-intro p { font-size: 16px; line-height: 24px; }
   .ns-component-index { columns: 1; }
   .ns-look { flex-basis: 100%; }
+  .ns-look__part { min-width: 44px; padding-inline: var(--ns-space-2); }
+  .ns-theme-link { grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--ns-space-2); padding-inline-end: var(--ns-space-2); }
+  .ns-theme-link strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ns-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-2) var(--ns-space-4); }
+  .ns-quick > div { grid-column: 1 / -1; }
+  .ns-quick__contrast { grid-row: 2; }
   .ns-theme-link__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ns-builder__toolbar > .ns-select { flex: 1 1 0; }
   .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
