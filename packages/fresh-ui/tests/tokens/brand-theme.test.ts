@@ -203,7 +203,7 @@ Deno.test('generateBrandTheme keeps the brand color in dark mode while it shows,
     scheme: 'dark',
     role: 'primary',
     requested: '#1e1b8f',
-    applied: navy.darkPrimary,
+    applied: navy.darkPrimary!,
     minimum: 3,
   });
   // Black becomes light. Light gray is visible on a dark page and stays.
