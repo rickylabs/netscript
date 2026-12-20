@@ -5,7 +5,7 @@ export const REPO_ROOT: string = fromFileUrl(new URL('../../..', import.meta.url
   .replace(/\/$/, '');
 const CLI = join(REPO_ROOT, 'packages/cli/bin/netscript-dev.ts');
 const EXAMPLE = join(REPO_ROOT, 'docs/content/_example');
-const SHELL = `netscript() { deno run -A "$NETSCRIPT_CLI" "$@"; }\n`;
+export const EXAMPLE_SHELL = `netscript() { deno run -A "$NETSCRIPT_CLI" "$@"; }\n`;
 
 export interface Output {
   readonly code: number;
@@ -90,7 +90,7 @@ async function shell(
   const timeoutMs = typeof options === 'number' ? options : (options.timeoutMs ?? 120_000);
   const isolated = typeof options === 'object' && options.isolated === true;
   const { code, stdout, stderr } = await new Deno.Command('sh', {
-    args: ['-c', SHELL + script],
+    args: ['-c', EXAMPLE_SHELL + script],
     cwd,
     clearEnv: isolated,
     env: isolated
@@ -107,14 +107,14 @@ async function shell(
  * Create the project with its service, its two plugins and the files that the pages show.
  * The CLI copies the packages from this checkout, so the project has to be inside it.
  */
-export async function createExampleWorkspace(): Promise<ExampleWorkspace> {
+export async function createExampleWorkspace(setup: ShellOptions = {}): Promise<ExampleWorkspace> {
   const parent = join(REPO_ROOT, '.llm/tmp');
   await Deno.mkdir(parent, { recursive: true });
   const work = await Deno.makeTempDir({ dir: parent, prefix: 'docs-example-' });
   const root = join(work, 'my-app');
   const remove = () => Deno.remove(work, { recursive: true });
   const step = async (cwd: string, script: string) => {
-    const { code, text } = await shell(cwd, script);
+    const { code, text } = await shell(cwd, script, setup);
     if (code !== 0) {
       throw new Error(
         `The example project was not created. "${script}" ended with ${code}.\n${text}`,
