@@ -74,6 +74,21 @@ for (const theme of ['cupertino', 'tonal'] as const) {
           });
           expect(await track.evaluate((node) => node.scrollWidth - node.clientWidth))
             .toBeLessThanOrEqual(1);
+          const search = page.getByRole('searchbox', { name: 'Search orders', exact: true });
+          const icon = search.locator('..').locator('[data-part=icon-start]');
+          await expect(icon).toBeVisible();
+          // An opaque input can cover a visible icon. Check the actual paint order.
+          expect(
+            await icon.evaluate((node) => {
+              const { x, y, width, height } = node.getBoundingClientRect();
+              node.style.pointerEvents = 'auto';
+              try {
+                return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+              } finally {
+                node.style.removeProperty('pointer-events');
+              }
+            }),
+          ).toBe(true);
           const rows = page.locator('.nw-table tbody tr');
           for (const row of await rows.all()) {
             expect((await row.boundingBox())!.height).toBeLessThanOrEqual(128);

@@ -184,12 +184,15 @@
     & .nw-tools .ns-toggle-group[data-variant=segmented] { max-inline-size: 100%; flex: auto; }
     & .nw-tools .ns-toggle-group [data-part=track] { width: 100%; }
     & .nw-tools .ns-toggle-group .ns-toggle { padding-inline: var(--ns-space-1); flex: 1 0 auto; }
+    & .nw-tools .ns-input-frame {
+      --ns-input-pad-icon: var(--ns-space-10);
+      border-radius: var(--ns-radius-control);
+      backdrop-filter: blur(var(--ns-space-3));
+    }
     & .nw-tools .ns-input-frame .ns-input {
       height: var(--ns-space-11);
-      border-radius: var(--ns-radius-control);
+      border-radius: inherit;
       background: var(--surface);
-      backdrop-filter: blur(var(--ns-space-3));
-      padding-inline-start: var(--ns-space-10);
     }
     & .nw-tools .ns-input-frame__icon { left: var(--ns-space-4); }
     & .nw-tools .ns-toggle-group [data-part=track] { border-radius: var(--ns-radius-control); }

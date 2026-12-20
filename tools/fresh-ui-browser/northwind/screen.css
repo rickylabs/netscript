@@ -169,7 +169,7 @@ a { color: inherit; }
 .nw .ns-dashboard__sidebar-footer .nw-person { --pic: var(--ns-space-8); padding: var(--ns-space-1) var(--ns-space-2); }
 .nw .ns-dashboard__sidebar-footer .ns-avatar { background: var(--ns-primary); color: var(--ns-primary-fg); }
 .nw .ns-input-frame { width: 100%; --ns-component-input-height: var(--ns-space-8); --ns-input-pad-icon: var(--ns-space-8); }
-.nw .ns-input-frame .ns-input { height: var(--ns-space-8); min-height: 0; padding: 0 var(--ns-space-2-5) 0 var(--ns-space-8); border-color: var(--ns-input-border); background: var(--ns-material-track); color: var(--ink); font: inherit; }
+.nw .ns-input-frame .ns-input { height: var(--ns-space-8); min-height: 0; padding: 0 var(--ns-space-2-5) 0 var(--ns-input-pad-icon); border-color: var(--ns-input-border); background: var(--ns-material-track); color: var(--ink); font: inherit; }
 .nw .ns-input-frame .ns-input::placeholder { color: var(--ink); }
 .nw .ns-input-frame__icon { left: var(--ns-space-2-5); color: var(--quiet); }
 .nw .nw-tools .ns-input-frame { width: min(100%, 16.25rem); }
