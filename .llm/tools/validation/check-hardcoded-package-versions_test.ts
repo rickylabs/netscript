@@ -852,3 +852,95 @@ Deno.test('propagates candidates through mutable initializers, local aliases, ho
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('splits generic parameter types consistently and propagates assignments in object and class methods while passing controls', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/mcp/pass8-regressions.ts',
+    [
+      "import { AI_PACKAGE_VERSION } from '../package-metadata.generated.ts';",
+      'export function leakingGenericArrowDefault() {',
+      "  const makeInfo = (version = '0.0.10', opts: Record<string, string> = {}) =>",
+      "    ({ name: opts.name ?? 'netscript-ai', version });",
+      '  return makeInfo();',
+      '}',
+      'export function leakingObjectMethodFallback(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      "  const helper = { applyFallback() { version ??= '0.0.11'; } };",
+      '  helper.applyFallback();',
+      '  return makeInfo();',
+      '}',
+      'export function leakingClassMethodFallback(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      '  class Helper {',
+      "    applyFallback() { version ??= '0.0.12'; }",
+      '  }',
+      '  new Helper().applyFallback();',
+      '  return makeInfo();',
+      '}',
+      'export function leakingObjectPropertyArrowFallback(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  let version = defaults.clientInfo?.version;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      "  const helper = { run: () => { version ??= '0.0.13'; } };",
+      '  helper.run();',
+      '  return makeInfo();',
+      '}',
+      'export function dynamicControlsAndGenericShadows(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  const makeGeneric = (version = AI_PACKAGE_VERSION, opts: Record<string, string> = {}) =>',
+      "    ({ name: opts.name ?? 'netscript-ai', version });",
+      '  let version = AI_PACKAGE_VERSION;',
+      "  const makeInfo = () => ({ name: defaults.clientInfo?.name ?? 'netscript-ai', version });",
+      '  const helper = (version: string, opts: Record<string, string>) => {',
+      "    version = '0.0.10';",
+      '    return [version, opts];',
+      '  };',
+      '  const genericHelper = <T extends Record<string, string>>(version: string, opts: T) => {',
+      "    version = '0.0.10';",
+      '    return [version, opts];',
+      '  };',
+      '  const objHelper = {',
+      '    applyFallback(version: string, opts: Record<string, string>) {',
+      "      version = '0.0.10';",
+      '      return [version, opts];',
+      '    },',
+      '    safeUpdate() {',
+      '      version ??= AI_PACKAGE_VERSION;',
+      '    },',
+      '  };',
+      '  class ClassHelper {',
+      "    version = '0.0.10';",
+      '    applyFallback(version: string, opts: Record<string, string>) {',
+      "      version = '0.0.10';",
+      '      return [version, opts];',
+      '    }',
+      '  }',
+      '  helper(AI_PACKAGE_VERSION, {});',
+      '  genericHelper(AI_PACKAGE_VERSION, {});',
+      '  objHelper.applyFallback(AI_PACKAGE_VERSION, {});',
+      '  objHelper.safeUpdate();',
+      '  new ClassHelper().applyFallback(AI_PACKAGE_VERSION, {});',
+      '  return [makeGeneric(), makeInfo()];',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(
+      result.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 4, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 9, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 16, rule: 'netscript-identity-version', version: '0.0.12' },
+        { line: 25, rule: 'netscript-identity-version', version: '0.0.13' },
+      ],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
