@@ -10,6 +10,7 @@ const variant = (id: number, change: Partial<SellableVariant> = {}): SellableVar
   price: 1250,
   currency: 'USD',
   stock: 3,
+  forSale: true,
   ...change,
 });
 
@@ -32,6 +33,12 @@ Deno.test('a cart says which line has too few units', () => {
     'Product 2 (Blue) is sold out.',
   ]);
   assertEquals(cart.problem, 'Only 3 of Product 1 (Blue) left.');
+});
+
+Deno.test('a variant that is not for sale any more stays in the cart and stops the order', () => {
+  const cart = priceCart([{ variantId: 1, quantity: 1 }], [variant(1, { forSale: false })]);
+  assertEquals([cart.lines.length, cart.lines[0]?.available], [1, 0]);
+  assertEquals(cart.problem, 'Product 1 (Blue) is not for sale any more.');
 });
 
 Deno.test('a cart has no unknown products and only one currency', () => {

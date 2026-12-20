@@ -104,7 +104,7 @@ Deno.test('the assistant works for staff only and reads orders with the session 
     ['services__shop__http__0', 'ANTHROPIC_API_KEY', 'DURABLE_STREAMS_URL', 'STREAMS_SECRET']
       .map((key) => [key, Deno.env.get(key)]),
   );
-  const seller = { id: 1, name: 'My shop' };
+  const seller = { id: 1, name: 'My shop', currency: 'USD' };
   const people: Record<string, Account> = {
     'Bearer staff-session': { id: 'ines', name: 'Ines', email: 'ines@example.com', seller },
     'Bearer customer-session': {

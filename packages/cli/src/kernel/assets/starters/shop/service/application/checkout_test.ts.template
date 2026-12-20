@@ -32,6 +32,7 @@ function testShop() {
           variantName: 'Oak',
           image: null,
           currency: 'USD',
+          forSale: true,
         })),
       ),
     create({ shipping, lines, ...input }) {

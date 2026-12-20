@@ -8,9 +8,14 @@ import {
 import type { Storefront } from '../application/storefront.ts';
 import { orderable } from '../domain/cart.ts';
 
-const forSale = {
+/** Customers see only the variants that are for sale, and no product without one. */
+const FOR_SALE = { forSale: true };
+const withVariants = {
   seller: true,
-  variants: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }] },
+  variants: {
+    where: FOR_SALE,
+    orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }],
+  },
 };
 /** Copied names and prices, and the present address and picture of the product. */
 const withProduct = {
@@ -53,7 +58,7 @@ const toLine = (
 
 export function createPrismaStorefront(database: PrismaClient): Storefront {
   type ProductWithVariants = Awaited<
-    ReturnType<typeof database.product.findFirstOrThrow<{ include: typeof forSale }>>
+    ReturnType<typeof database.product.findFirstOrThrow<{ include: typeof withVariants }>>
   >;
   type Group = Awaited<
     ReturnType<typeof database.orderGroup.findFirstOrThrow<{ include: typeof withOrders }>>
@@ -99,8 +104,7 @@ export function createPrismaStorefront(database: PrismaClient): Storefront {
     async catalogue({ category, search, available, sort, page, limit }) {
       const text = search ? { contains: search{{searchMode}} } : undefined;
       const where = {
-        // A product without a variant has no price yet.
-        variants: { some: available ? { stock: { gt: 0 } } : {} },
+        variants: { some: available ? { ...FOR_SALE, stock: { gt: 0 } } : FOR_SALE },
         ...(category ? { category } : {}),
         ...(text ? { OR: [{ name: text }, { description: text }, { category: text }] } : {}),
       };
@@ -109,7 +113,7 @@ export function createPrismaStorefront(database: PrismaClient): Storefront {
         if (sort === 'newest' || sort === 'name') {
           return await database.product.findMany({
             where,
-            include: forSale,
+            include: withVariants,
             orderBy: sort === 'name' ? [{ name: 'asc' }, { id: 'asc' }] : { id: 'desc' },
             ...range,
           });
@@ -117,7 +121,7 @@ export function createPrismaStorefront(database: PrismaClient): Storefront {
         // The price of a product is the price of its cheapest variant.
         const order = await database.productVariant.groupBy({
           by: ['productId'],
-          where: { product: where },
+          where: { ...FOR_SALE, product: where },
           _min: { price: true },
           orderBy: [{ _min: { price: sort === 'price-asc' ? 'asc' : 'desc' } }, { productId: 'asc' }],
           ...range,
@@ -125,7 +129,7 @@ export function createPrismaStorefront(database: PrismaClient): Storefront {
         const ids = order.map(({ productId }) => productId);
         const rows = await database.product.findMany({
           where: { id: { in: ids } },
-          include: forSale,
+          include: withVariants,
         });
         return rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
       };
@@ -133,7 +137,7 @@ export function createPrismaStorefront(database: PrismaClient): Storefront {
         read(),
         database.product.count({ where }),
         database.product.findMany({
-          where: { variants: { some: {} } },
+          where: { variants: { some: FOR_SALE } },
           distinct: ['category'],
           select: { category: true },
           orderBy: { category: 'asc' },
@@ -148,8 +152,8 @@ export function createPrismaStorefront(database: PrismaClient): Storefront {
 
     async product(slug) {
       const row = await database.product.findFirst({
-        where: { slug, variants: { some: {} } },
-        include: forSale,
+        where: { slug, variants: { some: FOR_SALE } },
+        include: withVariants,
       });
       return row && toProduct(row);
     },

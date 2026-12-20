@@ -30,6 +30,8 @@ model Product {
   category    String
   // The address of a picture: a file in `static` of the web app, or a full address.
   image       String?
+  // Goes up with every change by staff, so nobody overwrites a change that they have not seen.
+  version     Int              @default(1)
   seller      Seller           @relation(fields: [sellerId], references: [id])
   variants    ProductVariant[]
 
@@ -50,6 +52,9 @@ model ProductVariant {
   position  Int         @default(0)
   // A picture of this variant. Without one, the shop shows the picture of the product.
   image     String?
+  // Customers see a variant only when it is for sale. Orders name their variants, so staff takes
+  // a variant off sale and never deletes it.
+  forSale   Boolean     @default(true)
   product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   lines     OrderLine[]
   checkouts CheckoutLine[]

@@ -1,5 +1,6 @@
 import { resolveResourceUrlsFromAppHost } from '../generated-app-endpoint.ts';
 import { z } from 'zod';
+import { probeProducts } from './probe-products.ts';
 import { buyWithoutAccount, probeLastItem } from './probe-storefront.ts';
 import {
   assert,
@@ -244,6 +245,7 @@ export async function probeShowcase(
     'The customer does not see that the order was shipped',
   );
   await probeLastItem(base, staff);
+  await probeProducts(base, staff);
   console.log(
     JSON.stringify({
       gate: 'showcase.walkthrough',
@@ -252,6 +254,7 @@ export async function probeShowcase(
       seededOrders: records.total,
       catalogue: 'rendered',
       checkout: ['placed', 'declined', 'sold-out', 'refunded'],
+      products: ['changed', 'added'],
       worker: 'completed',
       saga: ['order', 'payment', 'shipping'],
       webhook: 'executed',

@@ -1,0 +1,14 @@
+/** The part of an address that names a product: "Åre lamp, 45 cm" becomes `are-lamp-45-cm`. */
+export function slugOf(name: string): string {
+  const slug = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-|-$/g, '');
+  // A name in another alphabet has no letters left.
+  return slug || 'product';
+}
+
+/** The first slug that no product has: `lamp`, then `lamp-2`, then `lamp-3`. */
+export function freeSlug(slug: string, used: readonly string[]): string {
+  let free = slug;
+  for (let number = 2; used.includes(free); number++) free = `${slug}-${number}`;
+  return free;
+}
