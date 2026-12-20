@@ -477,7 +477,10 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   assertEquals(again.warnings, []);
   const loader = '/app/lib/theme.ts';
   await fs.writeFile(loader, 'export const imports = themeFontImports(configured.id);');
-  assertStringIncludes(await run('--body', 'figtree'), 'lib/theme.ts does not load the chosen fonts');
+  assertStringIncludes(
+    await run('--body', 'figtree'),
+    'lib/theme.ts does not load the chosen fonts',
+  );
   await fs.writeFile(loader, 'configured.fontImports ?? themeFontImports(configured.id)');
   assertEquals(JSON.parse(await run('--body', 'inter', '--json')).warnings, []);
 
