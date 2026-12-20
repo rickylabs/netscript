@@ -62,7 +62,7 @@ export interface DocBenchmarkReport {
 }
 
 /** Model-independent lexical token proxy; compare ratios, not provider billing. */
-function tokens(text: string): number {
+export function tokens(text: string): number {
   return [...text.matchAll(/[\p{Letter}\p{Number}_]+|[^\s]/gu)].length;
 }
 
@@ -187,10 +187,55 @@ function aggregate(rows: readonly BenchmarkRow[]): DocBenchmarkAggregate {
   };
 }
 
+function parseBenchmarkArgs(args: readonly string[]): {
+  readonly embedded: boolean;
+  readonly root?: string;
+  readonly help: boolean;
+} {
+  let embedded = false;
+  let root: string | undefined;
+  let help = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') continue;
+    if (arg === '--help' || arg === '-h') {
+      help = true;
+    } else if (arg === '--embedded') {
+      embedded = true;
+    } else if (arg === '--root') {
+      const value = args[++i];
+      if (!value || value.startsWith('--')) {
+        throw new Error('Missing directory path after --root. Pass a path to a Markdown folder.');
+      }
+      root = value;
+    } else {
+      throw new Error(`Unknown option "${arg}". Run with --help to list valid options.`);
+    }
+  }
+  return { embedded, root, help };
+}
+
 if (import.meta.main) {
-  const source = Deno.args.includes('--embedded')
-    ? new ReleaseEmbeddedDocsCorpus()
-    : new FilesystemDocsCorpus({ root: new URL('../../../docs/site/', import.meta.url).pathname });
+  const options = parseBenchmarkArgs(Deno.args);
+  if (options.help) {
+    console.log(
+      [
+        'Measure MCP get_doc retrieval fidelity and token ratios for a documentation corpus.',
+        '',
+        'Usage:',
+        '  deno task --cwd packages/mcp benchmark:docs [--root <dir> | --embedded]',
+        '',
+        'Options:',
+        '  --root <dir>  Markdown folder to benchmark (default: docs/site/)',
+        '  --embedded    Benchmark the embedded release corpus',
+        '  --help, -h    Print this help',
+      ].join('\n'),
+    );
+    Deno.exit(0);
+  }
+  const source = options.embedded ? new ReleaseEmbeddedDocsCorpus() : new FilesystemDocsCorpus({
+    root: options.root ?? new URL('../../../docs/site/', import.meta.url).pathname,
+  });
   // Freeze the filesystem index once; batch benchmarking must not rescan the tree per tool call.
   const documents = source instanceof FilesystemDocsCorpus ? await source.snapshot() : undefined;
   const index = documents ? new Map(documents.map((doc) => [doc.slug, doc])) : undefined;
