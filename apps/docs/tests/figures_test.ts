@@ -18,8 +18,15 @@ Deno.test('a diagram has the same list in the Markdown copy and the HTML tree', 
   assert(!/mermaid|<svg/.test(copy));
 });
 
-Deno.test('unknown drawing names and unfinished notes fail at the source line', async () => {
-  for (const fence of ['drawing\nother', 'mermaid\nstateDiagram-v2\nnote right of waiting']) {
+Deno.test('unknown drawing names, unfinished blocks and empty diagrams fail at the source line', async () => {
+  for (
+    const fence of [
+      'drawing\nother',
+      'mermaid\nstateDiagram-v2\nnote right of waiting',
+      'mermaid\nerDiagram\nAuthUser {\n  String id',
+      'mermaid\nflowchart LR\n',
+    ]
+  ) {
     await assertRejects(
       () => read({ 'jobs.md': FRONT_MATTER + '\n```' + fence + '\n```' }),
       Error,

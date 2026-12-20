@@ -861,6 +861,7 @@
   }
   .sim .bar {
     gap: 9px;
+    padding: 0 2px 6px 8px;
   }
   .sim .bar .pl {
     flex: 1 1 0;
@@ -922,7 +923,19 @@
   .sim text {
     fill: CanvasText!important;
   }
-  .sim path {
+  .sim path,
+  .sim rect {
     stroke: CanvasText!important;
+  }
+  .sim .pl {
+    border-color: ButtonText!important;
+    color: ButtonText!important;
+  }
+  .sim .o .f {
+    fill: Canvas!important;
+  }
+  .sim .o .l,
+  .sim .o .b {
+    fill: CanvasText!important;
   }
 }

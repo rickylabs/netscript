@@ -39,31 +39,16 @@ function renderNode(node: Nodes): ComponentChildren {
       const figure = node.data?.figure;
       if (figure && 'html' in figure) {
         return (
-          <>
-            <script type='module' src={figure.assets + 'load.js'} />
-            <noscript>
-              <style>
-                {`@import url(${figure.assets}sim.css);[data-drawing]{visibility:visible!important;height:auto!important;overflow:visible!important}`}
-              </style>
-            </noscript>
-            <div
-              style='height:1120px;overflow:hidden;visibility:hidden'
-              data-drawing=''
-              dangerouslySetInnerHTML={{ __html: figure.html }}
-            />
-          </>
+          <div
+            style={`height:${figure.height}px;overflow:hidden;visibility:hidden`}
+            data-drawing=''
+            dangerouslySetInnerHTML={{ __html: figure.html }}
+          />
         );
       }
       if (figure) {
         return (
           <div style='container-type:inline-size'>
-            <style>
-              {`@container (max-width:${
-                figure.width - 0.01
-              }px){.diagram-${figure.width}{display:none}}
-              @media(forced-colors:none){@container (min-width:${figure.width}px){.diagram-${figure.width}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}}
-              @media(forced-colors:active){.diagram{display:none}}`}
-            </style>
             <div
               class={'diagram-' + figure.width}
               aria-hidden='true'

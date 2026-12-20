@@ -15,7 +15,9 @@ export const drawingCss: string = drawings.map(([page]) => css(page)).join('\n')
 
 declare module 'mdast' {
   interface ListData {
-    figure?: { svg: string; width: number } | { html: string; assets: string };
+    figure?:
+      | { svg: string; width: number }
+      | { html: string; assets: string; height: number };
   }
 }
 
@@ -51,17 +53,21 @@ export async function prepareFigures(
           const drawing = await fit(diagram, 680) ?? await fit(diagram, 1128);
           if (!drawing) throw new Error('Split the diagram into smaller diagrams.');
           const steps = toSteps(diagram);
+          if (steps.length === 0) throw new Error('The diagram has no steps.');
           const result = list(
             steps.map(
               (s) => [
-                [s.group, s.title].filter(Boolean).join(' — '),
+                [s.group, s.title].filter(Boolean).join(': '),
                 ...s.detail,
                 ...s.next.map((n) => [n.label, '→', n.to].filter(Boolean).join(' ')),
               ],
             ),
           );
           result.data = {
-            figure: { svg: toSvg(drawing, steps[0].title), width: Math.ceil(drawing.w) },
+            figure: {
+              svg: toSvg(drawing, steps[0].title),
+              width: Math.ceil(drawing.w),
+            },
           };
           return result;
         }
@@ -83,6 +89,7 @@ export async function prepareFigures(
             figure: {
               html: html(p, shots),
               assets: new URL('drawings/', context.baseUrl).pathname,
+              height: p.h[0] + p.hc + 440,
             },
           };
           return result;

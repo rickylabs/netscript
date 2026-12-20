@@ -8,12 +8,26 @@ async function pictures(): Promise<Pictures> {
   return response.json();
 }
 
+function loadManifest(): Promise<Pictures> {
+  return (manifest ??= pictures().catch((error) => {
+    manifest = undefined;
+    throw error;
+  }));
+}
+
 /** Set data-theme-picture on an image when the reader chooses a theme. */
 async function update(image: HTMLImageElement): Promise<void> {
-  const all = await (manifest ??= pictures());
   const theme = image.dataset.themePicture;
-  if (!theme || !Object.hasOwn(all, theme)) return;
-  const scheme = image.dataset.scheme ?? document.documentElement.dataset.scheme ?? 'light';
+  if (!theme) {
+    image.removeAttribute('src');
+    image.removeAttribute('srcset');
+    image.removeAttribute('sizes');
+    return;
+  }
+  const all = await loadManifest();
+  if (!Object.hasOwn(all, theme)) return;
+  const rawScheme = image.dataset.scheme || document.documentElement.dataset.scheme || 'light';
+  const scheme = rawScheme === 'dark' ? 'dark' : 'light';
   const address = (width: number) =>
     new URL(all[theme][scheme + '-' + width], import.meta.url).href;
   image.loading = 'lazy';
@@ -24,7 +38,7 @@ async function update(image: HTMLImageElement): Promise<void> {
 
 function refresh() {
   for (const image of document.querySelectorAll<HTMLImageElement>('img[data-theme-picture]')) {
-    if (image.dataset.themePicture) void update(image);
+    void update(image).catch(() => {});
   }
 }
 new MutationObserver(refresh).observe(document.documentElement, {

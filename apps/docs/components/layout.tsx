@@ -67,7 +67,7 @@ const KINDS: Readonly<Record<Role, Kind>> = {
   result: 'object',
   table: 'object',
   tree: 'object',
-  figure: 'text',
+  figure: 'object',
   caption: 'text',
   callout: 'object',
   'margin-note': 'note',
@@ -95,12 +95,35 @@ interface Row {
 export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
   const rows = readRows(page.blocks);
+  const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
   const taken = placed.filter(({ notes, wide }) => notes.length > 0 || wide);
   const nextTaken = (line: number) => taken.find((row) => row.line > line)?.line ?? rows.length + 2;
   return (
     <article class='docs-article'>
+      {assets.diagramWidths.length > 0 && (
+        <style>
+          {assets.diagramWidths.map((w) =>
+            `@container(max-width:${w - 0.01}px){.diagram-${w}{display:none}}`
+          ).join('') +
+            `@media(forced-colors:none){${
+              assets.diagramWidths.map((w) =>
+                `@container(min-width:${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
+              ).join('')
+            }}@media(forced-colors:active){.diagram{display:none}}`}
+        </style>
+      )}
+      {assets.drawingAssets && (
+        <>
+          <script type='module' src={assets.drawingAssets + 'load.js'} />
+          <noscript>
+            <style>
+              {`@import url(${assets.drawingAssets}sim.css);[data-drawing]{visibility:visible!important;height:auto!important;overflow:visible!important}`}
+            </style>
+          </noscript>
+        </>
+      )}
       <header>
         <Breadcrumb site={site} page={page} />
         {head.map((block, index) => (
@@ -168,8 +191,35 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
   }
   return rows.map((row) => ({
     ...row,
-    wide: row.notes.length === 0 && columnsOf(row.blocks[0]) > 3,
+    wide: row.notes.length === 0 && (columnsOf(row.blocks[0]) > 3 || isWideFigure(row.blocks[0])),
   }));
+}
+
+function isWideFigure(block: Block): boolean {
+  return block.nodes.some((node) => {
+    if (node.type !== 'list' || !node.data?.figure) return false;
+    return 'html' in node.data.figure || node.data.figure.width > 600;
+  });
+}
+
+function collectFigureAssets(blocks: readonly Block[]): {
+  diagramWidths: number[];
+  drawingAssets?: string;
+} {
+  let drawingAssets: string | undefined;
+  const widths = new Set<number>();
+  for (const block of blocks) {
+    for (const node of block.nodes) {
+      if (node.type !== 'list' || !node.data?.figure) continue;
+      const figure = node.data.figure;
+      if ('html' in figure) {
+        drawingAssets ??= figure.assets;
+      } else {
+        widths.add(figure.width);
+      }
+    }
+  }
+  return { diagramWidths: [...widths].sort((a, b) => a - b), drawingAssets };
 }
 
 const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);

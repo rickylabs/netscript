@@ -175,10 +175,11 @@ function parseModel(lines: string[]): Model {
     const body = lines[i].match(/^(\w+)\s*\{$/);
     if (body) {
       const columns: Column[] = table(body[1]).columns;
-      while (lines[++i] !== '}') {
+      while (++i < lines.length && lines[i] !== '}') {
         const [type, name, key = ''] = lines[i].split(/\s+/);
         columns.push({ type, name, key });
       }
+      if (i >= lines.length) throw new SyntaxError(`Missing } in table "${body[1]}"`);
       continue;
     }
     const m = lines[i].match(/^(\w+)\s+([|}o]{2})--([|{o]{2})\s+(\w+)\s*:\s*"?(.*?)"?$/);
