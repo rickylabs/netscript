@@ -211,6 +211,12 @@ export interface IconGlyphDefinition {
   readonly fillRule?: IconFillRule;
   /** Paints the paths with `currentColor` fill and no stroke, for solid glyphs. */
   readonly filled?: boolean;
+  /**
+   * CSS colors of the paths of a `filled` glyph, one entry for each path, for a glyph with several
+   * surfaces. An `undefined` entry keeps `currentColor`. `Icon` does not cut such a glyph at the
+   * edge of its grid, so a surface can reach over it.
+   */
+  readonly fills?: readonly (string | undefined)[];
 }
 
 /**
@@ -249,7 +255,8 @@ const SVG_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
  * @param iconSet Icon set identifier, grid, glyph table and stroke defaults.
  * @returns A frozen deep copy of the definition.
  * @throws {TypeError} When the identifier is empty, a `viewBox` is not four
- * SVG numbers with a positive width and height, or a glyph has no path data.
+ * SVG numbers with a positive width and height, a glyph has no path data, or
+ * `fills` is not one CSS color or `undefined` for each path.
  */
 export function defineIconSet<const TName extends string>(
   iconSet: IconSet<TName>,
@@ -263,13 +270,16 @@ export function defineIconSet<const TName extends string>(
   for (const [name, glyph] of Object.entries<IconGlyph | undefined>(set.glyphs)) {
     if (glyph === undefined) continue;
     const label = `Icon "${name}" in set "${iconSet.id}"`;
-    const { paths, viewBox } = toGlyphDefinition(glyph);
+    const { paths, viewBox, fills } = toGlyphDefinition(glyph);
     if (
       paths.length === 0 || paths.some((path) => typeof path !== 'string' || path.trim() === '')
     ) {
       throw new TypeError(`${label} must define at least one non-empty path.`);
     }
     if (viewBox !== undefined) assertViewBox(viewBox, label);
+    if (fills !== undefined && (fills.length !== paths.length || !fills.every(isFill))) {
+      throw new TypeError(`${label} must define one CSS color or undefined for each path.`);
+    }
   }
   return set;
 }
@@ -287,12 +297,24 @@ function freezeIconSet<TName extends string>(iconSet: IconSet<TName>): IconSet<T
   return Object.freeze({ ...iconSet, glyphs: Object.freeze(glyphs) as IconSet<TName>['glyphs'] });
 }
 
+/** A missing color, or a color that loads no file. */
+function isFill(fill: unknown): boolean {
+  return fill === undefined ||
+    (typeof fill === 'string' && fill.trim() !== '' && !/url\s*\(/i.test(fill));
+}
+
 function copyGlyph(glyph: IconGlyph): IconGlyph {
   if (isGlyphPathList(glyph)) return Object.freeze([...glyph]);
   if (typeof glyph !== 'object' || glyph === null || !Array.isArray(glyph.paths)) {
     return Object.freeze({ paths: Object.freeze([]) });
   }
-  return Object.freeze({ ...glyph, paths: Object.freeze([...glyph.paths]) });
+  return Object.freeze({
+    ...glyph,
+    paths: Object.freeze([...glyph.paths]),
+    ...(glyph.fills === undefined ? undefined : {
+      fills: Object.freeze(Array.isArray(glyph.fills) ? [...glyph.fills] : []),
+    }),
+  });
 }
 
 /**
@@ -638,7 +660,6 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
     iconSet ?? (isIconSet(context) ? context : LUCIDE_ICON_SET),
   );
   const glyph = resolved?.glyph;
-  const glyphPaint = glyph?.filled ? { fill: 'currentColor', stroke: 'none' } : undefined;
 
   return h(
     'svg',
@@ -649,6 +670,7 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
       'data-scope': 'icon',
       fill: 'none',
       height: size,
+      ...(glyph?.fills && { overflow: 'visible' }),
       role: role ?? (hasAccessibleName ? 'img' : undefined),
       stroke: 'currentColor',
       'stroke-linecap': glyph?.strokeLinecap ?? resolved?.set.strokeLinecap ?? 'round',
@@ -659,7 +681,7 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
       xmlns: 'http://www.w3.org/2000/svg',
     },
     title === undefined ? null : h('title', null, title),
-    ...(glyph?.paths ?? []).map((d) =>
+    ...(glyph?.paths ?? []).map((d, index) =>
       h('path', {
         d,
         key: d,
@@ -667,7 +689,9 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
         'data-scope': 'icon',
         'vector-effect': 'non-scaling-stroke',
         ...(glyph?.fillRule === undefined ? undefined : { 'fill-rule': glyph.fillRule }),
-        ...glyphPaint,
+        ...(glyph?.filled
+          ? { fill: glyph.fills?.[index] ?? 'currentColor', stroke: 'none' }
+          : undefined),
       })
     ),
   );

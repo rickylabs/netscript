@@ -12,6 +12,7 @@ import {
   Icon,
   ICON_PATHS,
   ICON_SETS,
+  type IconGlyph,
   type IconName,
   IconProvider,
   type IconSet,
@@ -296,6 +297,51 @@ Deno.test('defineIconSet freezes a deep copy that caller mutation cannot change'
   // Built-in sets are detached from the exported ICON_PATHS arrays as well.
   assert(ICON_SETS.lucide.glyphs.check !== ICON_PATHS.check);
   assert(Object.isFrozen(ICON_SETS.geometric.glyphs.info));
+});
+
+Deno.test('a filled glyph gives each path its own color and keeps currentColor for the others', () => {
+  const fills = ['var(--side)', undefined, undefined];
+  const set = defineIconSet({
+    id: 'surfaces',
+    viewBox: '0 0 32 32',
+    glyphs: { check: { paths: ['M0 8V24', 'M8 0H24', 'M0 0H8'], fills, filled: true } },
+  });
+  fills[1] = 'red';
+  const html = render(<Icon name='check' iconSet={set} />);
+  assertEquals(attributeValues(html, 'fill'), [
+    'none',
+    'var(--side)',
+    'currentColor',
+    'currentColor',
+  ]);
+  assert(Object.isFrozen((set.glyphs.check as { readonly fills: readonly string[] }).fills));
+  // A surface can reach over the grid of the glyph.
+  assertEquals(attributeValues(html, 'overflow'), ['visible']);
+  assertEquals(attributeValues(render(<Icon name='check' />), 'overflow'), []);
+});
+
+Deno.test('defineIconSet rejects fills that are not one color for each path', () => {
+  for (
+    const fills of [
+      'red',
+      ['red'],
+      ['red', 'red', 'red'],
+      ['red', ''],
+      ['red', ' '],
+      ['red', 1],
+      ['red', null],
+      ['red', 'url(https://example.com/a.svg#a)'],
+      ['red', 'URL (#a)'],
+    ]
+  ) {
+    const check = { paths: ['M0 8V24', 'M8 0H24'], filled: true, fills } as unknown as IconGlyph;
+    assertThrows(
+      () => defineIconSet({ id: 'surfaces', viewBox: '0 0 32 32', glyphs: { check } }),
+      TypeError,
+      'Icon "check" in set "surfaces" must define one CSS color or undefined for each path.',
+      JSON.stringify(fills),
+    );
+  }
 });
 
 Deno.test('dot glyphs paint a visible dot in every butt-capped built-in set', () => {

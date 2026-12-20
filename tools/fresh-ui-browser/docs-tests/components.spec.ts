@@ -1,4 +1,4 @@
-import { expect, type Page, type Response as BrowserResponse, test } from '@playwright/test';
+import { expect, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -7,23 +7,17 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { PAYLOAD_BUDGETS } from '../../docs-site/fresh-ui/payload-budgets.ts';
 import { analyzeStylePolicy } from '../../docs-site/style-policy.ts';
+import {
+  checkedTheme,
+  codeInput,
+  openCode,
+  openRow,
+  pick,
+  pointInPreview,
+} from './builder-controls.ts';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SITE = resolve(REPO, 'docs/site/_site/assets/fresh-ui');
-
-/** Choose a builder option the way a person does: open its picker, then click its label. */
-async function pick(page: Page, name: string, value: string): Promise<void> {
-  const input = page.locator(`[data-builder] input[name="${name}"][value="${value}"]`);
-  const picker = page.locator(`[data-pick="${name}"]`);
-  if (
-    await picker.count() && !(await picker.evaluate((node) => (node as HTMLDetailsElement).open))
-  ) {
-    await picker.locator('> summary').click();
-  }
-  await page.locator(`[data-builder] label:has(> input[name="${name}"][value="${value}"])`).click();
-  await expect(input).toBeChecked();
-}
-const checkedTheme = (page: Page) => page.locator('[data-builder] input[name="theme"]:checked');
 
 test(
   'isolated preview CSS matches canonical registry sources and keeps its authored style policy',
@@ -191,35 +185,36 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await expect(frame.locator('html')).toHaveAttribute('data-flavor', 'cloud');
   expect(await computed()).toEqual(effective('studio-cloud'));
   const code = await page.locator('[data-preset-code]').inputValue();
-  for (const command of ['starter', 'init', 'ui:apply', 'task']) {
+  for (const command of ['new', 'existing', 'task', 'agent']) {
     await expect(page.locator(`[data-preset-command="${command}"]`)).toContainText(code);
   }
-  await expect(page.locator('[data-diff-row="theme"]')).toHaveAttribute('data-changed', '');
-  await expect(page.locator('[data-diff-summary]')).toContainText('differ from the default');
+  await expect(page.locator('[data-preset-command="agent"]')).toContainText(
+    '.agents/skills/fresh-ui-theme-studio-cloud/DESIGN.md',
+  );
+  await expect(page.locator('[data-group="theme"] [data-group-values]')).toHaveText(
+    'Studio Cloud',
+  );
   await page.reload();
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
-  await page.locator('input[name="preset"]').fill('ns1_broken');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'ns1_broken');
   const codeError = page.locator('[data-import-message]');
   await expect(codeError).toContainText('This is not a theme code');
-  const field = page.getByLabel('Open a theme code or shared link');
+  const field = codeInput(page);
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveAccessibleDescription(/^This is not a theme code/);
   // Another message leaves the error, and a change of the text takes it away.
-  await page.getByRole('button', { name: 'Copy share link' }).click();
-  await expect(page.locator('[data-builder-status]')).toContainText(/^Cop/);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.locator('[data-builder-status]')).not.toBeEmpty();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await field.fill('ns');
   await expect(field).toHaveAttribute('aria-invalid', 'false');
   await expect(codeError).toHaveText('');
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
-  await page.locator('input[name="preset"]').fill('ns3_studio-cloud');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'ns3_studio-cloud');
   await expect(codeError).toHaveText(
     'This code needs a newer version of NetScript.',
   );
-  await page.locator('input[name="preset"]').fill('ns2_studio-cloud.icons-round');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'ns2_studio-cloud.icons-round');
   await expect(codeError).toHaveText(
     '"round" is not a value of "icons". It takes one of lucide, sharp, geometric, minimal.',
   );
@@ -249,94 +244,144 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   const original = await primary();
   const started = await page.locator('input[name="scheme"]:checked').getAttribute('value');
   const code = page.locator('[data-preset-code]');
-  const field = page.getByLabel('Primary color', { exact: true });
-  // The swatch next to a field shows the color of the buttons, also before a color is entered.
-  const swatch = page.getByLabel('Choose: Primary color');
-  const themeColor = await swatch.inputValue();
+  const field = page.getByLabel('Brand color: value');
+  // The picker next to a field shows the color of the buttons, also before a color is entered.
+  const picker = page.getByLabel('Brand color: picker');
+  const themeColor = await picker.inputValue();
+  const parts = (scheme: string) => page.locator(`[data-color-parts="${scheme}"] > div`);
   await expect(code).toHaveValue('ns2_studio-utility');
-  await page.locator('[data-pick="brand"] > summary').click();
+  await openRow(page, 'primary');
   await field.fill('#0b5fff');
   await field.press('Enter');
-  await expect(page.locator('[data-brand-message]')).toContainText('contrast pairs pass');
+  await expect(parts('light')).toHaveText([
+    /^Buttons#0b5fff\s+your color$/,
+    /^Text on buttonswhite \d+\.\d:1\s*$/,
+    /^Links#0053f2 \d+\.\d:1 adjusted$/,
+    /^Focus ring#0b5fff \d+\.\d:1\s*$/,
+  ]);
   await expect.poll(primary).toEqual([11, 95, 255]);
   // One code holds the color, so one command creates the app with it.
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
-  for (const command of ['starter', 'init', 'ui:apply', 'task']) {
+  for (const command of ['new', 'existing', 'task', 'agent']) {
     await expect(page.locator(`[data-preset-command="${command}"]`)).toContainText(
       '--preset ns2_studio-utility.primary-0b5fff',
     );
   }
-  await expect(page.locator('[data-diff-config]')).toContainText(
+  await expect(page.locator('[data-written-config]')).toContainText(
     '"settings": { "primary": "#0b5fff" }',
   );
-  // The own color replaces the accent of the theme, so the page does not name both.
-  await expect(page.locator('[data-current="accent"]')).toHaveText('Your color');
-  await expect(page.locator('[data-diff-row="accent"]')).toBeHidden();
-  await expect(page.locator('[data-diff-summary]')).toHaveText(
-    '1 of 7 settings differ from the default, Studio Utility.',
-  );
+  await expect(page.locator('[data-group-count="color"]')).toHaveText('1 changed');
+  await expect(page.locator('[data-current="primary-dark"]')).toHaveText('From brand color');
   await expect(page).toHaveURL(/[?&]preset=ns2_studio-utility\.primary-0b5fff$/);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await expect(field).toHaveValue('#0b5fff');
   await expect.poll(primary).toEqual([11, 95, 255]);
-  // Yellow stays on buttons. The parts that need more contrast are listed with their shade.
-  await page.locator('[data-pick="brand"] > summary').click();
+  // Yellow stays on buttons. The parts that need more contrast name their shade.
+  await openRow(page, 'primary');
   await field.fill('rgb(255 255 0)');
   await field.press('Enter');
-  await expect(page.locator('[data-brand-message]')).toContainText('contrast pairs pass');
-  await expect(page.locator('[data-brand-shades] li').first()).toContainText(
-    /^Focus ring, light mode #[0-9a-f]{6}$/,
+  await expect(parts('light').first()).toContainText(/#ffff00\s+your color/);
+  await expect(parts('light').filter({ hasText: 'Links' })).toHaveText(
+    /^Links#[0-9a-f]{6} \d+\.\d:1 adjusted$/,
   );
   await expect.poll(primary).toEqual([255, 255, 0]);
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffff00');
-  await expect(swatch).toHaveValue('#ffff00');
+  await expect(picker).toHaveValue('#ffff00');
   // A separate color for dark mode joins the code and the link.
-  const darkField = page.getByLabel('Color in dark mode', { exact: true });
+  await openRow(page, 'primary-dark');
+  const darkField = page.getByLabel('Dark mode color: value');
   await darkField.fill('#7c3aed');
   await darkField.press('Enter');
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffff00.primary-dark-7c3aed');
   await expect(page).toHaveURL(
     /[?&]preset=ns2_studio-utility\.primary-ffff00\.primary-dark-7c3aed$/,
   );
+  await expect(parts('dark').first()).toContainText(/#7c3aed\s+your color/);
   await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="dark"]') })
     .click();
   await expect.poll(primary).toEqual([124, 58, 237]);
   await page.locator('label').filter({
     has: page.locator(`input[name="scheme"][value="${started}"]`),
   }).click();
-  await page.getByRole('button', { name: 'Use the colors of the theme' }).click();
-  await expect(page.locator('[data-brand-message]')).toHaveText('');
-  await expect(field).toBeFocused();
+  // Each row goes back on its own, and the focus stays on the row.
+  for (const name of ['Dark mode color', 'Brand color']) {
+    await page.getByRole('button', { name: `${name}: back to the theme`, exact: true }).click();
+  }
+  await expect(page.locator('[data-pick="primary"] > summary')).toBeFocused();
+  await expect(parts('light')).toHaveCount(0);
   await expect(code).toHaveValue('ns2_studio-utility');
   await expect(page).not.toHaveURL(/primary/);
   await expect.poll(primary).toEqual(original);
   // Text that is not a color changes nothing.
+  await openRow(page, 'primary');
   await field.fill('not-a-color');
   await field.press('Enter');
-  await expect(page.locator('[data-brand-message]')).toContainText('Invalid color "not-a-color"');
+  await expect(page.locator('[data-color-message="primary"]')).toContainText(
+    'Invalid color "not-a-color"',
+  );
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveAccessibleDescription(/^Invalid color "not-a-color"/);
   await expect(darkField).toHaveAttribute('aria-invalid', 'false');
-  await expect(swatch).toHaveValue(themeColor);
+  await expect(picker).toHaveValue(themeColor);
   await expect(code).toHaveValue('ns2_studio-utility');
   await expect.poll(primary).toEqual(original);
-  // A code replaces the colors, and a theme id keeps them.
-  const open = page.locator('input[name="preset"]');
-  const apply = page.getByRole('button', { name: 'Open code' });
+  // So no part of the panel shows it as the value, and it does not come along to another theme.
+  await expect(page.locator('[data-current="primary"]')).toHaveText('Theme default');
+  await expect(page.locator('[data-group-count="color"]')).toHaveText('');
+  await expect(page.locator('[data-pairs-title]')).toHaveText(
+    /^All \d+ color pairs have enough contrast$/,
+  );
+  await expect(field).toHaveValue('not-a-color');
+  // The field gets empty again by hand or with Reset, and the reason goes away.
+  const reset = page.locator('[data-reset]');
+  await expect(reset).toHaveAttribute('aria-disabled', 'false');
+  await reset.click();
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(reset).toHaveAttribute('aria-disabled', 'true');
+  await field.fill('blu');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill('');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  // After an own color, wrong text changes neither that color nor the steps of undo.
+  await field.fill('#FFD400');
+  await field.press('Enter');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await field.fill('blu');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await expect(page.locator('[data-current="primary"]')).toHaveText('#ffd400');
+  await expect.poll(primary).toEqual([255, 212, 0]);
+  const undo = page.locator('[data-undo]').filter({ visible: true }).first();
+  await undo.click();
+  await expect(code).toHaveValue('ns2_studio-utility');
+  await page.locator('[data-redo]').click();
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await expect(field).toHaveValue('#ffd400');
+  // A wrong color for dark mode leaves the other one in place.
+  await darkField.evaluate((input: HTMLInputElement) => {
+    input.value = 'blu';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(darkField).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  // A code is the whole theme. A theme id keeps the own settings.
+  const open = codeInput(page);
   const status = page.locator('[data-builder-status]');
-  await open.fill('ns2_bloom.icons-sharp.primary-ffd400');
-  await apply.click();
+  await openCode(page, 'ns2_bloom.icons-sharp.primary-ffd400');
   await expect(status).toHaveText('Theme code opened.');
   await expect(open).toHaveAttribute('aria-invalid', 'false');
   await expect(field).toHaveValue('#ffd400');
   // The order of the settings in a code is fixed.
   await expect(code).toHaveValue('ns2_bloom.primary-ffd400.icons-sharp');
-  await open.fill('studio-cloud');
-  await apply.click();
-  await expect(code).toHaveValue('ns2_studio-cloud.primary-ffd400');
-  await open.fill('ns2_bloom');
-  await apply.click();
+  await openCode(page, 'studio-cloud');
+  await expect(code).toHaveValue('ns2_studio-cloud.primary-ffd400.icons-sharp');
+  await openCode(page, 'ns2_bloom');
   await expect(code).toHaveValue('ns2_bloom');
   await expect(field).toHaveValue('');
   // A shared link cannot place shell syntax in a command.
@@ -356,10 +401,10 @@ test('a color check that does not load keeps the builder usable and the color in
   page.on('request', (request) => {
     if (request.url().endsWith('.source.txt')) sources.push(request.url());
   });
-  const message = page.locator('[data-brand-message]');
+  const title = page.locator('[data-pairs-title]');
   const code = page.locator('[data-preset-code]');
   const root = page.frameLocator('[data-component-preview]').locator('html');
-  const field = page.getByLabel('Primary color', { exact: true });
+  const field = page.getByLabel('Brand color: value');
   // One theme's stylesheet fails: the theme still changes everywhere, and a reload can try again.
   await page.route('**/cupertino.source.txt', (route) => route.fulfill({ status: 500 }));
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff');
@@ -370,11 +415,11 @@ test('a color check that does not load keeps the builder usable and the color in
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   expect(sources).toHaveLength(1);
   await pick(page, 'theme', 'cupertino');
-  await expect(message).toContainText('could not be checked');
+  await expect(title).toHaveText('The contrast could not be checked');
   await expect(root).toHaveAttribute('data-preset', 'cupertino');
   await expect(checkedTheme(page)).toHaveValue('cupertino');
   await expect(code).toHaveValue('ns2_cupertino.primary-0b5fff');
-  await expect(page.locator('[data-diff-row="brand"]')).toContainText('#0b5fff');
+  await expect(page.locator('[data-current="primary"]')).toHaveText('#0b5fff');
   await expect(page).toHaveURL(/[?&]preset=ns2_cupertino\.primary-0b5fff$/);
   await pick(page, 'theme', 'studio-utility');
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
@@ -382,14 +427,24 @@ test('a color check that does not load keeps the builder usable and the color in
   await page.route('**/brand-*.js', (route) => route.abort());
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await expect(message).toContainText('could not be checked');
+  await expect(title).toHaveText('The contrast could not be checked');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
+  await pick(page, 'primary', '#7c3aed');
+  await expect(page.locator('[data-builder-status]')).toContainText('the preview does not show it');
+  await page.locator('[data-undo]').filter({ visible: true }).first().click();
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
   await pick(page, 'theme', 'bloom');
   await expect(root).toHaveAttribute('data-preset', 'bloom');
+  // A color name needs the module too. The field says so, and the color before it stays.
+  await openRow(page, 'primary');
+  await field.fill('rebeccapurple');
+  await field.press('Enter');
+  await expect(page.locator('[data-color-message="primary"]')).toContainText('Reload this page');
+  await expect(code).toHaveValue('ns2_bloom.primary-0b5fff');
   // The address kept the color, so a reload that loads the check shows it.
   await page.unrouteAll();
   await page.reload();
-  await expect(message).toContainText('contrast pairs pass');
+  await expect(title).toHaveText(/^All \d+ color pairs have enough contrast$/);
   await expect(code).toHaveValue('ns2_bloom.primary-0b5fff');
   expect(errors).toEqual([]);
 });
@@ -404,9 +459,15 @@ test('a choice made while a theme code loads is not lost', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   const code = page.locator('[data-preset-code]');
   const bloom = page.locator('input[name="theme"][value="bloom"]');
-  await page.getByLabel('Open a theme code or shared link').fill('ns2_tonal.icons-sharp');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'ns2_tonal.icons-sharp');
   await expect(bloom).toBeDisabled();
+  for (const name of ['undo', 'redo', 'reset', 'shuffle']) {
+    for (const button of await page.locator(`[data-${name}]`).all()) {
+      await expect(button).toBeDisabled();
+    }
+  }
+  // A shortcut does not get around that.
+  await page.locator('[data-builder]').dispatchEvent('keydown', { key: 'r', bubbles: true });
   held.resolve();
   await expect(code).toHaveValue('ns2_tonal.icons-sharp');
   await expect(bloom).toBeEnabled();
@@ -462,11 +523,11 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   const root = page.frameLocator('[data-component-preview]').locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  // A facet selects the closest shipped preset and says so.
+  // A property selects the closest theme and says so.
   await pick(page, 'accent', 'Violet');
   await expect(checkedTheme(page)).toHaveValue('studio-playful');
   await expect(page.locator('[data-builder-status]')).toHaveText(
-    'Studio Playful is the closest shipped preset.',
+    'Studio Playful is the closest theme.',
   );
   await expect(root).toHaveAttribute('data-preset', 'studio-playful');
   await expect(page.locator('[data-builder] input[name="radius"]:checked')).toHaveValue('999px');
@@ -476,15 +537,17 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await expect(
     page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
   ).toHaveAttribute('stroke-linecap', 'square');
-  await expect(page.locator('[data-icon-note]')).toBeVisible();
+  await expect(page.locator('[data-icon-step]').first()).toBeVisible();
   const code = await page.locator('[data-preset-code]').inputValue();
   expect(code).toBe('ns2_studio-playful.icons-sharp');
   await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));
   // Screens switch in place, and links inside the preview keep the screen control in sync.
-  await page.locator('[data-builder] label:has(> input[name="screen"][value="orders"])').click();
+  await pick(page, 'screen', 'orders');
   await expect(root).toHaveAttribute('data-preview-ready', 'orders');
-  await page.frameLocator('[data-component-preview]').getByRole('link', { name: 'SO-10482' })
-    .first().click();
+  await pointInPreview(
+    page,
+    page.frameLocator('[data-component-preview]').getByRole('link', { name: 'SO-10482' }).first(),
+  );
   await expect(root).toHaveAttribute('data-preview-ready', 'order');
   await expect(page.locator('[data-builder] input[name="screen"][value="order"]')).toBeChecked();
   await expect(page.locator('[data-full-page]')).toHaveAttribute('href', /component=order&/);
@@ -499,9 +562,6 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await page.keyboard.press('ArrowRight');
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await expect(root).toHaveAttribute('data-preset', 'studio-cloud');
-  // Styles that have not shipped are shown as designed states, not missing controls.
-  await page.locator('[data-pick="menu"] > summary').click();
-  await expect(page.locator('[data-pick="menu"] .ns-coming')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(
     await root.evaluate((html) => html.scrollWidth <= html.clientWidth),
@@ -668,8 +728,7 @@ test(
       ).toBe(true);
     }
     for (const screen of ['orders', 'order', 'command']) {
-      await page.locator(`[data-builder] label:has(> input[name="screen"][value="${screen}"])`)
-        .click();
+      await pick(page, 'screen', screen);
       await expect(page.frameLocator('[data-component-preview]').locator('html'))
         .toHaveAttribute('data-preview-ready', screen);
       expect([...external], screen).toEqual([]);
@@ -716,13 +775,12 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
     node.setAttribute('data-kept', '')
   );
   // A theme is a stylesheet, so it needs no component code.
-  await page.locator('input[name="preset"]').fill('studio-cloud');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'studio-cloud');
   await expect(root).toHaveAttribute('data-flavor', 'cloud');
   expect(scripts).toEqual([]);
   await expect(root).not.toHaveAttribute('data-preview-live');
 
-  await frame.getByRole('heading', { level: 1 }).hover();
+  await pointInPreview(page, frame.getByRole('heading', { level: 1 }), false);
   await expect(root).toHaveAttribute('data-preview-live', 'true');
   expect(scripts.length).toBeGreaterThan(0);
   expect(await content()).toEqual(finished);
@@ -810,8 +868,7 @@ test('the first screen works without the files that come later', async ({ page }
   const failed = page.waitForEvent('requestfailed');
   await frame.getByRole('heading', { level: 1 }).dispatchEvent('pointerover');
   await failed;
-  await page.locator('input[name="preset"]').fill('studio-cloud');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'studio-cloud');
   await expect(preview).toHaveAttribute('data-flavor', 'cloud');
   await expect(preview).not.toHaveAttribute('data-preview-live');
   // A screen that does not load leaves the one on the page, and the next theme still applies.
@@ -1030,7 +1087,11 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   await measured('builderPresets');
   expect(requests.some((url) => /\/live-[^/]+\.js$/.test(url))).toBe(false);
   responses.clear();
-  await page.frameLocator('[data-component-preview]').getByRole('heading', { level: 1 }).hover();
+  await pointInPreview(
+    page,
+    page.frameLocator('[data-component-preview]').getByRole('heading', { level: 1 }),
+    false,
+  );
   await expect(page.frameLocator('[data-component-preview]').locator('html'))
     .toHaveAttribute('data-preview-live', 'true');
   await measured('previewJavaScript');
@@ -1048,8 +1109,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   expect(requests.some((url) => /\/preset-[^/]+\.js$/.test(url))).toBe(false);
   await measured('builderJavaScript');
   await measured('builderPresets');
-  await page.locator('input[name="preset"]').fill('studio-cloud');
-  await page.getByRole('button', { name: 'Open code' }).click();
+  await openCode(page, 'studio-cloud');
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   expect(requests.some((url) => /\/preset-[^/]+\.js$/.test(url))).toBe(true);
   expect(requests.some((url) => /\/catalog\.json(?:$|\?)/.test(url))).toBe(

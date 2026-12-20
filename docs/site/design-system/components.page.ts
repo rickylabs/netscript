@@ -7,7 +7,8 @@ import {
   PREVIEW_ROOT,
   SCREENS_URL,
 } from '../../../tools/docs-site/fresh-ui/catalog.ts';
-import { builderPage, referencePages } from '../../../tools/docs-site/fresh-ui/render.ts';
+import { builderPage } from '../../../tools/docs-site/fresh-ui/builder-page.ts';
+import { referencePages } from '../../../tools/docs-site/fresh-ui/render.ts';
 import { releaseVersion } from '../_data.ts';
 import { transform } from 'lume/deps/lightningcss.ts';
 import { defaults } from 'lume/plugins/lightningcss.ts';

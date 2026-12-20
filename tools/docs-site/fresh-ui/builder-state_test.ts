@@ -1,0 +1,159 @@
+import { assert, assertEquals, assertNotEquals } from '@std/assert';
+import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  changeSetting,
+  findSettings,
+  INITIAL_VALUES,
+  type Look,
+  type PartName,
+  record,
+  redo,
+  shuffle,
+  startHistory,
+  switchTheme,
+  undo,
+  withSetting,
+} from './builder-state.ts';
+
+const utility: Look = { theme: 'studio-utility', settings: {} };
+const cloud: Look = { theme: 'studio-cloud', settings: {} };
+const COLORS: Readonly<Record<string, string>> = {
+  'studio-utility': '#111111',
+  'studio-cloud': '#0a6ed1',
+  'studio-signal': '#c8f04b',
+};
+/** The value that a setting shows: the one of the theme, or a dark color made from an own one. */
+const shown = (look: Look) => (name: string): string | undefined =>
+  name === 'icons'
+    ? undefined
+    : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
+const CHOICES = {
+  themes: Object.keys(COLORS),
+  colors: ['#2563eb', '#dc2626', '#16a34a'],
+  icons: ['lucide', 'sharp', 'geometric'],
+};
+/** The same numbers in each run. */
+const numbers = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+Deno.test('a setting with the value of every theme is not an own setting', () => {
+  // The page cannot load the table of settings at its start, so the two must agree.
+  for (const { name, initial } of THEME_SETTINGS) assertEquals(INITIAL_VALUES[name], initial);
+  const sharp = withSetting(cloud, 'icons', 'sharp');
+  assertEquals(sharp, { theme: 'studio-cloud', settings: { icons: 'sharp' } });
+  assertEquals(withSetting(sharp, 'icons', 'lucide'), cloud);
+  assertEquals(withSetting(sharp, 'icons', ''), cloud);
+  assertEquals(cloud.settings, {});
+});
+
+Deno.test('undo and redo go through every change, and a new change ends redo', () => {
+  const blue = withSetting(cloud, 'primary', '#2563eb');
+  let history = record(record(startHistory(utility), cloud), blue);
+  history = undo(history);
+  assertEquals(history.look, cloud);
+  history = undo(history);
+  assertEquals(history.look, utility);
+  assertEquals(undo(history), history);
+  history = redo(redo(history));
+  assertEquals(history.look, blue);
+  assertEquals(redo(history), history);
+  history = record(undo(history), withSetting(cloud, 'icons', 'sharp'));
+  assertEquals(history.future, []);
+  // The same look again is not a step.
+  assertEquals(record(history, { ...history.look }).past.length, history.past.length);
+});
+
+Deno.test('the values of one drag are one step', () => {
+  const color = (value: string): Look => withSetting(cloud, 'primary', value);
+  let history = startHistory(cloud);
+  for (const value of ['#111111', '#222222', '#333333']) {
+    history = record(history, color(value), 'primary');
+  }
+  // Letting go sends the last value once more.
+  history = record(history, color('#333333'));
+  assertEquals(history.past, [cloud]);
+  history = record(history, color('#444444'), 'primary');
+  assertEquals(undo(history).look, color('#333333'));
+  assertEquals(undo(undo(history)).look, cloud);
+});
+
+Deno.test('the history has a limit', () => {
+  let history = startHistory(utility);
+  for (let step = 0; step < 150; step++) {
+    history = record(history, withSetting(utility, 'primary', `#${step}`));
+  }
+  assertEquals(history.past.length, 100);
+  assertEquals(history.past[0].settings.primary, '#49');
+});
+
+Deno.test('another theme keeps own settings, and a lock keeps the value that shows now', () => {
+  const own = withSetting(withSetting(utility, 'primary', '#2563eb'), 'icons', 'sharp');
+  const into = (look: Look, theme: string, ...locks: PartName[]) =>
+    switchTheme(look, theme, new Set(locks), shown(look)).settings;
+  assertEquals(into(own, 'studio-cloud'), own.settings);
+  assertEquals(into(cloud, 'studio-signal'), {});
+  assertEquals(into(cloud, 'studio-signal', 'primary', 'icons'), { primary: '#0a6ed1' });
+  assertEquals(into(cloud, 'studio-signal', 'primary-dark'), { 'primary-dark': '#0a6ed1dark' });
+  // Each theme can make another dark color from the same brand color.
+  assertEquals(into(own, 'studio-cloud', 'primary-dark'), {
+    ...own.settings,
+    'primary-dark': '#2563ebdark',
+  });
+});
+
+Deno.test('another brand color leaves a locked color for dark mode alone', () => {
+  const change = (look: Look, value: string, ...locks: PartName[]) =>
+    changeSetting(look, 'primary', value, new Set(locks), shown(look)).settings;
+  assertEquals(change(cloud, '#2563eb'), { primary: '#2563eb' });
+  assertEquals(change(cloud, '#2563eb', 'primary-dark'), {
+    primary: '#2563eb',
+    'primary-dark': '#0a6ed1dark',
+  });
+  const both = { ...cloud, settings: { primary: '#111111', 'primary-dark': '#eeeeee' } };
+  assertEquals(change(both, '', 'primary-dark'), { 'primary-dark': '#eeeeee' });
+});
+
+Deno.test('shuffle changes the look each time and leaves locked parts alone', () => {
+  const start = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
+  const parts: PartName[] = ['theme', 'primary', 'primary-dark', 'icons'];
+  for (let mask = 0; mask < 2 ** parts.length; mask++) {
+    const locks = new Set(parts.filter((_, index) => mask & (1 << index)));
+    const random = numbers(mask + 1);
+    let look = start;
+    for (let round = 0; round < 25; round++) {
+      const next = shuffle(look, locks, CHOICES, shown(look), random);
+      if (locks.has('theme')) assertEquals(next.theme, look.theme);
+      else assertNotEquals(next.theme, look.theme);
+      if (locks.has('primary')) assertEquals(next.settings.primary, look.settings.primary);
+      if (locks.has('primary-dark')) {
+        const before = look.settings['primary-dark'] ?? shown(look)('primary-dark');
+        assertEquals(next.settings['primary-dark'] ?? shown(next)('primary-dark'), before);
+      }
+      if (locks.has('icons')) assertEquals(next.settings.icons, look.settings.icons);
+      else assertNotEquals(next.settings.icons ?? 'lucide', look.settings.icons ?? 'lucide');
+      if (locks.size === parts.length) assertEquals(next, look);
+      look = next;
+    }
+  }
+});
+
+Deno.test('search finds settings and values by the beginning of a word', () => {
+  const entries = [
+    { name: 'primary', words: 'Brand color', values: [{ value: '#00f', words: 'Blue' }] },
+    { name: 'theme', words: 'Theme', values: [{ value: 'cloud', words: 'Studio Cloud Blue' }] },
+    { name: 'radius', words: 'Corners', values: [{ value: '999px', words: 'Pill' }] },
+  ];
+  assertEquals([...findSettings('', entries)], []);
+  assertEquals([...findSettings('  ', entries)], []);
+  assertEquals([...findSettings('corner', entries)], [['radius', 'all']]);
+  assertEquals([...findSettings('pill', entries)], [['radius', new Set(['999px'])]]);
+  assertEquals([...findSettings('BLUE', entries)], [
+    ['primary', new Set(['#00f'])],
+    ['theme', new Set(['cloud'])],
+  ]);
+  // Both spellings, accents and the name of the setting together with a value.
+  assertEquals([...findSettings('colour blue', entries)], [['primary', new Set(['#00f'])]]);
+  assertEquals([...findSettings('cörners', entries)], [['radius', 'all']]);
+  // Letters inside a word do not count: "oud" is not a way to look for Cloud.
+  assertEquals([...findSettings('oud', entries)], []);
+  assert(!findSettings('zebra', entries).size);
+});
