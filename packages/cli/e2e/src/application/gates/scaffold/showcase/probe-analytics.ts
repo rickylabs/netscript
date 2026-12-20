@@ -119,16 +119,22 @@ async function probeVisit(owner: Visitor, site: string, funnel: string): Promise
   }
   const wrong = textOf(await owner.html(`${site}/events?before=nothing`));
   assert(wrong.includes('These events do not exist'), `A wrong address has a list: ${wrong}`);
-  const report = textOf(await owner.html(`${funnel}?days=1`));
+  const page = await owner.html(`${funnel}?days=1`);
+  assert(textOf(page).includes('Conversion 100% '), 'The visit did not complete the funnel');
+  // The chart repeats the counts. Check the visits lost in the steps table itself.
+  const rows = Array.from(
+    page.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi),
+    ([row]) => textOf(row).trim(),
+  );
   for (
     const row of [
-      /Conversion 100% /,
-      / \/ 1 100% First step/,
-      / \/pricing 1 100% 100%/,
-      /Signed up sign_up 1 100% 100%/,
+      'Step Visits Of the first step Visits lost',
+      '/ 1 100% First step',
+      '/pricing 1 100% 0',
+      'Signed up sign_up 1 100% 0',
     ]
   ) {
-    assert(row.test(report), `The funnel does not show ${row.source}: ${report}`);
+    assert(rows.includes(row), `The funnel table does not show "${row}": ${rows.join(' | ')}`);
   }
 }
 
