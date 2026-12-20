@@ -10,6 +10,14 @@
   :is([data-part='axis-y'], [data-part='grid'] > i:not([data-zero])) {
     visibility: hidden;
   }
+  /* A line stands behind the dots, because it would cut through a column of them. */
+  [data-part='plot'] {
+    isolation: isolate;
+  }
+  [data-part='rule'] {
+    --edge: none;
+    z-index: -1;
+  }
 }
 
 /* The middle half and the middle 80 percent of the values, over small bars. */

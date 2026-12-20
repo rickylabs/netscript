@@ -48,6 +48,24 @@ test('the label of the marked value steps back while a reader looks at another o
   await expect(label).toHaveCSS('opacity', '1');
 });
 
+test('a group has its short name only where the long one does not fit', async ({ page }) => {
+  /** The names that a reader sees: the box in the middle of the second line of each group. */
+  const names = () =>
+    page.locator('[data-part=groups]').first().locator('> span').evaluateAll((groups) =>
+      groups.map((group) =>
+        [...group.querySelectorAll('em, small')].filter((name) => {
+          const [own, outer] = [name, group].map((part) => part.getBoundingClientRect());
+          return own.width > 1 && own.bottom < outer.bottom + 1 && name.scrollWidth <= own.width + 1;
+        }).map((name) => name.textContent).join()
+      )
+    );
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openCharts(page, { page: 'time' });
+  expect((await names())[0]).toBe('W18');
+  await page.setViewportSize({ width: 1240, height: 900 });
+  expect(await names()).toEqual([18, 19, 20, 21, 22].map((week) => `Week ${week}`));
+});
+
 test('a label above the plot has a line down to its mark', async ({ page }) => {
   await openCharts(page, { page: 'time' });
   // The column behind a pill is as high as the plot, so the label stands above it.

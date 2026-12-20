@@ -27,20 +27,23 @@
 
     /* Names without totals. */
     &:not([data-sums]) {
-      block-size: 1.875rem;
+      block-size: 1.75rem;
     }
 
     > span {
       position: absolute;
       inset-inline-start: calc((var(--u0) - var(--x0)) * var(--kx) * 100% + 1px);
-      display: grid;
+      display: flex;
+      flex-wrap: wrap;
       align-content: start;
-      justify-items: center;
+      box-sizing: border-box;
       inline-size: calc((var(--u1) - var(--u0)) * var(--kx) * 100% - 2px);
       block-size: 100%;
       padding-block-start: 0.5rem;
+      overflow: hidden;
+      line-height: 1.25rem;
+      text-align: center;
       white-space: nowrap;
-      container-type: inline-size;
 
       &::before {
         content: '';
@@ -55,7 +58,7 @@
       }
     }
     :is(b, em, small) {
-      max-inline-size: 100%;
+      flex: 1 0 100%;
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -63,16 +66,20 @@
       color: var(--plot-label);
       font-size: inherit;
     }
-    small {
-      display: none;
+    /*
+     * The short name gets the width that the long one leaves, which is none. Where the long name
+     * does not fit, it wraps to a line that the group cuts off, and the short one has the width.
+     * The total is a little wider than its group, so that no name stands in its line.
+     */
+    b {
+      flex-basis: calc(100% + 0.1px);
     }
-    @container (inline-size < 5.25rem) {
-      span:has(> small) > em {
-        display: none;
-      }
-      span > small {
-        display: block;
-      }
+    small {
+      flex-basis: 0;
+    }
+    em:has(+ small) {
+      flex: 1e5 0 auto;
+      order: 1;
     }
   }
 

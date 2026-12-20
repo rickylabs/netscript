@@ -33,9 +33,13 @@ export function dated(text: string): RegExp {
   return new RegExp(text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat) /g, '$1,? '));
 }
 
-/** A chart by its title. */
+/**
+ * A chart by its title. Firefox 159 with Playwright 1.65 crashes on any page with a figure that a
+ * test looks for by its role, so one test checks the role and the name, and the others use this.
+ */
 export function chart(page: Page, title: string): Locator {
-  return page.getByRole('figure', { name: title, exact: true });
+  const heading = page.locator('[data-part=title]', { hasText: new RegExp(`^${title}$`) });
+  return page.locator('figure.ns-plot', { has: heading });
 }
 
 /** The box of the plot of a chart, on the screen. */

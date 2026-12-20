@@ -15,6 +15,8 @@ for (const settings of SETTINGS) {
 
 test('a chart in an island gets the settings, the language and the time zone', async ({ page }) => {
   await openCharts(page, { page: 'theme', settings: 'hatch' });
+  await expect(chart(page, 'Invitations')).toHaveRole('figure');
+  await expect(chart(page, 'Invitations')).toHaveAccessibleName('Invitations');
   await expect(chart(page, 'Invitations')).toHaveAttribute('data-form', 'diff');
   await expect(chart(page, 'Time until an answer')).toHaveAttribute('data-form', 'curve');
   // Midnight in UTC is 2 o'clock in Zurich, so the day stays the same. The order is British.

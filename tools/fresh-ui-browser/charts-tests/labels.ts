@@ -17,6 +17,24 @@ export function labelsOnData(page: Page, widths: readonly number[]): Promise<str
     const visible = (element: Element) =>
       element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 
+    /** The part of a box that the element and the elements around it do not cut off. */
+    const cut = (own: Box, element: Element | null): Box => {
+      let { left, right, top, bottom } = own;
+      for (let outer = element; outer; outer = outer.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(outer);
+        const edge = outer.getBoundingClientRect();
+        if (overflowX !== 'visible') {
+          [left, right] = [Math.max(left, edge.left), Math.min(right, edge.right)];
+        }
+        if (overflowY !== 'visible') {
+          [top, bottom] = [Math.max(top, edge.top), Math.min(bottom, edge.bottom)];
+        }
+      }
+      return { left, right, top, bottom };
+    };
+    /** Less than a pixel of a box is nothing that a reader sees. */
+    const seen = ({ left, right, top, bottom }: Box) => right > left + EDGE && bottom > top + EDGE;
+
     /** The texts of a chart, without the readout of a pointer and the marks of the app. */
     const textsOf = (frame: Element) => {
       const walker = document.createTreeWalker(frame, NodeFilter.SHOW_TEXT);
@@ -27,29 +45,10 @@ export function labelsOnData(page: Page, widths: readonly number[]): Promise<str
         if (!node.textContent?.trim() || parent.closest('[data-own]') || !visible(parent)) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        // A text that is cut ends with its element.
-        const [own, outer] = [range, parent].map((part) => part.getBoundingClientRect());
-        const box = {
-          left: Math.max(own.left, outer.left),
-          right: Math.min(own.right, outer.right),
-          top: own.top,
-          bottom: own.bottom,
-        };
-        texts.push({ text: node.textContent, box });
+        const box = cut(range.getBoundingClientRect(), parent);
+        if (seen(box)) texts.push({ text: node.textContent, box });
       }
       return texts;
-    };
-
-    /** The part of a mark that its plot does not cut off. */
-    const cutBox = (mark: Element): Box => {
-      const own = mark.getBoundingClientRect();
-      let [left, right] = [own.left, own.right];
-      for (let outer = mark.parentElement; outer; outer = outer.parentElement) {
-        if (getComputedStyle(outer).overflowX === 'visible') continue;
-        const edge = outer.getBoundingClientRect();
-        [left, right] = [Math.max(left, edge.left), Math.min(right, edge.right)];
-      }
-      return { left, right, top: own.top, bottom: own.bottom };
     };
 
     const MARKS = ['bar', 'track', 'was', 'dot', 'units', 'wide', 'half', 'middle'];
@@ -57,8 +56,8 @@ export function labelsOnData(page: Page, widths: readonly number[]): Promise<str
       [...frame.querySelectorAll(MARKS.map((name) => `[data-part=${name}]`).join())]
         .flatMap((mark) => mark.matches('[data-part=units]') ? [...mark.children] : [mark])
         .filter((mark) => !mark.closest('[data-part=area]'))
-        .map(cutBox)
-        .filter((box) => box.right > box.left && box.bottom > box.top);
+        .map((mark) => cut(mark.getBoundingClientRect(), mark.parentElement))
+        .filter(({ left, right, top, bottom }) => right > left && bottom > top);
 
     /** Points along a path, in its own units. These do not change with the width. */
     const sampled = new Map<SVGPathElement, DOMPoint[]>();

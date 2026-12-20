@@ -43,8 +43,8 @@ export function days(count: number): Day[] {
   });
 }
 
-/** The hours until 400 invitations were answered. */
-export const hours: readonly number[] = Array.from({ length: 400 }, (_, row) => {
+/** The hours until 360 invitations were answered. */
+export const hours: readonly number[] = Array.from({ length: 360 }, (_, row) => {
   const part = Math.abs(Math.sin((row + 1) * 78.233) * 43758.5453) % 1;
   return -13 * Math.log(1 - part * 0.995);
 });
