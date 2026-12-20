@@ -1,6 +1,7 @@
 /** The calls for the figures of the back office. Server only. */
 import { type ReportDays, reportDays } from '../../../contracts/versions/v1/shop.contract.ts';
-import { read, shopClient } from './shop.ts';
+import { read } from './calls.ts';
+import { shopClient } from './shop.ts';
 
 /** The length of the report that the address asks for. */
 export function reportDaysOf(request: Request): ReportDays {

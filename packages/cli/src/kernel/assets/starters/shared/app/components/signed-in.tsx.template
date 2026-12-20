@@ -1,0 +1,17 @@
+/** The signed-in person, below the navigation. */
+import { Button } from '@app/components/ui/mod.ts';
+import { appRoutes } from '@app/router.ts';
+
+export function SignedIn({ name, email }: { name: string; email: string }) {
+  return (
+    <div class='signed-in'>
+      <div>
+        <strong>{name}</strong>
+        {email !== name && <span>{email}</span>}
+      </div>
+      <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+        <Button type='submit' variant='outline' size='sm'>Sign out</Button>
+      </form>
+    </div>
+  );
+}

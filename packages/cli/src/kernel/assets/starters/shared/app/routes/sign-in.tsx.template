@@ -1,9 +1,9 @@
 /** Sign in with a code by email. The page works without JavaScript. */
 import { Alert, Button, FormField, Input } from '@app/components/ui/mod.ts';
-import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
-import { loadInbox, openSignIn, type SignInView, submitSignIn } from '@app/lib/account.ts';
+import { loadInbox, openSignIn, type SignInView, submitSignIn } from '@app/lib/sign-in.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
+import { SignInFrame } from './(_components)/sign-in-frame.tsx';
 
 function EmailStep({ email, error }: { email?: string; error?: string }) {
   return (
@@ -34,7 +34,8 @@ function CodeStep({ email, error, local }: { email: string; error?: string; loca
     <>
       <h1>Enter your code</h1>
       <p>
-        The shop sent 6 digits to <strong>{email}</strong>. They work for 10 minutes.
+        An email with 6 digits is on its way to{' '}
+        <strong>{email}</strong>. The code works for 10 minutes.
       </p>
       {local && (
         <Alert
@@ -52,7 +53,7 @@ function CodeStep({ email, error, local }: { email: string; error?: string; loca
             </Button>
           }
         >
-          The shop sends no real email during development.
+          During development, the inbox on this computer has the code.
         </Alert>
       )}
       <form method='post' f-client-nav={false}>
@@ -60,7 +61,7 @@ function CodeStep({ email, error, local }: { email: string; error?: string; loca
           <Input
             id='code'
             name='code'
-            class='shop-code'
+            class='sign-in__code'
             inputMode='numeric'
             autoComplete='one-time-code'
             maxLength={7}
@@ -71,7 +72,7 @@ function CodeStep({ email, error, local }: { email: string; error?: string; loca
         </FormField>
         <Button type='submit'>Sign in</Button>
       </form>
-      <form method='post' class='shop-sign-in__other' f-client-nav={false}>
+      <form method='post' class='sign-in__other' f-client-nav={false}>
         <Button type='submit' variant='ghost' name='restart' value='yes'>
           Use another address or get a new code
         </Button>
@@ -80,40 +81,13 @@ function CodeStep({ email, error, local }: { email: string; error?: string; loca
   );
 }
 
-function NoAccess({ email }: { email: string }) {
-  return (
-    <>
-      <h1>No access to the back office</h1>
-      <p>
-        You are signed in as{' '}
-        <strong>{email}</strong>, but this account does not work for the shop. The owner of the shop
-        can add you.
-      </p>
-      <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
-        <Button type='link' href={appRoutes.purchases.href()}>Your orders</Button>
-        <Button type='submit' variant='outline'>Sign out</Button>
-      </form>
-    </>
-  );
-}
-
 function SignInPage({ view, local }: { view: SignInView; local: boolean }) {
   return (
-    <div class='shop-sign-in'>
-      <header>
-        <a class='workspace-brand' href={appRoutes.home.href()}>
-          <span class='workspace-mark' aria-hidden='true'>N</span>{{projectName}}
-        </a>
-        <ThemeToggle />
-      </header>
-      <main>
-        {view.step === 'email'
-          ? <EmailStep email={view.email} error={view.error} />
-          : view.step === 'code'
-          ? <CodeStep email={view.email} error={view.error} local={local} />
-          : <NoAccess email={view.email} />}
-      </main>
-    </div>
+    <SignInFrame>
+      {view.step === 'email'
+        ? <EmailStep email={view.email} error={view.error} />
+        : <CodeStep email={view.email} error={view.error} local={local} />}
+    </SignInFrame>
   );
 }
 
