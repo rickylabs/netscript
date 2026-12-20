@@ -18,6 +18,7 @@
     "mdast-util-gfm": "npm:mdast-util-gfm@^3.1.0",
     "micromark-extension-gfm": "npm:micromark-extension-gfm@^3.0.0",
     "preact": "catalog:",
+    "preact-render-to-string": "catalog:",
     "vite": "catalog:",
     "yaml": "jsr:@eemeli/yaml@^2.9.0"
   },

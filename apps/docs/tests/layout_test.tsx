@@ -1,0 +1,184 @@
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { renderToString } from 'preact-render-to-string';
+import { Layout, PageContent } from '../components/layout.tsx';
+import type { FrontMatter } from '../content/front-matter.ts';
+import type { Site } from '../content/site.ts';
+import { removeUnusedValues } from '../tasks/styles.ts';
+import { FRONT_MATTER, read } from './read-site.ts';
+
+const STEP = '<!-- role: step -->\n## First step\n';
+
+/** One block of every role that each page type has. */
+const BLOCKS = `
+<!-- role: title -->
+# A title
+
+<!-- role: lede -->
+A lede.
+
+<!-- role: meta -->
+What the reader needs.
+
+<!-- role: body -->
+A body.
+
+<!-- role: code -->
+<!-- file: src/main.ts -->
+\`\`\`ts
+start();
+\`\`\`
+
+<!-- role: margin-note -->
+A note beside the code.
+
+<!-- role: code -->
+<!-- file: Terminal -->
+\`\`\`bash
+netscript generate
+\`\`\`
+
+<!-- role: result -->
+\`\`\`text
+Generated.
+\`\`\`
+
+<!-- role: section -->
+## A section
+
+<!-- role: table -->
+| Name | Use |
+| --- | --- |
+| one | two |
+
+<!-- role: caption -->
+A caption.
+
+<!-- role: callout -->
+**A title.** A callout.
+
+<!-- role: figure -->
+A figure.
+
+<!-- role: subsection -->
+### Errors
+
+<!-- role: recovery -->
+**Message:** \`Error\`
+**Cause:** A reason.
+**Fix:** A way out.
+
+<!-- role: tree -->
+- \`src\`
+  - \`main.ts\`: Yours
+
+<!-- role: next -->
+- [The other page](/b/)
+`;
+
+const TYPES: readonly FrontMatter['type'][] = [
+  'home',
+  'start',
+  'tutorial',
+  'overview',
+  'guide',
+  'reference',
+  'command',
+  'concept',
+  'decision',
+  'utility',
+];
+const WITH_STEPS: readonly string[] = ['start', 'tutorial', 'guide'];
+const WITH_FILES: readonly string[] = ['tutorial', 'guide'];
+
+function source(type: FrontMatter['type'], blocks: string): string {
+  const matter = FRONT_MATTER.replace('type: guide', `type: ${type}`);
+  return (WITH_FILES.includes(type) ? matter : matter.replace(/touches:\n.*\n/, '')) + blocks;
+}
+
+function render(site: Site, key: string): string {
+  const page = site.pages.find((page) => page.key === key);
+  assert(page);
+  return renderToString(
+    <Layout site={site} page={page}>
+      <PageContent site={site} page={page} />
+    </Layout>,
+  );
+}
+
+for (const type of TYPES) {
+  Deno.test(`a page of the type "${type}" has a place for each block`, async () => {
+    const steps = WITH_STEPS.includes(type);
+    const site = await read({
+      'a.md': source(type, BLOCKS + (steps ? STEP + STEP : '')),
+      'b.md': source('reference', BLOCKS),
+    });
+    const html = render(site, 'a');
+    for (
+      const part of [
+        '<h1 id="a-title" tabindex="-1">A title</h1>',
+        'class="docs-lede"',
+        'class="docs-row docs-meta"',
+        'class="docs-row docs-body"',
+        'data-file="main.ts"',
+        'A note beside the code.</p></aside>',
+        'Generated.',
+        'class="docs-table"',
+        'class="docs-row docs-caption"',
+        'A callout.',
+        'A figure.',
+        'A way out.',
+        'class="ns-file-tree"',
+        'href="/docs/preview/b/"',
+      ]
+    ) assertStringIncludes(html, part);
+    const numbers = [...html.matchAll(/docs-step__number">(\d)/g)].map(([, number]) => number);
+    assertEquals(numbers, steps ? ['1', '2'] : []);
+  });
+}
+
+Deno.test('the frame marks the page and its section, and links to existing pages only', async () => {
+  const site = await read({
+    'a.md': source('guide', BLOCKS),
+    'b.md': source('reference', BLOCKS),
+    '_data/contents.json': JSON.stringify({
+      sections: [
+        { title: 'Start', groups: [{ title: 'Install', pages: [] }] },
+        { title: 'Guides', groups: [{ title: 'Jobs', pages: ['a'] }] },
+        { title: 'Reference', groups: [{ title: 'Packages', pages: ['b'] }] },
+      ],
+    }),
+  });
+  const html = render(site, 'a');
+  assertStringIncludes(html, '<span>Start</span></li>');
+  assertStringIncludes(html, '<a href="/docs/preview/a/" aria-current="true">Guides</a>');
+  assertStringIncludes(html, '<h2 aria-current="true">Jobs</h2>');
+  assertStringIncludes(html, '<a href="/docs/preview/a/" aria-current="page">Run a job</a>');
+  const inside = [...html.matchAll(/href="(\/[^"#]*)/g)].map(([, address]) => address);
+  assertEquals(
+    new Set(inside),
+    new Set(['/docs/preview/', '/docs/preview/a/', '/docs/preview/b/']),
+  );
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+  assertEquals(ids.length, new Set(ids).size, 'Two elements of a page have the same id');
+  const anchors = [...html.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id);
+  assertEquals(anchors.filter((id) => !ids.includes(id)), []);
+});
+
+Deno.test('the styles keep each value that the markup of a page reads', async () => {
+  const html = render(await read({ 'a.md': source('guide', BLOCKS), 'b.md': FRONT_MATTER }), 'a');
+  const names = new Set([...html.matchAll(/var\((--ns-[\w-]+)/g)].map(([, name]) => name));
+  assert(names.size > 0);
+  for (const name of names) {
+    const styles = `:root{${name}:1}`;
+    assertEquals(removeUnusedValues(styles), styles, `Add ${name} to tasks/styles.ts`);
+  }
+});
+
+Deno.test('the styles lose each value that nothing reads', () => {
+  assertEquals(
+    removeUnusedValues(
+      ':root{--ns-used:1;--ns-step:var(--ns-last);--ns-last:2;--docs-own:3}p{top:var(--ns-used)}',
+    ),
+    ':root{--ns-used:1;--docs-own:3}p{top:var(--ns-used)}',
+  );
+});

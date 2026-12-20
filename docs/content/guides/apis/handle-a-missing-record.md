@@ -82,7 +82,7 @@ export async function findMember(id: string) {
 ```
 
 <!-- role: margin-note -->
-Test `isSuccess` before you read `data`. Otherwise TypeScript reports `TS2532: Object is possibly 'undefined'`.
+Test `isSuccess` before you read `data`. Otherwise TypeScript reports `TS18048: 'result.data' is possibly 'undefined'`.
 
 <!-- role: body -->
 The test on `isDefined` matters. The service also returns `NOT_FOUND` when it has no such route, for example during a deployment. That error has `isDefined: false`, and `findMember` throws it.

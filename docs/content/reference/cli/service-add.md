@@ -28,6 +28,9 @@ Added service "members" on port 54279.
 Created 2 contract files.
 Created 12 service files.
 Regenerated 2 Aspire helper files.
+Next steps:
+  Run the service on its own server: deno task --cwd services/members dev
+  Or put it into the web app: set NETSCRIPT_UNIFIED_SERVICES=members when you run the build task of the app.
 ```
 
 <!-- role: margin-note -->
@@ -62,6 +65,7 @@ The command does not check the names in `--refs`. A typing error shows up later 
       - `main.ts`: Yours
       - `router.ts`: Yours
       - `routers/v1.ts`: Yours
+      - `routers/health.ts`: Yours
       - `application/`: Yours
       - `domain/`: Yours
       - `adapters/`: Yours

@@ -20,7 +20,7 @@ export const ONE_THEME: Styles = {
   },
 };
 
-/** The values that the markup of an icon reads. `tests/styles_test.ts` finds a missing one. */
+/** The values that the markup of an icon reads. `tests/layout_test.tsx` finds a missing one. */
 const READ_BY_ICONS = ['--ns-icon-stroke-width'];
 
 /** Drops the values of the theme that nothing reads. */
