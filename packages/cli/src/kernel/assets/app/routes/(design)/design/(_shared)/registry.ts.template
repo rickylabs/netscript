@@ -180,7 +180,7 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'name': 'sheet-styles',
     'kind': 'style',
     'layer': 2,
-    'description': 'Styles of a sheet that opens from the right, or from the bottom on a phone.',
+    'description': 'Styles for a sheet that opens from the right or the bottom.',
   },
   {
     'name': 'floating-styles',
@@ -557,7 +557,7 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'kind': 'island',
     'layer': 3,
     'description':
-      'Shows an MCP ui:// page in a sandboxed frame. The page can run scripts and has no access to the app. A change of the theme loads it again.',
+      'Shows an MCP ui:// page in a sandboxed frame. By default the frame reloads when the theme changes. With a sandbox proxy and resource HTML, it uses McpAppFrame.',
   },
   {
     'name': 'render-ui',
