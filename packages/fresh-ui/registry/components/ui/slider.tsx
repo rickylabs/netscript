@@ -2,7 +2,7 @@
  * @component Slider
  * @layer 2
  * @depends theme-seed
- * @description One or two native range inputs own keyboard, stepping and form semantics.
+ * @description Range input with one or two handles and keyboard steps.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';

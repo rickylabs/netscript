@@ -2,7 +2,7 @@
  * @component AlertDialog
  * @layer 2
  * @depends theme-seed button
- * @description Native modal confirmation with least-destructive initial focus and explicit actions.
+ * @description Dialog that asks for a confirmation. The safe answer has the focus first.
  */
 import type { ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';

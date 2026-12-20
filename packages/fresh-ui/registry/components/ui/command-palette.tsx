@@ -2,7 +2,7 @@
  * @component CommandPalette
  * @layer 2
  * @depends theme-seed, kbd, spinner
- * @description Local grouped command search composed from native Dialog and the existing Combobox.
+ * @description Search and commands in a dialog that opens with a shortcut. Results stand in groups.
  */
 import type { VNode } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';

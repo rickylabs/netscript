@@ -2,7 +2,7 @@
  * @component DesktopOnly
  * @layer 2
  * @depends theme-seed
- * @description Hydration-safe desktop gate using the NetScript desktop RPC binding seam.
+ * @description Shows its content only inside the desktop app.
  */
 
 import { DEFAULT_DESKTOP_RPC_BINDING } from '@netscript/sdk/desktop';

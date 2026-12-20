@@ -2,7 +2,7 @@
  * @component MessageScroller
  * @layer 2
  * @depends theme-seed, cn
- * @description Native message viewport that follows growth only while pinned.
+ * @description Scrolling list of messages. It follows new text only while the reader is at the end.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';

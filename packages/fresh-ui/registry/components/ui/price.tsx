@@ -2,7 +2,7 @@
  * @component Price
  * @layer 2
  * @depends theme-seed, cn
- * @description Amount of money in the format of a language, as one amount, a lowest amount or a range.
+ * @description Amount of money in the format of a language: one amount, a lowest amount or a range.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

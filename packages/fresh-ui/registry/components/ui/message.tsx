@@ -2,10 +2,8 @@
  * @component Message
  * @layer 2
  * @depends theme-seed
- * @description A chat message in a thread: author + time, inline-markup body
- * (**bold**, `code`, [n] citations), tool-call + chart/code blocks, follow-up
- * chips, and hover actions. User messages are right-aligned bubbles; assistant
- * messages are card-less prose. Exports `renderInline` and `TypingIndicator`.
+ * @description Message of a chat with author, time, text, code, charts, tool calls and suggested
+ * replies.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

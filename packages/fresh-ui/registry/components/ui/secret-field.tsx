@@ -2,7 +2,8 @@
  * @component SecretField
  * @layer 2
  * @depends theme-seed
- * @description Write-only credential input with no reveal control and safe keep, replace, and clear form semantics.
+ * @description Field for a password or a key. It never shows the stored value, and the form says
+ * whether to keep, replace or delete it.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import {

@@ -2,7 +2,7 @@
  * @component McpUiWidget
  * @layer 3
  * @depends theme-seed
- * @description Themed, sandboxed `ui://` widget frame for MCP generative UI.
+ * @description Shows an MCP ui:// page in a sandboxed frame with the theme of the app.
  *
  * Renders an `<iframe>` against a caller-supplied, already-resolved `ui://`
  * source — the origin owned by the `@netscript/fresh/ai` sandbox route handler

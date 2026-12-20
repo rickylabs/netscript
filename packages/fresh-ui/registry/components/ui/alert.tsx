@@ -2,7 +2,8 @@
  * @component Alert
  * @layer 2
  * @depends theme-seed
- * @description Persistent feedback banner with optional native dismissal and controlled visibility.
+ * @description Message for a part of a page: success, warning, information or error. It stays until
+ * it is closed.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

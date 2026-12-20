@@ -2,7 +2,7 @@
  * @component DesktopNotification
  * @layer 2
  * @depends theme-seed
- * @description Notification request surface that stays inert until the user asks the host.
+ * @description Preview of a desktop notification with a button that sends it.
  */
 
 import type { VNode } from 'preact';

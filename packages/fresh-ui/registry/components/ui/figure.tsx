@@ -2,7 +2,7 @@
  * @component Figure
  * @layer 2
  * @depends theme-seed, cn
- * @description Native figure for caller media and an optional semantic caption.
+ * @description Picture or diagram with a caption.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

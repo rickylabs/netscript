@@ -2,7 +2,8 @@
  * @component Resizable
  * @layer 2
  * @depends theme-seed, cn
- * @description Two native content panels with a bounded, keyboard-operable splitter.
+ * @description Two areas with a handle between them. Pointer and arrow keys change their size
+ * within limits.
  */
 import type { ComponentChildren, HTMLAttributes, TargetedPointerEvent, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';

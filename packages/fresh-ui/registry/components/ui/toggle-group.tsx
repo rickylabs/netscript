@@ -2,7 +2,8 @@
  * @component ToggleGroup
  * @layer 2
  * @depends theme-seed toggle
- * @description Roving toolbar of single- or multiple-selection pressed buttons.
+ * @description Row of toggle buttons with a single or multiple choice. Arrow keys move between
+ * them.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';

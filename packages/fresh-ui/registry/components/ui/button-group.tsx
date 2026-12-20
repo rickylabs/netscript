@@ -2,7 +2,7 @@
  * @component ButtonGroup
  * @layer 2
  * @depends theme-seed button
- * @description Joined native actions; Tab order follows the child controls.
+ * @description Buttons joined in one row, with optional separators and text.
  */
 import { toChildArray } from 'preact';
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';

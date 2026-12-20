@@ -2,7 +2,8 @@
  * @component ActionBar
  * @layer 2
  * @depends theme-seed cn icon-button
- * @description Floating or inline group of actions for a page or a selection.
+ * @description Bar with the actions of a page or a selection. It floats above the content or stands
+ * in its row.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';

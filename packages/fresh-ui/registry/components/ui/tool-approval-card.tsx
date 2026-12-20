@@ -2,7 +2,8 @@
  * @component ToolApprovalCard
  * @layer 2
  * @depends theme-seed cn
- * @description Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.
+ * @description Asks a person to approve or reject an action of an agent. It shows the risk and the
+ * time when the request ends.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';
