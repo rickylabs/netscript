@@ -30,6 +30,7 @@ import {
   ATTR_SERVICE_VERSION,
   ATTR_URL_FULL,
   ERROR_TYPE_VALUE_OTHER,
+  METRIC_HTTP_SERVER_REQUEST_DURATION,
 } from '@opentelemetry/semantic-conventions';
 import { METRIC_HTTP_SERVER_ACTIVE_REQUESTS } from '@opentelemetry/semantic-conventions/incubating';
 import type { Context as HonoContext } from 'hono';
@@ -50,6 +51,14 @@ import { claimNativeServer } from './compact-http.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
 
 const SCOPE = '@netscript/telemetry';
+const headerGetter = {
+  keys: (headers: Headers) => Array.from(headers.keys()),
+  get: (headers: Headers, key: string) => headers.get(key) ?? undefined,
+};
+
+function matchedRoute(context: HonoContext): string {
+  return routePath(context, -1);
+}
 
 /** Operations used by the HTTP adapter on an active server span. */
 export interface HonoTracingSpan {
@@ -173,14 +182,20 @@ export function createHonoTracingMiddleware(
       ? claimNativeServer(context.req.raw)
       : undefined;
     const method = context.req.method;
-    const route = resolveValue((c) => routePath(c, -1), context, '');
+    const route = resolveValue(matchedRoute, context, '');
     const attrs: Attributes = {
       [ATTR_HTTP_REQUEST_METHOD]: method,
       [ATTR_SERVICE_NAME]: serviceName,
-      [ATTR_SERVICE_VERSION]: options.serviceVersion,
     };
-    const meter = metering ? instruments ??= createInstruments(options) : undefined;
-    const name = () => resolveValue(options.spanNameFactory, context, method + ' ' + route);
+    if (options.serviceVersion !== undefined) attrs[ATTR_SERVICE_VERSION] = options.serviceVersion;
+    const provider = metering ? options.meterProvider ?? metrics.getMeterProvider() : undefined;
+    if (provider && instruments?.provider !== provider) {
+      instruments = createInstruments(provider, options.captureActiveRequests);
+    }
+    // Keep both counter updates on the same meter even if the global provider changes mid-request.
+    const meter = provider ? instruments : undefined;
+    const name = (pattern: string) =>
+      resolveValue(options.spanNameFactory, context, pattern ? method + ' ' + pattern : method);
 
     const dispatch = async (server?: HonoTracingSpan, owned = false): Promise<void> => {
       const started = performance.now();
@@ -203,8 +218,13 @@ export function createHonoTracingMiddleware(
         meter?.active?.add(-1, attrs);
         const status = escaped ? undefined : context.res.status;
         const failed = status === undefined || status >= 500;
-        const finalRoute = resolveValue(options.getRoute, context, route);
-        const result: Attributes = { [ATTR_HTTP_ROUTE]: finalRoute };
+        const finalRoute = resolveValue(
+          options.getRoute,
+          context,
+          resolveValue(matchedRoute, context, route),
+        );
+        const result: Attributes = {};
+        if (finalRoute) result[ATTR_HTTP_ROUTE] = finalRoute;
         if (status !== undefined) {
           result[ATTR_HTTP_RESPONSE_STATUS_CODE] = status;
           server?.setAttribute(attributePrefix + 'netscript.http.status_code', status);
@@ -213,15 +233,11 @@ export function createHonoTracingMiddleware(
           result[ATTR_ERROR_TYPE] = escaped || failure !== undefined
             ? errorTypeOf(failure)
             : String(status);
+          const message = failure instanceof Error ? failure.message : failure;
           server?.setStatus(
-            compact ? { code: SpanStatusCode.ERROR } : {
-              code: SpanStatusCode.ERROR,
-              message: failure instanceof Error
-                ? failure.message
-                : typeof failure === 'string'
-                ? failure
-                : undefined,
-            },
+            !compact && typeof message === 'string'
+              ? { code: SpanStatusCode.ERROR, message }
+              : { code: SpanStatusCode.ERROR },
           );
           if (!compact && failure !== undefined) {
             server?.recordException(failure instanceof Error ? failure : String(failure));
@@ -229,7 +245,7 @@ export function createHonoTracingMiddleware(
         }
         if (owned && server) {
           server.setAttributes(result);
-          server.updateName(name());
+          server.updateName(name(finalRoute));
           if (!escaped) {
             for (const key of responseHeaders) {
               const value = context.res.headers.get(key);
@@ -247,10 +263,10 @@ export function createHonoTracingMiddleware(
 
     const tracer: NonNullable<HonoTracingMiddlewareOptions['tracer']> = options.tracer ??
       (options.tracerProvider ?? trace.getTracerProvider()).getTracer(SCOPE);
-    const headers = context.req.header();
-    const parent = propagation.extract(otelContext.active(), headers);
+    const headers = context.req.raw.headers;
+    const parent = propagation.extract(otelContext.active(), headers, headerGetter);
     return tracer.startActiveSpan(
-      name(),
+      name(route),
       {
         kind: SpanKind.SERVER,
         startTime: options.getTime?.(),
@@ -259,15 +275,15 @@ export function createHonoTracingMiddleware(
           [ATTR_URL_FULL]: compact
             ? '[redacted]'
             : resolveValue(options.getUrlFull, context, context.req.url),
-          [ATTR_HTTP_ROUTE]: route,
+          ...(route ? { [ATTR_HTTP_ROUTE]: route } : {}),
         },
       },
       parent,
       async (span) => {
         try {
           for (const key of requestHeaders) {
-            const value = headers[key];
-            if (value !== undefined) span.setAttribute(ATTR_HTTP_REQUEST_HEADER(key), value);
+            const value = headers.get(key);
+            if (value !== null) span.setAttribute(ATTR_HTTP_REQUEST_HEADER(key), value);
           }
           await dispatch(span, true);
         } finally {
@@ -292,8 +308,11 @@ function resolveValue(
   }
 }
 
-function createInstruments(options: HonoTracingMiddlewareOptions) {
-  const meter = (options.meterProvider ?? metrics.getMeterProvider()).getMeter(SCOPE);
+function createInstruments(
+  provider: NonNullable<HonoTracingMiddlewareOptions['meterProvider']>,
+  captureActiveRequests: boolean | undefined,
+) {
+  const meter = provider.getMeter(SCOPE);
   const durationOptions = {
     description: 'Duration of HTTP requests in seconds',
     unit: 's',
@@ -317,12 +336,12 @@ function createInstruments(options: HonoTracingMiddlewareOptions) {
       ],
     },
   };
-  const duration = meter.createHistogram('http.server.request.duration', durationOptions);
-  const active = options.captureActiveRequests === false
+  const duration = meter.createHistogram(METRIC_HTTP_SERVER_REQUEST_DURATION, durationOptions);
+  const active = captureActiveRequests === false
     ? undefined
     : meter.createUpDownCounter(METRIC_HTTP_SERVER_ACTIVE_REQUESTS, {
       description: 'Number of active HTTP server requests',
       unit: '{request}',
     });
-  return { duration, active };
+  return { provider, duration, active };
 }
