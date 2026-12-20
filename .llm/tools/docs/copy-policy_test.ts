@@ -254,6 +254,33 @@ Deno.test('docs/content rule refuses issue and RFC numbers while ignoring code a
   ) {
     assertEquals(checkCopy(miss, contentRules).map((f) => f.rule), [], miss);
   }
+
+  for (
+    const hit of [
+      'A call has no time limit unless you set one.',
+      'The message is acked after the job completes.',
+      'Equal reads at the same time share one request.',
+    ]
+  ) {
+    assertEquals(checkCopy(hit, contentRules).map((f) => f.rule), ['term-paraphrase'], hit);
+  }
+  assertEquals(
+    checkCopy('A call has no timeout unless you set one.', contentRules),
+    [],
+  );
+
+  for (
+    const hit of [
+      '### [Look something up](/reference/)',
+      '## Things to check before deploy',
+    ]
+  ) {
+    assertEquals(checkCopy(hit, contentRules).map((f) => f.rule), ['heading-vague-object'], hit);
+  }
+  assertEquals(
+    checkCopy('### [Commands and packages](/reference/)\n\nLook something up later.', contentRules),
+    [],
+  );
 });
 
 Deno.test('a large document takes linear time', () => {

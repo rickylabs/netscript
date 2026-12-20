@@ -70,7 +70,11 @@ export function Benchmark({ block }: { block: Block }): VNode | null {
               : range
               ? [columns[1], columns[2]]
               : undefined}
-            description={kind === 'bump' ? 'Requests/s at 4 vCPU' : range ? undefined : columns[1]}
+            description={kind === 'bump'
+              ? 'Requests/s at 1, 2 and 4 vCPU'
+              : range
+              ? undefined
+              : columns[1]}
             form={kind === 'bump' ? 'bump' : range ? 'range' : 'bars'}
             focus={range || kind === 'bump'
               ? (data.some((row) => focus(row)) ? focus : undefined)

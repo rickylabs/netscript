@@ -2,7 +2,7 @@
 type: start
 title: Run the shop starter
 status: shipped
-task: Create a finished shop, fulfil one order and follow it through seven processes
+task: Create a finished shop, fulfil one order and follow it through six processes
 when: You want to see a complete NetScript app before you write one
 commands:
   - netscript init
@@ -12,7 +12,7 @@ commands:
 # Run the shop starter
 
 <!-- role: lede -->
-The shop starter is a finished app with a storefront, an admin area and background jobs. Create it, fulfil one order, then follow that order through seven processes in the Aspire trace.
+The shop starter is a finished app with a storefront, an admin area and background jobs. Create it, fulfil one order, then follow that order through six processes in the Aspire trace.
 
 <!-- role: meta -->
 Install Deno {{version.deno}}, the Aspire CLI and the .NET SDK. The starter uses SQLite. PostgreSQL requires Docker.
@@ -146,7 +146,7 @@ deno task aspire:otel -- traces workers --format json
 | 349 ms | `shop` | saves the status `shipped` |
 
 <!-- role: caption -->
-One trace ID covers 259 spans in seven processes and 394 ms.
+One trace ID covers 259 spans across the six processes above in 394 ms.
 
 <!-- role: step -->
 ## Install the netscript command

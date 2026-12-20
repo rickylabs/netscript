@@ -17,7 +17,7 @@
       "form": { "result": "error", "message": "Forbidden" }
     },
     {
-      "label": "Not an address",
+      "label": "Invalid email",
       "email": "jonas",
       "status": 400,
       "body": {
@@ -43,7 +43,7 @@
       "form": { "result": "error", "message": "Maya Rossi is already a member." }
     },
     {
-      "label": "Invitation sent",
+      "label": "Invitation created",
       "email": "jonas@example.com",
       "status": 200,
       "body": { "id": "c5a6ab52-ae06-4e5b-a652-2480f29d3225", "email": "jonas@example.com" },
