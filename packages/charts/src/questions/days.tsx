@@ -147,11 +147,13 @@ export function Days<Row>(props: DaysProps<Row>): ChartContent {
   const weekday = firstWeekday(texts.locale);
   const format = (options: Intl.DateTimeFormatOptions) =>
     dateFormat(texts.locale, { timeZone: 'UTC', ...options });
-  const [number, month, name, full] = [
+  // Browsers do not agree on the comma between a weekday and its date, so each has its own format.
+  const [number, month, name, long, full] = [
     format({ day: 'numeric' }),
     format({ month: 'short' }),
     format({ weekday: 'short' }),
-    format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    format({ weekday: 'long' }),
+    format({ day: 'numeric', month: 'long', year: 'numeric' }),
   ];
   return (
     <ChartFigure
@@ -220,7 +222,9 @@ export function Days<Row>(props: DaysProps<Row>): ChartContent {
                         {number.format(day)}
                         {starts && <small>{` ${month.format(day)}`}</small>}
                       </span>
-                      <span class='ns-plot-words'>{full.format(day)}</span>
+                      <span class='ns-plot-words'>
+                        {`${long.format(day)}, ${full.format(day)}`}
+                      </span>
                     </time>
                   </Name>
                   <b>{item === undefined ? DASH : amounts.show(raw[row!])}</b>
