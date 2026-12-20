@@ -100,6 +100,37 @@ function parseCssAttribute(raw: string): { name: string; value?: string } | null
   return { name, value };
 }
 
+/** Read one complete CSS identifier starting at `start`, decoding backslash and hex escapes. */
+function readCssIdent(input: string, start: number): { ident: string; end: number } {
+  let i = start;
+  let ident = '';
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch === '\\') {
+      if (i + 1 >= input.length) break;
+      const hex = input.slice(i + 1).match(/^([0-9a-f]{1,6})(?:\r\n|[ \t\r\n\f])?/i);
+      if (hex) {
+        const code = Number.parseInt(hex[1], 16);
+        ident += code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+          ? String.fromCodePoint(code)
+          : '\uFFFD';
+        i += 1 + hex[0].length;
+      } else {
+        ident += input[i + 1];
+        i += 2;
+      }
+      continue;
+    }
+    if (/[a-z0-9_-]/i.test(ch) || ch.charCodeAt(0) >= 0x80) {
+      ident += ch;
+      i++;
+      continue;
+    }
+    break;
+  }
+  return { ident, end: i };
+}
+
 /** Check whether simple tokens (classes and attribute selectors) outside functional pseudos are dead. */
 function hasDeadOuterToken(outer: string): boolean {
   for (let i = 0; i < outer.length;) {
@@ -131,10 +162,10 @@ function hasDeadOuterToken(outer: string): boolean {
       continue;
     }
     if (ch === '.') {
-      const match = outer.slice(i + 1).match(/^[a-z0-9_-]+/i);
-      if (match) {
-        if (STRIPPED_CLASS_NAME.test(match[0])) return true;
-        i += 1 + match[0].length;
+      const { ident, end } = readCssIdent(outer, i + 1);
+      if (ident.length > 0) {
+        if (STRIPPED_CLASS_NAME.test(ident)) return true;
+        i = end;
         continue;
       }
     }

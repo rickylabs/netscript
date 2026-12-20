@@ -74,6 +74,8 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
   assertEquals(shouldStripBenchmarkSelector(':has(.ns-card,nav)'), false);
   assertEquals(shouldStripBenchmarkSelector('[title=".ns-card"]'), false);
   assertEquals(shouldStripBenchmarkSelector('.ns-cardinal'), false);
+  assertEquals(shouldStripBenchmarkSelector('.ns-card\\:active'), false);
+  assertEquals(shouldStripBenchmarkSelector('.ns-card\\3a active'), false);
   assertEquals(shouldStripBenchmarkSelector('.ns-plot:not([data-form=ring])'), false);
   assertEquals(
     shouldStripBenchmarkSelector(':IS(.ns-card,:where(.docs-diagram,main))'),
@@ -128,7 +130,7 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
 
   // HTML drift guards (including trend, status, alternate attribute quoting, bare data-shape)
   assertBenchmarkHtml(
-    '<figure class="ns-plot ns-cardinal" data-chart="share" data-form="bar" data-status="ready"></figure>',
+    '<figure class="ns-plot ns-cardinal ns-card:active" data-chart="share" data-form="bar" data-status="ready"></figure>',
   );
   assertThrows(
     () => assertBenchmarkHtml('<span data-chart="trend" data-form="bars"></span>'),
