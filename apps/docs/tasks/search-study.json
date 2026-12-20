@@ -1,0 +1,51 @@
+{
+  "symbols": [
+    ["defineJobHandler", "reference/plugin-workers-core"],
+    ["defineJob", "reference/plugin-workers-core"],
+    ["createServiceClient", "reference/sdk"],
+    ["createQueryFactories", "reference/sdk"],
+    ["definePage", "reference/fresh/"],
+    ["defineService", "reference/service/"],
+    ["defineSaga", "reference/plugin-sagas-core"],
+    ["enqueueJob", "reference/plugin-triggers-core"],
+    ["defineWebhook", "reference/plugin-triggers-core"],
+    ["defineAiTool", "reference/ai/"],
+    ["createToolRegistry", "reference/ai/"],
+    ["withSpan", "reference/telemetry"],
+    ["getKv", "reference/kv/"],
+    ["createAgentLoop", "reference/ai/"],
+    ["useLiveQuery", "reference/fresh"]
+  ],
+  "tasks": [
+    ["retry", "background-processing/(workers|how-to/tune)"],
+    ["retry a job", "background-processing/(workers|how-to/tune)"],
+    ["idempotency", "background-processing/workers|durability-model|plugin-workers-core"],
+    ["defineJobHandler", "reference/plugin-workers-core"],
+    ["createServiceClient", "reference/sdk"],
+    ["definePage", "reference/fresh|web-layer/builders"],
+    ["defineSaga", "reference/plugin-sagas-core|durable-workflows/sagas"],
+    ["add a service", "how-to/add-a-service"],
+    [
+      "call a service from a page",
+      "discover-services|services-sdk/sdk|query-bridge|web-layer/(query|builders)"
+    ],
+    ["docker", "quickstart|storefront/01|explanation/aspire"],
+    ["install aspire", "quickstart|storefront/01|explanation/aspire"],
+    ["aspire command not found", "quickstart|storefront/01|explanation/aspire"],
+    ["generated files", "generated-surface|cli-scaffold|quickstart"],
+    ["which files can I edit", "generated-surface|cli-scaffold|quickstart"],
+    ["appsettings.json", "runtime-config|explanation/aspire|cli-scaffold"],
+    ["defineTool", "reference/ai|ai/engine"],
+    ["tool approval", "ai/(engine|durable-chat|mcp|chat-ui)|reference/ai"],
+    ["next.js", "comparisons|why"],
+    ["encore", "comparisons|why"],
+    ["upgrade", "/upgrade/$"],
+    ["authentication", "identity-access"],
+    ["A task was canceled", "quickstart"],
+    ["deploy", "deploy"],
+    ["cron", "cron"],
+    ["webhook", "trigger|webhook"],
+    ["uninstall netscript", "cli"],
+    ["migraton", "migration"]
+  ]
+}
