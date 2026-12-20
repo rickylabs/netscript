@@ -1,6 +1,8 @@
 /** The number of open proposals in the sidebar. An open chat can change it without a new page. */
 import { Partial } from '@netscript/fresh-runtime/runtime';
 
-export function ApprovalCount({ count }: { count: number }) {
+export function ApprovalCount({ count }: { count: number | undefined }) {
+  // A failed read must leave the previous count in place.
+  if (count === undefined) return null;
   return <Partial name='approval-count'>{count || null}</Partial>;
 }

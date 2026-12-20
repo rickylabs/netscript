@@ -7,7 +7,7 @@ import { TURN_STREAM_PATH } from '../../../ai/stream.ts';
 import { Answer } from '../routes/(_components)/answer.tsx';
 import { addChunk, type ShownPart, type StreamChunk } from './answer-parts.ts';
 import { assistantClient } from './assistant.ts';
-import { problem } from './calls.ts';
+import { isInvalid, problem } from './calls.ts';
 import { isOpen } from './chat-texts.ts';
 
 /** The shortest time between two changes of the page, and between two looks at the turn. */
@@ -109,7 +109,7 @@ async function turnState(
     if (turn.threadId !== threadId) return 'reload';
     return isOpen(turn.status) ? 'open' : 'end';
   } catch (error) {
-    if ([401, 404].includes(Number(problem(error, 'status')))) return 'reload';
+    if (isInvalid(error) || [401, 404].includes(Number(problem(error, 'status')))) return 'reload';
     console.error('The state of the answer could not be read', error);
     return undefined;
   }

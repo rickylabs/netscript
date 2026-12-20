@@ -23,7 +23,7 @@ export const problem = (error: unknown, key: 'status' | 'code' | 'message' | 'da
 export const isNotFound = (error: unknown) => problem(error, 'status') === 404;
 
 /** Whether the address asks for something that cannot exist, such as a page with a wrong number. */
-const isInvalid = (error: unknown) =>
+export const isInvalid = (error: unknown) =>
   ['BAD_REQUEST', 'VALIDATION_ERROR'].includes(String(problem(error, 'code')));
 
 /** The first message for each field that a service refused. */

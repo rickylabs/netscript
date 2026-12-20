@@ -8,7 +8,7 @@ import type {
 } from '../../../contracts/versions/v1/assistant.contract.ts';
 import { appRoutes } from '../router.ts';
 import { assistantClient } from './assistant.ts';
-import { explain, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+import { explain, isInvalid, isNotFound, read, redirect, refuseForeign } from './calls.ts';
 import { type FormState, refused, textOf } from './forms.ts';
 import { listInput } from './lists.ts';
 
@@ -42,7 +42,7 @@ export interface OpenChat {
 /** One turn of a chat, with the number of proposals that wait for a decision. */
 export interface OpenTurn extends OpenChat {
   readonly turn: Turn;
-  readonly approvals: number;
+  readonly approvals: number | undefined;
 }
 
 export async function loadTurn(
@@ -60,7 +60,7 @@ export async function loadTurn(
     : open.data.chat.actions.find(({ id }) => id === target.actionId)?.turnId;
   const turn = open.data.chat.turns.find(({ id }) => id === turnId);
   if (!turn) return { state: 'missing' as const };
-  const count = approvals.state === 'ready' ? approvals.data.data.length : 0;
+  const count = approvals.state === 'ready' ? approvals.data.data.length : undefined;
   return { state: 'ready' as const, data: { ...open.data, turn, approvals: count } };
 }
 
@@ -178,6 +178,7 @@ export async function stopTurn(
     await client.turns.stop({ turnId }, { context });
     return new Response(null, { status: 204 });
   } catch (error) {
-    return new Response(explain(error), { status: isNotFound(error) ? 404 : 503 });
+    if (isNotFound(error) || isInvalid(error)) return new Response(null, { status: 404 });
+    return new Response(explain(error), { status: 503 });
   }
 }

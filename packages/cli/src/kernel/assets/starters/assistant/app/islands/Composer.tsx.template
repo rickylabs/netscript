@@ -51,8 +51,10 @@ export default function Composer(
     const address = changes.replace(/changes$/, `turns/${turnId}/stop`);
     const response = await fetch(address, { method: 'POST', redirect: 'manual' })
       .catch(() => undefined);
-    if (response?.status === 204) return;
-    if (response?.type === 'opaqueredirect' || response?.status === 401) {
+    if (response?.status === 204 || openTurn.value !== turnId) return;
+    if (
+      response?.type === 'opaqueredirect' || response?.status === 401 || response?.status === 404
+    ) {
       location.reload();
       return;
     }

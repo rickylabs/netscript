@@ -98,18 +98,29 @@ async function probeLiveAnswer(visitor: Visitor, stranger: Visitor, base: string
   assert(changesAfterReload.at(-1) === text, 'A reload loses or repeats a part of the answer');
   const page = await answered(visitor, chat, text);
   assert(page.includes('Local test model'), 'The answer does not name its model');
-  const wrongChat = live.replace(chat, `/chat/${crypto.randomUUID()}`);
-  const other = await visitor.send(wrongChat);
-  assert(
-    await other.text() === 'event: reload\ndata: {}\n\n',
-    'The stream ignored the chat address',
-  );
-  const stop = await visitor.send(wrongChat.replace('/stream', '/stop'), {
-    method: 'POST',
-    headers: { origin: new URL(base).origin },
+  const expired = await createVisitor(base).send(live, {
+    headers: { accept: 'text/event-stream' },
   });
-  await stop.body?.cancel();
-  assert(stop.status === 404, 'Stop ignored the chat address');
+  assert(
+    expired.headers.get('content-type') === 'text/event-stream' &&
+      await expired.text() === 'event: reload\ndata: {}\n\n',
+    'A signed-out browser keeps trying to follow the answer',
+  );
+  for (
+    const address of [
+      live.replace(chat, `/chat/${crypto.randomUUID()}`),
+      `${chat}/turns/missing/stream`,
+    ]
+  ) {
+    const other = await visitor.send(address);
+    assert(await other.text() === 'event: reload\ndata: {}\n\n', 'The stream ignored the address');
+    const stop = await visitor.send(address.replace('/stream', '/stop'), {
+      method: 'POST',
+      headers: { origin: new URL(base).origin },
+    });
+    await stop.body?.cancel();
+    assert(stop.status === 404, `Stop ignored the address (${stop.status})`);
+  }
   return changes.length;
 }
 

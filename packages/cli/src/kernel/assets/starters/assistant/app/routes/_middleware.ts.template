@@ -4,7 +4,18 @@ import { define } from '@app/utils.ts';
 
 export const handler = define.middleware(async (ctx) => {
   const account = await requireAccount(ctx.req);
-  if (account instanceof Response) return account;
+  if (account instanceof Response) {
+    // EventSource follows redirects but cannot display a sign-in page.
+    if (
+      account.status === 303 && ctx.req.method === 'GET' &&
+      ctx.req.headers.get('accept') === 'text/event-stream'
+    ) {
+      return new Response('event: reload\ndata: {}\n\n', {
+        headers: { 'content-type': 'text/event-stream', 'cache-control': 'private, no-store' },
+      });
+    }
+    return account;
+  }
   ctx.state.account = account;
   const response = await ctx.next();
   // Nobody can open these pages from a cache after sign-out.
