@@ -1,8 +1,9 @@
-import { benchmarkSource } from './benchmarks.ts';
 import { join, relative } from '@std/path';
+import { benchmarkSource } from './benchmarks.ts';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
 import { readDrawings } from './drawings.ts';
+import { prepareFigures } from './figures.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
 import { readParts } from './parts.ts';
@@ -76,6 +77,7 @@ const PASSES: readonly Pass[] = [
   checkRoles,
   resolveLinks,
   readDrawings,
+  prepareFigures,
   prepareCode,
   readParts,
   listReplacedPages,

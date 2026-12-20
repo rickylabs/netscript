@@ -65,5 +65,5 @@ export async function readPageStyles(
 /** Leave out the comments and the space that a browser does not need. */
 function shorten(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/ ?([{};,]) ?/g, '$1')
-    .replaceAll(';}', '}').trim();
+    .replace(/([;{])([a-z-]+): /g, '$1$2:').replace(/ > /g, '>').replaceAll(';}', '}').trim();
 }

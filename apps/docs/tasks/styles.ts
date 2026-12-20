@@ -1,3 +1,4 @@
+import { roles } from '../content/diagrams/svg.ts';
 /**
  * Removes the styles that no page can use.
  *
@@ -21,8 +22,13 @@ export const ONE_THEME: Styles = {
   },
 };
 
-/** Values read by icon markup and the separately loaded theme builder stylesheet. */
-const EXTERNAL_VALUES = ['--ns-icon-stroke-width', '--ns-input-border', '--ns-radius-input'];
+/** Values read by icon markup, inline diagrams, lazy drawing styles, and the theme builder stylesheet. */
+const EXTERNAL_VALUES = [
+  '--ns-icon-stroke-width',
+  '--ns-input-border',
+  '--ns-radius-input',
+  ...Object.values(roles).map((name) => '--ns-' + name),
+];
 
 /** The values that the drawings and the styles of single pages read. */
 export async function readValueNames(...paths: readonly string[]): Promise<readonly string[]> {

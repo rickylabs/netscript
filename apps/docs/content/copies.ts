@@ -193,7 +193,6 @@ function diffLinesToText(lines: readonly CodeLine[]): string {
     return prefix + tokens.map(([text]) => text).join('');
   }).join('\n');
 }
-
 /** `parts.ts` accepts a callout of paragraphs only, so this filter drops nothing. */
 function isBlock(node: RootContent): node is BlockContent {
   return ['blockquote', 'code', 'list', 'paragraph', 'table'].includes(node.type);

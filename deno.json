@@ -86,6 +86,7 @@
     "design:sync": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env tools/design-sync/mod.ts",
     "docs:links": "deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty",
     "docs:exports-drift": "deno run --no-lock --allow-read --allow-env --allow-write=apps/docs/.generated/reference --allow-run=deno .llm/tools/docs/check-exports-drift.ts",
+    "docs:theme-pictures": "deno run -A apps/docs/tasks/theme-pictures.ts",
     "docs:copy": "deno run --no-lock --allow-read --allow-write=.llm/tools/docs/copy-baseline.json .llm/tools/docs/check-copy.ts",
     "docs:coverage": "deno run --no-lock --allow-read --allow-write --allow-env --allow-run=git .llm/tools/docs/coverage.ts",
     "docs:agent-eval": "deno run --no-lock --allow-read --allow-env --allow-run=claude,codex,deno,sh --allow-write packages/mcp/benchmarks/agent-eval.ts",

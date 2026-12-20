@@ -2,3 +2,5 @@
 .generated/
 .output/
 dist/
+/static/drawings/
+/static/theme-pictures/

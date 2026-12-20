@@ -16,6 +16,9 @@
   },
   "imports": {
     "@registry/": "../../packages/fresh-ui/registry/",
+    "elkjs": "npm:elkjs@0.12.2/lib/elk.bundled.js",
+    "elkjs/types": "npm:elkjs@0.12.2/lib/elk-api.d.ts",
+    "rolldown": "catalog:",
     "@preact/signals": "catalog:",
     "highlight.js": "npm:highlight.js@^11",
     "pagefind": "npm:pagefind@1.6.0",
