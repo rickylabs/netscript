@@ -173,9 +173,9 @@
     & .ns-toggle-group[data-variant=segmented] [data-part=track] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
     & .ns-toggle-group[data-variant=segmented] .ns-toggle { padding-inline: var(--ns-space-1); border-radius: var(--ns-nav-radius); }
     & .ns-toggle-group[data-variant=segmented] .ns-toggle[aria-pressed=true] { border-radius: var(--ns-radius-control); }
-    & .nw-facets { width: 100%; justify-content: space-between; }
+    & .nw-facets { width: 100%; justify-content: center; }
     & .nw-facets label { height: var(--ns-space-11); }
-    & .nw-facets > :first-child { flex: 1; min-width: 0; }
+    & .nw-facets > :first-child { flex: 1; min-width: 0; max-width: 50%; }
     & .nw-facets > :first-child .ns-select { width: 100%; }
   }
   [data-theme=cupertino] .nw {
@@ -184,8 +184,22 @@
     & .nw-tools .ns-toggle-group[data-variant=segmented] { max-inline-size: 100%; flex: auto; }
     & .nw-tools .ns-toggle-group [data-part=track] { width: 100%; }
     & .nw-tools .ns-toggle-group .ns-toggle { padding-inline: var(--ns-space-1); flex: 1 0 auto; }
-    & .nw-tools .ns-input-frame .ns-input { height: var(--ns-space-11); }
-    & .nw-table .ns-responsive-table__row:has(.nw-pick :checked) { --ns-table-paint: var(--ns-primary-container); --quiet: var(--ns-primary-on-container); color: var(--quiet); }
-    & .nw-table .nw-pick .ns-checkbox:checked + .ns-checkbox__indicator { background: var(--ns-primary); color: var(--ns-primary-fg); }
+    & .nw-tools .ns-input-frame .ns-input {
+      height: var(--ns-space-11);
+      border-radius: var(--ns-radius-control);
+      background: var(--surface);
+      backdrop-filter: blur(var(--ns-space-3));
+      padding-inline-start: var(--ns-space-10);
+    }
+    & .nw-tools .ns-input-frame__icon { left: var(--ns-space-4); }
+    & .nw-tools .ns-toggle-group [data-part=track] { border-radius: var(--ns-radius-control); }
+    & .nw-tools .ns-toggle-group .ns-toggle { border-radius: var(--ns-radius-control); }
+    & #nw-error { padding-block-end: var(--ns-space-3); font-weight: var(--ns-weight-strong); }
+    & .nw-order fieldset > :has(+ .nw-note) {
+      background-image: linear-gradient(var(--ns-border-subtle),var(--ns-border-subtle));
+      background-position: right bottom;
+      background-size: calc(100% - var(--ns-space-4)) var(--ns-border-width);
+      background-repeat: no-repeat;
+    }
   }
 }

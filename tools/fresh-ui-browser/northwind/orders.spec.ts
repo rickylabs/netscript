@@ -127,6 +127,9 @@ for (const theme of ['cupertino', 'tonal'] as const) {
           await expect(page.locator('.nw-table tbody tr')).toHaveCount(6);
           await page.getByRole('button', { name: 'SO-10477', exact: true }).click();
           await expect(editor.getByRole('heading')).toHaveText('Order SO-10477');
+          await page.getByRole('button', { name: 'Show order updates' }).click();
+          await expect(page.getByRole('complementary', { name: 'Order updates' })).toBeVisible();
+          await expect(editor).toBeHidden();
         }
         expect(errors).toEqual([]);
       });

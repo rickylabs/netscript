@@ -101,6 +101,10 @@ export function Northwind() {
     edit(true);
     reveal('#nw-order');
   }
+  function showUpdates() {
+    edit(false);
+    reveal('#nw-updates');
+  }
   function review() {
     reset();
     restrict('waiting');
@@ -241,7 +245,7 @@ export function Northwind() {
             aria-label='Notifications'
             size='icon'
             variant='secondary'
-            onClick={() => reveal('#nw-updates')}
+            onClick={showUpdates}
           >
             <Icon name='bell' size={24} />
           </Button>
@@ -345,7 +349,12 @@ export function Northwind() {
                 </div>
               )
               : <p>Select an order to see its details.</p>}
-            <Updates {...{ tonal, review }} />
+            {compact && editing && order && (
+              <Button variant='ghost' onClick={showUpdates}>Show order updates</Button>
+            )}
+            <div hidden={Boolean(compact && editing && order)}>
+              <Updates {...{ tonal, review }} />
+            </div>
           </div>
           {tonal && (
             <ActionBar
