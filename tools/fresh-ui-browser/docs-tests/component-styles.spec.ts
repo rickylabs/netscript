@@ -43,7 +43,16 @@ test('changing the preset replaces its component sheets and keeps the selected o
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
   for (
-    const theme of ['cupertino', 'tonal', 'fluent', 'liquid', 'bloom', 'brutal', 'studio-utility']
+    const theme of [
+      'cupertino',
+      'tonal',
+      'fluent',
+      'liquid',
+      'bloom',
+      'brutal',
+      'tactile',
+      'studio-utility',
+    ]
   ) {
     await pick(page, 'theme', theme);
     await expect(root).toHaveAttribute('data-preset', theme);
@@ -58,11 +67,12 @@ test('changing the preset replaces its component sheets and keeps the selected o
       visible: theme === 'bloom',
     });
     await expect(frame.locator('.ns-stats-grid__blockbars:visible')).toHaveCount(
-      theme === 'brutal' ? 4 : 0,
+      theme === 'brutal' ? 4 : theme === 'tactile' ? 3 : 0,
     );
     await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
     await expect(frame.locator('.shop-editor-status')).toBeVisible({
-      visible: theme === 'fluent' || theme === 'liquid' || theme === 'brutal',
+      visible: theme === 'fluent' || theme === 'liquid' || theme === 'brutal' ||
+        theme === 'tactile',
     });
     await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);

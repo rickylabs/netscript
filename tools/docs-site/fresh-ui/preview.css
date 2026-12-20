@@ -134,9 +134,9 @@ html:is([data-component-style='style-tonal'], [data-component-style='style-liqui
 .shop-detail form .shop-buttons { justify-content: end; }
 .shop-detail form [role='status'] { margin-inline-end: auto; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
-html:not([data-component-style='style-fluent'], [data-component-style='style-liquid'], [data-component-style='style-brutal']) .shop-editor-status,
-html:is([data-component-style='style-fluent'], [data-component-style='style-liquid'], [data-component-style='style-brutal']) .shop-editor-total { display: none; }
-html:is([data-component-style='style-fluent'], [data-component-style='style-brutal']) .ns-card__header:has(> .shop-editor-status) {
+html:not([data-component-style='style-fluent'], [data-component-style='style-liquid'], [data-component-style='style-brutal'], [data-component-style='style-tactile']) .shop-editor-status,
+html:is([data-component-style='style-fluent'], [data-component-style='style-liquid'], [data-component-style='style-brutal'], [data-component-style='style-tactile']) .shop-editor-total { display: none; }
+html:is([data-component-style='style-fluent'], [data-component-style='style-brutal'], [data-component-style='style-tactile']) .ns-card__header:has(> .shop-editor-status) {
   display: flex;
   flex-flow: row wrap;
   align-items: center;
@@ -202,7 +202,7 @@ html[data-component-style='style-liquid'] .shop-page:has(> .shop-editor) {
 }
 /* Bloom puts the selected order beside its list and a payment reminder beside the figures. */
 html:not([data-component-style='style-bloom']) :is(
-  .shop-unpaid, .shop-order-count, .shop-recent, .shop-order-summary, .shop-weeks,
+  .shop-unpaid, .shop-order-count, .shop-order-summary, .shop-weeks,
   .ns-stats-grid__badge:has(.shop-figure-action), .shop-editor button[type='submit'] [data-part='icon-end'] > svg
 ) { display: none; }
 .shop-weeks {
@@ -346,5 +346,56 @@ html[data-component-style='style-brutal'] {
   & .shop-tools > * { min-width: 0; }
   @container (width < 54rem) {
     & .shop-tools > .ns-toggle-group { flex-basis: 100%; }
+  }
+}
+
+/* Tactile uses the refund limit on Orders and five weekly readings on the other cards. */
+html:not([data-component-style='style-bloom'], [data-component-style='style-tactile']) .shop-recent { display: none; }
+html:not([data-component-style='style-tactile']) :is(.shop-limit,.ns-stats-grid__ticks:has(> .shop-refund)) { display: none; }
+html[data-component-style='style-tactile'] {
+  & .shop-page, & .shop-editor { gap: clamp(24px, 4vw, 48px); }
+  & .shop-grid { gap: var(--ns-space-7); }
+  & .shop-buttons, & .shop-filters { gap: var(--ns-space-3); }
+  & .shop-mark, & .shop-tile {
+    color: var(--ns-tactile-text-strong);
+    background: var(--ns-tactile-surface-tone);
+    border-radius: var(--ns-radius-input);
+  }
+  & .shop-mark { width: 44px; height: 44px; font: var(--ns-weight-strong) var(--ns-text-heading)/1 var(--ns-font-sans); }
+  & .shop-brand { font-size: var(--ns-text-body); }
+  & .shop-recent { margin: 0; font: var(--ns-weight-heading) var(--ns-text-heading) / 1.4 var(--ns-font-heading); }
+  & .shop-tools { container-type: inline-size; gap: var(--ns-space-6); }
+  & .shop-stage { background: var(--ns-tactile-surface-well); }
+  & .shop-widget .shop-orders .shop-person small a { white-space: nowrap; }
+  & .shop-editor .ns-card__description { color: var(--ns-tactile-text-muted); }
+  & .shop-editor-status strong { font: var(--ns-weight-strong) var(--ns-text-heading) / 1.4 var(--ns-font-sans); }
+  & .shop-tools > .ns-toggle-group { flex: 1 1 100%; order: 1; overflow: visible; animation: none; }
+  & .shop-tools .shop-filters { flex-basis: 22rem; max-inline-size: 22rem; }
+  & .shop-filters .ns-input-frame { flex-basis: 13rem; }
+  & .shop-person small a, & :is(#tracking,#discount) { font-family: var(--ns-font-data); }
+  & .shop-limit { display: inline-block; margin-inline-start: var(--ns-space-2); }
+  @container ns-figure (width >= 11rem) {
+    & .shop-limit { order: -1; margin: 0 0 var(--ns-space-2); color: var(--ns-tactile-text-strong); }
+  }
+  & .shop-shipping { grid-template-columns: minmax(0, 1fr); }
+  & .shop-detail .ns-detail-layout__aside { gap: var(--ns-space-8); }
+  @container ns-table (width <= 30rem) {
+    & .shop-orders .ns-responsive-table__row {
+      grid-template-columns: minmax(0, 1fr) auto var(--ns-space-11);
+      grid-template-areas:"customer customer choice" "city status status" "date total total";
+    }
+  }
+  @media (width <= 40rem) {
+    & .shop-tools { padding-inline: var(--ns-space-3); }
+    & .shop-filters .ns-btn { padding-inline: var(--ns-space-2); }
+    & .shop-tools .shop-filters { max-inline-size: 100%; }
+    & .shop-limit { margin-inline: 0; }
+    & .shop-tools .shop-filters .ns-input-frame { flex-basis: 12rem; }
+    & .shop-page .ns-page-header__actions .ns-btn { padding-inline: var(--ns-space-3); }
+    & .shop-widget > :is(.ns-card__body,.ns-card__header,.ns-card__footer) { padding-inline: var(--ns-space-4); }
+  }
+  @media (width < 24rem) {
+    & .ns-card > .ns-card__footer:has(.ns-pagination) { padding-inline: var(--ns-space-2); }
+    & .ns-pagination__key[data-type='page']:not([aria-current]):has(+ .ns-pagination__ellipsis) { display: none; }
   }
 }

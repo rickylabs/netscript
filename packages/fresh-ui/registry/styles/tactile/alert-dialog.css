@@ -1,0 +1,13 @@
+.ns-alert-dialog[data-scope] {
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  box-shadow: -18px -18px 44px var(--ns-tactile-shadow-highlight), 18px 18px 44px
+    var(--ns-tactile-shadow-shade);
+  & [data-part='title'] {
+    font-size: var(--ns-text-heading);
+  }
+  & [data-part='footer'] {
+    gap: var(--ns-space-4);
+  }
+}

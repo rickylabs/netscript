@@ -121,6 +121,7 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
       toFileUrl(join(ROOT, 'packages/charts/src/questions/over-time.tsx')).href,
     '@netscript/charts/ranking':
       toFileUrl(join(ROOT, 'packages/charts/src/questions/ranking.tsx')).href,
+    '@netscript/charts/goal': toFileUrl(join(ROOT, 'packages/charts/src/questions/goal.tsx')).href,
     '@netscript/charts/trend':
       toFileUrl(join(ROOT, 'packages/charts/src/questions/trend.tsx')).href,
     '@netscript/fresh-ui/interactive':

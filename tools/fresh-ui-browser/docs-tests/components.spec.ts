@@ -4,6 +4,7 @@ import chartMarks from '../../../packages/charts/src/styles/marks.sheet.ts';
 import chartOverTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
 import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
 import chartRanking from '../../../packages/charts/src/styles/ranking.sheet.ts';
+import chartGoal from '../../../packages/charts/src/styles/goal.sheet.ts';
 import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import { expect, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
@@ -64,11 +65,12 @@ test(
       'components.css': componentSources,
       'charts.css': [
         'packages/charts/src/styles/base.sheet.ts',
+        'packages/charts/src/styles/figure.sheet.ts',
+        'packages/charts/src/styles/goal.sheet.ts',
         'packages/charts/src/styles/trend.sheet.ts',
         'packages/charts/src/styles/axis.sheet.ts',
         'packages/charts/src/styles/marks.sheet.ts',
         'packages/charts/src/styles/over-time.sheet.ts',
-        'packages/charts/src/styles/figure.sheet.ts',
         'packages/charts/src/styles/ranking.sheet.ts',
       ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
@@ -96,7 +98,16 @@ test(
       const sheet = (module: string | { default: string }) =>
         typeof module === 'string' ? module : module.default;
       const source = asset.path === 'charts.css'
-        ? [chartBase, chartTrend, chartAxis, chartMarks, chartOverTime, chartFigure, chartRanking]
+        ? [
+          chartBase,
+          chartFigure,
+          chartGoal,
+          chartTrend,
+          chartAxis,
+          chartMarks,
+          chartOverTime,
+          chartRanking,
+        ]
           .map(sheet).join('\n')
         : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
           '\n',
