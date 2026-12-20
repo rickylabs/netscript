@@ -62,6 +62,24 @@ try {
   await button('Reload the chat').click();
   await turn.locator('.chat-answer[id]').waitFor();
   assert.equal(await page.locator('.chat-turn').count(), 3);
+  // A chart label must not position a button label like a bar on the plot. The page reset
+  // must not make the invisible controls over the legend and the chart cover their values.
+  await page.goto('/usage');
+  const picker = page.getByRole('group', { name: 'Chart measure' });
+  const answers = picker.getByRole('button', { name: 'Answers' });
+  await answers.waitFor();
+  const plot = page.locator('figure[data-chart="axes"]');
+  await plot.locator('input').first().waitFor({ state: 'attached' });
+  assert(await plot.locator('input').evaluateAll((inputs) =>
+    inputs.every((input) => getComputedStyle(input).opacity === '0')
+  ));
+  await answers.click();
+  await page.locator('figure[data-form="area"]').waitFor();
+  assert.equal(await answers.getAttribute('aria-pressed'), 'true');
+  await page.setViewportSize({ width: 320, height: 760 });
+  await picker.getByRole('button', { name: 'Tokens' }).press('Enter');
+  await page.locator('figure[data-form="stack"]').waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

@@ -1,0 +1,52 @@
+/** Revenue belongs to paid and shipped orders. The order count includes every state. */
+import { ChartScope } from '@netscript/charts';
+import { OverTime } from '@netscript/charts/over-time';
+import { Share } from '@netscript/charts/share';
+import { useState } from 'preact/hooks';
+import { salesSeries } from '@app/lib/sales-series.ts';
+import type { SalesReport } from '../../../contracts/versions/v1/shop.contract.ts';
+import { MeasurePicker } from '../routes/(_components)/measure-picker.tsx';
+
+const measures = ['Revenue', 'Orders'] as const;
+type Props = Pick<SalesReport, 'currency' | 'daily' | 'categories'> & { locale?: string };
+
+export default function SalesCharts({ currency, daily, categories, locale }: Props) {
+  const [measure, setMeasure] = useState<typeof measures[number]>('Revenue');
+  const sales = measure === 'Revenue';
+  const { values, size, mix } = salesSeries({ currency, daily, categories }, measure, locale);
+  const scope = sales ? 'Paid and shipped orders' : 'All order states, including refunds';
+  const format = { style: 'currency', currency } as const;
+  return (
+    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'dashed', curve: 'straight' }}>
+      <div class='report-panels'>
+        <div class='report-panel'>
+          <OverTime
+            title={size === 5 ? `${measure} in five-day periods` : sales ? 'Daily revenue' : 'Daily orders'}
+            description={size === 5 ? `${scope}. Each date starts a five-day period.` : scope}
+            actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
+            data={values}
+            x='date'
+            y='current'
+            label={measure}
+            format={sales ? format : undefined}
+            before={{ y: 'previous', label: 'Previous period' }}
+            form={sales ? 'area' : 'bars'}
+            status={values.some((day) => day.current || day.previous) ? 'ready' : 'empty'}
+            message={sales ? 'No sales in either period.' : 'No orders in either period.'}
+          />
+        </div>
+        <div class='report-panel'>
+          <Share
+            title='Revenue by category'
+            data={mix}
+            name='category'
+            value='amount'
+            form='bar'
+            format={format}
+            message='No paid orders in this period.'
+          />
+        </div>
+      </div>
+    </ChartScope>
+  );
+}

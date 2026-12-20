@@ -82,6 +82,7 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['static/collect.js', TEMPLATE_KEYS.analyticsCollectScript],
   ['assets/analytics.css', TEMPLATE_KEYS.analyticsCss],
   ['islands/CodeSample.tsx', TEMPLATE_KEYS.analyticsCodeSample],
+  ['islands/TrafficCharts.tsx', TEMPLATE_KEYS.analyticsTrafficCharts],
   ['islands/LiveReport.tsx', TEMPLATE_KEYS.analyticsLiveReport],
   ['lib/account.ts', TEMPLATE_KEYS.analyticsAccount],
   ['lib/analytics.ts', TEMPLATE_KEYS.analyticsClient],

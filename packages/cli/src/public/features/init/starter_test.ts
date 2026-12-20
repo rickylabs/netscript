@@ -9,6 +9,7 @@ import {
 import { walk } from '@std/fs';
 import { fromFileUrl, join, relative } from '@std/path';
 import { StarterRegistry } from '../../../kernel/application/registries/starter-registry.ts';
+import { netscriptJsrSpecifier } from '../../../kernel/constants/jsr-specifiers.ts';
 import { ScaffoldValidationError } from '../../../kernel/domain/errors.ts';
 import type { InitOptions } from '../../../kernel/domain/scaffold/scaffold-options.ts';
 import {
@@ -121,6 +122,27 @@ Deno.test('init --list-starters prints the registry without creating a project',
   });
 });
 
+Deno.test('published starters import charts from the same release as the CLI', async () => {
+  const parent = join(repository, '.llm/tmp', `charts-${crypto.randomUUID()}`);
+  try {
+    await netscript(
+      'netscript.ts',
+      'reports',
+      '--from',
+      'analytics',
+      '--path',
+      parent,
+      '--yes',
+      '--ci',
+      '--no-git',
+    );
+    const config = JSON.parse(await Deno.readTextFile(join(parent, 'reports/deno.json')));
+    assertEquals(config.imports['@netscript/charts'], netscriptJsrSpecifier('charts'));
+  } finally {
+    await Deno.remove(parent, { recursive: true });
+  }
+});
+
 Deno.test('init creates the complete shop under its current and its earlier name', async () => {
   const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
   try {
@@ -181,6 +203,15 @@ Deno.test('init creates the complete shop under its current and its earlier name
     const order = await read('apps/portal/routes/admin/orders/[id].tsx');
     assertStringIncludes(order, 'OrderFulfilment');
     // The shop installs both the components and their styles in the customer's app.
+    assertStringIncludes(
+      await read('apps/portal/islands/SalesCharts.tsx'),
+      '@netscript/charts/over-time',
+    );
+    assertStringIncludes(await read('apps/portal/client.ts'), 'reports.css');
+    assertStringIncludes(
+      await read('apps/portal/routes/_app.tsx'),
+      '@layer theme, base, ns-chart,',
+    );
     const styles = await read('apps/portal/assets/styles.css');
     const exports = await read('apps/portal/components/ui/mod.ts');
     for (const part of ['facts', 'price', 'product-card', 'quantity']) {
