@@ -12,6 +12,7 @@ import {
   toSrgb,
 } from './color-math.ts';
 import {
+  closestShade,
   CONTRAST_MARGIN,
   leastContrast,
   oklchOf,
@@ -402,6 +403,48 @@ function correctAreaPairs(
     themeProps,
     adjustments,
   );
+
+  // A menu paints its items over the card, including its hover layer. The page alone
+  // is not the background of a destructive item inside a menu.
+  const after = colorReader(areaProps, baseScheme);
+  const ink = after('destructive-text');
+  const card = paintedLayers(after, ['card']);
+  const hovered = paintedLayers(after, ['card', 'hover']);
+  if (ink && card && hovered) {
+    const grounds = [
+      card,
+      hovered,
+      ...activeGrounds(after, baseScheme, presets, 'destructive-text'),
+    ];
+    const corrected = closestShade(ink, grounds, TEXT_CONTRAST_MINIMUM);
+    if (corrected && hexOf(corrected) !== hexOf(ink)) {
+      areaProps['--ns-destructive-text'] = hexOf(corrected);
+      recordAreaAdjustment(adjustments, {
+        area,
+        scheme: reportScheme,
+        role: 'destructive-text',
+        requested: hexOf(ink),
+        applied: hexOf(corrected),
+        minimum: TEXT_CONTRAST_MINIMUM,
+      });
+    }
+  }
+}
+
+function activeGrounds(
+  after: ColorOfRole,
+  scheme: CssTokenScheme,
+  presets: ReadonlySet<string>,
+  role: string,
+): Color[] {
+  return pairs.pairs.flatMap((pair) => {
+    if (
+      pair.foreground !== role || pair.exemption ||
+      (pair.schemes && !pair.schemes.includes(scheme)) ||
+      (pair.presets && !pair.presets.some((id) => presets.has(id)))
+    ) return [];
+    return paintedLayers(after, pair.background) ?? [];
+  });
 }
 
 /** Build the complete custom-property map for a `brand` area in one mode (`light` or `dark`). */
@@ -676,7 +719,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
       scheme: 'light',
       selectors: areaSelectors(area, [':root']),
       colorScheme: lightBuilt.baseScheme,
-      declarations: lightDeclarations,
+      declarations: { ...lightDeclarations, '--ns-deco-marker': '1' },
     });
 
     const darkBuilt = buildBrandAreaProps('dark', input);
@@ -713,7 +756,7 @@ export function deriveAreaRules(input: AreaRulesInput): AreaRulesResult {
       scheme: 'dark',
       selectors: areaSelectors(area, input.darkSelectors),
       colorScheme: darkBuilt.baseScheme,
-      declarations: darkDeclarations,
+      declarations: { ...darkDeclarations, '--ns-deco-marker': '1' },
     });
   }
 

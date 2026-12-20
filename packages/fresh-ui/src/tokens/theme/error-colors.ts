@@ -23,13 +23,10 @@ const ERROR_ROLE = /(?:^|-)(?:destructive|danger|error|critical)(?:-|$)/;
 /** Minimum OKLCH chroma for an error role to take the new hue; neutral inks stay neutral. */
 const MIN_ERROR_CHROMA = 0.015;
 
-/** Minimum OKLCH chroma for a brand color to trigger red-green vision deficiency checks. */
-const MIN_CHROMATIC_PRIMARY = 0.04;
-
 /** OKLab distance below which a brand color and an error color look too similar in normal vision. */
 const NORMAL_CLOSE_DISTANCE = 0.12;
 
-/** OKLab distance below which a chromatic brand color and error color collide under dichromacy. */
+/** OKLab distance below which a brand color and error color collide under dichromacy. */
 const CVD_CLOSE_DISTANCE = 0.085;
 
 /** Linear sRGB 3x3 simulation matrices for full protanopia and deuteranopia (Machado et al. 2009). */
@@ -143,7 +140,6 @@ function oklabDistance(left: Color, right: Color): number {
 
 function colorSeparation(primary: Color, error: Color): number {
   const normal = oklabDistance(primary, error);
-  if (oklchOf(primary)[1] < MIN_CHROMATIC_PRIMARY) return normal;
   const protan = oklabDistance(
     simulateDichromacy(primary, PROTANOPIA_MATRIX),
     simulateDichromacy(error, PROTANOPIA_MATRIX),
@@ -152,44 +148,38 @@ function colorSeparation(primary: Color, error: Color): number {
     simulateDichromacy(primary, DEUTERANOPIA_MATRIX),
     simulateDichromacy(error, DEUTERANOPIA_MATRIX),
   );
-  return Math.min(normal, protan, deutan);
+
+  // A value below one misses the threshold for at least one of the three views.
+  return Math.min(normal / NORMAL_CLOSE_DISTANCE, Math.min(protan, deutan) / CVD_CLOSE_DISTANCE);
 }
 
-/**
- * Report whether a brand color is hard to tell apart from an error color, in normal vision or for
- * readers with protanopia or deuteranopia.
- *
- * Accepts opaque CSS color strings (for example `#dc2626` and `#ce2626`).
- */
+/** Whether the colors may look alike in ordinary vision or in either simulation. */
 export function errorColorIsClose(primary: string, error: string): boolean {
-  const p = parseBrandColor(primary);
-  const e = parseBrandColor(error);
-  if (oklabDistance(p, e) < NORMAL_CLOSE_DISTANCE) return true;
-  if (oklchOf(p)[1] < MIN_CHROMATIC_PRIMARY) return false;
-  const protan = oklabDistance(
-    simulateDichromacy(p, PROTANOPIA_MATRIX),
-    simulateDichromacy(e, PROTANOPIA_MATRIX),
-  );
-  if (protan < CVD_CLOSE_DISTANCE) return true;
-  const deutan = oklabDistance(
-    simulateDichromacy(p, DEUTERANOPIA_MATRIX),
-    simulateDichromacy(e, DEUTERANOPIA_MATRIX),
-  );
-  return deutan < CVD_CLOSE_DISTANCE;
+  return colorSeparation(parseBrandColor(primary), parseBrandColor(error)) < 1;
 }
 
-/** Pick the error palette (`orange`, `crimson`, or `magenta`) farthest from `primary`. */
-export function suggestedErrorPalette(primary: string, error: string): ThemeErrorPalette {
-  const p = parseBrandColor(primary);
-  const e = parseBrandColor(error);
-  const [lightness, chroma] = oklchOf(e);
-  let best: ThemeErrorPalette = 'magenta';
-  let bestScore = -1;
+/** Only suggest a change that improves the least distinct of the two modes. */
+export function suggestedErrorPalette(
+  modes: readonly {
+    primary: string;
+    error: string;
+    candidate: (palette: ThemeErrorPalette) => string;
+  }[],
+  current?: ThemeErrorPalette,
+): ThemeErrorPalette | undefined {
+  const scores = modes.map(({ primary, error, candidate }) => {
+    const brand = parseBrandColor(primary);
+    return (palette?: ThemeErrorPalette) =>
+      colorSeparation(brand, parseBrandColor(palette ? candidate(palette) : error));
+  });
+  let bestScore = Math.min(...scores.map((score) => score()));
+  if (bestScore >= 1) return;
+  let best: ThemeErrorPalette | undefined;
   for (const palette of THEME_ERROR_PALETTES) {
-    const candidate = toSrgb(new Color('oklch', [lightness, chroma, ERROR_PALETTE_HUES[palette]]));
-    const score = colorSeparation(p, candidate);
-    if (score > bestScore) {
-      bestScore = score;
+    if (palette === current) continue;
+    const value = Math.min(...scores.map((score) => score(palette)));
+    if (value > bestScore) {
+      bestScore = value;
       best = palette;
     }
   }

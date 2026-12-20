@@ -678,7 +678,7 @@ test('the start mode turns the preview until the reader chooses a mode', async (
   await pick(page, 'scheme', other);
   await expect(code(page)).toHaveValue(`ns2_studio-cloud.scheme-${other}`);
   await expect(preview(page)).toHaveAttribute('data-scheme', other);
-  await expect(header(page)).toHaveText(`${other === 'dark' ? 'Dark' : 'Light'} at the start`);
+  await expect(header(page)).toHaveText(`Start mode: ${other === 'dark' ? 'Dark' : 'Light'}`);
   const own = other === 'dark' ? 'light' : 'dark';
   await page.locator(`input[name="mode"][value="${own}"]`).check({ force: true });
   await expect(preview(page)).toHaveAttribute('data-scheme', own);
@@ -689,7 +689,7 @@ test('a brand color that looks like an error gets another error color with one p
   await pick(page, 'theme', 'studio-cloud');
   await openRow(page, 'primary');
   const field = page.locator('[data-color-field="primary"]');
-  const note = page.locator('[data-errors-close]');
+  const note = page.locator('[data-errors-close="primary"]');
   await field.fill('#0369a1');
   await field.press('Enter');
   await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0369a1');
@@ -704,6 +704,21 @@ test('a brand color that looks like an error gets another error color with one p
   );
   await expect(note).toBeHidden();
   await expect(field).toBeFocused();
+});
+
+test('a dark-only warning describes the right field and returns focus there', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'primary-dark');
+  const field = page.locator('[data-color-field="primary-dark"]');
+  await field.fill('#dc2626');
+  await field.press('Enter');
+  const warning = page.locator('[data-errors-close="primary-dark"]');
+  await expect(warning).toBeVisible();
+  await expect(field).toHaveAccessibleDescription(/may look alike in dark mode/);
+  await expect(page.locator('[data-builder-result]')).toContainText('may look alike in dark mode');
+  await warning.getByRole('button').click();
+  await expect(field).toBeFocused();
+  await expect(warning.getByRole('button')).toBeHidden();
 });
 
 test('every move of one press on the hue slider is one step', async ({ page }) => {

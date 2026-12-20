@@ -105,9 +105,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let waiting = true;
   let use = 'new';
   let explicitScheme: 'light' | 'dark' | undefined;
+  const device = matchMedia('(prefers-color-scheme: dark)');
   const scheme = (): 'light' | 'dark' => {
     const { scheme: first } = history.look.settings;
-    return explicitScheme ?? (first === 'light' || first === 'dark' ? first : docsScheme());
+    return explicitScheme ??
+      (first === 'light' || first === 'dark' ? first : device.matches ? 'dark' : 'light');
   };
   /** A message stays until the next change, and at most some seconds. */
   let hiding: ReturnType<typeof setTimeout> | undefined;
@@ -274,7 +276,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         ? [outcome?.darkError, errorDark]
         : [outcome?.lightError, error];
       q<HTMLElement>('[data-error-chip]').style.setProperty('--chip', own ?? ofCard!);
-      q<HTMLElement>('[data-errors-close]').hidden = !outcome?.suggestedErrors;
     }
     return { css, settings: own };
   };
@@ -414,7 +415,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         sidebar ? `${current('sidebar')} sidebar` : '',
         topbar ? `${current('topbar')} top bar` : '',
         errors ? `${current('errors')} errors` : '',
-        mode ? `${current('scheme')} at the start` : '',
+        mode ? `Start mode: ${current('scheme')}` : '',
       ].filter(Boolean).join(', ') || FROM_THEME,
     );
     text('[data-group-values="fonts"]', ownFonts(look) || FROM_THEME);
@@ -538,7 +539,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           OWN_VALUES.filter((name) => history.look.settings[name]).map((name) =>
             `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
           ).join('')
-        }Icons: ${iconLabel(iconsOf(history.look))}${
+        }${checked?.outcome.errorWarning ?? ''} Icons: ${iconLabel(iconsOf(history.look))}${
           iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
         }.`,
       );
@@ -659,9 +660,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       update();
     }
   });
-  new MutationObserver(() => {
-    if (!explicitScheme) update();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
+  device.addEventListener('change', () => {
+    if (!explicitScheme && !history.look.settings.scheme) update();
+  });
 
   /** Reading another way to write a color loads the color module. The last entry of a field counts. */
   const entries = { primary: 0, 'primary-dark': 0 };
@@ -750,12 +751,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       3_000,
     );
   });
-  onClick('[data-use-errors]', () => {
+  onClick('[data-use-errors]', (button) => {
     const errors = checked?.outcome.suggestedErrors;
     if (!errors) return;
     apply(change('errors', errors));
-    say(`Error color: ${radio('errors', errors)!.dataset.label}.`);
-    colorField('primary').focus();
+    colorField(button.dataset.useErrors === 'primary-dark' ? 'primary-dark' : 'primary').focus();
   });
   onClick('[data-shuffle]', takeShuffle);
   onClick('[data-undo]', () => step(undo));

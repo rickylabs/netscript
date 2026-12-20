@@ -26,7 +26,12 @@ import {
   resolveActivePresetContext,
   segmentTokensCss,
 } from '../../src/tokens/theme/generated-blocks.ts';
-import { checkTokensCssContrast, generateBrandTheme, stripBrandThemeBlock } from '../../tokens.ts';
+import {
+  checkTokensCssContrast,
+  generateBrandTheme,
+  preserveRebuiltTokensCss,
+  stripBrandThemeBlock,
+} from '../../tokens.ts';
 
 const SCHEME_INTERNAL = /(?:^|-)(?:l|d)-/;
 
@@ -194,6 +199,9 @@ Deno.test('all 24 themes x sidebar and topbar x 4 surfaces pass all contrast and
           `${id} ${area}=${surface} must include area measurements`,
         );
 
+        const rebuilt = preserveRebuiltTokensCss(result.css, css);
+        assert(rebuilt.ok, `${id} ${area}=${surface} rebuild`);
+        assertEquals(rebuilt.css, result.css);
         // Root tokens must stay identical.
         const afterRoot = resolveCssSchemeTokens(result.css, id);
         assertEquals(
@@ -256,9 +264,12 @@ Deno.test('all 24 themes x sidebar and topbar x 4 surfaces pass all contrast and
 
             const ink = colorOf(areaMap, scheme, pair.foreground);
             const ground = paintedLayers(areaMap, scheme, pair.background);
-            if (!ink || !ground) continue;
+            assert(
+              ink && ground,
+              `${id}/${scheme} ${area}=${surface} missing ${pair.foreground} or its background`,
+            );
             const ratio = leastContrast(sourceOver(ink, ground), [ground]);
-            if (ratio < pair.minimum - 0.02) {
+            if (ratio < pair.minimum) {
               pairFailures.push(
                 `${id}/${scheme} ${area}=${surface} ${pair.foreground} on ${
                   pair.background.join('+')

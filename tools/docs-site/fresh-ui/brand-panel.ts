@@ -59,6 +59,16 @@ export async function showColors(
         ...(outcome?.parts[scheme] ?? []).map(partRow),
       );
     }
+    for (const field of ['primary', 'primary-dark'] as const) {
+      const mode = field === 'primary' ? 'light' : 'dark';
+      const affected = outcome?.similarErrors?.includes(mode) ||
+        (field === 'primary' && !settings['primary-dark'] &&
+          outcome?.similarErrors?.includes('dark'));
+      const note = q<HTMLElement>(`[data-errors-close="${field}"]`);
+      note.hidden = !affected;
+      note.querySelector('span')!.textContent = affected ? outcome?.errorWarning ?? '' : '';
+      note.querySelector('button')!.hidden = !outcome?.suggestedErrors;
+    }
     if (outcome?.message) {
       const name = settings.primary && !outcome.message.includes('--primary-dark')
         ? 'primary'

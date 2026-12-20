@@ -50,6 +50,9 @@ export interface BrandOutcome {
   readonly darkError?: string;
   /** Another error color, when the brand color is close to the present one. */
   readonly suggestedErrors?: string;
+  /** A warning remains when no other palette would improve the colors. */
+  readonly errorWarning?: string;
+  readonly similarErrors?: readonly CssTokenScheme[];
 }
 
 /** A color in hex, in whatever way it was written. Text that is not an opaque color throws. */
@@ -150,6 +153,9 @@ export function applyBrand(
       lightError: result.lightError,
       darkError: result.darkError,
       suggestedErrors: result.suggestedErrors,
+      similarErrors: result.similarErrors,
+      errorWarning: result.similarErrors &&
+        `The brand and error colors may look alike in ${result.similarErrors.join(' and ')} mode.`,
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),

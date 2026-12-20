@@ -75,6 +75,9 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
       'ns2_studio-ledger.primary-3550c8',
       'ns2_studio-cloud.primary-0f7a5a.sidebar-dark.topbar-brand.scheme-dark.errors-magenta',
       'ns2_studio-cloud.sidebar-page.topbar-light.scheme-light.errors-orange',
+      'ns2_studio-cloud.sidebar-dark',
+      'ns2_studio-cloud.topbar-page',
+      'ns2_studio-cloud.sidebar-brand.topbar-brand',
       'ns2_studio-cloud.scheme-dark',
       'ns2_liquid.gray-mist.ground-tinted',
       'ns2_studio-cloud.body-figtree.heading-newsreader',
@@ -91,7 +94,7 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
     const after = [await css(), await metadata(), (await config()).iconLibrary];
     assertEquals(after, before, `A token build keeps ${code}`);
   }
-  assertEquals(looks.size, 17, 'Every code is an own look');
+  assertEquals(looks.size, 20, 'Every code is an own look');
 });
 
 Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
@@ -275,9 +278,32 @@ Deno.test('a block of an earlier ui:theme without a record is reported and not l
     ...await applyBrandTheme({ root: '/app', radius: 'soft', dryRun: true }, deps),
     dryRun: false,
     changed: true,
+    cssChanged: true,
     kept: ['font'],
     replacedUnrecorded: false,
   });
+});
+
+Deno.test('a saved mode never masks an unrecorded block or drops it on a plain preset', async () => {
+  const { deps, apply, read, css, config } = await app();
+  await apply('ns2_studio-cloud.sidebar-dark.scheme-dark');
+  const before = await css();
+  const {settings: _settings, ...old} = await config();
+  await deps.fs.writeFile('/app/components.json', JSON.stringify(old));
+  assertEquals((await read()).code, 'ns2_studio-cloud.scheme-dark');
+  assertStringIncludes((await read()).notes[0], 'not recorded');
+  await apply('studio-cloud');
+  assertEquals(await css(), before);
+  await applyBrandTheme({root:'/app',scheme:'light'},deps);
+  assertEquals(await css(), before);
+  assertEquals((await read()).code, 'ns2_studio-cloud.scheme-light');
+  assertStringIncludes((await read()).notes[0], 'not recorded');
+  await assertRejects(() => apply('studio-utility'), Error, '--force');
+  assertEquals(await css(), before);
+  const replaced = await apply('ns2_studio-cloud');
+  assert('warnings' in replaced);
+  assert(replaced.warnings?.some(w => w.includes('no record')));
+  assertEquals(await read(), {code:'ns2_studio-cloud',notes:[]});
 });
 
 Deno.test('a record without a block in the stylesheet does not count and goes away', async () => {

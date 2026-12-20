@@ -31,6 +31,9 @@ export interface ApplyBrandThemeResult {
   readonly target: string;
   readonly dryRun: boolean;
   readonly changed: boolean;
+  /** Metadata can change even when the stylesheet stays the same. */
+  readonly cssChanged: boolean;
+  readonly presetTarget: string;
   /** Every setting that the app has now. */
   readonly settings: UiThemeSettings;
   /** The settings of earlier runs that this run kept. */
@@ -62,21 +65,24 @@ export interface AppThemeState {
   readonly settings?: UiThemeSettings;
   /** Absent when the stylesheet has no complete brand block. */
   readonly themeCss?: string;
+  /** The stylesheet contains an older brand block without matching settings in components.json. */
+  readonly unrecordedCss?: boolean;
 }
 
 /** Write the metadata that the app reads, and only when it changes. Other fields stay. */
 async function syncAppPreset(
   path: string,
-  wanted: { readonly fontImports?: readonly string[]; readonly scheme?: 'light' | 'dark' },
+  wanted: { readonly fontImports?: readonly string[]; readonly scheme?: 'light' | 'dark'; readonly preserveCss?: boolean },
   fs: FileSystemPort,
 ): Promise<boolean> {
   if (!await fs.exists(path)) return false;
   const earlier = JSON.parse(await fs.readFile(path));
   const { fontImports: _fonts, scheme: _scheme, ...others } = earlier;
+  const fontImports = wanted.preserveCss ? earlier.fontImports : wanted.fontImports;
   const next = {
     ...others,
     ...(wanted.scheme ? { scheme: wanted.scheme } : {}),
-    ...(wanted.fontImports ? { fontImports: wanted.fontImports } : {}),
+    ...(fontImports ? { fontImports } : {}),
   };
   const same = JSON.stringify([earlier.scheme, earlier.fontImports]) ===
     JSON.stringify([next.scheme, next.fontImports]);
@@ -91,8 +97,10 @@ async function schemeWarning(
   fs: FileSystemPort,
 ): Promise<string | undefined> {
   const { path } = await project.resolve('routes/_app.tsx');
-  if (!await fs.exists(path) || (await fs.readFile(path)).includes('data-default-scheme')) return;
-  return `routes/_app.tsx does not read the start mode yet. Add \`data-default-scheme\` to <html> with \`scheme\` from ${config.aliases.assets}/${TOKEN_PRESET_FILE}, and let THEME_INIT_SCRIPT read that attribute before matchMedia.`;
+  if (!await fs.exists(path)) return;
+  const shell = (await fs.readFile(path)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+  if (/data-default-scheme\s*=/.test(shell) && /getAttribute\(['"]data-default-scheme['"]\)/.test(shell)) return;
+  return `routes/_app.tsx does not read the start mode yet. Expose the optional scheme from ${config.aliases.assets}/${TOKEN_PRESET_FILE} on the preset in ${config.aliases.lib}/theme.ts. Set data-default-scheme on <html> from the preset. Read it after the saved preference and before the device setting.`;
 }
 
 /** Read the app's own theme settings. Those of the stylesheet count only while their block is in it. */
@@ -129,7 +137,7 @@ export async function readAppThemeState(
     ...(scheme ? { scheme } : {}),
   };
   return {
-    ...(themeCss !== undefined ? { themeCss } : {}),
+    ...(themeCss !== undefined ? { themeCss, unrecordedCss: !hasCssSettings } : {}),
     ...(Object.keys(settings).length > 0 ? { settings } : {}),
   };
 }
@@ -166,7 +174,8 @@ export async function writeBrandTheme(
   config: UiConfig,
   wanted: UiThemeSettings,
   { fs, tokenEngine }: ApplyBrandThemeDependencies,
-): Promise<Pick<ApplyBrandThemeResult, 'target' | 'changed' | 'settings' | 'warnings' | 'brand'>> {
+  preserveCss = false,
+): Promise<Pick<ApplyBrandThemeResult, 'target' | 'changed' | 'cssChanged' | 'presetTarget' | 'settings' | 'warnings' | 'brand'>> {
   const project = await createPathContainment(root, { fs });
   const target = `${config.aliases.assets}/tokens.css`;
   const { path } = await project.resolve(target);
@@ -186,7 +195,16 @@ export async function writeBrandTheme(
     existingCss,
     ...(preset ? { preset } : {}),
   };
-  const brand = tokenEngine?.generateBrandTheme
+  const brand: BrandThemeResult = preserveCss
+    ? {
+      css: existingCss,
+      changedTokens: [],
+      adjustments: [],
+      contrast: tokenEngine?.checkCssContrast
+        ? await tokenEngine.checkCssContrast(existingCss, {preset})
+        : (await import('@netscript/fresh-ui/tokens')).checkTokensCssContrast(existingCss, {preset}),
+    }
+    : tokenEngine?.generateBrandTheme
     ? await tokenEngine.generateBrandTheme(brandInput)
     : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
   const presetTarget = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
@@ -201,7 +219,7 @@ export async function writeBrandTheme(
 
   const presetChanged = await syncAppPreset(
     presetPath,
-    { fontImports: brand.fontImports, scheme },
+    { fontImports: brand.fontImports, scheme, preserveCss },
     fs,
   );
   const loader = `${config.aliases.lib}/theme.ts`;
@@ -217,13 +235,16 @@ export async function writeBrandTheme(
       ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
       : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`),
     scheme && await schemeWarning(project, config, fs),
-    brand.suggestedErrors &&
-    `The brand color is close to the error color, at least for people with a red-green color blindness. Another error color: netscript ui:theme --errors ${brand.suggestedErrors}`,
+    brand.similarErrors &&
+    `The brand and error colors may look alike in ${brand.similarErrors.join(' and ')} mode.` +
+    (brand.suggestedErrors ? ` Try netscript ui:theme --errors ${brand.suggestedErrors}` : ''),
   ].filter((warning) => typeof warning === 'string');
 
   return {
     target,
     changed: cssChanged || presetChanged,
+    cssChanged,
+    presetTarget,
     warnings,
     settings: resolvedSettings(wanted, scheme, brand),
     brand,
@@ -269,16 +290,16 @@ export async function applyBrandTheme(
   };
 
   const plan = planUiWrites(root, fs);
+  const preserveCss = state.unrecordedCss && Object.keys(given).every((key) => key === 'scheme');
   const result = await writeBrandTheme(root, config, { ...earlier, ...given }, {
     ...dependencies,
     fs: plan.fs,
-  });
+  }, preserveCss);
   if (!dryRun) {
     await writeUiConfig(root, { ...config, settings: result.settings }, plan.fs);
     await plan.commit(dependencies.paths);
   }
   const kept = Object.keys(earlier).filter((name) => !(name in given));
-  const { scheme: _scheme, ...recorded } = config.settings ?? {};
-  const replacedUnrecorded = state.themeCss !== undefined && Object.keys(recorded).length === 0;
+  const replacedUnrecorded = !!state.unrecordedCss && result.cssChanged;
   return { ...result, dryRun, kept, replacedUnrecorded };
 }

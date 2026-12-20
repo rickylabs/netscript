@@ -352,11 +352,7 @@ function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces'])
       key,
       title,
       FROM_THEME,
-      `<div class="ns-color">${body}<div class="ns-color__row"><input type="color" data-color-picker="${key}" aria-label="${title}: picker" value="${color}"><input type="text" data-color-field="${key}" aria-label="${title}: value" aria-describedby="ns-${key}-message ns-${key}-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Hex, OKLCH or a CSS name"></div><p class="ns-color__message" data-tone="error" id="ns-${key}-message" role="status" data-color-message="${key}"></p>${
-        key === 'primary'
-          ? '<p class="ns-hint" data-errors-close hidden>This color looks like the color of errors, at least for people with a red-green color blindness. <button type="button" class="ns-text-button" data-use-errors>Change the error color</button></p>'
-          : ''
-      }<dl class="ns-parts" data-color-parts="${scheme}"></dl><p class="ns-hint" id="ns-${key}-hint">${hint}</p></div>`,
+      `<div class="ns-color">${body}<div class="ns-color__row"><input type="color" data-color-picker="${key}" aria-label="${title}: picker" value="${color}"><input type="text" data-color-field="${key}" aria-label="${title}: value" aria-describedby="ns-${key}-message ns-${key}-warning ns-${key}-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Hex, OKLCH or a CSS name"></div><p class="ns-color__message" data-tone="error" id="ns-${key}-message" role="status" data-color-message="${key}"></p><p class="ns-hint" data-errors-close="${key}" hidden><span id="ns-${key}-warning"></span> <button type="button" class="ns-text-button" data-use-errors="${key}">Change the error color</button></p><dl class="ns-parts" data-color-parts="${scheme}"></dl><p class="ns-hint" id="ns-${key}-hint">${hint}</p></div>`,
       {
         own: true,
         words: 'color accent primary buttons links hex oklch contrast readable',
@@ -501,7 +497,7 @@ function errorSetting(preset: PresetChoice, samples: ComponentCatalog['surfaces'
     FROM_THEME,
     `<div class="ns-color">${
       choices('errors', 'Error color', options)
-    }<p class="ns-hint">For error messages, fields with a mistake and delete buttons.</p></div>`,
+    }<p class="ns-hint">Applies to error messages, invalid fields and delete buttons.</p></div>`,
     {
       own: true,
       words: 'destructive danger red mistake delete',
@@ -536,7 +532,7 @@ function areaSettings(preset: PresetChoice): string {
       FROM_THEME,
       `<div class="ns-color"><div class="ns-areas" data-area-colors${colors}>${
         choices('area', title, options)
-      }</div><p class="ns-hint">Text, lines and buttons inside it get matching colors.</p></div>`,
+      }</div><p class="ns-hint">Page follows the page background. Brand uses a darker shade in dark mode.</p></div>`,
       { own: true, words: `color background ${words}`, visual: picture('theme', 'ns-chip ') },
     );
   }).join('');
@@ -550,7 +546,7 @@ function areaSettings(preset: PresetChoice): string {
     'Device',
     `<div class="ns-color">${
       choices('mode', 'Start mode', modes)
-    }<p class="ns-hint">For a visitor who has not chosen a mode. Device takes the one of the computer or phone.</p></div>`,
+    }<p class="ns-hint">New visitors start in this mode. Device follows their system setting.</p></div>`,
     { own: true, words: 'light dark scheme system' },
   );
 }

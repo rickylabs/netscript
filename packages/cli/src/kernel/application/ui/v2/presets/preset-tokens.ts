@@ -37,7 +37,8 @@ export async function stageUiPresetTokens(input: {
   const own = wholeTheme ? await readAppThemeState(root, config, plan.fs) : {};
   const wanted = wholeTheme ? input.settings ?? own.settings : undefined;
   // Known settings are written again for the new theme. A block without a record stays as it is.
-  if (wanted && own.themeCss !== undefined) {
+  const preserveUnknown = !input.settings && own.unrecordedCss;
+  if (wanted && !preserveUnknown && own.themeCss !== undefined) {
     const app = await createTokenContainment(root, plan.fs);
     const stylesheet = await app.resolve(`${config.aliases.assets}/tokens.css`);
     await plan.fs.writeFile(stylesheet.path, own.themeCss);
@@ -91,7 +92,7 @@ export async function stageUiPresetTokens(input: {
     );
   }
   // A code without settings also drops the start mode and the fonts of the earlier look.
-  const brand = wanted
+  const brand = wanted && !preserveUnknown
     ? await writeBrandTheme(root, config, wanted, { fs: plan.fs, tokenEngine: deps.tokenEngine })
     : undefined;
   const settings = brand?.settings ?? wanted;
@@ -106,7 +107,7 @@ export async function stageUiPresetTokens(input: {
         }. \`netscript ui:theme --reset\` drops them.`,
       ]
       : []),
-    ...(input.settings && own.themeCss !== undefined && !own.settings
+    ...(input.settings && own.unrecordedCss
       ? [
         `The code replaced the brand settings in ${config.aliases.assets}/tokens.css. They had no record in components.json.`,
       ]

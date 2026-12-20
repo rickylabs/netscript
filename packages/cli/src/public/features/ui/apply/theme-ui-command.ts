@@ -17,7 +17,7 @@ export interface UiThemeCommandDependencies {
 
 /** The settings of `ui:theme`, with the names of a theme code. The generator checks the values. */
 const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, string]>> = {
-  primary: ['color', 'Brand color, for example #2563eb or oklch(55% 0.19 260)'],
+  primary: ['color', 'Brand color (opaque hex, CSS name, rgb(), hsl() or oklch())'],
   'primary-dark': [
     'color',
     'Brand color in dark mode (default: --primary, made lighter if it is hard to see there)',
@@ -60,7 +60,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const command = new Command()
     .name('ui:theme')
     .description(
-      'Set the colors, grays, fonts and corner radius of an app, with a WCAG AA contrast check',
+      'Set colors, start mode, fonts and corner radius. Check color contrast against WCAG AA',
     );
   for (const [name, [value, description]] of Object.entries(SETTING_OPTIONS)) {
     command.option(`--${name} <${value}:string>`, description);
@@ -106,6 +106,13 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               lightPrimaryFg: result.brand.lightPrimaryFg,
               darkPrimary: result.brand.darkPrimary,
               darkPrimaryFg: result.brand.darkPrimaryFg,
+              gray: result.brand.gray,
+              tint: result.brand.tint,
+              ground: result.brand.ground,
+              body: result.brand.body,
+              heading: result.brand.heading,
+              labelFont: result.brand.labelFont,
+              numberFont: result.brand.numberFont,
               fontImports: result.brand.fontImports,
               radius: result.brand.radius,
               font: result.brand.font,
@@ -125,11 +132,13 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       }
       for (const warning of result.warnings) print(warning);
       const mode = result.dryRun ? '[dry-run] Would update' : 'Updated';
-      const summary = result.changed
-        ? Object.keys(result.settings).length > 0
+      const summary = result.cssChanged
+        ? result.brand.changedTokens.length > 0
           ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
           : `${mode} ${result.target} to the values of the theme.`
-        : `No brand token changes needed in ${result.target}.`;
+        : result.changed
+        ? `${mode} the start mode in ${result.presetTarget} to ${result.settings.scheme ?? 'device'}.`
+        : 'No theme changes needed.';
       print(summary);
       const primaries = [
         ...(result.brand.lightPrimary

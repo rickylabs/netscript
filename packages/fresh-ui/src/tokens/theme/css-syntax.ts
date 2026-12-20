@@ -14,11 +14,13 @@ export type { ParsedGeneratedSelector };
 export const AREA_SELECTOR_SUFFIXES: Readonly<Record<ThemeAreaName, readonly string[]>> = {
   sidebar: [
     ".ns-dashboard:not([data-sidebar-presentation='top']) > .ns-dashboard__sidebar",
+    // SidebarToggle opens only the mobile drawer and closes it on a desktop resize.
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar[data-state='open']",
   ],
   topbar: [
     '.ns-dashboard__topbar',
     ".ns-dashboard[data-sidebar-presentation='top']::before",
-    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar",
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open'])",
   ],
 };
 

@@ -93,6 +93,7 @@ Deno.test('ui:theme accepts any brand color, takes a separate dark color and lis
   const surfacePayload = JSON.parse(
     await run('--gray', 'sand', '--tint', 'high', '--ground', 'tinted', '--json'),
   );
+  assertEquals([surfacePayload.gray, surfacePayload.tint, surfacePayload.ground], ['sand','high','tinted']);
   assertEquals(surfacePayload.settings, {
     primary: '#ffd400',
     'primary-dark': '#7c3aed',
@@ -419,7 +420,7 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   };
 
   // Without own fonts, assets/theme-preset.json stays byte-for-byte unchanged.
-  await run('--primary', '#0f7a5a');
+  await run('--primary', '#2563eb');
   assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
 
   // Applying catalog fonts writes exact resolved fontImports into theme-preset.json.
@@ -437,12 +438,14 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
     ),
   );
   assertEquals(payload.settings, {
-    primary: '#0f7a5a',
+    primary: '#2563eb',
     body: 'inter',
     heading: 'newsreader',
     'label-font': 'space-mono',
     'number-font': 'geist-mono',
   });
+  assertEquals([payload.body, payload.heading, payload.labelFont, payload.numberFont],
+    ['inter','newsreader','space-mono','geist-mono']);
   assertEquals(payload.fontImports, [
     'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
     'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap',
@@ -549,19 +552,21 @@ Deno.test('ui:theme supports sidebar, topbar, scheme, and errors, prints hints, 
 
   // Brand color close to error color prints a hint with the command to change it.
   const closeOut = await run('--primary', '#dc2626');
-  assertStringIncludes(closeOut, 'close to the error color');
+  assertStringIncludes(closeOut, 'may look alike');
   assertStringIncludes(closeOut, 'netscript ui:theme --errors magenta');
 
   // Switching errors to magenta resolves the closeness hint.
   const resolvedOut = await run('--errors', 'magenta');
   assert(
-    !resolvedOut.includes('close to the error color'),
+    !resolvedOut.includes('may look alike'),
     'hint clears once error color separates',
   );
   assertStringIncludes(resolvedOut, 'errors: magenta');
 
   // Setting --scheme writes theme-preset.json and prints a note for older _app.tsx without editing it.
   const schemeOut = await run('--scheme', 'dark');
+  assertStringIncludes(schemeOut, 'start mode in assets/theme-preset.json to dark');
+  assert(!schemeOut.includes('0 brand tokens'));
   assertStringIncludes(schemeOut, 'scheme: dark');
   assertStringIncludes(schemeOut, 'routes/_app.tsx does not read the start mode yet.');
   assertEquals(
@@ -640,6 +645,14 @@ Deno.test('_app.tsx template THEME_INIT_SCRIPT respects visitor choice over sche
   // Visitor choice always wins.
   assertEquals(evalInit({ saved: 'light', defaultScheme: 'dark', osLight: false }), 'light');
   assertEquals(evalInit({ saved: 'dark', defaultScheme: 'light', osLight: true }), 'dark');
+  const settings = await Deno.readTextFile(
+    new URL('../../assets/app/islands/SettingsForm.tsx.template', import.meta.url),
+  );
+  assertStringIncludes(settings, 'localStorage.setItem(APPEARANCE_KEY, appearance)');
+  assert(!settings.includes('removeItem(APPEARANCE_KEY)'));
+  assertEquals(evalInit({ saved: 'system', defaultScheme: 'dark', osLight: true }), 'light');
+  assertEquals(evalInit({ saved: 'system', defaultScheme: 'light', osLight: false }), 'dark');
+  assertEquals(evalInit({ saved: 'invalid', defaultScheme: 'dark', osLight: true }), 'dark');
   // Configured scheme wins over OS for a new visitor.
   assertEquals(evalInit({ defaultScheme: 'dark', osLight: true }), 'dark');
   assertEquals(evalInit({ defaultScheme: 'light', osLight: false }), 'light');

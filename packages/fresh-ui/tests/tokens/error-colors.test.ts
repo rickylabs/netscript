@@ -8,7 +8,6 @@ import {
   ERROR_PALETTE_HUES,
   errorColorIsClose,
   isErrorRole,
-  suggestedErrorPalette,
 } from '../../src/tokens/theme/error-colors.ts';
 import { hueDistance } from '../../src/tokens/theme/gray-roles.ts';
 import { generateBrandTheme } from '../../tokens.ts';
@@ -113,8 +112,7 @@ Deno.test('errorColorIsClose detects normal and red-green vision collisions with
   assert(!errorColorIsClose('#202020', defaultError), 'near black');
 
   // Switching to suggested alternative resolves the collision.
-  assertEquals(suggestedErrorPalette('#dc2626', defaultError), 'magenta');
-  assertEquals(suggestedErrorPalette('#db2777', defaultError), 'orange');
+  assert(errorColorIsClose('#777777', '#bd318d'), 'gray can resemble magenta');
   assert(!errorColorIsClose('#dc2626', '#bf238e'), 'red primary vs magenta error');
 
   // Invalid palette rejected.
@@ -128,4 +126,26 @@ Deno.test('errorColorIsClose detects normal and red-green vision collisions with
     Error,
     'expected one of orange, crimson, magenta',
   );
+});
+
+Deno.test('error suggestions consider both modes and stop at the most distinct palette', async () => {
+  const preset = 'studio-cloud';
+  const existingCss = (await loadAllPresetCss()).get(preset)!;
+  for (const primary of ['#dc2626', '#0f7a5a', '#be123c', '#db2777']) {
+    for (const errors of [undefined, ...THEME_ERROR_PALETTES]) {
+      const first = generateBrandTheme({ existingCss, preset, primary, errors });
+      if (!first.suggestedErrors) continue;
+      assert(first.similarErrors?.length);
+      assert(first.suggestedErrors !== errors);
+      const next = generateBrandTheme({
+        existingCss,
+        preset,
+        primary,
+        errors: first.suggestedErrors,
+      });
+      assertEquals(next.suggestedErrors, undefined, primary);
+    }
+  }
+  const dark = generateBrandTheme({ existingCss, preset, primaryDark: '#dc2626' });
+  assertEquals(dark.similarErrors, ['dark']);
 });
