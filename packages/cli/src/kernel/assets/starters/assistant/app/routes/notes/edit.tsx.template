@@ -1,0 +1,60 @@
+/** Change a note or delete it. */
+import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { pageData } from '@app/lib/calls.ts';
+import { loadNote, noteAddress, type NoteForm, noteForm, submitNote } from '@app/lib/notes.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { NoteFields } from '../../../(_components)/note-form.tsx';
+import { ReportSection } from '../../../(_components)/report-parts.tsx';
+
+interface EditNoteProps {
+  readonly open: Awaited<ReturnType<typeof loadNote>>;
+  readonly form?: NoteForm;
+}
+
+function EditNoteView({ open, form }: EditNoteProps) {
+  if (open.state !== 'ready') {
+    return (
+      <EmptyState
+        class='workspace-empty'
+        heading={open.state === 'missing'
+          ? 'This note does not exist'
+          : 'The note is not available'}
+      >
+        <p>
+          {open.state === 'missing'
+            ? 'Perhaps you have deleted it.'
+            : 'Start the assistant service, then reload this page.'}
+        </p>
+      </EmptyState>
+    );
+  }
+  const note = open.data;
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Edit note' description={note.title} />
+      <NoteFields form={form ?? noteForm(note)} submit='Save' back={noteAddress(note)} />
+      <ReportSection title='Delete note' text='You cannot undo it.'>
+        <form method='post' f-client-nav={false}>
+          <Button type='submit' variant='destructive' name='remove' value='yes'>Delete note</Button>
+        </form>
+      </ReportSection>
+    </div>
+  );
+}
+
+export const editNotePage = definePage().withRoute(appRoutes.editNote)
+  .withMeta(() => ({ title: 'Edit note | {{projectName}}' }))
+  .withLayer('note', EditNoteView, {
+    loader: (ctx) => ctx.data as EditNoteProps,
+  })
+  .withLayout((slots) => slots.note())
+  .withHandler('GET', async (ctx) => pageData(await loadNote(ctx.req, ctx.params.note ?? '')))
+  .withHandler('POST', async (ctx) => {
+    const id = ctx.params.note ?? '';
+    const form = await submitNote(ctx.req, id);
+    return form instanceof Response ? form : pageData(await loadNote(ctx.req, id), { form });
+  })
+  .build();
+export const { handler, default: page } = editNotePage;
+export { page as default };

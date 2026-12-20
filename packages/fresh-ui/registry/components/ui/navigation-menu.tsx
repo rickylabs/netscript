@@ -2,10 +2,11 @@
  * @component NavigationMenu
  * @layer 2
  * @depends theme-seed location-marker
- * @description Native links and exclusive details disclosures for site navigation.
+ * @description Links for the top of a website. Groups open as menus, one at a time.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import { LocationMarker } from './location-marker.tsx';
 
@@ -94,7 +95,7 @@ export function NavigationMenu(
                     )}
                     <span data-scope='navigation-menu' data-part='label'>{item.label}</span>
                     <span data-scope='navigation-menu' data-part='chevron' aria-hidden='true'>
-                      ⌄
+                      <Icon name='chevron-down' />
                     </span>
                   </summary>
                   <div data-scope='navigation-menu' data-part='viewport'>

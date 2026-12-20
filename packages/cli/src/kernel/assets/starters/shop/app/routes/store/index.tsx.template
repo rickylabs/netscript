@@ -1,0 +1,59 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
+/** The first page of the shop. */
+import { Button } from '@app/components/ui/mod.ts';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { loadNewProducts, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { StoreFrame, StoreUnavailable } from './(_components)/store-frame.tsx';
+import { ProductGrid } from './(_components)/store-products.tsx';
+
+interface HomeProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly products: Awaited<ReturnType<typeof loadNewProducts>>;
+  readonly locale?: string;
+}
+
+function HomePage({ header, products, locale }: HomeProps) {
+  if (products.state !== 'ready') return <StoreFrame header={header}><StoreUnavailable /></StoreFrame>;
+  const { data, categories, total } = products.data;
+  const featured = data.find((item) => item.slug === 'form-oak-chair') ?? data[0];
+  const selection = ['form-oak-chair', 'merino-wool-throw', 'arc-desk-lamp', 'ridge-ceramic-vase'];
+  const priority = (slug: string) => selection.includes(slug) ? selection.indexOf(slug) : selection.length;
+  const productsInOrder = data.toSorted((a,b) => priority(a.slug) - priority(b.slug));
+  return (
+    <StoreFrame header={header} categories={categories}>
+      <section class='store-hero'>
+        <div>
+          <span class='store-kicker'>The winter edit　 /　 01</span>
+          <h1>A softer place <br />to land.</h1>
+          <p>Natural oak, brushed wool and warm pools of light.</p>
+          <Button type='link' size='lg' href={featured ? appRoutes.product.href({ path: { slug: featured.slug } }) : appRoutes.catalogue.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Shop the edit</Button>
+        </div>
+        <img src='/pictures/studio.svg' alt='A solid oak chair with folded wool throws and a pendant light' />
+      </section>
+      <section class='store-section' id='collection'>
+        <header>
+          <h2>Shop all</h2>
+          <span class='store-muted'>{total === 1 ? '1 product' : `${total} products`}</span>
+          <a class='store-browse' href={appRoutes.catalogue.href()}>Filter and sort</a>
+        </header>
+        {data.length ? <ProductGrid products={productsInOrder} locale={locale} eager={4} /> : <p>No products yet.</p>}
+        {data.length < total && <a href={appRoutes.catalogue.href()}>Show all {total} products <Icon name='arrow-right' /></a>}
+      </section>
+    </StoreFrame>
+  );
+}
+
+export const homePage = definePage().withRoute(appRoutes.home)
+  .withMeta(() => ({ title: '{{projectName}}' }))
+  .withLayer('home', HomePage, {
+    loader: async (ctx) => ({
+      header: storeHeader(ctx.req),
+      products: await loadNewProducts(ctx.req),
+      locale: scaffoldLocale(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.home()).build();
+export const { default: page } = homePage;
+export { page as default };

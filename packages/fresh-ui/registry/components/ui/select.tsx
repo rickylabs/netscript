@@ -2,7 +2,7 @@
  * @component Select
  * @layer 2
  * @depends theme-seed
- * @description Native select wrapper with token-driven focus and error states.
+ * @description Native select in the style of the theme.
  */
 
 import type { SelectHTMLAttributes, VNode } from 'preact';
@@ -52,6 +52,7 @@ export function Select({
 
   return (
     <select
+      aria-invalid={error || undefined}
       {...props}
       value={value}
       defaultValue={defaultValue}

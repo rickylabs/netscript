@@ -107,14 +107,29 @@
   font: 11px var(--ns-font-eyebrow, var(--ns-font-mono));
   cursor: pointer;
 }
-.ns-cmdk__close-label { display: none; }
-.ns-cmdk__close-key { font-family: var(--ns-font-mono); }
-.ns-cmdk__item { border-inline-start: 2px solid transparent; }
-.ns-cmdk__item[data-highlighted='true'] { border-inline-start-color: var(--ns-fg); }
+.ns-cmdk__close-label {
+  display: none;
+}
+.ns-cmdk__close-key {
+  font-family: var(--ns-font-mono);
+}
+.ns-cmdk__item {
+  border-inline-start: 2px solid transparent;
+}
+.ns-cmdk__item[data-highlighted='true'] {
+  border-inline-start-color: var(--ns-fg);
+}
 @media (max-width: 640px) {
-  .ns-cmdk__close { min-width: 44px; min-height: 36px; }
-  .ns-cmdk__close-key { display: none; }
-  .ns-cmdk__close-label { display: inline; }
+  .ns-cmdk__close {
+    min-width: 44px;
+    min-height: 36px;
+  }
+  .ns-cmdk__close-key {
+    display: none;
+  }
+  .ns-cmdk__close-label {
+    display: inline;
+  }
 }
 
 .ns-cmdk__list {
@@ -250,7 +265,7 @@
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='command-palette'][data-part='root'] {
     border-radius: var(--ns-radius-card);

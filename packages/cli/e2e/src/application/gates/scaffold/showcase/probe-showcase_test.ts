@@ -1,6 +1,10 @@
 import { assertEquals } from '@std/assert';
 import { renderedOrderActivity } from './probe-showcase.ts';
-import { createShowcaseSuite } from '../../../../../suites/scaffold/showcase-suite.ts';
+import {
+  createAnalyticsSuite,
+  createAssistantSuite,
+  createShowcaseSuite,
+} from '../../../../../suites/scaffold/starter-suites.ts';
 import { GATE } from '../../../../domain/cli-surface.ts';
 
 Deno.test('showcase requires its order in the ready stream panel, excluding scripts and unrelated rows', () => {
@@ -23,14 +27,38 @@ Deno.test('showcase requires its order in the ready stream panel, excluding scri
   );
 });
 
-Deno.test('showcase suite follows init/setup/start without background wiring fixtures', () => {
+Deno.test('the suites of the starters follow init/setup/start without background wiring fixtures', () => {
   assertEquals(createShowcaseSuite().gates.map((gate) => gate.id), [
     GATE.SHOWCASE_INIT,
     GATE.SHOWCASE_SETUP,
     GATE.SHOWCASE_CHECK,
     GATE.SHOWCASE_BUILD,
+    GATE.GENERATED_APP_CHECK,
     GATE.SHOWCASE_START,
     GATE.SHOWCASE_WALKTHROUGH,
     GATE.CLEANUP_ASPIRE_STOP,
   ]);
+  const others = [
+    [createAssistantSuite, 'ASSISTANT'],
+    [createAnalyticsSuite, 'ANALYTICS'],
+  ] as const;
+  for (const [createSuite, starter] of others) {
+    const gates = createSuite().gates.map((gate) => gate.id);
+    assertEquals(gates, [
+      GATE[`${starter}_INIT`],
+      GATE[`${starter}_SETUP`],
+      GATE[`${starter}_CHECK`],
+      GATE[`${starter}_BUILD`],
+      GATE.GENERATED_APP_CHECK,
+      GATE[`${starter}_DATABASE`],
+      GATE[`${starter}_START`],
+      GATE[`${starter}_WALKTHROUGH`],
+      GATE.CLEANUP_ASPIRE_STOP,
+    ]);
+    // Only SQLite can copy the seeded database before the app starts.
+    assertEquals(
+      createSuite({ database: 'postgres' }).gates.map((gate) => gate.id),
+      gates.filter((gate) => gate !== GATE[`${starter}_DATABASE`]),
+    );
+  }
 });

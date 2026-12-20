@@ -43,6 +43,11 @@ export const POST_V1_COMPONENTS: readonly string[] = [
   'anchor-nav',
   'ruled-grid',
   'hero',
+  'action-bar',
+  'product-card',
+  'price',
+  'quantity',
+  'facts',
 ];
 
 /** Non-component support and agent-UI items added after the frozen v1 baseline. */
@@ -83,6 +88,16 @@ export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
   'tool-call-card',
   'form-field',
   'inline-notice',
+  'checkbox',
+  'desktop-window-chrome',
+  'dropzone',
+  'model-selector',
+  'search',
+  'stats-grid',
+  'sidebar-toggle',
+  'toast',
+  'icon-button',
+  'filter-form',
 ] as const;
 
 /** Explicit new copied dependencies for audited existing components. */
@@ -92,6 +107,7 @@ export const LEGACY_REGISTRY_DEPENDENCY_REPAIRS: Readonly<Record<string, readonl
   'desktop-window-chrome': ['cn'],
   'desktop-tray-menu': ['cn'],
   'sidebar-shell': ['sidebar-support'],
+  'filter-form': ['cn', 'badge', 'button', 'icon-button'],
 };
 
 /** The registry and its package-owned runtime must install at the same release. */

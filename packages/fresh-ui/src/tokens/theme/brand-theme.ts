@@ -1,6 +1,16 @@
 import Color from 'npm:colorjs.io@0.5.2';
+import { roleRegistry } from '../assets/quality.generated.ts';
+import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { deriveBrandColors } from './brand-colors.ts';
-import { BRAND_RADIUS_KNOBS, normalizeBrandFontStack, parseBrandColor } from './brand-inputs.ts';
+import {
+  BRAND_RADIUS_KNOBS,
+  normalizeBrandFontStack,
+  parseBrandColor,
+  parseCatalogFontOption,
+  parseSurfaceGray,
+  parseSurfaceGround,
+  parseSurfaceTint,
+} from './brand-inputs.ts';
 import {
   collectReferencedCustomProps,
   hexOf,
@@ -9,13 +19,16 @@ import {
 } from './color-math.ts';
 import { closestShade } from './contrast-shades.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
-import { checkSegmentedTokensCssContrast } from './css-contrast.ts';
+import { belongsToTheme, checkSegmentedTokensCssContrast } from './css-contrast.ts';
 import { lineAtOffset } from './css-syntax.ts';
+import { deriveFontRoleDeclarations, resolveThemeFontImports } from './font-roles.ts';
 import {
   parseGeneratedBlock,
   type SegmentedTokensCss,
   segmentTokensCss,
 } from './generated-blocks.ts';
+import { type ColorOfRole, correctRegisteredPairs } from './registered-pairs.ts';
+import { deriveSurfaceColors } from './surface-colors.ts';
 import {
   BRAND_RADIUS_PRESETS,
   BRAND_THEME_END_MARKER,
@@ -47,6 +60,9 @@ const BRAND_ROOTS: ReadonlySet<string> = new Set([
   '--ns-accent-border',
   '--ns-ring',
 ]);
+
+/** A value that is only a reference to another role. */
+const REFERENCE = /^\s*var\(\s*--ns-([\w-]+)\s*\)\s*$/;
 
 /**
  * One correction can uncover the next, because a role can refer to a corrected role. The themes
@@ -109,7 +125,8 @@ function brandSections(
   const rules = (layer: keyof SchemeLayers): string =>
     SCHEMES.filter((scheme) => Object.keys(layers[scheme][layer]).length > 0)
       .map((scheme) => formatBlock(selectors[scheme], layers[scheme][layer]))
-      .join('\n\n');
+      .join('\n\n')
+      .replace(/^(?=.)/gm, '  ');
   const sections = SCHEMES.map((scheme) => formatBlock(selectors[scheme], layers[scheme].base));
   const oklch = rules('oklch');
   const mix = rules('mix');
@@ -155,10 +172,32 @@ function failureKey(failure: CssContrastFailure): string {
   return `${failure.scheme}/${failure.pair}/${detail}`;
 }
 
+/** Give a role another shade, and note the color that was asked for first. */
+function correctRole(
+  layers: BrandLayers,
+  adjustments: BrandColorAdjustment[],
+  { scheme, role, requested, applied, minimum }: BrandColorAdjustment,
+): void {
+  const shade = new Color(applied);
+  const prop = `--ns-${role}`;
+  layers[scheme].base[prop] = hexOf(shade);
+  layers[scheme].oklch[prop] = oklchCssOf(shade);
+  delete layers[scheme].mix[prop];
+  // A role that moves twice stays one entry.
+  const index = adjustments.findIndex((entry) => entry.scheme === scheme && entry.role === role);
+  adjustments.splice(index < 0 ? adjustments.length : index, 1, {
+    scheme,
+    role,
+    requested: adjustments[index]?.requested ?? requested,
+    applied,
+    minimum,
+  });
+}
+
 /**
  * Move every failing foreground to its closest passing shade. Returns whether a role changed.
  *
- * This covers roles that the brand rules do not know, such as a role of one theme or of the
+ * This covers roles that the registry of contrast pairs does not know, such as a role of the
  * application that refers to the brand color on a ground of its own.
  */
 function repairForegrounds(
@@ -172,10 +211,9 @@ function repairForegrounds(
   let changed = false;
   for (const id of failing) {
     const [scheme, role] = id.split('/') as [CssTokenScheme, string];
-    const prop = `--ns-${role}`;
-    const value = layers[scheme].base[prop] ?? expression(scheme, role) ?? '';
+    const value = layers[scheme].base[`--ns-${role}`] ?? expression(scheme, role) ?? '';
     // A reference to another failing role is correct as soon as that role is.
-    const alias = value.match(/^var\(--ns-([\w-]+)\)$/)?.[1];
+    const alias = value.match(REFERENCE)?.[1];
     if (alias && failing.has(`${scheme}/${alias}`)) continue;
     const rows = report.results.filter((row) =>
       row.scheme === scheme && row.foregroundRole === role && !row.reason
@@ -189,22 +227,35 @@ function repairForegrounds(
       minimum,
     );
     if (!shade) continue;
-    layers[scheme].base[prop] = hexOf(shade);
-    layers[scheme].oklch[prop] = oklchCssOf(shade);
-    delete layers[scheme].mix[prop];
-    // A role that moves twice stays one entry, with the color that was asked for first.
-    const index = adjustments.findIndex((entry) => entry.scheme === scheme && entry.role === role);
-    const requested = adjustments[index]?.requested ?? failed.foreground;
-    adjustments.splice(index < 0 ? adjustments.length : index, 1, {
+    correctRole(layers, adjustments, {
       scheme,
       role,
-      requested,
+      requested: failed.foreground,
       applied: hexOf(shade),
       minimum,
     });
     changed = true;
   }
   return changed;
+}
+
+/** Read the colors of a set of declarations. Each role is resolved once. */
+function colorReader(
+  properties: Readonly<Record<string, string>>,
+  scheme: CssTokenScheme,
+): ColorOfRole {
+  const memo = new Map<string, Color | null>();
+  const known = new Map<string, Color | undefined>();
+  return (role) => {
+    if (!known.has(role)) {
+      const value = properties[`--ns-${role}`];
+      known.set(
+        role,
+        value ? resolveCssColorExpression(value, properties, scheme, new Set(), memo) : undefined,
+      );
+    }
+    return known.get(role);
+  };
 }
 
 /**
@@ -228,11 +279,35 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       `Invalid --radius "${input.radius}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
     );
   }
+  if (input.font !== undefined && input.body !== undefined) {
+    throw new Error(
+      'Choose either --body for a font of the catalog or --font for another font, not both.',
+    );
+  }
   const fontStack = input.font !== undefined ? normalizeBrandFontStack(input.font) : undefined;
+  const bodyFont = input.body !== undefined
+    ? parseCatalogFontOption(input.body, '--body')
+    : undefined;
+  const headingFont = input.heading !== undefined
+    ? parseCatalogFontOption(input.heading, '--heading')
+    : undefined;
+  const labelFont = input.labelFont !== undefined
+    ? parseCatalogFontOption(input.labelFont, '--label-font')
+    : undefined;
+  const numberFont = input.numberFont !== undefined
+    ? parseCatalogFontOption(input.numberFont, '--number-font')
+    : undefined;
+  const hasCatalogFont = bodyFont !== undefined || headingFont !== undefined ||
+    labelFont !== undefined || numberFont !== undefined;
   const primary = input.primary !== undefined ? parseBrandColor(input.primary) : undefined;
   const ownDark = input.primaryDark !== undefined
     ? parseBrandColor(input.primaryDark, '--primary-dark')
     : undefined;
+  const gray = input.gray !== undefined ? parseSurfaceGray(input.gray) : undefined;
+  const tint = input.tint !== undefined ? parseSurfaceTint(input.tint) : undefined;
+  const ground = input.ground !== undefined ? parseSurfaceGround(input.ground) : undefined;
+  const hasSurfaceChange = gray !== undefined || ground !== undefined ||
+    (tint !== undefined && tint !== 'medium');
 
   const eol = input.existingCss.includes('\r\n') ? '\r\n' : '\n';
   const { withoutBrand: baseCss } = extractBrandThemeBlock(input.existingCss);
@@ -255,6 +330,12 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     return visit(`--ns-${role}`);
   };
 
+  const { language, flavor } = resolved.context;
+  const presets = new Set(
+    TOKEN_PRESETS.filter((preset) => preset.language === language && preset.flavor === flavor)
+      .map(({ id }) => id),
+  );
+
   const layers: BrandLayers = {
     light: { base: {}, oklch: {}, mix: {} },
     dark: { base: {}, oklch: {}, mix: {} },
@@ -263,25 +344,65 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const solved: Partial<Record<CssTokenScheme, { primary: string; foreground: string }>> = {};
   for (const scheme of SCHEMES) {
     const color = scheme === 'dark' ? ownDark ?? primary : primary;
+    const theme = resolved[scheme].customProps;
+    const themeColor = colorReader(theme, scheme);
+    const layer = layers[scheme];
+    const current = () => ({ ...theme, ...layer.base, ...layer.oklch, ...layer.mix });
+
+    if (hasSurfaceChange) {
+      const surfaces = deriveSurfaceColors({
+        scheme,
+        gray,
+        tint,
+        ground,
+        // A role that the application added to the stylesheet keeps its color.
+        roles: Object.keys(resolved[scheme].nsTokens).filter((role) =>
+          Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
+          belongsToTheme(role, scheme, language)
+        ),
+        themeColor,
+        referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
+      });
+      Object.assign(layer.base, surfaces.base);
+      Object.assign(layer.oklch, surfaces.oklch);
+    }
     if (color) {
       const brand = deriveBrandColors({
         scheme,
-        language: resolved.context.language,
+        language: language,
         primary: color,
         exact: scheme === 'light' || ownDark !== undefined,
-        themeColor: (role) => {
-          const value = expression(scheme, role);
-          return value
-            ? resolveCssColorExpression(value, resolved[scheme].customProps, scheme)
-            : undefined;
-        },
+        themeColor: hasSurfaceChange ? colorReader(current(), scheme) : themeColor,
         followsPrimary: (role) => followsPrimary(scheme, role),
+        isGray: (role) => gray !== undefined && `--ns-${role}` in layer.base,
       });
-      Object.assign(layers[scheme].base, brand.base);
-      Object.assign(layers[scheme].oklch, brand.oklch);
-      Object.assign(layers[scheme].mix, brand.mix);
+      // The brand decides about its roles alone, so a shade of the gray step goes away.
+      for (const prop of Object.keys(brand.base)) delete layer.oklch[prop];
+      Object.assign(layer.base, brand.base);
+      Object.assign(layer.oklch, brand.oklch);
+      Object.assign(layer.mix, brand.mix);
       adjustments.push(...brand.adjustments);
       solved[scheme] = { primary: hexOf(brand.primary), foreground: hexOf(brand.foreground) };
+    }
+    for (let pass = 0; (color || hasSurfaceChange) && pass < MAX_REPAIR_PASSES; pass++) {
+      const properties = current();
+      const corrections = correctRegisteredPairs({
+        scheme,
+        presets,
+        before: themeColor,
+        after: colorReader(properties, scheme),
+        referenceOf: (role) => properties[`--ns-${role}`]?.match(REFERENCE)?.[1],
+      });
+      if (corrections.length === 0) break;
+      for (const { role, requested, applied, minimum } of corrections) {
+        correctRole(layers, adjustments, {
+          scheme,
+          role,
+          requested: hexOf(requested),
+          applied: hexOf(applied),
+          minimum,
+        });
+      }
     }
     if (input.radius) Object.assign(layers[scheme].base, BRAND_RADIUS_KNOBS[input.radius]);
     if (fontStack) {
@@ -291,6 +412,22 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         '--ns-font-label': 'var(--ns-font-sans)',
         '--ns-font-kpi': 'var(--ns-font-sans)',
       });
+    }
+    if (hasCatalogFont) {
+      Object.assign(
+        layers[scheme].base,
+        deriveFontRoleDeclarations({
+          scheme,
+          language,
+          theme,
+          selections: {
+            body: bodyFont,
+            heading: headingFont,
+            labelFont,
+            numberFont,
+          },
+        }),
+      );
     }
   }
 
@@ -331,6 +468,11 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
 
+  const fontImports = resolveThemeFontImports(language, {
+    light: { ...resolved.light.customProps, ...layers.light.base },
+    dark: { ...resolved.dark.customProps, ...layers.dark.base },
+  });
+
   const changedTokens = [
     ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
   ];
@@ -347,7 +489,15 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(solved.dark
       ? { darkPrimary: solved.dark.primary, darkPrimaryFg: solved.dark.foreground }
       : {}),
+    ...(gray ? { gray } : {}),
+    ...(tint ? { tint } : {}),
+    ...(ground ? { ground } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
+    ...(bodyFont ? { body: bodyFont.id } : {}),
+    ...(headingFont ? { heading: headingFont.id } : {}),
+    ...(labelFont ? { labelFont: labelFont.id } : {}),
+    ...(numberFont ? { numberFont: numberFont.id } : {}),
+    ...(fontImports ? { fontImports } : {}),
   };
 }

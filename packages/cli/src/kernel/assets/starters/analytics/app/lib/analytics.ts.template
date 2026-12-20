@@ -1,0 +1,25 @@
+/** Typed calls from the app to the analytics service. Server only. */
+import { createServiceClient } from '@netscript/sdk/client';
+import { createInProcessTransport } from '@netscript/sdk/in-process';
+import { AnalyticsContractV1 } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { callContext, visitorSession } from './calls.ts';
+import { localServices } from './scaffold-service-context.ts';
+import { sessionToken } from './session.ts';
+
+/** The app can host the service. Then a call does not leave the process. */
+export const analyticsTransport = () =>
+  localServices.has('analytics') ? createInProcessTransport() : undefined;
+
+/** A typed client for the service, with the context for calls in this request. */
+export function analyticsClient(request: Request) {
+  return {
+    client: createServiceClient({
+      contract: AnalyticsContractV1,
+      serviceName: 'analytics',
+      routerName: 'analytics',
+      transport: analyticsTransport(),
+      contributions: [visitorSession] as const,
+    }),
+    context: { ...callContext(request), accessToken: sessionToken(request) },
+  };
+}

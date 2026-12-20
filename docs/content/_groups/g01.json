@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "group": 1,
+  "title": "Project structure, jobs, tasks, webhooks, schedules",
+  "firstPage": "guides/jobs/run-a-python-task",
+  "waitsFor": [],
+  "pages": [
+    {
+      "key": "start/project-structure",
+      "type": "start",
+      "title": "Locate apps, services and workers"
+    },
+    { "key": "guides/jobs", "type": "overview", "title": "Move work to a background job" },
+    { "key": "guides/jobs/run-a-python-task", "type": "guide", "title": "Run a Python task" },
+    {
+      "key": "guides/jobs/receive-a-webhook",
+      "type": "guide",
+      "title": "Receive a signed webhook"
+    },
+    { "key": "guides/jobs/run-on-a-schedule", "type": "guide", "title": "Run a job on a schedule" },
+    {
+      "key": "concepts/process-isolation",
+      "type": "concept",
+      "title": "Isolate tasks from the worker process"
+    },
+    { "key": "guides/time-and-locale", "type": "guide", "title": "Set the time zone and locale" }
+  ],
+  "exampleFiles": [
+    "database/sqlite/schema/schema.prisma",
+    "tasks/export_members.py",
+    "triggers/expire-invitations.ts",
+    "triggers/mail-bounced.ts",
+    "workers/invitation-jobs.ts",
+    "workers/jobs/expire-invitations.ts",
+    "workers/jobs/record-mail-bounce.ts",
+    "workers/tasks/export-members.ts"
+  ],
+  "walk": "g01-job-retry",
+  "task": "T1"
+}

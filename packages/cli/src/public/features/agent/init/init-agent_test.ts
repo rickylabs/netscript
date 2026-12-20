@@ -607,6 +607,7 @@ Deno.test('agent init installs the complete diagnostic surface', async () => {
       'netscript-operate',
       'netscript-build',
       'netscript-design',
+      'netscript-design-review',
       'aspire',
       'deno',
     ]);
@@ -640,6 +641,7 @@ Deno.test('agent init installs the complete diagnostic surface', async () => {
       'deno',
       'netscript-build',
       'netscript-design',
+      'netscript-design-review',
       'netscript-operate',
     ]);
   } finally {
@@ -676,6 +678,14 @@ Deno.test('S9 installs discoverable design guidance and a canonical local refere
       };
       await initAgent({ projectRoot: root, host }, dependencies);
       const skill = await Deno.readTextFile(join(root, '.agents/skills/netscript-design/SKILL.md'));
+      const review = await Deno.readTextFile(
+        join(root, '.agents/skills/netscript-design-review/SKILL.md'),
+      );
+      assertStringIncludes(review, 'name: netscript-design-review');
+      assertStringIncludes(
+        await Deno.readTextFile(join(root, 'AGENTS.md')),
+        '`netscript-design-review`',
+      );
       assertStringIncludes(skill, 'name: netscript-design');
       assertStringIncludes(skill, 'references/GUIDELINES.md');
       assertStringIncludes(skill, '**Studio Utility** (`studio-utility`)');
@@ -733,6 +743,7 @@ Deno.test('agent init installs the consumer tool surface for every host', async 
         'consumer-tools.json',
         'README.md',
         'release.json',
+        'docs/docs-root.ts',
         'docs/snippet-extractor.ts',
         'run-deno-check.ts',
         'run-deno-lint.ts',
@@ -933,14 +944,14 @@ Deno.test('generated project search_docs reaches its installed corpus after host
       count: 3,
       docs: [
         {
-          slug: 'llms',
-          title: 'NetScript',
-          description: '',
-        },
-        {
           slug: 'MANIFEST',
           title: 'MANIFEST',
           description: 'Start at `.netscript/docs/llms.txt`.',
+        },
+        {
+          slug: 'llms',
+          title: 'NetScript',
+          description: '',
         },
         {
           slug: 'pages/services-sdk/services',

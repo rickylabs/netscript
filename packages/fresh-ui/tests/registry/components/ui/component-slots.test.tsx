@@ -8,6 +8,7 @@ import { FieldGroup, FormField } from '../../../../registry/components/ui/form-f
 import { InlineNotice } from '../../../../registry/components/ui/inline-notice.tsx';
 import { Input } from '../../../../registry/components/ui/input.tsx';
 import { Item } from '../../../../registry/components/ui/item.tsx';
+import { ResponsiveTable } from '../../../../registry/components/ui/responsive-table.tsx';
 import { Switch } from '../../../../registry/components/ui/switch.tsx';
 import { ToggleGroup } from '../../../../registry/components/ui/toggle-group.tsx';
 
@@ -92,6 +93,9 @@ Deno.test('icons in an input, a badge and a notice are hidden from screen reader
   assertEquals(input.match(/aria-hidden="true"[^>]*data-part="icon-(?:start|end)"/g)?.length, 2);
   const badge = render(<Badge iconStart={<Icon name='check' />}>Paid</Badge>);
   assertEquals(parts(badge, 'badge'), ['root', 'icon', 'dot', 'label']);
+  assertEquals(badge.includes('data-prefer-dot'), false);
+  assertMatch(render(<Badge preferDot iconStart='!'>Late</Badge>), /data-prefer-dot="true"/);
+  assertEquals(render(<Badge dot={false} preferDot>4</Badge>).includes('data-prefer-dot'), false);
   assertMatch(badge, /<span[^>]*data-part="icon"[^>]*aria-hidden="true"/);
   assertEquals(parts(render(<Badge>Paid</Badge>), 'badge'), ['root', 'dot', 'label']);
 });
@@ -187,4 +191,69 @@ Deno.test('the words of a switch stay out of its accessible name', () => {
   assertStringIncludes(html, 'role="switch"');
   assert(!/>(?:Ein|Aus)</.test(html));
   assertMatch(render(<Switch>Priority</Switch>), /data-on="On"[^>]*data-off="Off"/);
+});
+
+Deno.test('a count needs no status dot', () => {
+  assertEquals(parts(render(<Badge dot={false}>4</Badge>), 'badge'), ['root', 'label']);
+  assertEquals(parts(render(<Badge>Paid</Badge>), 'badge'), ['root', 'dot', 'label']);
+});
+
+Deno.test('a hidden caption still names the table', () => {
+  const table = (captionHidden: boolean) =>
+    render(
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        caption='People'
+        captionHidden={captionHidden}
+      />,
+    );
+  assertMatch(table(true), /<caption[^>]*data-hidden="true"[^>]*>People<\/caption>/);
+  assert(!table(false).includes('data-hidden'));
+});
+
+Deno.test('a table highlights only the rows the app selects', () => {
+  const table = (isRowSelected?: (name: string, index: number) => boolean) =>
+    render(
+      <ResponsiveTable
+        columns={[{
+          key: 'name',
+          label: 'Name',
+          cell: (name: string) => (
+            <label>
+              <input type='checkbox' checked />
+              {name}
+            </label>
+          ),
+        }]}
+        rows={['Ada', 'Lin']}
+        getRowKey={(name) => name}
+        isRowSelected={isRowSelected}
+      />,
+    );
+  assert(!table().includes('data-state'));
+  const html = table((name, index) => name === 'Lin' && index === 1);
+  assertEquals(html.match(/data-state="selected"/g)?.length, 1);
+  assertMatch(html, /Ada[\s\S]*<tr[^>]*data-state="selected"[^>]*>[\s\S]*Lin/);
+});
+
+Deno.test('a table keeps its columns only when it is told to', () => {
+  const table = (layout?: 'auto' | 'row' | 'stacked') =>
+    render(
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        layout={layout}
+      />,
+    );
+  assertStringIncludes(table('row'), 'data-layout="row"');
+  for (const html of [table(), table('auto'), table('stacked')]) assert(!html.includes('layout'));
+});
+
+Deno.test('every button of an alert dialog has a size', () => {
+  const buttons = render(alertDialog('Total')).match(/<button\b[^>]*>/g) ?? [];
+  assertEquals(buttons.length, 3);
+  for (const button of buttons) assertStringIncludes(button, 'data-size="md"');
 });

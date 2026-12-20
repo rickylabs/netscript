@@ -1,0 +1,96 @@
+/*
+ * `data-fill` says which way a mark grows, and the theme says how it is drawn. The rules of each
+ * setting reach down to the next element that has the same attribute, so the nearest one applies.
+ */
+.ns-plot [data-fill] {
+  --dim: 42%;
+  --ink: var(--tone);
+  --r: var(--plot-radius);
+  background: var(--ink);
+  transition: background-color var(--quick);
+
+  &[data-dim] {
+    --ink: color-mix(in oklab, var(--tone) var(--dim), var(--plot-surface));
+  }
+}
+.ns-plot [data-fill='up'] {
+  --to: 0deg;
+  --edge: inset 0 3px;
+  border-start-start-radius: var(--r);
+  border-start-end-radius: var(--r);
+}
+.ns-plot [data-fill='down'] {
+  --to: 180deg;
+  --edge: inset 0 -3px;
+  border-end-start-radius: var(--r);
+  border-end-end-radius: var(--r);
+}
+/* Along the line of text, from its start to its end or back. */
+.ns-plot :is([data-fill='end'], [data-fill='start']) {
+  --to: calc(var(--flow) * 90deg);
+  --across: 180deg;
+  --edge: inset calc(var(--flow) * -3px) 0;
+  border-start-end-radius: var(--r);
+  border-end-end-radius: var(--r);
+}
+.ns-plot [data-fill='start'] {
+  --to: calc(var(--flow) * -90deg);
+  --edge: inset calc(var(--flow) * 3px) 0;
+  border-start-start-radius: var(--r);
+  border-start-end-radius: 0;
+  border-end-start-radius: var(--r);
+  border-end-end-radius: 0;
+}
+.ns-plot [data-fill='block'] {
+  --to: 90deg;
+  --across: 180deg;
+  --edge: inset 0 3px;
+  border-radius: var(--r);
+}
+
+@scope ([data-chart-marks='soft']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-fill]:not([data-fill='units']) {
+    background: color-mix(in oklab, var(--tone) 30%, var(--plot-surface));
+    box-shadow: var(--edge) var(--tone);
+
+    &[data-dim] {
+      background: color-mix(in oklab, var(--tone) 14%, var(--plot-surface));
+      box-shadow: var(--edge) var(--ink);
+    }
+  }
+}
+@scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-fill]:not([data-fill='units']) {
+    border-radius: 0;
+    mask: repeating-linear-gradient(var(--to), #000 0 3px, transparent 3px 5.5px);
+  }
+}
+@scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-fill]:not([data-fill='units']) {
+    border-radius: 0;
+    mask:
+      repeating-linear-gradient(var(--to), #000 0 6px, transparent 6px 7.5px),
+      repeating-linear-gradient(var(--across, 90deg), #000 0 6px, transparent 6px 7.5px);
+    mask-composite: intersect;
+  }
+}
+@scope ([data-chart-marks='hatch']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-fill]:not([data-fill='units'])[data-dim] {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--ink) 0 1.25px,
+      transparent 1.25px 5px
+    );
+    box-shadow: inset 0 0 0 1.25px var(--ink);
+  }
+}
+@scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-fill]:not([data-fill='units']) {
+    background: color-mix(in oklab, var(--tone) 16%, transparent);
+    box-shadow: inset 0 0 0 1.25px var(--ink);
+
+    &[data-dim] {
+      background: color-mix(in oklab, var(--tone) 4%, transparent);
+    }
+  }
+}

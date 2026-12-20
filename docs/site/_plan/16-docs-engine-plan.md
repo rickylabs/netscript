@@ -142,7 +142,7 @@ Each step is one pull request or a short series, and leaves `next` in a releasab
 | --- | --- | --- | --- |
 | 1 | Static output | | One Markdown page is an HTML file under `/netscript/next/preview/`, with one working island and no server. Its script size is recorded |
 | 2 | Theme and depth | | The theme `netscript` is in the fresh-ui registry and passes the contrast check |
-| 3 | Page layout | 1, 2 | Home, order starter, one guide and one concept match their screens at 1440 and 390 px |
+| 3 | Page layout | 1, 2 | Home, shop starter, one guide and one concept match their screens at 1440 and 390 px |
 | 4 | Code blocks | 3 | Every name in the code of the nine pages shows its type by hover, tap and arrow keys |
 | 5 | Search | 3 | 15 of 15 symbols and 24 of 27 tasks find the right page |
 | 6 | Diagrams and drawings | 3 | All diagrams build from Mermaid, the three drawings run in their pages, and the theme pictures come from the build |
@@ -186,9 +186,9 @@ built from `origin/next`. Add a second build for that ref:
 lists the preview. `docs/site/` has no `preview` folder at the baseline. The Lume build writes its
 Pagefind index before the copy, so the current search does not index preview pages.
 
-With `DOCS_PREVIEW=1` each page gets `<meta name="robots" content="noindex">`, a banner that names the
-published groups, and a list "Replaces" with links to the current pages. The list comes from the rows
-of the coverage map whose target is this page. The layout of the current site uses the same tag for its
+With `DOCS_PREVIEW=1` each page gets `<meta name="robots" content="noindex">`, a banner that says that the
+preview is incomplete and links to the current site, and a list "Replaces" with links to the current
+pages. The list comes from the rows of the coverage map whose target is this page. The layout of the current site uses the same tag for its
 internal pages.
 
 The new site needs four changes in CI:
@@ -309,7 +309,7 @@ them in order.
 
 | Rule | Built from | Ready for |
 | --- | --- | --- |
-| R1 Code | `deno task docs:snippets`, with `docs/content/` as a second root | Group 0 |
+| R1 Code | The check of the code blocks in the build, for one page. Its result is the same | Group 0 |
 | R2 Links | `deno task docs:links` and pass 2 of the build | Group 0 |
 | R3 Wording | `deno task docs:copy` with its rule `version`, plus one new rule for issue and RFC numbers under `docs/content/` | Group 0 |
 | R4 Size | Pass 1 of the build and a word count of the built page | Group 0 |
@@ -379,8 +379,11 @@ interface DocQuestion {
   api: 'same' | 'changed';
   /** Pages that count as right, for the old and the new set. */
   pages: { old: string[]; new: string[] };
-  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value. */
-  facts: string[];
+  /**
+   * Required facts: a string is exact with its case (commands, names, settings), and a list holds
+   * prose alternatives of which one is enough, matched without case sensitivity.
+   */
+  facts: (string | string[])[];
   /** Names that a correct answer for the release does not contain. */
   removed: string[];
   /** The answer contains code that has to compile on `next`. */
@@ -388,7 +391,9 @@ interface DocQuestion {
 }
 ```
 
-The text of every question is fixed in this step. `facts` and `removed` of a `changed` question are
+The text of every question is fixed in this step. A fact given as a string is exact with its case
+(commands, names, settings); a fact given as a list holds prose alternatives, and only there case
+does not matter. `facts` and `removed` of a `changed` question are
 filled in when the plan of its group is approved, because the API has landed by then. A script compares
 the files with the merge base and fails on an edited or deleted question without the label that the
 maintainer sets.
@@ -400,15 +405,20 @@ folder whose name starts with `_`, so that `_facts`, `_groups` and `_example` ar
 
 1. Right page: call `find_guidance` with the question. Count a hit when a page of `pages` is among the
    first three results. Anchors are ignored.
-2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every string
+2. Answer in reach: call `get_doc` for the first result, then the second. Count a hit when every fact
    of `facts` occurs in the two responses. Count tokens with the `tokens()` function of
    `doc-retrieval.ts`, including the response of `find_guidance`.
 3. Correct answer: a model answers with `list_docs`, `search_docs`, `get_doc` and `find_guidance`, at
    most six calls, with one prompt for both sets. The model is a new role `docs_reader` in
-   `harness.config.json`. Code counts an answer as correct when it has every string of `facts`, none of
+   `harness.config.json`. Code counts an answer as correct when it has every fact of `facts`, none of
    `removed`, and code that compiles if `compile` is set. A question counts when two of three runs are
    correct.
 4. Tasks: the table below.
+
+Comparing words never proves an answer: a page that names all required facts on purpose can pass.
+This limit is accepted because authors write the pages and reviewers read each one. The requirement
+is that no real page about another topic passes and no correct page fails over quote style or
+equivalent phrasing.
 
 `guidance-concepts.ts` has route hints that match headings of the current pages. Both sets are measured
 with the hints switched off, and the old set once more with them.
@@ -427,10 +437,18 @@ Each task starts in a fresh copy of the example project without network access. 
 the four docs tools. The test file is added after the agent stops. A run ends after 40 tool calls or 30
 minutes. Both limits are choices of this plan.
 
-**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the links to follow and the
-anchor of the answer in each set. `deno task docs:walks` counts clicks, pages and the visible words above
-the answer, without code. The UX study took its 10 walks by reading the stable site. The script repeats
-them on the baseline build, so both sides are counted the same way. Six walks are new.
+**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the pages the task needs in
+order, the anchor of the answer and its evidence, or a search proving a dead end when no reachable page
+answers the task. Every non-dead-end walk names at least two facts in `answerEvidence`, at least one
+of them code, a command, or a setting. Those facts must appear inside the anchored section: from a
+heading (or an element inside a heading) up to the next heading of the same or a higher level, inside
+a `<section>` up to its closing tag, or from any other element up to the next heading of any level.
+`deno task docs:walks` finds the shortest path over visible links itself on both sides
+with the same code: links in the header, navigation, menus and article text count alike. When two paths
+have the same click count, the one with fewer visible words wins, then alphabetical path order. The tool
+reports the path it found, clicks, pages and visible prose words above the answer, without code. The UX
+study took its 10 walks by reading the stable site. The script repeats them on the baseline build, so both
+sides are counted the same way. Six walks are new.
 
 | Group | Walk |
 | ---: | --- |
@@ -449,6 +467,81 @@ them on the baseline build, so both sides are counted the same way. Six walks ar
 | 12 | New: give a coding agent the docs of the installed version |
 | 13 | Decide between NetScript and another framework. Upgrade to the next release |
 
+**Second part: the full benchmark.** It is ready before the report of group 1 and holds up no page. The
+RFC has the measures, the goals and the moments at which each part runs.
+
+Each group has a file such as `packages/mcp/benchmarks/questions/extra/g07.json`. It adds two wordings and
+two sets of links to questions of the group. The files of the questions stay as they are:
+
+```ts
+interface ExtraChecks {
+  /** `id` of a question in `g07.json`. */
+  question: string;
+  wordings?: { kind: 'typo' | 'other-framework' | 'error' | 'vague'; question: string }[];
+  /** Pages that a reader needs before and after the answer. One of each is enough. */
+  links?: Record<'old' | 'new', { prerequisite: string[]; next: string[] }>;
+}
+```
+
+`links` is compared with the list `related` in the response of `find_guidance`. It has up to 8 entries with the
+relation `prerequisite`, `next` or `related`. Only links that start on a page in `pages` count. "Useful results"
+counts the tokens of the recommendations from a page in `pages` and divides them by the tokens of all
+recommendations.
+
+`packages/mcp/benchmarks/questions/hard.json` has 40 of the 60 hard questions. The other 20 are the secret
+`DOCS_HELD_OUT_HARD`, because both sets together can exceed the 48 KB of one secret:
+
+```ts
+interface HardQuestion {
+  id: string;
+  kind: 'decision' | 'fault' | 'several-topics' | 'not-available';
+  /** The question runs in the report of a group when all these groups are complete. */
+  groups: number[];
+  question: string;
+  api: 'same' | 'changed';
+  /** For `fault` and `several-topics`, with the rules of `DocQuestion.facts`. */
+  facts: (string | string[])[];
+  removed: string[];
+  /** For `decision`: 4 to 6 statements that a good answer contains. */
+  statements: { text: string; source: string }[];
+  /** For `decision` and `not-available`: statements that make an answer wrong. */
+  wrong: string[];
+  /** For `fault`: a folder under `packages/mcp/benchmarks/faults/`. */
+  fault?: string;
+}
+```
+
+Of the held-out questions, 7 are decisions, 5 faults, 4 cover several topics and 4 ask for a feature that does
+not exist. `docs:questions:check` protects the new files in the same way as the first ones.
+
+A folder under `faults/` has the files that differ from the example project and `output.txt` with the
+recorded output. A script creates the project, triggers the fault and compares the output, so a fault
+that a release has repaired is noticed.
+
+For a feature that does not exist, `find_guidance` also has to return the confidence `low`, or a page that
+says in its first three results that NetScript does not have the feature.
+
+`docs_judge` is a second new role in `harness.config.json`, from another vendor than `docs_reader`. It gets the
+question, the answer and the statements, without the name of the set. The order of the answers and statements is
+random, and the report stores the seed. The role returns the numbers of the statements that the answer contains.
+`docs:agent-eval --sample` prints one answer in five for a person, without the marks of the model.
+
+The response of every run is stored with its model, date, tokens, tool calls and minutes. The results of
+the old pages are kept and run again only when `docs_reader` changes.
+
+Eight more tasks, with the same limits as the first six:
+
+| Task | Group | The agent has to | A hidden test checks |
+| --- | ---: | --- | --- |
+| T7 | 10 | Add a service and the plugin `triggers` with the CLI, without editing a generated file | `netscript plugin doctor` ends with 0, `/health` of the service answers 200, generated files are unchanged after `netscript generate plugins`. The packages are in the cache of the copy |
+| T8 | 3 | Give the project its own theme with a blue brand colour and change one component | Text has 4.5 : 1 in light and dark. The changed component is still there after `netscript ui:apply` with the same theme and `--only theme,font` |
+| T9 | 6 | Add a form that changes the name of a member and keeps the input after an error | A wrong value returns the input and the message, also without JavaScript. A right value is stored |
+| T10 | 5 | Give an agent the tool `find_member` | A recorded model calls it and gets the member. A wrong address returns an error that the model can read |
+| T11 | 4 | Run the service without Aspire and close its own connection to a mail server when it stops | It answers on `PORT`. At `SIGTERM` an open request still gets its response, the connection closes after it, and the process ends with 0 |
+| T12 | 4 | Find out why a request takes two seconds | The answer names the slow call in the trace, and the request takes less than 300 ms after the repair |
+| T13 | 13 | Repair a project with a job that is not registered, a missing environment variable and an old import | Type check, tests and `netscript plugin doctor` pass, and the three files are the only ones changed |
+| T14 | 13 | Upgrade a project of the release before | Type check passes, the data is still there, and no removed API name is left |
+
 ### 10. Pages in groups
 
 Each page is new text with the members example. Old pages are a source of facts, and their wording
@@ -456,10 +549,10 @@ stays behind. The RFC has the order, the page counts and the numbers that a grou
 
 | # | Pages | Waits for | The example project needs first |
 | ---: | --- | --- | --- |
-| 0 | `/`, `/start/create-a-project/`, `/starters/shop/`, `/guides/ui/change-the-theme/`, `/guides/apis/define-a-contract/`, `/guides/apis/handle-a-missing-record/`, `/guides/jobs/run-a-job/`, `/concepts/durability/`, `/compare/` | Steps 1 to 9, #3061, #3062 | |
+| 0 | `/`, `/start/create-a-project/`, `/starters/shop/`, `/starters/assistant/`, `/starters/analytics/`, `/guides/ui/change-the-theme/`, `/guides/apis/define-a-contract/`, `/guides/apis/handle-a-missing-record/`, `/guides/jobs/run-a-job/`, `/concepts/durability/`, `/benchmarks/` | Steps 1 to 9, #3061, #3062 | |
 | 1 | `/start/project-structure/`, `/guides/jobs/` with `run-a-python-task`, `receive-a-webhook` and `run-on-a-schedule`, `/concepts/process-isolation/`, `/guides/time-and-locale/` | | A Python task that exports the members, a signed webhook for returned mail, a daily schedule that expires invitations |
 | 2 | `/guides/workflows/` with `coordinate-steps` and `undo-and-time-out`, `/guides/live-data/` with `publish-changes` and `show-live-rows`, `/guides/data/keep-short-lived-state/` | | A saga that reminds after three days, expires after seven and frees the seat. Live activity of the members |
-| 3 | `/guides/notifications/` with `define-a-notification`, `send-email-and-sms` and `send-push`, `/guides/ui/` with `add-a-component`, `change-a-component` and `make-your-own-theme` | | The notification `member.joined` |
+| 3 | `/guides/notifications/` with `define-a-notification`, `send-email-and-sms` and `send-push`, `/guides/ui/` with `add-a-component`, `add-a-chart`, `change-a-component` and `make-your-own-theme` | | The notification `member.joined` |
 | 4 | `/guides/ops/` with `start-the-workspace`, `follow-a-trace`, `tune-throughput`, `deploy-with-containers` and `deploy-to-deno`, `/concepts/observability/`, `/concepts/ownership/` | | A trace exported from the project |
 | 5 | `/guides/ai/` with `define-a-tool`, `run-an-agent`, `cite-your-documents`, `build-a-chat` and `render-generated-ui` | | The tool `invite_member`, documents to cite and a recorded transcript |
 | 6 | `/guides/pages/` with `build-a-page`, `add-an-island`, `defer-a-slow-region`, `submit-a-form` and `open-a-desktop-window` | #2814 promotes the builder types and deprecates the old form types | A settings form that saves, and a members page with a slow summary |
@@ -469,14 +562,14 @@ stays behind. The RFC has the order, the page counts and the numbers that a grou
 | 10 | `/guides/plugins/` with `install-a-plugin` and `author-a-plugin`, `/concepts/plugins/` | #2795 defines plugin tables. #2672 changes plugin contracts | A plugin that keeps an audit log |
 | 11 | `/learn/members/01/` to `04/` | Groups 6, 7 and 9 | |
 | 12 | `/agents/`, `/concepts/mcp/`, `/learn/with-an-agent/01/` to `03/` | #2712 decides how operations become agent tools. Group 7 | |
-| 13 | `/why/`, `/compare/methodology/`, `/status/`, `/upgrade/`, `/glossary/`, `/concepts/portability/` | Groups 1 to 12, and the benchmark run of #2800 | |
+| 13 | `/why/`, `/benchmarks/methodology/`, `/status/`, `/upgrade/`, `/glossary/`, `/concepts/portability/` | Groups 1 to 12, and the benchmark run of #2800 | |
 
-Group 0 counts nine of the 85 pages: seven of the nine finished pages, the benchmark page and "Create a
-project", which is written in this group. The two reference samples are generated pages and do not count.
+Group 0 accounts for 11 of the 88 planned pages. Eight are written. "Create a project" and the
+assistant and analytics starter pages remain. The two reference samples do not count.
 
 Group 7 also revises the contract in the docs home, "Define a contract operation", "Handle a missing
 record", the service client reference sample and the example results of the search dialog. Group 9
-revises the Prisma calls in the docs home, the order starter, "Define a contract operation", "Handle a
+revises the Prisma calls in the docs home, the shop starter, "Define a contract operation", "Handle a
 missing record", "Background jobs and crash recovery" and `docs/content/_example/`.
 "Create a project" is run again at the start of every group, because every page assumes its result.
 
@@ -484,9 +577,8 @@ A file in the last column is a change to `docs/content/_example/`. It has its ow
 and merges before the pages that use it.
 
 **Starters.** A starter comes from the CLI and brings its page in the same pull request: what it
-contains, the command, the first start and the errors. The first starter is `shop`. The finished page
-was drawn with its earlier name, so it changes in group 0: `--from showcase` becomes `--from shop`,
-`showcase:setup` becomes `setup`, and the error texts are copied from the CLI again.
+contains, the command, the first start and the errors. The CLI ships `shop`, `assistant` and `analytics`.
+"Run the shop starter" uses `--from shop` and the `setup` task.
 
 **Plan of a group.** `docs/content/_groups/g07.json` lists the pages with type and title, the first page,
 the issues it waits for, the example files, the walk, the task and the completed answer facts. The
@@ -512,7 +604,7 @@ number of the three tables in the RFC, with `same` and `changed` questions in se
 of the held-out questions come from `docs-checks.yml`, as counts. The group is closed when the
 maintainer approves the report.
 
-After group 4 the preview has 39 pages. Test it then with five to eight developers. The script is in
+After group 4 the preview has 42 pages. Test it then with five to eight developers. The script is in
 section 9 of the [UX study](./11-ux-study.md).
 
 ### 11. Switch
@@ -520,8 +612,7 @@ section 9 of the [UX study](./11-ux-study.md).
 One pull request, or a short series that merges on one day:
 
 1. `deno task docs:coverage` passes for every group: all 1,798 rows have a target.
-2. Five of the six agent tasks pass with the new pages, and the report over all 168 questions is
-   approved.
+2. 12 of the 14 agent tasks pass with the new pages, and the report of the full benchmark is approved.
 3. Point the Pages build for `next` at `apps/docs/` with the base path `/netscript/next/`. Remove
    `DOCS_PREVIEW`, the banner and the "Replaces" lists.
 4. Write redirects from the `page` and `merged` rows of the coverage map. The address of a `dropped`
@@ -560,6 +651,7 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Check | Limit |
 | --- | --- |
 | JavaScript that loads with the page, gzip | 40 KB, benchmark page 60 KB |
+| Styles of a page, gzip | 12 KB, home page 16 KB |
 | Benchmark data, gzip | 20 KB |
 | Fonts | 80 KB |
 | Largest content visible on a simulated phone | 2.5 s |
@@ -586,7 +678,7 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Page | Screen | Text | Main parts |
 | --- | --- | --- | --- |
 | Docs home | `home.html` | `home.md` | Command with starter and theme, response tabs, theme picker, placement and crash figures |
-| Run the order starter | `quick.html` | `quickstart.md` | Steps, choice between two commands, recovery rows |
+| Run the shop starter | `quick.html` | `quickstart.md` | Steps, choice between two commands, recovery rows |
 | Change the theme | `theme.html` | `guide-change-the-theme.md` | Command that follows the chosen theme |
 | Theme builder | `create.html` | On the screen | 24 themes, own colour with contrast check, preview, command |
 | Define a contract operation | `guide.html` | `guide-define-contract.md` | Type information, code changes, error example |
@@ -607,6 +699,6 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Depth on many elements costs paint time on phones | Measure scrolling on the component page in step 2. Cards far below the fold can skip rendering |
 | Pages change on `main` while the new ones are written | Each merge from `main` lists the changed files in `docs/site/`, and the facts move to the new page. The baseline commit does not move |
 | New pages take longer than the engine | Steps 1 to 9 need only the pages that exist |
-| The two milestones land late | Groups 1 to 5 need neither. The preview shows 45 pages while groups 6 to 13 wait |
+| The two milestones land late | Groups 1 to 5 need neither. The preview shows 48 pages while groups 6 to 13 wait |
 | An API of an open group changes | The lock warning names the pages, and they wait for the change |
 | Pages are tuned to the questions | A third of the questions is held out, and the word limits cap added text |

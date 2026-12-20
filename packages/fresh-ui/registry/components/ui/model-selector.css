@@ -101,15 +101,16 @@
 }
 
 .ns-model-opt__check {
-  color: var(--ns-primary);
+  display: inline-flex;
+  color: var(--ns-primary-text);
   font-size: var(--ns-text-sm);
 }
 
 .ns-model-opt[data-state='selected'] .ns-model-opt__label {
-  color: var(--ns-primary);
+  color: var(--ns-primary-text);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='model-selector'][data-part='btn'] {

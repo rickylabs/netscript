@@ -1,29 +1,8 @@
 # Benchmark page
 
-The complete page, with 26 chart types, a feature table, controls, table views and the data. Open
-`index.html`.
-
-```sh
-node build.mjs                                        # writes index.html
-python3 extract.py all-stacks.csv <benchmark repo>    # writes data.json from new receipts
-```
-
-Compressed with gzip, the script is 26.7 KB and the data 16.5 KB.
-
-| File                           | Content                                                                                      |
-| ------------------------------ | -------------------------------------------------------------------------------------------- |
-| `data.json`                    | Two NetScript versions and 19 other stacks: throughput, latency, memory, CPU and cold starts |
-| `src/core.js`                  | The draw list: scales, bars, text, hit areas, tooltip position                               |
-| `src/figs.js`                  | One function per chart: data, state and width in, draw list out                              |
-| `src/svg.js`                   | Colours and the SVG output                                                                   |
-| `src/live.js`                  | Hover, keyboard, movement between two states                                                 |
-| `src/say.js`                   | Every number in the text, read from the same data                                            |
-| `src/page.mjs`, `src/page.css` | The page                                                                                     |
-| `extract.py`                   | Turns benchmark receipts into `data.json`                                                    |
-
-A chart returns shapes with a stable name, so the page can move each shape from its old to its new
-position when the reader changes the CPU budget. The same list gives the table view and the text for
-screen readers.
+The [benchmark page](../../../../content/benchmarks.md) reads `data.json` at build time. Run
+`python3 extract.py all-stacks.csv <benchmark repo>` here to update the API measurements. The
+extractor keeps the cold starts, web and runtime measurements and feature survey from the sample.
 
 ## Names of the NetScript versions
 
@@ -55,9 +34,3 @@ changes.
 | `cap`                 | PostgreSQL used all its CPU, so the stack could be faster                                                            |
 
 `mode` is `raw` for database routes only and `batteries` for the full application.
-
-## Before it becomes a docs page
-
-This code was written to settle the design. The names in `figs.js` are short and there are no unit
-tests. The page in the docs draws these charts with `@netscript/charts`, as
-[the plan](../../16-docs-engine-plan.md) describes in step 7.

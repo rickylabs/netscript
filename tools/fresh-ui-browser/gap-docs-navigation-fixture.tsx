@@ -48,7 +48,7 @@ export function InsetMobileContents() {
 /** Only this section navigation island measures current/pinning; the Shell remains real SSR. */
 export function InsetSections() {
   return (
-    <AnchorNav observe label='Inset sections' style={{ top: 56 }}>
+    <AnchorNav observe label='Inset sections' style={{ top: '56px' }}>
       <AnchorNav.Link href='#inset-overview'>Overview</AnchorNav.Link>
       <AnchorNav.Link href='#inset-details'>Details</AnchorNav.Link>
       <AnchorNav.Link href='#inset-final'>Final</AnchorNav.Link>

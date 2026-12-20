@@ -1,0 +1,10 @@
+flowchart TB
+  wait{"Does the caller need the result?"}
+  steps{"Several steps, a timer or an undo?"}
+  start{"What starts it?"}
+  wait -->|Yes| operation["Contract operation<br/>Runs inside the request"]
+  wait -->|No| steps
+  steps -->|Yes| saga["Saga"]
+  steps -->|No| start
+  start -->|Your code| job["Job"]
+  start -->|A webhook, a file or a schedule| trigger["Trigger"]

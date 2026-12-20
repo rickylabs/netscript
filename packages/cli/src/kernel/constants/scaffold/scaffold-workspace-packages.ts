@@ -1,6 +1,7 @@
 export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'ai',
   'aspire',
+  'charts',
   'cli',
   'config',
   'cron',

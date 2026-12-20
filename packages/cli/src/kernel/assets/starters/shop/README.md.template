@@ -1,14 +1,15 @@
 # Shop starter
 
-This application was created from the NetScript `shop` starter. It is the back office
-of a shop: products with variants and stock, customers, orders, fulfilment in the
-background, sign-in with a code by email and an order assistant. The sample data has
-one seller, eight products, five customers and 40 orders. Money is an integer in
-minor units, such as cents.
+This application was created from the NetScript `shop` starter. It has a storefront with a
+catalogue, a cart and a checkout, and a back office with orders, refunds, customers, products,
+stock and an order assistant. Payment and fulfilment run in the background. People
+sign in with a code by email. The sample data has one seller, eight products, 14
+customers and 482 orders of the last 180 days. Money is an integer in minor units, such as cents.
 
-The shop starts with one seller. Products and orders already belong to a seller, and
-one checkout can hold an order for each seller. You can add sellers later without a
-change to the existing data.
+The shop starts with one seller. Products and orders already belong to a seller. A
+checkout takes one payment and creates one order for each seller in the cart, and staff
+only sees the orders and the activity of its own seller. You can add sellers later
+without a change to the existing data.
 
 ## Start the application
 
@@ -31,29 +32,67 @@ then provides. Running the seed again keeps the existing data.
 
 `deno task netscript <command>` runs the NetScript CLI that belongs to this project.
 
-## Sign in
+## Buy something
 
-1. Open the web app URL shown by Aspire. The back office is at `/admin` and asks you
-   to sign in.
+1. Open the web app URL shown by Aspire. This is the storefront.
+2. Open a product, choose a variant and add it to the cart.
+3. Check out. You need no account, and every address works, because nothing is sent.
+4. Choose **Test payment**. The order page opens and shows the state of your order.
+5. Buy again with **Declined test payment**. The shop creates no order, the products go
+   back to the stock, and your cart stays as it was.
+
+To see all your orders, sign in with the email address that you used for them.
+
+A checkout has three steps: reserve the stock, take the payment, create the orders. The
+saga in `sagas/checkout/` decides which step is next. The job in `workers/jobs/checkout.ts`
+does it and tells the saga how it ended. When a step fails, the saga asks for the stock and
+the payment to be returned. Every step can run again without a second effect. A trigger
+looks for checkouts that stopped every five minutes, and the job completes or undoes them.
+
+## Sign in to the back office
+
+1. Open `/admin`. The page asks you to sign in.
 2. Enter `owner@example.com`, the owner in the sample data. The shop sends a code.
 3. Select **Open the inbox**. During development, email stays on your computer, so you
    need no mail account. Enter the code on the sign-in page. Only the development server
    has this inbox. It closes when you open that server to your network with
    `NETSCRIPT_VITE_HOST`. A production build needs an SMTP server.
 
-Overview shows saved orders, revenue, status charts and activity. Orders supports
-search, status filters, sorting and CSV export. Products shows the price and the
-stock of every variant.
+Overview shows the revenue, the orders, the average order and the refund rate of the last
+7, 30 or 90 days. Switch between revenue and orders to compare each day with the previous
+period. At 90 days each point covers five days. Revenue counts paid and shipped orders. The order count includes all states.
+Below the charts, you can see the latest orders, what needs attention, the best sellers,
+the activity and the background jobs.
+The list of jobs covers the whole shop, not one seller. Orders supports search, status
+filters, sorting and CSV export. Products and customers have a search too.
 
 Everybody with an email address can sign in, but only people who work for the seller can
 open the back office. To add a person, add the address to `STAFF` in
 `database/{{dbEngine}}/scripts/seed.ts`, then run `deno task netscript db seed`.
 
 The shop service checks every call: pages cannot skip the check, and the rules are in
-the contract next to each procedure. Staff only reads the products, customers and orders
-of its own seller. The activity and the background work on Overview cover all sellers, so
-limit them before you add a second one. A code works once, for 10 minutes. A session ends
-after seven days or when the person signs out.
+the contract next to each procedure. Staff only works with the products, customers and
+orders of its own seller. A code works once, for 10 minutes. A session ends after seven days or
+when the person signs out.
+
+## Change products and stock
+
+1. Open Products and select a product. Change its texts, or the price and the stock of a variant.
+2. Select **Add a variant** for another size or colour. Each SKU exists once in the shop.
+3. Clear **For sale** to hide a variant from customers. A product without a variant for sale is not
+   in the shop. Variants are not deleted, because old orders name them.
+4. Select **Add a product** on the list for a new one. Its address comes from its first name and
+   stays the same after a new name, so links to it keep working.
+
+A picture is a file in `apps/{{appName}}/static/` or an address that starts with `https://`. The
+form has no upload.
+
+Customers can buy while you edit. The shop adds or takes away the difference between the stock that
+you saw and the stock that you entered, so units that were sold in the meantime stay sold. When
+another person changed the product after you opened it, the shop asks you to open it again.
+
+An order keeps the names and prices of the day it was placed. When a price changes while a customer
+is at the checkout, the customer sees the new total before the order is sent.
 
 ## Follow an order
 
@@ -63,6 +102,8 @@ after seven days or when the person signs out.
 4. Return to Overview. The activity list shows the changes of the order.
 5. The order detail also provides **Send delivery webhook**, which uses the
    registered webhook trigger to enqueue the same fulfilment job.
+6. Select **Refund this order** on an order that is paid or shipped. The shop returns the
+   payment. The items of an order that was not shipped go back to the stock.
 
 ## Connect the assistant
 
@@ -93,40 +134,75 @@ one app host; use a shared ownership store for a multi-host deployment.
 | To change | Open |
 | --- | --- |
 | What callers can ask the shop, and the shape of the answers | `contracts/versions/v1/shop.contract.ts` |
-| What the shop does | `services/shop/src/application/shop.ts` |
+| What the shop does with orders and customers | `services/shop/src/application/shop.ts` |
+| How products are added and changed | `services/shop/src/application/products.ts` |
+| The product form and its messages | `product-form.ts` in `apps/{{appName}}/lib/` and `product-form.tsx` in `apps/{{appName}}/routes/(_components)/` |
 | The states of an order | `services/shop/src/domain/order.ts` |
+| The figures of Overview, and how they are counted | `services/shop/src/domain/report.ts` and `services/shop/src/application/reports.ts` |
+| The words around these figures | `apps/{{appName}}/lib/report-texts.ts` |
+| The number of units that counts as low stock | `LOW_STOCK` in `contracts/versions/v1/shop.contract.ts` |
+| Prices and limits of a cart | `services/shop/src/domain/cart.ts` |
+| The steps of a checkout | `services/shop/src/application/checkout.ts`, `sagas/checkout/` and `workers/jobs/checkout.ts` |
+| The payment | `services/shop/src/adapters/test-payments.ts` |
 | Who may call a procedure | the `access` rule of the procedure in the contract |
 | Sign-in, codes, sessions and their limits | `services/shop/src/adapters/sign-in.ts` |
-| Email | `services/shop/src/adapters/mail.ts` |
-| How the shop reads and saves data | `services/shop/src/adapters/prisma-shop-store.ts` |
+| Email, and the text of the order confirmation | `services/shop/src/adapters/mail.ts` and `services/shop/src/adapters/order-mail.ts` |
+| How the shop reads and saves data | the files `prisma-*.ts` in `services/shop/src/adapters/` |
 | Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
-| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts` and `apps/{{appName}}/lib/account.ts` |
+| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts`, and `products.ts`, `reports.ts`, `storefront.ts`, `cart.ts` and `account.ts` in the same folder |
+| The pages of the storefront | `index.tsx`, `products/`, `cart.tsx`, `checkout.tsx` and `orders/` in `apps/{{appName}}/routes/` |
+| The look of the storefront | `apps/{{appName}}/assets/store.css` |
+| The pictures of the sample products | `apps/{{appName}}/static/pictures/` |
 | The pages of the back office | `apps/{{appName}}/routes/admin/` |
-| The background job, the saga and the webhook | `workers/jobs/fulfil-order.ts`, `sagas/order-fulfilment/` and `triggers/order-webhook.ts` |
+| The fulfilment job, its saga and the webhook | `workers/jobs/fulfil-order.ts`, `sagas/order-fulfilment/` and `triggers/order-webhook.ts` |
 | The assistant and its tools | `ai/assistant/` |
 
 Change the contract first, then the service, then the page. After a change to the
 tables, run `deno task netscript db migrate` and `deno task netscript db generate`.
 `deno task --cwd services/shop test` runs the tests of the shop service.
 
+## Connect a payment provider
+
+The test provider charges nothing. To use a real one, write an adapter next to
+`services/shop/src/adapters/test-payments.ts` with the two functions of `PaymentProvider`
+in `services/shop/src/application/payments.ts`, and use it in `services/shop/src/main.ts`:
+
+- `charge` takes the money. Send `reference` as the idempotency key, so that a repeated step
+  does not charge twice. Return `declined` with a text for the customer when it fails. Stop
+  waiting for the provider after less than a minute, and throw an error: the step runs again.
+- `refund` returns the money of a charge. Find the charge by its `reference` and send `key` as
+  the idempotency key. The shop calls `refund` for every checkout that it stops, also when the
+  payment was declined. Without a charge, send nothing to the provider and return normally. If
+  `refund` throws an error, the shop tries it again every five minutes.
+
+A checkout that has no orders after 30 minutes is stopped. The shop then returns its payment and
+its stock.
+
+The payment choice in `apps/{{appName}}/routes/checkout.tsx` sends `method`. Replace it with
+the form of your provider, which returns a token. Card numbers must never reach the shop.
+
 ## Before you publish the shop
 
-1. Set `NODE_ENV=production` and an SMTP server in the environment of the shop service:
+1. Connect a payment provider. With the test provider, everybody can order for free.
+2. Set `NODE_ENV=production` and an SMTP server in the environment of the shop service:
    `SMTP_HOST` and `MAIL_FROM`, with `SMTP_USERNAME` and `SMTP_PASSWORD` if the server needs an
    account. `SMTP_PORT` is 587 by default, and 465 uses TLS from the start. `MAIL_FROM_NAME` is the
    name of the project by default. The shop then sends real email. Without an SMTP server, it
    refuses to create codes.
-2. Serve the web app over HTTPS. The session cookie needs it everywhere except on localhost.
-3. Give the shop service and the workers the same private key file in
+3. Serve the web app over HTTPS. The session cookie needs it everywhere except on localhost.
+4. Give the shop service and the workers the same private key file in
    `NETSCRIPT_INSTALLATION_SECRET_FILE`. Aspire creates this file during development.
    A new key ends all sessions.
-4. Add a limit for each visitor in front of the app. The shop limits codes and tries for each
-   email address, in the memory of one process.
-5. Keep the services of the plugins private. Only the web app and the webhook need a public
+5. Add a limit for each visitor in front of the app. The shop limits codes and tries for each
+   email address, in the memory of one process. It does not limit checkouts, and each one
+   reserves stock until its payment ends.
+6. Treat the address of an order page as a secret. Everybody who has it can read the order, so
+   keep the paths below `/orders/` out of the logs of your server.
+7. Keep the services of the plugins private. Only the web app and the webhook need a public
    address.
-6. Replace the sample `memory` verifier of the webhook with your own. Without it, everybody can
+8. Replace the sample `memory` verifier of the webhook with your own. Without it, everybody can
    start a fulfilment.
-7. Replace the sample data in `database/{{dbEngine}}/scripts/seed.ts` with your seller and your
+9. Replace the sample data in `database/{{dbEngine}}/scripts/seed.ts` with your seller and your
    people. Nobody receives email at `example.com`, so the sample owner cannot sign in to a
    published shop.
 

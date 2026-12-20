@@ -4,7 +4,7 @@
 export { EMBEDDED_AGENT_DOCS_PAGES } from '@netscript/mcp/docs';
 
 /** Release identity; entry integrity and aggregate counts are derived from page rows. */
-export const EMBEDDED_AGENT_DOCS_PROVENANCE = { schemaVersion: 1, version: '0.0.11' } as const;
+export const EMBEDDED_AGENT_DOCS_PROVENANCE = { schemaVersion: 1, version: '0.0.12' } as const;
 
 /** Same-release package export subpaths used for exact installed-version API generation. */
 // deno-fmt-ignore
@@ -18,6 +18,8 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
   "@netscript/auth-kv-oauth": [".","./backend","./cookies","./crypto","./errors","./flow","./providers","./store","./subject"],
 
   "@netscript/auth-workos": ["."],
+
+  "@netscript/charts": [".","./a2ui","./cohort","./compare","./days","./flow","./funnel","./goal","./hours","./marks","./over-time","./questions","./radar","./ranking","./rows","./scatter","./share","./spread","./swarm","./trend"],
 
   "@netscript/cli": [".","./scaffolding","./testing"],
 
@@ -39,7 +41,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/fresh-runtime": [".","./errors","./events","./internal/client","./internal/server","./nitro","./runtime","./serializable","./signals","./types","./vite"],
 
-  "@netscript/fresh-ui": [".","./a2ui","./ai/render-ui","./contracts","./contracts.json","./desktop","./interactive","./mcp-apps","./primitives","./registry","./registry-v2","./token-config","./tokens"],
+  "@netscript/fresh-ui": [".","./a2ui","./ai/render-ui","./contracts","./contracts.json","./desktop","./interactive","./mcp-apps","./primitives","./registry","./registry-v2","./theme","./token-config","./tokens"],
 
   "@netscript/fresh-ui-themes": ["."],
 

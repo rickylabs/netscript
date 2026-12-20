@@ -96,9 +96,11 @@ $ netscript init my-app --db postgres --service --yes --dry-run
 A starter is a complete application. `netscript init --list-starters` prints the available starters,
 and `--from` selects one. Without `--from`, the output of `init` does not change.
 
-| Starter | Contents                                                                               |
-| ------- | -------------------------------------------------------------------------------------- |
-| `shop`  | Order management with customers, products, background fulfilment and an order assistant |
+| Starter     | Contents                                                                           |
+| ----------- | ---------------------------------------------------------------------------------- |
+| `shop`      | An online shop with a storefront, a checkout, a back office and an order assistant |
+| `assistant` | An AI assistant with chats, notes, planned tasks and changes that you approve      |
+| `analytics` | Web analytics without cookies, for several workspaces with members and websites    |
 
 ```sh
 netscript init my-shop --from shop --yes
@@ -107,15 +109,20 @@ deno task setup
 deno task aspire:start
 ```
 
+Each starter sets a theme. Forma (shop) uses Studio Utility, Cove (assistant) uses Studio Cloud
+and Relay (analytics) uses Studio Ledger. To choose another theme, pass its name or a code from the
+theme builder. For example, run `netscript init my-shop --from shop --preset cupertino --yes`.
+
 Each starter has the same two tasks: `deno task setup` prepares the application, and
 `deno task netscript <command>` runs the CLI that belongs to the project. The earlier name
 `--from showcase` still works and also adds the earlier task name `showcase:setup`.
 
-The setup task installs the standard plugins and UI components, generates their wiring, and seeds
-40 orders with customers, products and line items. Follow an order through worker fulfilment,
-the order/payment/shipping saga and delivery webhook, then read its committed activity stream.
-The back office is at `/admin`. Sign in as `owner@example.com` with a code by email. During
-development, the code arrives in an inbox on your own computer.
+In the shop, the setup task installs the plugins and UI components. It adds customers, products and
+orders across two reporting periods. The web app opens with the storefront. Visitors
+order without an account, and a saga reserves the stock, takes a test payment and creates the order.
+Follow an order through worker fulfilment, the order/payment/shipping saga and delivery webhook, then
+read its committed activity stream. The back office is at `/admin`. Sign in as `owner@example.com`
+with a code by email. During development, the code arrives in an inbox on your own computer.
 The generated `starter/README.md` describes the application and its extension points.
 
 The Assistant uses durable private conversations and read-only order MCP tools. Without a model
@@ -225,6 +232,11 @@ netscript agent init
 netscript agent init --with-docs
 ```
 
+The bundle includes the `netscript-design-review` skill. Give your agent a Figma frame or a running
+app, a reference and a task to try. For example, ask it to compare checkout on a phone and desktop,
+test the order form and grade the result again after the fixes. The skill scores the design and
+the running app separately.
+
 Claude Code receives `.mcp.json`, the NetScript skill bundle, and a marked section in `AGENTS.md`;
 VS Code receives `.vscode/mcp.json`, and Zed receives `context_servers` in `.zed/settings.json`.
 Apply or re-apply editor setup to any existing project with `--editor none|zed|vscode`; when
@@ -247,7 +259,7 @@ From a Deno project root with a committed lockfile, build a single binary withou
 `netscript.config.ts` or writing deployment manifests.
 
 ```sh
-netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env=PORT
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env
 dist/app
 ```
 

@@ -1,0 +1,36 @@
+import { PageHeader } from '@app/components/ui/mod.ts';
+import { emptyFunnel, type FunnelForm, funnelsAddress, submitFunnel } from '@app/lib/funnels.ts';
+import { openSite, sendMemberTo } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { FunnelFields } from '../../../../../(_components)/funnel-form.tsx';
+
+function NewFunnelView({ form }: { form: FunnelForm }) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Add funnel' />
+      <FunnelFields form={form} submit='Add funnel' />
+    </div>
+  );
+}
+
+export const newFunnelPage = definePage().withRoute(appRoutes.newFunnel)
+  .withMeta(() => ({ title: 'Add funnel | {{projectName}}' }))
+  .withLayer('funnel', NewFunnelView, {
+    loader: (ctx) => ({ form: (ctx.data as { form: FunnelForm }).form }),
+  })
+  .withLayout((slots) => slots.funnel())
+  .withHandler('GET', (ctx) => {
+    const { workspace, site } = openSite(ctx.state);
+    return sendMemberTo(funnelsAddress(workspace, site), workspace) ??
+      { data: { form: emptyFunnel } };
+  })
+  .withHandler('POST', async (ctx) => {
+    const { workspace, site } = openSite(ctx.state);
+    const form = sendMemberTo(funnelsAddress(workspace, site), workspace) ??
+      await submitFunnel(ctx.req, workspace, site);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = newFunnelPage;
+export { page as default };

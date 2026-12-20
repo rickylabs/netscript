@@ -24,7 +24,7 @@ export function DocsCompositionExamples(
               id={'grid-' + variant + '-' + columns}
               variant={variant}
               columns={columns}
-              style={{ marginBlock: 32 }}
+              style={{ marginBlock: '32px' }}
             >
               {Array.from(
                 { length: 8 },
@@ -62,7 +62,7 @@ export function DocsCompositionExamples(
               id={'reference-grid-' + variant + '-' + columns}
               variant={variant}
               columns={columns}
-              style={{ marginBlock: 32 }}
+              style={{ marginBlock: '32px' }}
             >
               {Array.from(
                 { length: variant === 'feature' ? Number(columns) : Number(columns) * 2 },

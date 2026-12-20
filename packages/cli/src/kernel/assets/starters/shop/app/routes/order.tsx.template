@@ -1,4 +1,4 @@
-import { Badge, Button, DetailLayout, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { Badge, Button, DetailLayout, EmptyState, Facts, PageHeader, Price, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { scaffoldAmount, scaffoldDate, scaffoldInitials, scaffoldLocale, scaffoldStatuses } from '@app/lib/scaffold-contract.ts';
 import { loadFulfilment, loadOrder } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
@@ -13,7 +13,7 @@ interface OrderProps {
 }
 
 function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) {
-  const money = (value: number) => scaffoldAmount(value, order.currency, locale);
+  const money = (amount: number) => <Price amount={amount} currency={order.currency} locale={locale} />;
   return (
     <section class='workspace-section'>
       <header class='workspace-section-heading'>
@@ -35,7 +35,7 @@ function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) 
             cell: (line) => (
               <>
                 <strong>{line.productName}</strong>
-                <span class='workspace-record-description'>{line.variantName} · {line.sku}</span>
+                <span class='workspace-record-description'>{line.variantName}, {line.sku}</span>
               </>
             ),
           },
@@ -44,12 +44,35 @@ function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) 
           { key: 'total', label: 'Total', align: 'end', cell: (line) => money(line.total) },
         ]}
       />
-      <dl class='shop-totals'>
-        <div>
-          <dt>{order.status === 'refunded' ? 'Refunded' : 'Order total'}</dt>
-          <dd>{money(order.amount)}</dd>
-        </div>
-      </dl>
+      <Facts class='shop-totals'>
+        <Facts.Row label={order.status === 'refunded' ? 'Refunded' : 'Order total'} strong>
+          {money(Math.abs(order.amount))}
+        </Facts.Row>
+      </Facts>
+    </section>
+  );
+}
+
+/** The question opens in the page, so nobody returns money with one wrong click. */
+function Refund({ order, locale }: { order: OrderDetail; locale?: string }) {
+  if (order.status !== 'paid' && order.status !== 'shipped') return null;
+  return (
+    <section class='workspace-section'>
+      <header class='workspace-section-heading'>
+        <h2>Refund</h2>
+      </header>
+      <details class='shop-refund'>
+        <summary>Refund this order</summary>
+        <p>
+          The customer gets {scaffoldAmount(order.amount, order.currency, locale)} back.{' '}
+          {order.status === 'paid'
+            ? 'The items go back to the stock.'
+            : 'The items are already sent, so the stock stays the same.'}
+        </p>
+        <form method='post' action={`/admin/orders/${order.id}/refund`} f-client-nav={false}>
+          <Button type='submit' variant='destructive'>Return the payment</Button>
+        </form>
+      </details>
     </section>
   );
 }
@@ -91,19 +114,13 @@ function OrderAside({ order, locale }: { order: OrderDetail; locale?: string }) 
         <header class='workspace-section-heading'>
           <h2>Order</h2>
         </header>
-        <dl class='workspace-details shop-facts'>
-          {[
-            ['Reference', order.reference],
-            ['Created', scaffoldDate(order.createdAt, locale, true)],
-            ['Last updated', scaffoldDate(order.updatedAt, locale, true)],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <Facts align='start' divided={false}>
+          <Facts.Row label='Reference'>{order.reference}</Facts.Row>
+          <Facts.Row label='Created'>{scaffoldDate(order.createdAt, locale, true)}</Facts.Row>
+          <Facts.Row label='Last updated'>{scaffoldDate(order.updatedAt, locale, true)}</Facts.Row>
+        </Facts>
       </section>
+      <Refund order={order} locale={locale} />
     </>
   );
 }
@@ -119,7 +136,7 @@ function OrderView({ order, fulfilment, locale }: OrderProps) {
               <h1>{data?.reference ?? 'Order'}</h1>
               {data && (
                 <p>
-                  {data.customer.name} · {scaffoldDate(data.createdAt, locale)}
+                  {data.customer.name}, {scaffoldDate(data.createdAt, locale)}
                 </p>
               )}
             </PageHeader.Intro>
@@ -160,7 +177,7 @@ function OrderView({ order, fulfilment, locale }: OrderProps) {
 }
 
 export const orderPage = definePage().withRoute(appRoutes.record)
-  .withMeta(() => ({ title: '{{projectName}} — Order' }))
+  .withMeta(() => ({ title: 'Order | {{projectName}}' }))
   .withLayer('order', OrderView, {
     loader: async (ctx) => {
       const order = await loadOrder(ctx.req, ctx.path.id);

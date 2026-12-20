@@ -12,14 +12,28 @@ import {
   THEME_CODE_PREFIX,
   type ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import { COMPONENT_STYLES, DEFAULT_ICON_LIBRARY } from './catalog.ts';
+import {
+  buildTheme,
+  readThemeFragment,
+  readThemeJson,
+  THEME_JSON_LIMIT,
+  themePreviewFragment,
+  writeThemeJson,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-document.ts';
+import { tokenPreset } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_STYLE } from './catalog.ts';
 
 /** What a code, a shared link or a theme id selects in the builder. */
 export interface BuilderChoice {
   readonly theme: string;
   readonly settings: ThemeSettings;
-  /** A theme code is the whole look. An earlier code or a theme id leaves the colors as they are. */
+  /**
+   * A theme code is the whole look. An earlier code or a theme id says nothing about the colors, so
+   * they stay. `settings` then has only what the input names, also when it is the default.
+   */
   readonly complete: boolean;
+  /** JSON stays in the fragment as the reader edits the theme. */
+  readonly json?: boolean;
 }
 
 /** A choice with own settings: its code, and what `ui:apply` records in `components.json`. */
@@ -37,10 +51,24 @@ export function writeChoice(
 
 /** Read a code, a shared link or a theme id. Rejects choices that the CLI cannot reproduce. */
 export async function readChoice(
-  input: string,
+  input: string | File,
   themes: readonly string[],
 ): Promise<BuilderChoice> {
-  const code = /^https?:/i.test(input) && URL.parse(input)?.searchParams.get('preset') || input;
+  if (typeof input !== 'string') {
+    if (input.size > THEME_JSON_LIMIT) throw new Error('Choose a theme file of at most 16 KiB.');
+    const { theme, settings } = readThemeJson(await input.text());
+    return { theme, settings, complete: true, json: true };
+  }
+  const url = /^https?:/i.test(input) ? URL.parse(input) : null;
+  if (url?.username || url?.password) throw new Error('UI preset URLs cannot contain credentials');
+  const fragment = url?.hash ?? input;
+  if (fragment.startsWith('#theme=') || input.trimStart().startsWith('{')) {
+    const { theme, settings } = fragment.startsWith('#theme=')
+      ? readThemeFragment(fragment)
+      : readThemeJson(input);
+    return { theme, settings, complete: true, json: true };
+  }
+  const code = url?.searchParams.get('preset') || input;
   if (code.startsWith(THEME_CODE_PREFIX)) return { ...parseThemeCode(code), complete: true };
   const { decodeUiPreset } = await import(
     '../../../packages/cli/src/kernel/domain/ui/ui-preset.ts'
@@ -50,10 +78,27 @@ export async function readChoice(
     throw new Error('Choose a shipped theme preset.');
   }
   const { theme, style, font, iconLibrary: icons } = preset;
-  if (style && !COMPONENT_STYLES.some(({ id }) => id === style)) {
-    throw new Error('Only Utility component style is available.');
+  if (style && style !== (tokenPreset(theme).style ?? DEFAULT_STYLE)) {
+    throw new Error('Choose the component style supplied by this theme.');
   }
   if (font) throw new Error('This builder uses the fonts supplied by each preset.');
-  // The code of the choice checks the icon set and leaves out the default one.
-  return { ...parseThemeCode(formatThemeCode({ theme, settings: { icons } })), complete: false };
+  // Writing the code checks the icon set.
+  formatThemeCode({ theme, settings: { icons } });
+  return { theme, settings: icons ? { icons } : {}, complete: false };
+}
+
+/** Keep a local preview link in sync with the exact code shown in the builder. */
+export function previewHash(code: string): string {
+  return themePreviewFragment(buildTheme(code));
+}
+
+/** Export a single JSON document without contacting a service. */
+export function downloadTheme(code: string): void {
+  const documentTheme = buildTheme(code);
+  const file = new Blob([writeThemeJson(documentTheme)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.download = documentTheme.theme + '.json';
+  link.href = URL.createObjectURL(file);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

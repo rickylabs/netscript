@@ -8,8 +8,14 @@
   font-size: var(--ns-text-small);
   line-height: var(--ns-leading-small);
 }
-.ns-marker > [data-part='icon'] { display: inline-flex; flex: none; }
-.ns-marker > [data-part='content'] { min-inline-size: 0; overflow-wrap: anywhere; }
+.ns-marker > [data-part='icon'] {
+  display: inline-flex;
+  flex: none;
+}
+.ns-marker > [data-part='content'] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 .ns-marker[data-variant='border'] {
   inline-size: fit-content;
   padding-inline: var(--ns-space-2);
@@ -24,4 +30,7 @@
   block-size: 2px;
   border-block-start: 1px solid var(--ns-border-subtle);
 }
-.ns-marker :is(a,button):focus-visible { outline: 2px solid var(--ns-ring); outline-offset: 2px; }
+.ns-marker :is(a,button):focus-visible {
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
+}

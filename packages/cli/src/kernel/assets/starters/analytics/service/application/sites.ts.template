@@ -1,0 +1,78 @@
+/** Site management use cases, scoped to one workspace. */
+import type { Site } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { normalizeDomain } from '../domain/address.ts';
+import { AnalyticsValidationError } from './errors.ts';
+
+export type SiteMutationOutcome =
+  | { readonly ok: true; readonly site: Site }
+  | { readonly ok: false; readonly reason: 'not-found' | 'duplicate-domain' };
+
+/** Site storage port. Every read and write requires `workspaceId`. */
+export interface SiteStore {
+  list(workspaceId: number): Promise<readonly Site[]>;
+  create(
+    workspaceId: number,
+    input: { readonly name: string; readonly domain: string; readonly publicKey: string },
+  ): Promise<SiteMutationOutcome>;
+  update(
+    workspaceId: number,
+    siteId: number,
+    input: { readonly name: string; readonly domain: string },
+  ): Promise<SiteMutationOutcome>;
+  remove(workspaceId: number, siteId: number): Promise<boolean>;
+}
+
+function generatePublicKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `site_${hex}`;
+}
+
+export function createSites(store: SiteStore) {
+  return {
+    list(workspaceId: number): Promise<readonly Site[]> {
+      return store.list(workspaceId);
+    },
+
+    async create(
+      workspaceId: number,
+      input: { readonly name: string; readonly domain: string },
+    ): Promise<Site> {
+      const outcome = await store.create(workspaceId, {
+        name: input.name,
+        domain: normalizeDomain(input.domain),
+        publicKey: generatePublicKey(),
+      });
+      if (outcome.ok) return outcome.site;
+      throw new AnalyticsValidationError(
+        'A site with this domain already exists in the workspace.',
+        'domain',
+      );
+    },
+
+    async update(
+      workspaceId: number,
+      siteId: number,
+      input: { readonly name: string; readonly domain: string },
+    ): Promise<Site | null> {
+      const outcome = await store.update(workspaceId, siteId, {
+        name: input.name,
+        domain: normalizeDomain(input.domain),
+      });
+      if (outcome.ok) return outcome.site;
+      if (outcome.reason === 'duplicate-domain') {
+        throw new AnalyticsValidationError(
+          'A site with this domain already exists in the workspace.',
+          'domain',
+        );
+      }
+      return null;
+    },
+
+    remove(workspaceId: number, siteId: number): Promise<boolean> {
+      return store.remove(workspaceId, siteId);
+    },
+  };
+}
+
+export type Sites = ReturnType<typeof createSites>;

@@ -1,0 +1,17 @@
+/** What everybody can read: the catalogue, and the purchases of a customer. */
+import type { CatalogueInput, CatalogueProduct, Purchase } from '@{{projectName}}/contracts';
+
+export interface CataloguePage {
+  readonly data: CatalogueProduct[];
+  readonly total: number;
+  readonly categories: string[];
+}
+
+export interface Storefront {
+  catalogue(query: CatalogueInput): Promise<CataloguePage>;
+  product(slug: string): Promise<CatalogueProduct | null>;
+  /** The token is the only key to a purchase. Do not write it to a log. */
+  purchase(token: string): Promise<Purchase | null>;
+  /** The purchases of a person who has proved that this email address is theirs. */
+  purchases(email: string): Promise<Purchase[]>;
+}

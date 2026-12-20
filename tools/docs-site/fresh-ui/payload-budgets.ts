@@ -37,14 +37,40 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 component slots: badge emphasis and icon, link and extra-small button, icons in inputs,
   //   horizontal field, field group and counter, notice actions and close, toggle group count, item
   //   time and dialog summary: measured 388,006 -> 392,150 raw and 53,528 -> 54,714 gzip.
-  componentCss: { raw: 394_000, gzip: 54_800 },
+  // + #3070 drawn icons, toast tones, dark switch thumb and right-to-left arrows: measured
+  //   392,196 -> 392,164 raw and 54,739 -> 54,922 gzip; gzip raised 54,800 -> 55,000.
+  // + #3070 application part (action-bar), figure change and tone (stats-grid), search
+  //   end control, navigation in the top bar and search slot (layouts): measured
+  //   392,164 -> 398,826 raw and 54,922 -> 56,068 gzip.
+  // + #3070 every registry stylesheet formatted, so one-line rules take several lines: measured
+  //   398,826 -> 404,936 raw. The theme selectors in :where() add 194 bytes; raw raised to 406,000.
+  // + #3070 stacked rows of the table inside its container, value and track of the slider, stepper
+  //   titles below the marks, calendar that fills its box, figures that fit their tile, a sidebar
+  //   that keeps the place of its mark, the current page in the colors of the theme and a floating
+  //   top bar: measured 404,936 -> 413,598 raw and 57,506 gzip.
+  // + #3070 shop parts (product-card, price, quantity, facts), the filters above a list with their
+  //   sheet on a phone (filter-form), and page numbers in one row, aligned labels of the table and
+  //   smaller page margins on a phone, hover and press of plain buttons (button): measured
+  //   413,598 -> 426,544 raw and 57,506 -> 60,096 gzip.
+  // + #3070 cards, tables and tabs that take their shape from the roles of the theme, with the
+  //   states of a row, lines between columns and forced colors (card, data-table,
+  //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
+  //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
+  componentCss: { raw: 442_000, gzip: 64_200 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
   //   and 100 gzip bytes.
-  blocksCss: { raw: 36_000, gzip: 6_000 },
+  // + #3070 figure change and tone (stats-grid): measured 36,505 raw / 6,120 gzip.
+  // + #3070 formatted stylesheets and figures that fit their tile (stats-grid): measured
+  //   38,004 raw / 6,653 gzip.
+  // + #3070 filters above a list with their sheet on a phone (filter-form) and page numbers in one
+  //   row (pagination): measured 43,009 raw / 7,640 gzip.
+  // + #3070 rows, lines and states of the data table from the roles of the theme (data-table):
+  //   measured 43,009 -> 50,343 raw and 7,640 -> 8,977 gzip.
+  blocksCss: { raw: 50_500, gzip: 9_000 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
@@ -54,7 +80,30 @@ export const PAYLOAD_BUDGETS = {
   //   shortcuts and dialog lifecycle) and Direction no longer pulls cloneElement into the shared
   //   Preact chunk: browser-measured initial /create JavaScript 100,236 raw / 36,567 gzip after the
   //   two-pane builder merge (39,098 gzip before); ceilings unchanged.
-  builderJavaScript: { raw: 120_000, gzip: 38_600 },
+  // + #3070 six icons in the default set, the navigation and search slots of the sidebar and the
+  //   figure change on the overview screen: browser-measured 39,080 gzip together with the theme
+  //   code; raised to 39,200.
+  // + The first screen is HTML from the site build. Preact, the icon sets and the components of the
+  //   screen moved from the first load to `previewJavaScript`, so this ceiling went down from
+  //   120,000 raw / 38,600 gzip.
+  // + The builder has setting groups, search, undo, locks, shuffle and three kinds of command:
+  //   browser-measured 32,885 raw / 12,856 gzip, of which the docs shell is 9,360 / 2,810.
+  // + Rows for gray, tint and page, with a slider for a gray of its own and locks for each of them:
+  //   browser-measured 36,233 raw / 14,371 gzip.
+  // + Rows for a font pair and four fonts. The names in their own fonts are a stylesheet that loads
+  //   when the group opens: browser-measured 38,473 raw / 15,202 gzip.
+  // + The corrections of its review: browser-measured 38,676 raw / 15,316 gzip.
+  builderJavaScript: { raw: 38_900, gzip: 15_400 },
+  // Loads at the first use of the preview: Preact, the icon sets and the default screen.
+  // + #3070 the four weekly trends use @netscript/charts/trend on first interaction with Overview.
+  //   Measured 106,097 raw / 39,826 gzip. The builder loads no chart code on first paint.
+  previewJavaScript: { raw: 120_000, gzip: 40_000 },
+  // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
+  // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
+  //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
+  // + #3070 four weekly trends and five recent orders, 61,017 raw / 6,111 gzip.
+  // + #3070 four bar trends in the StatsGrid blockbars slots, 63,246 raw / 6,322 gzip.
+  finishedScreen: { raw: 64_000, gzip: 6_400 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

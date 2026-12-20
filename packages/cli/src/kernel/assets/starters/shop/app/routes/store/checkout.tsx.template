@@ -1,0 +1,175 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
+/** Contact, delivery and payment on one page. The page works without JavaScript. */
+import { Alert, Button } from '@app/components/ui/mod.ts';
+import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import {
+  type CheckoutField,
+  type CheckoutView,
+  loadNewProducts,
+  openCheckout,
+  storeHeader,
+  submitCheckout,
+} from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { StoreFrame, StoreUnavailable } from './(_components)/store-frame.tsx';
+import { PurchaseLines, Totals } from './(_components)/store-lines.tsx';
+import { TextField, type TextFieldInput } from './(_components)/text-field.tsx';
+
+/** Test payments. A real payment provider replaces this list with its own form. */
+const PAYMENTS = [
+  ['test-approved', 'Test payment', 'It charges nothing.'],
+  ['test-declined', 'Declined test payment', 'It shows what happens when a payment fails.'],
+] as const;
+
+function Field(
+  { view, name, label, help, input }: {
+    view: CheckoutView;
+    name: CheckoutField;
+    label: string;
+    help?: string;
+    input: TextFieldInput;
+  },
+) {
+  return (
+    <TextField
+      {...input}
+      name={name}
+      label={label}
+      error={view.errors[name]}
+      help={help}
+      fieldClass={`store-field-${name}`}
+      required
+      value={view.values[name]}
+    />
+  );
+}
+
+function CheckoutForm({ view }: { view: CheckoutView }) {
+  const { method = PAYMENTS[0][0] } = view.values;
+  return (
+    <form id='checkout' method='post' class='store-form' f-client-nav={false}>
+      <input type='hidden' name='token' value={view.token} />
+      <input type='hidden' name='amount' value={view.cart.amount} />
+      {view.problem && (
+        <Alert variant='destructive' title='The order was not sent'>{view.problem}</Alert>
+      )}
+      <fieldset>
+        <legend>Contact</legend>
+        <Field
+          view={view}
+          name='email'
+          label='Email'
+          input={{ type: 'email', autoComplete: 'email' }}
+          help='You get a confirmation. You do not need an account.'
+        />
+      </fieldset>
+      <fieldset>
+        <legend>Delivery</legend>
+        <Field view={view} name='name' label='Name' input={{ autoComplete: 'name' }} />
+        <Field
+          view={view}
+          name='street'
+          label='Street and number'
+          input={{ autoComplete: 'street-address' }}
+        />
+        <Field
+          view={view}
+          name='postcode'
+          label='Postal code'
+          input={{ autoComplete: 'postal-code' }}
+        />
+        <Field view={view} name='city' label='City' input={{ autoComplete: 'address-level2' }} />
+        <Field
+          view={view}
+          name='country'
+          label='Country'
+          input={{ autoComplete: 'country-name' }}
+        />
+      </fieldset>
+      <fieldset>
+        <legend>Payment</legend>
+        <span class='store-muted'>Standard shipping is free. This demo uses test payments only.</span>
+        {PAYMENTS.map(([value, label, description]) => (
+          <label key={value} class='store-choice'>
+            <input type='radio' name='method' value={value} defaultChecked={value === method} />
+            <span>
+              {label}
+              <span class='store-muted'>{description}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    </form>
+  );
+}
+
+interface CheckoutProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly view?: CheckoutView;
+  readonly categories?: readonly string[];
+  readonly locale?: string;
+}
+
+function CheckoutPage({ header, view, locale, categories }: CheckoutProps) {
+  if (!view) {
+    return (
+      <StoreFrame header={header}>
+        <StoreUnavailable />
+      </StoreFrame>
+    );
+  }
+  const { lines, amount, currency } = view.cart;
+  return (
+    <StoreFrame header={header} categories={categories}>
+      <header class='store-heading'>
+        <h1>Checkout</h1>
+        <nav class='store-progress' aria-label='Checkout steps'><a href={appRoutes.cart.href()}><b><Icon name='check' /></b> Bag</a><strong aria-current='step'><b>2</b> Checkout</strong><span><b>3</b> Confirmation</span></nav>
+      </header>
+      <div class='store-split'>
+        <CheckoutForm view={view} />
+        <aside class='store-summary'>
+          <header class='store-summary-head'>
+            <h2>Order summary</h2>
+            <a href={appRoutes.cart.href()}>Edit bag</a>
+          </header>
+          <PurchaseLines lines={lines} currency={currency!} locale={locale} />
+          <Totals amount={amount} currency={currency!} locale={locale} />
+          <Button type='submit' form='checkout' size='lg'>
+            Place order · {scaffoldAmount(amount, currency!, locale)}
+          </Button>
+          <span class='store-muted'>Test checkout. You won’t be charged.</span>
+        </aside>
+      </div>
+    </StoreFrame>
+  );
+}
+
+/** The page shows an address, so no cache keeps it. */
+const PRIVATE = { 'cache-control': 'private, no-store' };
+
+export const checkoutPage = definePage().withRoute(appRoutes.checkout)
+  .withMeta(() => ({ title: 'Checkout | {{projectName}}' }))
+  .withLayer('checkout', CheckoutPage, {
+    loader: async (ctx) => {
+      const products = await loadNewProducts(ctx.req, 1);
+      return {
+        header: storeHeader(ctx.req),
+        categories: products.state === 'ready' ? products.data.categories : undefined,
+        view: (ctx.data as { view?: CheckoutView }).view,
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.checkout())
+  .withHandler('GET', async (ctx) => {
+    const view = await openCheckout(ctx.req);
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
+  })
+  .withHandler('POST', async (ctx) => {
+    const view = await submitCheckout(ctx.req);
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
+  })
+  .build();
+export const { handler, default: page } = checkoutPage;
+export { page as default };

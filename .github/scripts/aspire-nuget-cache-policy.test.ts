@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 
-const ASPIRE_VERSION = '17.0.0';
-const ASPIRE_CACHE_SUFFIX = '17.0.0-v1';
+const ASPIRE_VERSION = '17.0.2';
+const ASPIRE_CACHE_SUFFIX = '17.0.2-v1';
 
 const POLICY = {
   action: 'uses: actions/cache@v4',

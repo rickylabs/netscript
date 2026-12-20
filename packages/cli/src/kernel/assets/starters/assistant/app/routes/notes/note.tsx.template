@@ -1,0 +1,105 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
+/** One note. */
+import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { Markdown } from '@app/components/ui/markdown.tsx';
+import { pageData } from '@app/lib/calls.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { loadNote } from '@app/lib/notes.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+
+import { NoteSidebar, type NoteSidebarProps } from '../../../(_components)/note-sidebar.tsx';
+import { loadTasks } from '@app/lib/tasks.ts';
+import { loadApprovals } from '@app/lib/chats.ts';
+
+interface NoteProps extends NoteSidebarProps {
+  readonly open: Awaited<ReturnType<typeof loadNote>>;
+}
+
+function NoteView({ open, locale, tasks, approvals }: NoteProps) {
+  if (open.state !== 'ready') {
+    return (
+      <EmptyState
+        class='workspace-empty'
+        heading={open.state === 'missing'
+          ? 'This note does not exist'
+          : 'The note is not available'}
+      >
+        <p>
+          {open.state === 'missing'
+            ? 'Perhaps you have deleted it.'
+            : 'Start the assistant service, then reload this page.'}
+        </p>
+      </EmptyState>
+    );
+  }
+  const { id, title, body, updatedAt } = open.data;
+  const lines = body.split(/\r?\n/);
+  const text = lines[0].trim() === '# ' + title ? lines.slice(1).join('\n').trimStart() : body;
+  const items = text.split(/\r?\n/).filter((line) => line.trim());
+  const list = items.length > 0 && items.every((line) => /^[-*+]\s+/.test(line));
+  const checklist = list && items.every((line) => /^[-*+]\s+\[[ xX]\]\s+/.test(line));
+  const completed = items.filter((line) => /^[-*+]\s+\[x\]/i.test(line)).length;
+  const summary = checklist
+    ? `${completed} of ${items.length} complete`
+    : items.length === 1 ? '1 item' : `${items.length} items`;
+  return (
+    <div class='workspace-page'>
+      <div class='notes-workspace'>
+      <article class='report-panel note-paper'>
+      <a class='note-paper__back' href={appRoutes.notes.href()}><Icon name='arrow-left' /> All notes</a>
+      {list && <span class='note-paper__count'>{summary}</span>}
+      <PageHeader
+        class='workspace-heading'
+        title={title}
+        description={`Changed on ${dateText(updatedAt, locale)}`}
+        actions={
+          <Button
+            type='link'
+            href={appRoutes.editNote.href({ path: { note: id } })}
+          >
+            Edit note
+          </Button>
+        }
+      />
+      {checklist && <progress class='note-progress' aria-label='Items completed' max={items.length} value={completed} />}
+      <div class='note-text'>
+        {text.trim() ? <Markdown>{text}</Markdown> : <p class='chat-note'>This note is empty.</p>}
+      </div>
+      <footer class='note-discuss'>
+        <Button
+          type='link'
+          variant='outline'
+          href={appRoutes.newChat.href() + '?' + new URLSearchParams({ note: id })}
+          f-client-nav={false}
+        >
+          Discuss in chat
+        </Button>
+        <span>Review the message before sending it.</span>
+      </footer>
+      </article>
+      <NoteSidebar tasks={tasks} approvals={approvals} locale={locale} />
+      </div>
+    </div>
+  );
+}
+
+export const notePage = definePage().withRoute(appRoutes.note)
+  .withLayer('note', NoteView, {
+    loader: async (ctx) => {
+      const [tasks, approvals] = await Promise.all([loadTasks(ctx.req), loadApprovals(ctx.req)]);
+      return { tasks, approvals,
+      open: (ctx.data as Pick<NoteProps, 'open'>).open,
+      locale: localeOf(ctx.req),
+    };
+    },
+  })
+  .withMeta(({ layerData }) => {
+    const open = layerData.note?.open;
+    return { title: `${open?.state === 'ready' ? open.data.title : 'Note'} | {{projectName}}` };
+  })
+  .withLayout((slots) => slots.note())
+  .withHandler('GET', async (ctx) => pageData(await loadNote(ctx.req, ctx.params.note ?? '')))
+  .build();
+export const { handler, default: page } = notePage;
+export { page as default };

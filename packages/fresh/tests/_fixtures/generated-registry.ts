@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { join } from '@std/path';
+import { basename, fromFileUrl, join } from '@std/path';
 
 interface Package {
   version: string;
@@ -18,6 +18,11 @@ const packed: Record<string, string[]> = {
   fresh: ['./defer/island', './navigation', './server', './vite'],
   'fresh-runtime': ['.', './runtime', './vite'],
 };
+
+/** A package with one generated stylesheet module, a component and an island. */
+export const stylesheetPackage: string = fromFileUrl(
+  new URL('../fixtures/stylesheet-package', import.meta.url),
+);
 
 async function read(file: string) {
   return JSON.parse(await Deno.readTextFile(file));
@@ -44,9 +49,13 @@ async function unpack(source: string, base: string) {
 async function packages(repository: string, dir: string) {
   const { catalog } = await read(join(repository, 'deno.json'));
   const entries = new Map<string, Package>();
+  const sources = [stylesheetPackage];
   for await (const entry of Deno.readDir(join(repository, 'packages'))) {
     if (!entry.isDirectory || entry.name.startsWith('.')) continue;
-    const source = join(repository, 'packages', entry.name);
+    sources.push(join(repository, 'packages', entry.name));
+  }
+  for (const source of sources) {
+    const directory = basename(source);
     const config = await read(join(source, 'deno.json'));
     const imports: Record<string, string> = {};
     for (const [key, target] of Object.entries<string>(config.imports ?? {})) {
@@ -62,8 +71,8 @@ async function packages(repository: string, dir: string) {
     }
     let base = source;
     let exports = typeof config.exports === 'string' ? { '.': config.exports } : config.exports;
-    if (Object.hasOwn(packed, entry.name)) {
-      base = join(dir, 'registry', entry.name);
+    if (Object.hasOwn(packed, directory)) {
+      base = join(dir, 'registry', directory);
       const pkg = await unpack(source, base);
       assertEquals(pkg.name, config.name);
       assertEquals(pkg.version, config.version);

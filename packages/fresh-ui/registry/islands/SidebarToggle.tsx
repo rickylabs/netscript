@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../lib/cn.ts';
 import type { Renderable } from '../lib/public-types.ts';
 
@@ -206,8 +207,11 @@ export default function SidebarToggle({
       aria-expanded={open}
       onClick={toggle}
     >
-      <span aria-hidden='true' style={{ fontSize: '1.1rem', lineHeight: 1 }}>
-        {open ? closeIcon ?? '✕' : openIcon ?? '☰'}
+      <span
+        aria-hidden='true'
+        style={{ display: 'inline-flex', fontSize: '1.1rem', lineHeight: 1 }}
+      >
+        {open ? closeIcon ?? <Icon name='x' /> : openIcon ?? <Icon name='menu' />}
       </span>
     </button>
   );

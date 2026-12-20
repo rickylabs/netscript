@@ -1,0 +1,116 @@
+/** What happens on a site right now. */
+import { EmptyState } from '@app/components/ui/mod.ts';
+import LiveReport from '@app/islands/LiveReport.tsx';
+import { localeOf } from '@app/lib/format.ts';
+import { loadLive } from '@app/lib/reports.ts';
+import { openSite, siteAddress } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type {
+  Site,
+  WorkspaceMembership,
+} from '../../../../../../../../contracts/versions/v1/analytics.contract.ts';
+
+interface LiveProps {
+  readonly workspace: WorkspaceMembership;
+  readonly sites: readonly Site[];
+  readonly site: Site;
+  /** The address of this page. */
+  readonly address: string;
+  readonly report: Awaited<ReturnType<typeof loadLive>>;
+  readonly locale?: string;
+}
+
+function LiveView({ workspace, sites, site, address, report, locale }: LiveProps) {
+  return (
+    <div class='workspace-page'>
+      <header class='relay-band'>
+        <div class='relay-band__identity'>
+          <span class='relay-band__emblem'>
+            <svg
+              width='20'
+              height='20'
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              stroke-width='1.75'
+              stroke-linecap='round'
+              stroke-linejoin='round'
+              aria-hidden='true'
+            >
+              <circle cx='12' cy='12' r='10' />
+              <path d='M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' />
+            </svg>
+          </span>
+          <div class='relay-band__site'>
+            <span class='relay-band__workspace'>{workspace.name}</span>
+            {sites.length > 1
+              ? (
+                <details class='relay-band__switcher'>
+                  <summary class='relay-band__domain'>
+                    <span>{site.domain}</span>
+                    <svg
+                      width='15'
+                      height='15'
+                      viewBox='0 0 24 24'
+                      fill='none'
+                      stroke='currentColor'
+                      stroke-width='2'
+                      stroke-linecap='round'
+                      stroke-linejoin='round'
+                      aria-hidden='true'
+                    >
+                      <path d='m6 9 6 6 6-6' />
+                    </svg>
+                  </summary>
+                  <div class='relay-band__switcher-menu'>
+                    {sites.map((entry) => (
+                      <a
+                        key={entry.id}
+                        href={`${siteAddress(workspace, entry)}/live`}
+                        aria-current={entry.id === site.id ? 'true' : undefined}
+                      >
+                        <span>{entry.domain}</span>
+                      </a>
+                    ))}
+                  </div>
+                </details>
+              )
+              : <span class='relay-band__domain'>{site.domain}</span>}
+          </div>
+          <span class='relay-band__divider' aria-hidden='true' />
+          <h1 class='relay-band__view'>Live</h1>
+        </div>
+      </header>
+      <div class='relay-page-body'>
+        {report.state === 'ready'
+          ? <LiveReport address={`${address}/report`} report={report.data} locale={locale} />
+          : (
+            <EmptyState class='workspace-empty' heading='The live report is not available'>
+              <p>Start the analytics service, then reload this page.</p>
+            </EmptyState>
+          )}
+      </div>
+    </div>
+  );
+}
+
+export const livePage = definePage().withRoute(appRoutes.live)
+  .withMeta(() => ({ title: 'Live | {{projectName}}' }))
+  .withLayer('live', LiveView, {
+    loader: async (ctx) => {
+      const { workspace, sites, site } = openSite(ctx.state);
+      return {
+        workspace,
+        sites,
+        site,
+        address: `${siteAddress(workspace, site)}/live`,
+        report: await loadLive(ctx.req, workspace.id, site.id),
+        locale: localeOf(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.live())
+  .build();
+export const { handler, default: page } = livePage;
+export { page as default };

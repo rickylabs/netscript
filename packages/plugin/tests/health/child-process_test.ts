@@ -1,16 +1,22 @@
 import { assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 
-function spawn(mode: string) {
+function spawn(
+  mode: string,
+  watch: boolean | string = false,
+  permissions: readonly string[] = ['--allow-all'],
+) {
   return new Deno.Command(Deno.execPath(), {
     args: [
       'run',
       '--no-check',
-      '--allow-all',
+      '--no-prompt',
+      ...permissions,
       '--unstable-kv',
+      ...(watch ? [typeof watch === 'string' ? `--watch=${watch}` : '--watch'] : []),
       new URL('./fixtures/child-process.ts', import.meta.url).pathname,
       mode,
     ],
-    env: { PORT: '0', NO_COLOR: '1' },
+    env: { PORT: '0', NO_COLOR: '1', ...(watch ? { NETSCRIPT_WATCH_MODE: 'true' } : {}) },
     stdout: 'null',
     stderr: 'piped',
   }).spawn();
@@ -23,8 +29,8 @@ async function bounded<T>(operation: Promise<T>): Promise<T> {
       operation,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () => reject(new Error('Child operation exceeded three seconds.')),
-          3_000,
+          () => reject(new Error('Child operation exceeded ten seconds.')),
+          10_000,
         );
       }),
     ]);
@@ -111,6 +117,61 @@ for (const mode of ['registry-failed', 'dependency-failed', 'completed', 'leaked
 
 Deno.test('a ready child drains on SIGTERM and exits successfully', async () => {
   const child = spawn('ready');
+  const reader = child.stderr.getReader();
+  try {
+    await readUntil(reader, /fixture-ready/);
+    child.kill('SIGTERM');
+    assertEquals((await bounded(child.status)).code, 0);
+  } finally {
+    reader.releaseLock();
+    await cleanup(child);
+  }
+});
+
+// The Deno watcher survives Deno.exit, which left Aspire restarts waiting for a forced kill.
+// Sagas and triggers have no run permission, so ending the own process must work without it.
+Deno.test({
+  name: 'a watched child ends its Deno watcher after cleanup on SIGTERM',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    const child = spawn('ready', true, ['--allow-net', '--allow-env', '--allow-read']);
+    const reader = child.stderr.getReader();
+    try {
+      await readUntil(reader, /fixture-ready/);
+      child.kill('SIGTERM');
+      await readUntil(reader, /fixture-cleaned/);
+      assertEquals((await bounded(child.status)).signal, 'SIGKILL');
+    } finally {
+      reader.releaseLock();
+      await cleanup(child);
+    }
+  },
+});
+
+// Before a reload, the watcher sends the same signal that Aspire uses to stop the child.
+Deno.test({
+  name: 'a watched child runs again after a file change and still stops on SIGTERM',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    const watched = await Deno.makeTempFile({ suffix: '.ts' });
+    const child = spawn('ready', watched);
+    const reader = child.stderr.getReader();
+    try {
+      await readUntil(reader, /fixture-ready/);
+      await Deno.writeTextFile(watched, 'export {};\n');
+      await readUntil(reader, /fixture-ready/);
+      child.kill('SIGTERM');
+      assertEquals((await bounded(child.status)).signal, 'SIGKILL');
+    } finally {
+      reader.releaseLock();
+      await cleanup(child);
+      await Deno.remove(watched);
+    }
+  },
+});
+
+Deno.test('a child that may only read PORT still exits successfully on SIGTERM', async () => {
+  const child = spawn('ready', false, ['--allow-net=127.0.0.1', '--allow-env=PORT']);
   const reader = child.stderr.getReader();
   try {
     await readUntil(reader, /fixture-ready/);

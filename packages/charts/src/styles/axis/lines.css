@@ -1,0 +1,116 @@
+/* One path in axis units, stretched by the same two scales as every other mark. */
+.ns-plot:where([data-chart='axes']) {
+  [data-path] {
+    transform: translate(0, 1000px) scale(var(--kx), var(--ky))
+      translate(calc(var(--x0) * -1000px), calc(var(--y0) * 1000px));
+    transform-origin: 0 0;
+  }
+  /* A clip path counts in parts of its element. */
+  .ns-plot-clip [data-path] {
+    transform: scale(0.001) translate(0, 1000px) scale(var(--kx), var(--ky))
+      translate(calc(var(--x0) * -1000px), calc(var(--y0) * 1000px));
+  }
+  .ns-plot-clip {
+    position: absolute;
+    inline-size: 0;
+    block-size: 0;
+  }
+  [data-part='series']:not([data-kind='bar']) > * {
+    scale: var(--flow) 1;
+  }
+  [data-part='line'] {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+
+    > path {
+      fill: none;
+      stroke: var(--tone);
+      stroke-width: var(--plot-line);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+  [data-dash] > [data-part='line'] > path {
+    stroke-dasharray: var(--plot-dash);
+    stroke-width: 1.5px;
+  }
+  /* A value without a neighbour is a dot, because a line through one point is easy to miss. */
+  [data-part='line'] > path[data-alone] {
+    stroke-dasharray: none;
+    stroke-width: 6px;
+  }
+  /* The first and the last one of them are whole too. */
+  [data-part='marks']:has(path[data-alone]) {
+    overflow: visible;
+    clip-path: inset(-100vh -3px);
+  }
+  [data-part='area'] {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      color-mix(in oklab, var(--tone) 28%, transparent),
+      color-mix(in oklab, var(--tone) 3%, transparent)
+    );
+  }
+
+  /* The two sides of a baseline. */
+  [data-split] > [data-part='area'] {
+    background: none;
+  }
+  [data-half] {
+    --level: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
+    position: absolute;
+    inset-inline: 0;
+  }
+  [data-half='over'] {
+    inset-block: 0 var(--level);
+    background: color-mix(in oklab, var(--tone) 28%, transparent);
+  }
+  [data-half='below'] {
+    inset-block: calc(100% - var(--level)) 0;
+    background: repeating-linear-gradient(
+      135deg,
+      var(--plot-quiet) 0 1px,
+      transparent 1px 5px
+    );
+  }
+  /* The part of an axis that stands out. The series turns it around from right to left. */
+  [data-part='area'] > [data-part='middle'] {
+    position: absolute;
+    inset-block: 0;
+    left: calc((var(--u0) - var(--x0)) * var(--kx) * 100%);
+    inline-size: calc((var(--u1) - var(--u0)) * var(--kx) * 100%);
+    background: color-mix(in oklab, var(--tone) 36%, transparent);
+  }
+  /* The same shape above and below the middle of the plot. */
+  [data-mirror] > div {
+    position: absolute;
+    inset: 0 0 50%;
+
+    &:last-child {
+      inset: 50% 0 0;
+      scale: var(--flow) -1;
+    }
+  }
+
+  [data-way='y'] {
+    position: absolute;
+    inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
+    inset-inline: 0;
+    border-block-start: 1.25px dashed var(--plot-ink);
+    /* A bar can be as dark as the line, so the line has edges in the colour of the surface. */
+    background: var(--plot-surface);
+    box-shadow: 0 1px var(--plot-surface), 0 -1px var(--plot-surface);
+    translate: 0 50%;
+    pointer-events: none;
+  }
+}
+
+@scope (:is([data-chart-marks='hatch'], [data-chart-marks='outline']))
+  to (:scope [data-chart-marks]) {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='area'] > [data-part='middle'] {
+    background: repeating-linear-gradient(135deg, var(--tone) 0 1px, transparent 1px 5px);
+  }
+}

@@ -1,6 +1,11 @@
 import { Registry } from '../abstracts/registry.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
-import { SHOP_STARTER, type Starter } from '../../domain/scaffold/starters.ts';
+import {
+  ANALYTICS_STARTER,
+  ASSISTANT_STARTER,
+  SHOP_STARTER,
+  type Starter,
+} from '../../domain/scaffold/starters.ts';
 
 /** Registry of the starters that `init --from` and `init --list-starters` offer. */
 export class StarterRegistry extends Registry<string, Starter> {
@@ -9,7 +14,9 @@ export class StarterRegistry extends Registry<string, Starter> {
 
   constructor() {
     super();
-    this.register(SHOP_STARTER.id, SHOP_STARTER);
+    for (const starter of [SHOP_STARTER, ASSISTANT_STARTER, ANALYTICS_STARTER]) {
+      this.register(starter.id, starter);
+    }
   }
 
   override register(key: string, value: Starter): void {

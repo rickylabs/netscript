@@ -1,0 +1,220 @@
+/** Scheduled tasks on the project database, with atomic per-task due-time claiming. */
+import type { PrismaClient } from '@database';
+import type { ClaimDueTaskResult, TaskStore } from '../application/tasks.ts';
+import {
+  isPrismaError,
+  scheduleFromRow,
+  scheduleToColumns,
+  toTask,
+  toThreadSummary,
+  toTurn,
+} from './prisma-mappers.ts';
+
+class SkipDueRun extends Error {
+  constructor(readonly reason: 'busy' | 'skipped') {
+    super(reason);
+  }
+}
+
+export function createPrismaTaskStore(database: PrismaClient): TaskStore {
+  return {
+    async list(userId) {
+      const rows = await database.task.findMany({
+        where: { userId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(toTask);
+    },
+
+    async get(userId, taskId) {
+      const row = await database.task.findFirst({ where: { id: taskId, userId } });
+      return row ? toTask(row) : null;
+    },
+
+    async create(userId, input) {
+      return await database.$transaction(async (tx) => {
+        let threadId = input.threadId;
+        if (threadId) {
+          const thread = await tx.thread.findFirst({
+            where: { id: threadId, userId },
+            select: { id: true },
+          });
+          if (!thread) return null;
+        } else {
+          const createdThread = await tx.thread.create({
+            data: {
+              id: crypto.randomUUID(),
+              userId,
+              title: input.title,
+              createdAt: input.now,
+              updatedAt: input.now,
+            },
+          });
+          threadId = createdThread.id;
+        }
+        const row = await tx.task.create({
+          data: {
+            id: crypto.randomUUID(),
+            userId,
+            threadId,
+            title: input.title,
+            message: input.message,
+            model: input.model,
+            ...scheduleToColumns(input.schedule),
+            paused: input.paused,
+            nextRunAt: input.nextRunAt,
+            createdAt: input.now,
+            updatedAt: input.now,
+          },
+        });
+        return toTask(row);
+      });
+    },
+
+    async update(userId, input) {
+      return await database.$transaction(async (tx) => {
+        const thread = await tx.thread.findFirst({
+          where: { id: input.threadId, userId },
+          select: { id: true },
+        });
+        if (!thread) return { ok: false, reason: 'thread-not-found' } as const;
+
+        const { count } = await tx.task.updateMany({
+          where: { id: input.taskId, userId },
+          data: {
+            title: input.title,
+            message: input.message,
+            model: input.model,
+            threadId: input.threadId,
+            ...scheduleToColumns(input.schedule),
+            paused: input.paused,
+            nextRunAt: input.nextRunAt,
+            updatedAt: input.now,
+          },
+        });
+        if (count === 0) return { ok: false, reason: 'task-not-found' } as const;
+
+        const row = await tx.task.findFirstOrThrow({ where: { id: input.taskId, userId } });
+        return { ok: true, task: toTask(row) } as const;
+      });
+    },
+
+    async remove(userId, taskId) {
+      const { count } = await database.task.deleteMany({ where: { id: taskId, userId } });
+      return count > 0;
+    },
+
+    async listForTurn(turnId) {
+      const turn = await database.turn.findUnique({
+        where: { id: turnId },
+        select: { userId: true },
+      });
+      if (!turn) return null;
+      const rows = await database.task.findMany({
+        where: { userId: turn.userId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(toTask);
+    },
+
+    async listDueIds(now) {
+      const rows = await database.task.findMany({
+        where: { paused: false, nextRunAt: { lte: now } },
+        select: { id: true },
+        orderBy: [{ nextRunAt: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map((row) => row.id);
+    },
+
+    async claimDueTask(
+      taskId,
+      { now, day, claimExpiresAt, dailyLimit, isModelAvailable, nextRun },
+    ): Promise<ClaimDueTaskResult> {
+      try {
+        return await database.$transaction(async (tx) => {
+          // Read the task inside the transaction so updatedAt guards against concurrent edits.
+          const task = await tx.task.findUnique({ where: { id: taskId } });
+          if (
+            !task ||
+            task.paused ||
+            !task.nextRunAt ||
+            task.nextRunAt.getTime() > now.getTime() ||
+            !isModelAvailable(task.model)
+          ) {
+            return { status: 'skipped' } as const;
+          }
+
+          const scheduledFor = task.nextRunAt;
+          const schedule = scheduleFromRow(task);
+          const turnId = crypto.randomUUID();
+
+          // Lock the thread before the turn and ensure it is idle.
+          const locked = await tx.thread.updateMany({
+            where: { id: task.threadId, userId: task.userId, busyTurnId: null },
+            data: { busyTurnId: turnId, updatedAt: now },
+          });
+          if (locked.count === 0) throw new SkipDueRun('busy');
+
+          const usage = await tx.tokenUse.aggregate({
+            where: { userId: task.userId, day },
+            _sum: { tokensIn: true, tokensOut: true },
+          });
+          const usedToday = (usage._sum.tokensIn ?? 0) + (usage._sum.tokensOut ?? 0);
+          if (usedToday >= dailyLimit) throw new SkipDueRun('skipped');
+
+          const nextAfterNow = nextRun(schedule, now);
+          // Conditioning on nextRunAt and updatedAt prevents losing concurrent task edits or double starts.
+          const advanced = await tx.task.updateMany({
+            where: {
+              id: task.id,
+              userId: task.userId,
+              paused: false,
+              nextRunAt: scheduledFor,
+              updatedAt: task.updatedAt,
+            },
+            data: {
+              nextRunAt: nextAfterNow,
+              lastRunAt: now,
+              ...(task.scheduleKind === 'once' ? { paused: true } : {}),
+              updatedAt: now,
+            },
+          });
+          if (advanced.count === 0) throw new SkipDueRun('skipped');
+
+          const turn = await tx.turn.create({
+            data: {
+              id: turnId,
+              threadId: task.threadId,
+              userId: task.userId,
+              kind: 'task',
+              status: 'queued',
+              model: task.model,
+              userMessage: task.message,
+              partsText: '[]',
+              attempt: 0,
+              stopRequested: false,
+              claimExpiresAt,
+              day,
+              taskId: task.id,
+              scheduledFor,
+              createdAt: now,
+            },
+          });
+          const thread = await tx.thread.findFirstOrThrow({
+            where: { id: task.threadId, userId: task.userId },
+          });
+          return {
+            status: 'started',
+            userId: task.userId,
+            started: { thread: toThreadSummary(thread), turn: toTurn(turn) },
+          } as const;
+        });
+      } catch (error) {
+        if (error instanceof SkipDueRun) return { status: error.reason };
+        // Unique key [taskId, scheduledFor] backs up the conditional task advance.
+        if (isPrismaError(error, 'P2002')) return { status: 'skipped' };
+        throw error;
+      }
+    },
+  };
+}

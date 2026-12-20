@@ -1,0 +1,7 @@
+.ns-item[data-size='default']:has(> [data-part='media'] .ns-avatar) {
+  padding-block: var(--ns-space-3);
+
+  & > [data-part='media'] {
+    background: none;
+  }
+}

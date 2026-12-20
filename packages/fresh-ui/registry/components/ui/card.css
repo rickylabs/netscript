@@ -29,21 +29,59 @@
   background: color-mix(in srgb, var(--ns-card) 78%, var(--ns-surface));
 }
 
-:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-card {
-  border-width: var(--ns-border-width);
-  border-radius: var(--ns-component-card-radius);
+/* Frame, ground and footer come from the card roles of the theme. */
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) {
+  & .ns-card {
+    border: solid var(--ns-card-border);
+    border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
+    border-radius: var(--ns-component-card-radius);
+    background: var(--ns-card-bg);
+  }
+
+  /* A card without a border gets a line while the pointer is on it. */
+  & .ns-card:is([data-interactive='true']:hover, [data-state='hover']) {
+    outline: max(0px, var(--ns-border-width) - var(--ns-card-border-top)) solid
+      var(--ns-border-strong);
+  }
+
+  & :is(.ns-card__header, .ns-card__body, .ns-card__footer) {
+    padding: var(--ns-component-card-padding);
+  }
+
+  /* Title, content and buttons stand on one ground, without lines between them. */
+  & .ns-card__header {
+    border-bottom: 0;
+  }
+
+  & :is(.ns-card__header + .ns-card__body, .ns-card__body + .ns-card__footer) {
+    padding-block-start: 0;
+  }
+
+  & .ns-card__footer {
+    border-top: 0;
+    background: none;
+  }
 }
 
-:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :is(.ns-card__header, .ns-card__body, .ns-card__footer) {
-  padding: var(--ns-component-card-padding);
+/* Studio divides a card with quiet lines and gives the footer its own ground. */
+:root:where([data-theme='studio'], [data-theme='studio-utility']) {
+  & :is(.ns-card__header + .ns-card__body, .ns-card__footer) {
+    border-block-start: var(--ns-border-width) solid var(--ns-border-subtle);
+    padding-block-start: var(--ns-component-card-padding);
+  }
+
+  & .ns-card__footer {
+    background: var(--ns-card-footer);
+  }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:where(:root:where([data-theme='studio'], [data-theme='studio-utility'])) .ns-card:has(> .ns-responsive-table) {
+  background: var(--ns-studio-table-bg);
+}
+
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='card'][data-part='root'][data-variant='default'] {
-    background: var(--ns-card-bg);
-    border-color: var(--ns-card-border);
-    border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
     box-shadow: none;
   }
 
@@ -55,15 +93,6 @@
   & [data-scope='card'][data-part='root']:focus-visible {
     outline: var(--ns-focus-ring-width) solid var(--ns-ring);
     outline-offset: var(--ns-focus-ring-offset);
-  }
-
-  & [data-scope='card'][data-part='header'] {
-    border-bottom: none;
-  }
-
-  & [data-scope='card'][data-part='footer'] {
-    background: var(--ns-card-footer);
-    border-color: var(--ns-border-subtle);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -90,10 +119,20 @@
 }
 .ns-card__action {
   grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+.ns-card__header:has(> .ns-card__action):not(:has(> .ns-card__description)) > .ns-card__title {
+  align-self: center;
+}
+.ns-card__header:has(> .ns-card__description) > .ns-card__action {
   grid-row: 1 / span 2;
   align-self: start;
 }
-.ns-card[data-size='sm'] > :is(.ns-card__header, .ns-card__body, .ns-card__footer) {
+.ns-card[data-size='sm'] {
+  --ns-component-card-padding: var(--ns-stack-gap);
+}
+:where(.ns-card[data-size='sm']) > :is(.ns-card__header, .ns-card__body, .ns-card__footer) {
   padding: var(--ns-stack-gap);
 }
 .ns-card[data-variant='rule'] {
@@ -110,6 +149,10 @@
 }
 .ns-card[data-variant='rule'] > .ns-card__header {
   border-block-end: 0;
+}
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-card[data-variant='rule'] > .ns-card__header + .ns-card__body {
+  border-block-start: 0;
+  padding-block-start: 0;
 }
 .ns-card[data-variant='rule'] .ns-card__title {
   font-size: var(--ns-text-heading, var(--ns-text-sm));

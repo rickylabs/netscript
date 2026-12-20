@@ -48,7 +48,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--ns-primary);
+  background: var(--ns-primary-text);
   transition: width var(--ns-ease-normal);
 }
 
@@ -110,7 +110,7 @@
   width: 100%;
   max-width: var(--ns-space-9);
   border-radius: var(--ns-radius-sm) var(--ns-radius-sm) 0 0;
-  background: var(--ns-primary);
+  background: var(--ns-primary-text);
   transition: height var(--ns-ease-normal);
 }
 
@@ -169,7 +169,7 @@
   background: var(--ns-secondary);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='chart-block'][data-part='title'] {
     font-family: var(--ns-font-sans);

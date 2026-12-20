@@ -88,11 +88,20 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   skeleton: '<C variant="table" rows={3} columns={3} />',
   breadcrumb: '<C items={[{label:"Commerce",href:"#"},{label:"Orders"}]} />',
   'sidebar-shell':
-    '<C brand="Northwind" pathname="/orders" navigation={[{items:[{label:"Orders",href:"/orders"}]}]}>Order workspace</C>',
+    '<C brand="Acme" pathname="/orders" navigation={[{items:[{label:"Orders",href:"/orders"}]}]}>Order workspace</C>',
   'page-header':
     '<C><C.Main><C.Intro><h2>Orders</h2><p>Fulfillment across every channel.</p></C.Intro></C.Main><C.Actions><Button>Create order</Button></C.Actions></C>',
   'filter-form':
     '<C><C.Body><Input aria-label="Filter orders" placeholder="Order or customer" /></C.Body><C.Actions><Button type="submit">Filter</Button></C.Actions></C>',
+  'action-bar':
+    '<C label="Selected orders" variant="inline" count="3 selected" onClose={()=>report("Selection cleared")}><Button variant="ghost">Export</Button><Button variant="ghost">Archive</Button></C>',
+  'product-card':
+    '<C href="#halo" name="Halo pendant light" price="$229.00" detail="30 cm, 45 cm" />',
+  price: '<C amount={22900} currency="USD" locale="en-US" from />',
+  quantity:
+    '<C label="Halo pendant light" value={2} max={9} onValueChange={(value)=>report(`${value} lights`)} />',
+  facts:
+    '<C><C.Row label="Subtotal">$39.00</C.Row><C.Row label="Shipping">Free</C.Row><C.Row label="Total" strong>$39.00</C.Row></C>',
   'stats-grid':
     '<C><C.Card label="Orders" value="3,182" detail="Past 30 days" /><C.Card label="Refund rate" value="1.8%" /></C>',
   'detail-layout':
@@ -115,7 +124,7 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   'desktop-dialog': '<C disabled message="Delete this order?" />',
   'desktop-notification':
     '<C disabled notification={{title:"Order shipped",body:"SO–10480 is on its way"}} />',
-  'desktop-window-chrome': '<C disabled title="Northwind orders" />',
+  'desktop-window-chrome': '<C disabled title="Acme orders" />',
   'desktop-update-prompt':
     '<C event={{applyMode:"manual",version:"1.2.0",manualUpdateUrl:"https://example.com/download"}} />',
   'desktop-only':

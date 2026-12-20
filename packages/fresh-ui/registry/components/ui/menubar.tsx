@@ -2,7 +2,7 @@
  * @component Menubar
  * @layer 2
  * @depends theme-seed floating-styles menu-items
- * @description Roving application-menu triggers composing package-owned ActionMenu popovers.
+ * @description Menus of an application in one bar. Arrow keys move between them.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';

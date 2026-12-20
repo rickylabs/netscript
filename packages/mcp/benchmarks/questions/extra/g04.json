@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g04-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I trace a requst from an API into a background job?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "orchestration-runtime/how-to/deploy"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/ops/deploy-with-containers/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g04-q02",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "What's the equivalent of a Next.js standalone build for shipping my service in a container?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "orchestration-runtime/how-to/deploy-deno-deploy"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/ops/deploy-to-deno/"
+        ]
+      }
+    }
+  }
+]

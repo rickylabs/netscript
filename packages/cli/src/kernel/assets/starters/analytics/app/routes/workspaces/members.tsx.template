@@ -1,0 +1,236 @@
+/** The members of a workspace, its open invitations, and a form to invite somebody. */
+import {
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  FormField,
+  Item,
+  PageHeader,
+  Select,
+} from '@app/components/ui/mod.ts';
+import type { Loaded } from '@app/lib/calls.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { type InviteForm, loadMembers, submitMembers } from '@app/lib/members.ts';
+import { openWorkspace, ROLE_NAMES } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Member } from '../../../../../contracts/versions/v1/analytics.contract.ts';
+import { ReportSection } from '../../(_components)/report-parts.tsx';
+import { TextField } from '../../(_components)/text-field.tsx';
+
+interface PeopleProps extends Loaded<typeof loadMembers> {
+  readonly personId: string;
+  readonly isOwner: boolean;
+  readonly locale?: string;
+}
+
+/** A form with one button. The service checks again who may do this. */
+function Action(
+  { name, value, label, children }: {
+    name: string;
+    value: string;
+    /** The whole sentence, because a screen reader reads a button without its row. */
+    label: string;
+    children: string;
+  },
+) {
+  return (
+    <form method='post' f-client-nav={false}>
+      <Button
+        type='submit'
+        size='sm'
+        variant='outline'
+        name={name}
+        value={value}
+        aria-label={label}
+      >
+        {children}
+      </Button>
+    </form>
+  );
+}
+
+function MemberActions(
+  { member, personId, isOwner, isLastOwner }: {
+    member: Member;
+    personId: string;
+    isOwner: boolean;
+    isLastOwner: boolean;
+  },
+) {
+  const { userId, name, role } = member;
+  // A workspace always keeps one owner.
+  if (isLastOwner) return null;
+  return (
+    <>
+      {isOwner && (
+        role === 'owner'
+          ? (
+            <Action name='member' value={userId} label={`Make ${name} a member`}>
+              Make member
+            </Action>
+          )
+          : (
+            <Action name='owner' value={userId} label={`Make ${name} an owner`}>
+              Make owner
+            </Action>
+          )
+      )}
+      {userId === personId
+        ? <Action name='remove' value={userId} label='Leave this workspace'>Leave</Action>
+        : isOwner && (
+          <Action name='remove' value={userId} label={`Remove ${name} from this workspace`}>
+            Remove
+          </Action>
+        )}
+    </>
+  );
+}
+
+function People({ members, invitations, personId, isOwner, locale }: PeopleProps) {
+  const owners = members.filter(({ role }) => role === 'owner').length;
+  return (
+    <>
+      <ReportSection title='People'>
+        <Item.Group separators>
+          {members.map((member) => (
+            <Item
+              key={member.userId}
+              class='person'
+              title={
+                <>
+                  {member.name} <Badge>{ROLE_NAMES[member.role]}</Badge>
+                </>
+              }
+              description={`${member.email}, since ${dateText(member.joinedAt, locale)}`}
+              actions={
+                <MemberActions
+                  member={member}
+                  personId={personId}
+                  isOwner={isOwner}
+                  isLastOwner={member.role === 'owner' && owners === 1}
+                />
+              }
+            />
+          ))}
+        </Item.Group>
+      </ReportSection>
+      {invitations.length > 0 && (
+        <ReportSection title='Open invitations'>
+          <Item.Group separators>
+            {invitations.map(({ id, email, role, expiresAt }) => (
+              <Item
+                key={id}
+                class='person'
+                title={
+                  <>
+                    {email} <Badge>{ROLE_NAMES[role]}</Badge>
+                  </>
+                }
+                description={`Until ${dateText(expiresAt, locale)}`}
+                actions={isOwner && (
+                  <Action
+                    name='revoke'
+                    value={String(id)}
+                    label={`Withdraw the invitation of ${email}`}
+                  >
+                    Withdraw
+                  </Action>
+                )}
+              />
+            ))}
+          </Item.Group>
+        </ReportSection>
+      )}
+    </>
+  );
+}
+
+function Invite({ form }: { form?: InviteForm }) {
+  return (
+    <ReportSection
+      title='Invite'
+      text='An invitation ends after seven days. The app does not send an email, so tell the person.'
+    >
+      <form class='page-form' method='post' f-client-nav={false}>
+        <TextField
+          name='email'
+          type='email'
+          label='Email'
+          help='The person signs in with this address and accepts.'
+          error={form?.errors.email}
+          required
+          maxLength={254}
+          value={form?.values.email}
+        />
+        <FormField name='role' label='Role'>
+          <Select
+            id='role'
+            name='role'
+            value={form?.values.role || 'member'}
+            options={[
+              { value: 'member', label: ROLE_NAMES.member },
+              { value: 'owner', label: ROLE_NAMES.owner },
+            ]}
+          />
+        </FormField>
+        <Button type='submit'>Invite</Button>
+      </form>
+    </ReportSection>
+  );
+}
+
+interface MembersProps {
+  readonly people: Awaited<ReturnType<typeof loadMembers>>;
+  readonly personId: string;
+  readonly isOwner: boolean;
+  readonly form?: InviteForm;
+  readonly locale?: string;
+}
+
+function MembersView({ people, personId, isOwner, form, locale }: MembersProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Members'
+        description='Members read the reports. Owners also change sites and members.'
+      />
+      {form?.problem && <Alert variant='destructive' title={form.problem} />}
+      {people.state === 'ready'
+        ? <People {...people.data} personId={personId} isOwner={isOwner} locale={locale} />
+        : (
+          <EmptyState class='workspace-empty' heading='The members are not available'>
+            <p>Try again in a moment.</p>
+          </EmptyState>
+        )}
+      {isOwner && <Invite form={form} />}
+    </div>
+  );
+}
+
+export const membersPage = definePage().withRoute(appRoutes.members)
+  .withMeta(() => ({ title: 'Members | {{projectName}}' }))
+  .withLayer('members', MembersView, {
+    loader: async (ctx) => {
+      const { workspace } = openWorkspace(ctx.state);
+      return {
+        people: await loadMembers(ctx.req, workspace.id),
+        personId: ctx.state.account!.id,
+        isOwner: workspace.role === 'owner',
+        form: (ctx.data as { form?: InviteForm }).form,
+        locale: localeOf(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.members())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const { workspace } = openWorkspace(ctx.state);
+    const form = await submitMembers(ctx.req, workspace, ctx.state.account!.id);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = membersPage;
+export { page as default };

@@ -1,0 +1,36 @@
+import { assertEquals } from '@std/assert';
+import { buildUsageReport } from './usage.ts';
+
+Deno.test('buildUsageReport sums current and previous periods, every day, each model and today budget', () => {
+  const now = new Date('2026-03-10T15:00:00.000Z');
+  const rows = [
+    // Previous 7-day period: 2026-02-25 .. 2026-03-03
+    { day: '2026-03-01', model: 'local:test', tokensIn: 100, tokensOut: 50 },
+    { day: '2026-03-03', model: 'local:planner', tokensIn: 200, tokensOut: 100 },
+    // Current 7-day period: 2026-03-04 .. 2026-03-10
+    { day: '2026-03-04', model: 'local:test', tokensIn: 300, tokensOut: 200 },
+    { day: '2026-03-10', model: 'local:test', tokensIn: 400, tokensOut: 100 },
+    { day: '2026-03-10', model: 'local:planner', tokensIn: 500, tokensOut: 400 },
+  ];
+  const report = buildUsageReport(rows, 7, 10_000, now);
+
+  assertEquals(report.turns, { value: 3, before: 2 });
+  assertEquals(report.tokensIn, { value: 1200, before: 300 });
+  assertEquals(report.tokensOut, { value: 700, before: 150 });
+  assertEquals(report.totalTokens, { value: 1900, before: 450 });
+  assertEquals(report.byDay.length, 7);
+  assertEquals(report.byDay[0]?.day, '2026-03-04');
+  assertEquals(report.byDay[1]?.totalTokens, 0);
+  assertEquals(report.byDay[6], {
+    day: '2026-03-10',
+    turns: 2,
+    tokensIn: 900,
+    tokensOut: 500,
+    totalTokens: 1400,
+  });
+  assertEquals(report.byModel, [
+    { model: 'local:test', turns: 2, tokensIn: 700, tokensOut: 300, totalTokens: 1000 },
+    { model: 'local:planner', turns: 1, tokensIn: 500, tokensOut: 400, totalTokens: 900 },
+  ]);
+  assertEquals(report.today, { limit: 10_000, used: 1400, remaining: 8600 });
+});

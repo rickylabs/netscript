@@ -1,0 +1,241 @@
+import { Share } from '@netscript/charts/share';
+import { salesSeries } from '@app/lib/sales-series.ts';
+import { Button, EmptyState, Item, PageHeader, ProductCard } from '@app/components/ui/mod.ts';
+import SalesCharts from '@app/islands/SalesCharts.tsx';
+import { developmentReferencesAvailable } from '@app/navigation.ts';
+import { changeOf } from '@app/lib/figures.ts';
+import { rangeText } from '@app/lib/format.ts';
+import { attentionItems, reportFigures, shortAmount } from '@app/lib/report-texts.ts';
+import { loadAttention, loadReport, reportDaysOf } from '@app/lib/reports.ts';
+import { readScaffoldCapabilities } from '@app/lib/scaffold-capabilities.ts';
+import {
+  scaffoldAmount,
+  type ScaffoldCapability,
+  scaffoldLocale,
+  type ScaffoldRecords,
+} from '@app/lib/scaffold-contract.ts';
+import { loadScaffoldRecords } from '@app/lib/scaffold-records.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { ReportDays } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { ActivityPanel, JobsPanel } from '../(_components)/live-panels.tsx';
+import { RecordTable } from '../(_components)/record-table.tsx';
+import { NeedsAttention, OrderQueue } from '../(_components)/needs-attention.tsx';
+import { ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportPeriod } from '../(_components)/report-period.tsx';
+
+const LATEST_ORDERS = 7;
+const BEST_SELLERS = 5;
+/** Existing product photography for the sample categories. */
+const CATEGORY_PICTURES: Readonly<Record<string, string>> = {
+  Textiles: '/pictures/merino-wool-throw-moss.svg',
+  Furniture: '/pictures/form-oak-chair.svg',
+  Lighting: '/pictures/arc-desk-lamp.svg',
+  Tableware: '/pictures/stoneware-mugs.svg',
+  Objects: '/pictures/ridge-ceramic-vase.svg',
+};
+
+interface OverviewProps {
+  readonly days: ReportDays;
+  readonly report: Awaited<ReturnType<typeof loadReport>>;
+  readonly attention: Awaited<ReturnType<typeof loadAttention>>;
+  readonly records: ScaffoldRecords;
+  readonly capabilities: readonly ScaffoldCapability[];
+  readonly locale?: string;
+}
+
+function OverviewView(
+  { days, report, attention, records, capabilities, locale }: OverviewProps,
+) {
+  const streams = capabilities.find(({ id }) => id === 'streams');
+  const workers = capabilities.find(({ id }) => id === 'workers');
+  const queue = attention.state === 'ready'
+    ? Object.groupBy(attentionItems(attention.data, locale), ({ target }) =>
+      target && target !== 'products' && 'orders' in target ? 'orders' : 'stockAndCheckouts'
+    )
+    : undefined;
+  const sales = report.state === 'ready' ? report.data : undefined;
+  const categories = sales ? sales.categories.filter((row) => row.revenue > 0) : [];
+  const categoryTotal = categories.reduce((sum, row) => sum + row.revenue, 0);
+  const shareFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  return (
+    <div class='workspace-page sales-overview'>
+      <PageHeader class='workspace-heading'>
+        <PageHeader.Layout>
+          <PageHeader.Main>
+            <PageHeader.Intro>
+              <h1>Overview</h1>
+              <p>{sales ? `${rangeText(sales, locale)} (UTC)` : `The last ${days} days`}</p>
+            </PageHeader.Intro>
+          </PageHeader.Main>
+          <PageHeader.Actions>
+            <ReportPeriod address={appRoutes.dashboard.href()} days={days} />
+            <Button type='link' href={appRoutes.newProduct.href()} aria-label='Add a product'>
+              <span class='sales-add-long'>Add a product</span>
+              <span class='sales-add-short'>+ Add</span>
+            </Button>
+          </PageHeader.Actions>
+        </PageHeader.Layout>
+      </PageHeader>
+      {queue?.orders && <OrderQueue items={queue.orders} />}
+      {sales
+        ? (
+          <SalesCharts
+            figures={reportFigures(sales, locale)}
+            currency={sales.currency}
+            daily={sales.daily}
+            categories={sales.categories}
+            locale={locale}
+          />
+        )
+        : (
+          <EmptyState class='workspace-empty' heading='The figures are not available'>
+            <p>Start the shop service, then reload this page.</p>
+          </EmptyState>
+        )}
+      <div class='workspace-overview-grid'>
+        <ReportSection
+          title='Latest orders'
+          link={{ href: appRoutes.records.href(), label: 'All orders' }}
+        >
+          <RecordTable
+            records={{ ...records, rows: records.rows.slice(0, LATEST_ORDERS) }}
+            compact
+            locale={locale}
+          />
+        </ReportSection>
+        {sales && (
+          <div class='report-panel sales-mix'>
+            <Share
+              title='Revenue by category'
+              actions={<a class='sales-mix-link' href={appRoutes.products.href()}>All products</a>}
+              data={salesSeries(sales, 'Revenue', locale).mix}
+              name='category'
+              value='amount'
+              form='bar'
+              format={{ style: 'currency', currency: sales.currency }}
+              message='No paid orders in this period.'
+            />
+            {categories.length > 0 && (
+              <ul class='sales-categories'>
+                {categories.map((row, index) => {
+                  const picture = CATEGORY_PICTURES[row.category];
+                  const delta = row.revenueBefore > 0
+                    ? changeOf(row.revenue, row.revenueBefore, { locale })
+                    : undefined;
+                  return (
+                    <li key={row.category}>
+                      <i
+                        class='sales-category-swatch'
+                        data-tone={index < 8 ? index + 1 : 'quiet'}
+                        aria-hidden='true'
+                      />
+                      <span class='sales-category-name'>
+                        {picture && <ProductCard.Picture class='sales-category-art' src={picture} />}
+                        <a
+                          href={`${appRoutes.products.href()}?${
+                            new URLSearchParams({ search: row.category })
+                          }`}
+                        >
+                          {row.category}
+                        </a>
+                      </span>
+                      <span class='sales-category-share'>
+                        {categoryTotal > 0 ? shareFormat.format(row.revenue / categoryTotal) : '—'}
+                      </span>
+                      <strong class='sales-category-amount'>
+                        {shortAmount(row.revenue, sales.currency, locale)}
+                      </strong>
+                      <span
+                        class='sales-category-delta'
+                        data-tone={delta?.delta === 'up'
+                          ? 'success'
+                          : delta?.delta === 'down'
+                          ? 'destructive'
+                          : undefined}
+                      >
+                        {delta ? delta.change : '—'}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+      <div class='workspace-overview-grid'>
+        <ReportSection title='Needs attention'>
+          {queue
+            ? <NeedsAttention items={queue.stockAndCheckouts ?? []} />
+            : (
+              <EmptyState class='workspace-empty' heading='This list is not available'>
+                <p>Start the shop service, then reload this page.</p>
+              </EmptyState>
+            )}
+        </ReportSection>
+
+        {sales && sales.products.length > 0 && (
+          <ReportSection
+            title='Best sellers'
+            link={{ href: appRoutes.products.href(), label: 'All products' }}
+          >
+            <Item.Group separators>
+              {sales.products.slice(0, BEST_SELLERS).map((product) => (
+                <Item
+                  key={product.id}
+                  size='sm'
+                  media={<ProductCard.Picture src={product.image} />}
+                  title={
+                    <a href={appRoutes.editProduct.href({ path: { id: String(product.id) } })}>
+                      {product.name}
+                    </a>
+                  }
+                  description={`${new Intl.NumberFormat(locale).format(product.units)} sold`}
+                  time={scaffoldAmount(product.revenue, sales.currency, locale)}
+                />
+              ))}
+            </Item.Group>
+          </ReportSection>
+        )}
+      </div>
+      {streams && <ActivityPanel capability={streams} locale={locale} />}
+      {workers && <JobsPanel capability={workers} locale={locale} />}
+      {developmentReferencesAvailable() && (
+        <footer class='workspace-reference'>
+          <a href={appRoutes.design.href()}>Design reference</a>
+        </footer>
+      )}
+    </div>
+  );
+}
+
+export const overviewPage = definePage().withRoute(appRoutes.dashboard)
+  .withMeta(() => ({ title: 'Overview | {{projectName}}' }))
+  .withLayer('overview', OverviewView, {
+    loader: async (ctx) => {
+      const days = reportDaysOf(ctx.req);
+      const { headers, signal } = ctx.req;
+      // The table shows the latest orders, whatever the address of this page asks for.
+      const latest = new Request(new URL(appRoutes.records.href(), ctx.req.url), {
+        headers,
+        signal,
+      });
+      const [report, attention, records] = await Promise.all([
+        ctx.state.sales ?? loadReport(ctx.req, days),
+        loadAttention(ctx.req),
+        loadScaffoldRecords(latest),
+      ]);
+      return {
+        days,
+        report,
+        attention,
+        records,
+        capabilities: await readScaffoldCapabilities(ctx.req, records),
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.overview()).build();
+export const { default: page } = overviewPage;
+export { page as default };

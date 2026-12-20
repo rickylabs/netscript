@@ -345,7 +345,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-aspire-${{ runner.os }}-17.0.0-v1
+          key: nuget-aspire-${{ runner.os }}-17.0.2-v1
 
       - name: Restore pinned Aspire CLI cache
         id: aspire_cli_cache
@@ -353,11 +353,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.dotnet/aspire-cli
-          key: aspire-cli-${{ runner.os }}-17.0.0-v1
+          key: aspire-cli-${{ runner.os }}-17.0.2-v1
 
       - name: Install Aspire CLI
         if: env.RUN == 'true' && steps.aspire_cli_cache.outputs.cache-hit != 'true'
-        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.0
+        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.2
 
       - name: Expose Aspire CLI on PATH
         if: env.RUN == 'true'
@@ -369,8 +369,8 @@ jobs:
           aspire_version="$(aspire --version)"
           echo "$aspire_version"
           case "$aspire_version" in
-            17.0.0|17.0.0+*) ;;
-            *) echo "Expected Aspire CLI 17.0.0, got $aspire_version" >&2; exit 1 ;;
+            17.0.2|17.0.2+*) ;;
+            *) echo "Expected Aspire CLI 17.0.2, got $aspire_version" >&2; exit 1 ;;
           esac
 
       - name: Locate Deno module cache
@@ -468,7 +468,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-aspire-${{ runner.os }}-17.0.0-v1
+          key: nuget-aspire-${{ runner.os }}-17.0.2-v1
 
       - name: Restore pinned Aspire CLI cache
         id: aspire_cli_cache
@@ -476,11 +476,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.dotnet/aspire-cli
-          key: aspire-cli-${{ runner.os }}-17.0.0-v1
+          key: aspire-cli-${{ runner.os }}-17.0.2-v1
 
       - name: Install Aspire CLI
         if: env.RUN == 'true' && steps.aspire_cli_cache.outputs.cache-hit != 'true'
-        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.0
+        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.2
 
       - name: Expose Aspire CLI on PATH
         if: env.RUN == 'true'
@@ -492,8 +492,8 @@ jobs:
           aspire_version="$(aspire --version)"
           echo "$aspire_version"
           case "$aspire_version" in
-            17.0.0|17.0.0+*) ;;
-            *) echo "Expected Aspire CLI 17.0.0, got $aspire_version" >&2; exit 1 ;;
+            17.0.2|17.0.2+*) ;;
+            *) echo "Expected Aspire CLI 17.0.2, got $aspire_version" >&2; exit 1 ;;
           esac
 
       - name: Locate Deno module cache
@@ -526,12 +526,22 @@ jobs:
         if: env.RUN == 'true'
         run: deno task e2e:cli run scaffold.showcase --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-showcase.json
 
-      - name: Prepare Northwind chat browser
+      - name: Prepare the starter chat browser
         if: env.RUN == 'true'
         run: |
           npm ci --ignore-scripts --prefix tools/fresh-ui-browser
           cd tools/fresh-ui-browser
           npx playwright install --with-deps chromium
+
+      - name: Assistant starter (one pass, with cleanup)
+        if: env.RUN == 'true'
+        env:
+          ASSISTANT_BROWSER: '1'
+        run: deno task e2e:cli run scaffold.assistant --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-assistant.json
+
+      - name: Analytics starter (one pass, with cleanup)
+        if: env.RUN == 'true'
+        run: deno task e2e:cli run scaffold.analytics --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-analytics.json
 
       - name: Stub-backed Northwind chat and mounted browser regression
         if: env.RUN == 'true'
@@ -544,7 +554,13 @@ jobs:
 
       - name: Print failed E2E gate evidence
         if: failure() && env.RUN == 'true'
-        run: deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts .llm/tmp/e2e-report-scaffold-runtime-sqlite.json
+        shell: bash
+        run: |
+          for report in .llm/tmp/e2e-report-scaffold-runtime-sqlite{,-showcase,-assistant,-analytics}.json; do
+            if [[ -f "$report" ]]; then
+              deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts "$report"
+            fi
+          done
 
       - name: Upload E2E report artifact
         if: always() && env.RUN == 'true'

@@ -23,6 +23,7 @@ helpers that are safe as runtime dependencies, plus build tooling.
 | `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`) and shared [status/risk tone contracts](#status-and-risk-tone-helpers). |
 | `@netscript/fresh-ui/registry` | `./registry.ts` | [Embedded copy-registry manifest and file content](#embedded-registry) (`freshUiRegistryManifest`, `FRESH_UI_REGISTRY_CONTENT`). |
 | `@netscript/fresh-ui/registry-v2` | `./registry-v2.ts` | [Portable JSON registry contracts, validation and static build](#registry-protocol). |
+| `@netscript/fresh-ui/theme` | `./theme.ts` | Edit [JSON theme documents](/web-layer/how-to/theme-your-app/#edit-a-theme-as-json), validate settings and share a preview or a preset code. |
 | `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES`, `TOKEN_PRESETS`, `BRAND_RADIUS_PRESETS`, `MCP_UI_STYLE_VARIABLE_KEYS`, and browser-safe `resolveMcpUiHostStyles` metadata, with no Style Dictionary or source corpus. |
 | `@netscript/fresh-ui/tokens` | `./tokens.ts` | [DTCG sources, language presets and the IO-free Style Dictionary token builder](#token-build-tooling) for CLI and build tooling. |
 | `@netscript/fresh-ui/contracts` | `./contracts.ts` | Shared component types, catalog and JSON serializer. |
@@ -88,7 +89,7 @@ from `@netscript/fresh-ui/primitives`.
 | `defineIconSet`                                                                                      | function                 | Validates an icon set (SVG-number `viewBox`, glyphs, stroke defaults) and returns a frozen deep copy.   |
 | `IconProvider` / `useIconSet`                                                                        | component / hook         | Provide an icon set to descendant icons, and read the provided set.                                     |
 | `IconNameRegistry`                                                                                   | interface                | Declaration-merging seam that widens `IconName` with application glyph names.                           |
-| `IconSet` / `IconGlyph` / `IconGlyphDefinition` / `IconProviderProps`                                | types                    | Icon set, glyph and provider shapes, including per-glyph grid, cap, join, fill rule and solid fill.     |
+| `IconSet` / `IconGlyph` / `IconGlyphDefinition` / `IconProviderProps`                                | types                    | Icon set, glyph and provider shapes, including per-glyph grid, cap, join, fill rule, solid fill and the color of each path. |
 | `IconName` / `IconSize` / `IconProps` / `IconSvgAttributes` / `IconSvgAttributeValue`                | type aliases / interface | Supporting types for the `Icon` primitive.                                                              |
 | `BuiltInIconName` / `BuiltInIconSetId` / `IconStrokeLinecap` / `IconStrokeLinejoin` / `IconFillRule` | type aliases             | Built-in names and set identifiers, and SVG paint values accepted by icon sets.                         |
 
@@ -645,6 +646,9 @@ manifest on `@netscript/fresh-ui/registry`.
 | `FRESH_UI_CORE_REGISTRY_NAMESPACE` | const | `@netscript/fresh-ui`: lets a pack depend on a core item as `@netscript/fresh-ui/<item>`; bare pack dependencies resolve inside the pack. |
 | `getStyleExtensions` | function | Reads and validates a source `registry:style` item's extension declarations; returns a frozen list, or throws for malformed, duplicate or misplaced declarations. |
 | `STYLE_EXTENSIONS_META_KEY` | const | `netscriptStyleExtensions`: the item `meta` key that holds the declarations. |
+| `getStyleSheets` | function | Reads and validates the stylesheets that a source `registry:style` item adds to components; returns a frozen map from item reference to file path. |
+| `joinStyleSheet` | function | Writes the stylesheet of a style behind the stylesheet of its component, as one file. |
+| `STYLE_SHEETS_META_KEY` | const | `netscriptStyleSheets`: the item `meta` key that holds the map. |
 | `StyleExtension` / `StyleExtensionType` | interface / type | Re-exported declaration types (see [Component contracts](#component-contracts)). |
 
 ### Style extensions
@@ -674,6 +678,29 @@ const registry = validateRegistry(source);
 const style = registry.items.find((item) => item.name === 'style-utility');
 const extensions = style ? getStyleExtensions(style) : [];
 ```
+
+### Stylesheets of a style
+
+A source style can redraw a component with one CSS file. `meta.netscriptStyleSheets` maps the
+component to a CSS file of the style item, without a `target`:
+
+```json
+{
+  "name": "style-example",
+  "type": "registry:style",
+  "files": [{ "path": "styles/example/button.css", "type": "registry:style" }],
+  "meta": {
+    "components": {},
+    "netscriptStyleSheets": { "button": "styles/example/button.css" }
+  }
+}
+```
+
+The installer writes these rules to the end of the component's own stylesheet, so an app has one CSS
+file for each component. A component that the style does not name keeps the shared look. Give a rule
+the selector of the shared rule that it replaces. It then has the same weight and wins because it
+comes later, and the shared rules for variants, sizes and states keep their effect. A theme names its
+style as `meta.preset.style`, and `ui:apply --preset <theme>` installs both.
 
 ## Token build tooling
 
@@ -706,6 +733,12 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `MCP_UI_STYLE_VARIABLE_KEYS` | const array | Exact 76 standard MCP Apps (`2026-01-26`) CSS variable keys mapped from NetScript DTCG semantic roles. |
 | `resolveMcpUiHostStyles` | function | Resolves all 76 concrete MCP Apps CSS variables for a Fresh-UI preset and scheme (`light` or `dark`), accepting an optional custom `McpUiHostStylesBundle`. |
 | `McpUiStyleVariableKey` / `McpUiStyleVariables` / `McpUiPresetStyles` / `McpUiHostStylesBundle` / `McpUiResolvedHostStyles` | type / interfaces | Typed contracts for the 76-key `mcp-ui-styles.json` bundle and resolved host context styles. |
+| `ThemeDocument` | interface | A version 2 document holds a theme ID and the settings that override it. |
+| `listThemeDocuments` / `buildTheme` | functions | List built-in starting documents and apply settings to a document, theme ID or code. |
+| `parseThemeDocument` / `readThemeJson` / `writeThemeJson` | functions | Validate an object, read JSON text or write a canonical file. |
+| `themeDocumentSchema` / `themeSettingsSchema` | functions | Get JSON Schema for a complete document or its settings. |
+| `themePreviewFragment` / `readThemeFragment` | functions | Write and read the local `#theme=` part of a preview link. |
+| `THEME_BUILDER_URL` / `THEME_JSON_LIMIT` | constants | The public builder address and maximum number of characters in a JSON document. |
 | `parseThemeCode` / `formatThemeCode` | functions | Read and write a theme code such as `ns2_studio-cloud.primary-0f7a5a`: a preset id and the settings that differ from it. Equal choices give equal codes. Exported from `token-config`. |
 | `THEME_SETTINGS` / `ThemeSettingRule` / `ThemeSettingName` | const array / interface / type | Every setting of a theme code in its order, with the values to choose from and the value that a code leaves out. Exported from `token-config`. |
 | `ThemeChoice` / `ThemeSettings` / `ThemeCodeError` | interfaces / class | A preset id with its settings, and the error for a code that cannot be read. Its message names the part and lists the values. Exported from `token-config`. |
@@ -734,10 +767,19 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `checkTokensCssContrast` | function | Advisory best-effort static check for WCAG AA contrast (`*-fg` >= 4.5:1 and focus ring >= 3:1) on the NetScript-generated theme blocks in `assets/tokens.css` across scheme, OS preference, and `@supports` combinations; app CSS in that file that redeclares a checked token is reported as `cannot verify`. Other stylesheets and inline styles are not checked, and a pass does not guarantee rendered contrast. |
 | `assertTokensCssContrast` | function | Throws a diagnostic naming every failing pair when a CSS contrast report falls below WCAG AA thresholds or reports unverifiable constructs. |
 | `CheckTokensCssContrastOptions` / `CssTokenContrastReport` / `CssContrastMeasurement` / `CssContrastFailure` / `CssTokenScheme` | interfaces / type | Optional preset override, result summary, per-pair measurement, failure detail, and scheme (`light` or `dark`) contracts for CSS token contrast checks. |
-| `generateBrandTheme` | function | Rewrites only the brand settings (primary color, dark-mode primary color, radius scale, and sans font stack) in `assets/tokens.css`. Buttons keep the given color, and dark mode lightens it only when it would be hard to see; tints, borders, hovers, accent, and ring follow from it. Where the color fails the static Light and Dark WCAG AA contrast check, the closest passing shade is used and reported. A pass does not guarantee rendered contrast. |
+| `generateBrandTheme` | function | Rewrites the color, gray and font settings (primary color, dark-mode primary color, neutral gray, tint strength, lightness of the page and the cards, fonts of the catalog for text, headings, labels and numbers, radius scale, and a font stack of your own) in `assets/tokens.css`. Surfaces are derived first, then brand roles are checked against them. Buttons keep the given color, and dark mode lightens it only when it would be hard to see; tints, borders, hovers, accent, and ring follow from it. A weight that a chosen font does not have becomes the closest one it has, and `fontImports` lists the stylesheets to load. Where a role misses its static Light and Dark WCAG AA contrast minimum, the closest passing shade is used and reported. A pass does not guarantee rendered contrast. |
 | `stripBrandThemeBlock` | function | Returns the stylesheet without the block that `ui:theme` writes. Throws when only one of the two markers of the block is there. |
 | `BRAND_RADIUS_PRESETS` / `BrandRadiusPreset` | const tuple / type | Supported brand corner-radius scales: `sharp`, `default`, and `soft`. Also exported from `token-config` without the compiler. |
-| `BrandThemeInput` / `BrandThemeResult` | interfaces | Input options and validated output (rewritten CSS, changed token names, resolved Light and Dark primary colors, color adjustments, and contrast report) for `generateBrandTheme`. |
+| `THEME_GRAY_NAMES` / `ThemeGrayName` | const tuple / type | Named neutral gray families (`neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`). Also exported from `token-config` without the compiler. |
+| `isThemeGray` | function | Whether a value is one of these names or an own hue from `hue-0` to `hue-359`. Exported from `token-config`. |
+| `THEME_TINT_LEVELS` / `ThemeTintLevel` | const tuple / type | Supported neutral tint strengths (`low`, `medium`, `high`). Also exported from `token-config` without the compiler. |
+| `THEME_GROUND_PRESETS` / `ThemeGroundPreset` | const tuple / type | How light the page and the cards on it can be (`white`, `soft`, `tinted`, `paper`, `deep`). Also exported from `token-config` without the compiler. |
+| `FONT_CATALOG` / `THEME_FONT_IDS` / `TEXT_FONT_IDS` / `CatalogFont` | const / interface | The fonts that a theme code and `ui:theme` can choose by id, each with its family, kind, weights and fallback. `TEXT_FONT_IDS` are the ones with a bold weight, for the text of a page. Also exported from `token-config` without the compiler. |
+| `FONT_KINDS` / `FontKind` | const tuple / type | The kinds of fonts in the catalog: `sans`, `mono`, `serif` and `display`. Also exported from `token-config` without the compiler. |
+| `findCatalogFont` / `findCatalogFontByFamily` | functions | The entry of a font by its id or by its family name, without regard to upper and lower case, or `undefined`. Also exported from `token-config` without the compiler. |
+| `loadedFontWeights` / `closestFontWeight` | functions | The weights from 300 to 800 that an app loads for a font, and the closest of them to a weight that the font does not have. Also exported from `token-config` without the compiler. |
+| `formatCatalogFontStack` / `catalogFontImportUrl` | functions | The value of `font-family` for a font with its fallback, and the address of its stylesheet. Also exported from `token-config` without the compiler. |
+| `BrandThemeInput` / `BrandThemeResult` | interfaces | Input options and validated output (rewritten CSS, changed token names, resolved Light and Dark primary colors, applied gray and font settings, `fontImports`, color adjustments, and contrast report) for `generateBrandTheme`. |
 | `BrandColorAdjustment` | interface | One color that `generateBrandTheme` moved to reach its contrast minimum: scheme, role, requested color, applied color, and minimum ratio. |
 | `mergeManagedTokensCss` | function | Replaces only the managed token block in `assets/tokens.css`, preserving local edits, legacy in-place overrides, brand blocks, and original line endings while reporting token-level changes. |
 | `ManagedTokensMergeResult` | interface | Outcome returned by `mergeManagedTokensCss`, listing added, updated, removed, and kept local override tokens. |

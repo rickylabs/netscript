@@ -1,5 +1,5 @@
 {
-  "version": "0.0.11",
+  "version": "0.0.12",
   "workspace": [
     "packages/*",
     "packages/cli/e2e",
@@ -41,12 +41,14 @@
       "dependencies": [
         "check:desktop-native-fixture"
       ],
-      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages --root plugins --ext ts,tsx --exclude \"^(.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
+      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-check.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/mcp/benchmarks/(?:faults|tasks)/|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
       "files": [
         "packages/**/*.ts",
         "packages/**/*.tsx",
         "plugins/**/*.ts",
         "plugins/**/*.tsx",
+        "apps/**/*.ts",
+        "apps/**/*.tsx",
         "deno.json",
         "deno.lock",
         ".llm/tools/run-deno-check.ts"
@@ -59,8 +61,9 @@
     "test": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-all",
     "gates:run": "deno run --allow-read --allow-write --allow-run --allow-env .llm/tools/gates/run-gate.ts",
     "gates:test": "deno test --allow-read --allow-write --allow-run --allow-env .llm/tools/gates/*_test.ts .llm/tools/run-deno-check_test.ts .llm/tools/run-deno-test_test.ts .llm/tools/run-deno-lint_test.ts .llm/tools/run-deno-fmt_test.ts .llm/tools/run-deno-doc-lint_test.ts .llm/tools/quality/changed-source-files_test.ts .github/scripts/ci-receipt-policy.test.ts",
-    "quality:scan": "deno run --allow-read .llm/tools/quality/check-root-coverage.ts && deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root packages --root plugins --root docs/site --max-allow 7",
-    "quality:scan:repo": "deno run --allow-read .llm/tools/quality/check-root-coverage.ts && deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root packages --root plugins --root .llm/tools/fitness --root .llm/tools/quality --root docs/site --max-allow 7",
+    "quality:scan": "deno run --allow-read .llm/tools/quality/check-root-coverage.ts && deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root packages --root plugins --root apps --root docs/site --max-allow 7",
+    "quality:scan:docs-content": "deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root docs/content --max-allow 7",
+    "quality:scan:repo": "deno run --allow-read .llm/tools/quality/check-root-coverage.ts && deno run --allow-read --allow-net=api.github.com --allow-env=GITHUB_TOKEN,GH_TOKEN .llm/tools/quality/scan-code-quality.ts --root packages --root plugins --root apps --root .llm/tools/fitness --root .llm/tools/quality --root docs/site --max-allow 7",
     "quality:gate": "deno task quality:scan && deno task arch:check",
     "coverage:functions": "rm -rf .llm/tmp/coverage/functions && deno test --allow-all --coverage=.llm/tmp/coverage/functions --coverage-raw-data-only packages/contracts/tests/errors_test.ts packages/service/tests/_fixtures/readme-examples_test.ts && deno run --allow-read --allow-write .llm/tools/reporting/report-function-coverage.ts --coverage .llm/tmp/coverage/functions --out .llm/tmp/coverage/function-report.json --package packages/contracts --package packages/plugin-triggers-core --package packages/service --package packages/plugin",
     "audit:critical": "deno audit --level critical",
@@ -82,8 +85,18 @@
     "harness:config:validate": "deno run --no-lock --allow-read --allow-write --allow-run=git,deno .llm/tools/harness-config/validate.ts",
     "design:sync": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env tools/design-sync/mod.ts",
     "docs:links": "deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty",
-    "docs:exports-drift": "deno run --no-lock --allow-read --allow-run=deno .llm/tools/docs/check-exports-drift.ts",
+    "docs:exports-drift": "deno run --no-lock --allow-read --allow-env --allow-write=apps/docs/.generated/reference --allow-run=deno .llm/tools/docs/check-exports-drift.ts",
+    "docs:theme-pictures": "deno run -A apps/docs/tasks/theme-pictures.ts",
     "docs:copy": "deno run --no-lock --allow-read --allow-write=.llm/tools/docs/copy-baseline.json .llm/tools/docs/check-copy.ts",
+    "docs:coverage": "deno run --no-lock --allow-read --allow-write --allow-env --allow-run=git .llm/tools/docs/coverage.ts",
+    "docs:agent-eval": "deno run --no-lock --allow-read --allow-env --allow-run=claude,codex,deno,sh --allow-write packages/mcp/benchmarks/agent-eval.ts",
+    "docs:walks": "deno run --no-lock --allow-read .llm/tools/docs/walks.ts",
+    "docs:grade": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/grade/mod.ts",
+    "docs:run": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/run-page.ts",
+    "docs:compare": "deno run --no-lock --allow-read --allow-write --allow-env --allow-run=git .llm/tools/docs/compare.ts",
+    "docs:questions:check": "deno run --no-lock --allow-read --allow-env --allow-run=git .llm/tools/docs/check-questions-freeze.ts",
+    "docs:faults": "deno run --no-lock --allow-read --allow-env --allow-run=sh --allow-write .llm/tools/docs/check-faults.ts",
+    "docs:tasks:check": "deno run --no-lock --allow-read --allow-env --allow-run=sh --allow-write .llm/tools/docs/check-tasks.ts",
     "docs:accuracy": "deno run --no-lock --allow-read --allow-env --allow-run=deno .llm/tools/docs/check-accuracy-and-discoverability.ts",
     "docs:jsdoc-examples": "deno run --allow-read --allow-write --allow-run .llm/tools/docs/check-jsdoc-examples.ts",
     "docs:jsdoc-examples:test": "deno test --allow-read --allow-write --allow-run .llm/tools/docs/jsdoc-example-policy_test.ts .llm/tools/docs/jsdoc-example-compiler_test.ts .llm/tools/gates/jsdoc-example-workflow_test.ts",
@@ -137,25 +150,29 @@
     "e2e:cli": "deno run --allow-all packages/cli/e2e/cli.ts",
     "e2e:cli:prod": "deno run --allow-all packages/cli/e2e/cli.ts run scaffold.runtime --source jsr --cli packages/cli/bin/netscript.ts",
     "bench:self": "deno run --allow-all packages/bench/cli.ts self",
-    "fmt": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-fmt.ts --root packages --root plugins --ext ts,tsx --exclude \"^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\" --write",
+    "fmt": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-fmt.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\" --write",
     "fmt:check": {
-      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-fmt.ts --root packages --root plugins --ext ts,tsx --exclude \"^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\" --ignore-line-endings",
+      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-fmt.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\" --ignore-line-endings",
       "files": [
         "packages/**/*.ts",
         "packages/**/*.tsx",
         "plugins/**/*.ts",
         "plugins/**/*.tsx",
+        "apps/**/*.ts",
+        "apps/**/*.tsx",
         "deno.json",
         ".llm/tools/run-deno-fmt.ts"
       ]
     },
     "lint": {
-      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-lint.ts --root packages --root plugins --ext ts,tsx --exclude \"^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
+      "command": "deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-lint.ts --root packages --root plugins --root apps --ext ts,tsx --exclude \"^(packages/(cli)|.*(?:^|/)\\.generated/|.*(?:^|/)node_modules/)\"",
       "files": [
         "packages/**/*.ts",
         "packages/**/*.tsx",
         "plugins/**/*.ts",
         "plugins/**/*.tsx",
+        "apps/**/*.ts",
+        "apps/**/*.tsx",
         "deno.json",
         ".llm/tools/run-deno-lint.ts"
       ]
@@ -220,7 +237,9 @@
       "packages/**/*.ts",
       "packages/**/*.tsx",
       "plugins/**/*.ts",
-      "plugins/**/*.tsx"
+      "plugins/**/*.tsx",
+      "apps/**/*.ts",
+      "apps/**/*.tsx"
     ],
     "exclude": [
       "packages/cli/",

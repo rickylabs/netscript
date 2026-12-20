@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g03-q01",
+    "wordings": [
+      {
+        "kind": "vague",
+        "question": "Can I describe all the messages my app sends in one place and catch mistakes in their fields?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/how-to/add-a-service"
+        ],
+        "next": [
+          "reference/email"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/apis/define-a-contract/"
+        ],
+        "next": [
+          "/guides/notifications/send-email-and-sms/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g03-q02",
+    "wordings": [
+      {
+        "kind": "error",
+        "question": "I get “relay access denied” for one customer. Can I send each customer's mail through a different provider?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "reference/plugin-notifications-core"
+        ],
+        "next": [
+          "reference/sms"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/notifications/define-a-notification/"
+        ],
+        "next": [
+          "/guides/notifications/send-push/"
+        ]
+      }
+    }
+  }
+]

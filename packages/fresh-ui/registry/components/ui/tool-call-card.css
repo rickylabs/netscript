@@ -50,6 +50,7 @@
 }
 
 .ns-tool-call__chevron {
+  display: inline-flex;
   flex-shrink: 0;
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-xs);
@@ -104,7 +105,7 @@
   border-color: var(--ns-destructive-border);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='tool-call-card'][data-part='root'] {

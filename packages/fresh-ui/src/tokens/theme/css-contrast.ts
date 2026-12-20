@@ -48,11 +48,11 @@ const CORE_CHECKED_PROPS = [
   '--ns-ring',
 ] as const;
 
-function ownedCssRole(name: string, scheme: CssTokenScheme, language?: string): boolean {
+/** Whether a role counts in this scheme and design language. */
+export function belongsToTheme(name: string, scheme: CssTokenScheme, language?: string): boolean {
   const schemeMarker = name.match(/(?:^|-)(l|d)-/);
   if (schemeMarker && schemeMarker[1] !== (scheme === 'light' ? 'l' : 'd')) return false;
   if (name.startsWith('component-key-') && language !== 'terminal') return false;
-  if (/^(?:state-disabled-.+|.+-disabled)$/.test(name)) return false;
   const pack = PACK_PREFIXES.find((prefix) => name.startsWith(`${prefix}-`));
   return !pack || pack === language;
 }
@@ -349,7 +349,9 @@ export function checkSegmentedTokensCssContrast(
 
     for (const name of Object.keys(tokens).sort()) {
       if (!name.endsWith('-fg') || name === 'muted-fg') continue;
-      if (!ownedCssRole(name, scheme, context.language)) continue;
+      // Inactive controls have no minimum.
+      if (/^(?:state-disabled-.+|.+-disabled)$/.test(name)) continue;
+      if (!belongsToTheme(name, scheme, context.language)) continue;
       const base = name.slice(0, -'-fg'.length);
       if (tokens[base] !== undefined) measurePair(name, base, TEXT_CONTRAST_MINIMUM);
       if (tokens[`${base}-bg`] !== undefined) {

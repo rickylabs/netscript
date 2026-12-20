@@ -2,7 +2,7 @@
  * @component Switch
  * @layer 2
  * @depends theme-seed
- * @description CSS-first toggle switch built on a native checkbox input.
+ * @description Switch for a setting that is on or off, based on a native checkbox.
  */
 
 import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';
@@ -44,6 +44,7 @@ export function Switch(
     >
       <span class='ns-choice__control' data-part='control' data-scope='switch'>
         <input
+          aria-invalid={error || undefined}
           {...props}
           type='checkbox'
           role='switch'

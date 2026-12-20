@@ -2,7 +2,7 @@
  * @component ScrollArea
  * @layer 2
  * @depends theme-seed, cn
- * @description Named native scrolling viewport with no simulated scrollbar controls.
+ * @description Area that scrolls, with a name for screen readers and keyboard scrolling.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
@@ -24,7 +24,7 @@ export interface ScrollAreaProps
  * Render a consistently tabbable native viewport, including before content overflows.
  * @example
  * ```tsx
- * <ScrollArea label='Recent activity' style={{ height: 200 }}>Activity</ScrollArea>
+ * <ScrollArea label='Recent activity' style={{ height: '200px' }}>Activity</ScrollArea>
  * ```
  */
 export function ScrollArea(

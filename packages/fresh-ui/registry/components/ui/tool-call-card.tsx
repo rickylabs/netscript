@@ -2,12 +2,11 @@
  * @component ToolCallCard
  * @layer 2
  * @depends theme-seed
- * @description Inline MCP/tool invocation + result as a native <details>
- * disclosure: name, status badge, and an args/result panel.
+ * @description Call of a tool by an agent: name, state, input and result. It opens on a click.
  */
 
 import type { DetailsHTMLAttributes, VNode } from 'preact';
-import { resolveStatusTone } from '@netscript/fresh-ui/primitives';
+import { Icon, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import { Badge, type BadgeVariant } from './badge.tsx';
 import { Spinner } from './spinner.tsx';
@@ -64,7 +63,7 @@ export function ToolCallCard(
           data-scope='tool-call-card'
           aria-hidden='true'
         >
-          ƒ
+          <Icon name='wrench' />
         </span>
         <span class='ns-tool-call__name' data-part='name' data-scope='tool-call-card'>{name}</span>
         {status === 'running' ? <Spinner size='sm' /> : null}
@@ -75,7 +74,7 @@ export function ToolCallCard(
           data-scope='tool-call-card'
           aria-hidden='true'
         >
-          ▾
+          <Icon name='chevron-down' />
         </span>
       </summary>
       <div class='ns-tool-call__panel' data-part='panel' data-scope='tool-call-card'>

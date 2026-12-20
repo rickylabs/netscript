@@ -64,7 +64,7 @@ Reject missing or inactive endpoints, and never accept a URL or signing secret f
 ## Source deliveries from committed command outbox rows
 
 Start with [Transactional commands](/services-sdk/commands/) for the same-commit producer and
-[Relay committed command intents](/services-sdk/command-relay/) for the shipped PostgreSQL/worker
+[Relay committed command intents](/services-sdk/command-relay/) for the shipped PostgreSQL
 composition. Use [Command operations](/services-sdk/command-operations/) to reconcile local commit,
 worker acceptance and the receiver effect as separate boundaries.
 

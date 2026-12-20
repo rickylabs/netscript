@@ -6,7 +6,7 @@
   flex-shrink: 0;
   width: var(--ns-size-avatar-md, var(--ns-avatar-md));
   height: var(--ns-size-avatar-md, var(--ns-avatar-md));
-  border-radius: var(--ns-radius-full);
+  border-radius: var(--ns-radius-avatar, var(--ns-radius-full));
   background: var(--ns-muted);
   color: var(--ns-fg);
   font-family: var(--ns-font-sans);
@@ -66,10 +66,9 @@
   background: var(--ns-muted-fg);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='avatar'][data-part='root'] {
-    border-radius: var(--ns-radius-avatar);
     color: var(--ns-muted-fg);
     font-weight: var(--ns-weight-label);
   }
@@ -117,7 +116,7 @@
   display: none;
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   & [data-scope='avatar'][data-part='image'] {
     display: none;
   }

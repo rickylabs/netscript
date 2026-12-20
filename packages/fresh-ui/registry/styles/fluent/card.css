@@ -1,0 +1,35 @@
+.ns-card[data-variant='default']:not([data-interactive='true']) {
+  --ns-component-card-padding: var(--ns-space-4);
+  background: var(--ns-card-bg);
+  border-color: var(--ns-card-border);
+  box-shadow: none;
+
+  & > :is(.ns-card__header, .ns-card__footer) {
+    padding: var(--ns-space-3) var(--ns-space-4);
+    border-color: var(--ns-fluent-stroke-divider, var(--ns-border));
+    background: transparent;
+  }
+
+  &:has(> .ns-responsive-table) > .ns-card__header {
+    padding-block: var(--ns-space-2);
+    border-block-end: 1px solid var(--ns-fluent-stroke-divider, var(--ns-border));
+  }
+}
+
+/* The field rows already draw their own surfaces. */
+.ns-card[data-variant='default']:has(> .ns-card__body > .ns-field-group) {
+  background: transparent;
+  border: 0;
+
+  & > :is(.ns-card__header, .ns-card__body, .ns-card__footer) {
+    padding-inline: 0;
+  }
+  & > .ns-card__header {
+    padding-block-start: 0;
+
+    & .ns-card__title {
+      font-size: var(--ns-text-heading);
+      line-height: var(--ns-leading-heading);
+    }
+  }
+}

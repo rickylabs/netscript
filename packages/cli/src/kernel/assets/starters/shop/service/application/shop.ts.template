@@ -1,36 +1,49 @@
-/** Use cases of the shop, and the ports that they need. */
+/** Use cases for customers and orders, and the ports that they need. */
 import type {
   Customer,
+  ListInput,
   Order,
   OrderDetail,
   OrderListInput,
   OrderStatus,
   OrderStep,
-  Product,
 } from '@{{projectName}}/contracts';
 import type { RecordActivityPublisher, RecordActor } from '../domain/record-activity.ts';
-import { nextStatus } from '../domain/order.ts';
+import { canRefund, nextStatus, OrderStepError } from '../domain/order.ts';
+import type { PaymentProvider } from './payments.ts';
 
 /** Storage for the shop. Every read for the back office names the seller. */
 export interface ShopStore {
-  products(sellerId: number): Promise<Product[]>;
-  customers(sellerId: number): Promise<(Customer & { orderCount: number })[]>;
+  customers(
+    sellerId: number,
+    query: ListInput,
+  ): Promise<{ data: (Customer & { orderCount: number })[]; total: number }>;
   orders(sellerId: number, query: OrderListInput): Promise<{ data: Order[]; total: number }>;
   order(sellerId: number, id: number): Promise<OrderDetail | null>;
   orderById(id: number): Promise<Order | null>;
   /** Change the status only if it still is `from`. Returns null when another call was faster. */
   changeStatus(id: number, from: OrderStatus, to: OrderStatus): Promise<Order | null>;
+  /** The reference of the payment of an order, or null when it was never paid. */
+  payment(id: number): Promise<string | null>;
+  /** Save a refund. Items of a paid order were not sent, so they go back to the stock. */
+  refund(id: number, from: 'paid' | 'shipped'): Promise<Order | null>;
 }
 
 export interface ShopDependencies {
   readonly store: ShopStore;
+  readonly payments: Pick<PaymentProvider, 'refund'>;
   readonly activity?: RecordActivityPublisher;
 }
 
-export function createShop({ store, activity }: ShopDependencies) {
+export function createShop({ store, payments, activity }: ShopDependencies) {
+  /** The change is saved. A problem with the activity feed must not undo or repeat it. */
+  const announce = (order: Order, actor?: RecordActor) =>
+    activity?.record('updated', order, actor).catch((error) => {
+      console.warn('The order is saved, but its activity was not published.', error);
+    });
+
   return {
-    products: (sellerId: number) => store.products(sellerId),
-    customers: (sellerId: number) => store.customers(sellerId),
+    customers: (sellerId: number, query: ListInput) => store.customers(sellerId, query),
     orders: (sellerId: number, query: OrderListInput) => store.orders(sellerId, query),
     order: (sellerId: number, id: number) => store.order(sellerId, id),
 
@@ -49,11 +62,27 @@ export function createShop({ store, activity }: ShopDependencies) {
         const changed = await store.changeStatus(id, order.status, status);
         // Another call changed the order in the meantime. Read it again.
         if (!changed) continue;
-        // The change is saved. A problem with the activity feed must not undo or repeat it.
-        await activity?.record('updated', changed, actor).catch((error) => {
-          console.warn('The order is saved, but its activity was not published.', error);
-        });
+        await announce(changed, actor);
         return changed;
+      }
+    },
+
+    /** Return the payment of an order. A repeated call returns the money once. */
+    async refund(sellerId: number, id: number, actor?: RecordActor): Promise<Order | null> {
+      for (;;) {
+        const order = await store.order(sellerId, id);
+        if (!order || order.status === 'refunded') return order;
+        if (!canRefund(order.status)) throw new OrderStepError(order.status, 'refund');
+        const reference = await store.payment(id);
+        if (reference) {
+          const { amount, currency, reference: key } = order;
+          await payments.refund({ reference, amount, currency, key });
+        }
+        const refunded = await store.refund(id, order.status);
+        // The order was shipped in the meantime. Read it again.
+        if (!refunded) continue;
+        await announce(refunded, actor);
+        return refunded;
       }
     },
   };

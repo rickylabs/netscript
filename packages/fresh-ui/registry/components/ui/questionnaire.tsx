@@ -2,10 +2,11 @@
  * @component Questionnaire
  * @layer 2
  * @depends theme-seed, cn
- * @description Native answer form with caller-owned validation and progression.
+ * @description Question of an agent with answers to choose or a text field.
  */
 import type { ComponentChildren, FormHTMLAttributes, GenericEventHandler, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /** Host-owned presentation, not an internal wizard state machine. */
@@ -208,7 +209,9 @@ export function Questionnaire({
                     </kbd>
                   )}
                   <span data-scope='questionnaire' data-part='label'>{option.label}</span>
-                  <span data-scope='questionnaire' data-part='indicator' aria-hidden='true' />
+                  <span data-scope='questionnaire' data-part='indicator' aria-hidden='true'>
+                    {multiple && checked && <Icon name='check' size={12} />}
+                  </span>
                 </label>
               );
             })}

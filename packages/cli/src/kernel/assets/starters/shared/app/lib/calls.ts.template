@@ -1,0 +1,91 @@
+/** What every call from a page to a service needs. Server only. */
+import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
+import { isSameOrigin } from './session.ts';
+
+/** Send the session of the visitor with every call that needs one. Answers stay out of caches. */
+export const visitorSession = createBearerSdkClientContribution<{ accessToken?: string }>({
+  context: { accessToken: 'optional' },
+  resolveCredential: ({ context }) => context.accessToken,
+  responseCache: { mode: 'direct-only' },
+});
+
+/** Stop a call when the visitor leaves the page, or after five seconds. */
+export const callContext = (request: Request) => ({
+  signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
+});
+
+/** One field of an error that a service sent. */
+export const problem = (error: unknown, key: 'status' | 'code' | 'message' | 'data') =>
+  typeof error === 'object' && error !== null && key in error
+    ? (error as Record<typeof key, unknown>)[key]
+    : undefined;
+
+export const isNotFound = (error: unknown) => problem(error, 'status') === 404;
+
+/** Whether the address asks for something that cannot exist, such as a page with a wrong number. */
+export const isInvalid = (error: unknown) =>
+  ['BAD_REQUEST', 'VALIDATION_ERROR'].includes(String(problem(error, 'code')));
+
+/** The first message for each field that a service refused. */
+export function fieldErrors(error: unknown): Record<string, string> {
+  const { fieldErrors = {} } = (problem(error, 'data') ?? {}) as {
+    fieldErrors?: Record<string, string[] | undefined>;
+  };
+  return Object.fromEntries(
+    Object.entries(fieldErrors)
+      .flatMap(([name, messages]) => messages?.length ? [[name, messages[0]]] : []),
+  );
+}
+
+/** Explain a failed call in the words of the service, if it sent any. */
+export function explain(error: unknown): string {
+  const known = ['CONFLICT', 'RATE_LIMITED', 'SERVICE_UNAVAILABLE', 'VALIDATION_ERROR'];
+  const message = problem(error, 'message');
+  const code = String(problem(error, 'code'));
+  if (known.includes(code) && typeof message === 'string') return message;
+  if (code === 'FORBIDDEN') return 'You do not have the right to do this.';
+  console.error('The service could not do this', error);
+  return 'That did not work. Try again in a moment.';
+}
+
+/** Read data for a page. A failed call is a state of the page, not an error page. */
+export async function read<T>(what: string, call: () => Promise<T>) {
+  try {
+    return { state: 'ready' as const, data: await call() };
+  } catch (error) {
+    if (isNotFound(error) || isInvalid(error)) return { state: 'missing' as const };
+    console.error(`${what} could not be read`, error);
+    return { state: 'unavailable' as const };
+  }
+}
+
+/** What a handler gives to its page. Without anything at the address, the answer is HTTP 404. */
+export const pageData = <T extends { readonly state: string }, More extends object>(
+  open: T,
+  more?: More,
+) => ({ data: { open, ...more }, status: open.state === 'missing' ? 404 : 200 });
+
+/** What a page receives when its data is there. */
+export type Loaded<T extends (...args: never[]) => Promise<unknown>> = Extract<
+  Awaited<ReturnType<T>>,
+  { state: 'ready' }
+>['data'];
+
+/** A number from an address that names one entry. The database has no larger numbers. */
+export function idOf(value: string): number | undefined {
+  const id = /^[1-9]\d*$/.test(value) ? Number(value) : 0;
+  return id > 0 && id <= 0x7fffffff ? id : undefined;
+}
+
+/** Open a page after a form. Nothing of the answer is kept, because it can set a cookie. */
+export function redirect(location: string, headers: Headers = new Headers()): Response {
+  headers.set('location', location);
+  headers.set('cache-control', 'no-store');
+  return new Response(null, { status: 303, headers });
+}
+
+/** The answer to a form that another site sent, or undefined for a form of this app. */
+export const refuseForeign = (request: Request): Response | undefined =>
+  isSameOrigin(request)
+    ? undefined
+    : new Response('The request must come from this app.', { status: 403 });

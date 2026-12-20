@@ -1,5 +1,6 @@
 import { extname, relative, resolve, SEPARATOR } from '@std/path';
 import {
+  compareDocsCodePoints,
   type DocsCorpusPort,
   DocsCorpusUnavailableError,
   type DocsDocument,
@@ -16,8 +17,6 @@ import { docSourceBlocks } from '../domain/docs/faithful-extraction.ts';
 import { GuidanceIndex } from '../domain/docs/guidance-index.ts';
 import type { GuidanceResult } from '../domain/docs/guidance-contract.ts';
 
-const EXCLUDED_DIRECTORIES = new Set(['_plan', '_data', '_components', '_includes']);
-
 interface CachedSource {
   readonly mtime: number;
   readonly source: string;
@@ -29,6 +28,8 @@ export interface FilesystemDocsCorpusOptions {
   readonly root: string;
   /** Source admission ceiling; oversized documents are rejected individually, never truncated. */
   readonly maxDocumentLength?: number;
+  /** Enable curated guidance route hints from `guidance-concepts.ts`. Defaults to true. */
+  readonly useRouteHints?: boolean;
 }
 
 /** Raw Markdown source input prior to alias resolution. */
@@ -48,24 +49,27 @@ export interface DocsCorpusIndexedState {
 export class FilesystemDocsCorpus implements DocsCorpusPort {
   readonly #root: string;
   readonly #maxDocumentLength: number;
+  readonly #useRouteHints: boolean;
   #cache = new Map<string, CachedSource>();
   #documents = new Map<string, DocsDocument>();
   #aliases = new Map<string, string>();
   #rejected = new Map<string, DocsDocumentTooLargeError>();
-  #guidance = new GuidanceIndex([]);
+  #guidance: GuidanceIndex;
   #fingerprint: string | undefined;
 
   /** Configure a corpus rooted at a public Markdown directory. */
   constructor(options: FilesystemDocsCorpusOptions) {
     this.#root = resolve(options.root);
     this.#maxDocumentLength = options.maxDocumentLength ?? MAX_INDEXED_DOC_LENGTH;
+    this.#useRouteHints = options.useRouteHints ?? true;
+    this.#guidance = new GuidanceIndex([], { useRouteHints: this.#useRouteHints });
   }
 
   /** List current public document summaries in stable slug order. */
   async list(): Promise<readonly DocsSummary[]> {
     await this.#refresh();
     return [...this.#documents.values()].map(toSummary).sort((a, b) =>
-      a.slug.localeCompare(b.slug)
+      compareDocsCodePoints(a.slug, b.slug)
     );
   }
 
@@ -82,7 +86,7 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
     if (terms.length === 0) return [];
     return [...this.#documents.values()].map((document) => rankDocument(document, terms))
       .filter((match): match is DocsSearchMatch => match !== undefined)
-      .sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
+      .sort((a, b) => b.score - a.score || compareDocsCodePoints(a.slug, b.slug));
   }
 
   /** Retrieve the current public document matching a normalized slug or alias. */
@@ -166,7 +170,7 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
     this.#documents = documents;
     this.#aliases = aliases;
     this.#rejected = rejected;
-    this.#guidance = new GuidanceIndex(documents.values());
+    this.#guidance = new GuidanceIndex(documents.values(), { useRouteHints: this.#useRouteHints });
     this.#fingerprint = fingerprint;
   }
 }
@@ -174,12 +178,12 @@ export class FilesystemDocsCorpus implements DocsCorpusPort {
 async function* walkDocsSources(directory: string): AsyncGenerator<string> {
   const entries = [];
   for await (const entry of Deno.readDir(directory)) entries.push(entry);
-  entries.sort((a, b) => a.name.localeCompare(b.name));
+  entries.sort((a, b) => compareDocsCodePoints(a.name, b.name));
   for (const entry of entries) {
     if (entry.name.startsWith('_')) continue;
     const path = resolve(directory, entry.name);
     if (entry.isDirectory) {
-      if (!EXCLUDED_DIRECTORIES.has(entry.name)) yield* walkDocsSources(path);
+      yield* walkDocsSources(path);
     } else if (
       (entry.isFile || entry.isSymlink) &&
       ['.md', '.mdx', '.txt'].includes(extname(entry.name).toLowerCase())
@@ -219,12 +223,14 @@ export function isIndexableDocsRoot(root: string): boolean {
 }
 
 function* walkDocsSourcesSync(directory: string): Generator<string> {
-  const entries = [...Deno.readDirSync(directory)].sort((a, b) => a.name.localeCompare(b.name));
+  const entries = [...Deno.readDirSync(directory)].sort((a, b) =>
+    compareDocsCodePoints(a.name, b.name)
+  );
   for (const entry of entries) {
     if (entry.name.startsWith('_')) continue;
     const path = resolve(directory, entry.name);
     if (entry.isDirectory) {
-      if (!EXCLUDED_DIRECTORIES.has(entry.name)) yield* walkDocsSourcesSync(path);
+      yield* walkDocsSourcesSync(path);
     } else if (
       (entry.isFile || entry.isSymlink) &&
       ['.md', '.mdx', '.txt'].includes(extname(entry.name).toLowerCase())
@@ -414,10 +420,10 @@ export function rankDocument(
   document: DocsDocument,
   terms: readonly string[],
 ): DocsSearchMatch | undefined {
-  const title = document.title.toLocaleLowerCase();
+  const title = document.title.toLowerCase();
   const headings = document.sections.map((section) => section.heading).join(' ')
-    .toLocaleLowerCase();
-  const body = document.content.toLocaleLowerCase();
+    .toLowerCase();
+  const body = document.content.toLowerCase();
   let score = 0;
   for (const term of terms) {
     score += saturatedOccurrences(title, term) * SEARCH_FIELD_WEIGHTS.title;
@@ -443,7 +449,7 @@ export function rankDocument(
 
 /** Normalize a free-text docs query into unique lexical terms. */
 export function tokenize(value: string): string[] {
-  return [...new Set(value.toLocaleLowerCase().match(/[\p{Letter}\p{Number}]+/gu) ?? [])];
+  return [...new Set(value.toLowerCase().match(/[\p{Letter}\p{Number}]+/gu) ?? [])];
 }
 
 function wholeOccurrences(haystack: string, needle: string): number {
@@ -464,7 +470,7 @@ function saturatedOccurrences(haystack: string, needle: string): number {
 
 function snippet(content: string, term?: string): string {
   if (!content) return '';
-  const index = term ? content.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
+  const index = term ? content.toLowerCase().indexOf(term.toLowerCase()) : -1;
   const startPos = index >= 0 ? index : 0;
   const termLen = (term && index >= 0) ? term.length : 0;
   const start = Math.max(0, startPos - 80);
@@ -482,7 +488,7 @@ export function docsSlugFromPath(path: string): string {
 /** Admit public Markdown plus exactly the root task-router file `llms.txt`. */
 export function isPublicDocsSource(relativePath: string): boolean {
   const normalized = relativePath.split(SEPARATOR).join('/');
-  return ['.md', '.mdx'].includes(extname(normalized).toLocaleLowerCase()) ||
+  return ['.md', '.mdx'].includes(extname(normalized).toLowerCase()) ||
     normalized === 'llms.txt';
 }
 
@@ -513,7 +519,8 @@ function isWithinRoot(root: string, candidate: string): boolean {
 
 function isPublicDocsPath(path: string): boolean {
   const segments = path.split(SEPARATOR);
-  if (segments.at(-1)?.toLocaleLowerCase() === 'roadmap.md') return false;
+  if (segments.some((segment) => segment.startsWith('_'))) return false;
+  if (segments.at(-1)?.toLowerCase() === 'roadmap.md') return false;
   return !segments.some((segment, index) =>
     segment === 'architecture' && segments[index + 1] === 'doctrine'
   );

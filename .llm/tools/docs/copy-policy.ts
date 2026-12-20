@@ -191,6 +191,42 @@ export const COPY_RULES: readonly CopyRule[] = [
   },
 ];
 
+/** Additional copy rules enforced only under `docs/content/`. */
+export const DOCS_CONTENT_RULES: readonly CopyRule[] = [
+  {
+    id: 'issue-or-rfc',
+    ref: 'R-COPY-PRIVATE',
+    // GitHub issue/PR references (#3067) and RFC numbers (RFC 0026, RFC-13) do not belong in
+    // user-facing documentation under docs/content/. Inline code, fences, and URLs are already
+    // masked by readableText.
+    pattern: /(?<![\w/])#\d{1,5}(?![\da-fA-F\w])|\bRFC[-\s]?\d{1,5}\b/giu,
+    fix:
+      'Describe the behavior or link to a public docs page instead of citing an issue or RFC number.',
+  },
+  {
+    id: 'term-paraphrase',
+    ref: 'R-COPY-TERM',
+    pattern: words('time limit', 'acked', 'equal reads'),
+    fix:
+      'Use the standard engineering and API term: timeout, acknowledged, concurrent identical reads.',
+  },
+  {
+    id: 'heading-vague-object',
+    ref: 'R-COPY-HEADING',
+    headings: true,
+    pattern: /\b(?:something|anything|stuff|things)\b/giu,
+    fix: 'Name the concrete subject instead of a vague placeholder.',
+  },
+];
+
+/** Select the copy rules that apply to a repository-relative file path. */
+export function rulesForPath(filePath: string): readonly CopyRule[] {
+  const normalized = filePath.replaceAll('\\', '/').replace(/^\.\//, '');
+  return normalized.startsWith('docs/content/') || normalized.includes('/docs/content/')
+    ? [...COPY_RULES, ...DOCS_CONTENT_RULES]
+    : COPY_RULES;
+}
+
 /** Everything that is not a line break becomes a space, so that positions stay correct. */
 const blank = (text: string) => text.replace(/[^\n]/g, ' ');
 const mask = (text: string, pattern: RegExp) => text.replace(pattern, blank);
@@ -264,18 +300,27 @@ const maskTag = (tag: string) => {
   return out + blank(tag.slice(at));
 };
 
-/** Blank the front matter, except the values that a reader sees: the title and the description. */
+/**
+ * Blank the front matter, except the values that a reader sees: title, description, tagline,
+ * summary, task, and when. Typed data fields such as `since` stay masked.
+ */
 const maskFrontMatter = (text: string) =>
   text.replace(
     /^---\n[\s\S]*?\n---(?=\n|$)/,
-    (block) =>
-      block.replace(
-        /^.*$/gm,
-        (line) =>
-          /^(?:title|description|tagline|summary):/.test(line)
-            ? line.replace(/^\w+:/, blank)
-            : blank(line),
-      ),
+    (block) => {
+      let keepIndented = false;
+      return block.split('\n').map((line) => {
+        if (/^(?:title|description|tagline|summary|task|when):/.test(line)) {
+          keepIndented = true;
+          return line.replace(/^\w+:/, blank);
+        }
+        if (keepIndented && /^[ \t]+\S/.test(line)) {
+          return line;
+        }
+        keepIndented = false;
+        return blank(line);
+      }).join('\n');
+    },
   );
 
 /**

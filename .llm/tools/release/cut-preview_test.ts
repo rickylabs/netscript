@@ -20,6 +20,28 @@ const FIXTURE_TRUSTED_PATHS = [
   '.llm/tools/release/preview.ts',
 ] as const;
 
+Deno.test('every generated package version is refreshed by release preparation', async () => {
+  const versioned: string[] = [];
+  for (const group of ['packages', 'plugins']) {
+    for await (const entry of Deno.readDir(group)) {
+      const path = `${group}/${entry.name}/src/package-metadata.generated.ts`;
+      try {
+        await Deno.stat(path);
+        versioned.push(path);
+      } catch (error) {
+        if (
+          !(error instanceof Deno.errors.NotFound || error instanceof Deno.errors.NotADirectory)
+        ) {
+          throw error;
+        }
+      }
+    }
+  }
+  assert(versioned.length >= 10, `Expected every versioned package, got ${versioned.length}`);
+  const missing = versioned.filter((path) => !PREPARED_RELEASE_GENERATED_OUTPUTS.includes(path));
+  assertEquals(missing, [], `Release preparation never updates: ${missing.join(', ')}`);
+});
+
 Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS and allowlist covers 100% of discoverPreparedReleaseFiles', async () => {
   assertEquals(PREVIEW_GENERATED_OUTPUTS, PREPARED_RELEASE_GENERATED_OUTPUTS);
   const root = Deno.cwd().replace(/\\/g, '/');
@@ -39,9 +61,11 @@ Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS 
     [],
     `Allowlist missed discovered prepared-release file(s): ${missing.join(', ')}`,
   );
+  assertEquals(isAllowedPreparedReleaseDiffPath('apps/docs/deno.json'), true);
   // Negative controls: workflows, scripts, package source files, and traversal paths must never be admitted.
   assertEquals(isAllowedPreparedReleaseDiffPath('.github/workflows/e2e-cli-prod.yml'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('.llm/tools/release/preview.ts'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('apps/docs/main.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('packages/mcp/mod.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('plugins/ai/mod.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('../../evil/deno.lock'), false);

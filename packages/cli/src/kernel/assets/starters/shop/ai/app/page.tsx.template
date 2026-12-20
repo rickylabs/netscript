@@ -18,7 +18,7 @@ export function AssistantPage({ data }: { data: ChatPageData }) {
   return (
     <section class='assistant' aria-labelledby='assistant-title'>
       <Head>
-        <title>{{projectName}} — Order assistant</title>
+        <title>Order assistant | {{projectName}}</title>
       </Head>
       <header class='assistant__header'>
         <div>
@@ -72,7 +72,7 @@ export function AssistantPage({ data }: { data: ChatPageData }) {
               : data.state === 'sign-in'
               ? (
                 <a class='assistant__primary' href='/sign-in'>
-                  Continue to sign in <span aria-hidden='true'>→</span>
+                  Continue to sign in
                 </a>
               )
               : <a class='assistant__primary' href='/admin/ai'>Try again</a>}

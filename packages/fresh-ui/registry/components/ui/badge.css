@@ -86,11 +86,6 @@
   --ns-tone-border: var(--ns-border);
 }
 
-/* NS One writes a tinted badge in the tone itself. */
-:where(:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark'])) .ns-badge[data-emphasis='subtle']:is([data-variant='primary'], [data-variant='secondary'], [data-variant='success'], [data-variant='warning']) {
-  color: var(--ns-tone);
-}
-
 .ns-badge__icon {
   display: inline-flex;
   flex: none;
@@ -102,12 +97,12 @@
   display: none;
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   & .ns-badge {
     gap: var(--ns-space-1-5);
     height: var(--ns-badge-height);
     padding: 0 var(--ns-badge-padding-x);
-    font-family: var(--ns-font-label);
+    font-family: var(--ns-font-eyebrow);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
@@ -120,12 +115,15 @@
     --ns-tone-subtle: var(--ns-muted);
   }
 
+  & .ns-badge[data-emphasis='outline'] {
+    border-color: currentColor;
+  }
+
   & .ns-badge__dot:not(.ns-badge__icon + *) {
     display: inline-block;
     flex: none;
     width: var(--ns-space-1-5);
     height: var(--ns-space-1-5);
-    border-radius: var(--ns-radius-full);
     background: currentColor;
   }
 }

@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g01-q01",
+    "wordings": [
+      {
+        "kind": "vague",
+        "question": "My Python script hangs in the background. How can I stop it after a minute?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "durable-workflows/sagas"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/workflows/undo-and-time-out/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g01-q02",
+    "wordings": [
+      {
+        "kind": "error",
+        "question": "I get “invalid signature” on incoming webhooks. How do I check the request before queuing work?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/how-to/add-a-service"
+        ],
+        "next": [
+          "durable-workflows/sagas"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/apis/define-a-contract/"
+        ],
+        "next": [
+          "/guides/workflows/undo-and-time-out/"
+        ]
+      }
+    }
+  }
+]

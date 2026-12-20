@@ -1,72 +1,98 @@
-import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
+import { docsScheme, fromPreview, reference } from './component-frame.ts';
+import type {
+  ThemeSettingName,
+  ThemeSettings,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
+import type { BrandOutcome } from './brand.ts';
+import { narrowLayout } from './builder-narrow.ts';
+import { settingsPanel } from './builder-panel.ts';
+import {
+  changeSetting,
+  INITIAL_VALUES,
+  type Look,
+  type PartName,
+  record,
+  redo,
+  sameLook,
+  type ShownValue,
+  shuffle,
+  startHistory,
+  switchTheme,
+  undo,
+  withFonts,
+  withSetting,
+} from './builder-state.ts';
+import {
+  BRAND_CHOICES,
+  DEFAULT_ICON_LIBRARY,
+  DEFAULT_PRESET,
+  DEFAULT_SCREEN,
+  DEFAULT_STYLE,
+  ICON_LIBRARIES,
+} from './catalog.ts';
+import {
+  FONT_PAIRS,
+  FONT_SETTINGS,
+  fontInUse,
+  type FontSettingName,
+  sameFonts,
+} from './font-choices.ts';
 
-const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
-const docsScheme = (): string =>
-  document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
-const fromPreview = (event: MessageEvent, frame: HTMLIFrameElement, type: string): boolean =>
-  event.origin === location.origin && event.source === frame.contentWindow &&
-  event.data?.type === type;
-
-/** Component reference previews follow the docs scheme and grow to their content. */
-function reference(frame: HTMLIFrameElement): void {
-  const post = (): void =>
-    frame.contentWindow?.postMessage(
-      { type: 'ns-builder-state', state: { scheme: docsScheme() } },
-      location.origin,
-    );
-  addEventListener('message', (event) => {
-    if (fromPreview(event, frame, 'ns-preview-ready')) post();
-    if (!fromPreview(event, frame, 'ns-doc-preview-size')) return;
-    const height = Number(event.data.height);
-    if (Number.isFinite(height)) frame.style.height = `${Math.max(240, Math.min(2000, height))}px`;
-  });
-  new MutationObserver(post).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-scheme'],
-  });
-}
-
+const FACETS = ['accent', 'radius', 'density'] as const;
+const SURFACES = ['gray', 'tint', 'ground'] as const;
+/** Settings with one radio button for each value. */
+const OWN_VALUES = [...SURFACES, ...FONT_SETTINGS] as const;
+const FROM_THEME = 'Theme default';
 /**
  * The theme builder. Every theme, its code and its facets live in the static page, so a visit and
  * the link of a theme need no catalog request. Only a code with own settings loads the codec.
  */
 async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<void> {
   const q = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
+  const all = <T extends HTMLElement>(selector: string): T[] => [
+    ...root.querySelectorAll<T>(selector),
+  ];
   const radio = (name: string, value: string): HTMLInputElement | null =>
     root.querySelector(`input[name="${name}"][value="${CSS.escape(value)}"]`);
   const text = (selector: string, value: string): void => {
-    for (const node of root.querySelectorAll<HTMLElement>(selector)) node.textContent = value;
+    for (const node of all(selector)) node.textContent = value;
   };
-  const themes = [...root.querySelectorAll<HTMLInputElement>('input[name="theme"]')];
+  const themes = all<HTMLInputElement>('input[name="theme"]');
   const card = (id: string): HTMLInputElement => themes.find((input) => input.value === id)!;
   const code = q<HTMLTextAreaElement>('[data-preset-code]');
   const codeField = q<HTMLInputElement>('#ns-preset-import');
   const status = q<HTMLElement>('[data-builder-status]');
   const full = q<HTMLAnchorElement>('[data-full-page]');
-  /** The color fields: `primary` for both schemes, `primaryDark` for a separate dark color. */
-  const colorKeys = ['primary', 'primaryDark'] as const;
-  const colorField = (key: string) => q<HTMLInputElement>(`[data-brand-color="${key}"]`);
-  const colorSwatch = (key: string) => q<HTMLInputElement>(`[data-brand-swatch="${key}"]`);
+  const pairs = q<HTMLDetailsElement>('[data-pairs]');
+  const pairsBody = q<HTMLElement>('[data-pairs-body]');
+  const panel = settingsPanel(root);
   const previewUrl = new URL(frame.src, location.href);
-  const defaults = card(DEFAULT_PRESET).dataset;
-  let theme = DEFAULT_PRESET;
-  let icons = DEFAULT_ICON_LIBRARY;
+  const start: Look = { theme: DEFAULT_PRESET, settings: {} };
+  let history = startHistory(start);
+  const locks = new Set<PartName>();
   let screen = DEFAULT_SCREEN;
-  let explicitScheme: string | undefined;
-  // `entered` is what the reader typed; `accepted` is empty until the theme function reads it.
-  const noColors = { primary: '', primaryDark: '' };
-  let entered = noColors;
-  let accepted = noColors;
-  const hasColor = (colors: typeof noColors): boolean => !!(colors.primary || colors.primaryDark);
-  /** The stylesheet of the accepted colors. The preview applies it as is. */
-  let brandCss = '';
-  /** The accepted colors, as the theme code holds them. */
-  let colorSettings: ThemeSettings = {};
-  let renders = 0;
-  const scheme = (): string => explicitScheme ?? docsScheme();
-  const say = (message: string): void => {
+  /** The page still starts, or a code is being opened. */
+  let waiting = true;
+  let use = 'new';
+  let explicitScheme: 'light' | 'dark' | undefined;
+  const scheme = (): 'light' | 'dark' => explicitScheme ?? docsScheme();
+  /** A message stays until the next change, and at most some seconds. */
+  let hiding: ReturnType<typeof setTimeout> | undefined;
+  const say = (message: string, time = 8_000, link?: HTMLAnchorElement): void => {
+    clearTimeout(hiding);
     status.textContent = message;
+    if (link) status.append(' ', link.cloneNode(true));
+    // A link in the message stays while the reader uses it.
+    const hide = (): void => {
+      if (status.matches(':hover, :focus-within')) hiding = setTimeout(hide, 1_000);
+      else say('');
+    };
+    if (message) hiding = setTimeout(hide, time);
   };
   const fail = (error: unknown): void =>
     say(error instanceof Error ? error.message : String(error));
@@ -74,16 +100,174 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     codeField.setAttribute('aria-invalid', String(!!message));
     q('[data-import-message]').textContent = message;
   };
+  /** The color that a theme has for a setting. */
+  const themeColor = (theme: string, name: 'primary' | 'primary-dark'): string =>
+    card(theme).dataset[name === 'primary' ? 'primary' : 'primaryDark']!;
+  const iconsOf = (look: Look): string => look.settings.icons ?? DEFAULT_ICON_LIBRARY;
+  /** The settings that change the stylesheet: all but the icons. */
+  const styleOf = ({ settings: { icons: _icons, ...style } }: Look): ThemeSettings => style;
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
-  const state = () => ({
-    theme,
+
+  let jsonLink: ((code: string) => string) | undefined;
+  let previewFragment = '';
+  const leaveJson = (): void => {
+    jsonLink = undefined;
+    previewFragment = '';
+  };
+  const read = async (input: string | File): Promise<Look> => {
+    const known = themes.find((entry) => entry.dataset.code === input);
+    if (known) {
+      leaveJson();
+      return { theme: known.value, settings: {} };
+    }
+    const module = await import('./preset.ts');
+    const { theme, settings, complete, json } = await module.readChoice(
+      input,
+      themes.map(({ value }) => value),
+    );
+    if (json) jsonLink = module.previewHash;
+    else leaveJson();
+    if (complete) return { theme, settings };
+    const look = switchTheme(history.look, theme, locks, shown);
+    return settings.icons && !locks.has('icons')
+      ? withSetting(look, 'icons', settings.icons)
+      : look;
+  };
+  /** A code that cannot be read stays in its field, with the reason below it. */
+  const reject = (input: string, error: unknown): void => {
+    panel.showCodeField(true);
+    codeField.value = input;
+    showCodeError((error as Error).message);
+  };
+
+  let renders = 0;
+  let colorPanel: typeof import('./brand-panel.ts') | undefined;
+  /** The last checked colors. The same colors on the same theme need no second check. */
+  let checked: { readonly key: string; readonly outcome: BrandOutcome } | undefined;
+  const keyOf = (look: Look): string => JSON.stringify([look.theme, styleOf(look)]);
+  /** The value of a theme for a setting without its own one. */
+  const ofTheme = (theme: string, name: typeof OWN_VALUES[number]): string =>
+    card(theme).getAttribute(`data-${name}`)!;
+  /** What a setting shows now. The icons do not depend on the theme. */
+  const shown: ShownValue = (name) => {
+    if (name === 'icons') return undefined;
+    const { look } = history;
+    if (name === 'tint' && look.settings.gray) return look.settings.tint ?? INITIAL_VALUES.tint;
+    if (FONT_SETTINGS.includes(name as FontSettingName)) {
+      return fontInUse(
+        name as FontSettingName,
+        look.settings,
+        (font) => ofTheme(look.theme, font),
+      );
+    }
+    if (name !== 'primary' && name !== 'primary-dark') {
+      return look.settings[name] ?? ofTheme(look.theme, name);
+    }
+    const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
+    const color = outcome?.[name === 'primary' ? 'light' : 'dark'];
+    // Only the check knows which shade of an own color dark mode takes.
+    if (!color && name === 'primary-dark' && look.settings.primary) return undefined;
+    return color ?? look.settings.primary ?? themeColor(look.theme, name);
+  };
+
+  const COLORS = ['primary', 'primary-dark'] as const;
+  const colorField = (name: typeof COLORS[number]): HTMLInputElement =>
+    q(`[data-color-field="${name}"]`);
+  /** Text that is not a color stays in its field with the reason, until the next change. */
+  const showMistake = (name: typeof COLORS[number], message: string): void => {
+    colorField(name).setAttribute('aria-invalid', String(!!message));
+    q(`[data-color-message="${name}"]`).textContent = message;
+  };
+  const showFields = (): void => {
+    for (const name of COLORS) {
+      colorField(name).value = history.look.settings[name] ?? '';
+      showMistake(name, '');
+    }
+  };
+  const loadColors = async () => colorPanel ??= await import('./brand-panel.ts');
+
+  /** What the check of all color pairs says. Nobody checked them before the first own color. */
+  const showCheck = (unavailable: boolean): void => {
+    const results = unavailable ? undefined : checked?.outcome.pairs;
+    const failed = results?.filter((pair) => !pair.passed).length;
+    pairs.dataset.state = unavailable ? 'unavailable' : !results ? '' : failed ? 'error' : 'passed';
+    text(
+      '[data-pairs-title]',
+      unavailable
+        ? 'The contrast could not be checked'
+        : !results
+        ? 'Check the contrast'
+        : failed
+        ? `${failed} of ${results.length} checked color pairs have too little contrast`
+        : `All ${results.length} checked color pairs have enough contrast`,
+    );
+  };
+
+  /** Apply the settings to the selected theme. Their module loads with the first own value. */
+  const checkStyle = async (
+    id: number,
+    look: Look,
+  ): Promise<{ css: string; settings: ThemeSettings }> => {
+    const { theme } = look;
+    const style = styleOf(look);
+    let own: ThemeSettings = {};
+    let css = '';
+    let failed = false;
+    try {
+      if (Object.keys(style).length || pairs.open || checked) {
+        const key = keyOf(look);
+        if (checked?.key !== key) {
+          const outcome = await (await loadColors())
+            .showColors(root, theme, style, () => id === renders);
+          if (id === renders) checked = { key, outcome };
+          ({ css, settings: own } = outcome);
+        } else ({ css, settings: own } = checked.outcome);
+      }
+    } catch {
+      // The theme still applies. The code keeps the settings, so a reload can check them.
+      failed = true;
+      own = style;
+    }
+    if (id === renders) {
+      if (failed) {
+        checked = undefined;
+        pairsBody.replaceChildren(pairs.dataset.failed!);
+      } else if (pairs.open && checked) {
+        colorPanel!.showPairs(pairsBody, checked.outcome, scheme());
+      }
+      const outcome = failed ? undefined : checked?.outcome;
+      showCheck(failed);
+      for (
+        const [name, value] of [['primary', outcome?.light], [
+          'primary-dark',
+          outcome?.dark,
+        ]] as const
+      ) {
+        // A chip shows the color that buttons really have, also when it is the one of the theme.
+        const color = value ?? themeColor(theme, name);
+        for (const chip of all(`[data-color-chip="${name}"]`)) {
+          chip.style.setProperty('--chip', color);
+        }
+        q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
+      }
+    }
+    return { css, settings: own };
+  };
+
+  const stateOf = (look: Look) => ({
+    theme: look.theme,
     scheme: scheme(),
-    icons,
+    icons: iconsOf(look),
     component: screen,
-    ...accepted,
   });
-  /** The last complete state. A preview that gets ready during a color check receives this one. */
-  let settled: ReturnType<typeof state> & { brandCss: string } | undefined;
+  /** The last complete state. A preview that gets ready during a check receives this one. */
+  let settled:
+    | ReturnType<typeof stateOf> & {
+      settings: ThemeSettings;
+      brandCss: string;
+      fontIds?: readonly string[];
+    }
+    | undefined;
   const post = (): void => {
     if (!settled) return;
     frame.contentWindow?.postMessage(
@@ -91,163 +275,349 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       location.origin,
     );
   };
-  const choose = async (input: string): Promise<void> => {
-    const known = themes.find((entry) => entry.dataset.code === input);
-    const { settings, ...choice } = known
-      ? { theme: known.value, settings: {} as ThemeSettings, complete: true }
-      : await (await import('./preset.ts')).readChoice(input, themes.map(({ value }) => value));
-    theme = choice.theme;
-    icons = settings.icons ?? DEFAULT_ICON_LIBRARY;
-    if (choice.complete) {
-      entered = { primary: settings.primary ?? '', primaryDark: settings['primary-dark'] ?? '' };
-    }
+
+  /** The value that the row of a setting shows. */
+  const current = (name: string): string => q(`[data-current="${name}"]`).textContent!;
+
+  const hue = q<HTMLInputElement>('[data-gray-hue]');
+  const showHue = (): void => {
+    q('[data-hue-value]').textContent = `${hue.value}°`;
+    root.style.setProperty('--gray-hue', hue.value);
   };
-  /** A code that cannot be read stays in its field, with the reason below it. */
-  const reject = (input: string, error: unknown): void => {
-    codeField.value = input;
-    showCodeError((error as Error).message);
+  /** Mark the choice of a setting, and name it on its row. */
+  const showOwn = (look: Look, name: ThemeSettingName): void => {
+    const value = look.settings[name] ?? INITIAL_VALUES[name];
+    for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) {
+      input.checked = input.value === value;
+    }
+    const label = value && radio(name, value)?.dataset.label;
+    text(`[data-current="${name}"]`, label ?? value?.replace('hue-', 'Hue ') ?? FROM_THEME);
+  };
+  /** The names of the chosen fonts, the one of the headings first. */
+  const ownFonts = ({ settings }: Look): string =>
+    [...new Set((['heading', ...FONT_SETTINGS] as const).flatMap((name) => settings[name] ?? []))]
+      .map((id) => radio('heading', id)!.dataset.label).join(', ');
+  /** The fonts, each row in its font, and the pair that has the same ones. */
+  const showFonts = (look: Look): void => {
+    for (const name of FONT_SETTINGS) {
+      showOwn(look, name);
+      q<HTMLElement>(`[data-font-chip="${name}"]`).dataset.font = shown(name);
+      text(`[data-theme-font="${name}"]`, radio(name, ofTheme(look.theme, name))!.dataset.label!);
+    }
+    const pair = FONT_PAIRS.findIndex((fonts) => sameFonts(fonts, look.settings));
+    for (const input of all<HTMLInputElement>('input[name="pair"]')) {
+      input.checked = input.value === String(pair);
+    }
+    text(
+      '[data-current="pair"]',
+      pair >= 0
+        ? radio('pair', String(pair))!.dataset.label!
+        : ownFonts(look)
+        ? 'Custom combination'
+        : FROM_THEME,
+    );
+  };
+  /** The choices of the gray, its tint and the page. The slider follows the gray that shows. */
+  const showSurfaces = (look: Look): void => {
+    for (const name of SURFACES) showOwn(look, name);
+    const gray = shown('gray')!;
+    const named = radio('gray', gray)?.dataset;
+    const chroma = named?.chroma ?? hue.dataset.chroma!;
+    // Neutral has no hue, so the slider stays where it is.
+    if (chroma !== '0') hue.value = named?.hue ?? gray.slice('hue-'.length);
+    showHue();
+    root.style.setProperty('--gray-chroma', chroma);
+    root.dataset.tint = look.settings.tint ?? INITIAL_VALUES.tint;
+    for (const option of all('[data-dark]')) {
+      option.title = option.dataset[scheme()]!;
+    }
+    const page = radio('ground', shown('ground')!)!.parentElement!;
+    q<HTMLElement>('[data-page-chip]').style.cssText =
+      page.querySelector<HTMLElement>('.ns-ground')!.style.cssText;
+    const hint = q<HTMLElement>('[data-page-hint]');
+    hint.textContent = look.settings.ground ? `${page.title}.` : hint.dataset.pageHint!;
+    q('[data-gray-own]').toggleAttribute('data-chosen', !named && !!look.settings.gray);
+    q<HTMLElement>('[data-no-tint]').hidden = chroma !== '0';
   };
 
-  /** Apply the colors to the selected theme. Their module loads with the first color. */
-  let panel: typeof import('./brand-panel.ts') | undefined;
-  const checkColor = async (id: number): Promise<void> => {
-    const colors = entered;
-    const given = hasColor(colors);
-    const message = q<HTMLElement>('[data-brand-message]');
-    let css = '';
-    let settings: ThemeSettings = {};
-    try {
-      if (given || panel) {
-        panel ??= await import('./brand-panel.ts');
-        ({ css, settings } = await panel.showColors(root, theme, colors, () => id === renders));
-      } else message.textContent = '';
-    } catch {
-      // The theme still applies. The code keeps the color, so a reload can check it.
-      settings = Object.fromEntries(
-        [['primary', colors.primary], ['primary-dark', colors.primaryDark]]
-          .filter(([, value]) => /^#[\da-f]{6}$/i.test(value)),
+  /** Show which settings differ from the theme, in their rows and in the header of their group. */
+  const showChanges = (look: Look): void => {
+    for (const button of all('[data-back]')) {
+      const changed = button.dataset.back! in look.settings;
+      button.hidden = !changed;
+      button.closest('[data-setting]')!.toggleAttribute('data-changed', changed);
+    }
+    for (const group of all('[data-group]')) {
+      const count = (selector: string, word: string): string => {
+        const { length } = group.querySelectorAll(selector);
+        return length ? `${length} ${word}` : '';
+      };
+      text(
+        `[data-group-count="${group.dataset.group}"]`,
+        // A group with one setting shows its value already.
+        [
+          group.querySelectorAll('[data-setting]').length > 1
+            ? count('[data-changed]', 'changed')
+            : '',
+          count('[data-lock][aria-pressed="true"]', 'locked'),
+        ]
+          .filter(Boolean).join(', '),
       );
-      if (id === renders) {
-        message.textContent = message.dataset.failed!;
-        panel?.showLabel(root, colors);
-      }
     }
-    if (id !== renders) return;
-    brandCss = css;
-    colorSettings = settings;
-    accepted = css ? colors : noColors;
-    for (const key of colorKeys) {
-      colorField(key).value = colors[key];
-      if (!panel) colorSwatch(key).value = card(theme).dataset[key]!;
-    }
-    q<HTMLElement>('[data-brand-reset]').hidden = !given;
+    const { primary, 'primary-dark': dark, gray, tint, ground } = look.settings;
+    text('[data-group-values="theme"]', card(look.theme).dataset.label!);
+    const picture = card(look.theme).parentElement!.querySelector('.ns-thumb')!.cloneNode(true);
+    q('.ns-theme-link > .ns-thumb').replaceWith(picture);
+    text(
+      '[data-group-values="color"]',
+      [
+        primary ? current('primary') : dark ? `Dark mode ${dark}` : '',
+        gray ? `${current('gray')} gray` : '',
+        tint ? `${current('tint')} tint` : '',
+        ground ? `${current('ground')} page` : '',
+      ].filter(Boolean).join(', ') || FROM_THEME,
+    );
+    text('[data-group-values="fonts"]', ownFonts(look) || FROM_THEME);
+    text('[data-group-values="icons"]', iconLabel(iconsOf(look)));
+    const off = (selector: string, disabled: boolean): void => {
+      for (const button of all(selector)) button.setAttribute('aria-disabled', String(disabled));
+    };
+    off('[data-undo]', !history.past.length);
+    off('[data-redo]', !history.future.length);
+    const mistake = COLORS.some((name) => colorField(name).ariaInvalid === 'true');
+    off('[data-reset]', !jsonLink && sameLook(look, start) && !locks.size && !mistake);
   };
 
+  /** The last history whose look has a code. */
+  let written = history;
   const sync = async (): Promise<void> => {
     const id = ++renders;
-    await checkColor(id);
+    const color = await checkStyle(id, history.look);
     if (id !== renders) return;
-    const selected = card(theme);
+    const { look } = history;
+    const icons = iconsOf(look);
+    const custom = icons !== DEFAULT_ICON_LIBRARY;
+    let own: { readonly code: string; readonly config: string } | undefined;
+    if (custom || Object.keys(color.settings).length) {
+      const module = await import('./preset.ts').catch(() => undefined);
+      if (id !== renders) return;
+      if (!module) {
+        // Without its code, the command would belong to another look than the preview.
+        history = written;
+        showFields();
+        await sync();
+        throw new Error(status.dataset.noCode);
+      }
+      own = module.writeChoice(look.theme, { ...color.settings, icons });
+    }
+    written = history;
+    const selected = card(look.theme);
     const data = selected.dataset;
     selected.checked = true;
+    panel.nameTheme(selected);
     for (const facet of FACETS) {
       const value = data[facet] ?? '';
       const input = radio(facet, value);
       if (input) input.checked = true;
       text(`[data-current="${facet}"]`, input?.dataset.label ?? value);
     }
-    radio('icons', icons)!.checked = true;
-    radio('screen', screen)!.checked = true;
-    radio('scheme', scheme())!.checked = true;
-    text('[data-current="theme"]', data.label!);
-    text('[data-current="icons"]', iconLabel(icons));
-    q('[data-current-thumb]').setAttribute(
-      'style',
-      selected.parentElement!.querySelector('.ns-thumb')!.getAttribute('style') ?? '',
+    const { primary, 'primary-dark': dark } = look.settings;
+    text('[data-current="primary"]', color.settings.primary ?? primary ?? FROM_THEME);
+    text(
+      '[data-current="primary-dark"]',
+      color.settings['primary-dark'] ?? dark ?? (primary ? 'From brand color' : FROM_THEME),
     );
+    for (const input of all<HTMLInputElement>('input[name="primary"]')) {
+      input.checked = input.value === color.settings.primary;
+    }
+    showSurfaces(look);
+    showFonts(look);
+    showChoice('icons', icons);
+    showChoice('screen', screen);
+    showChoice('scheme', scheme());
     root.dataset.scheme = scheme();
-    settled = { ...state(), brandCss };
+    showChanges(look);
+    const state = stateOf(look);
+    const settings = color.css ? color.settings : {};
+    settled = { ...state, settings, brandCss: color.css, fontIds: checked?.outcome.fontIds };
     post();
     const url = new URL(previewUrl);
-    for (const [key, value] of Object.entries(state())) {
-      if (value) url.searchParams.set(key, value);
+    for (const [key, value] of Object.entries({ ...state, ...settings })) {
+      url.searchParams.set(key, value);
     }
     full.href = url.href;
-    // Diff against the default preset.
-    let changed = 0;
-    const rows = root.querySelectorAll<HTMLElement>('[data-diff-row]');
-    for (const row of rows) {
-      const key = row.dataset.diffRow!;
-      const from = row.querySelector<HTMLElement>('[data-diff-from]')!.textContent;
-      const to = key === 'theme'
-        ? data.label!
-        : key === 'icons'
-        ? iconLabel(icons)
-        : root.querySelector(`[data-current="${key}"]`)!.textContent;
-      row.querySelector<HTMLElement>('[data-diff-to]')!.textContent = to;
-      row.toggleAttribute('data-changed', from !== to);
-      if (from !== to) changed++;
-    }
+    text('[data-written-preset]', `"preset": "${look.theme}"`);
+    text('[data-written-skill]', `fresh-ui-theme-${look.theme}`);
+    const provider = `<IconProvider iconSet={ICON_SETS.${icons}}>`;
     text(
-      '[data-diff-summary]',
-      changed
-        ? `${changed} of ${rows.length} settings differ from the default, ${defaults.label}.`
-        : `Same values as the default, ${defaults.label}.`,
+      '[data-preset-command="icons"]',
+      `import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';\n\n${provider}\n  …\n</IconProvider>`,
     );
-    text('[data-diff-preset]', `"preset": "${theme}"`);
-    text('[data-diff-skill]', `.agents/skills/fresh-ui-theme-${theme}/`);
-    text('[data-icon-provider]', `<IconProvider iconSet={ICON_SETS.${icons}}>`);
-    const custom = icons !== DEFAULT_ICON_LIBRARY;
-    q<HTMLElement>('[data-icon-note]').hidden = !custom;
-    const own = custom || Object.keys(colorSettings).length > 0
-      ? (await import('./preset.ts')).writeChoice(theme, { ...colorSettings, icons })
-      : undefined;
-    if (id !== renders) return;
+    text('[data-written-icons]', iconLabel(icons));
+    for (const step of all('[data-icon-step]')) step.hidden = !custom;
+    text(
+      '[data-agent-icons]',
+      custom
+        ? `\n\nThen open apps/my-app-web/routes/_layout.tsx and wrap its content in ${provider}. ` +
+          'Import IconProvider and ICON_SETS from @netscript/fresh-ui/primitives.'
+        : '',
+    );
     const value = own?.code ?? data.code!;
-    text('[data-diff-config]', `"style": "style-utility"${own?.config ?? ''}`);
+    text('[data-written-config]', `"style": "${data.style ?? DEFAULT_STYLE}"${own?.config ?? ''}`);
     code.value = value;
-    for (const node of root.querySelectorAll<HTMLElement>('[data-preset-command]')) {
-      node.textContent = node.textContent!.replace(/ns2_[\w.-]+/, value);
-    }
+    text('[data-written-code]', value);
     const share = new URL(location.href);
-    share.searchParams.set('preset', value);
-    history.replaceState(null, '', share);
+    if (jsonLink) {
+      share.searchParams.delete('preset');
+      previewFragment = jsonLink(value);
+      share.hash = previewFragment;
+    } else {
+      previewFragment = '';
+      if (share.hash.startsWith('#theme=')) share.hash = '';
+      share.searchParams.set('preset', value);
+    }
+    globalThis.history.replaceState(null, '', share);
   };
   const update = (): void => {
     sync().catch(fail);
   };
 
-  const query = new URL(location.href).searchParams.get('preset');
-  if (query) await choose(query).catch((error) => reject(query, error));
+  /** Read the result out once, when it is there and half a second passed without a change. */
+  let reading: ReturnType<typeof setTimeout> | undefined;
+  const updateAndRead = async (): Promise<void> => {
+    clearTimeout(reading);
+    showFields();
+    const id = renders + 1;
+    await sync();
+    if (id !== renders) return;
+    if (
+      pairs.dataset.state === 'unavailable' && COLORS.some((name) => history.look.settings[name])
+    ) {
+      say(status.dataset.noColor!);
+    }
+    reading = setTimeout(() => {
+      text(
+        '[data-builder-result]',
+        `${card(history.look.theme).dataset.label}. Brand color: ${
+          current('primary')
+        }. In dark mode: ${current('primary-dark')}. ${
+          OWN_VALUES.filter((name) => history.look.settings[name]).map((name) =>
+            `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
+          ).join('')
+        }Icons: ${iconLabel(iconsOf(history.look))}${
+          iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
+        }.`,
+      );
+    }, 500);
+  };
+  const apply = (look: Look, dragged?: ThemeSettingName): void => {
+    history = record(history, look, dragged);
+    updateAndRead().catch(fail);
+  };
+  const step = (move: typeof undo): void => {
+    endSlide();
+    const next = move(history);
+    if (next.look === history.look) return;
+    say('');
+    history = next;
+    updateAndRead().catch(fail);
+  };
+  const change = (name: ThemeSettingName, value: string): Look =>
+    changeSetting(history.look, name, value, locks, shown);
+  const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
+  const takeShuffle = (): void => {
+    const choices = {
+      themes: themes.map(({ value }) => value),
+      colors: BRAND_CHOICES.map(({ color }) => color),
+      grays: THEME_GRAY_NAMES,
+      tints: THEME_TINT_LEVELS,
+      grounds: THEME_GROUND_PRESETS,
+      fonts: FONT_PAIRS,
+      icons: ICON_LIBRARIES.map(({ id }) => id),
+    };
+    let look = history.look;
+    // With many locks a random result can be the present look, so shuffle tries again.
+    for (let round = 0; round < 40 && sameLook(look, history.look); round++) {
+      look = shuffle(history.look, locks, choices, shown);
+    }
+    say(sameLook(look, history.look) ? 'Shuffle found nothing to change with these locks.' : '');
+    apply(look);
+  };
+  const showLocks = (): void => {
+    for (const button of all('[data-lock]')) {
+      button.setAttribute('aria-pressed', String(locks.has(button.dataset.lock as PartName)));
+    }
+  };
+  /** The lists of choices show the same choice as the radio buttons that they stand for. */
+  const showChoice = (name: string, value: string): void => {
+    radio(name, value)!.checked = true;
+    for (const list of all<HTMLSelectElement>(`[data-choices="${name}"]`)) list.value = value;
+  };
+  const takeScheme = (next: 'light' | 'dark'): void => {
+    explicitScheme = next;
+    update();
+  };
+
+  const takeUse = (next: string): void => {
+    use = next;
+    root.dataset.use = next;
+    showChoice('use', next);
+    text('[data-copy-what]', next === 'agent' ? ' prompt' : ' command');
+  };
+  for (const list of all<HTMLSelectElement>('[data-choices]')) {
+    list.addEventListener('change', () => {
+      const input = radio(list.dataset.choices!, list.value)!;
+      input.checked = true;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+
+  const query = location.hash.startsWith('#theme=')
+    ? location.hash
+    : new URL(location.href).searchParams.get('preset');
+  if (query) {
+    await read(query).then((look) => history = startHistory(look))
+      .catch((error) => reject(query, error));
+  }
 
   root.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement;
     if (input.type !== 'radio') return;
+    const { name, value } = input;
     say('');
-    if (input.name === 'theme') theme = input.value;
-    else if (input.name === 'icons') icons = input.value;
-    else if (input.name === 'screen') screen = input.value;
-    else if (input.name === 'scheme') explicitScheme = input.value;
-    else if ((FACETS as readonly string[]).includes(input.name)) {
-      // A facet picks the closest shipped preset with that value: same design language first,
-      // then the most matching facets, then catalog order.
+    if (name === 'theme') takeTheme(value);
+    else if (name === 'pair') apply(withFonts(history.look, FONT_PAIRS[Number(value)]));
+    else if (['primary', ...OWN_VALUES, 'icons'].includes(name)) {
+      apply(change(name as ThemeSettingName, value));
+    } else if (name === 'screen') {
+      screen = value;
+      update();
+    } else if (name === 'scheme') takeScheme(value as 'light' | 'dark');
+    else if (name === 'width') root.dataset.width = value;
+    else if (name === 'use') takeUse(value);
+    else if ((FACETS as readonly string[]).includes(name)) {
+      // A facet picks the closest shipped theme with that value: same design language first, then
+      // the most matching facets, then catalog order.
+      const { theme } = history.look;
       const current = card(theme).dataset;
       let best = theme;
       let score = -1;
       for (const candidate of themes) {
         const data = candidate.dataset;
-        if (data[input.name] !== input.value) continue;
+        if (data[name] !== value) continue;
         const points = (data.language === current.language ? 8 : 0) +
-          FACETS.filter((facet) => facet !== input.name && data[facet] === current[facet]).length;
+          FACETS.filter((facet) => facet !== name && data[facet] === current[facet]).length;
         if (points > score) [best, score] = [candidate.value, points];
       }
-      theme = best;
-      say(`${card(best).dataset.label} is the closest shipped preset.`);
-    } else return;
-    update();
+      takeTheme(best);
+      say(`${card(best).dataset.label} is the closest theme.`);
+    }
   });
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) post();
+    if (fromPreview(event, frame, 'ns-preview-failed')) {
+      say('A part of the preview did not load. Check your connection and try again.');
+    }
     if (fromPreview(event, frame, 'ns-preview-screen') && radio('screen', event.data.screen)) {
       screen = event.data.screen;
       update();
@@ -257,78 +627,226 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (!explicitScheme) update();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
 
-  for (const key of colorKeys) {
-    const recolor = (event: Event): void => {
-      entered = { ...entered, [key]: (event.target as HTMLInputElement).value.trim() };
-      update();
-    };
-    colorSwatch(key).addEventListener('input', recolor);
-    colorField(key).addEventListener('change', recolor);
+  /** Reading another way to write a color loads the color module. The last entry of a field counts. */
+  const entries = { primary: 0, 'primary-dark': 0 };
+  const enterColor = async (name: typeof COLORS[number]): Promise<void> => {
+    const entry = ++entries[name];
+    const typed = colorField(name).value.trim();
+    let color = typed.toLowerCase();
+    if (typed && !/^#[\da-f]{6}$/.test(color)) {
+      const module = await loadColors().catch(() => undefined);
+      if (entry !== entries[name]) return;
+      try {
+        if (!module) throw new Error(pairs.dataset.failed);
+        color = module.readColor(typed);
+      } catch (error) {
+        showMistake(name, (error as Error).message);
+        return showChanges(history.look);
+      }
+    }
+    apply(change(name, color));
+  };
+  for (const name of COLORS) {
+    const picker = q<HTMLInputElement>(`[data-color-picker="${name}"]`);
+    picker.addEventListener('input', () => apply(change(name, picker.value), name));
+    picker.addEventListener('change', () => apply(change(name, picker.value)));
+    colorField(name).addEventListener('change', () => enterColor(name).catch(fail));
   }
-  q('[data-brand-reset]').addEventListener('click', () => {
-    entered = noColors;
-    update();
-    colorField('primary').focus();
+  // The check of all colors takes a moment, so the look follows when the slider stands still. All
+  // moves from one press, of the pointer or of a key, are one step.
+  let sliding:
+    | { readonly value: string; readonly timer: ReturnType<typeof setTimeout> }
+    | undefined;
+  const takeHue = (): void => {
+    if (!sliding) return;
+    const { value, timer } = sliding;
+    clearTimeout(timer);
+    sliding = undefined;
+    apply(change('gray', value), 'gray');
+  };
+  const endSlide = (): void => {
+    takeHue();
+    if (history.dragged === 'gray') history = record(history, history.look);
+  };
+  hue.addEventListener('input', () => {
+    showHue();
+    clearTimeout(sliding?.timer);
+    sliding = { value: `hue-${hue.value}`, timer: setTimeout(takeHue, 120) };
+  });
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'keyup', 'blur']) {
+    hue.addEventListener(type, endSlide);
+  }
+  // Any other action comes after the last move of the slider, also within that moment.
+  for (const type of ['click', 'change', 'input', 'keydown']) {
+    root.addEventListener(type, (event) => event.target !== hue && endSlide(), true);
+  }
+  pairs.addEventListener('toggle', () => pairs.open && update());
+  // The list shows each font by its name, so the samples load when the reader opens it.
+  q('[data-group="fonts"]').addEventListener('toggle', () => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = new URL('../../fonts/catalog/names.css', import.meta.url).href;
+    document.head.append(link);
+  }, { once: true });
+  const onClick = (selector: string, action: (button: HTMLElement) => void): void => {
+    for (const button of all(selector)) {
+      button.addEventListener('click', () => button.ariaDisabled !== 'true' && action(button));
+    }
+  };
+  onClick('[data-back]', (button) => {
+    apply(change(button.dataset.back as ThemeSettingName, ''));
+    // The button goes away, so the focus moves to the row that it belongs to, or to its choice.
+    button.closest('[data-setting]')!.querySelector<HTMLElement>('summary, input:checked')!.focus();
+  });
+  onClick('[data-lock]', (button) => {
+    const name = button.dataset.lock as PartName;
+    const locked = !locks.delete(name);
+    if (locked) locks.add(name);
+    showLocks();
+    showChanges(history.look);
+    const { title } = button.dataset;
+    say(
+      !locked
+        ? ''
+        : name === 'theme'
+        ? 'Theme locked. Shuffle keeps it.'
+        : `${title} locked. Shuffle and another theme keep this value.`,
+      3_000,
+    );
+  });
+  onClick('[data-shuffle]', takeShuffle);
+  onClick('[data-undo]', () => step(undo));
+  onClick('[data-redo]', () => step(redo));
+  onClick('[data-reset]', () => {
+    leaveJson();
+    say('');
+    locks.clear();
+    showLocks();
+    apply(start);
+  });
+  root.addEventListener('keydown', (event) => {
+    const target = event.target as HTMLElement;
+    const typing = target.matches(
+      'textarea, select, input:not([type="radio"], [type="color"], [type="range"])',
+    );
+    if (typing || waiting || event.altKey || event.defaultPrevented) return;
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey) {
+      if (key !== 'z') return;
+      step(event.shiftKey ? redo : undo);
+    } else if (key === 'r') takeShuffle();
+    else if (key === 'd') takeScheme(scheme() === 'dark' ? 'light' : 'dark');
+    else return;
+    event.preventDefault();
   });
   // Enter in the color field applies the color; the panel has nothing to submit.
   q('[data-builder-controls]').addEventListener('submit', (event) => event.preventDefault());
 
-  const lock = (locked: boolean): void => {
-    for (const fieldset of root.querySelectorAll<HTMLFieldSetElement>('[data-builder-lock]')) {
-      fieldset.disabled = locked;
+  const lockAll = (locked: boolean): void => {
+    waiting = locked;
+    for (const control of all<HTMLButtonElement>('[data-builder-lock]')) {
+      control.disabled = locked;
     }
   };
-  const open = async (input: string): Promise<void> => {
+  const open = async (input: string | File): Promise<void> => {
     // A code can need a module. A choice made while it loads would be lost.
-    lock(true);
+    lockAll(true);
     try {
-      await choose(input);
+      history = record(history, await read(input));
     } catch (error) {
-      return reject(input, error);
+      return reject(typeof input === 'string' ? input : codeField.value, error);
     } finally {
-      lock(false);
+      lockAll(false);
     }
     const id = renders + 1;
-    await sync();
+    await updateAndRead();
     // A change that the reader made in the meantime has its own message.
     if (id !== renders) return;
     showCodeError('');
     say(
-      'Theme code opened.' +
-        (hasColor(entered) && !hasColor(accepted) ? status.dataset.noColor! : ''),
+      (jsonLink ? 'Theme opened.' : 'Theme code opened.') +
+        (pairs.dataset.state === 'unavailable' ? ` ${status.dataset.noColor}` : ''),
     );
   };
   let opening = Promise.resolve();
+  const file = q<HTMLInputElement>('[data-theme-file]');
+  onClick('[data-open-file]', () => file.click());
+  file.addEventListener('change', () => {
+    const selected = file.files?.[0];
+    file.value = '';
+    if (selected) opening = opening.then(() => open(selected)).catch(fail);
+  });
+  onClick('[data-download-theme]', () => {
+    const value = q('[data-written-code]').textContent!;
+    import('./preset.ts').then(({ downloadTheme }) => downloadTheme(value)).catch(fail);
+  });
+  globalThis.addEventListener('hashchange', () => {
+    const hash = location.hash;
+    if (hash.startsWith('#theme=')) {
+      opening = opening.then(() => open(hash)).catch(fail);
+    } else if (previewFragment && /^#ns-(?:settings|preview|command|group-[a-z-]+)$/.test(hash)) {
+      // An in-page jump has scrolled the page. Keep the theme when copying or reloading the link.
+      globalThis.history.replaceState(null, '', previewFragment);
+    }
+  });
   q('[data-preset-import]').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = codeField.value.trim();
+    if (!input) {
+      // The browser says that the field needs a value.
+      codeField.value = '';
+      return void codeField.reportValidity();
+    }
     opening = opening.then(() => open(input)).catch(fail);
   });
   codeField.addEventListener('input', () => showCodeError(''));
-  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-    button.addEventListener('click', async () => {
-      const kind = button.dataset.copy!;
-      const command = root.querySelector(`[data-preset-command="${kind}"]`);
-      const value = command?.textContent ?? (kind === 'link' ? location.href : code.value);
-      try {
-        await navigator.clipboard.writeText(value);
-        say('Copied.');
-      } catch {
-        if (command) getSelection()?.selectAllChildren(command);
-        else {
-          code.focus();
-          code.select();
-        }
-        say(status.dataset.noCopy!);
+
+  onClick('[data-copy]', async (button) => {
+    const kind = button.dataset.copy!;
+    const command = kind === 'command'
+      ? q(`[data-command-for="${use}"] [data-preset-command]`)
+      : button.closest('[data-code-block]')?.querySelector('[data-preset-command]');
+    const themeCode = code.value;
+    const value = command?.textContent ?? (kind === 'link' ? location.href : themeCode);
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      if (command) getSelection()?.selectAllChildren(command);
+      else {
+        // The link has no place of its own. It stands in the field of the code while it is selected.
+        code.value = value;
+        code.addEventListener('blur', () => {
+          if (code.value === value) code.value = themeCode;
+        }, { once: true });
+        code.focus();
+        code.select();
       }
-    });
-  }
-  // Stacked layouts start with the theme cards folded so the preview stays close to the top.
-  if (matchMedia('(max-width: 960px)').matches) {
-    q<HTMLDetailsElement>('[data-pick="theme"]').open = false;
-  }
+      return say(status.dataset.noCopy!);
+    }
+    const next = kind === 'command' && use !== 'agent' &&
+      iconsOf(history.look) !== DEFAULT_ICON_LIBRARY;
+    if (next) say('Copied. The icons need one more step.', 15_000, q('[data-icon-step] a'));
+    else say('Copied.');
+    if (button.hasAttribute('data-copied')) return;
+    const label = button.querySelector('[data-copy-label]');
+    const before = label?.textContent;
+    // The button keeps its width while it reports the copy.
+    button.style.minWidth = `${button.offsetWidth}px`;
+    button.setAttribute('data-copied', '');
+    if (label) label.textContent = 'Copied';
+    setTimeout(() => {
+      if (label) label.textContent = before!;
+      button.removeAttribute('data-copied');
+      button.style.minWidth = '';
+    }, 2000);
+  });
+
+  narrowLayout(root, frame);
+  root.dataset.width = 'desktop';
+  takeUse(use);
+  showFields();
   await sync();
-  lock(false);
+  lockAll(false);
   document.documentElement.dataset.builderReady = 'true';
 }
 

@@ -1,0 +1,398 @@
+/** The report of one funnel: how many visits reach each step. */
+import { Funnel } from '@netscript/charts/funnel';
+import { EmptyState, Progress, ResponsiveTable } from '@app/components/ui/mod.ts';
+import type { Loaded } from '@app/lib/calls.ts';
+import { localeOf, rangeText } from '@app/lib/format.ts';
+import { funnelsAddress, loadFunnelReport } from '@app/lib/funnels.ts';
+import { shareText, stepName } from '@app/lib/report-texts.ts';
+import { reportDaysOf } from '@app/lib/reports.ts';
+import { openSite, siteAddress } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type {
+  ReportDays,
+  Site,
+  WorkspaceMembership,
+} from '../../../../../../../../../contracts/versions/v1/analytics.contract.ts';
+import { ReportPeriod } from '../../../../../../(_components)/report-period.tsx';
+
+interface FunnelProps {
+  /** The address of this page. */
+  readonly address: string;
+  readonly eventsHref: string;
+  readonly workspace: WorkspaceMembership;
+  readonly sites: readonly Site[];
+  readonly site: Site;
+  readonly isOwner: boolean;
+  readonly days: ReportDays;
+  /** Undefined when the service does not answer. */
+  readonly report?: Loaded<typeof loadFunnelReport>;
+  readonly locale?: string;
+}
+
+type FunnelSteps = Loaded<typeof loadFunnelReport>['steps'];
+
+function findLargestDrop(steps: FunnelSteps) {
+  let worstRate: { from: string; to: string; lost: number; rate: number; event?: string } | undefined;
+  let worstCount: { from: string; to: string; lost: number } | undefined;
+  for (let i = 1; i < steps.length; i++) {
+    const prev = steps[i - 1]!;
+    const curr = steps[i]!;
+    const lost = Math.max(0, prev.visits - curr.visits);
+    if (!worstCount || lost > worstCount.lost) {
+      worstCount = { from: stepName(prev), to: stepName(curr), lost };
+    }
+    if (prev.visits > 0) {
+      const rate = lost / prev.visits;
+      if (!worstRate || rate > worstRate.rate) {
+        worstRate = { from: stepName(prev), to: stepName(curr), lost, rate, event: curr.kind === 'event' ? curr.match : undefined };
+      }
+    }
+  }
+  return { worstRate, worstCount };
+}
+
+function Steps({ steps, locale }: { steps: FunnelSteps; locale?: string }) {
+  return (
+    <section class='relay-card relay-table-card'>
+      <header class='relay-table-card__head'>
+        <div>
+          <h2>Step details</h2>
+          <p>Visits that completed each step in order</p>
+        </div>
+      </header>
+      <ResponsiveTable
+        caption='Steps'
+        captionHidden
+        rows={steps}
+        getRowKey={({ position }) => position}
+        columns={[
+          {
+            key: 'step',
+            label: 'Step',
+            cell: (step) => (
+              <span class='report-name site-name'>
+                <strong>{stepName(step)}</strong>
+                {step.label && <span>{step.match}</span>}
+              </span>
+            ),
+          },
+          {
+            key: 'visits',
+            label: 'Visits',
+            align: 'end',
+            cell: ({ visits }) => visits.toLocaleString(locale),
+          },
+          {
+            key: 'share',
+            label: 'Of the first step',
+            cell: (step) => (
+              <span class='funnel-share'>
+                {step.conversionRate !== null && (
+                  <Progress
+                    size='sm'
+                    value={step.conversionRate * 100}
+                    label={`Visits that reach ${stepName(step)}`}
+                  />
+                )}
+                {shareText(step.conversionRate, locale)}
+              </span>
+            ),
+          },
+          {
+            key: 'lost',
+            label: 'Visits lost',
+            align: 'end',
+            cell: ({ position, visits }) => {
+              const previous = steps[position - 1];
+              return previous ? (previous.visits - visits).toLocaleString(locale) : 'First step';
+            },
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
+function FunnelBanner({
+  workspace,
+  sites,
+  site,
+  address,
+  days,
+  range,
+}: {
+  workspace: WorkspaceMembership;
+  sites: readonly Site[];
+  site: Site;
+  address: string;
+  days: ReportDays;
+  range?: string;
+}) {
+  return (
+    <header class='relay-band'>
+      <div class='relay-band__identity'>
+        <span class='relay-band__emblem'>
+          <svg
+            width='20'
+            height='20'
+            viewBox='0 0 24 24'
+            fill='none'
+            stroke='currentColor'
+            stroke-width='1.75'
+            stroke-linecap='round'
+            stroke-linejoin='round'
+            aria-hidden='true'
+          >
+            <circle cx='12' cy='12' r='10' />
+            <path d='M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' />
+          </svg>
+        </span>
+        <div class='relay-band__site'>
+          <span class='relay-band__workspace'>{workspace.name}</span>
+          {sites.length > 1
+            ? (
+              <details class='relay-band__switcher'>
+                <summary class='relay-band__domain'>
+                  <span>{site.domain}</span>
+                  <svg
+                    width='15'
+                    height='15'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    stroke-width='2'
+                    stroke-linecap='round'
+                    stroke-linejoin='round'
+                    aria-hidden='true'
+                  >
+                    <path d='m6 9 6 6 6-6' />
+                  </svg>
+                </summary>
+                <div class='relay-band__switcher-menu'>
+                  {sites.map((entry) => (
+                    <a
+                      key={entry.id}
+                      href={`${siteAddress(workspace, entry)}/funnels`}
+                      aria-current={entry.id === site.id ? 'true' : undefined}
+                    >
+                      <span>{entry.domain}</span>
+                    </a>
+                  ))}
+                </div>
+              </details>
+            )
+            : <span class='relay-band__domain'>{site.domain}</span>}
+        </div>
+        <span class='relay-band__divider' aria-hidden='true' />
+        <span class='relay-band__view'>Funnels</span>
+      </div>
+      <div class='relay-band__actions'>
+        {range && <span class='relay-band__range'>{range} (UTC)</span>}
+        <ReportPeriod address={address} days={days} />
+      </div>
+    </header>
+  );
+}
+
+function FunnelView({
+  address,
+  eventsHref,
+  workspace,
+  sites,
+  site,
+  isOwner,
+  days,
+  report,
+  locale,
+}: FunnelProps) {
+  if (!report) {
+    return (
+      <div class='workspace-page'>
+        <FunnelBanner
+          workspace={workspace}
+          sites={sites}
+          site={site}
+          address={address}
+          days={days}
+        />
+        <div class='relay-page-body'>
+          <EmptyState class='workspace-empty' heading='The report is not available'>
+            <p>Start the analytics service, then reload this page.</p>
+          </EmptyState>
+        </div>
+      </div>
+    );
+  }
+  const number = new Intl.NumberFormat(locale);
+  const started = report.steps[0]?.visits ?? 0;
+  const finished = report.steps.at(-1)?.visits ?? 0;
+  const { worstRate, worstCount } = findLargestDrop(report.steps);
+
+  return (
+    <div class='workspace-page'>
+      <FunnelBanner
+        workspace={workspace}
+        sites={sites}
+        site={site}
+        address={address}
+        days={days}
+        range={rangeText(report, locale)}
+      />
+
+      <div class='relay-page-body'>
+        <div class='relay-page-head'>
+          <div>
+            <h1>{report.name}</h1>
+            <p>Each visit completes the steps in order before midnight UTC or 30 minutes idle.</p>
+          </div>
+          {isOwner && (
+            <div class='relay-page-head__actions'>
+              <a class='relay-primary-btn' href={`${address}/edit`}>
+                <svg
+                  width='15'
+                  height='15'
+                  viewBox='0 0 24 24'
+                  fill='none'
+                  stroke='currentColor'
+                  stroke-width='2'
+                  stroke-linecap='round'
+                  stroke-linejoin='round'
+                  aria-hidden='true'
+                >
+                  <path d='M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z' />
+                </svg>
+                Change funnel
+              </a>
+            </div>
+          )}
+        </div>
+
+        <section class='relay-card relay-funnel-card'>
+          <header class='relay-funnel-head'>
+            <div class='relay-funnel-metric'>
+              <span class='workspace-sr-only'>Conversion </span>
+              <strong>{shareText(report.overallConversionRate, locale)}</strong>
+              <span>overall conversion</span>
+              <span class='relay-funnel-chips'>
+                <span>Started <b>{number.format(started)}</b></span>
+                <span>Finished <b>{number.format(finished)}</b></span>
+              </span>
+            </div>
+            <div class='relay-funnel-legend' aria-hidden='true'>
+              <span><i class='relay-swatch-dot' /> Reached step</span>
+              <span><i class='relay-swatch-hatch' /> Dropped off</span>
+            </div>
+          </header>
+          <div class='relay-funnel-body relay-funnel-chart'>
+            <Funnel
+              title='Visits through the funnel'
+              data={report.steps}
+              name={stepName}
+              value='visits'
+              form='lost'
+              description='Each percentage shows how many visits advanced from the previous step, with visits lost.'
+              locale={locale}
+              status={started ? 'ready' : 'empty'}
+              message='No visits reached the first step.'
+            />
+          </div>
+        </section>
+
+        {worstRate && worstRate.lost > 0 && (
+          <div class='relay-funnel-callout'>
+            <div class='relay-funnel-callout__body'>
+              <span class='relay-funnel-callout__icon' aria-hidden='true'>
+                <svg
+                  width='22'
+                  height='22'
+                  viewBox='0 0 24 24'
+                  fill='none'
+                  stroke='currentColor'
+                  stroke-width='2'
+                  stroke-linecap='round'
+                  stroke-linejoin='round'
+                >
+                  <path d='m22 17-8.5-8.5-5 5L2 7 M16 17h6v-6' />
+                </svg>
+              </span>
+              <div>
+                <strong>
+                  {worstRate.from} to {worstRate.to} has the highest drop rate (
+                  {shareText(worstRate.rate, locale)})
+                </strong>
+                <p>
+                  {number.format(worstRate.lost)} visits left here.
+                  {worstCount && worstCount.from !== worstRate.from
+                    ? ` The biggest loss by count was ${number.format(worstCount.lost)} visits between ${worstCount.from} and ${worstCount.to}.`
+                    : ''}
+                </p>
+              </div>
+            </div>
+            <a
+              class='relay-primary-btn'
+              href={worstRate.event
+                ? eventsHref + '&' + new URLSearchParams({ event: worstRate.event })
+                : eventsHref}
+            >
+              {worstRate.event ? 'View ' + worstRate.to + ' events' : 'Inspect events'}
+              <svg
+                width='15'
+                height='15'
+                viewBox='0 0 24 24'
+                fill='none'
+                stroke='currentColor'
+                stroke-width='2'
+                stroke-linecap='round'
+                stroke-linejoin='round'
+                aria-hidden='true'
+              >
+                <path d='M5 12h14 m-6-6 6 6-6 6' />
+              </svg>
+            </a>
+          </div>
+        )}
+
+        <Steps steps={report.steps} locale={locale} />
+
+        <p class='report-note'>
+          A visit counts for a step when it has reached the steps before it in this order. It can open
+          other pages in between. A visit ends after 30 minutes without an event, and at midnight in
+          UTC.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export const funnelPage = definePage().withRoute(appRoutes.funnel)
+  .withLayer('funnel', FunnelView, { loader: (ctx) => ctx.data as FunnelProps })
+  .withMeta(({ layerData }) => ({
+    title: `${layerData.funnel?.report?.name ?? 'Funnel'} | {{projectName}}`,
+  }))
+  .withLayout((slots) => slots.funnel())
+  .withHandler('GET', async (ctx) => {
+    const { workspace, sites, site } = openSite(ctx.state);
+    const funnel = ctx.params.funnel ?? '';
+    const days = reportDaysOf(ctx.req);
+    const report = await loadFunnelReport(ctx.req, workspace.id, site.id, funnel, days);
+    if (report.state === 'missing') {
+      return new Response('This funnel does not exist.', { status: 404 });
+    }
+    return {
+      data: {
+        address: `${funnelsAddress(workspace, site)}/${funnel}`,
+        eventsHref: `${siteAddress(workspace, site)}/events?days=${days}`,
+        workspace,
+        sites,
+        site,
+        isOwner: workspace.role === 'owner',
+        days,
+        report: report.state === 'ready' ? report.data : undefined,
+        locale: localeOf(ctx.req),
+      } satisfies FunnelProps,
+    };
+  })
+  .build();
+export const { handler, default: page } = funnelPage;
+export { page as default };

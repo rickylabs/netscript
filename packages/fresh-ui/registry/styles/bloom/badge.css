@@ -1,0 +1,38 @@
+.ns-badge[data-emphasis='subtle']:not([data-form-badges] *) {
+  box-sizing: border-box;
+  min-block-size: 30px;
+  padding-inline: var(--ns-space-3);
+  border-radius: var(--ns-radius-full);
+  border-color: var(--ns-bloom-outline, var(--ns-border));
+  font: var(--ns-text-small) / 1.2 var(--ns-font-label);
+  background: transparent;
+  color: inherit;
+  letter-spacing: normal;
+
+  &[data-prefer-dot] .ns-badge__icon {
+    display: none;
+  }
+  &[data-prefer-dot] .ns-badge__dot {
+    display: block;
+    width: var(--ns-space-1-5);
+    height: var(--ns-space-1-5);
+    border-radius: 50%;
+    background: currentColor;
+  }
+  &[data-variant='success'] .ns-badge__dot {
+    background: var(--ns-bloom-success, var(--ns-success));
+  }
+  &[data-variant='warning'] .ns-badge__dot {
+    background: var(--ns-bloom-warn, var(--ns-warning));
+  }
+  &[data-variant='destructive'] .ns-badge__dot {
+    background: var(--ns-bloom-error, var(--ns-destructive));
+  }
+  &[data-variant='muted'] .ns-badge__dot {
+    background: var(--ns-muted-fg);
+  }
+
+  [data-state='selected'] & {
+    border-color: var(--ns-bloom-control-outline, var(--ns-border-strong));
+  }
+}

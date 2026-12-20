@@ -1,70 +1,122 @@
 /**
- * The result of the reader's colors in the builder panel: corrected shades, swatches and label.
- * This module loads with the first color, together with the theme function, so a visit without a
- * custom color does not pay for it.
+ * The reader's colors in the builder: reading a field, the color of each part and the contrast of
+ * every pair. This module loads with the first own color or with the list of pairs, together with
+ * the theme function, so a visit without them does not pay for it.
  */
-import { type BrandColors, type BrandOutcome, brandTheme } from './brand.ts';
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  type BrandOutcome,
+  type BrandPart,
+  brandTheme,
+  colorPairs,
+  pairName,
+  ratioText,
+} from './brand.ts';
+export { readColor } from './brand.ts';
 
-const NO_OUTCOME: BrandOutcome = { css: '', message: '', shades: [], settings: {} };
+const create = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = '',
+  className = '',
+): HTMLElementTagNameMap[K] =>
+  Object.assign(document.createElement(tag), { textContent: text, className });
+
+const NAMES: Readonly<Record<string, string>> = { '#ffffff': 'white', '#000000': 'black' };
+
+function partRow({ label, color, ratio: contrast, adjusted }: BrandPart): HTMLElement {
+  const row = create('div');
+  const value = create('dd');
+  const chip = create('span', '', 'ns-chip');
+  chip.style.setProperty('--chip', color);
+  value.append(
+    chip,
+    create('span', NAMES[color] ?? color),
+    ' ',
+    create('span', contrast ? ratioText(contrast) : ''),
+    ' ',
+    create('span', adjusted ? 'adjusted' : label === 'Buttons' ? 'your color' : ''),
+  );
+  row.append(create('dt', label), value);
+  return row;
+}
 
 /**
- * Apply the colors to a theme and show the result. Returns the stylesheet for the preview, which
- * is empty without a valid color, and the settings for the theme code. `isCurrent` turns false
- * when a newer change replaced this one.
+ * Apply the settings to a theme and show the color of each part. Returns the stylesheet for the
+ * preview, which is empty without a valid setting, and the settings for the theme code. `isCurrent`
+ * turns false when a newer change replaced this one.
  */
 export async function showColors(
   root: HTMLElement,
   theme: string,
-  colors: BrandColors,
+  settings: ThemeSettings,
   isCurrent: () => boolean,
 ): Promise<BrandOutcome> {
-  let outcome = NO_OUTCOME;
-  try {
-    if (colors.primary || colors.primaryDark) outcome = await brandTheme(theme, colors);
-  } finally {
-    // A theme that does not load leaves no shades of the previous theme behind.
-    if (isCurrent()) render(root, theme, colors, outcome);
-  }
-  return outcome;
-}
-
-function render(
-  root: HTMLElement,
-  theme: string,
-  colors: BrandColors,
-  outcome: BrandOutcome,
-): void {
   const q = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
-  const { css, message, shades, light, dark, invalid } = outcome;
-  const own = q<HTMLInputElement>(`input[name="theme"][value="${CSS.escape(theme)}"]`).dataset;
-  for (const [key, color] of [['primary', light], ['primaryDark', dark]] as const) {
-    // A swatch shows the color that buttons really have, also when it is the color of the theme.
-    q<HTMLInputElement>(`[data-brand-swatch="${key}"]`).value = color ?? own[key]!;
-    const field = q(`[data-brand-color="${key}"]`);
-    field.setAttribute('aria-invalid', String(invalid === key));
-    field.setAttribute(
-      'aria-describedby',
-      (invalid === key ? 'ns-brand-message ' : '') + 'ns-brand-hint',
-    );
+  const show = (outcome?: BrandOutcome): void => {
+    for (const scheme of ['light', 'dark'] as const) {
+      q(`[data-color-parts="${scheme}"]`).replaceChildren(
+        ...(outcome?.parts[scheme] ?? []).map(partRow),
+      );
+    }
+    if (outcome?.message) {
+      const name = settings.primary && !outcome.message.includes('--primary-dark')
+        ? 'primary'
+        : 'primary-dark';
+      q(`[data-color-message="${name}"]`).textContent = outcome.message;
+      q(`[data-color-field="${name}"]`).setAttribute('aria-invalid', 'true');
+    }
+  };
+  let outcome: BrandOutcome | undefined;
+  try {
+    return outcome = await brandTheme(theme, settings);
+  } finally {
+    // A theme that does not load leaves no colors of the previous theme behind.
+    if (isCurrent()) show(outcome);
   }
-  q('[data-brand-message]').textContent = message;
-  q('[data-brand-shades]').replaceChildren(...shades.map(({ label, color }) => {
-    const item = document.createElement('li');
-    const chip = item.appendChild(document.createElement('span'));
-    chip.className = 'ns-brand__chip';
-    chip.style.background = color;
-    // The space keeps the two apart for a screen reader and in copied text.
-    item.append(label + ' ', Object.assign(document.createElement('code'), { textContent: color }));
-    return item;
-  }));
-  q<HTMLElement>('[data-brand-note]').hidden = !shades.length;
-  showLabel(root, css ? colors : { primary: '', primaryDark: '' });
 }
 
-/** Name the colors in the panel and in the list of changes. */
-export function showLabel(root: HTMLElement, { primary, primaryDark }: BrandColors): void {
-  const label = primaryDark ? `${primary || 'Theme'} / ${primaryDark}` : primary;
-  for (const node of root.querySelectorAll('[data-current="brand"]')) {
-    node.textContent = label || 'From the theme';
+/** List the contrast of every pair of colors in one mode. */
+export function showPairs(
+  body: HTMLElement,
+  outcome: BrandOutcome,
+  scheme: 'light' | 'dark',
+): void {
+  const table = create('table', '', 'ns-pair-table');
+  const head = table.createTHead().insertRow();
+  for (const title of ['Sample', 'Colors', 'Contrast', 'Needed']) {
+    head.appendChild(create('th', title)).scope = 'col';
   }
+  head.cells[0].replaceChildren(create('span', 'Sample', 'ns-sr-only'));
+  const rows = table.createTBody();
+  const count = outcome.pairs.filter((pair) => pair.scheme === scheme).length;
+  for (const pair of colorPairs(outcome.pairs, scheme)) {
+    const row = rows.insertRow();
+    const sample = create('span', 'Aa', 'ns-sample');
+    sample.style.setProperty('--sample', pair.foreground);
+    sample.style.setProperty('--sample-bg', pair.background);
+    row.insertCell().append(sample);
+    const roles = row.insertCell();
+    // A row opens the names of the tokens, for a reader who looks one up in the stylesheet.
+    const more = roles.appendChild(create('details'));
+    const name = pairName(pair.pair);
+    more.append(
+      create('summary', pair.others.length ? `${name} and ${pair.others.length} more` : name),
+      ...[pair.pair, ...pair.others].map((tokens) => create('code', tokens.replace('/', ' on '))),
+    );
+    if (pair.reason) more.append(create('p', pair.reason));
+    const measured = row.insertCell();
+    measured.textContent = pair.passed
+      ? ratioText(pair.ratio)
+      : `${ratioText(pair.ratio)}, too low`;
+    if (!pair.passed) measured.dataset.state = 'error';
+    row.insertCell().textContent = ratioText(pair.minimum);
+  }
+  body.replaceChildren(
+    create(
+      'p',
+      `WCAG AA asks for 4.5:1 for text, and 3:1 for the borders of fields and the focus ring. The list shows the ${count} pairs of ${scheme} mode. Pairs with the same colors share a row.`,
+      'ns-hint',
+    ),
+    table,
+  );
 }

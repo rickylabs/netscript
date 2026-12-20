@@ -125,4 +125,131 @@ export const forms_8: readonly ComponentContract[] = [{
     'Secret rows receive stored-value presence only. Replacement drafts stay inside password inputs.',
     'Each controlled secret row requires a stable, nonempty id.',
   ],
+}, {
+  name: 'quantity',
+  specId: 'registry:quantity',
+  category: 'Forms',
+  priority: 'P2',
+  shipped: true,
+  props: {
+    label: {
+      kind: 'text',
+      required: true,
+      description: 'Says what is counted, such as the name of the product.',
+    },
+    name: {
+      kind: 'text',
+      default: 'quantity',
+    },
+    id: {
+      kind: 'text',
+      description: 'Id of the number field, for a label outside.',
+    },
+    value: {
+      kind: 'number',
+      default: 1,
+    },
+    min: {
+      kind: 'number',
+      default: 1,
+    },
+    max: {
+      kind: 'number',
+    },
+    mode: {
+      kind: 'enum',
+      values: [
+        'field',
+        'submit',
+      ],
+      default: 'field',
+      description: 'A number field, or two buttons that send the form with the new number.',
+    },
+    size: {
+      kind: 'enum',
+      values: [
+        'sm',
+        'md',
+        'lg',
+      ],
+      default: 'md',
+    },
+    disabled: {
+      kind: 'boolean',
+    },
+    decreaseLabel: {
+      kind: 'text',
+      default: 'Remove one',
+    },
+    increaseLabel: {
+      kind: 'text',
+      default: 'Add one',
+    },
+    onValueChange: {
+      kind: 'callback',
+    },
+  },
+  parts: [
+    {
+      name: 'root',
+    },
+    {
+      name: 'value',
+    },
+  ],
+  attributes: {
+    'data-mode': {
+      values: [
+        'field',
+        'submit',
+      ],
+      default: 'field',
+    },
+    'data-size': {
+      values: [
+        'sm',
+        'md',
+        'lg',
+      ],
+      default: 'md',
+    },
+    'data-disabled': {
+      values: [
+        'true',
+      ],
+    },
+  },
+  booleans: [
+    'disabled',
+  ],
+  slots: [],
+  apg: 'native input type number with two native buttons in a named group',
+  keyboard: [
+    {
+      key: 'Tab/Shift+Tab',
+      action: 'Move between native controls',
+    },
+    {
+      key: 'Enter/Space',
+      action: 'Activate focused button; links use Enter',
+    },
+    {
+      key: 'ArrowUp/ArrowDown',
+      action: 'Change the number in the field',
+    },
+  ],
+  tokenRoles: [
+    'radius/input',
+    'border/input',
+    'surface/card',
+    'text/fg',
+    'surface/muted',
+    'text/muted',
+    'border/ring',
+    'destructive/default',
+  ],
+  notes: [
+    'The buttons of the mode field appear when the component runs in the browser. The field works without them.',
+    'Native DOM attributes pass through where the implementation accepts them.',
+  ],
 }];

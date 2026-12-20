@@ -1,0 +1,78 @@
+/* The Mica layer continues from navigation into the title bar. */
+.ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])) {
+  --ns-mica: var(--ns-fluent-mica-tint, var(--ns-bg));
+  background:
+    linear-gradient(var(--ns-mica), var(--ns-mica)),
+    radial-gradient(ellipse at bottom left, var(--ns-fluent-wallpaper-teal, var(--ns-bg)),
+    transparent 60%),
+    linear-gradient(140deg, var(--ns-fluent-wallpaper-periwinkle, var(--ns-bg)),
+    var(--ns-fluent-wallpaper-base, var(--ns-bg)), var(--ns-fluent-wallpaper-blue, var(--ns-bg)));
+
+  & > .ns-dashboard__topbar {
+    background: var(--ns-mica);
+    backdrop-filter: blur(var(--ns-space-5));
+    border: 0;
+  }
+
+  & > .ns-dashboard__main {
+    background: var(--ns-fluent-layer-default, var(--ns-surface));
+    border-block-start: 1px solid var(--ns-fluent-stroke-card, var(--ns-border));
+  }
+
+  @media (min-width: 1025px) {
+    --ns-topbar-height: var(--ns-space-12);
+    & > .ns-dashboard__sidebar {
+      background: transparent;
+      border: 0;
+    }
+    & .ns-dashboard__sidebar-header {
+      border: 0;
+    }
+    & .ns-dashboard__sidebar-body {
+      padding-inline: var(--ns-nav-pad);
+    }
+    & > .ns-dashboard__main {
+      border-inline-start: 1px solid var(--ns-fluent-stroke-card, var(--ns-border));
+      border-start-start-radius: var(--ns-radius-card);
+    }
+    & .ns-dashboard__content {
+      max-width: 84rem;
+      padding: var(--ns-space-5) var(--ns-space-7);
+    }
+    & .ns-dashboard__topbar-search {
+      margin-inline: auto;
+      max-width: 30rem;
+    }
+    & .ns-dashboard__topbar-search .ns-search {
+      width: 100%;
+    }
+  }
+}
+
+.ns-dashboard__nav-item {
+  min-block-size: var(--ns-space-9);
+  font-size: var(--ns-text-body);
+  font-weight: var(--ns-weight-body);
+  color: var(--ns-fg);
+  gap: var(--ns-space-3);
+
+  &:is([aria-current='page'], [data-state='selected']) {
+    font-weight: var(--ns-weight-body);
+    background: var(--ns-nav-active);
+  }
+
+  & .ns-dashboard__nav-marker {
+    opacity: 1;
+    inset-inline-start: 0;
+    width: 3px;
+    height: var(--ns-space-4);
+    border-radius: var(--ns-radius-full);
+    background: var(--ns-primary);
+  }
+}
+
+@media (pointer: coarse) {
+  .ns-dashboard__nav-item {
+    min-block-size: var(--ns-space-11);
+  }
+}

@@ -17,6 +17,10 @@ carrier; `check:agent-docs-prose` renders the site and compares decoded page con
 valid page, entrypoint and README transports are retained when writing, so a compressor patch does
 not create false drift.
 
+The tools read the pages in `docs/site/`. With `--docs-root docs/content` they read the pages that
+replace them. `build-agent-docs-bundle.ts` also takes `--out <folder>`, which writes the corpus there
+and leaves the packages unchanged.
+
 MCP owns the only stored full prose corpus,
 `packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts`, exposed through
 `@netscript/mcp/docs`. The CLI consumes that public subpath; MCP never imports CLI internals.

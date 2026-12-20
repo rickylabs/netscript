@@ -489,6 +489,6 @@ Measured on rendered pixels and resolved tokens (WCAG 2.2):
   [HIG Materials](https://developer.apple.com/design/human-interface-guidelines/materials);
   [WWDC20 Adopt the new look of macOS](https://developer.apple.com/videos/play/wwdc2020/10104/).
 - **Not copied:** SF Pro, SF Symbols, Apple wallpapers and any other Apple asset.
-- **Fixture content is invented:** the Northwind store, all names and emails, SO-10477 to SO-10482,
+- **Fixture content is invented:** the sample store, all names and emails, SO-10477 to SO-10482,
   amounts, channel counts (1,904 / 412 / 866; other themes show different splits), the synthetic
   30-day sparkline series, the tracking number and `AUTUMN24`.

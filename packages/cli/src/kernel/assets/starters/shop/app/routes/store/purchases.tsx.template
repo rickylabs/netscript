@@ -1,0 +1,111 @@
+/** The orders of the signed-in person. They are found by the email address of the order. */
+import { Badge, Button, Price, ProductCard } from '@app/components/ui/mod.ts';
+import { loadAccount } from '@app/lib/account.ts';
+import { redirect } from '@app/lib/calls.ts';
+import { scaffoldDate, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { loadPurchases, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { Account, Purchase } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
+import { CUSTOMER_STATUS } from '../(_components)/store-orders.tsx';
+
+function PurchaseRow({ purchase, locale }: { purchase: Purchase; locale?: string }) {
+  const { token, orders, lines, createdAt, amount, currency } = purchase;
+  return (
+    <li>
+      <a href={appRoutes.purchase.href({ path: { token } })}>
+        <span class='store-thumbs'>
+          {lines.slice(0, 3).map((line) => (
+            <ProductCard.Picture key={line.variantId} src={line.image} />
+          ))}
+        </span>
+        <span>
+          <strong>{orders.map(({ reference }) => reference).join(', ')}</strong>
+          <span class='store-muted'>{scaffoldDate(createdAt, locale)}</span>
+        </span>
+        <span class='store-states'>
+          {orders.map(({ reference, status }) => (
+            <Badge key={reference} variant={CUSTOMER_STATUS[status].variant}>
+              {CUSTOMER_STATUS[status].label}
+            </Badge>
+          ))}
+        </span>
+        <Price class='store-price' amount={amount} currency={currency} locale={locale} />
+      </a>
+    </li>
+  );
+}
+
+interface PurchasesProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  /** Without it, the shop could not check who is signed in. */
+  readonly account?: Account;
+  readonly purchases: Awaited<ReturnType<typeof loadPurchases>>;
+  readonly locale?: string;
+}
+
+function PurchasesPage({ header, account, purchases, locale }: PurchasesProps) {
+  return (
+    <StoreFrame header={header} current='purchases'>
+      <header class='store-heading store-heading--account'>
+        <h1>Your orders</h1>
+        {account && (
+          <>
+            <p>You are signed in as {account.email}.</p>
+            <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+              <Button type='submit' variant='outline' size='sm'>Sign out</Button>
+            </form>
+          </>
+        )}
+      </header>
+      {purchases.state !== 'ready' ? <StoreUnavailable /> : purchases.data.length === 0
+        ? (
+          <StoreNotice
+            heading='No orders yet'
+            action={<Button type='link' href={appRoutes.catalogue.href()}>See all products</Button>}
+          >
+            Orders with this email address appear here.
+          </StoreNotice>
+        )
+        : (
+          <ul class='store-purchases'>
+            {purchases.data.map((purchase) => (
+              <PurchaseRow key={purchase.token} purchase={purchase} locale={locale} />
+            ))}
+          </ul>
+        )}
+    </StoreFrame>
+  );
+}
+
+export const purchasesPage = definePage().withRoute(appRoutes.purchases)
+  .withMeta(() => ({ title: 'Your orders | {{projectName}}' }))
+  .withLayer('purchases', PurchasesPage, {
+    loader: async (ctx) => {
+      const { account } = ctx.data as { account?: Account };
+      return {
+        header: storeHeader(ctx.req),
+        account,
+        purchases: account ? await loadPurchases(ctx.req) : { state: 'unavailable' as const },
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.purchases())
+  .withHandler('GET', async (ctx) => {
+    const headers = { 'cache-control': 'private, no-store' };
+    let account: Account | undefined;
+    try {
+      account = await loadAccount(ctx.req);
+    } catch (error) {
+      // Nobody knows if this person is signed in, so a sign-in page would be wrong.
+      console.error('The session could not be checked', error);
+      return { data: {}, headers, status: 503 };
+    }
+    if (!account) return redirect(`${appRoutes.signIn.href()}?next=%2Forders`);
+    return { data: { account }, headers };
+  })
+  .build();
+export const { handler, default: page } = purchasesPage;
+export { page as default };

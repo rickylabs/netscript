@@ -1,0 +1,12 @@
+.ns-search {
+  max-width: none;
+  min-block-size: var(--ns-space-8);
+  border-color: var(--ns-fluent-stroke-control, var(--ns-border));
+  border-bottom-color: var(--ns-input-border);
+  background: var(--ns-fluent-control-default, var(--ns-card));
+  border-radius: var(--ns-radius-input);
+
+  &:hover {
+    background: var(--ns-fluent-control-secondary, var(--ns-muted));
+  }
+}

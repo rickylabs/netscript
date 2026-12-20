@@ -110,9 +110,14 @@ export function normalizeDocsSlug(slug: string): string {
   return withoutIndex || 'index';
 }
 
+/** Deterministic code-point comparator independent of host locale. */
+export function compareDocsCodePoints(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 /** Convert public heading text into its stable section identifier. */
 export function slugifyDocsHeading(value: string): string {
-  return value.toLocaleLowerCase().trim()
+  return value.toLowerCase().trim()
     .replace(/[^\p{Letter}\p{Number}\s-]/gu, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-|-$/g, '');

@@ -7,6 +7,9 @@ import { initAgent } from '../agent/init/init-agent.ts';
 import type { InitAgentInput, InitAgentResult } from '../agent/init/init-agent-input.ts';
 import type { AgentEnvironment } from '../agent/init/hosts/agent-host-resolution.ts';
 import { createInitCommand } from './init-command.ts';
+import { DenoFileSystem } from '../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { uiContentHash } from '../../../kernel/domain/ui/ui-lock.ts';
+import { readUiLock } from '../../../kernel/application/ui/v2/config-lock.ts';
 
 async function fixture(
   run: (fixture: {
@@ -253,5 +256,25 @@ Deno.test('init --preset forwards the URL and selected generated app after scaff
   await fixture(async ({ parse, presets }) => {
     await parse(['--preset', 'https://themes.test/unreachable.json', '--dry-run']);
     assertEquals(presets, []);
+  });
+});
+
+Deno.test('init records every component that it copies, so the app can change its style later', async () => {
+  await fixture(async ({ parse, root }) => {
+    await parse(['--no-agent', '--app-name', 'studio']);
+    const app = join(root, 'apps', 'studio');
+    const lock = (await readUiLock(app, new DenoFileSystem()))!;
+    assertEquals(lock.appliedStyle, 'style-utility');
+    const files = Object.values(lock.items).flatMap((item) => item.files);
+    for (const file of files.filter((file) => !file.managed)) {
+      const copy = await Deno.readTextFile(join(app, file.target));
+      assertEquals(await uiContentHash(copy), file.hash, file.target);
+    }
+    const recorded = new Set(files.map((file) => file.target));
+    for (const directory of ['components/ui', 'assets/ui', 'islands/ui']) {
+      for await (const { name } of Deno.readDir(join(app, directory))) {
+        if (name !== 'mod.ts') assert(recorded.has(`${directory}/${name}`), `${directory}/${name}`);
+      }
+    }
   });
 });

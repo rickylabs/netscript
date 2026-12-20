@@ -78,16 +78,26 @@ The NetScript mark is an N with a left and a bottom side. Every raised surface h
 
 | Level | Depth | Use |
 | --- | --- | --- |
-| Recessed | Inner edge of 3 px at the top and right | Code, search, text input, switch track |
+| Recessed | Inner edge of 3 px at the top and right | Code, search, text input |
 | Page | None | Text and tables |
 | Rest | 3 px | Buttons, cards, charts |
 | Hover | 6 px | The surface under the pointer |
 | Drawing | 8 px | Objects in illustrations |
 | Layer | Shadow, no sides | Menus, dialogs, hover cards |
 
-The sides start 2 px outside the face and end in 45 degree cuts. They are two positioned
-pseudo-elements with a `clip-path`, so they take no space in the layout and need no image. `design.css`
-contains the exact polygons under `.sl` and `.sb`.
+The sides start 2 px outside the face and end in 45 degree cuts. The border belongs to the face, so
+the gap is 2 px with and without a border. The sheet `components.html` counts from the inside of the
+border and shows 3 px beside a button without one. The sides are two positioned pseudo-elements with a
+`clip-path`, so they take no space in the layout and need no image. `design.css` contains the exact
+polygons under `.sl` and `.sb`.
+
+A switch track has the colour of a recessed surface and a border of 1 px. It has no inner edge of 3 px,
+because its thumb stands 2 px from the border. The thumb of a disabled switch has the same colour on
+and off (2.53:1 against the recessed track in light mode and 3.09:1 in dark mode; disabled controls
+are exempt from WCAG 1.4.11, and keeping the shared faint thumb preserves the light surface palette).
+
+A text field and a text area have a border of 1 px in the colour of control borders. The inner edge of
+3 px lies inside of it.
 
 The colour of the sides carries a meaning:
 
@@ -138,8 +148,8 @@ The benchmark page uses twelve columns with a gap of 24 px inside 1392 px.
 ## Icons and marks
 
 [`icons.json`](./samples/design-system/icons.json) has 96 icons on a 24 px grid with square
-joints. The stroke is 1.5 px on screen at every size, so `stroke-width` is 36 divided by the icon size. [`marks.json`](./samples/design-system/marks.json) has 23 marks, the
-NetScript mark `signal` and one for each of 22 parts of the framework. Each has three paths: face, left
+joints. The stroke is 1.5 px on screen at every size, so `stroke-width` is 36 divided by the icon size. [`marks.json`](./samples/design-system/marks.json) has 24 marks, the
+NetScript mark `signal` and one for each of 23 parts of the framework. Each has three paths: face, left
 side and bottom side.
 
 A mark labels a part of the framework and is at least 32 px high. Below that size an icon replaces it.
@@ -197,7 +207,7 @@ layers, search, file tree and charts. A component that only makes sense with the
 
 ## Charts
 
-All charts read from one data file and share the draw list in `samples/benchmark-page/src/core.js`.
+All charts read from one data file and use `@netscript/charts`.
 NetScript uses orange and black. Other series use blue, ochre and violet in this order. Bars are raised
 surfaces, areas are flat. Each chart has a title that states the measure, a table view, and the same
 values for the keyboard and for screen readers. Hatching marks a value that the database limited.

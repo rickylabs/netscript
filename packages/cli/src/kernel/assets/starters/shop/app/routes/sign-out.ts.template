@@ -1,4 +1,0 @@
-import { signOut } from '@app/lib/account.ts';
-import { define } from '@app/utils.ts';
-
-export const handler = define.handlers({ POST: (ctx) => signOut(ctx.req) });

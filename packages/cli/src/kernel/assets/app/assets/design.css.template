@@ -131,7 +131,7 @@
 }
 
 .ns-token-copy[data-copied]::after {
-  content: ' ✓ copied';
+  content: ' copied';
   color: var(--ns-success);
 }
 
@@ -738,17 +738,17 @@
   color: var(--ns-muted-fg);
 }
 
-.ns-rules-do > span,
-.ns-rules-dont > span {
-  font-family: var(--ns-font-mono);
-  font-weight: 600;
+.ns-rules-do > svg,
+.ns-rules-dont > svg {
+  flex: none;
+  translate: 0 0.125em;
 }
 
 .ns-rules-do {
   border-left: 3px solid var(--ns-success);
 }
 
-.ns-rules-do > span {
+.ns-rules-do > svg {
   color: var(--ns-success);
 }
 
@@ -756,7 +756,7 @@
   border-left: 3px solid var(--ns-destructive);
 }
 
-.ns-rules-dont > span {
+.ns-rules-dont > svg {
   color: var(--ns-destructive-text);
 }
 

@@ -11,6 +11,7 @@ interface WorkflowStep {
   name: string;
   run?: string;
   workingDirectory?: string;
+  condition?: string;
   timeoutMinutes?: number;
 }
 
@@ -19,6 +20,7 @@ interface PagesWorkflowContract {
   buildSteps: WorkflowStep[];
   buildTimeoutMinutes: number;
   deployTimeoutMinutes: number;
+  utilityBrowserTimeoutMinutes: number;
 }
 
 function sourceLines(source: string): SourceLine[] {
@@ -103,6 +105,7 @@ function parsePagesWorkflow(source: string): PagesWorkflowContract {
       workingDirectory: fields.map((line) => scalar(line, 'working-directory')).find((value) =>
         value !== undefined
       ),
+      condition: fields.map((line) => scalar(line, 'if')).find((value) => value !== undefined),
     };
   });
 
@@ -111,12 +114,26 @@ function parsePagesWorkflow(source: string): PagesWorkflowContract {
     lines.slice(deploy + 1, sectionEnd(lines, deploy)).filter((line) => line.indent === 4)
       .map((line) => scalar(line, 'timeout-minutes')).find((value) => value !== undefined),
   );
-  return { eventPaths, buildSteps, buildTimeoutMinutes, deployTimeoutMinutes };
+  const utilityBrowser = childIndex(lines, jobs, sectionEnd(lines, jobs), 2, 'utility-browser');
+  const utilityBrowserTimeoutMinutes = Number(
+    lines.slice(utilityBrowser + 1, sectionEnd(lines, utilityBrowser))
+      .filter((line) => line.indent === 4)
+      .map((line) => scalar(line, 'timeout-minutes')).find((value) => value !== undefined),
+  );
+  return {
+    eventPaths,
+    buildSteps,
+    buildTimeoutMinutes,
+    deployTimeoutMinutes,
+    utilityBrowserTimeoutMinutes,
+  };
 }
 
 Deno.test('Pages structurally revalidates docs for package and plugin changes before Lume', async () => {
   const workflow = parsePagesWorkflow(await Deno.readTextFile('.github/workflows/pages.yml'));
   const requiredPaths = [
+    'apps/docs/**',
+    'docs/content/**',
     'docs/site/**',
     'docs/design-system/**',
     'tools/docs-site/**',
@@ -176,6 +193,50 @@ Deno.test('Pages deploys on pushes to both main and next so the next channel sta
   assert(source.includes('  push:\n    branches: [main, next]'));
 });
 
+Deno.test('a publication starts the docs build after its packages are on JSR', async () => {
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  assertEquals(
+    /^ {2}release:/m.test(pages),
+    false,
+    'a release event starts before the publication',
+  );
+  assert(/^ {2}workflow_dispatch:/m.test(pages));
+  for (
+    const [workflow, publishJob] of [
+      ['publish.yml', 'publish'],
+      ['release-canary.yml', 'publish-canary'],
+      ['release-preview-publish.yml', 'publish-preview'],
+    ]
+  ) {
+    const source = await Deno.readTextFile(`.github/workflows/${workflow}`);
+    const job = /^ {2}start-docs-build:\n((?: {4}.*\n)+)/m.exec(source)?.[1] ?? '';
+    assert(job.includes(`    needs: ${publishJob}\n`), workflow);
+    assert(!/^ {4}if:/m.test(job), `${workflow}: an if can start a build without a publication`);
+    assert(job.includes('      actions: write\n'), workflow);
+    assert(/actions\/workflows\/pages\.yml\/dispatches" \\\n +-f ref=main\n/.test(job), workflow);
+  }
+});
+
+Deno.test('a deployment and a daily run compare the live pages with JSR', async () => {
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  const job = /^ {2}live-versions:\n((?: {4}.*\n)+)/m.exec(pages)?.[1] ?? '';
+  assert(job.includes('    needs: deploy\n'));
+  assert(!/^ {4}if:/m.test(job), 'an if can compare pages that were not deployed');
+  assert(job.includes('tools/docs-site/check-live-versions.ts'));
+  const daily = await Deno.readTextFile('.github/workflows/docs-live-versions.yml');
+  assert(/^ {4}- cron: '\d+ \d+ \* \* \*'$/m.test(daily));
+  assert(daily.includes('tools/docs-site/check-live-versions.ts'));
+});
+
+Deno.test('a pull request builds the docs preview, which a deployment may leave out', async () => {
+  const workflow = parsePagesWorkflow(await Deno.readTextFile('.github/workflows/pages.yml'));
+  const step = workflow.buildSteps.find((step) => step.workingDirectory === 'apps/docs');
+  assertEquals(step?.run, 'deno task verify');
+  // In a deployment this step would stop all channels, and before `apps/docs` exists it would fail.
+  assert(step?.condition?.includes("github.event_name == 'pull_request'"));
+  assert(step?.condition?.includes("hashFiles('apps/docs/deno.json') != ''"));
+});
+
 Deno.test('Pages deploy releases the serial queue within its own finite deadline', async () => {
   const workflow = parsePagesWorkflow(await Deno.readTextFile('.github/workflows/pages.yml'));
   assert(
@@ -187,4 +248,39 @@ Deno.test('Pages deploy releases the serial queue within its own finite deadline
     10,
     'ten minutes matches the deploy-pages default and covers a slow Pages backend; normal jobs take 9–10 seconds',
   );
+  assert(
+    Number.isSafeInteger(workflow.utilityBrowserTimeoutMinutes) &&
+      workflow.utilityBrowserTimeoutMinutes >= 30,
+    'utility-browser runs reproducibility, apps/docs build, and serial 4-viewport Playwright specs (16–21 min) and needs at least 30 minutes',
+  );
+});
+
+Deno.test('the private checks read the pages of a pull request and execute nothing from them', async () => {
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  const checks = await Deno.readTextFile('.github/workflows/docs-checks.yml');
+  const name = /^name: (.+)$/m.exec(pages)![1];
+  assert(checks.includes(`    workflows: [${name}]\n`), 'the name of the docs build changed');
+  assertEquals(pages.split('name: docs-built-pages\n').length, 2);
+  // `workflow_run` and the environment read this file from the default branch only.
+  assert(!/^ {2}(?:pull_request|pull_request_target|push):/m.test(checks));
+  for (const job of checks.split(/^ {2}(?=[\w-]+:\n {4}name:)/m).slice(1)) {
+    assertEquals(job.includes('secrets.'), job.includes('    environment: docs-checks\n'), job);
+    // Manual dispatch must stay pinned to the default branch and never check out a PR ref.
+    if (job.includes("github.event_name == 'workflow_dispatch'")) {
+      assert(job.includes("github.ref == 'refs/heads/main'"), job);
+      assert(job.includes('          ref: main\n'), job);
+    }
+    for (const [, ref] of job.matchAll(/^ +ref:\s*(\S+)/gm)) {
+      assertEquals(ref, 'main', job);
+    }
+    assert(!/^ +working-directory:/m.test(job), job);
+    assert(job.includes('persist-credentials: false'), job);
+    assert(!/run: .*docs-built-pages\/(?!\S*")/.test(job), job);
+  }
+  for (const [, uses] of checks.matchAll(/^\s*uses:\s*(\S+)/gm)) {
+    assert(/@[0-9a-f]{40}$/.test(uses), `action must be pinned to a commit SHA: ${uses}`);
+  }
+  for (const word of ['ANTHROPIC', 'OPENAI', 'CODEX', '--yes']) {
+    assert(!checks.includes(word), `${word}: this workflow calls no paid model`);
+  }
 });

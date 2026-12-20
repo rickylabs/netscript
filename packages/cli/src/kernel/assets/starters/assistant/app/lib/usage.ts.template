@@ -1,0 +1,44 @@
+/** How much the person has used the assistant. Server only. */
+import {
+  type ReportDays,
+  reportDays,
+  type UsageReport,
+} from '../../../contracts/versions/v1/assistant.contract.ts';
+import { assistantClient } from './assistant.ts';
+import { read } from './calls.ts';
+import { type Figure, figure } from './figures.ts';
+
+/** The length of the report from the address. 30 days without one. */
+export function usageDaysOf(request: Request): ReportDays {
+  const days = Number(new URL(request.url).searchParams.get('days'));
+  return reportDays.find((length) => length === days) ?? 30;
+}
+
+export function loadUsage(request: Request, days: ReportDays) {
+  const { client, context } = assistantClient(request);
+  return read('Usage', () => client.usage.get({ days }, { context }));
+}
+
+export function usageFigures(report: UsageReport, locale?: string): Figure[] {
+  const number = new Intl.NumberFormat(locale);
+  const options = {
+    show: (value: number) => number.format(value),
+    none: 'No answer',
+    noneBefore: 'No answers in the previous period',
+    locale,
+  };
+  const daily = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const tokens = (label: string, metric: UsageReport['totalTokens']) =>
+    figure(label, metric, {
+      ...options,
+      noneBefore: metric.value === 0
+        ? 'No tokens recorded'
+        : `${daily.format(metric.value / report.days)} per day`,
+    });
+  return [
+    tokens('Tokens', report.totalTokens),
+    tokens('Tokens sent', report.tokensIn),
+    tokens('Tokens received', report.tokensOut),
+    figure('Answers', report.turns, options),
+  ];
+}

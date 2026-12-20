@@ -1,0 +1,41 @@
+import { assertEquals } from '@std/assert';
+import { createReports, type ReportStore } from './reports.ts';
+
+const now = new Date('2026-03-10T09:30:00Z');
+const seller = { id: 4, currency: 'CHF' };
+
+Deno.test('a report reads both periods, and the checkouts of this one', async () => {
+  const asked: string[] = [];
+  const waiting = { orders: 3, amount: 900, oldest: '2026-03-01T08:00:00.000Z' };
+  const store: ReportStore = {
+    period({ id }, { from }) {
+      asked.push(`period ${id} ${from.toISOString().slice(0, 10)}`);
+      return Promise.resolve({ orders: [], sales: [] });
+    },
+    checkouts(id, { from }) {
+      asked.push(`checkouts ${id} ${from.toISOString().slice(0, 10)}`);
+      return Promise.resolve({ started: 5, paid: 4, placed: 4 });
+    },
+    stoppedCheckouts(id, since) {
+      asked.push(`stopped ${id} ${since.toISOString().slice(0, 10)}`);
+      return Promise.resolve(2);
+    },
+    lowStock(id, atMost, limit) {
+      asked.push(`at most ${atMost} units, ${limit} names ${id}`);
+      return Promise.resolve({ total: 0, variants: [] });
+    },
+    openOrders: () =>
+      Promise.resolve([{ status: 'pending', ...waiting }, { status: 'paid', ...waiting }]),
+  };
+  const reports = createReports(store, () => now);
+
+  const report = await reports.sales(seller, 30);
+  assertEquals(asked.splice(0), ['period 4 2026-02-09', 'period 4 2026-01-10', 'checkouts 4 2026-02-09']);
+  assertEquals([report.days, report.currency, report.daily.length], [30, 'CHF', 30]);
+  assertEquals(report.checkouts, { started: 5, paid: 4, placed: 4 });
+
+  const { openOrders, stoppedCheckouts } = await reports.attention(seller);
+  assertEquals(openOrders.map(({ status }) => status), ['paid', 'pending']);
+  assertEquals(stoppedCheckouts, { checkouts: 2, days: 7 });
+  assertEquals(asked, ['at most 5 units, 5 names 4', 'stopped 4 2026-03-04']);
+});

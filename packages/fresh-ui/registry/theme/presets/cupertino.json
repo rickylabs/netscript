@@ -4,5 +4,6 @@
   "language": "cupertino",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "style": "style-cupertino"
 }

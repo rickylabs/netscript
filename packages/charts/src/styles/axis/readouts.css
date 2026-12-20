@@ -1,0 +1,163 @@
+/* The other ways to show the value under the pointer. All of them use the same parts. */
+@scope ([data-chart-readout='dark']) to (:scope [data-chart-readout]) {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
+    --plot-label: var(--ns-tooltip-muted, currentColor);
+    --plot-grid: color-mix(in oklab, currentColor 20%, transparent);
+    --plot-surface: var(--ns-tooltip-bg, var(--plot-ink));
+    border-color: transparent;
+    background: var(--plot-surface);
+    color: var(--ns-tooltip-fg, Canvas);
+
+    [data-part='swatch'] {
+      display: none;
+    }
+    dl > div:first-child {
+      dt {
+        display: none;
+      }
+      dd {
+        max-inline-size: none;
+        margin: 0;
+        font-size: var(--plot-title);
+        font-weight: 650;
+      }
+    }
+  }
+}
+@scope ([data-chart-readout='flag']) to (:scope [data-chart-readout]) {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
+    padding: 0.25rem 0.625rem;
+    border-color: transparent;
+    border-radius: min(var(--plot-radius), 4px);
+    background: var(--plot-ink);
+    box-shadow: none;
+    color: var(--plot-surface);
+
+    &[data-open] {
+      display: flex;
+      gap: 0.5rem;
+    }
+    strong {
+      min-inline-size: 0;
+      font-weight: 400;
+    }
+    :is(dt, small, [data-part='hint']) {
+      display: none;
+    }
+    dd {
+      font-weight: 650;
+    }
+  }
+}
+@scope (:is([data-chart-readout='dark'], [data-chart-readout='flag']))
+  to (:scope [data-chart-readout]) {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='marked'] > [data-part='text'] {
+    padding-inline: 0.5rem;
+    border-radius: min(var(--plot-radius), 4px);
+    background: var(--plot-ink);
+    color: color-mix(in oklab, var(--plot-surface) 76%, var(--plot-ink));
+
+    > b {
+      color: var(--plot-surface);
+    }
+  }
+}
+@scope ([data-chart-readout='note']) to (:scope [data-chart-readout]) {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
+    --away: 1rem;
+    padding-inline: 0.25rem;
+    border-color: transparent;
+    box-shadow: none;
+
+    strong {
+      font-size: var(--plot-title);
+      font-weight: 500;
+    }
+    dt {
+      display: none;
+    }
+    dd {
+      justify-content: start;
+      max-inline-size: none;
+      color: var(--plot-label);
+      font-weight: 400;
+      text-align: start;
+    }
+  }
+  @container ns-plot (inline-size >= 480px) {
+    :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
+      padding-block: 0;
+      background: none;
+      -webkit-text-stroke: var(--plot-halo);
+      paint-order: stroke fill;
+
+      /* A short line from the value to its text. */
+      &::before {
+        content: '';
+        position: absolute;
+        inset-block-start: 0.75rem;
+        inset-inline: -1rem auto;
+        inline-size: 0.75rem;
+        border-block-start: 1px solid currentColor;
+      }
+      &[data-side='start'] {
+        text-align: end;
+
+        &::before {
+          inset-inline: auto -1rem;
+        }
+        strong > bdi {
+          margin-inline-start: auto;
+        }
+        dd {
+          justify-content: end;
+          text-align: end;
+        }
+      }
+    }
+  }
+}
+/* A flag and a note have room for one number: the total, or the first series. */
+@scope (:is([data-chart-readout='flag'], [data-chart-readout='note']))
+  to (:scope [data-chart-readout]) {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] dl {
+    display: block;
+    margin: 0;
+
+    > div {
+      display: block;
+      margin: 0;
+      border: 0;
+      padding: 0;
+
+      &:is(:not(:first-child, [data-total]), :has(~ [data-total])) {
+        display: none;
+      }
+    }
+  }
+}
+/* In a narrow chart, the values stand above the plot as in every other way, and the lines stay. */
+@scope ([data-chart-readout='cross']) to (:scope [data-chart-readout]) {
+  :scope .ns-plot:where([data-chart='axes']) {
+    :is([data-part='cursor'], [data-part='column']) {
+      display: none;
+    }
+    [data-part='cross'] {
+      display: block;
+    }
+    /* The values on the axis have room for their padding. */
+    [data-part='axis-y'] {
+      min-inline-size: 3rem;
+    }
+  }
+  @container ns-plot (inline-size >= 480px) {
+    :scope .ns-plot:where([data-chart='axes']) [data-part='readout'] {
+      display: none;
+    }
+  }
+  @container ns-plot (inline-size < 480px) {
+    :scope .ns-plot:where([data-chart='axes']) [data-part='cross'] > :is(b, span) {
+      display: none;
+    }
+  }
+}

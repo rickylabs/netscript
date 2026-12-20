@@ -2,7 +2,7 @@
  * @component LocationMarker
  * @layer 2
  * @depends theme-seed
- * @description Decorative square location mark; its parent owns current-location semantics.
+ * @description Small square that marks the current page in a navigation.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

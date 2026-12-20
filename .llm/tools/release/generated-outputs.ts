@@ -24,6 +24,7 @@ export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
   'plugins/ai/src/package-metadata.generated.ts',
   'plugins/auth/src/package-metadata.generated.ts',
+  'plugins/notifications/src/package-metadata.generated.ts',
   'plugins/sagas/src/package-metadata.generated.ts',
   'plugins/streams/src/package-metadata.generated.ts',
   'plugins/triggers/src/package-metadata.generated.ts',
@@ -53,7 +54,7 @@ export function isAllowedPreparedReleaseDiffPath(relativePath: string): boolean 
   ) {
     return true;
   }
-  if (/^(?:packages|plugins)\/[a-z0-9-]+\/deno\.json$/.test(normalized)) return true;
+  if (/^(?:apps|packages|plugins)\/[a-z0-9-]+\/deno\.json$/.test(normalized)) return true;
   if (/^plugins\/[a-z0-9-]+\/scaffold\.plugin\.json$/.test(normalized)) return true;
   if (normalized.endsWith('/deno.lock')) return true;
   return PREVIEW_GENERATED_OUTPUTS.includes(normalized);

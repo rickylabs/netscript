@@ -1,0 +1,65 @@
+/** The figures of the back office, and what needs the attention of staff. */
+import type { Attention, OrderStatus, ReportDays, SalesReport } from '@{{projectName}}/contracts';
+import { LOW_STOCK } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { type Period, type ReportedPeriod, reportPeriods, salesReport } from '../domain/report.ts';
+
+/** The states in which an order waits for staff or for its payment. The most urgent comes first. */
+const OPEN = ['paid', 'awaiting_payment', 'pending'] as const satisfies readonly OrderStatus[];
+/** Variants that the list of low stock names. */
+const NAMED_VARIANTS = 5;
+/** Checkouts that were stopped longer ago do not need attention any more. */
+const RECENT_DAYS = 7;
+
+/** The seller of a report. Amounts in another currency cannot be added, so they are left out. */
+export interface ReportedSeller {
+  readonly id: number;
+  readonly currency: string;
+}
+
+/** Storage for the reports. Every call names the seller. */
+export interface ReportStore {
+  period(seller: ReportedSeller, period: Period): Promise<ReportedPeriod>;
+  /** How far the checkouts with a product of the seller came. */
+  checkouts(sellerId: number, period: Period): Promise<SalesReport['checkouts']>;
+  /** Checkouts with a product of the seller that did not become an order. */
+  stoppedCheckouts(sellerId: number, since: Date): Promise<number>;
+  lowStock(sellerId: number, atMost: number, limit: number): Promise<Attention['lowStock']>;
+  /** The orders in each of these states, with their sum and the time of the oldest one. */
+  openOrders(
+    seller: ReportedSeller,
+    statuses: readonly OrderStatus[],
+  ): Promise<Attention['openOrders']>;
+}
+
+export function createReports(store: ReportStore, now: () => Date = () => new Date()) {
+  return {
+    async sales(seller: ReportedSeller, days: ReportDays): Promise<SalesReport> {
+      const periods = reportPeriods(days, now());
+      const [current, before, checkouts] = await Promise.all([
+        store.period(seller, periods.current),
+        store.period(seller, periods.before),
+        store.checkouts(seller.id, periods.current),
+      ]);
+      const { currency } = seller;
+      return { ...salesReport({ days, currency, periods, current, before }), checkouts };
+    },
+
+    /** The state of now. It does not depend on the period of a report. */
+    async attention(seller: ReportedSeller): Promise<Attention> {
+      const { from } = reportPeriods(RECENT_DAYS, now()).current;
+      const [openOrders, lowStock, checkouts] = await Promise.all([
+        store.openOrders(seller, OPEN),
+        store.lowStock(seller.id, LOW_STOCK, NAMED_VARIANTS),
+        store.stoppedCheckouts(seller.id, from),
+      ]);
+      return {
+        currency: seller.currency,
+        openOrders: OPEN.flatMap((status) => openOrders.filter((row) => row.status === status)),
+        lowStock,
+        stoppedCheckouts: { checkouts, days: RECENT_DAYS },
+      };
+    },
+  };
+}
+
+export type Reports = ReturnType<typeof createReports>;

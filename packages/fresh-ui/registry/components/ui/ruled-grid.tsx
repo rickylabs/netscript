@@ -2,9 +2,10 @@
  * @component RuledGrid
  * @layer 2
  * @depends theme-seed, cn
- * @description Responsive Docs cards with native caller-owned controls and logical rules.
+ * @description Cards in two to four columns, divided by lines.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /** Column requests adapt to the block's available inline size without JavaScript. */
@@ -42,7 +43,9 @@ export function RuledGridCell(
         <div class='ns-ruled-grid__head'>
           {icon != null && <div data-scope='ruled-grid' data-part='icon'>{icon}</div>}
           {title != null && <div data-scope='ruled-grid' data-part='title'>{title}</div>}
-          <span data-scope='ruled-grid' data-part='arrow' aria-hidden='true'>↗</span>
+          <span data-scope='ruled-grid' data-part='arrow' aria-hidden='true'>
+            <Icon name='arrow-up-right' />
+          </span>
         </div>
         {children != null && <div data-scope='ruled-grid' data-part='description'>{children}</div>}
         {action != null && <div data-scope='ruled-grid' data-part='action'>{action}</div>}

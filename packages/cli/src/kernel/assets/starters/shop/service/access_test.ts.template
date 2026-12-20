@@ -1,13 +1,18 @@
 import { assertEquals } from '@std/assert';
-import type { Account } from '@{{projectName}}/contracts';
+import type { Account, NewProduct, Product, Purchase } from '@{{projectName}}/contracts';
 import {
   type AuthenticatorPort,
   createInstallationSecret,
   createInternalCredentialAuthenticator,
   deriveInternalCredential,
 } from '@netscript/service/auth';
-import { accountPrincipal, type SignIn, SignInError } from './application/accounts.ts';
+import { accountPrincipal } from './application/accounts.ts';
+import { CartError, type CheckoutUseCases } from './application/checkout.ts';
+import { ProductError, type Products } from './application/products.ts';
+import { createReports, type Reports } from './application/reports.ts';
 import type { Shop } from './application/shop.ts';
+import { type SignIn, SignInError } from './application/sign-in.ts';
+import type { Storefront } from './application/storefront.ts';
 import { createShopService } from './service.ts';
 
 const person = (id: string, seller: Account['seller'] = null): Account => ({
@@ -17,8 +22,8 @@ const person = (id: string, seller: Account['seller'] = null): Account => ({
   seller,
 });
 const people: Record<string, Account> = {
-  ines: person('ines', { id: 1, name: 'First seller' }),
-  noah: person('noah', { id: 2, name: 'Second seller' }),
+  ines: person('ines', { id: 1, name: 'First seller', currency: 'USD' }),
+  noah: person('noah', { id: 2, name: 'Second seller', currency: 'EUR' }),
   maya: person('maya'),
 };
 
@@ -37,18 +42,89 @@ const sessions: AuthenticatorPort = {
 /** The secret that the jobs and the service of one installation share. */
 const secret = await createInstallationSecret(crypto.getRandomValues(new Uint8Array(32)));
 
+const purchase: Purchase = {
+  token: '0b0f4ad3-8a0c-4a5c-9f0a-6f2f5d5b1c11',
+  state: 'placed',
+  problem: null,
+  email: 'maya@example.com',
+  shipping: { name: 'Maya', address: 'Bahnhofstrasse 21', country: 'Switzerland' },
+  amount: 8950,
+  currency: 'USD',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  lines: [],
+  orders: [],
+};
+
+const lamp: NewProduct = {
+  name: 'Lamp',
+  description: '',
+  category: 'Lighting',
+  image: null,
+  variants: [{ name: 'Black', sku: 'LAMP', price: 8950, stock: 4, forSale: true }],
+};
+
+/** Reports of a shop without an order. */
+const emptyReports = createReports({
+  period: () => Promise.resolve({ orders: [], sales: [] }),
+  checkouts: () => Promise.resolve({ started: 0, paid: 0, placed: 0 }),
+  stoppedCheckouts: () => Promise.resolve(0),
+  lowStock: () => Promise.resolve({ total: 0, variants: [] }),
+  openOrders: () => Promise.resolve([]),
+});
+
 function testService(mode: 'inbox' | 'smtp' = 'inbox') {
   const sellers: number[] = [];
   const ended: string[] = [];
   const moved: number[] = [];
-  const shop: Shop = {
-    products: (seller) => {
-      sellers.push(seller);
-      return Promise.resolve([]);
+  const customers: string[] = [];
+  const storefront: Storefront = {
+    catalogue: () => Promise.resolve({ data: [], total: 0, categories: ['Lighting'] }),
+    product: () => Promise.resolve(null),
+    purchase: (token) => Promise.resolve(token === purchase.token ? purchase : null),
+    purchases: (email) => {
+      customers.push(email);
+      return Promise.resolve([purchase]);
     },
+  };
+  const checkout: CheckoutUseCases = {
+    price: () => Promise.resolve({ lines: [], amount: 0, currency: null, problem: null }),
+    start: () => Promise.reject(new CartError('The lamp is sold out.')),
+    advance: (id) => {
+      moved.push(id);
+      return Promise.resolve(null);
+    },
+    unfinished: () => Promise.resolve([7]),
+  };
+  const products: Products = {
+    list: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve({ data: [], total: 0 });
+    },
+    find: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve(null);
+    },
+    create: (seller, { variants, ...product }): Promise<Product> => {
+      sellers.push(seller);
+      const saved = variants.map((variant, index) => ({ ...variant, id: index + 1 }));
+      return Promise.resolve({
+        ...product,
+        id: 1,
+        slug: 'lamp',
+        currency: 'USD',
+        version: 1,
+        variants: saved,
+      });
+    },
+    update: (seller) => {
+      sellers.push(seller);
+      return Promise.reject(new ProductError('Another variant has this SKU.'));
+    },
+  };
+  const shop: Shop = {
     customers: (seller) => {
       sellers.push(seller);
-      return Promise.resolve([]);
+      return Promise.resolve({ data: [], total: 0 });
     },
     orders: (seller) => {
       sellers.push(seller);
@@ -58,9 +134,23 @@ function testService(mode: 'inbox' | 'smtp' = 'inbox') {
       sellers.push(seller);
       return Promise.resolve(null);
     },
+    refund: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve(null);
+    },
     advance: (id) => {
       moved.push(id);
       return Promise.resolve(null);
+    },
+  };
+  const reports: Reports = {
+    sales: (seller, days) => {
+      sellers.push(seller.id);
+      return emptyReports.sales(seller, days);
+    },
+    attention: (seller) => {
+      sellers.push(seller.id);
+      return emptyReports.attention(seller);
     },
   };
   const signIn: SignIn = {
@@ -75,7 +165,11 @@ function testService(mode: 'inbox' | 'smtp' = 'inbox') {
   };
   const message = { id: '1', to: 'ines@example.com', subject: 'Code', text: '', sentAt: '' };
   const app = createShopService({
+    storefront,
+    checkout,
+    products,
     shop,
+    reports,
     signIn,
     mail: { mode, inbox: [message] },
     authenticators: [createInternalCredentialAuthenticator({ secret, service: 'shop' }), sessions],
@@ -83,7 +177,7 @@ function testService(mode: 'inbox' | 'smtp' = 'inbox') {
   }).build();
   const call = async (path: string, name?: string, body?: unknown, method = 'GET') => {
     const response = await app.request(`http://localhost/api${path}`, {
-      method: body ? 'POST' : method,
+      method: body && method === 'GET' ? 'POST' : method,
       headers: {
         ...(name ? { authorization: `Bearer ${name}` } : {}),
         ...(body ? { 'content-type': 'application/json' } : {}),
@@ -92,10 +186,18 @@ function testService(mode: 'inbox' | 'smtp' = 'inbox') {
     });
     return { status: response.status, body: await response.json() };
   };
-  return { app, call, sellers, ended, moved };
+  return { app, call, sellers, ended, moved, customers };
 }
 
-const BACK_OFFICE = ['/shop/products', '/shop/customers', '/shop/orders', '/shop/orders/1'];
+const BACK_OFFICE = [
+  '/shop/products',
+  '/shop/products/1',
+  '/shop/customers',
+  '/shop/orders',
+  '/shop/orders/1',
+  '/shop/reports/sales',
+  '/shop/reports/attention',
+];
 
 Deno.test('only staff can read the back office', async () => {
   const { call, sellers } = testService();
@@ -110,20 +212,100 @@ Deno.test('only staff can read the back office', async () => {
 Deno.test('staff reads the data of its own seller', async () => {
   const { call, sellers } = testService();
   for (const path of BACK_OFFICE) await call(path, 'ines');
-  assertEquals(sellers, [1, 1, 1, 1]);
+  assertEquals(sellers.splice(0), BACK_OFFICE.map(() => 1));
   for (const path of BACK_OFFICE) await call(path, 'noah');
-  assertEquals(sellers.slice(4), [2, 2, 2, 2]);
+  assertEquals(sellers, BACK_OFFICE.map(() => 2));
 });
 
-Deno.test('only a background job can move an order', async () => {
+Deno.test('a report has the currency of the seller and one of three lengths', async () => {
+  const { call } = testService();
+  const { body } = await call('/shop/reports/sales?days=7', 'noah');
+  assertEquals([body.currency, body.days, body.daily.length], ['EUR', 7, 7]);
+  assertEquals((await call('/shop/reports/sales', 'noah')).body.days, 30);
+  assertEquals((await call('/shop/reports/sales?days=3650', 'noah')).status, 400);
+  assertEquals((await call('/shop/reports/attention', 'ines')).body.currency, 'USD');
+});
+
+Deno.test('only staff of the seller can refund an order', async () => {
+  const { call, sellers } = testService();
+  const refund = async (name?: string) =>
+    (await call('/shop/orders/1/refund', name, undefined, 'POST')).status;
+  assertEquals([await refund(), await refund('maya')], [401, 403]);
+  assertEquals(sellers, []);
+  // The seller of Noah has no such order.
+  assertEquals([await refund('noah'), sellers], [404, [2]]);
+});
+
+Deno.test('only staff can add and change products', async () => {
+  const { call, sellers } = testService();
+  const { variants: _, ...text } = lamp;
+  const change = { ...text, version: 1, variants: [], newVariants: [] };
+  const add = (name?: string, product: unknown = lamp) => call('/shop/products', name, product);
+  const update = (name?: string) => call('/shop/products/1', name, change, 'PUT');
+  assertEquals([(await add()).status, (await update()).status], [401, 401]);
+  assertEquals([(await add('maya')).status, (await update('maya')).status], [403, 403]);
+  assertEquals(sellers, []);
+  assertEquals((await add('noah')).body.slug, 'lamp');
+  const refused = await update('ines');
+  assertEquals([refused.status, refused.body.data.formErrors], [
+    422,
+    ['Another variant has this SKU.'],
+  ]);
+  assertEquals(sellers.splice(0), [2, 1]);
+  // Nothing that is not a price, a number of units or an address of a picture gets through.
+  const [variant] = lamp.variants;
+  for (
+    const wrong of [
+      { ...lamp, variants: [] },
+      { ...lamp, variants: [{ ...variant, price: -1 }] },
+      { ...lamp, variants: [{ ...variant, stock: 1.5 }] },
+      { ...lamp, image: 'javascript:alert(1)' },
+      { ...lamp, image: '//example.com/lamp.svg' },
+    ]
+  ) assertEquals((await add('noah', wrong)).status, 400);
+  assertEquals(sellers, []);
+});
+
+Deno.test('only a background job can move an order or a checkout', async () => {
   const { call, moved } = testService();
-  const move = async (name?: string) =>
-    (await call('/shop/orders/1/fulfilment', name, { step: 'ship' })).status;
-  assertEquals([await move(), await move('maya'), await move('ines')], [401, 403, 403]);
-  assertEquals(moved, []);
-  // The shop of this test has no orders, so the job gets the answer "not found".
-  assertEquals(await move(await deriveInternalCredential(secret, 'shop')), 404);
-  assertEquals(moved, [1]);
+  const job = await deriveInternalCredential(secret, 'shop');
+  const steps = [['/shop/orders/1/fulfilment', 'ship'], ['/shop/checkouts/1/steps', 'place']];
+  for (const [path, step] of steps) {
+    const move = async (name?: string) => (await call(path!, name, { step })).status;
+    assertEquals([await move(), await move('maya'), await move('ines')], [401, 403, 403], path);
+    assertEquals(moved.splice(0), [], path);
+    // The shop of this test has no orders, so the job gets the answer "not found".
+    assertEquals([await move(job), moved.splice(0)], [404, [1]], path);
+  }
+  const unfinished = '/shop/checkouts/unfinished';
+  const take = (name?: string) => call(unfinished, name, undefined, 'POST');
+  assertEquals([(await take()).status, (await take('ines')).status], [401, 403]);
+  assertEquals((await take(job)).body, { ids: [7] });
+});
+
+Deno.test('everybody can read the catalogue and order without an account', async () => {
+  const { call } = testService();
+  assertEquals((await call('/shop/catalogue')).body.categories, ['Lighting']);
+  assertEquals((await call('/shop/catalogue/unknown')).status, 404);
+  assertEquals((await call('/shop/cart/price', undefined, { lines: [] })).status, 200);
+  const { email, shipping, token } = purchase;
+  const lines = [{ variantId: 1, quantity: 1 }];
+  const input = { token, lines, amount: 8950, email, shipping, method: 'card' };
+  const refused = await call('/shop/checkouts', undefined, input);
+  assertEquals(refused.body.data.formErrors, ['The lamp is sold out.']);
+  const twice = await call('/shop/checkouts', undefined, { ...input, lines: [...lines, ...lines] });
+  assertEquals(twice.status, 400);
+});
+
+Deno.test('a purchase opens with its token, or for the person who bought it', async () => {
+  const { call, customers } = testService();
+  const open = (token: string) => call('/shop/purchases/open', undefined, { token });
+  assertEquals((await open(purchase.token)).body, purchase);
+  const unknown = await open(crypto.randomUUID());
+  assertEquals(unknown.status, 404);
+  assertEquals((await call('/shop/purchases')).status, 401);
+  assertEquals((await call('/shop/purchases', 'maya')).body, [purchase]);
+  assertEquals(customers, ['maya@example.com']);
 });
 
 Deno.test('a person reads their own account and ends their own session', async () => {

@@ -1,0 +1,98 @@
+/** Every product, with filters. The filters are a part of the address, so a list can be shared. */
+import { Button } from '@app/components/ui/mod.ts';
+import CatalogueFilters from '@app/islands/CatalogueFilters.tsx';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { type CatalogueQuery, catalogueQuery, loadCatalogue, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ListPages } from '../(_components)/list-controls.tsx';
+import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
+import { ProductGrid } from '../(_components)/store-products.tsx';
+
+/** The address of this list with some filters changed. A changed filter starts on page 1. */
+function listAddress(query: CatalogueQuery, change: Partial<CatalogueQuery>): string {
+  const { category, search, available, sort, page } = { ...query, page: 1, ...change };
+  const params = new URLSearchParams();
+  if (category) params.set('category', category);
+  if (search) params.set('search', search);
+  if (available) params.set('available', 'yes');
+  if (sort !== 'newest') params.set('sort', sort);
+  if (page > 1) params.set('page', String(page));
+  return appRoutes.catalogue.href() + (params.size ? `?${params}` : '');
+}
+
+interface CatalogueProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly query: CatalogueQuery;
+  readonly catalogue: Awaited<ReturnType<typeof loadCatalogue>>;
+  readonly locale?: string;
+}
+
+function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
+  if (catalogue.state !== 'ready') {
+    return <StoreFrame header={header} current='catalogue'><StoreUnavailable /></StoreFrame>;
+  }
+  const { data, total, categories } = catalogue.data;
+  return (
+    <StoreFrame header={header} current='catalogue'>
+      <header class='store-heading'>
+        <h1>{query.category ?? 'Products'}</h1>
+        <p>{total === 1 ? '1 product' : `${total} products`}</p>
+      </header>
+      <nav class='store-tabs' aria-label='Categories'>
+        {[undefined, ...categories].map((category) => (
+          <a
+            key={category ?? ''}
+            href={listAddress(query, { category })}
+            aria-current={category === query.category ? 'page' : undefined}
+          >
+            {category ?? 'All'}
+          </a>
+        ))}
+      </nav>
+      <CatalogueFilters
+        key={listAddress(query, { page: query.page })}
+        action={appRoutes.catalogue.href()}
+        query={query}
+      />
+      {data.length
+        ? <ProductGrid products={data} locale={locale} eager={4} />
+        : (
+          <StoreNotice
+            heading='No product matches'
+            action={
+              <Button type='link' variant='outline' href={appRoutes.catalogue.href()}>
+                Remove all filters
+              </Button>
+            }
+          >
+            Use another word or fewer filters.
+          </StoreNotice>
+        )}
+      <ListPages
+        label='Product pages'
+        page={query.page}
+        limit={query.limit}
+        total={total}
+        href={(page) => listAddress(query, { page })}
+      />
+    </StoreFrame>
+  );
+}
+
+export const cataloguePage = definePage().withRoute(appRoutes.catalogue)
+  .withMeta(() => ({ title: 'Products | {{projectName}}' }))
+  .withLayer('catalogue', CataloguePage, {
+    loader: async (ctx) => {
+      const query = catalogueQuery(ctx.req);
+      return {
+        header: storeHeader(ctx.req),
+        query,
+        catalogue: await loadCatalogue(ctx.req, query),
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.catalogue()).build();
+export const { default: page } = cataloguePage;
+export { page as default };

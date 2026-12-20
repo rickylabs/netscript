@@ -2,10 +2,11 @@
  * @component Checkbox
  * @layer 2
  * @depends theme-seed
- * @description Styled checkbox with inline label and optional helper copy.
+ * @description Native checkbox with a label and a hint.
  */
 
 import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface CheckboxProps
@@ -32,6 +33,7 @@ export function Checkbox(
     >
       <span class='ns-choice__control' data-part='control' data-scope='checkbox'>
         <input
+          aria-invalid={error || undefined}
           {...props}
           type='checkbox'
           disabled={disabled}
@@ -45,7 +47,7 @@ export function Checkbox(
           data-part='indicator'
           data-scope='checkbox'
         >
-          ✓
+          <Icon name='check' />
         </span>
       </span>
       <span class='ns-choice__body' data-part='body' data-scope='checkbox'>

@@ -1,0 +1,27 @@
+/** The person behind a request, and the page where they start. Server only. */
+import type { Account } from '../../../contracts/versions/v1/assistant.contract.ts';
+import { appRoutes } from '../router.ts';
+import { assistantClient } from './assistant.ts';
+import { problem } from './calls.ts';
+import { pageOfRequest, sessionToken } from './session.ts';
+
+/** The person who is signed in. A session that ended is the same as no session. */
+export async function loadAccount(request: Request): Promise<Account | undefined> {
+  if (!sessionToken(request)) return undefined;
+  const { client, context } = assistantClient(request);
+  try {
+    return await client.account.get(undefined, { context });
+  } catch (error) {
+    if (problem(error, 'status') === 401) return undefined;
+    throw error;
+  }
+}
+
+/** The page that the visitor asked for before the sign-in. */
+export const requestedPage = (request: Request): string | undefined =>
+  pageOfRequest(request, /^\/(chats?|approvals|notes|tasks|usage)(\/|$)/)
+    // An open chat also asks for parts of its page. The page itself is the right one to open.
+    ?.replace(/^(\/chat\/[^/]+)\/(turns|changes)\b.*/, '$1');
+
+/** The first page after the sign-in. */
+export const startPage = (_account: Account): string => appRoutes.newChat.href();

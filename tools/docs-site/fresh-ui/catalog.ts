@@ -1,4 +1,15 @@
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
+import type {
+  ThemeSettingName,
+  ThemeSettings,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
+import {
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGroundPreset,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 
 /** Build-time metadata; previews and visible examples share the same JSX expression. */
 export interface ComponentPage {
@@ -30,6 +41,11 @@ export type PresetGroup = 'studio' | 'language' | 'platform';
 export interface PresetSwatch {
   readonly bg: string;
   readonly surface: string;
+  /** The place of the current page in the navigation. */
+  readonly active: string;
+  /** The first three figure cards, and their border. */
+  readonly cards: readonly string[];
+  readonly line: string;
   readonly fg: string;
   readonly muted: string;
   readonly border: string;
@@ -37,13 +53,26 @@ export interface PresetSwatch {
   readonly primaryFg: string;
   readonly accent: string;
   readonly chart: readonly string[];
-  readonly gray: readonly string[];
+}
+
+/** Form of the figure cards, as `StatsGrid` draws them. */
+export interface PresetShape {
+  readonly radius: string;
+  readonly gap: string;
+  /** Border widths of a card: top, right, bottom, left. */
+  readonly border: readonly string[];
+  /** Left border of the first card. */
+  readonly start: string;
+  /** Shadow without blur, for a theme that has one. */
+  readonly offset?: string;
 }
 
 /** Client-safe preset choices; effective values come from the shipped token manifest. */
 export interface PresetChoice {
   readonly id: string;
   readonly code: string;
+  /** Registry style installed by the CLI when this preset changes the component shapes. */
+  readonly style?: string;
   readonly language: string;
   readonly flavor?: string;
   readonly accent: string;
@@ -53,28 +82,49 @@ export interface PresetChoice {
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
-  /** Base gray ramp the preset is built on. */
-  readonly gray?: string;
+  /** Build-only: the settings that come closest to the gray and the page of the theme. */
+  readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
   /** Resolved control radius, for example `0px` or `999px`. */
   readonly radius?: string;
-  /** First heading and body font families. */
-  readonly fonts?: { readonly heading: string; readonly body: string };
+  /** Build-only: the font that the theme has for each font setting, by its id in the catalog. */
+  readonly fonts?: Required<FontSettings>;
   /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
   readonly swatch?: { readonly light: PresetSwatch; readonly dark: PresetSwatch };
+  /** Build-only form of the cards in the builder thumbnails. */
+  readonly shape?: PresetShape;
 }
 
 /** Rebuilt on every site build; the freshness gate verifies its complete input digest. */
 export interface ComponentCatalog {
   readonly inputHash: string;
   readonly componentCssSources: readonly string[];
+  /** Additional stylesheets keyed by the registry item that supplies them. */
+  readonly styleCssSources: Readonly<Record<string, readonly string[]>>;
   readonly components: readonly ComponentPage[];
   readonly presets: readonly PresetChoice[];
   /** Build-time icon picker samples keyed by icon set id. */
   readonly icons?: Readonly<Record<string, readonly string[]>>;
+  readonly surfaces?: SurfaceSamples;
 }
 
-/** Add an implemented anatomy here when its registry style item is available. */
-export const COMPONENT_STYLES = [{ id: 'style-utility', label: 'Utility' }] as const;
+/** Build-time pictures of the gray and page settings, with real colors of the theme function. */
+export interface SurfaceSamples {
+  /** Hue and chroma of each gray, and its steps from the page to the text. */
+  readonly grays: Readonly<
+    Record<string, { readonly hue: number; readonly chroma: number; readonly steps: string[] }>
+  >;
+  /** Page, card and line of each page setting. */
+  readonly grounds: Readonly<
+    Record<string, { readonly light: string[]; readonly dark: string[] }>
+  >;
+  /** A color for every 30 degrees of hue, from 0 to 360. */
+  readonly hues: readonly string[];
+  /** The chroma of a gray with an own hue. */
+  readonly ownChroma: number;
+}
+
+/** The CLI uses the shared shapes unless the preset names a component style. */
+export const DEFAULT_STYLE = 'style-utility';
 export const COMPONENT_ROOT = '/design-system/components/';
 export const PREVIEW_ROOT = '/assets/fresh-ui/';
 export const DEFAULT_PRESET = 'studio-utility';
@@ -91,20 +141,85 @@ export const ICON_LIBRARIES = [
 ] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
-/** Northwind screens rendered by the builder preview, each loaded on demand. */
+/** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
+export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons'>[] = [
+  'primary',
+  'primary-dark',
+  'gray',
+  'tint',
+  'ground',
+  ...FONT_SETTINGS,
+];
+
+/** A value to choose. Its id is the one of the theme code, and its label is the same word. */
+export interface SurfaceChoice {
+  readonly id: string;
+  readonly label: string;
+  /** What the value looks like in each mode. */
+  readonly detail?: Readonly<Record<'light' | 'dark', string>>;
+}
+const named = (id: string): SurfaceChoice => ({ id, label: id[0].toUpperCase() + id.slice(1) });
+
+/** Grays to choose from in the builder. A slider takes every other hue. */
+export const GRAY_CHOICES: readonly SurfaceChoice[] = THEME_GRAY_NAMES.map(named);
+/** How much of its color a gray shows. */
+export const TINT_CHOICES: readonly SurfaceChoice[] = THEME_TINT_LEVELS.map(named);
+const GROUND_DETAILS: Readonly<
+  Record<ThemeGroundPreset, readonly [light: string, dark: string]>
+> = {
+  white: ['A white page with white cards', 'A dark page with cards in the same shade'],
+  soft: ['A light gray page with white cards', 'A dark page with slightly lighter cards'],
+  tinted: ['A gray page with light gray cards', 'A dark page with clearly lighter cards'],
+  paper: ['Page and cards in the same light gray', 'In dark mode the same as White'],
+  deep: ['The darkest page, with lighter cards', 'The darkest page, with slightly lighter cards'],
+};
+/** The page, and the cards on it. */
+export const GROUND_CHOICES: readonly SurfaceChoice[] = THEME_GROUND_PRESETS.map((id) => {
+  const [light, dark] = GROUND_DETAILS[id];
+  return { ...named(id), detail: { light, dark } };
+});
+
+/** Brand colors to choose from in the builder. A color picker and a field take every other color. */
+export const BRAND_CHOICES = [
+  { label: 'Blue', color: '#2563eb' },
+  { label: 'Indigo', color: '#4f46e5' },
+  { label: 'Violet', color: '#7c3aed' },
+  { label: 'Fuchsia', color: '#c026d3' },
+  { label: 'Pink', color: '#db2777' },
+  { label: 'Rose', color: '#e11d48' },
+  { label: 'Red', color: '#dc2626' },
+  { label: 'Orange', color: '#ea580c' },
+  { label: 'Amber', color: '#d97706' },
+  { label: 'Yellow', color: '#ca8a04' },
+  { label: 'Lime', color: '#65a30d' },
+  { label: 'Green', color: '#16a34a' },
+  { label: 'Emerald', color: '#059669' },
+  { label: 'Teal', color: '#0d9488' },
+  { label: 'Cyan', color: '#0891b2' },
+  { label: 'Sky', color: '#0284c7' },
+  { label: 'Slate', color: '#475569' },
+  { label: 'Black', color: '#18181b' },
+] as const;
+
+/** Acme screens rendered by the builder preview, each loaded on demand. */
 export const SCREENS = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },
-  { id: 'order', label: 'Order' },
-  { id: 'command', label: '⌘K' },
+  { id: 'order', label: 'Order details' },
+  { id: 'components', label: 'Components' },
+  { id: 'command', label: 'Search' },
 ] as const;
 export const DEFAULT_SCREEN = 'overview';
+/** HTML of the default screen, which the site build renders for the builder. */
+export const FINISHED_SCREEN = 'finished-screen.html';
+/** Preview page of the builder. It contains the finished default screen. */
+export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 
 /** Groups, in display order, matching the preset table in the theme guide. */
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
-  { id: 'studio', label: 'Studio flavors' },
-  { id: 'language', label: 'Languages' },
-  { id: 'platform', label: 'Platform copies and the earlier default' },
+  { id: 'studio', label: 'Studio themes' },
+  { id: 'language', label: 'More styles' },
+  { id: 'platform', label: 'Platform themes and NS One' },
 ];
 
 const PLATFORM_PRESETS: ReadonlySet<string> = new Set([
@@ -131,11 +246,12 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
     presets: catalog.presets.map((
       {
         swatch: _swatch,
+        shape: _shape,
         radius: _radius,
         fonts: _fonts,
         label: _label,
         group: _group,
-        gray: _gray,
+        surfaces: _surfaces,
         ...preset
       },
     ) => ({

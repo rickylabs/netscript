@@ -2,7 +2,8 @@
  * @component Resizable
  * @layer 2
  * @depends theme-seed, cn
- * @description Two native content panels with a bounded, keyboard-operable splitter.
+ * @description Two areas with a handle between them. Pointer and arrow keys change their size
+ * within limits.
  */
 import type { ComponentChildren, HTMLAttributes, TargetedPointerEvent, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
@@ -55,7 +56,7 @@ interface ResizeGesture {
  * Resize the primary pane with pointer capture or arrows/Home/End; no collapse mode is added.
  * @example
  * ```tsx
- * <Resizable label='Contents' startContent='Contents' endContent='Document' style={{ height: 240 }} />
+ * <Resizable label='Contents' startContent='Contents' endContent='Document' style={{ height: '240px' }} />
  * ```
  */
 export function Resizable({

@@ -23,6 +23,7 @@ import {
   type CopyBaseline,
   type CopyFinding,
   countByRule,
+  rulesForPath,
   tighten,
 } from './copy-policy.ts';
 
@@ -34,6 +35,7 @@ export const COPY_GLOBS = [
   'README.md',
   'packages/*/README.md',
   'plugins/*/README.md',
+  'docs/content/**/*.md',
   'docs/presentation/**/*.{md,html}',
   'docs/site/**/*.{md,vto,html}',
 ] as const;
@@ -69,7 +71,7 @@ async function main(args: string[]): Promise<number> {
     : await discover();
   const all: Record<string, CopyFinding[]> = {};
   for (const file of files) {
-    const found = checkCopy(await Deno.readTextFile(resolve(ROOT, file)));
+    const found = checkCopy(await Deno.readTextFile(resolve(ROOT, file)), rulesForPath(file));
     if (found.length) all[file] = found;
   }
   const line = (file: string, f: CopyFinding) =>

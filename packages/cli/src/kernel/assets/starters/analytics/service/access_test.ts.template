@@ -1,0 +1,710 @@
+/** Who may call what. The table names every procedure, and the test fails when one is missing. */
+import { assert, assertEquals } from '@std/assert';
+import {
+  AnalyticsContractV1,
+  type Funnel,
+  type Invitation,
+  type Member,
+  type QueuedEvent,
+  type Site,
+  type WorkspaceDetail,
+  type WorkspaceRole,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import {
+  type AuthenticatorPort,
+  createInstallationSecret,
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+} from '@netscript/service/auth';
+import type { Mail } from './adapters/mail.ts';
+import { type AccountIdentity, accountPrincipal } from './application/accounts.ts';
+import { createFunnels, type FunnelStore } from './application/funnels.ts';
+import { createIntake, type EventStore, type SaltStore } from './application/intake.ts';
+import { createReports, type ReportStore } from './application/reports.ts';
+import { SignInError } from './application/sign-in.ts';
+import { createSites, type SiteStore } from './application/sites.ts';
+import { createTotals, type TotalsStore } from './application/totals.ts';
+import { createWorkspaces, type WorkspaceStore } from './application/workspaces.ts';
+import { createAnalyticsService } from './service.ts';
+
+const NOW = new Date('2026-03-10T10:00:00Z');
+const HUMAN_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+const secret = await createInstallationSecret(crypto.getRandomValues(new Uint8Array(32)));
+const internalToken = await deriveInternalCredential(secret, 'analytics');
+
+const USERS: Record<string, AccountIdentity> = {
+  owner: { id: 'u-owner', name: 'Workspace Owner', email: 'owner@example.com' },
+  secondOwner: { id: 'u-owner-2', name: 'Second Owner', email: 'second@example.com' },
+  member: { id: 'u-member', name: 'Workspace Member', email: 'member@example.com' },
+  other: { id: 'u-other', name: 'Other Workspace Member', email: 'other@example.com' },
+  invitee: { id: 'u-invitee', name: 'Invited Person', email: 'invited@example.com' },
+};
+
+const sessions: AuthenticatorPort = {
+  authenticate(request) {
+    const token = request.header('authorization')?.replace('Bearer ', '') ?? '';
+    const identity = USERS[token];
+    return identity
+      ? { ok: true, principal: accountPrincipal(identity, `session-${token}`) }
+      : { ok: false, reason: 'session_missing' };
+  },
+};
+
+function discoverContractProcedures(node: unknown, prefix: string[] = []): string[] {
+  if (typeof node !== 'object' || node === null) return [];
+  if ('~orpc' in node) return [prefix.join('.')];
+  const found: string[] = [];
+  for (const [key, value] of Object.entries(node)) {
+    found.push(...discoverContractProcedures(value, [...prefix, key]));
+  }
+  return found;
+}
+
+function createFixture(
+  options: { readonly mode?: Mail['mode'] } = {},
+) {
+  const enqueued: QueuedEvent[] = [];
+  const ended: string[] = [];
+  const memberships = new Map<string, WorkspaceRole>([
+    ['1:u-owner', 'owner'],
+    ['1:u-owner-2', 'owner'],
+    ['1:u-member', 'member'],
+    ['2:u-other', 'owner'],
+  ]);
+  const workspacesMap = new Map<number, Omit<WorkspaceDetail, 'role'>>([
+    [
+      1,
+      {
+        id: 1,
+        slug: 'acme',
+        name: 'Acme',
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      },
+    ],
+    [
+      2,
+      {
+        id: 2,
+        slug: 'harbor-studio',
+        name: 'Harbor Studio',
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      },
+    ],
+  ]);
+  const sitesMap = new Map<number, Site>([
+    [
+      1,
+      {
+        id: 1,
+        workspaceId: 1,
+        name: 'Acme',
+        domain: 'acme.example',
+        publicKey: 'site_acme_public',
+        createdAt: NOW.toISOString(),
+      },
+    ],
+    [
+      2,
+      {
+        id: 2,
+        workspaceId: 2,
+        name: 'Harbor',
+        domain: 'harbor.example',
+        publicKey: 'site_harbor_public',
+        createdAt: NOW.toISOString(),
+      },
+    ],
+  ]);
+  const funnelsMap = new Map<number, Funnel>([
+    [
+      1,
+      {
+        id: 1,
+        workspaceId: 1,
+        siteId: 1,
+        name: 'Sign-up',
+        steps: [
+          { position: 0, kind: 'pageview', match: '/', label: 'Home' },
+          { position: 1, kind: 'event', match: 'sign_up', label: 'Sign up' },
+        ],
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      },
+    ],
+  ]);
+  const invitation: Invitation = {
+    id: 1,
+    workspaceId: 1,
+    email: 'invited@example.com',
+    role: 'member',
+    expiresAt: new Date(NOW.getTime() + 7 * 24 * 60 * 60_000).toISOString(),
+    createdAt: NOW.toISOString(),
+  };
+
+  const workspaceStore: WorkspaceStore = {
+    listForUser(userId) {
+      const list = [];
+      for (const [key, role] of memberships.entries()) {
+        const [wsId, uid] = key.split(':');
+        if (uid !== userId) continue;
+        const ws = workspacesMap.get(Number(wsId))!;
+        list.push({ id: ws.id, slug: ws.slug, name: ws.name, role });
+      }
+      return Promise.resolve(list);
+    },
+    memberRole(workspaceId, userId) {
+      return Promise.resolve(memberships.get(`${workspaceId}:${userId}`) ?? null);
+    },
+    findWorkspace(workspaceId, userId) {
+      const role = memberships.get(`${workspaceId}:${userId}`);
+      const ws = workspacesMap.get(workspaceId);
+      return Promise.resolve(role && ws ? { ...ws, role } : null);
+    },
+    createWorkspace(userId, { name, slug }) {
+      const id = workspacesMap.size + 1;
+      const ws = { id, slug, name, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString() };
+      workspacesMap.set(id, ws);
+      memberships.set(`${id}:${userId}`, 'owner');
+      return Promise.resolve({ ...ws, role: 'owner' });
+    },
+    renameWorkspace(workspaceId, userId, name) {
+      const role = memberships.get(`${workspaceId}:${userId}`);
+      const ws = workspacesMap.get(workspaceId);
+      if (!role || !ws) return Promise.resolve(null);
+      const updated = { ...ws, name };
+      workspacesMap.set(workspaceId, updated);
+      return Promise.resolve({ ...updated, role });
+    },
+    listMembers(workspaceId) {
+      const result: Member[] = [];
+      for (const [key, role] of memberships.entries()) {
+        const [wsId, uid] = key.split(':');
+        if (Number(wsId) !== workspaceId) continue;
+        const user = Object.values(USERS).find((u) => u.id === uid)!;
+        result.push({
+          userId: user.id,
+          name: user.name,
+          email: user.email,
+          role,
+          joinedAt: NOW.toISOString(),
+        });
+      }
+      return Promise.resolve(result);
+    },
+    changeMembers(workspaceId, work) {
+      const key = (userId: string) => `${workspaceId}:${userId}`;
+      return work({
+        roleOf: (userId) => Promise.resolve(memberships.get(key(userId)) ?? null),
+        hasEmail: () => Promise.resolve(false),
+        countOwners: () => Promise.resolve(2),
+        async changeRole(userId, role) {
+          memberships.set(key(userId), role);
+          return (await workspaceStore.listMembers(workspaceId)).find((m) => m.userId === userId)!;
+        },
+        remove(userId) {
+          memberships.delete(key(userId));
+          return Promise.resolve();
+        },
+        invite: ({ email, role, expiresAt }) =>
+          Promise.resolve({
+            ...invitation,
+            workspaceId,
+            email,
+            role,
+            expiresAt: expiresAt.toISOString(),
+          }),
+      });
+    },
+    listInvitations: (workspaceId) => Promise.resolve(workspaceId === 1 ? [invitation] : []),
+    invitationsFor: () => Promise.resolve([]),
+    revokeInvitation: (workspaceId, invitationId) =>
+      Promise.resolve(workspaceId === 1 && invitationId === 1),
+    acceptInvitation: (invitationId, person) =>
+      Promise.resolve(
+        invitationId === 1 && person.email === invitation.email
+          ? { ...workspacesMap.get(1)!, role: invitation.role }
+          : null,
+      ),
+  };
+
+  const siteStore: SiteStore = {
+    list(workspaceId) {
+      return Promise.resolve([...sitesMap.values()].filter((s) => s.workspaceId === workspaceId));
+    },
+    create(workspaceId, { name, domain, publicKey }) {
+      const id = sitesMap.size + 1;
+      const site: Site = {
+        id,
+        workspaceId,
+        name,
+        domain,
+        publicKey,
+        createdAt: NOW.toISOString(),
+      };
+      sitesMap.set(id, site);
+      return Promise.resolve({ ok: true, site });
+    },
+    update(workspaceId, siteId, { name, domain }) {
+      const existing = sitesMap.get(siteId);
+      if (!existing || existing.workspaceId !== workspaceId) {
+        return Promise.resolve({ ok: false, reason: 'not-found' });
+      }
+      const site = { ...existing, name, domain };
+      sitesMap.set(siteId, site);
+      return Promise.resolve({ ok: true, site });
+    },
+    remove(workspaceId, siteId) {
+      const existing = sitesMap.get(siteId);
+      if (!existing || existing.workspaceId !== workspaceId) return Promise.resolve(false);
+      sitesMap.delete(siteId);
+      return Promise.resolve(true);
+    },
+  };
+
+  const funnelStore: FunnelStore = {
+    list(workspaceId, siteId) {
+      const site = sitesMap.get(siteId);
+      if (!site || site.workspaceId !== workspaceId) return Promise.resolve(null);
+      return Promise.resolve(
+        [...funnelsMap.values()].filter((f) =>
+          f.workspaceId === workspaceId && f.siteId === siteId
+        ),
+      );
+    },
+    create(workspaceId, siteId, { name, steps }) {
+      const site = sitesMap.get(siteId);
+      if (!site || site.workspaceId !== workspaceId) return Promise.resolve(null);
+      const funnel: Funnel = {
+        id: funnelsMap.size + 1,
+        workspaceId,
+        siteId,
+        name,
+        steps: steps.map((s, position) => ({
+          position,
+          kind: s.kind,
+          match: s.match,
+          label: s.label ?? null,
+        })),
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      };
+      funnelsMap.set(funnel.id, funnel);
+      return Promise.resolve(funnel);
+    },
+    update(workspaceId, siteId, funnelId, { name, steps }) {
+      const existing = funnelsMap.get(funnelId);
+      if (!existing || existing.workspaceId !== workspaceId || existing.siteId !== siteId) {
+        return Promise.resolve(null);
+      }
+      const updated: Funnel = {
+        ...existing,
+        name,
+        steps: steps.map((s, position) => ({
+          position,
+          kind: s.kind,
+          match: s.match,
+          label: s.label ?? null,
+        })),
+      };
+      funnelsMap.set(funnelId, updated);
+      return Promise.resolve(updated);
+    },
+    remove(workspaceId, siteId, funnelId) {
+      const existing = funnelsMap.get(funnelId);
+      if (!existing || existing.workspaceId !== workspaceId || existing.siteId !== siteId) {
+        return Promise.resolve(false);
+      }
+      funnelsMap.delete(funnelId);
+      return Promise.resolve(true);
+    },
+  };
+
+  const reportStore: ReportStore = {
+    siteTotals: () => Promise.resolve([]),
+    siteExists(workspaceId, siteId) {
+      const site = sitesMap.get(siteId);
+      return Promise.resolve(Boolean(site && site.workspaceId === workspaceId));
+    },
+    periodTotals: () => Promise.resolve({ daily: [], hourly: [], breakdowns: [] }),
+    dayEvents: () => Promise.resolve([]),
+    eventsSince: () => Promise.resolve([]),
+    findFunnel(workspaceId, siteId, funnelId) {
+      const funnel = funnelsMap.get(funnelId);
+      if (!funnel || funnel.workspaceId !== workspaceId || funnel.siteId !== siteId) {
+        return Promise.resolve(null);
+      }
+      return Promise.resolve(funnel);
+    },
+    listCustomEvents: () => Promise.resolve({ rows: [], names: [], hasMore: false }),
+  };
+
+  const saltStore: SaltStore = {
+    getOrCreate: () => Promise.resolve('0'.repeat(64)),
+    deleteBefore: () => Promise.resolve(0),
+  };
+  const eventStore: EventStore = {
+    store: () => Promise.resolve(true),
+  };
+  const totalsStore: TotalsStore = {
+    changedDays: () => Promise.resolve([]),
+    rebuild: () => Promise.resolve(true),
+  };
+
+  const app = createAnalyticsService({
+    intake: createIntake({
+      sites: {
+        findByPublicKey: (key) => {
+          const site = [...sitesMap.values()].find((s) => s.publicKey === key);
+          return Promise.resolve(site ? { id: site.id, domain: site.domain } : null);
+        },
+      },
+      salts: saltStore,
+      queue: {
+        add: (event) => {
+          enqueued.push(event);
+          return Promise.resolve();
+        },
+      },
+      events: eventStore,
+      now: () => NOW,
+    }),
+    totals: createTotals(totalsStore, saltStore, () => NOW),
+    workspaces: createWorkspaces(workspaceStore, () => NOW),
+    sites: createSites(siteStore),
+    funnels: createFunnels(funnelStore),
+    reports: createReports(reportStore, () => NOW),
+    signIn: {
+      requestCode: () =>
+        Promise.reject(
+          new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 }),
+        ),
+      signIn: () => Promise.reject(new SignInError('wrong-code', 'The code is wrong.')),
+      signOut: (session) => Promise.resolve(void ended.push(session)),
+    },
+    mail: { mode: options.mode ?? 'smtp', inbox: [] },
+    authenticators: [
+      createInternalCredentialAuthenticator({ secret, service: 'analytics' }),
+      sessions,
+    ],
+    port: 0,
+  }).build();
+
+  const call = async (
+    method: string,
+    path: string,
+    token?: string,
+    body?: unknown,
+    extraHeaders: Record<string, string> = {},
+  ) => {
+    const response = await app.request(`http://localhost/api${path}`, {
+      method,
+      headers: {
+        'user-agent': HUMAN_UA,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...extraHeaders,
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+
+  return { call, enqueued, ended, app };
+}
+
+interface AccessEntry {
+  readonly method: string;
+  readonly path: string;
+  readonly body?: unknown;
+  /** Expected status codes for: anonymous, other-workspace member, member, owner, internal job. */
+  readonly expected: {
+    readonly anonymous: number;
+    readonly other: number;
+    readonly member: number;
+    readonly owner: number;
+    readonly internal: number;
+  };
+}
+
+const VALID_QUEUED_EVENT: QueuedEvent = {
+  siteId: 1,
+  eventId: crypto.randomUUID(),
+  occurredAt: NOW.toISOString(),
+  day: '2026-03-10',
+  visitorHash: 'a'.repeat(32),
+  kind: 'pageview',
+  path: '/',
+  name: null,
+  source: null,
+  country: null,
+  device: 'desktop',
+  browser: 'Chrome',
+  properties: null,
+};
+
+const FUNNEL_STEPS = [
+  { kind: 'pageview', match: '/', label: 'Home' },
+  { kind: 'event', match: 'sign_up', label: 'Sign up' },
+];
+
+const ACCESS_TABLE: Record<string, AccessEntry> = {
+  'health.check': {
+    method: 'GET',
+    path: '/analytics/health',
+    expected: { anonymous: 200, other: 200, member: 200, owner: 200, internal: 200 },
+  },
+  'collect': {
+    method: 'POST',
+    path: '/analytics/collect',
+    body: {
+      site: 'site_acme_public',
+      id: crypto.randomUUID(),
+      url: 'https://acme.example/',
+    },
+    expected: { anonymous: 200, other: 200, member: 200, owner: 200, internal: 200 },
+  },
+  'account.requestCode': {
+    method: 'POST',
+    path: '/analytics/account/code',
+    body: { email: 'new@example.com' },
+    expected: { anonymous: 429, other: 429, member: 429, owner: 429, internal: 429 },
+  },
+  'account.signIn': {
+    method: 'POST',
+    path: '/analytics/account/session',
+    body: { email: 'new@example.com', code: '123456' },
+    expected: { anonymous: 422, other: 422, member: 422, owner: 422, internal: 422 },
+  },
+  'account.signOut': {
+    method: 'DELETE',
+    path: '/analytics/account/session',
+    expected: { anonymous: 401, other: 200, member: 200, owner: 200, internal: 403 },
+  },
+  'account.get': {
+    method: 'GET',
+    path: '/analytics/account',
+    expected: { anonymous: 401, other: 200, member: 200, owner: 200, internal: 403 },
+  },
+  'workspaces.get': {
+    method: 'GET',
+    path: '/analytics/workspaces/1',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'workspaces.create': {
+    method: 'POST',
+    path: '/analytics/workspaces',
+    body: { name: 'New Team' },
+    expected: { anonymous: 401, other: 200, member: 200, owner: 200, internal: 403 },
+  },
+  'workspaces.rename': {
+    method: 'PUT',
+    path: '/analytics/workspaces/1',
+    body: { name: 'Acme Renamed' },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'members.list': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/members',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'members.changeRole': {
+    method: 'PUT',
+    path: '/analytics/workspaces/1/members/u-member',
+    body: { role: 'owner' },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'members.remove': {
+    method: 'DELETE',
+    path: '/analytics/workspaces/1/members/u-owner-2',
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'invitations.list': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/invitations',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'invitations.create': {
+    method: 'POST',
+    path: '/analytics/workspaces/1/invitations',
+    body: { email: 'colleague@example.com', role: 'member' },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'invitations.revoke': {
+    method: 'DELETE',
+    path: '/analytics/workspaces/1/invitations/1',
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'invitations.accept': {
+    method: 'POST',
+    path: '/analytics/invitations/1/accept',
+    // The invitation is for nobody of them, not even for the owner who has sent it.
+    expected: { anonymous: 401, other: 404, member: 404, owner: 404, internal: 403 },
+  },
+  'sites.list': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/sites',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'sites.create': {
+    method: 'POST',
+    path: '/analytics/workspaces/1/sites',
+    body: { name: 'Blog', domain: 'blog.acme.example' },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'sites.update': {
+    method: 'PUT',
+    path: '/analytics/workspaces/1/sites/1',
+    body: { name: 'Acme Main', domain: 'acme.example' },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'sites.remove': {
+    method: 'DELETE',
+    path: '/analytics/workspaces/1/sites/1',
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'events.store': {
+    method: 'POST',
+    path: '/analytics/internal/events',
+    body: VALID_QUEUED_EVENT,
+    expected: { anonymous: 401, other: 403, member: 403, owner: 403, internal: 200 },
+  },
+  'events.list': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/sites/1/events',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'totals.build': {
+    method: 'POST',
+    path: '/analytics/internal/totals/build',
+    expected: { anonymous: 401, other: 403, member: 403, owner: 403, internal: 200 },
+  },
+  'reports.sites': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/reports/sites',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'reports.overview': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/sites/1/reports/overview?days=7',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'reports.live': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/sites/1/reports/live',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'reports.funnel': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/sites/1/reports/funnels/1?days=7',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'funnels.list': {
+    method: 'GET',
+    path: '/analytics/workspaces/1/sites/1/funnels',
+    expected: { anonymous: 401, other: 404, member: 200, owner: 200, internal: 403 },
+  },
+  'funnels.create': {
+    method: 'POST',
+    path: '/analytics/workspaces/1/sites/1/funnels',
+    body: { name: 'Docs flow', steps: FUNNEL_STEPS },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'funnels.update': {
+    method: 'PUT',
+    path: '/analytics/workspaces/1/sites/1/funnels/1',
+    body: { name: 'Updated flow', steps: FUNNEL_STEPS },
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+  'funnels.remove': {
+    method: 'DELETE',
+    path: '/analytics/workspaces/1/sites/1/funnels/1',
+    expected: { anonymous: 401, other: 404, member: 403, owner: 200, internal: 403 },
+  },
+};
+
+Deno.test('every procedure answers each kind of caller as the table says', async () => {
+  const discovered = discoverContractProcedures(AnalyticsContractV1).sort();
+  const listed = Object.keys(ACCESS_TABLE).sort();
+  assertEquals(listed, discovered, 'A procedure has no row in the table.');
+
+  const callers: readonly (readonly [keyof AccessEntry['expected'], string | undefined])[] = [
+    ['anonymous', undefined],
+    ['other', 'other'],
+    ['member', 'member'],
+    ['owner', 'owner'],
+    ['internal', internalToken],
+  ];
+
+  for (const [procedure, entry] of Object.entries(ACCESS_TABLE)) {
+    for (const [callerName, token] of callers) {
+      const { call } = createFixture();
+      const { status } = await call(entry.method, entry.path, token, entry.body);
+      assertEquals(
+        status,
+        entry.expected[callerName],
+        `${procedure} as ${callerName}: expected ${entry.expected[callerName]}, got ${status}`,
+      );
+    }
+  }
+});
+
+Deno.test('an owner does not reach the site of another workspace', async () => {
+  const { call } = createFixture();
+  assertEquals(
+    (await call('GET', '/analytics/workspaces/1/sites/2/reports/overview?days=7', 'owner')).status,
+    404,
+  );
+  assertEquals(
+    (await call('GET', '/analytics/workspaces/1/sites/2/reports/live', 'owner')).status,
+    404,
+  );
+  assertEquals(
+    (await call('DELETE', '/analytics/workspaces/1/sites/2', 'owner')).status,
+    404,
+  );
+});
+
+Deno.test('the invited person can accept, and a member can leave', async () => {
+  const accepted = await createFixture().call('POST', '/analytics/invitations/1/accept', 'invitee');
+  assertEquals([accepted.status, accepted.body.id], [200, 1]);
+  const left = await createFixture()
+    .call('DELETE', '/analytics/workspaces/1/members/u-member', 'member');
+  assertEquals(left.status, 200);
+});
+
+Deno.test('a sign-out ends the session of the caller, and only a local service has an inbox', async () => {
+  const { call, ended, app } = createFixture();
+  await call('DELETE', '/analytics/account/session', 'member');
+  assertEquals(ended, ['session-member']);
+  const here = { remoteAddr: { transport: 'tcp' as const, hostname: '127.0.0.1', port: 5000 } };
+  const inbox = (service: typeof app) => service.request('http://localhost/inbox', {}, here);
+  assertEquals((await inbox(createFixture({ mode: 'inbox' }).app)).status, 200);
+  assert((await inbox(app)).status !== 200);
+});
+
+Deno.test('the country comes only from the header of the web app', async () => {
+  const body = {
+    site: 'site_acme_public',
+    id: crypto.randomUUID(),
+    url: 'https://acme.example/docs',
+  };
+
+  const { call, enqueued } = createFixture();
+  await call('POST', '/analytics/collect', undefined, body, { 'x-country': 'CH' });
+  await call('POST', '/analytics/collect', undefined, body, { 'x-visitor-country': 'ch' });
+  assertEquals(enqueued.map(({ country }) => country), [null, 'CH']);
+});
+
+Deno.test('nobody learns from the answer to an event if a site exists', async () => {
+  const { call, enqueued } = createFixture();
+  const send = (site: string, url: string) =>
+    call('POST', '/analytics/collect', undefined, { site, id: crypto.randomUUID(), url });
+  const counted = await send('site_acme_public', 'https://acme.example/');
+  assertEquals([counted.status, counted.body], [200, { received: true }]);
+  assertEquals(await send('site_acme_public', 'https://other.example/'), counted);
+  assertEquals(await send('site_unknown', 'https://acme.example/'), counted);
+  assertEquals(enqueued.length, 1);
+});

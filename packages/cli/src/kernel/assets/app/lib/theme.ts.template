@@ -29,12 +29,21 @@ export function themeFontImports(id: string): readonly string[] {
   return result;
 }
 
+interface ConfiguredPreset {
+  readonly id: string;
+  readonly language: string;
+  readonly density: string;
+  readonly flavor: string | null;
+  readonly fontImports?: readonly string[];
+}
+
 /** Production routes depend only on the configured preset and font requests. */
 export function appTheme(): AppTheme {
+  const preset: ConfiguredPreset = configured;
   return {
-    id: configured.id,
-    preset: configured,
-    label: themeLabel(configured.id),
-    fontImports: themeFontImports(configured.id),
+    id: preset.id,
+    preset,
+    label: themeLabel(preset.id),
+    fontImports: preset.fontImports ?? themeFontImports(preset.id),
   };
 }

@@ -97,9 +97,9 @@ Opinionated widgets composed strictly from L0 to L3: chart cards, dashboard bloc
 and domain packs, plus the surfaces that let agents generate UI.
 
 - **Modular packs.** A pack is a first-party registry with its own catalog and copy bytes, such as
-  the planned `@netscript/charts` and `@netscript/blocks`. The CLI resolves pack items as
-  `<namespace>/<item>`, for example `@netscript/charts/line-chart`, alongside the core registry, and
-  loads a pack only when an item names it. Inside a pack, a bare dependency names another item in
+  the planned `@netscript/blocks`. The CLI resolves pack items as `<namespace>/<item>`, for example
+  `@netscript/blocks/overview`, alongside the core registry, and loads a pack only when an item
+  names it. Inside a pack, a bare dependency names another item in
   the same pack; `@netscript/fresh-ui/<item>` names a core item. The contract is `RegistryPack` in
   `@netscript/fresh-ui/registry-v2`.
 - **Pack CSS budgets.** `chartsCss` and `blocksCss` budget chart and block stylesheets. They are
@@ -114,7 +114,8 @@ and domain packs, plus the surfaces that let agents generate UI.
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | `@netscript/fresh-ui`                    | L0 and L1 runtime, authored DTCG token source and builder, core theme files, component registry, registry protocol, A2UI and MCP Apps | L0–L4  |
 | `@netscript/fresh-ui-themes`             | Generated theme preset stylesheets and metadata, the generated token catalog, theme documentation                                     | L2     |
-| `@netscript/charts`, `@netscript/blocks` | Modular registry packs (planned)                                                                                                      | L4     |
+| `@netscript/charts`                      | Imported package: the state machine of a chart, the chart engine, its marks, one component for each question, and their stylesheets   | L0–L2  |
+| `@netscript/blocks`                      | Modular registry pack (planned). Dashboard blocks that contain charts are L4                                                          | L4     |
 
 Registry copy bytes ship in generated, gzip-compressed carriers: one in `@netscript/fresh-ui` and
 one in `@netscript/fresh-ui-themes`. `FRESH_UI_REGISTRY_CONTENT` on `@netscript/fresh-ui/registry`

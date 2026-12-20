@@ -1,4 +1,5 @@
 import { join } from '@std/path';
+import { takeDocsRoot } from './docs-root.ts';
 
 export interface SymbolOmissionGroup {
   reason: string;
@@ -327,6 +328,17 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
       mode: 'entrypoints-only',
       reason:
         'The page maps the diagnostics root and eight typed config/composition subpaths while curating their primary APIs rather than every exported contract.',
+    },
+  },
+  {
+    name: 'charts',
+    packagePath: 'packages/charts',
+    docPath: 'docs/site/reference/charts/index.md',
+    packageName: '@netscript/charts',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason: 'All nineteen published entrypoints are maintained as one complete reference surface.',
     },
   },
   {
@@ -1334,7 +1346,32 @@ export async function checkDrift(mapping: unknown): Promise<number> {
   return 0;
 }
 
+/**
+ * Check the names that the pages in `docs/content/` use.
+ *
+ * The build writes their reference pages from the source, so those have no list that could be old.
+ */
+async function checkContentSymbols(): Promise<void> {
+  const docsRootUrl = new URL('../../../apps/docs/', import.meta.url);
+  const [{ assertUses, readRecords }, { readSite }, { siteOptions }] = await Promise.all([
+    import(new URL('tasks/agent-files.ts', docsRootUrl).href),
+    import(new URL('content/site.ts', docsRootUrl).href),
+    import(new URL('tasks/options.ts', docsRootUrl).href),
+  ]);
+  const { pages } = await readSite(await siteOptions());
+  const reference = await readRecords();
+  assertUses(pages, reference);
+  console.log(
+    `Symbols and commands of docs/content: PASS (${pages.length} pages, ` +
+      `${reference.modules.length} modules, ${reference.commands.length} commands)`,
+  );
+}
+
 if (import.meta.main) {
+  if (takeDocsRoot(Deno.args).docsRoot === 'docs/content') {
+    await checkContentSymbols();
+    Deno.exit(0);
+  }
   const referenceDocPaths = await discoverReferencePagePaths();
   const coverageErrors = validateReferencePageCoverage(
     referenceDocPaths,

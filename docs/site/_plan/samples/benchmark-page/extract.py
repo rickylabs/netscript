@@ -97,7 +97,7 @@ def main(table, results):
         if row["mode"] == "batteries":
             cell.update(full_application(row, receipt))
         cells.setdefault(key, {})[app] = cell
-    kept = {name: before[name] for name in ("database", "series", "labels")}
+    kept = {name: before[name] for name in ("database", "series", "labels", "web", "runtimes", "lighthouse", "features", "support")}
     body = {**kept, "cells": cells, "cold": before["cold"]}
     (HERE / "data.json").write_text(json.dumps(body, separators=(",", ":"), ensure_ascii=False))
     print({key: len(stacks) for key, stacks in cells.items()})

@@ -1,0 +1,23 @@
+erDiagram
+  AuthUser {
+    String id PK
+    String email UK
+    String name
+    Boolean emailVerified
+  }
+  AuthSession {
+    String id PK
+    String userId FK
+    String token UK
+    DateTime expiresAt
+    String ipAddress
+  }
+  AuthAccount {
+    String id PK
+    String userId FK
+    String providerId
+    String accountId
+    String scope
+  }
+  AuthUser ||--o{ AuthSession : "signs in with"
+  AuthUser ||--o{ AuthAccount : "is linked to"

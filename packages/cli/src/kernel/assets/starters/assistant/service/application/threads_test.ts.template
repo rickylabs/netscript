@@ -1,0 +1,25 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import { AssistantConflictError, AssistantValidationError } from './errors.ts';
+import { createThreads, type ThreadStore } from './threads.ts';
+
+Deno.test('threads.remove refuses busy threads and threads used by a task with CONFLICT', async () => {
+  let outcome: 'busy' | 'used-by-task' | 'not-found' = 'busy';
+  const store: ThreadStore = {
+    list: () => Promise.resolve({ rows: [], hasMore: false }),
+    get: () => Promise.resolve(null),
+    rename: () => Promise.resolve(null),
+    remove: () => Promise.resolve({ ok: false, reason: outcome }),
+  };
+  const threads = createThreads(store);
+
+  await assertRejects(() => threads.remove('u-1', 't-1'), AssistantConflictError);
+  outcome = 'used-by-task';
+  await assertRejects(() => threads.remove('u-1', 't-1'), AssistantConflictError);
+  outcome = 'not-found';
+  assertEquals(await threads.remove('u-1', 't-1'), false);
+
+  await assertRejects(
+    () => threads.list('u-1', { limit: 10, cursor: 'bad' }),
+    AssistantValidationError,
+  );
+});

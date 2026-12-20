@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import type { VNode } from 'preact';
 import {
   Alert,
@@ -223,10 +224,10 @@ function renderDemo(name: string): VNode | null {
     case 'icon-button':
       return (
         <div class='ns-gallery-row'>
-          <IconButton icon='✓' label='Approve' variant='primary' />
-          <IconButton icon='⟳' label='Retry' variant='outline' />
-          <IconButton icon='✕' label='Dismiss' variant='ghost' />
-          <IconButton icon='≠' label='Delete' variant='destructive' />
+          <IconButton icon={<Icon name='check' />} label='Approve' variant='primary' />
+          <IconButton icon={<Icon name='rotate-cw' />} label='Retry' variant='outline' />
+          <IconButton icon={<Icon name='x' />} label='Dismiss' variant='ghost' />
+          <IconButton icon={<Icon name='trash' />} label='Delete' variant='destructive' />
         </div>
       );
     case 'input':

@@ -24,49 +24,90 @@ second maintained component inventory. Tests include changed-input and added-com
 
 ## Theme builder
 
-`/create/` is a two-pane builder: a sticky control panel beside a large live preview of four
-Northwind screens (`screens/`: overview with KPIs and a chart, orders, order detail and an open
-command palette). The screens compose copy-mode registry components through `@app/components/ui/`
-and the `SidebarToggle` island; `preview.css` adds only layout glue with `--ns-*` tokens.
+`/create/` shows the settings beside a live preview of five Acme screens (`screens/`): overview,
+orders, one order, fifteen tasks of a shop, and an open command palette. `shop_test.ts` checks that
+the numbers on them agree. The screens compose copy-mode registry components through
+`@app/components/ui/` and the `SidebarToggle` island; `preview.css` adds only layout glue with
+`--ns-*` tokens. On a wide screen the preview is laid out at 1,040 px or more and drawn smaller, so it
+shows the desktop layout. Up to 1,100 px the settings follow the preview. A part of the preview
+stays visible above them, from the title of the screen on, and a bar at the bottom holds a link to the
+settings, undo, the choice of the command and the copy button.
 
-Every control is a native radio group inside an exclusive `<details name>` disclosure, so the panel
-is keyboard operable without custom widgets. Theme cards carry their build-time code, label and
-facets as data attributes, and their thumbnails read the preset's resolved light and dark colors
-from inline `--sw-*` properties. The default page and the link of a theme therefore need no catalog
-request. The accent, base gray, radius, density and type pickers select the closest shipped preset
-with the chosen value (same design language first, then the most matching facets); the CLI cannot
-reproduce arbitrary combinations, so the builder never invents one. The icon picker is live: the
-preview renders through `IconProvider`, and a non-default set joins the code. Scheme and screen are preview-only choices; share links
-intentionally omit `screen` and `scheme` so a shared URL remains a portable preset.
+| Module                       | Holds                                                                                              |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `builder-page.ts`            | The HTML of the page, from the catalog. `SETTING_GROUPS` lists the groups and rows of the settings |
+| `builder-state.ts`           | History, locks and shuffle. Plain functions without a document                                     |
+| `builder-search.ts`          | Finds matching settings and restores the panel when cleared. Loads on the first search             |
+| `builder-panel.ts`           | One open group at a time, the search field, the list of all themes and the code field              |
+| `builder-narrow.ts`          | The order of the page on a narrow screen, and the part of the preview that stays visible           |
+| `builder.ts`                 | Connects the page, the state and the preview                                                       |
+| `brand.ts`, `brand-panel.ts` | The check of the colors, and its result in the panel                                               |
+
+Every choice is a native radio group inside a `<details>` row, so the keyboard operates the panel
+without custom widgets. Theme cards carry their code, label and facets as data attributes, and their
+thumbnails read the resolved light and dark colors of the preset from inline `--sw-*` properties, and
+the corners, gaps, borders and hard shadow of its cards from `--th-*`. The
+default page and the link of a theme therefore need no catalog request.
+
+- **Rows.** A row shows its current value. A button puts a changed setting back to the value of the
+  theme, and the header of a group with more settings counts its changes. A new setting needs an entry in
+  `SETTING_GROUPS`. `generate_test.ts` fails when a setting of the theme code has no row.
+- **Gray, tint and page.** These rows hold the settings `gray`, `tint` and `ground` of the theme
+  code. The slider writes a gray of its own as `hue-0` to `hue-359`. The pictures of the choices come
+  from `deriveSurfaceColors`, the function that also computes the theme: the generator calls it and
+  stores the colors in the catalog (`surface-samples.ts`). For each theme it also stores the choices
+  that come closest to the grays of that theme. A lock needs them, because a theme has no such
+  setting of its own.
+- **Locks and shuffle.** Shuffle draws a theme, a brand color and an icon set at random, and often a
+  gray, a tint and a page with them. A locked row
+  keeps the value that it shows, also when that value came from the theme or follows from the brand
+  color. The lock writes it into the code as soon as another theme or brand color would change it.
+  This holds for a theme card, shuffle, a theme id and an earlier `ns1_` code. A full theme code
+  replaces everything.
+- **Invalid colors.** `readColor` reads a color before it becomes a setting, so a setting always
+  holds a hex value. Text that is not a color stays in its field with a message, and the look, the
+  code and the history do not change.
+- **Undo.** The history holds the theme and its settings. Moves of a color picker and of the hue slider
+  are one step.
+  Light or dark, the screen and the width belong to the preview. They have no step, and a shared link
+  leaves them out.
+- **Facets.** Color, corners, density and fonts are properties of the shipped themes. These
+  rows select the closest theme with the chosen value: the same design language first, then the most
+  matching facets. The theme code cannot hold these values on their own.
+- **Contrast.** "Check the contrast" measures the registered color pairs of the theme: text, focus
+  ring and fills. The line then says how many of them have enough contrast, and the table below it
+  shows each one with its minimum. The check loads when the reader opens it. `brand_test.ts` runs the
+  same check for every theme.
+- **Commands.** "Use this theme" holds the command for a new app, the one for an existing app and a
+  prompt for a coding agent. The bar copies the one that is chosen there.
 
 One theme code holds the theme, the colors and the icon set, so every command on the page has one
 argument. `src/tokens/theme/theme-code.ts` of Fresh UI defines its format for the builder and the CLI.
-A code replaces every choice; a theme card or a theme id keeps the colors. `preset.ts` loads with the
+A code replaces every choice; a theme card or a theme id keeps the other settings. `preset.ts` loads with the
 first own setting, and the CLI's codec of the earlier `ns1_` codes only for such a code.
-`COMPONENT_STYLES` is the style
-extension seam; Utility is the sole shipped anatomy, and the component style and menu pickers show a
-designed "coming with the style" state until real registry styles exist. The
-preview loads the fonts of the chosen theme from `docs/site/assets/fonts/themes/`, with the weights
-that a generated app imports, and sends no request to a font provider. `theme-fonts.ts` downloads
-the files and writes one stylesheet per theme; run it after `registry/theme/fonts.json` changes. A
-test compares the two. Native desktop and MCP host actions are represented by explicit
+
+The preview loads the fonts of the chosen theme from `docs/site/assets/fonts/themes/`, with the
+weights that a generated app imports, and sends no request to a font provider. `theme-fonts.ts`
+downloads the files and writes one stylesheet per theme; run it after `registry/theme/fonts.json`
+changes. A test compares the two. Native desktop and MCP host actions are represented by explicit
 browser examples, with their host boundary documented.
 
-"Your color" runs `generateBrandTheme`, the function behind `netscript ui:theme`, so the preview
-shows the block that the command writes. `brand.ts` holds it together with Color.js, about 95 KB of
-JavaScript, and loads with the first color, together with `brand-panel.ts`, which shows the result
+Every setting of the color group runs `generateBrandTheme`, the function behind `netscript ui:theme`,
+so the preview shows the block that the command writes. `brand.ts` holds it together with Color.js,
+about 130 KB of JavaScript (57 KB compressed), and loads with the first own setting, together with `brand-panel.ts`, which shows the result
 in the panel. The function reads the stylesheet that an app starts with, so the build also publishes each preset as `presets/<id>.source.txt`, before the site compiles
 it. The builder sends the accepted block to the preview, so the two cannot differ. It
 accepts every opaque color that is written as a value, so no `var()`, `calc()` or `color-mix()`.
 Where the color has too little contrast, the function takes the closest shade that passes, and the
-panel lists these shades. If the function does not load, the theme applies without the color. The
-code holds the color in hex, however it was entered.
+panel lists these shades. If the function does not load, the theme applies without these settings,
+and the code keeps them. The code holds a color in hex, however it was entered.
 
-The commands run the CLI with `deno run`, at the version in the release tag of the docs channel.
+The commands run the CLI with `deno run`, at the newest published version of the docs channel.
 
-The preview iframe receives `ns-builder-state` messages and re-renders in place; it reports
-`ns-preview-ready`, `ns-preview-screen` (in-preview navigation) and `ns-doc-preview-size` (component
-reference pages grow to their content). `check:fresh-ui` and `generate_test.ts` fail when a
+The preview iframe receives `ns-builder-state` messages. A theme, a color, and light or dark change
+only stylesheets; a screen or an icon set renders again. It reports `ns-preview-ready`,
+`ns-preview-failed` (the builder tells the reader), `ns-preview-screen` (in-preview navigation) and
+`ns-doc-preview-size` (component reference pages grow to their content). `check:fresh-ui` and `generate_test.ts` fail when a
 registered theme, flavor or icon set is missing from the builder; the browser census renders every
 preset in light and dark.
 
@@ -76,25 +117,31 @@ are static; publishing the built directory requires no application server.
 ## Payload policy
 
 `payload-budgets.ts` keeps the component CSS ceiling and the builder ceilings together. The site
-build's `check:fresh-ui` measures the static import closure of the builder, preview bootstrap and
-default overview screen, including shared chunks. JavaScript is limited to 120,000 raw / 38,600 gzip bytes;
-compact preset metadata to 16,000 raw / 4,000 gzip bytes. Gzip is measured per response. The browser
-budget test also counts the docs shell scripts and every actual script request from the iframe.
+build's `check:fresh-ui` measures two static import closures, including shared chunks: the builder
+with the preview bootstrap, and what the first use of the preview adds (Preact, the icon sets and the
+default screen). Each has its own ceiling. The check also compares the preview page with the screen
+that the build rendered, and limits the size of this HTML and of the compact preset metadata. Gzip
+is measured per response. The browser budget test also counts the docs shell scripts and every actual script request from the iframe.
 The docs search palette script loads on the first search, so it is never an initial request.
 The full documentation catalog, preset codec and unrelated component examples must remain absent
 from initial requests. Budget negative controls fail raw and gzip independently.
 
 `presets.json` contains only preset identity, precomputed codes and displayed token values.
 `catalog.json` remains available for the reference census, without a runtime dependency. Native
-Deno code splitting generates one lazy module per Northwind screen and per component example; the
+Deno code splitting generates one lazy module per Acme screen and per component example; the
 builder page skips the docs tab and table-of-contents scripts. All chunks and CSS are static
 deployment assets. Adding a component needs its registry entry and an example, not a maintained
 preview inventory.
 
-## Remaining independent pickers
+## Add a setting
 
-Only Utility anatomy ships today. Add another style to `COMPONENT_STYLES` with its actual registry
-entry and resolver mapping, then replace the "coming with the style" states and add parity tests.
-Font family and menu style stay preset-owned until the CLI resolver and the static preview can
-reproduce an independent value. Preserve round-trip import validation; never silently discard
-unsupported axes.
+1. Add the setting to the theme code in `src/tokens/theme/theme-code.ts` of Fresh UI, with the CLI
+   commands that write it.
+2. Add its row to `SETTING_GROUPS` and to its group in `builder-page.ts`, with a lock and a button
+   that goes back to the theme. Add it to shuffle in `builder-state.ts`.
+3. Let the preview draw it, so that the page shows what the commands write.
+
+The preset names its component style. The preview loads the same stylesheets that `ui:apply` adds
+to the app. Bloom, Brutal, Cupertino, Tonal, Fluent and Liquid each have their own style. Other presets
+use the shared Utility rules.
+A code with an unknown setting or value fails with a message. The builder never drops a part of it.

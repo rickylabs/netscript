@@ -2,8 +2,7 @@
  * @component Dropzone
  * @layer 2
  * @depends theme-seed
- * @description File-drop affordance — a dashed drop target with icon, label,
- * hint, and reusable file ingest for drag-drop, focused paste, and picker input.
+ * @description Area that takes files by drag and drop. A click opens the file dialog.
  */
 
 import type {
@@ -13,6 +12,7 @@ import type {
   TargetedEvent,
   VNode,
 } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -234,7 +234,7 @@ export function Dropzone(
       onPaste={handlePaste}
     >
       <span class='ns-dropzone__icon' data-part='icon' data-scope='dropzone' aria-hidden='true'>
-        {icon ?? '↑'}
+        {icon ?? <Icon name='upload' />}
       </span>
       <span class='ns-dropzone__label' data-part='label' data-scope='dropzone'>{label}</span>
       {hint

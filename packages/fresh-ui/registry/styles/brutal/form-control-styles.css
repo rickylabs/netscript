@@ -1,0 +1,46 @@
+:is(.ns-input, .ns-select, .ns-textarea):not([data-form-fields] *) {
+  --ns-component-input-height: var(--ns-space-11);
+  font-family: var(--ns-font-data);
+  font-size: var(--ns-text-body);
+  border-width: 2px;
+  &:not(:disabled) {
+    border-color: var(--ns-border-control);
+    &:hover {
+      box-shadow: min(3px, var(--ns-shadow-control-x)) min(3px, var(--ns-shadow-control-y))
+        var(--ns-control-shadow-color);
+    }
+    &:focus {
+      border-color: var(--ns-ink);
+      box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-ring);
+    }
+    &[data-invalid='true'] {
+      border-color: var(--ns-destructive);
+      box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-destructive);
+      &:focus {
+        box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-ring);
+      }
+    }
+  }
+  @media (forced-colors: active) {
+    &:focus-visible {
+      outline: 2px solid Highlight;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+.ns-select:not([data-form-fields] *, [size], [multiple]):dir(ltr) {
+  --ns-input-pad-end: var(--ns-space-10);
+  @media (forced-colors: none) {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 40%, currentColor 41% 59%, transparent
+      60%), linear-gradient(-45deg, transparent 40%, currentColor 41% 59%, transparent 60%);
+    background-size: 6px 6px;
+    background-position: right 21px center, right 15px center;
+    background-repeat: no-repeat;
+  }
+}
+.ns-textarea:not([data-form-fields] *) {
+  min-height: 92px;
+}

@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from '@std/assert';
 import type { JobHandlerDefinition } from '@netscript/plugin-workers-core';
+import { renderJobs } from './rendered-shop.ts';
 
 interface RpcOptions {
   context: { signal: AbortSignal };
@@ -20,36 +21,8 @@ interface WorkerModule {
   createFulfilOrderJob(ports: Ports): JobHandlerDefinition<{ orderId: number }>;
 }
 
-async function worker(): Promise<WorkerModule> {
-  let source = await Deno.readTextFile(
-    new URL(
-      '../../src/kernel/assets/starters/shop/background/fulfil-order.ts.template',
-      import.meta.url,
-    ),
-  );
-  // Isolate the default client composition; the complete generated workspace checks its real contract.
-  source = source.replace(
-    /import \{[^}]*\} from '[^']*\/shop\.contract\.ts';/,
-    'const ShopContractV1 = {};',
-  );
-  source = source.replace(
-    'export const fulfilOrderJob = createFulfilOrderJob();',
-    'export const fulfilOrderJob = undefined;',
-  );
-  for (
-    const specifier of [
-      '@netscript/plugin-workers-core',
-      '@netscript/plugin-sagas-core/contracts/v1',
-      '@netscript/sdk/client',
-      'zod',
-    ]
-  ) {
-    source = source.replaceAll(`'${specifier}'`, JSON.stringify(import.meta.resolve(specifier)));
-  }
-  return await import(
-    'data:application/typescript;base64,' + new TextEncoder().encode(source).toBase64()
-  );
-}
+const JOB = 'workers/jobs/fulfil-order.ts';
+
 /** A shop and a saga that accept every step. It keeps the steps that the job asks for. */
 function ports(): Ports & { steps: string[] } {
   const steps: string[] = [];
@@ -76,7 +49,8 @@ function ports(): Ports & { steps: string[] } {
 }
 
 Deno.test('fulfilment waits for the saga before it confirms the payment and ships', async () => {
-  const module = await worker();
+  await using shop = await renderJobs();
+  const module = await shop.load<WorkerModule>(JOB);
   const dependencies = ports();
   const { steps } = dependencies;
   let reads = 0;
@@ -103,7 +77,8 @@ Deno.test('fulfilment waits for the saga before it confirms the payment and ship
 });
 
 Deno.test('a repeated job for a shipped order changes nothing', async () => {
-  const module = await worker();
+  await using shop = await renderJobs();
+  const module = await shop.load<WorkerModule>(JOB);
   const dependencies = ports();
   dependencies.fulfilment.advance = ({ step }) => {
     assertEquals(step, 'start');
@@ -121,7 +96,8 @@ Deno.test('a repeated job for a shipped order changes nothing', async () => {
 });
 
 Deno.test('a repeated job continues with an order that is already paid', async () => {
-  const module = await worker();
+  await using shop = await renderJobs();
+  const module = await shop.load<WorkerModule>(JOB);
   const dependencies = ports();
   const { advance } = dependencies.fulfilment;
   dependencies.fulfilment.advance = async (input, options) => {
@@ -139,7 +115,8 @@ Deno.test('a repeated job continues with an order that is already paid', async (
 });
 
 Deno.test('fulfilment does not confirm the payment when the saga refuses or fails', async () => {
-  const module = await worker();
+  await using shop = await renderJobs();
+  const module = await shop.load<WorkerModule>(JOB);
   for (
     const [sagas, message] of [
       [{ publish: () => Promise.resolve({ published: false }) }, 'did not accept'],
@@ -165,7 +142,8 @@ Deno.test('fulfilment does not confirm the payment when the saga refuses or fail
 });
 
 Deno.test('fulfilment stops when the first call to the shop is cancelled', async () => {
-  const module = await worker();
+  await using shop = await renderJobs();
+  const module = await shop.load<WorkerModule>(JOB);
   const dependencies = ports();
   const controller = new AbortController();
   const started = Promise.withResolvers<void>();
@@ -194,7 +172,8 @@ Deno.test('fulfilment stops when the first call to the shop is cancelled', async
 });
 
 Deno.test('fulfilment does not confirm or ship after a cancelled saga publication', async () => {
-  const module = await worker();
+  await using shop = await renderJobs();
+  const module = await shop.load<WorkerModule>(JOB);
   const dependencies = ports();
   const controller = new AbortController();
   dependencies.sagas.publish = (_input, options) => {

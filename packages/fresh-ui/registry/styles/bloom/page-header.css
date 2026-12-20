@@ -1,0 +1,18 @@
+.ns-page-header .ns-page-header__title {
+  font-size: min(var(--ns-text-display), 7.2vw);
+  line-height: 1;
+  font-weight: var(--ns-weight-display);
+  letter-spacing: -0.055em;
+}
+.ns-page-header__intro > .ns-page-header__description {
+  order: -1;
+  font-size: var(--ns-text-base);
+}
+.ns-page-header__heading {
+  flex-wrap: wrap;
+}
+@media (width <= 48rem) {
+  .ns-page-header .ns-page-header__title {
+    font-size: min(13vw, 4rem);
+  }
+}

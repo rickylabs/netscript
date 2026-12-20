@@ -230,6 +230,21 @@ jobs:
             .llm/tmp/preview-provenance.json
           if-no-files-found: ignore
 
+  start-docs-build:
+    needs: publish-preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Build the documentation with the published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST \
+            "/repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/dispatches" \
+            -f ref=main
+
   dispatch-pinned-e2e:
     needs: [verify-tag-identity, publish-preview]
     if: startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript'

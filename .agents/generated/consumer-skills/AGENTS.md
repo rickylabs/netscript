@@ -32,6 +32,7 @@ Skills are addressed by their registered name. Call the skill by name and its bo
 
 - Call the `netscript` skill to route an unfamiliar NetScript task.
 - Call the `netscript-build` skill before scaffolding, adding, or generating contracts, services, database assets, plugins, or UI.
+- Call the `netscript-design-review` skill to grade Figma frames or a running app against references and verify revisions.
 - Call the `netscript-design` skill for theme choice, visual design, compatible on-theme UI, and design self-audits.
 - Call the `netscript-operate` skill for health, failures, recent runs, documentation lookup, and performance evidence.
 - Call the `aspire` skill for AppHost lifecycle, resources, dashboards, logs, spans, and traces.

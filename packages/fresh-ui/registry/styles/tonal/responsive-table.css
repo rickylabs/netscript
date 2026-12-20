@@ -1,0 +1,62 @@
+/* Keep page colour between the rows. */
+.ns-responsive-table__table {
+  background: var(--ns-bg);
+}
+
+.ns-responsive-table__header {
+  text-transform: none;
+  font-family: var(--ns-font-label);
+}
+
+.ns-responsive-table__body > .ns-responsive-table__row[data-state='selected'] {
+  --ns-table-paint: var(--ns-primary-container);
+  --ns-card-fg: var(--ns-primary-on-container);
+  --ns-muted-fg: var(--ns-primary-on-container);
+}
+
+@container ns-table (width > 30rem) {
+  .ns-responsive-table__cell {
+    block-size: calc(var(--ns-table-row-height) + var(--ns-space-5));
+  }
+
+  .ns-responsive-table__row:first-child .ns-responsive-table__cell:first-child {
+    border-start-start-radius: var(--ns-radius-card);
+  }
+  .ns-responsive-table__row:first-child .ns-responsive-table__cell:last-child {
+    border-start-end-radius: var(--ns-radius-card);
+  }
+  .ns-responsive-table__row:last-child .ns-responsive-table__cell:first-child {
+    border-end-start-radius: var(--ns-radius-card);
+  }
+  .ns-responsive-table__row:last-child .ns-responsive-table__cell:last-child {
+    border-end-end-radius: var(--ns-radius-card);
+  }
+}
+
+/* Rows supply the surface of a table card. */
+.ns-card:has(> .ns-responsive-table):where(:not(:has(> .ns-card__body), [data-interactive='true'])) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+
+  & > :is(.ns-card__header, .ns-card__footer) {
+    padding-inline: 0;
+  }
+
+  & > .ns-card__header {
+    padding-block: 0 var(--ns-space-2);
+  }
+}
+
+@container ns-table (width <= 30rem) {
+  .ns-responsive-table__row:first-child {
+    border-start-start-radius: var(--ns-radius-card);
+    border-start-end-radius: var(--ns-radius-card);
+  }
+
+  .ns-responsive-table__row:last-child {
+    border-end-start-radius: var(--ns-radius-card);
+    border-end-end-radius: var(--ns-radius-card);
+  }
+}

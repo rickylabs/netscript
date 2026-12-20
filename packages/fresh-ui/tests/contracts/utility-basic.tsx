@@ -84,6 +84,14 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['glyph'],
     attributes: ['data-variant', 'data-size', 'data-state'],
   },
+  ...(['xs', 'sm', 'md', 'lg'] as const).map((size) => ({
+    component: 'icon-button',
+    props: ['size', 'done', 'doneLabel'],
+    scenario: `done/${size}`,
+    render: () => <IconButton label='Copy' icon='★' size={size} done doneLabel='Copied' />,
+    parts: ['glyph', 'status'],
+    attributes: ['data-variant', 'data-size', 'data-state'],
+  })),
   {
     component: 'theme-toggle',
     props: [],
@@ -189,6 +197,13 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['icon', 'label', 'kbd'],
   },
   {
+    component: 'search',
+    props: ['end'],
+    scenario: 'end control',
+    render: () => <Search end={<button type='button'>Account</button>} />,
+    parts: ['frame', 'icon', 'label', 'kbd', 'end'],
+  },
+  {
     component: 'dropzone',
     props: [],
     scenario: 'picker',
@@ -230,16 +245,29 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
   },
   ...(['subtle', 'strong', 'outline'] as const).map((emphasis) => ({
     component: 'badge',
-    props: ['emphasis', 'iconStart'],
+    props: ['emphasis', 'iconStart', 'preferDot'],
     scenario: `icon/${emphasis}`,
     render: () => (
-      <Badge variant='warning' emphasis={emphasis} iconStart={<Icon name='alert-triangle' />}>
+      <Badge
+        variant='warning'
+        emphasis={emphasis}
+        preferDot
+        iconStart={<Icon name='alert-triangle' />}
+      >
         Awaiting payment
       </Badge>
     ),
     parts: ['icon', 'dot', 'label'],
-    attributes: ['data-variant', 'data-emphasis'],
+    attributes: ['data-variant', 'data-emphasis', 'data-prefer-dot'],
   })),
+  {
+    component: 'badge',
+    props: ['dot'],
+    scenario: 'count',
+    render: () => <Badge dot={false}>12</Badge>,
+    parts: ['label'],
+    attributes: ['data-variant', 'data-emphasis'],
+  },
   {
     component: 'badge',
     props: [],
@@ -394,6 +422,36 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     ),
     parts: ['body', 'actions'],
   },
+  ...(['inline', 'stacked'] as const).flatMap((layout) =>
+    (['card', 'plain'] as const).map((variant) => ({
+      component: 'filter-form',
+      props: ['layout', 'variant', 'title', 'search', 'active', 'count', 'closeLabel'],
+      scenario: `${layout}/${variant}`,
+      render: () => (
+        <FilterForm
+          layout={layout}
+          variant={variant}
+          title='Filters'
+          count={1}
+          search={<Input type='search' name='search' aria-label='Search orders' />}
+          active={
+            <FilterForm.Active clearHref='/orders'>
+              <FilterForm.Chip label='Status: Paid' href='/orders' />
+            </FilterForm.Active>
+          }
+        >
+          <FilterForm.Body>
+            <Input name='status' aria-label='Status' />
+          </FilterForm.Body>
+          <FilterForm.Actions>
+            <Button type='submit'>Apply</Button>
+          </FilterForm.Actions>
+        </FilterForm>
+      ),
+      parts: ['title', 'search', 'panel', 'header', 'body', 'actions', 'active', 'chip'],
+      attributes: ['data-layout', 'data-variant'],
+    }))
+  ),
   {
     component: 'panel',
     props: [],

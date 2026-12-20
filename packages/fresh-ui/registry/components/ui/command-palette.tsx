@@ -2,7 +2,8 @@
  * @component CommandPalette
  * @layer 2
  * @depends theme-seed, kbd, spinner
- * @description Local grouped command search composed from native Dialog and the existing Combobox.
+ * @description Search and commands in groups, in a dialog or in the page. Your app opens it, for
+ * example with a shortcut.
  */
 import type { VNode } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';
@@ -22,8 +23,8 @@ export interface CommandItem {
   id: string;
   /** Visible label, also included in local search. */
   label: string;
-  /** Optional legacy text glyph. */
-  icon?: string;
+  /** Optional icon before the label. */
+  icon?: Renderable;
   /** Optional trailing path/hash hint. */
   hash?: string;
   /** Optional informational kind tag. */
@@ -155,7 +156,7 @@ export function CommandPalette({
           <kbd>↵</kbd> to open
         </span>
         <span>
-          <kbd>esc</kbd> to close
+          <kbd>esc</kbd> {scrim ? 'to close' : 'to clear'}
         </span>
       </>
     )

@@ -2,7 +2,7 @@
  * @component Input
  * @layer 2
  * @depends theme-seed
- * @description Generic text input with semantic token-driven states.
+ * @description Single-line text field with an error state.
  */
 
 import type { HTMLInputTypeAttribute, InputHTMLAttributes, VNode } from 'preact';
@@ -33,6 +33,7 @@ export function Input(
     : props;
   const control = (
     <input
+      aria-invalid={error || undefined}
       {...attributes}
       class={cn('ns-input', className)}
       data-invalid={error ? 'true' : undefined}

@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--ns-input-border);
-  border-radius: var(--ns-radius-sm);
+  border-radius: var(--ns-radius-checkbox, var(--ns-radius-sm));
   background: var(--ns-surface);
   color: transparent;
   transition:
@@ -29,7 +29,7 @@
   border-color: var(--ns-destructive);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='checkbox'][data-part='indicator'] {
     width: var(--ns-size-checkbox);

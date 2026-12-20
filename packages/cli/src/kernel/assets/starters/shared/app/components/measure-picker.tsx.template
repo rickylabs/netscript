@@ -1,0 +1,32 @@
+/** Only show the measure switch once its buttons can respond. */
+import { useEffect, useState } from 'preact/hooks';
+import { Button } from '@app/components/ui/button.tsx';
+import { ButtonGroup } from '@app/components/ui/button-group.tsx';
+
+export function MeasurePicker<T extends string>(
+  { options, value, onPick }: {
+    options: readonly T[];
+    value: T;
+    onPick: (value: T) => void;
+  },
+) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  if (!ready) return null;
+  return (
+    <ButtonGroup aria-label='Chart measure'>
+      {options.map((label) => (
+        <Button
+          key={label}
+          type='button'
+          size='sm'
+          variant={label === value ? 'primary' : 'outline'}
+          aria-pressed={label === value}
+          onClick={() => onPick(label)}
+        >
+          {label}
+        </Button>
+      ))}
+    </ButtonGroup>
+  );
+}

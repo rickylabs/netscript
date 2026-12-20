@@ -1,0 +1,55 @@
+import { Facts, Price, ProductCard } from '@app/components/ui/mod.ts';
+import { appRoutes } from '@app/router.ts';
+import type { PurchaseLine } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+/** Products with their quantity and price, for a summary or an order. */
+export function PurchaseLines(
+  { lines, currency, locale }: {
+    lines: readonly PurchaseLine[];
+    currency: string;
+    locale?: string;
+  },
+) {
+  return (
+    <ul class='store-lines'>
+      {lines.map((line) => (
+        <li key={line.variantId}>
+          <ProductCard.Picture src={line.image} />
+          <div>
+            <a href={appRoutes.product.href({ path: { slug: line.slug } })}>{line.productName}</a>
+            <span class='store-muted'>{line.variantName}</span>
+            <span class='store-muted'>Quantity {line.quantity}</span>
+          </div>
+          <Price amount={line.total} currency={currency} locale={locale} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The sum at the end of a cart or an order. */
+export function Totals(
+  { amount, refunded = 0, currency, locale, label = 'Total' }: {
+    amount: number;
+    /** The part of the amount that the customer got back. */
+    refunded?: number;
+    currency: string;
+    locale?: string;
+    label?: string;
+  },
+) {
+  return (
+    <Facts>
+      <Facts.Row label='Subtotal'><Price amount={amount} currency={currency} locale={locale} /></Facts.Row>
+      <Facts.Row label='Shipping'>Free</Facts.Row>
+      <Facts.Row label={label} strong>
+        <Price amount={amount} currency={currency} locale={locale} />
+      </Facts.Row>
+      {refunded > 0 && (
+        <Facts.Row label='Refunded'>
+          <Price amount={refunded} currency={currency} locale={locale} />
+        </Facts.Row>
+      )}
+    </Facts>
+  );
+}

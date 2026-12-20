@@ -94,7 +94,7 @@
 }
 
 .ns-pill[aria-pressed='true'] {
-  color: var(--ns-primary);
+  color: var(--ns-primary-text);
   border-color: var(--ns-primary-border);
   background: var(--ns-primary-subtle);
 }
@@ -174,7 +174,7 @@
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='prompt-input'][data-part='root'] {

@@ -1,0 +1,8 @@
+/** Versions of the analytics API. Add `v2` next to `v1` so existing callers keep working. */
+import { type AnalyticsV1Dependencies, createAnalyticsV1 } from './routers/v1.ts';
+
+export function createRouter(dependencies: AnalyticsV1Dependencies) {
+  return { v1: { analytics: createAnalyticsV1(dependencies) } };
+}
+
+export type Router = ReturnType<typeof createRouter>;

@@ -1,0 +1,35 @@
+import type { CheckoutStatus, CheckoutStep } from '@{{projectName}}/contracts';
+
+/** The states that a checkout passes on its way to an order. */
+const PATH = ['open', 'reserved', 'paid', 'placed'] as const;
+/** The place on that path after each step. */
+const AFTER = { reserve: 1, pay: 2, place: 3 } as const;
+
+/** A checkout that is not complete after this time is undone, so it does not keep the stock. */
+export const CHECKOUT_LIFETIME = 30 * 60_000;
+
+export const EXPIRED = 'The checkout took too long and was stopped. You pay nothing. Place the order again.';
+
+/** The checkout is not at the place where this step starts. */
+export class CheckoutStepError extends Error {
+  override readonly name = 'CheckoutStepError';
+  constructor(readonly status: CheckoutStatus, readonly step: CheckoutStep) {
+    super(`The step "${step}" is not possible for a checkout with the status "${status}".`);
+  }
+}
+
+/**
+ * What a step means for a checkout: `do` it, or it is `done`, or the checkout is `undone`.
+ *
+ * A job can run twice, so a step that has already happened is not an error.
+ */
+export function stepState(
+  status: CheckoutStatus,
+  step: Exclude<CheckoutStep, 'cancel'>,
+): 'do' | 'done' | 'undone' {
+  if (status === 'cancelling' || status === 'cancelled') return 'undone';
+  const missing = AFTER[step] - PATH.indexOf(status);
+  if (missing <= 0) return 'done';
+  if (missing > 1) throw new CheckoutStepError(status, step);
+  return 'do';
+}

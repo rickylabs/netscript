@@ -26,9 +26,9 @@
 }
 
 .ns-search__icon {
+  display: inline-flex;
   flex-shrink: 0;
   font-size: var(--ns-text-base);
-  line-height: 1;
 }
 
 .ns-search__label {
@@ -58,13 +58,36 @@
   line-height: 1;
 }
 
+/* The trigger spans the frame and leaves the last column to the end control, so both look like one field. */
+.ns-search-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  width: 100%;
+  max-width: 18rem;
+}
+
+.ns-search-frame > .ns-search {
+  display: grid;
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: subgrid;
+  max-width: none;
+  padding-inline-end: var(--ns-space-1);
+}
+
+.ns-search-frame__end {
+  display: flex;
+  grid-area: 1 / 4;
+  align-items: center;
+  margin-inline-end: var(--ns-space-1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ns-search {
     transition: none;
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='search'][data-part='root'] {
     height: var(--ns-control-height);

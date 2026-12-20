@@ -144,7 +144,7 @@ jobs:
     if: >-
       !cancelled() && needs.classify.result != 'skipped'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_fresh_ui != 'false' }}
       SKIP_REASON: ${{ needs.classify.outputs.reason }}
@@ -312,6 +312,15 @@ jobs:
           --output .llm/tmp/gate-receipts/fresh-ui-browser/contract.receipt.json
           --child-report ../../.llm/tmp/gate-receipts/fresh-ui-browser/contract.report.json --
           --report-output ../../.llm/tmp/gate-receipts/fresh-ui-browser/contract.report.json
+      - name: Documentation theme without pictures
+        if: env.RUN == 'true'
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate fresh-ui-browser --id fresh-ui-docs-theme
+          --cwd tools/fresh-ui-browser
+          --output .llm/tmp/gate-receipts/fresh-ui-browser/docs-theme.receipt.json
+          --child-report test-results/theme/results.json --
+          -- --config theme.playwright.config.ts checks
       - name: Screenshots, axe and keyboard matrix
         if: env.RUN == 'true'
         run: >-

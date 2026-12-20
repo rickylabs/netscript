@@ -12,22 +12,22 @@ export const SCAFFOLD_ASPIRE_MODULES = {
 export const SCAFFOLD_ASPIRE_INTEGRATIONS = {
   POSTGRES: {
     PACKAGE_ID: 'Aspire.Hosting.PostgreSQL',
-    VERSION: '17.0.0',
+    VERSION: '17.0.2',
   },
   MYSQL: {
     PACKAGE_ID: 'Aspire.Hosting.MySql',
-    VERSION: '17.0.0',
+    VERSION: '17.0.2',
   },
   MSSQL: {
     PACKAGE_ID: 'Aspire.Hosting.SqlServer',
-    VERSION: '17.0.0',
+    VERSION: '17.0.2',
   },
   JAVASCRIPT: {
     PACKAGE_ID: 'Aspire.Hosting.JavaScript',
-    VERSION: '17.0.0',
+    VERSION: '17.0.2',
   },
   BROWSERS: {
     PACKAGE_ID: 'Aspire.Hosting.Browsers',
-    VERSION: '17.0.0-preview.1.26567.5',
+    VERSION: '17.0.2-preview.1.26615.6',
   },
 } as const;

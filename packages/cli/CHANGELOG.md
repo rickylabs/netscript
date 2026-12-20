@@ -2,13 +2,35 @@
 
 ## Unreleased
 
+- Switching component styles now updates stylesheets you installed on their own, such as
+  `form-control-styles`. If you edited a stylesheet, the command lists it and stops.
+- Each starter opens with its own theme. Use `init --preset` to choose another one. The shop shows
+  orders to ship, the assistant shows scheduled tasks alongside notes and analytics compares sources.
+- `agent init` includes `netscript-design-review` for comparing Figma frames and running apps with
+  reference screens.
+
+- `init --from` creates one of three complete applications: `shop`, `assistant` and `analytics`.
+  `init --list-starters` prints them. The earlier name `showcase` still selects `shop`.
 - `init --preset`, `ui:init --preset` and `ui:apply --preset` accept a theme code, which holds a theme,
   brand colors and an icon set. `ui:preset read` prints the code of an app. Earlier `ns1_` codes work.
 - `ui:theme` keeps the settings of earlier runs and records them in `components.json`. Before, each run
   replaced them. `--reset` goes back to the values of the theme. Settings from before this record are
   replaced, and the command says so.
+- `ui:theme` and theme codes set the gray (`--gray`, `--tint`), the page (`--ground`) and the fonts
+  (`--body`, `--heading`, `--label-font`, `--number-font`) of an app. The stylesheets of the fonts are
+  in `assets/theme-preset.json`. When `lib/theme.ts` of an older app does not read them, the command
+  prints the change that it needs.
 - `ui:apply --preset <theme>` keeps the recorded brand settings and calculates their shades again for
   the new theme. A theme code replaces them.
+- `init` records the components that it copies in `components.json` and `fresh-ui.lock.json`, so a new
+  application can update them and change their style later.
+- `ui:apply --preset` also installs the component style that a theme names. It stops before it writes
+  when that style changes a component file that you edited. `--only theme,font` keeps the components.
+- `ui:update` works after `ui:init`, `ui:apply` and `ui:add`. It stopped with "Registry target
+  collision: assets/tokens.css", because the lock held more than one theme.
+- Selecting another theme removes the unedited `DESIGN.md` and `SKILL.md` of the earlier one.
+- `fresh-ui.lock.json` no longer contains the contents of generated files, which made it 5 MB large.
+  Earlier lock files still work. An earlier CLI version cannot read the new file.
 
 ## 0.0.8
 
