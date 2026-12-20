@@ -1,0 +1,228 @@
+/** The own events of a site: how often each one happened, and the latest ones. */
+import {
+  Button,
+  EmptyState,
+  FilterForm,
+  PageHeader,
+  Pagination,
+  ResponsiveTable,
+  Select,
+} from '@app/components/ui/mod.ts';
+import type { Loaded } from '@app/lib/calls.ts';
+import { localeOf, shortTimeText } from '@app/lib/format.ts';
+import { countryNames, eventList, propertiesText } from '@app/lib/report-texts.ts';
+import { loadEvents, loadOverview, reportDaysOf } from '@app/lib/reports.ts';
+import { openSite, siteAddress } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { ReportDays } from '../../../../../../../contracts/versions/v1/analytics.contract.ts';
+import { RankedList } from '../../../../(_components)/ranked-list.tsx';
+import { ReportSection } from '../../../../(_components)/report-parts.tsx';
+import { ReportPeriod } from '../../../../(_components)/report-period.tsx';
+
+interface EventsProps {
+  readonly domain: string;
+  /** The address of this page. */
+  readonly address: string;
+  /** The address of the page that explains how to count an event. */
+  readonly settings: string;
+  readonly days: ReportDays;
+  /** Only on the first page of all events. */
+  readonly report?: Awaited<ReturnType<typeof loadOverview>>;
+  readonly events: Awaited<ReturnType<typeof loadEvents>>;
+  readonly name?: string;
+  readonly isFirst: boolean;
+  readonly locale?: string;
+}
+
+interface LatestProps extends Loaded<typeof loadEvents> {
+  readonly address: string;
+  readonly name?: string;
+  readonly isFirst: boolean;
+  readonly locale?: string;
+}
+
+function LatestEvents({ data, names, nextCursor, address, name, isFirst, locale }: LatestProps) {
+  const countryName = countryNames(locale);
+  const page = (before?: string) => {
+    const query = new URLSearchParams({ ...(name && { event: name }), ...(before && { before }) });
+    return query.size > 0 ? `${address}?${query}` : address;
+  };
+  return (
+    <ReportSection title='Latest events'>
+      <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
+        <FilterForm.Body>
+          <span class='workspace-filter-search'>
+            <Select
+              name='event'
+              aria-label='Event'
+              value={name ?? ''}
+              options={[
+                { value: '', label: 'All events' },
+                ...names.map((value) => ({ value, label: value })),
+              ]}
+            />
+          </span>
+          <FilterForm.Actions>
+            <Button type='submit' variant='outline'>Show</Button>
+          </FilterForm.Actions>
+        </FilterForm.Body>
+      </FilterForm>
+      <ResponsiveTable
+        class='report-rank'
+        caption='Latest events'
+        captionHidden
+        rows={data}
+        getRowKey={({ eventId }) => eventId}
+        columns={[
+          {
+            key: 'event',
+            label: 'Event and page',
+            cell: (event) => (
+              <span class='report-name site-name'>
+                {event.name}
+                <span>{event.path}</span>
+              </span>
+            ),
+          },
+          {
+            key: 'properties',
+            label: 'Properties',
+            cell: ({ properties }) => <span class='report-name'>{propertiesText(properties)}</span>,
+          },
+          {
+            key: 'source',
+            label: 'Source',
+            class: 'report-wide',
+            headerClass: 'report-wide',
+            cell: ({ source }) => source ?? 'Direct',
+          },
+          {
+            key: 'country',
+            label: 'Country',
+            class: 'report-wide',
+            headerClass: 'report-wide',
+            cell: ({ country }) => countryName(country),
+          },
+          {
+            key: 'time',
+            label: 'Time (UTC)',
+            align: 'end',
+            cell: ({ occurredAt }) => (
+              <time dateTime={occurredAt}>{shortTimeText(occurredAt, locale)}</time>
+            ),
+          },
+        ]}
+        emptyState={<EmptyState class='workspace-empty'>No events here.</EmptyState>}
+      />
+      {(!isFirst || nextCursor) && (
+        <Pagination class='report-pages' aria-label='Pages of events'>
+          <Pagination.Actions>
+            <Pagination.Link type='previous' href={page()} disabled={isFirst}>
+              Newest
+            </Pagination.Link>
+            <Pagination.Link
+              type='next'
+              href={page(nextCursor ?? undefined)}
+              disabled={!nextCursor}
+            >
+              Older
+            </Pagination.Link>
+          </Pagination.Actions>
+        </Pagination>
+      )}
+    </ReportSection>
+  );
+}
+
+function EventsView(
+  { domain, address, settings, days, report, events, name, isFirst, locale }: EventsProps,
+) {
+  const isEmpty = events.state === 'ready' && events.data.names.length === 0;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Events'
+        description={domain}
+        actions={report && !isEmpty && <ReportPeriod address={address} days={days} />}
+      />
+      {events.state === 'missing'
+        ? (
+          <EmptyState class='workspace-empty' heading='These events do not exist'>
+            <p>The address of this page is not complete.</p>
+            <Button type='link' href={address}>Show all events</Button>
+          </EmptyState>
+        )
+        : events.state !== 'ready'
+        ? (
+          <EmptyState class='workspace-empty' heading='The events are not available'>
+            <p>Start the analytics service, then reload this page.</p>
+          </EmptyState>
+        )
+        : isEmpty
+        ? (
+          <EmptyState class='workspace-empty' heading='No own events yet'>
+            <p>Your website can count more than page views, such as a sign-up.</p>
+            <Button type='link' href={settings}>Show how</Button>
+          </EmptyState>
+        )
+        : (
+          <>
+            {report?.state === 'ready'
+              ? (
+                <RankedList
+                  {...eventList(
+                    report.data,
+                    (event) => `${address}?${new URLSearchParams({ event })}`,
+                    locale,
+                  )}
+                />
+              )
+              : report && (
+                <EmptyState class='workspace-empty'>
+                  The number of own events is not available.
+                </EmptyState>
+              )}
+            <LatestEvents
+              {...events.data}
+              address={address}
+              name={name}
+              isFirst={isFirst}
+              locale={locale}
+            />
+          </>
+        )}
+    </div>
+  );
+}
+
+export const eventsPage = definePage().withRoute(appRoutes.events)
+  .withMeta(() => ({ title: 'Events | {{projectName}}' }))
+  .withLayer('events', EventsView, {
+    loader: async (ctx) => {
+      const { workspace, site } = openSite(ctx.state);
+      const days = reportDaysOf(ctx.req);
+      const name = ctx.url.searchParams.get('event') || undefined;
+      const isFirst = !ctx.url.searchParams.get('before');
+      const [events, report] = await Promise.all([
+        loadEvents(ctx.req, workspace.id, site.id),
+        isFirst && !name ? loadOverview(ctx.req, workspace.id, site.id, days) : undefined,
+      ]);
+      return {
+        domain: site.domain,
+        address: `${siteAddress(workspace, site)}/events`,
+        settings: `${siteAddress(workspace, site)}/settings`,
+        days,
+        report,
+        events,
+        name,
+        isFirst,
+        locale: localeOf(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.events())
+  .build();
+export const { handler, default: page } = eventsPage;
+export { page as default };

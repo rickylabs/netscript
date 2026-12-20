@@ -1,0 +1,70 @@
+/** The members of a workspace and its open invitations. Server only. */
+import {
+  EmailSchema,
+  type WorkspaceMembership,
+  WorkspaceRoleSchema,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import { appRoutes } from '../router.ts';
+import { analyticsClient } from './analytics.ts';
+import { idOf, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+import { type FormState, refused, textOf } from './forms.ts';
+
+export function loadMembers(request: Request, workspaceId: number) {
+  const { client, context } = analyticsClient(request);
+  return read('Members', async () => {
+    const [members, invitations] = await Promise.all([
+      client.members.list({ workspaceId }, { context }),
+      client.invitations.list({ workspaceId }, { context }),
+    ]);
+    return { members: members.data, invitations: invitations.data };
+  });
+}
+
+export type InviteForm = FormState<'email' | 'role'>;
+
+/** Each button of the page has the name of its action, and the person or invitation as its value. */
+const ACTIONS = ['owner', 'member', 'remove', 'revoke'] as const;
+
+/** Change a role, remove a member, leave, end an invitation, or invite somebody. */
+export async function submitMembers(
+  request: Request,
+  workspace: WorkspaceMembership,
+  personId: string,
+): Promise<Response | InviteForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = analyticsClient(request);
+  const scope = { workspaceId: workspace.id };
+  const done = () => redirect(appRoutes.members.href({ path: { workspace: workspace.slug } }));
+
+  const action = ACTIONS.find((name) => form.has(name));
+  if (action) {
+    const value = textOf(form, action);
+    try {
+      if (action === 'revoke') {
+        await client.invitations.revoke({ ...scope, invitationId: idOf(value) ?? 0 }, { context });
+      } else if (action === 'remove') {
+        await client.members.remove({ ...scope, userId: value }, { context });
+        if (value === personId) return redirect(appRoutes.workspaces.href());
+      } else {
+        await client.members.changeRole({ ...scope, userId: value, role: action }, { context });
+      }
+      return done();
+    } catch (error) {
+      // Somebody else was faster. The page shows how it is now.
+      return isNotFound(error) ? done() : refused({}, error);
+    }
+  }
+
+  const values = { email: textOf(form, 'email'), role: textOf(form, 'role') };
+  const email = EmailSchema.safeParse(values.email);
+  if (!email.success) return { values, errors: { email: 'Enter an email address.' } };
+  const role = WorkspaceRoleSchema.catch('member').parse(values.role);
+  try {
+    await client.invitations.create({ ...scope, email: email.data, role }, { context });
+    return done();
+  } catch (error) {
+    return refused(values, error);
+  }
+}
