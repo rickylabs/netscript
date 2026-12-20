@@ -334,7 +334,7 @@ export function checkIntegration(commit: string): void {
     '--no-ext-diff',
     '--no-textconv',
     integration,
-    commit,
+    ...commit === 'HEAD' ? [] : [commit],
     '--',
     'packages',
     'plugins',
