@@ -1,8 +1,8 @@
 /**
- * Grade a documentation page against the rules for its migration group.
+ * Grade one documentation page or every page in a migration group.
  *
  * Usage:
- *   deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--group <n>] [--all-rules] [--write-lock] [--json]
+ *   deno task docs:grade [<page>] [--built-dir <dir>] [--source-only] [--group <n>] [--all-rules] [--write-lock] [--json]
  *   deno task docs:grade --help
  *
  * Exit codes:
@@ -20,7 +20,7 @@ import { checkR2Links } from './r2-links.ts';
 import { checkR3Wording } from './r3-wording.ts';
 import { checkR4Size } from './r4-size.ts';
 import { checkR6Versions } from './r6-versions.ts';
-import { groupForPage } from '../group-plan.ts';
+import { groupForPage, readPlan } from '../group-plan.ts';
 import { receiptKey } from '../page-source.ts';
 import { checkR7Run } from './r7-run.ts';
 import { checkR8Names } from './r8-names.ts';
@@ -154,15 +154,15 @@ function formatRuleLine(result: GradeRuleResult): string {
 function printHelp(): void {
   console.log(
     [
-      'Grade one page. Group 1 and later also require R7 through R10.',
+      'Grade a page or group. Group 1 and later also require R7 through R10.',
       '',
       'Usage:',
-      '  deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--group <n>] [--all-rules] [--write-lock] [--json]',
+      '  deno task docs:grade [<page>] [--built-dir <dir>] [--source-only] [--group <n>] [--all-rules] [--write-lock] [--json]',
       '',
       'Options:',
       '  --built-dir <dir>  Built HTML/Markdown output directory for R4 and R6 (default: apps/docs/dist if present)',
       '  --source-only      Allow R6 SOURCE ONLY verdict for local source preview without a built site',
-      '  --group <n>        Override the group from _groups/gNN.json (default 0)',
+      '  --group <n>        Grade every page in _groups/gNN.json or override a single page’s group',
       '  --all-rules        Include R7 through R10 for any page',
       '  --write-lock       Record current export signatures after checking names',
       '  --json             Print the full grading report as JSON',
@@ -222,33 +222,57 @@ export async function gradeMain(
     }
   }
 
-  if (!pageArg) {
+  if (!pageArg && group === undefined) {
     console.error(
       'Missing page path. Run "deno task docs:grade docs/content/guides/ui/change-the-theme.md --source-only".',
     );
     return 2;
   }
 
+  let currentFile = pageArg;
   try {
-    const report = await gradePage(pageArg, {
-      ...defaults,
-      builtDir,
-      sourceOnly,
-      group,
-      allRules,
-      writeLock,
-    });
-    if (json) {
-      console.log(JSON.stringify(report, null, 2));
-    } else {
-      for (const rule of report.rules) {
-        console.log(formatRuleLine(rule));
+    const files: string[] = [];
+    if (pageArg) files.push(pageArg);
+    else if (group !== undefined) {
+      const content = resolve(
+        defaults.repoRoot ?? DEFAULT_REPO_ROOT,
+        defaults.contentDir ?? DEFAULT_CONTENT_DIR,
+      );
+      currentFile = join(content, '_groups', `g${String(group).padStart(2, '0')}.json`);
+      const plan = await readPlan(currentFile, group);
+      for (const { key } of plan.pages) {
+        const file = join(content, key + '.md');
+        try {
+          await Deno.stat(file);
+          files.push(file);
+        } catch (error) {
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
+          files.push(join(content, key, 'index.md'));
+        }
       }
     }
-    return report.ok ? 0 : 1;
+    const reports: GradeReport[] = [];
+    for (const file of files) {
+      currentFile = file;
+      const report = await gradePage(file, {
+        ...defaults,
+        builtDir,
+        sourceOnly,
+        group,
+        allRules,
+        writeLock,
+      });
+      reports.push(report);
+      if (!json) {
+        if (!pageArg) console.log(report.file);
+        for (const rule of report.rules) console.log(formatRuleLine(rule));
+      }
+    }
+    if (json) console.log(JSON.stringify(pageArg ? reports[0] : reports, null, 2));
+    return reports.every((report) => report.ok) ? 0 : 1;
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) {
-      console.error(`${pageArg}:1 File not found. Check the path and run docs:grade again.`);
+      console.error(`${currentFile}:1 File not found. Check the path and run docs:grade again.`);
       return 1;
     }
     console.error(error instanceof Error ? error.message : String(error));

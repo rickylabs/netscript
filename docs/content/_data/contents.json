@@ -3,6 +3,7 @@
     {
       "title": "Start",
       "groups": [
+        { "title": "Project structure", "pages": ["start/project-structure"] },
         { "title": "Starters", "pages": ["starters/shop"] },
         { "title": "Benchmarks", "pages": ["benchmarks"] }
       ]
@@ -15,13 +16,28 @@
           "title": "Services and contracts",
           "pages": ["guides/apis/define-a-contract", "guides/apis/handle-a-missing-record"]
         },
-        { "title": "Background processing", "pages": ["guides/jobs/run-a-job"] },
+        {
+          "title": "Background processing",
+          "pages": [
+            "guides/jobs",
+            "guides/jobs/run-a-job",
+            "guides/jobs/run-a-python-task",
+            "guides/jobs/receive-a-webhook",
+            "guides/jobs/run-on-a-schedule"
+          ]
+        },
+        { "title": "Operations", "pages": ["guides/time-and-locale"] },
         { "title": "Components and themes", "pages": ["guides/ui/change-the-theme"] }
       ]
     },
     {
       "title": "Concepts",
-      "groups": [{ "title": "Background processing", "pages": ["concepts/durability"] }]
+      "groups": [
+        {
+          "title": "Background processing",
+          "pages": ["concepts/durability", "concepts/process-isolation"]
+        }
+      ]
     },
     {
       "title": "Reference",

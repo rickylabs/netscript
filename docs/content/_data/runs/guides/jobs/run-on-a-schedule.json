@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "page": "guides/jobs/run-on-a-schedule",
+  "version": "0.0.12",
+  "tokens": {
+    "version": "0.0.12",
+    "version.stable": "0.0.12",
+    "version.deno": "2.9.8",
+    "version.aspire": "17.0.2"
+  },
+  "date": "2026-12-20",
+  "digest": "24468b3d44989eee60cd05192c20904e7595285c389afa58e0019c0a8da16186",
+  "steps": [
+    {
+      "line": 150,
+      "command": "deno eval '\nimport { dailyExpiry } from \"./triggers/expire-invitations.ts\";\nconst scheduledAt = \"2026-01-08T02:00:00.000Z\";\nconst firedAt = \"2026-01-08T02:05:00.000Z\";\nconst [action] = await dailyExpiry.handler({\n  triggerId: dailyExpiry.id, kind: \"scheduled\", idempotencyKey: \"expiry-test\",\n  payload: { scheduledAt, firedAt, cron: dailyExpiry.cron, timezone: dailyExpiry.timezone }\n}, { triggerId: dailyExpiry.id, now: () => new Date(firedAt) });\nconsole.log(action.jobId, action.options.payload.scheduledAt);\n'",
+      "expected": [
+        {
+          "line": 165,
+          "text": "expire-invitations 2026-01-08T02:00:00.000Z"
+        }
+      ],
+      "exitCode": 0,
+      "stdout": "expire-invitations 2026-01-08T02:00:00.000Z\n",
+      "stderr": "Warning \"minimumDependencyAge\" field can only be specified in the workspace root deno.json file.\n    at file:///home/agent/.t3/worktrees/repo/t3-4002bfea-d40730d9932a0730/.llm/tmp/docs-example-f5e5e9cd4273a3ee/my-app/services/members/deno.json\n",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

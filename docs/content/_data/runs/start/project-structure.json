@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "page": "start/project-structure",
+  "version": "0.0.12",
+  "tokens": {
+    "version": "0.0.12",
+    "version.stable": "0.0.12",
+    "version.deno": "2.9.8",
+    "version.aspire": "17.0.2"
+  },
+  "date": "2026-12-20",
+  "digest": "1364cd56ad0d7e5b285a84d5dc6a20b9b532b988138903b53b60afe8b08f5d84",
+  "steps": [
+    {
+      "line": 43,
+      "command": "netscript init my-app --db sqlite --service true --service-name members --yes --path . --no-git",
+      "expected": [],
+      "exitCode": 0,
+      "stdout": "╔═════════════════════════════════════════════════════════════╗\n║              NetScript — Scaffold New Project               ║\n╚═════════════════════════════════════════════════════════════╝\n\n📁 Creating project \"my-app\"...\n   ✓ Project root (deno.json, netscript.config.ts, .gitignore, README.md)\n   ✓ Aspire orchestration (TypeScript AppHost, .helpers/, package.json)\n   ✓ Database workspace (sqlite)\n   ✓ Frontend app \"my-app-web\" (Fresh framework)\n   ✓ Contracts (v1 with members stub)\n   ✓ Example service \"members\" (oRPC handler, Aspire assigns its port)\n   ✓ Plugins (empty registry)\n   ✓ Output formatted (deno fmt)\n\n✅ Project scaffolded successfully in 1.7s\n\n  Created: 253 files, 51 directories\n\nNext steps:\n  1. cd my-app\n  2. cd aspire  # native Deno TypeScript AppHost lives here\n  3. aspire restore  # download TypeScript AppHost SDK modules (run once)\n  4. cd ..\n  5. deno task aspire:start  # 300s cold-start budget; override ASPIRE_CLI_START_TIMEOUT if needed\n  6. deno run -A packages/cli/bin/netscript-dev.ts db init --name init\n  7. deno run -A packages/cli/bin/netscript-dev.ts db generate\n  8. deno run -A packages/cli/bin/netscript-dev.ts db seed\n  9. # oRPC service \"members\" at the URL shown for it in the Aspire dashboard, path /api/rpc\n  10. # Sqlite provisioned by Aspire (see \"Databases\" in appsettings.json)\n\nMaintainer scaffold root: /home/agent/.t3/worktrees/repo/t3-4002bfea-d40730d9932a0730/.llm/tmp/docs-example-52ef91ff92ecde77/my-app/my-app\nMonorepo root: /home/agent/.t3/worktrees/repo/t3-4002bfea-d40730d9932a0730/.llm/tmp/docs-example-52ef91ff92ecde77/my-app\nCopied 38 local packages.\n",
+      "stderr": "",
+      "ok": true
+    },
+    {
+      "line": 54,
+      "command": "cd my-app\nnetscript plugin install stream --name streams\nnetscript plugin install worker --name workers\nnetscript plugin install trigger --name triggers\nnetscript generate plugins\ncd ..",
+      "expected": [],
+      "exitCode": 0,
+      "stdout": "Installed stream plugin \"streams\" on port 51719.\nCreated 3 plugin files.\nRegenerated 2 Aspire helper files.\nInstalled worker plugin \"workers\" on port 54228.\nCreated 5 plugin files.\nRegenerated 3 Aspire helper files.\nInstalled trigger plugin \"triggers\" on port 56706.\nCreated 6 plugin files.\nRegenerated 3 Aspire helper files.\nPlugin registry generation complete: 2 written.\n",
+      "stderr": "",
+      "ok": true
+    },
+    {
+      "line": 111,
+      "command": "cd my-app\nls .netscript/generated/plugin-workers/job-registry.ts \\\n  .netscript/generated/plugin-triggers/triggers.registry.ts",
+      "expected": [
+        {
+          "line": 119,
+          "text": ".netscript/generated/plugin-triggers/triggers.registry.ts\n.netscript/generated/plugin-workers/job-registry.ts"
+        }
+      ],
+      "exitCode": 0,
+      "stdout": ".netscript/generated/plugin-triggers/triggers.registry.ts\n.netscript/generated/plugin-workers/job-registry.ts\n",
+      "stderr": "",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

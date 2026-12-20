@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "page": "guides/jobs/receive-a-webhook",
+  "version": "0.0.12",
+  "tokens": {
+    "version": "0.0.12",
+    "version.stable": "0.0.12",
+    "version.deno": "2.9.8",
+    "version.aspire": "17.0.2"
+  },
+  "date": "2026-12-20",
+  "digest": "b030f964e2a36ebc8e8827eb0ad6068e3b22e29a966be6bacd414ce6de73ebce",
+  "steps": [
+    {
+      "line": 159,
+      "command": "deno eval '\nimport { createHmac, randomBytes } from \"node:crypto\";\nimport { HmacSha256WebhookVerifier } from \"@netscript/plugin-triggers-core/adapters\";\nconst secret = randomBytes(32).toString(\"hex\");\nconst body = JSON.stringify({\n  invitationId: crypto.randomUUID(), email: \"ada@acme.example\", reason: \"Unknown mailbox\"\n});\nconst digest = createHmac(\"sha256\", secret).update(body).digest(\"hex\");\nconst signatureHeader = \"X-Hub-Signature-256\";\nconst headers = new Headers({ [signatureHeader]: \"sha256=\" + digest });\nconst verifier = new HmacSha256WebhookVerifier({ signatureHeader });\nfor (const text of [body, body + \" \"]) {\n  const bytes = new TextEncoder().encode(text);\n  console.log(await verifier.verify({ headers, secret, body: bytes }));\n}'",
+      "expected": [
+        {
+          "line": 179,
+          "text": "{ ok: true, idempotencyKey: undefined }\n{ ok: false, reason: \"invalid-signature\" }"
+        }
+      ],
+      "exitCode": 0,
+      "stdout": "{ ok: true, idempotencyKey: undefined }\n{ ok: false, reason: \"invalid-signature\" }\n",
+      "stderr": "Warning \"minimumDependencyAge\" field can only be specified in the workspace root deno.json file.\n    at file:///home/agent/.t3/worktrees/repo/t3-4002bfea-d40730d9932a0730/.llm/tmp/docs-example-664c9a15b403580d/my-app/services/members/deno.json\n",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

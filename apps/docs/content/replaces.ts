@@ -15,12 +15,25 @@ export interface CoverageRow {
 
 /** Add the current pages and sections that each page replaces. */
 export function listReplacedPages(pages: readonly Page[], context: PassContext): readonly Page[] {
-  return pages.map((page) => ({
-    ...page,
-    replaces: context.coverage
+  return pages.map((page) => {
+    const sources = context.coverage
       .filter((row) => row.target === (page.key ? `/${page.key}/` : '/'))
-      .map((row) => currentAddress(row.source)),
-  }));
+      .map((row) => row.source);
+    const declared = page.frontMatter.replaces;
+    if (declared) {
+      const expected = new Set(sources);
+      if (
+        declared.length !== expected.size || declared.some((source) => !expected.delete(source))
+      ) {
+        context.problems.add(
+          page.file,
+          1,
+          'List each source assigned to this page in coverage.json exactly once in "replaces".',
+        );
+      }
+    }
+    return { ...page, replaces: sources.map(currentAddress) };
+  });
 }
 
 /** Address on the current site of a file under `docs/site/`. */

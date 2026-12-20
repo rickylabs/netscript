@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "page": "guides/jobs/run-a-python-task",
+  "version": "0.0.12",
+  "tokens": {
+    "version": "0.0.12",
+    "version.stable": "0.0.12",
+    "version.deno": "2.9.8",
+    "version.aspire": "17.0.2"
+  },
+  "date": "2026-12-20",
+  "digest": "706beddb2c39a62964e52c67c1671a378be37c364ca373a85c9737f8f64fc7fd",
+  "steps": [
+    {
+      "line": 107,
+      "command": "NETSCRIPT_TASKS_DIR=\"$PWD/tasks\" deno run -A @netscript/plugin-workers/cli \\\n  run-task export-members \\\n  --env='{\"TASK_PAYLOAD\":\"{\\\"members\\\":[{\\\"id\\\":\\\"1\\\",\\\"name\\\":\\\"Ada\\\",\\\"email\\\":\\\"ada@acme.example\\\"}]}\"}'",
+      "expected": [],
+      "exitCode": 0,
+      "stdout": "{\"count\": 1, \"rows\": [{\"name\": \"Ada\", \"email\": \"ada@acme.example\"}]}\nWorker task completed.\n{\n  \"result\": {\n    \"taskId\": \"export-members\",\n    \"status\": \"completed\",\n    \"exitCode\": 0,\n    \"stdout\": \"{\\\"count\\\": 1, \\\"rows\\\": [{\\\"name\\\": \\\"Ada\\\", \\\"email\\\": \\\"ada@acme.example\\\"}]}\",\n    \"stderr\": \"\",\n    \"duration\": 26,\n    \"success\": true,\n    \"error\": null,\n    \"result\": {\n      \"count\": 1,\n      \"rows\": [\n        {\n          \"name\": \"Ada\",\n          \"email\": \"ada@acme.example\"\n        }\n      ]\n    },\n    \"startedAt\": \"2026-12-20T19:21:45.590Z\",\n    \"completedAt\": \"2026-12-20T19:21:45.616Z\",\n    \"attempt\": 0\n  }\n}\n",
+      "stderr": "Warning \"minimumDependencyAge\" field can only be specified in the workspace root deno.json file.\n    at file:///home/agent/.t3/worktrees/repo/t3-4002bfea-d40730d9932a0730/.llm/tmp/docs-example-36823f28eb1a0f17/my-app/services/members/deno.json\n",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

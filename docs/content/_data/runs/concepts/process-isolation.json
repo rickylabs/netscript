@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "page": "concepts/process-isolation",
+  "version": "0.0.12",
+  "tokens": {
+    "version": "0.0.12",
+    "version.stable": "0.0.12",
+    "version.deno": "2.9.8",
+    "version.aspire": "17.0.2"
+  },
+  "date": "2026-12-20",
+  "digest": "0a6b9e6f633be3797ea68748e120cda6ed89e628b76245014a9390272a4b7ac6",
+  "steps": [
+    {
+      "line": 122,
+      "command": "deno eval '\nimport { createDefaultTaskExecutor } from \"@netscript/plugin-workers-core/executor\";\nimport { exportMembers } from \"./workers/tasks/export-members.ts\";\nconst executor = createDefaultTaskExecutor();\nfor (const payload of [{}, { members: [] }]) {\n  const run = await executor.execute(exportMembers, {\n    env: { TASK_PAYLOAD: JSON.stringify(payload) }\n  });\n  console.log(run.status, run.exitCode);\n}'",
+      "expected": [
+        {
+          "line": 137,
+          "text": "failed 1\ncompleted 0"
+        }
+      ],
+      "exitCode": 0,
+      "stdout": "failed 1\ncompleted 0\n",
+      "stderr": "Warning \"minimumDependencyAge\" field can only be specified in the workspace root deno.json file.\n    at file:///home/agent/.t3/worktrees/repo/t3-4002bfea-d40730d9932a0730/.llm/tmp/docs-example-71a83ef2a4ac9adb/my-app/services/members/deno.json\n",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

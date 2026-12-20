@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "symbols": {
+    "@netscript/plugin-workers-core/contracts/v1#workersContract": "6ea961f986db95da7f766c303cdf186284a22f8b9666c1a984d9ffee1a1f8ded",
+    "@netscript/sdk/client#createServiceClient": "2c6a68d42337b7f826dc04b82fda3b4dea7ae462c1ad35db0ef6df3e1bdbe0eb"
+  }
+}

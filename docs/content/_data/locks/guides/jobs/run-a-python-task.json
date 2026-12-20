@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "symbols": {
+    "@netscript/plugin-workers-core#TaskDefinition": "dc4056524475984ba1096cfa57b6deedec1cc12d5dfe52555a073aefde51c3a3",
+    "@netscript/plugin-workers-core#defineTask": "b25afdff78b988c230398fe1ec592f3a438bb35d87f31bdfc0191f800d68e26d"
+  }
+}

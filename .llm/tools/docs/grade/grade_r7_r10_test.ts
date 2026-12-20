@@ -320,6 +320,26 @@ Deno.test('gradePage defaults to Group 0, discovers plans and honors overrides a
       assertEquals(result.rules.slice(5).map((r) => r.rule), ['R7', 'R8', 'R9', 'R10']);
     }
     assert((await gradePage(file, { ...options, group: 0 })).ok);
+    await Deno.mkdir(join(content, 'other'));
+    for (const path of ['other/index.md', 'third.md', 'fourth.md']) {
+      await Deno.writeTextFile(join(content, path), guide);
+    }
+    const steps = extractSteps(guide);
+    const args = ['--group', '1', '--source-only'];
+    for (const { key } of pages) {
+      // Failure on the last page must fail the entire group.
+      if (key === 'fourth') assertEquals(await gradeMain(args, options), 1);
+      await writeJson(join(content, '_data/runs', key + '.json'), {
+        schemaVersion: 1,
+        page: key,
+        ok: true,
+        version: tokens.version,
+        date: '2026-05-04',
+        digest: await commandDigest(steps),
+        steps: steps.map((s) => ({ ...s, ok: true, stdout: 'ready', stderr: '', exitCode: 0 })),
+      });
+    }
+    assertEquals(await gradeMain(args, options), 0);
     await Deno.writeTextFile(join(repoRoot, file), header('overview', `symbols: ['${symbol}']`));
     assertEquals(
       await gradeMain([file, '--group', '0', '--write-lock', '--source-only'], options),

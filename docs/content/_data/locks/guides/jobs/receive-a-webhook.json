@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "symbols": {
+    "@netscript/plugin-triggers-core/adapters#HmacSha256WebhookVerifier": "8645e91762636a9b9172665f01253810cea58f69ef0527e5bcd344322d77366e",
+    "@netscript/plugin-triggers-core/builders#defineWebhook": "468b5c0d432b0f3eb484ef699d031657d847559f9437ee02aa30589ccce5f8c9",
+    "@netscript/plugin-triggers-core/builders#enqueueJob": "5b4631f44b855240abc042f55e0efe6fc8e36613e645ff28e0eda31de8ec74a4",
+    "@netscript/plugin-workers-core#JobDefinition": "f70ce9e4c3d396771108874e734aa1742da4a42435da65bc99a4e56927be7294",
+    "@netscript/plugin-workers-core#createSuccessResult": "df8184a5083674e01e66eaa4acf9df47a6c75389f4ebfbb02561e35e64666023",
+    "@netscript/plugin-workers-core#defineJob": "a5d3f8d9099d17f56c31a16eb2dda90f9d7e00c47b2e4aa9d87da9e62de5389f",
+    "@netscript/plugin-workers-core#defineJobHandler": "fc9b3c7388fb87664e5d6d8daefe40a50763c31e7a95d0cad9ebda282d59df7c"
+  }
+}

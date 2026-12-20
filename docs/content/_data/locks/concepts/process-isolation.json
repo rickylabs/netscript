@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "symbols": {
+    "@netscript/plugin-workers-core/executor#TaskExecutionOptions": "8817ee7a444fbab169494649c021b285f914f27ea3ac660c8c291769a946bdee",
+    "@netscript/plugin-workers-core/executor#createDefaultTaskExecutor": "96f0a6a434e93cd627b495bf5877efe82cc8a8a2cc216b9b6888aff7d1ff86ed"
+  }
+}

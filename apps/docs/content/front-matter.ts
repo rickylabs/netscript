@@ -31,6 +31,8 @@ export interface FrontMatter {
   readonly when: string;
   /** First version with this function. It is data, so it is the one typed version of a page. */
   readonly since?: string;
+  /** Source paths and anchors assigned to this page in the coverage map. */
+  readonly replaces?: readonly string[];
   readonly commands: readonly string[];
   readonly symbols: readonly string[];
   /** Files of the reader's project that the steps change. Only guides and tutorials have steps. */
@@ -48,6 +50,7 @@ const COMMON = {
   when: text,
   since: z.string('Use a version such as "1.2.3".')
     .regex(/^\d+\.\d+\.\d+$/, 'Use a version such as "1.2.3".').optional(),
+  replaces: z.array(text).optional(),
   commands: texts,
   symbols: z.array(
     z.string('Use "@netscript/<package>#<name>".')

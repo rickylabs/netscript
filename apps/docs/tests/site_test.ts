@@ -147,6 +147,24 @@ Deno.test('a page lists the current pages and sections that it replaces', async 
   assertEquals(site.pages[0].replaces, ['/web-layer/how-to/theme/#pick', '/web-layer/']);
 });
 
+Deno.test('declared replacements match the coverage sources including anchors', async () => {
+  const files = (sources: string[]) => ({
+    'jobs.md': FRONT_MATTER.replace('when:', `replaces: ${JSON.stringify(sources)}\nwhen:`),
+    '_data/coverage.json': JSON.stringify(['old.md', 'old.md#run'].map((source) => ({
+      source,
+      group: 1,
+      target: '/jobs/',
+    }))),
+  });
+  assertEquals((await read(files(['old.md#run', 'old.md']))).pages[0].replaces, [
+    '/old/',
+    '/old/#run',
+  ]);
+  for (const sources of [[], ['old.md', 'old.md'], ['old.md', 'other.md']]) {
+    assertStringIncludes(await problems(files(sources)), 'coverage.json');
+  }
+});
+
 Deno.test('a comment gives its block a role, and folders with an underscore are not pages', async () => {
   const source = `${FRONT_MATTER}
 <!-- role: code -->

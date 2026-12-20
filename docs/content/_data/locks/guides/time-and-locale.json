@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "symbols": {
+    "@netscript/cron#createScheduler": "68dbbcbc6263008c787d300f761a5d887e228599c48e87a60eff0876647fdfbd",
+    "@netscript/plugin-triggers-core/builders#defineScheduledTrigger": "f055357a4721255b66bd676a0cab9b6b5a5051f17ed830917f166522267f6813"
+  }
+}
