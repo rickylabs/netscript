@@ -72,8 +72,14 @@ export {
 } from './src/tokens/theme/font-catalog.ts';
 export {
   BRAND_RADIUS_PRESETS,
+  radiusToCorners,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
 } from './src/tokens/theme/theme-contract.ts';
 export type {
@@ -88,8 +94,13 @@ export type {
   CssTokenScheme,
   ManagedTokensMergeResult,
   RebuiltTokensPreserveResult,
+  ThemeBorderPreset,
+  ThemeCornerPreset,
+  ThemeDensityPreset,
   ThemeGrayName,
   ThemeGroundPreset,
+  ThemeLinePreset,
+  ThemeShadowPreset,
   ThemeTintLevel,
 } from './src/tokens/theme/theme-contract.ts';
 export {
