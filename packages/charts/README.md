@@ -630,11 +630,50 @@ The position of a mark is in its `style` attribute, so the policy of the page ne
 `style-src-attr 'unsafe-inline'`. The stylesheets are files of the app, and the package runs no
 inline script. The JSON of `ChartProvider` is data that no browser runs.
 
+## Charts in A2UI
+
+Pass `catalogs` and `registry` to `A2uiSurface`. Set `createSurface.catalogId` to
+`CHARTS_CATALOG_ID` for a chart surface. In a Fresh UI surface, set `@catalogId` on the chart.
+
+```ts
+import {
+  CHARTS_A2UI_CATALOG,
+  CHARTS_CATALOG_ID,
+  createChartsA2uiRegistry,
+} from '@netscript/charts/a2ui';
+import {
+  composeA2uiCatalogs,
+  createFreshUiA2uiRegistry,
+  FRESH_UI_A2UI_CATALOG,
+} from '@netscript/fresh-ui/a2ui';
+
+const catalogs = composeA2uiCatalogs(FRESH_UI_A2UI_CATALOG, CHARTS_A2UI_CATALOG);
+const registry = createChartsA2uiRegistry(createFreshUiA2uiRegistry());
+const chart = {
+  id: 'root',
+  component: 'Ranking',
+  '@catalogId': CHARTS_CATALOG_ID,
+  title: 'Orders by city',
+  name: 'label',
+  value: 'value',
+  data: [{ label: 'Basel', value: 42 }],
+};
+```
+
+All sixteen components accept JSON. Use column names for row values. To read rows from the data
+model, set `data` to `{ "@path": "/metrics/rows" }`. The renderer ignores callbacks, `href`, `format`
+and JSX slots. To extend a registry yourself, pass `CHARTS_CATALOG_COMPONENT_ENTRIES` to `extend`.
+
+Send ISO 8601 text for the `x` column and `view` endpoints of `OverTime` and the `day` column of
+`Days`. A date such as `2026-06-01` starts at midnight in `timeZone` (UTC by default). A timestamp
+with an offset keeps its instant. Invalid dates leave gaps. An invalid endpoint clears the range.
+
 ## Public surface
 
 | Entry         | Exports                                                                                         |
 | ------------- | ----------------------------------------------------------------------------------------------- |
 | `.`           | `createChart`, `createMark`, `useChartLink`, `ChartProvider`, `ChartScope` and their types      |
+| `./a2ui`      | Chart catalog and renderers for `A2uiSurface` |
 | `./marks`     | `Between`, `Groups`, `Strip`, `Brush`                                                           |
 | `./over-time` | `OverTime` and its types                                                                        |
 | `./spread`    | `Spread`, `bin` and their types                                                                 |
@@ -668,7 +707,7 @@ None. The package reads no file, no environment variable and no address.
 
 ## Compatibility
 
-The package depends on Preact. Text from right to left needs `dir='rtl'` on an element around the
+The package depends on Preact. Only `./a2ui` also imports `@netscript/fresh-ui/a2ui`. Text from right to left needs `dir='rtl'` on an element around the
 chart, and `dir='auto'` has no effect on a chart.
 
 ## License

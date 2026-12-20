@@ -57,7 +57,7 @@ function offsetAt(moment: number, timeZone: string): number {
  * The moment at which the wall clock of a zone shows a time. Some zones skip midnight when their
  * summer starts. The first moment after the change counts then, and not one of the day before.
  */
-function momentOf(wall: number, timeZone: string): number {
+export function momentOf(wall: number, timeZone: string): number {
   const guess = wall - offsetAt(wall, timeZone);
   const moment = wall - offsetAt(guess, timeZone);
   return moment + offsetAt(moment, timeZone) === wall ? moment : Math.max(guess, moment);

@@ -25,6 +25,7 @@ export default defineConfig({
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
 | `@netscript/charts` | `./mod.ts` | [Compose a chart](#compose-a-chart), [own marks](#own-marks) and [settings](#settings-and-texts) |
+| `@netscript/charts/a2ui` | `./src/a2ui/mod.ts` | [Charts in A2UI](#charts-in-a2ui) |
 | `@netscript/charts/over-time` | `./src/questions/over-time.tsx` | [`OverTime`](#overtime): one measure over time |
 | `@netscript/charts/spread` | `./src/questions/spread.tsx` | [`Spread`](#spread): how values are distributed |
 | `@netscript/charts/trend` | `./src/questions/trend.tsx` | [`Trend`](#trend): a small drawing beside a number |
@@ -43,6 +44,44 @@ export default defineConfig({
 | `@netscript/charts/swarm` | `./src/plots/swarm.tsx` | [`Swarm`](#swarm): every single value |
 | `@netscript/charts/marks` | `./src/axis/marks/mod.ts` | [Extra marks](#extra-marks) for a composed chart |
 | `@netscript/charts/questions` | `./src/domain/mod.ts` | [Forms, settings and the state machine](#forms-and-the-state-machine), without Preact |
+
+## Charts in A2UI
+
+Pass `catalogs` and `registry` to `A2uiSurface`. Set `createSurface.catalogId` to
+`CHARTS_CATALOG_ID` for a chart surface. In a Fresh UI surface, set `@catalogId` on the chart.
+
+```ts
+import {
+  CHARTS_A2UI_CATALOG,
+  CHARTS_CATALOG_ID,
+  createChartsA2uiRegistry,
+} from '@netscript/charts/a2ui';
+import {
+  composeA2uiCatalogs,
+  createFreshUiA2uiRegistry,
+  FRESH_UI_A2UI_CATALOG,
+} from '@netscript/fresh-ui/a2ui';
+
+const catalogs = composeA2uiCatalogs(FRESH_UI_A2UI_CATALOG, CHARTS_A2UI_CATALOG);
+const registry = createChartsA2uiRegistry(createFreshUiA2uiRegistry());
+const chart = {
+  id: 'root',
+  component: 'Ranking',
+  '@catalogId': CHARTS_CATALOG_ID,
+  title: 'Orders by city',
+  name: 'label',
+  value: 'value',
+  data: [{ label: 'Basel', value: 42 }],
+};
+```
+
+All sixteen components accept JSON. Use column names for row values. To read rows from the data
+model, set `data` to `{ "@path": "/metrics/rows" }`. The renderer ignores callbacks, `href`, `format`
+and JSX slots. To extend a registry yourself, pass `CHARTS_CATALOG_COMPONENT_ENTRIES` to `extend`.
+
+Send ISO 8601 text for the `x` column and `view` endpoints of `OverTime` and the `day` column of
+`Days`. A date such as `2026-06-01` starts at midnight in `timeZone` (UTC by default). A timestamp
+with an offset keeps its instant. Invalid dates leave gaps. An invalid endpoint clears the range.
 
 ## OverTime
 
