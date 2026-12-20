@@ -47,10 +47,13 @@
   cards that do not fit in one row stand two and two, and the arrow of a change stands beside it in
   an application with Tailwind. In Studio Utility a card has more space above and below its text.
 - A top bar with round corners floats inside the frame of its theme, as in Studio Cloud. It touched the
-  edge of the window, so the page showed in its corners. With navigation in the top bar, both halves
-  draw one bar.
+  edge of the window, so the page showed in its corners. With navigation in the top bar, the bar is one
+  surface behind the navigation and the search.
+- The current page in the navigation has the surface of its theme, as `--ns-nav-active` defines it. No
+  theme drew it before. The rows of the sidebar keep a distance to its edges, and the name of the app
+  stands in line with them. `ns-one` does not change.
 - `ButtonGroup` marks the chosen button with the color of a selection: set `aria-current` on a link or
-  `aria-pressed` on a button.
+  `aria-pressed` on a button. The button keeps this color under the pointer.
 - The title of a page header becomes smaller on a phone, so a long word fits.
 - `Avatar` has the corners of its theme. It was a circle in every theme except Studio Utility.
 - A small icon button is square at the size `sm` in Studio Utility, also the one that opens the sidebar.

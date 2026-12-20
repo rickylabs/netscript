@@ -58,8 +58,8 @@
   box-shadow: none;
   transform: none;
 }
-/* The chosen button of a group, such as the period of a page. */
-.ns-button-group > .ns-btn:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+/* The chosen button of a group, such as the period of a page. It keeps its color under the pointer. */
+:root .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
   background: var(--ns-selected);
   color: var(--ns-fg);
 }

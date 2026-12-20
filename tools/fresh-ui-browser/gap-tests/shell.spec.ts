@@ -143,3 +143,39 @@ test('floating and inset use actual desktop and mobile geometry', async ({ page 
   expect(drawer!.height).toBe(900);
   await page.screenshot({ path: info.outputPath('shell-mobile-floating.png') });
 });
+
+test('navigation in the top bar draws one bar', async ({ page }, info) => {
+  test.skip(mobile(info.project.use.viewport?.width), 'the top presentation exists from 1025px');
+  await page.goto('/shell-static');
+  const shell = page.locator('#static-shell .ns-dashboard, #static-shell.ns-dashboard').first();
+  const bar = await shell.evaluate((element: HTMLElement) => {
+    element.dataset.sidebarPresentation = 'top';
+    element.style.setProperty('--ns-topbar-radius', '16px');
+    element.style.setProperty('--ns-frame-inset', '16px');
+    const read = (selector: string) => {
+      const half = element.querySelector(selector)!;
+      const { left, right, top } = half.getBoundingClientRect();
+      const { backgroundColor, boxShadow, borderTopLeftRadius } = getComputedStyle(half);
+      return { left, right, top, style: [backgroundColor, boxShadow, borderTopLeftRadius] };
+    };
+    const surface = getComputedStyle(element, '::before');
+    return {
+      width: element.getBoundingClientRect().width,
+      surface: {
+        width: parseFloat(surface.width),
+        radius: surface.borderTopLeftRadius,
+        background: surface.backgroundColor,
+      },
+      start: read('.ns-dashboard__sidebar'),
+      end: read('.ns-dashboard__topbar'),
+    };
+  });
+  const empty = ['rgba(0, 0, 0, 0)', 'none', '0px'];
+  expect(bar.start.style).toEqual(empty);
+  expect(bar.end.style).toEqual(empty);
+  expect(bar.start.right).toBeCloseTo(bar.end.left, 0);
+  expect(bar.start.top).toBe(bar.end.top);
+  expect(bar.surface.width).toBeCloseTo(bar.width - 32, 0);
+  expect(bar.surface.radius).toBe('16px');
+  expect(bar.surface.background).not.toBe('rgba(0, 0, 0, 0)');
+});

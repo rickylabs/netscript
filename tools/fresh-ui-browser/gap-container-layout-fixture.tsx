@@ -1,4 +1,6 @@
 import type { ComponentChildren } from 'preact';
+import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
+import { ButtonGroup } from '../../packages/fresh-ui/registry/components/ui/button-group.tsx';
 import { Card } from '../../packages/fresh-ui/registry/components/ui/card.tsx';
 import { Item } from '../../packages/fresh-ui/registry/components/ui/item.tsx';
 import { ResponsiveTable } from '../../packages/fresh-ui/registry/components/ui/responsive-table.tsx';
@@ -116,6 +118,13 @@ export function ContainerLayouts() {
           <Item title='Halo pendant light' />
           <Item title='Woven runner' />
         </Item.Group>
+      </Column>
+      <Column id='chosen-button' width={320}>
+        <ButtonGroup aria-label='Period'>
+          <Button type='link' href='#7' variant='outline' aria-current='true'>7 days</Button>
+          <Button type='link' href='#30' variant='outline'>30 days</Button>
+        </ButtonGroup>
+        <Button size='xs'>Small</Button>
       </Column>
     </main>
   );

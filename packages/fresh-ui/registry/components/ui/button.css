@@ -242,7 +242,7 @@
     font-size: var(--ns-text-small);
   }
 
-  & .ns-btn[data-size='xs'] {
+  & .ns-btn[data-size][data-size='xs'] {
     min-height: var(--ns-control-height-xs);
   }
 

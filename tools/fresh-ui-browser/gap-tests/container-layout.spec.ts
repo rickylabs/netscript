@@ -88,3 +88,21 @@ test('item/separators-are-straight', async ({ page }) => {
   );
   expect(line).toEqual({ radius: '0px', width: '1px' });
 });
+
+test('button-group/the-chosen-button-keeps-its-color', async ({ page }) => {
+  const chosen = page.getByRole('link', { name: '7 days' });
+  const other = page.getByRole('link', { name: '30 days' });
+  const color = (element: Element) => getComputedStyle(element).backgroundColor;
+  const before = await chosen.evaluate(color);
+  expect(before).not.toBe(await other.evaluate(color));
+  await chosen.hover();
+  expect(await chosen.evaluate(color)).toBe(before);
+});
+
+test('button/the-smallest-size-is-lower-than-the-small-one', async ({ page }) => {
+  const height = await page.getByRole('button', { name: 'Small' }).evaluate((element) => ({
+    button: getComputedStyle(element).minHeight,
+    token: getComputedStyle(element).getPropertyValue('--ns-control-height-xs').trim(),
+  }));
+  expect(height.button).toBe(height.token);
+});
