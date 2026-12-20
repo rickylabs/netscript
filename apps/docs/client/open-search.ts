@@ -11,10 +11,14 @@ for (const button of document.querySelectorAll('.docs-search')) {
 }
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.isComposing || event.altKey) return;
+  const target = event.target instanceof Element ? event.target : null;
+  const editable = Boolean(
+    target?.closest('input,textarea,select') ||
+      (target instanceof HTMLElement && target.isContentEditable),
+  );
   if (
     ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') ||
-    (event.key === '/' && !event.ctrlKey && !event.metaKey &&
-      !(event.target as Element).closest('input,textarea,select,[contenteditable]'))
+    (event.key === '/' && !event.ctrlKey && !event.metaKey && !editable)
   ) {
     event.preventDefault();
     openSearch();

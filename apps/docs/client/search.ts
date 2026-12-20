@@ -1,5 +1,5 @@
 import '../assets/search.css';
-import { type Hit, rank } from './rank.ts';
+import { highlightErrorParts, type Hit, rank } from './rank.ts';
 
 interface Pagefind {
   init(): Promise<void>;
@@ -11,6 +11,13 @@ interface Pagefind {
 }
 const base = document.querySelector<HTMLElement>('.docs-header')!.dataset.base!;
 const storage = 'docs-recent:' + base;
+const htmlParser = new DOMParser();
+
+function decodeExcerpt(excerpt: string): string {
+  return htmlParser.parseFromString(excerpt.replace(/<\/?mark>/g, ''), 'text/html').body
+    .textContent ?? '';
+}
+
 async function load() {
   const [response, engine]: [Response, Pagefind] = await Promise.all([
     fetch(base + 'search.json'),
@@ -28,7 +35,7 @@ dialog.setAttribute('aria-label', 'Search the documentation');
 dialog.innerHTML = `
 <div class="search-bar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h11v11H4zM15 15l5.5 5.5"/></svg>
 <textarea rows="1" aria-label="Search or paste an error" aria-autocomplete="list" aria-controls="matches" placeholder="Search or paste an error" autocomplete="off"></textarea>
-<button aria-label="Close search">×</button></div>
+<button type="button" aria-label="Close search">×</button></div>
 <div class="search-scopes"></div>
 <div class="search-body"><div class="search-list" tabindex="0" role="region" aria-label="Search results">
 <div role="status"></div><div id="matches" role="listbox" aria-label="Results"></div>
@@ -42,6 +49,9 @@ const matches = dialog.querySelector<HTMLElement>('#matches')!;
 const preview = dialog.querySelector<HTMLElement>('.search-preview')!;
 const help = dialog.querySelector<HTMLElement>('.search-help')!;
 dialog.querySelector('button')!.onclick = () => dialog.close();
+dialog.addEventListener('click', (event) => {
+  if (event.target === dialog) dialog.close();
+});
 
 let scope = 'All';
 let selected = 0;
@@ -65,6 +75,16 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, text: string) {
   el.textContent = text;
   return el;
 }
+
+function metaRow(labels: readonly string[]): HTMLElement {
+  const el = document.createElement('small');
+  el.className = 'search-meta';
+  for (const label of labels) {
+    el.append(element('span', label));
+  }
+  return el;
+}
+
 function choose(i: number) {
   matches.children[selected]?.setAttribute('aria-selected', 'false');
   selected = i;
@@ -73,11 +93,13 @@ function choose(i: number) {
   const row = matches.children[i];
   input.setAttribute('aria-activedescendant', row.id);
   row.setAttribute('aria-selected', 'true');
-  const link = element('a', 'Open the section →');
+  const link = element('a', hit.url.includes('#') ? 'Open section' : 'Open page');
   link.href = hit.url;
   link.onclick = () => navigate(hit);
+  const previewLabels = hit.page === hit.scope ? [hit.scope] : [hit.scope, hit.page];
+  if (hit.current) previewLabels.push('Current docs');
   preview.replaceChildren(
-    element('small', hit.scope + ' · ' + hit.page),
+    metaRow(previewLabels),
     element('h2', hit.name),
     element('p', hit.summary),
     link,
@@ -95,6 +117,7 @@ function render(all: Hit[], q: string) {
   for (const name of ['All', 'Guides', 'Concepts', 'Reference', 'CLI', 'Errors']) {
     const count = all.filter((h) => name === 'All' || h.scope === name).length;
     const button = element('button', name + (q ? ' ' + count : ''));
+    button.type = 'button';
     button.setAttribute('aria-pressed', String(scope === name));
     button.onclick = () => {
       scope = name;
@@ -128,6 +151,7 @@ function render(all: Hit[], q: string) {
   }
   if (!q && recent.length) {
     const clear = element('button', 'Clear recent pages');
+    clear.type = 'button';
     clear.onclick = () => {
       remember();
       input.focus();
@@ -151,13 +175,20 @@ function render(all: Hit[], q: string) {
         element('mark', hit.name.slice(start, start + q.length)),
         hit.name.slice(start + q.length),
       );
+    } else if (q && hit.kind === 'Error') {
+      const parts = highlightErrorParts(hit.name, q);
+      if (parts) {
+        name.replaceChildren(
+          ...parts.map(([text, marked]) => (marked ? element('mark', text) : text)),
+        );
+      }
     }
+    const labels = hit.kind === 'Title'
+      ? [hit.scope]
+      : [hit.kind, hit.name === hit.page ? hit.scope : hit.page];
+    if (hit.current) labels.push('Current docs');
     row.append(
-      element(
-        'small',
-        hit.kind + ' · ' + (hit.name === hit.page ? hit.scope : hit.page) +
-          (hit.url.startsWith('https:') ? ' · Current docs' : ''),
-      ),
+      metaRow(labels),
       name,
       element('span', hit.summary),
     );
@@ -183,7 +214,7 @@ async function update() {
     if (id !== revision) return;
     const { index, engine } = resources;
     if (!q) {
-      const pages = index.filter((h) => h.kind === 'Title' && !h.url.startsWith('https:'));
+      const pages = index.filter((h) => h.kind === 'Title' && !h.current);
       const saved = recent.flatMap((url) => index.find((h) => h.url === url) ?? []);
       render([...saved, ...pages.filter((h) => !recent.includes(h.url)).slice(0, 4)], q);
       return;
@@ -204,7 +235,7 @@ async function update() {
           kind: 'Text',
           url: path,
           scope: title?.scope ?? 'Guides',
-          summary: excerpt.replace(/<\/?mark>/g, ''),
+          summary: decodeExcerpt(excerpt),
         });
       }
     }
@@ -213,6 +244,7 @@ async function update() {
     if (id !== revision) return;
     status.textContent = 'Search could not load.';
     const retry = element('button', 'Try again');
+    retry.type = 'button';
     retry.onclick = () => {
       data = load().catch(() => null);
       update();

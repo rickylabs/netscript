@@ -7,27 +7,117 @@ export interface Hit {
   summary: string;
   scope: string;
   keywords?: string;
+  current?: true;
 }
 
-function fixed(message: string) {
-  return message.toLowerCase().replace(
-    /"[^"]*"|'[^']*'|services__\S+|(?:[a-z]:)?\/\S+|:\d+\b/g,
-    '*',
-  ).replace(/\s+/g, ' ');
+const VARIABLE_PART =
+  /"[^"]*"|'[^']*'|services__\S+|\(https?\)|#[0-9a-f]{3,8}\b|(?:[a-z]:)?\/\S+|:\d+\b/gi;
+const STOP_WORDS = new Set([
+  'a',
+  'an',
+  'the',
+  'which',
+  'can',
+  'i',
+  'to',
+  'from',
+  'for',
+  'of',
+  'in',
+  'on',
+  'at',
+  'is',
+  'be',
+  'not',
+]);
+
+export function normalizeError(message: string): string {
+  return message
+    .replace(/\r?\n\s*at\s+[\s\S]*$/, '')
+    .replace(/\s*\(?\bat\s+(?:https?:\/\/|file:\/\/|(?:[a-z]:)?\/|\S+:\d+)[^)\n]*\)?/gi, '')
+    .toLowerCase()
+    .replace(VARIABLE_PART, '*')
+    .replace(/\b(preset|theme|service|port|command|option):\s*[^\s,;)]+/g, '$1: *')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function errorWords(normalized: string): string[] {
+  return normalized
+    .replace(/^error:\s*/, '')
+    .split(/[^a-z0-9_-]+/)
+    .filter((w) => w.length > 1 && !STOP_WORDS.has(w));
+}
+
+function matchesError(
+  hitName: string,
+  queryPattern: string,
+  queryWords: readonly string[],
+): boolean {
+  if (queryPattern.length <= 12) return false;
+  const target = normalizeError(hitName);
+  const stripLead = (s: string) => s.replace(/^error:\s*/, '');
+  const a = stripLead(target);
+  const b = stripLead(queryPattern);
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  if (queryWords.length < 3) return false;
+  const targetWords = new Set(errorWords(target));
+  const shared = queryWords.filter((w) => targetWords.has(w)).length;
+  return shared >= 3 && shared / queryWords.length >= 0.8;
+}
+
+/**
+ * Split an error message into [text, marked] segments so fixed words from a pasted
+ * variant are underlined while substituted variable values stay unmarked.
+ */
+export function highlightErrorParts(
+  hitName: string,
+  query: string,
+): readonly (readonly [string, boolean])[] | null {
+  const queryWords = new Set(errorWords(normalizeError(query)));
+  if (!queryWords.size) return null;
+  const parts: [string, boolean][] = [];
+  let markedAny = false;
+  let last = 0;
+  // Walk variable spans so quoted values, env vars, paths, and hex colors stay unmarked.
+  const variableSpans: [number, number][] = [];
+  for (const match of hitName.matchAll(VARIABLE_PART)) {
+    if (match.index !== undefined) variableSpans.push([match.index, match.index + match[0].length]);
+  }
+  const insideVariable = (pos: number) =>
+    variableSpans.some(([start, end]) => pos >= start && pos < end);
+  for (const match of hitName.matchAll(/[A-Za-z0-9_-]+/g)) {
+    const start = match.index ?? 0;
+    const word = match[0];
+    if (start > last) parts.push([hitName.slice(last, start), false]);
+    const mark = !insideVariable(start) && queryWords.has(word.toLowerCase());
+    if (mark) markedAny = true;
+    parts.push([word, mark]);
+    last = start + word.length;
+  }
+  if (last < hitName.length) parts.push([hitName.slice(last), false]);
+  if (!markedAny) return null;
+  // Merge adjacent runs of the same mark state (including spaces between two marked words).
+  const merged: [string, boolean][] = [];
+  for (const [text, mark] of parts) {
+    const prev = merged.at(-1);
+    if (prev && prev[1] === mark) prev[0] += text;
+    else merged.push([text, mark]);
+  }
+  return merged;
 }
 
 export function rank(index: Hit[], query: string): Hit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const words = q.split(/\s+/).filter((w) =>
-    !['a', 'the', 'which', 'can', 'i', 'to', 'from', 'for', 'of'].includes(w)
-  );
-  const pattern = fixed(q);
+  const words = q.split(/\s+/).filter((w) => !STOP_WORDS.has(w));
+  const pattern = normalizeError(query);
+  const queryErrorWords = errorWords(pattern);
   const scored: [number, Hit][] = [];
   for (const hit of index) {
     const name = hit.name.toLowerCase();
     let score: number;
-    if (name === q || (hit.kind === 'Error' && pattern.length > 12 && fixed(name) === pattern)) {
+    if (name === q || (hit.kind === 'Error' && matchesError(hit.name, pattern, queryErrorWords))) {
       score = priority[hit.kind];
     } else if (
       words.length && hit.keywords && words.every((w) => hit.keywords!.toLowerCase().includes(w))

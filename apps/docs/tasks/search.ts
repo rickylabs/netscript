@@ -97,7 +97,56 @@ const topics: Record<string, string> = {
   'data-persistence/kv-queues-cron': 'cron queues KV',
   'cli-reference': 'netscript deploy uninstall',
 };
-async function currentPages(site: Site) {
+function splitTableRow(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '\\' && line[i + 1] === '|') {
+      current += '|';
+      i++;
+    } else if (line[i] === '|') {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += line[i];
+    }
+  }
+  cells.push(current.trim());
+  // Trim outer empty cells from leading and trailing pipes.
+  if (cells[0] === '') cells.shift();
+  if (cells.at(-1) === '') cells.pop();
+  return cells;
+}
+
+function cleanMarkdownSummary(raw: string): string {
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^[\s—–-]+(?=\S)/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+function deduplicate(hits: readonly Hit[]): Hit[] {
+  const byKey = new Map<string, Hit>();
+  for (const hit of hits) {
+    const key = `${hit.kind}\0${hit.name}\0${hit.url}`;
+    const existing = byKey.get(key);
+    if (!existing || (!existing.summary && hit.summary)) {
+      byKey.set(key, hit);
+    }
+  }
+  return [...byKey.values()];
+}
+
+function stripQuotes(text: string): string {
+  return text.trim().replace(/^['"]|['"]$/g, '');
+}
+
+async function currentPages(site: Site): Promise<Hit[]> {
   const hits: Hit[] = [];
   const root = new URL('../../../docs/site/', import.meta.url);
   const current = new URL(site.currentSiteUrl);
@@ -107,9 +156,11 @@ async function currentPages(site: Site) {
     const source = await Deno.readTextFile(
       new URL(key + (key === 'quickstart' ? '.vto' : '.md'), root),
     );
-    const page = /^title: (.+)$/m.exec(source)![1];
+    const page = stripQuotes(/^title: (.+)$/m.exec(source)![1]);
     const url = address(key);
-    const summary = /^description: (.+)$/m.exec(source)?.[1] ?? 'Open the current documentation.';
+    const summary = cleanMarkdownSummary(
+      stripQuotes(/^description: (.+)$/m.exec(source)?.[1] ?? 'Open the current documentation.'),
+    );
     hits.push({
       kind: 'Title',
       name: page,
@@ -118,6 +169,7 @@ async function currentPages(site: Site) {
       summary,
       keywords,
       scope: key === 'cli-reference' ? 'CLI' : 'Guides',
+      current: true,
     });
     if (source.includes('A task was canceled')) {
       hits.push({
@@ -127,6 +179,7 @@ async function currentPages(site: Site) {
         url,
         summary: 'Run the start command again.',
         scope: 'Errors',
+        current: true,
       });
     }
   }
@@ -135,27 +188,46 @@ async function currentPages(site: Site) {
     if (!isDirectory) continue;
     const key = 'reference/' + name;
     const source = await Deno.readTextFile(new URL(key + '/index.md', root));
-    const page = /^title: (.+)$/m.exec(source)?.[1].replaceAll('"', '') ?? name;
-    for (
-      const [, symbol, summary] of source.matchAll(
-        /^\|\s*`(\w+)`\s*\|\s*(?:function|interface|type|class|const|enum)\s*\|\s*(.+?)\s*\|\s*$/gm,
-      )
-    ) {
+    const page = stripQuotes(/^title: (.+)$/m.exec(source)?.[1] ?? name);
+    for (const line of source.split('\n')) {
+      if (!line.startsWith('|')) continue;
+      const cells = splitTableRow(line);
+      if (cells.length < 3) continue;
+      const symbol = /^`(\w+)`$/.exec(cells[0])?.[1];
+      if (!symbol) continue;
+      if (!/^(?:function|interface|type|type alias|class|const|enum)$/.test(cells[1])) continue;
+      const descriptionCell = cells.at(-1) ?? '';
+      const summary = cleanMarkdownSummary(
+        descriptionCell === '—' ? (cells[2] === '—' ? '' : cells[2]) : descriptionCell,
+      );
       hits.push({
         kind: 'Symbol',
         name: symbol,
         page,
         url: address(key),
-        summary: summary.replaceAll('`', '').slice(0, 220),
+        summary,
         scope: 'Reference',
+        current: true,
       });
     }
   }
   return hits;
 }
 
+async function hasLegacySite(root: URL): Promise<boolean> {
+  try {
+    return (await Deno.stat(root)).isDirectory;
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  }
+}
+
 export async function buildSearch(site: Site, dist: string): Promise<void> {
-  const index = [...entries(site), ...await currentPages(site)];
+  const isPreview = site.preview || new URL(site.baseUrl).pathname.endsWith('/preview/');
+  const legacyRoot = new URL('../../../docs/site/', import.meta.url);
+  const fallback = isPreview && await hasLegacySite(legacyRoot) ? await currentPages(site) : [];
+  const index = deduplicate([...entries(site), ...fallback]);
   checkStudy(index);
   await Deno.writeTextFile(join(dist, 'search.json'), JSON.stringify(index));
   try {

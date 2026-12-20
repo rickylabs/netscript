@@ -153,6 +153,13 @@ try {
       await input.fill('zzzzzzzzz');
       await page.getByText(/No page matches/).waitFor();
       await capture('none');
+      if (width === 1440) {
+        // Clicking the backdrop outside the dialog closes it.
+        await page.mouse.click(4, 4);
+        assert.equal(await page.locator('dialog.search[open]').count(), 0);
+        await trigger.click();
+        await first.waitFor();
+      }
       await input.press('Escape');
       assert(await trigger.evaluate((e) => e === document.activeElement));
       if (width === 390) await page.keyboard.press('Escape');

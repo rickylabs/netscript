@@ -114,6 +114,20 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.search-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.search-meta span + span::before {
+  content: '/';
+  margin-right: 10px;
+  opacity: 0.55;
+}
+#matches .search-meta span {
+  display: inline;
+  overflow: visible;
+}
 #matches a {
   display: grid;
   gap: 3px;
@@ -179,6 +193,14 @@
   .search-bar,
   .search-scopes {
     padding: 10px 14px;
+  }
+  .search-scopes {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .search-scopes small {
+    width: 100%;
+    margin-left: 0;
   }
   .search textarea {
     font-size: 16px;
