@@ -1,6 +1,7 @@
 import { join, relative } from '@std/path';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
+import { readDrawings } from './drawings.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
 import { readParts } from './parts.ts';
@@ -12,6 +13,7 @@ import { replaceTokens, type VersionTokens } from './tokens.ts';
 export interface SiteOptions {
   /** Root of the repository. Messages name files relative to it. */
   readonly repoRoot: string;
+  readonly generatedKeys?: ReadonlySet<string>;
   /** Address of the built site, with a slash at its end. */
   readonly baseUrl: string;
   readonly preview: boolean;
@@ -31,10 +33,13 @@ export interface Site {
   readonly version: string;
   readonly contents: readonly ContentsSection[];
   readonly pages: readonly Page[];
+  /** The styles that stand in a page, by its key. `tasks/page-styles.ts` reads them. */
+  readonly styles?: Readonly<Record<string, string>>;
 }
 
 export interface PassContext {
   readonly repoRoot: string;
+  readonly generatedKeys?: ReadonlySet<string>;
   readonly version: string;
   readonly codeCheck?: CodeCheck;
   readonly baseUrl: string;
@@ -69,6 +74,7 @@ export type Pass = (
 const PASSES: readonly Pass[] = [
   checkRoles,
   resolveLinks,
+  readDrawings,
   prepareCode,
   readParts,
   listReplacedPages,
@@ -87,6 +93,7 @@ export async function readSite(options: SiteOptions): Promise<Site> {
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
     repoRoot,
+    generatedKeys: options.generatedKeys,
     version: tokens.version,
     codeCheck,
     baseUrl,

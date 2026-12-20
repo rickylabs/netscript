@@ -4,7 +4,7 @@ import { Alert } from '@registry/components/ui/alert.tsx';
 import { Card } from '@registry/components/ui/card.tsx';
 import type { PhrasingContent } from 'mdast';
 import type { VNode } from 'preact';
-import type { Callout, Recovery, RelatedPage } from '../content/parts.ts';
+import type { Callout, Fact, Recovery, RelatedPage } from '../content/parts.ts';
 import { Inline, Markdown } from './markdown.tsx';
 
 export function CalloutBox({ callout }: { callout: Callout }): VNode {
@@ -31,10 +31,10 @@ export function Recoveries({ recoveries, label }: RecoveriesProps): VNode {
   return (
     <div class='docs-recoveries'>
       {label && <p>{recoveries.length > 1 ? 'Errors' : 'Error'}</p>}
-      {recoveries.map(({ message, cause, fix }, index) => (
-        <details key={index} open={index === 0}>
+      {recoveries.map(({ kind, message, cause, fix }, index) => (
+        <details key={index} open={index === 0} data-kind={kind}>
           <summary>
-            <Icon name='error' size={18} />
+            <Icon name={kind === 'symptom' ? 'danger' : 'error'} size={18} />
             <span>
               <Inline nodes={message} />
             </span>
@@ -74,5 +74,22 @@ export function RelatedPages({ pages }: { pages: readonly RelatedPage[] }): VNod
         </Card>
       ))}
     </nav>
+  );
+}
+
+/** Values that the reader compares, such as the limits of a job. */
+export function FactStrip({ facts }: { facts: readonly Fact[] }): VNode {
+  return (
+    <dl>
+      {facts.map(({ name, value, detail }) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>
+            <strong>{value}</strong>
+            {detail}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

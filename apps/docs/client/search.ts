@@ -1,5 +1,5 @@
 import '../assets/search.css';
-import { highlightErrorParts, type Hit, rank } from './rank.ts';
+import { findsWord, highlightErrorParts, type Hit, rank } from './rank.ts';
 
 interface Pagefind {
   init(): Promise<void>;
@@ -220,12 +220,16 @@ async function update() {
       return;
     }
     const exact = rank(index, q);
+    // A title, command or symbol can answer before Pagefind fetches the matching text.
+    const results = exact.slice(0, 30);
+    const initial = results.length;
+    if (initial) render([...results], q);
     const found = await engine.search(q);
     if (id !== revision) return;
     const body = await Promise.all(found.results.slice(0, 20).map((r) => r.data()));
     if (id !== revision) return;
-    const results = exact.slice(0, 30);
     for (const { url, excerpt, meta } of body) {
+      if (!findsWord(excerpt, q)) continue;
       const path = new URL(url, location.origin).pathname;
       const title = index.find((h) => h.kind === 'Title' && h.url === path);
       if (!results.some((h) => h.url.split('#')[0] === path)) {
@@ -239,9 +243,12 @@ async function update() {
         });
       }
     }
-    render(results, q);
+    // Keep keyboard selection stable if the reader has started navigating.
+    if (!hits.length || (selected === 0 && results.length > initial)) {
+      render(results, q);
+    }
   } catch {
-    if (id !== revision) return;
+    if (id !== revision || hits.length) return;
     status.textContent = 'Search could not load.';
     const retry = element('button', 'Try again');
     retry.type = 'button';

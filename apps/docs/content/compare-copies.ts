@@ -84,16 +84,25 @@ function readHtml(html: string, address: string): Parts {
   const preBlocks = [...prose.matchAll(/<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/g)]
     .map(([, raw]) => {
       const clean = stripSpan(stripSpan(raw, 'code-block__hidden'), 'code-block__message')
-        .replace(/<span class="code-block__sign">\u2212<\/span>/g, '-');
+        .replace(/<span class="code-block__sign">\u2212<\/span>/g, '-')
+        .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/g, '✅');
       return normalizeCode(decode(clean.replace(/<[^>]*>/g, '')));
     });
+  // Single-line home commands render inside `.code-command` instead of `<pre><code>`.
+  const commandBlocks = [
+    ...prose.matchAll(
+      /<div class="code-command">[\s\S]*?<code[^>]*>([\s\S]*?)<\/code>[\s\S]*?<\/div>/g,
+    ),
+  ].map(([, raw]) => normalizeCode(decode(raw.replace(/<[^>]*>/g, ''))));
   return {
     headings: texts(article, /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g),
-    'code blocks': [...buttons, ...preBlocks],
+    'code blocks': [...buttons, ...preBlocks, ...commandBlocks],
     links: [...article.matchAll(/<a [^>]*?href="([^"]*)"/g)]
       .map(([, url]) => new URL(decode(url), address).href),
     'names in code': texts(
-      prose.replace(/<pre[\s\S]*?<\/pre>/g, ''),
+      prose
+        .replace(/<pre[\s\S]*?<\/pre>/g, '')
+        .replace(/<div class="code-command">[\s\S]*?<\/div>/g, ''),
       /<code[^>]*>([\s\S]*?)<\/code>/g,
     ).map(normalizeName),
   };
