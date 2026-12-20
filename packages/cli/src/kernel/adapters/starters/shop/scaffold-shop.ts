@@ -87,19 +87,19 @@ export async function scaffoldShop(
 
   await write(
     `${app}/routes/admin/orders/index.tsx`,
-    orderVocabulary(
+    pageTitle(orderVocabulary(
       replaceOnce(
         replaceOnce(ordersPage, SERVICE_BUTTON, PRODUCTS_BUTTON),
         "'../(_components)/",
         "'../../(_components)/",
       ),
-    ),
+    )),
   );
   await write(
     `${app}/routes/admin/index.tsx`,
-    replaceOnce(overviewPage, "'./(_components)/", "'../(_components)/"),
+    pageTitle(replaceOnce(overviewPage, "'./(_components)/", "'../(_components)/")),
   );
-  await write(`${app}/routes/admin/settings.tsx`, settingsPage);
+  await write(`${app}/routes/admin/settings.tsx`, pageTitle(settingsPage));
   await write(`${app}/routes/admin/health.tsx`, systemHealthPage(healthPage));
   await patch(`${app}/routes/(_components)/health-view.tsx`, systemHealthLink);
   await patch(
@@ -179,7 +179,7 @@ function navigation(source: string): string {
     orderVocabulary(source),
     '  { href: appRoutes.settings.href()',
     "  { href: appRoutes.customers.href(), label: 'Customers', match: 'exact' },\n" +
-      "  { href: appRoutes.products.href(), label: 'Products', match: 'exact' },\n" +
+      "  { href: appRoutes.products.href(), label: 'Products', match: 'prefix' },\n" +
       "  { href: appRoutes.assistant.href(), label: 'Assistant', match: 'exact' },\n" +
       '  { href: appRoutes.settings.href()',
   );
@@ -342,6 +342,13 @@ function sellerActivity(source: string): string {
   return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
 }
 
+/** Name the page first and then the project, as the other pages of the shop do. */
+function pageTitle(source: string): string {
+  const title = /title: '([^']+) — ([^']+)'/;
+  if (!title.test(source)) throw new Error('The shop starter expects a page with a title.');
+  return source.replace(title, "title: '$2 | $1'");
+}
+
 /** The overview shows the activity of one seller, and no order numbers of the others. */
 function sellerOverview(source: string): string {
   const edits = [
@@ -425,9 +432,10 @@ function agentGuide(source: string): string {
     ['routes/products/[slug].tsx', 'a public page that works without JavaScript'],
     ['routes/checkout.tsx', 'a form that keeps its values and shows an error at each field'],
     [
-      'routes/admin/products.tsx',
-      'a page with typed data, an unavailable state and an empty state',
+      'routes/admin/products/index.tsx',
+      'a list with a search and pages, an unavailable state and an empty state',
     ],
+    ['routes/admin/products/[id].tsx', 'a form that changes saved data, for staff only'],
     ['routes/admin/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
     ['routes/admin/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
     ['routes/(_components)/dashboard-view.tsx', 'server-rendered dashboard composition'],

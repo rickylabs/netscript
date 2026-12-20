@@ -35,7 +35,7 @@ function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) 
             cell: (line) => (
               <>
                 <strong>{line.productName}</strong>
-                <span class='workspace-record-description'>{line.variantName} · {line.sku}</span>
+                <span class='workspace-record-description'>{line.variantName}, {line.sku}</span>
               </>
             ),
           },
@@ -144,7 +144,7 @@ function OrderView({ order, fulfilment, locale }: OrderProps) {
               <h1>{data?.reference ?? 'Order'}</h1>
               {data && (
                 <p>
-                  {data.customer.name} · {scaffoldDate(data.createdAt, locale)}
+                  {data.customer.name}, {scaffoldDate(data.createdAt, locale)}
                 </p>
               )}
             </PageHeader.Intro>
@@ -185,7 +185,7 @@ function OrderView({ order, fulfilment, locale }: OrderProps) {
 }
 
 export const orderPage = definePage().withRoute(appRoutes.record)
-  .withMeta(() => ({ title: '{{projectName}} — Order' }))
+  .withMeta(() => ({ title: 'Order | {{projectName}}' }))
   .withLayer('order', OrderView, {
     loader: async (ctx) => {
       const order = await loadOrder(ctx.req, ctx.path.id);

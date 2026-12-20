@@ -164,7 +164,7 @@ Deno.test('the sign-in of the shop starter', async (t) => {
     assertEquals(customer?.roles, ['customer']);
 
     // The same session gets access when the person starts to work for a seller.
-    const seller = { id: 1, name: 'First seller' };
+    const seller = { id: 1, name: 'First seller', currency: 'USD' };
     await database.authUser.updateMany({
       where: { email },
       data: { memberships: [{ seller }] },

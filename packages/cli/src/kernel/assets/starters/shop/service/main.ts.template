@@ -9,12 +9,14 @@ import { db } from '@database';
 import { createMail } from './adapters/mail.ts';
 import { createOrderMail } from './adapters/order-mail.ts';
 import { createPrismaCheckoutStore } from './adapters/prisma-checkout-store.ts';
+import { createPrismaProductStore } from './adapters/prisma-product-store.ts';
 import { createPrismaShopStore } from './adapters/prisma-shop-store.ts';
 import { createPrismaStorefront } from './adapters/prisma-storefront.ts';
 import { createRecordActivityPublisher } from './adapters/record-activity.ts';
 import { createSignIn } from './adapters/sign-in.ts';
 import { createTestPayments } from './adapters/test-payments.ts';
 import { createCheckout } from './application/checkout.ts';
+import { createProducts } from './application/products.ts';
 import { createShop } from './application/shop.ts';
 import { createShopService } from './service.ts';
 
@@ -41,6 +43,7 @@ export const serviceBuilder = createShopService({
     activity,
     confirm: createOrderMail(mail, '{{projectName}}'),
   }),
+  products: createProducts(createPrismaProductStore(database)),
   shop: createShop({ store: createPrismaShopStore(database), payments, activity }),
   signIn,
   mail,
