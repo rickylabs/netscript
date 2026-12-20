@@ -2,41 +2,42 @@
 /**
  * Reject fixed NetScript package version literals in published framework source files.
  *
- * Published modules under `packages/` and `plugins/` must report their package version from
- * release-refreshed generated metadata (`package-metadata.generated.ts` /
- * `publish-assets.generated.ts`), never from a hand-coded version literal that drifts on every
- * release (#3096, #3097).
+ * Published modules under `packages/` and `plugins/` (determined from each package's `deno.json`
+ * publish surface, excluding `*.generated.ts[x]`, test files, and `"publish": false` packages)
+ * must report their package version from release-refreshed generated metadata
+ * (`package-metadata.generated.ts` / `publish-assets.generated.ts`), never from a hand-coded
+ * version literal that drifts on every release (#3096, #3097).
  *
- * Three rules, one scan over published source files (excluding `*.generated.ts`, tests, testing
- * helpers, fixtures, examples, docs, and unpublished workspace members with `"publish": false`):
+ * Three rules:
  *
- * 1. **NetScript identity object (`netscript-identity-version`)** — an object literal declaring a
- *    NetScript `name` (`netscript`, `netscript-*`, `netscript.*`, `@netscript/*`) alongside a
- *    fixed SemVer `version` literal (or local string constant), including inside embedded
- *    HTML/JS template strings such as MCP App inspector pages.
+ * 1. **NetScript identity object (`netscript-identity-version`)** — a runtime object literal
+ *    declaring a NetScript `name` (`netscript`, `netscript-*`, `netscript.*`, `@netscript/*`)
+ *    alongside a fixed SemVer `version` literal (or in-scope local string constant, including
+ *    wrapped parentheses/type assertions and embedded HTML/JS template literals).
  * 2. **MCP peer/app/host info (`mcp-info-fixed-version`)** — a `clientInfo`, `hostInfo`,
- *    `appInfo`, or `serverInfo` object literal carrying a fixed SemVer `version` literal (or local
- *    string constant).
- * 3. **Fixed `0.0.<n>` version property (`fixed-netscript-version-property`)** — any object
- *    `version` property carrying a direct inline non-zero `0.0.x` string literal (e.g. `'0.0.1'`,
- *    `'0.0.10'`, `'0.0.12'`).
+ *    `appInfo`, or `serverInfo` runtime object literal carrying a fixed SemVer `version` literal
+ *    (or in-scope local string constant).
+ * 3. **Fixed `0.0.<n>` version property (`fixed-netscript-version-property`)** — any runtime
+ *    object `version` property carrying a direct inline non-zero `0.0.x` string literal (e.g.
+ *    `'0.0.1'`, `'0.0.10'`, `'0.0.12'`).
  *
  * Deliberate exceptions may use an inline `package-version-literal-ok: <reason>` marker; an empty
  * reason fails closed.
  */
 import { walk } from 'jsr:@std/fs@^1/walk';
-import { dirname, relative } from 'jsr:@std/path@^1';
+import { dirname, globToRegExp, relative } from 'jsr:@std/path@^1';
 
 const DEFAULT_ROOTS = ['packages', 'plugins'] as const;
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts']);
+const TSX_EXTENSIONS = new Set(['.tsx', '.jsx']);
 const ALLOW_MARKER = 'package-version-literal-ok:';
 
 const SEMVER_LITERAL =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const NONZERO_ZERO_ZERO_SEMVER = /^0\.0\.[1-9]\d*(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const NETSCRIPT_IDENTITY_NAME = /^(?:@netscript\/|netscript(?:$|[-._:\s]))/i;
-const MCP_INFO_PREFIX =
-  /\b(?:clientInfo|hostInfo|appInfo|serverInfo)\s*(?::|=|\?\?|\|\|)\s*(?:[A-Za-z0-9_$.]+\s*(?:\?\?|\|\|)\s*)?$/;
+const MCP_INFO_IDENT = /^(?:clientInfo|hostInfo|appInfo|serverInfo)$/;
+
 const REGEX_PREV_KEYWORDS = new Set([
   'return',
   'case',
@@ -50,6 +51,10 @@ const REGEX_PREV_KEYWORDS = new Set([
   'yield',
   'await',
   'else',
+  'do',
+  'instanceof',
+  'export',
+  'default',
 ]);
 const REGEX_PREV_PUNCT = new Set([
   '(',
@@ -59,19 +64,127 @@ const REGEX_PREV_PUNCT = new Set([
   ';',
   ':',
   '=',
-  '!',
+  '=>',
   '?',
-  '&',
-  '|',
-  '^',
+  '??',
+  '||',
+  '&&',
+  '!',
   '~',
   '+',
   '-',
   '*',
+  '/',
   '%',
+  '**',
+  '^',
+  '&',
+  '|',
+  '<<',
+  '>>',
+  '>>>',
   '<',
+  '<=',
   '>',
+  '>=',
+  '==',
+  '!=',
+  '===',
+  '!==',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '%=',
+  '??=',
+  '||=',
+  '&&=',
+  '...',
 ]);
+const JSX_PREV_KEYWORDS = new Set([
+  'return',
+  'case',
+  'throw',
+  'yield',
+  'await',
+  'else',
+  'default',
+  'do',
+  'typeof',
+  'void',
+  'in',
+  'of',
+]);
+const OBJECT_LITERAL_PREV_PUNCT = new Set([
+  '(',
+  '[',
+  ',',
+  ':',
+  '=',
+  '?',
+  '??',
+  '||',
+  '&&',
+  '!',
+  '...',
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '==',
+  '!=',
+  '===',
+  '!==',
+  '+=',
+  '-=',
+  '??=',
+  '||=',
+  '&&=',
+]);
+const OBJECT_LITERAL_PREV_KEYWORDS = new Set([
+  'return',
+  'throw',
+  'yield',
+  'await',
+  'case',
+  'default',
+  'in',
+  'of',
+  'typeof',
+  'void',
+  'delete',
+  'new',
+]);
+const CONTROL_HEADER_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with']);
+const PARAM_MODIFIERS = new Set(['public', 'private', 'protected', 'readonly', 'override']);
+const TYPE_CONT_PREV = new Set([
+  '|',
+  '&',
+  '=',
+  ',',
+  ':',
+  '?',
+  'extends',
+  'keyof',
+  'typeof',
+  'readonly',
+  'infer',
+  'is',
+  'in',
+  '=>',
+  '<',
+  '(',
+  '[',
+  '{',
+  'new',
+  'abstract',
+  'asserts',
+  'unique',
+]);
+const TYPE_CONT_NEXT = new Set(['|', '&', 'extends', '?', ':', '[', '=>', '<', '.']);
+const STMT_BOUNDARY_PREV_PUNCT = new Set([';', '{', '}']);
+const STMT_BOUNDARY_PREV_KEYWORDS = new Set(['export', 'declare', 'default']);
 
 export type HardcodedVersionRule =
   | 'netscript-identity-version'
@@ -99,27 +212,82 @@ export interface HardcodedVersionScanResult {
   readonly allowances: readonly HardcodedVersionAllowance[];
 }
 
+type PathMatcher = (relativePath: string) => boolean;
+
+interface PackagePublishPolicy {
+  readonly dir: string;
+  readonly published: boolean;
+  readonly includes: readonly PathMatcher[];
+  readonly excludes: readonly PathMatcher[];
+  readonly explicitExports: ReadonlySet<string>;
+  readonly hasExplicitPublishConfig: boolean;
+}
+
+type TokenKind =
+  | 'ident'
+  | 'string'
+  | 'template'
+  | 'tplHead'
+  | 'tplMid'
+  | 'tplTail'
+  | 'number'
+  | 'regex'
+  | 'punct'
+  | 'jsx';
+
+interface Token {
+  readonly kind: TokenKind;
+  readonly text: string;
+  readonly value?: string;
+  readonly start: number;
+  readonly end: number;
+  readonly rawStart?: number;
+  readonly rawEnd?: number;
+  readonly isJsxExprOpen?: boolean;
+  readonly isJsxExprClose?: boolean;
+}
+
+interface CandidateViolation {
+  readonly offset: number;
+  readonly rule: Exclude<HardcodedVersionRule, 'empty-allowance'>;
+  readonly version: string;
+  readonly message: string;
+}
+
+interface StaticStringResult {
+  readonly value: string;
+  readonly isDirectLiteral: boolean;
+}
+
+interface ParsedProperty {
+  readonly key: string;
+  readonly stringValue?: string;
+  readonly isDirectLiteral: boolean;
+  readonly offset: number;
+}
+
 function normalized(path: string): string {
   return path.replaceAll('\\', '/');
 }
 
 function hasSourceExtension(path: string): boolean {
-  return [...SOURCE_EXTENSIONS].some((suffix) => path.endsWith(suffix));
+  for (const suffix of SOURCE_EXTENSIONS) {
+    if (path.endsWith(suffix)) return true;
+  }
+  return false;
 }
 
-function isExcludedPath(path: string): boolean {
+function isTsxPath(path: string): boolean {
+  for (const suffix of TSX_EXTENSIONS) {
+    if (path.endsWith(suffix)) return true;
+  }
+  return false;
+}
+
+function isAlwaysExcludedFile(path: string): boolean {
   const value = `/${normalized(path)}`;
   const name = value.slice(value.lastIndexOf('/') + 1);
-  return value.includes('/tests/') ||
-    value.includes('/test/') ||
-    value.includes('/testing/') ||
-    value.includes('/fixtures/') ||
-    value.includes('/__fixtures__/') ||
-    value.includes('/examples/') ||
-    value.includes('/docs/') ||
-    value.includes('/scripts/') ||
-    value.includes('/e2e/') ||
-    value.includes('/node_modules/') ||
+  return value.includes('/node_modules/') ||
     value.includes('/.generated/') ||
     name.endsWith('_test.ts') ||
     name.endsWith('_test.tsx') ||
@@ -129,33 +297,213 @@ function isExcludedPath(path: string): boolean {
     name.endsWith('.generated.tsx');
 }
 
-/** Return true if `/` at `slashIndex` can legally start a JS regex literal. */
-function canStartRegexLiteral(source: string, slashIndex: number): boolean {
-  let cursor = slashIndex - 1;
-  while (cursor >= 0 && /\s/.test(source[cursor]!)) cursor--;
-  if (cursor < 0) return true;
-  const ch = source[cursor]!;
-  // TSX closing tag `</Tag>` has `<` immediately before `/`; never a regex.
-  if (
-    ch === '<' && source[slashIndex + 1] !== undefined && /[A-Za-z>]/.test(source[slashIndex + 1]!)
-  ) {
-    return false;
+/**
+ * Fallback exclusions used only when a file has no enclosing `deno.json` with an explicit
+ * `publish` surface (for example standalone test fixtures). Intentionally does NOT exclude
+ * `/testing/` because published packages ship `./testing` helper modules there.
+ */
+function isFallbackExcludedPath(path: string): boolean {
+  const value = `/${normalized(path)}`;
+  return value.includes('/tests/') ||
+    value.includes('/test/') ||
+    value.includes('/fixtures/') ||
+    value.includes('/__fixtures__/') ||
+    value.includes('/examples/') ||
+    value.includes('/docs/') ||
+    value.includes('/scripts/') ||
+    value.includes('/e2e/');
+}
+
+function compilePublishPattern(pattern: string): PathMatcher {
+  const clean = normalized(pattern).replace(/^\.\//, '');
+  if (!clean) return () => false;
+  if (clean.endsWith('/')) {
+    const dir = clean.slice(0, -1);
+    return (rel) => rel === dir || rel.startsWith(`${dir}/`);
   }
-  if (REGEX_PREV_PUNCT.has(ch)) return true;
-  if (/[A-Za-z0-9_$]/.test(ch)) {
-    let start = cursor;
-    while (start > 0 && /[A-Za-z0-9_$]/.test(source[start - 1]!)) start--;
-    return REGEX_PREV_KEYWORDS.has(source.slice(start, cursor + 1));
+  const hasGlobMeta = /[*?[\]{}]/.test(clean);
+  if (!hasGlobMeta) {
+    return (rel) => rel === clean || rel.startsWith(`${clean}/`);
   }
+  const re = globToRegExp(clean, { extended: true, globstar: true });
+  return (rel) => re.test(rel);
+}
+
+function collectExportTargets(exportsField: unknown): Set<string> {
+  const targets = new Set<string>();
+  const add = (value: unknown) => {
+    if (typeof value !== 'string') return;
+    const clean = normalized(value).replace(/^\.\//, '');
+    if (clean) targets.add(clean);
+  };
+  if (typeof exportsField === 'string') {
+    add(exportsField);
+  } else if (exportsField && typeof exportsField === 'object') {
+    for (const value of Object.values(exportsField as Record<string, unknown>)) {
+      add(value);
+    }
+  }
+  return targets;
+}
+
+async function collectPackagePublishPolicies(
+  roots: readonly string[],
+  cwd: string,
+): Promise<readonly PackagePublishPolicy[]> {
+  const policies: PackagePublishPolicy[] = [];
+  for (const root of roots) {
+    const rootDir = `${cwd}/${root}`;
+    try {
+      for await (const entry of walk(rootDir, { includeDirs: false, match: [/deno\.json$/] })) {
+        const rel = normalized(relative(cwd, entry.path));
+        if (
+          rel.includes('/tests/') ||
+          rel.includes('/fixtures/') ||
+          rel.includes('/__fixtures__/') ||
+          rel.includes('/node_modules/')
+        ) {
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(await Deno.readTextFile(entry.path)) as Record<string, unknown>;
+          const dir = normalized(dirname(rel));
+          if (parsed.publish === false) {
+            policies.push({
+              dir,
+              published: false,
+              includes: [],
+              excludes: [],
+              explicitExports: new Set(),
+              hasExplicitPublishConfig: true,
+            });
+            continue;
+          }
+          const publishObj = parsed.publish && typeof parsed.publish === 'object'
+            ? (parsed.publish as Record<string, unknown>)
+            : undefined;
+          const explicitExports = collectExportTargets(parsed.exports);
+          if (publishObj !== undefined) {
+            const rawIncludes = Array.isArray(publishObj.include)
+              ? publishObj.include.filter((item): item is string => typeof item === 'string')
+              : ['**/*'];
+            const rawExcludes = Array.isArray(publishObj.exclude)
+              ? publishObj.exclude.filter((item): item is string => typeof item === 'string')
+              : Array.isArray(parsed.exclude)
+              ? parsed.exclude.filter((item): item is string => typeof item === 'string')
+              : [];
+            policies.push({
+              dir,
+              published: true,
+              includes: rawIncludes.map(compilePublishPattern),
+              excludes: rawExcludes.map(compilePublishPattern),
+              explicitExports,
+              hasExplicitPublishConfig: true,
+            });
+          } else if (typeof parsed.name === 'string') {
+            const rawExcludes = Array.isArray(parsed.exclude)
+              ? parsed.exclude.filter((item): item is string => typeof item === 'string')
+              : [];
+            policies.push({
+              dir,
+              published: true,
+              includes: [() => true],
+              excludes: rawExcludes.map(compilePublishPattern),
+              explicitExports,
+              hasExplicitPublishConfig: false,
+            });
+          }
+        } catch {
+          // Ignore unreadable or non-JSON manifests.
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+  // Sort longest directory prefix first so nested package manifests match before parent roots.
+  return policies.sort((a, b) => b.dir.length - a.dir.length);
+}
+
+function findEnclosingPolicy(
+  path: string,
+  policies: readonly PackagePublishPolicy[],
+): PackagePublishPolicy | undefined {
+  for (const policy of policies) {
+    if (path === policy.dir || path.startsWith(`${policy.dir}/`)) {
+      return policy;
+    }
+  }
+  return undefined;
+}
+
+function isPublishedSourceFile(
+  path: string,
+  policies: readonly PackagePublishPolicy[],
+): boolean {
+  if (!hasSourceExtension(path) || isAlwaysExcludedFile(path)) return false;
+  const policy = findEnclosingPolicy(path, policies);
+  if (!policy) {
+    return !isFallbackExcludedPath(path);
+  }
+  if (!policy.published) return false;
+  const innerRel = path.slice(policy.dir.length + 1);
+  if (policy.excludes.some((match) => match(innerRel))) return false;
+  if (policy.hasExplicitPublishConfig) {
+    return policy.explicitExports.has(innerRel) || policy.includes.some((match) => match(innerRel));
+  }
+  return !isFallbackExcludedPath(innerRel);
+}
+
+function decodeQuotedString(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    if (ch !== '\\' || i + 1 >= raw.length) {
+      out += ch;
+      continue;
+    }
+    const next = raw[++i]!;
+    switch (next) {
+      case 'n':
+        out += '\n';
+        break;
+      case 'r':
+        out += '\r';
+        break;
+      case 't':
+        out += '\t';
+        break;
+      case '\\':
+      case "'":
+      case '"':
+      case '`':
+        out += next;
+        break;
+      default:
+        out += next;
+        break;
+    }
+  }
+  return out;
+}
+
+function canStartRegex(prev: Token | undefined): boolean {
+  if (!prev) return true;
+  if (prev.kind === 'tplHead' || prev.kind === 'tplMid' || prev.kind === 'jsx') return true;
+  if (prev.kind === 'punct') return REGEX_PREV_PUNCT.has(prev.text);
+  if (prev.kind === 'ident') return REGEX_PREV_KEYWORDS.has(prev.text);
   return false;
 }
 
-/** If `/` at `index` starts a valid single-line regex literal, return its closing `/` index. */
-function trySkipRegexLiteral(source: string, index: number): number | undefined {
+function tryReadRegexEnd(
+  source: string,
+  index: number,
+  prev: Token | undefined,
+): number | undefined {
   if (source[index] !== '/' || source[index + 1] === '/' || source[index + 1] === '*') {
     return undefined;
   }
-  if (!canStartRegexLiteral(source, index)) return undefined;
+  if (!canStartRegex(prev)) return undefined;
   let inClass = false;
   let escaped = false;
   for (let cursor = index + 1; cursor < source.length; cursor++) {
@@ -177,460 +525,1677 @@ function trySkipRegexLiteral(source: string, index: number): number | undefined 
       inClass = false;
       continue;
     }
-    if (ch === '/' && !inClass) return cursor;
+    if (ch === '/' && !inClass) {
+      let end = cursor + 1;
+      while (end < source.length && /[A-Za-z]/.test(source[end]!)) end++;
+      return end;
+    }
   }
   return undefined;
 }
 
-function maskComments(source: string): string {
-  const chars = [...source];
-  let quote: "'" | '"' | '`' | undefined;
-  let escaped = false;
-  let lineComment = false;
-  let blockComment = false;
-  const templateBraceDepths: number[] = [];
-
-  for (let index = 0; index < chars.length; index++) {
-    const current = chars[index]!;
-    const next = chars[index + 1];
-
-    if (lineComment) {
-      if (current === '\n') lineComment = false;
-      else chars[index] = ' ';
-      continue;
-    }
-    if (blockComment) {
-      if (current === '*' && next === '/') {
-        chars[index] = ' ';
-        chars[index + 1] = ' ';
-        blockComment = false;
-        index++;
-      } else if (current !== '\n') {
-        chars[index] = ' ';
-      }
-      continue;
-    }
-    if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (current === '\\') {
-        escaped = true;
-      } else if ((quote === "'" || quote === '"') && (current === '\n' || current === '\r')) {
-        // Single/double-quoted JS strings cannot span an unescaped newline (prevents JSX prose
-        // apostrophes like `Don't` from swallowing subsequent lines).
-        quote = undefined;
-      } else if (quote === '`' && current === '$' && next === '{') {
-        templateBraceDepths.push(1);
-        quote = undefined;
-        index++;
-      } else if (current === quote) {
-        quote = undefined;
-      }
-      continue;
-    }
-    if (templateBraceDepths.length > 0) {
-      if (current === '{') {
-        templateBraceDepths[templateBraceDepths.length - 1]++;
-      } else if (current === '}') {
-        templateBraceDepths[templateBraceDepths.length - 1]--;
-        if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
-          templateBraceDepths.pop();
-          quote = '`';
-          continue;
-        }
-      }
-    }
-    if (current === "'" || current === '"' || current === '`') {
-      quote = current;
-      continue;
-    }
-    if (current === '/' && next === '/') {
-      chars[index] = ' ';
-      chars[index + 1] = ' ';
-      lineComment = true;
-      index++;
-      continue;
-    }
-    if (current === '/' && next === '*') {
-      chars[index] = ' ';
-      chars[index + 1] = ' ';
-      blockComment = true;
-      index++;
-      continue;
-    }
-    if (current === '/') {
-      const regexEnd = trySkipRegexLiteral(source, index);
-      if (regexEnd !== undefined) {
-        index = regexEnd;
-      }
-    }
+function canStartJsx(prev: Token | undefined): boolean {
+  if (!prev) return true;
+  if (prev.isJsxExprOpen) return true;
+  if (prev.kind === 'tplHead' || prev.kind === 'tplMid' || prev.kind === 'jsx') return true;
+  if (prev.kind === 'punct') {
+    return prev.text !== ')' && prev.text !== ']' && prev.text !== '}' &&
+      prev.text !== '++' && prev.text !== '--' && prev.text !== '.' && prev.text !== '?.' &&
+      prev.text !== '>';
   }
-  return chars.join('');
+  if (prev.kind === 'ident') return JSX_PREV_KEYWORDS.has(prev.text);
+  return false;
 }
 
-function lineNumberAt(source: string, offset: number): number {
-  let line = 1;
-  for (let index = 0; index < offset; index++) {
-    if (source.charCodeAt(index) === 10) line++;
-  }
-  return line;
-}
-
-function sourceLine(lines: readonly string[], line: number): string {
-  return lines[line - 1] ?? '';
-}
-
-function collectLocalStringConstants(masked: string): Map<string, string> {
-  const constants = new Map<string, string>();
-  const pattern =
-    /\bconst\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*string)?\s*=\s*(?:'([^'\\\r\n]*)'|"([^"\\\r\n]*)"|`([^`\\$\r\n]*)`)(?:\s+as\s+const)?/g;
-  for (const match of masked.matchAll(pattern)) {
-    const name = match[1]!;
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    if (!constants.has(name)) constants.set(name, value);
-  }
-  return constants;
-}
-
-interface ParsedProperty {
-  readonly key: string;
-  readonly stringValue?: string;
-  readonly isDirectLiteral: boolean;
-  readonly offset: number;
-}
-
-/** Skip a quoted string literal starting at `index`, returning the index of the closing quote. */
-function skipQuotedString(source: string, index: number): number {
-  const quote = source[index]!;
-  let escaped = false;
-  for (let cursor = index + 1; cursor < source.length; cursor++) {
+function skipHorizontalAndNewlineWs(source: string, index: number): number {
+  let cursor = index;
+  while (cursor < source.length) {
     const ch = source[cursor]!;
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (ch === '\\') {
-      escaped = true;
-      continue;
-    }
-    if ((quote === "'" || quote === '"') && (ch === '\n' || ch === '\r')) {
-      return cursor;
-    }
-    if (quote === '`' && ch === '$' && source[cursor + 1] === '{') {
-      cursor = findMatchingDelimiter(source, cursor + 1, '{', '}');
-      continue;
-    }
-    if (ch === quote) return cursor;
-  }
-  return source.length - 1;
-}
-
-/** Find matching closing delimiter for `open` at `start`, skipping strings, regexes, and nested pairs. */
-function findMatchingDelimiter(
-  source: string,
-  start: number,
-  open: string,
-  close: string,
-): number {
-  let depth = 0;
-  for (let cursor = start; cursor < source.length; cursor++) {
-    const ch = source[cursor]!;
-    if (ch === "'" || ch === '"' || ch === '`') {
-      cursor = skipQuotedString(source, cursor);
-      continue;
-    }
-    if (ch === '/') {
-      const regexEnd = trySkipRegexLiteral(source, cursor);
-      if (regexEnd !== undefined) {
-        cursor = regexEnd;
-        continue;
+    if (/\s/.test(ch)) {
+      cursor++;
+    } else if (ch === '/' && source[cursor + 1] === '/') {
+      cursor += 2;
+      while (cursor < source.length && source[cursor] !== '\n') cursor++;
+    } else if (ch === '/' && source[cursor + 1] === '*') {
+      cursor += 2;
+      while (
+        cursor + 1 < source.length && !(source[cursor] === '*' && source[cursor + 1] === '/')
+      ) {
+        cursor++;
       }
-    }
-    if (ch === open) depth++;
-    else if (ch === close) {
-      depth--;
-      if (depth === 0) return cursor;
+      cursor = Math.min(source.length, cursor + 2);
+    } else {
+      break;
     }
   }
-  return source.length - 1;
+  return cursor;
 }
 
 /**
- * Extract direct `key: value` properties at depth 0 inside an object literal slice
- * (between `{` at `openIndex` and `}` at `closeIndex`).
+ * Check if `(` at `openParen` is followed (after its matching `)`) by `=>` (possibly with a
+ * return type annotation `: ... =>` in between), indicating a TS generic function type `<T>(...) =>`.
  */
-function extractDirectProperties(
-  source: string,
-  openIndex: number,
-  closeIndex: number,
-  localConstants: ReadonlyMap<string, string>,
-): ParsedProperty[] {
-  const properties: ParsedProperty[] = [];
-  let cursor = openIndex + 1;
-
-  while (cursor < closeIndex) {
-    while (cursor < closeIndex && /[\s,;]/.test(source[cursor]!)) cursor++;
-    if (cursor >= closeIndex) break;
-
-    const ch = source[cursor]!;
-    if (ch === '.' && source.slice(cursor, cursor + 3) === '...') {
-      cursor = advanceToNextEntry(source, cursor + 3, closeIndex);
+function looksLikeGenericFnTypeAfterAngle(source: string, afterGt: number): boolean {
+  const start = skipHorizontalAndNewlineWs(source, afterGt);
+  if (source[start] !== '(') return false;
+  let depth = 0;
+  let quote: "'" | '"' | '`' | undefined;
+  let escaped = false;
+  let closeParen = -1;
+  for (let i = start; i < source.length; i++) {
+    const ch = source[i]!;
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = undefined;
       continue;
     }
-
-    let key: string | undefined;
-    const keyStart = cursor;
-    if (ch === "'" || ch === '"') {
-      const endQuote = skipQuotedString(source, cursor);
-      key = source.slice(cursor + 1, endQuote);
-      cursor = endQuote + 1;
-    } else if (/[A-Za-z_$]/.test(ch)) {
-      let end = cursor + 1;
-      while (end < closeIndex && /[A-Za-z0-9_$]/.test(source[end]!)) end++;
-      key = source.slice(cursor, end);
-      cursor = end;
-    } else {
-      cursor = advanceToNextEntry(source, cursor, closeIndex);
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
       continue;
     }
-
-    while (cursor < closeIndex && /\s/.test(source[cursor]!)) cursor++;
-    if (source[cursor] === '?') {
-      cursor++;
-      while (cursor < closeIndex && /\s/.test(source[cursor]!)) cursor++;
-    }
-
-    if (source[cursor] !== ':') {
-      if (cursor >= closeIndex || source[cursor] === ',' || source[cursor] === '}') {
-        const resolved = localConstants.get(key);
-        if (resolved !== undefined) {
-          properties.push({
-            key,
-            stringValue: resolved,
-            isDirectLiteral: false,
-            offset: keyStart,
-          });
-        }
+    if (ch === '(') depth++;
+    else if (ch === ')') {
+      depth--;
+      if (depth === 0) {
+        closeParen = i;
+        break;
       }
-      cursor = advanceToNextEntry(source, cursor, closeIndex);
-      continue;
     }
-
-    cursor++;
-    while (cursor < closeIndex && /\s/.test(source[cursor]!)) cursor++;
-    const valueStart = cursor;
-    const valueEnd = advanceToNextEntry(source, cursor, closeIndex);
-    const rawValue = source.slice(valueStart, valueEnd).trim();
-    const parsed = parseStaticStringExpression(rawValue, localConstants);
-    properties.push({
-      key,
-      stringValue: parsed?.value,
-      isDirectLiteral: parsed?.isDirectLiteral ?? false,
-      offset: valueStart,
-    });
-    cursor = valueEnd + 1;
   }
-
-  return properties;
+  if (closeParen < 0) return false;
+  const afterParen = skipHorizontalAndNewlineWs(source, closeParen + 1);
+  if (source.slice(afterParen, afterParen + 2) === '=>') return true;
+  if (source[afterParen] === ':') {
+    // Look ahead on the same statement for `=>` before `;` or `{` at depth 0.
+    let pDepth = 0;
+    let bDepth = 0;
+    let aDepth = 0;
+    for (let i = afterParen + 1; i < source.length && i < afterParen + 200; i++) {
+      const ch = source[i]!;
+      if (ch === '(') pDepth++;
+      else if (ch === ')') pDepth = Math.max(0, pDepth - 1);
+      else if (ch === '[') bDepth++;
+      else if (ch === ']') bDepth = Math.max(0, bDepth - 1);
+      else if (ch === '<') aDepth++;
+      else if (ch === '>') {
+        if (i > 0 && source[i - 1] === '=' && pDepth === 0 && bDepth === 0 && aDepth === 0) {
+          return true;
+        }
+        aDepth = Math.max(0, aDepth - 1);
+      } else if (
+        (ch === ';' || ch === '{' || ch === '\n') && pDepth === 0 && bDepth === 0 && aDepth === 0
+      ) {
+        return false;
+      }
+    }
+  }
+  return false;
 }
 
-function advanceToNextEntry(source: string, start: number, limit: number): number {
-  let parenDepth = 0;
-  let bracketDepth = 0;
-  let braceDepth = 0;
-  for (let cursor = start; cursor < limit; cursor++) {
+/**
+ * Determine whether `<` at `index` in a TSX/JSX file starts a JSX element or fragment rather than
+ * a `<` comparison or TypeScript generic type parameter list.
+ */
+function tryParseJsxTagHead(
+  source: string,
+  index: number,
+  prev: Token | undefined,
+  inJsxChildren: boolean,
+):
+  | { readonly kind: 'fragment' | 'tag'; readonly afterHead: number; readonly text: string }
+  | undefined {
+  if (!inJsxChildren && !canStartJsx(prev)) return undefined;
+  const next = source[index + 1];
+  if (next === '>') {
+    return { kind: 'fragment', afterHead: index + 2, text: '<>' };
+  }
+  if (next === undefined || !/[A-Za-z_$]/.test(next)) return undefined;
+
+  let end = index + 2;
+  while (end < source.length && /[A-Za-z0-9_$.:-]/.test(source[end]!)) end++;
+  const tagName = source.slice(index + 1, end);
+
+  if (!inJsxChildren) {
+    const afterWs = skipHorizontalAndNewlineWs(source, end);
+    const look = source[afterWs];
+    if (look === ',' || look === '=') return undefined;
+    if (
+      tagName === 'const' &&
+      afterWs > end &&
+      look !== undefined &&
+      /[A-Za-z_$]/.test(look)
+    ) {
+      return undefined;
+    }
+    if (
+      source.slice(afterWs, afterWs + 7) === 'extends' &&
+      (afterWs + 7 >= source.length || !/[A-Za-z0-9_$]/.test(source[afterWs + 7]!))
+    ) {
+      return undefined;
+    }
+    if (look === '>' && looksLikeGenericFnTypeAfterAngle(source, afterWs + 1)) {
+      return undefined;
+    }
+  }
+
+  return { kind: 'tag', afterHead: end, text: `<${tagName}` };
+}
+
+type LexMode =
+  | { kind: 'js' }
+  | { kind: 'templateExpr'; braceDepth: number }
+  | { kind: 'jsxOpeningTag' }
+  | { kind: 'jsxChildren' }
+  | { kind: 'jsxExpr'; braceDepth: number };
+
+const MULTI_CHAR_PUNCTS = [
+  '>>>=',
+  '===',
+  '!==',
+  '>>>',
+  '...',
+  '??=',
+  '||=',
+  '&&=',
+  '**=',
+  '<<=',
+  '>>=',
+  '=>',
+  '??',
+  '||',
+  '&&',
+  '?.',
+  '++',
+  '--',
+  '**',
+  '<<',
+  '>>',
+  '<=',
+  '>=',
+  '==',
+  '!=',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '%=',
+  '&=',
+  '|=',
+  '^=',
+] as const;
+
+function tokenizeTs(source: string, isTsx: boolean): Token[] {
+  const tokens: Token[] = [];
+  const modes: LexMode[] = [{ kind: 'js' }];
+  let cursor = 0;
+
+  const readTemplateChunk = (startOffset: number, isHead: boolean): void => {
+    const rawStart = cursor;
+    let escaped = false;
+    while (cursor < source.length) {
+      const ch = source[cursor]!;
+      if (escaped) {
+        escaped = false;
+        cursor++;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        cursor++;
+        continue;
+      }
+      if (ch === '$' && source[cursor + 1] === '{') {
+        const rawEnd = cursor;
+        const value = decodeQuotedString(source.slice(rawStart, rawEnd));
+        cursor += 2;
+        tokens.push({
+          kind: isHead ? 'tplHead' : 'tplMid',
+          text: source.slice(startOffset, cursor),
+          value,
+          start: startOffset,
+          end: cursor,
+          rawStart,
+          rawEnd,
+        });
+        modes.push({ kind: 'templateExpr', braceDepth: 1 });
+        return;
+      }
+      if (ch === '`') {
+        const rawEnd = cursor;
+        const value = decodeQuotedString(source.slice(rawStart, rawEnd));
+        cursor++;
+        tokens.push({
+          kind: isHead ? 'template' : 'tplTail',
+          text: source.slice(startOffset, cursor),
+          value,
+          start: startOffset,
+          end: cursor,
+          rawStart,
+          rawEnd,
+        });
+        return;
+      }
+      cursor++;
+    }
+    tokens.push({
+      kind: isHead ? 'template' : 'tplTail',
+      text: source.slice(startOffset, cursor),
+      value: decodeQuotedString(source.slice(rawStart, cursor)),
+      start: startOffset,
+      end: cursor,
+      rawStart,
+      rawEnd: cursor,
+    });
+  };
+
+  while (cursor < source.length) {
+    const mode = modes[modes.length - 1]!;
+
+    if (mode.kind === 'jsxChildren') {
+      const ch = source[cursor]!;
+      if (ch === '{') {
+        tokens.push({
+          kind: 'punct',
+          text: '{',
+          start: cursor,
+          end: cursor + 1,
+          isJsxExprOpen: true,
+        });
+        cursor++;
+        modes.push({ kind: 'jsxExpr', braceDepth: 1 });
+        continue;
+      }
+      if (ch === '<') {
+        if (source[cursor + 1] === '/') {
+          const closeStart = cursor;
+          cursor += 2;
+          while (cursor < source.length && source[cursor] !== '>') cursor++;
+          if (cursor < source.length && source[cursor] === '>') cursor++;
+          tokens.push({
+            kind: 'jsx',
+            text: source.slice(closeStart, cursor),
+            start: closeStart,
+            end: cursor,
+          });
+          modes.pop();
+          continue;
+        }
+        const tag = tryParseJsxTagHead(source, cursor, undefined, true);
+        if (tag) {
+          tokens.push({
+            kind: 'jsx',
+            text: tag.text,
+            start: cursor,
+            end: tag.afterHead,
+          });
+          cursor = tag.afterHead;
+          if (tag.kind === 'fragment') {
+            modes.push({ kind: 'jsxChildren' });
+          } else {
+            modes.push({ kind: 'jsxOpeningTag' });
+          }
+          continue;
+        }
+      }
+      // Consume JSX text without interpreting apostrophes/quotes as JS strings.
+      cursor++;
+      while (cursor < source.length && source[cursor] !== '<' && source[cursor] !== '{') {
+        cursor++;
+      }
+      continue;
+    }
+
+    if (mode.kind === 'jsxOpeningTag') {
+      cursor = skipHorizontalAndNewlineWs(source, cursor);
+      if (cursor >= source.length) break;
+      const ch = source[cursor]!;
+      if (ch === '/' && source[cursor + 1] === '>') {
+        tokens.push({ kind: 'jsx', text: '/>', start: cursor, end: cursor + 2 });
+        cursor += 2;
+        modes.pop();
+        continue;
+      }
+      if (ch === '>') {
+        tokens.push({ kind: 'jsx', text: '>', start: cursor, end: cursor + 1 });
+        cursor++;
+        modes[modes.length - 1] = { kind: 'jsxChildren' };
+        continue;
+      }
+      if (ch === '{') {
+        tokens.push({
+          kind: 'punct',
+          text: '{',
+          start: cursor,
+          end: cursor + 1,
+          isJsxExprOpen: true,
+        });
+        cursor++;
+        modes.push({ kind: 'jsxExpr', braceDepth: 1 });
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        // JSX attribute string literal: no backslash escaping; ends at matching quote.
+        const quote = ch;
+        cursor++;
+        while (cursor < source.length && source[cursor] !== quote) cursor++;
+        if (cursor < source.length) cursor++;
+        continue;
+      }
+      if (ch === '<') {
+        // Generic type arguments on a JSX component: `<Select<Foo<Bar>> ...>`.
+        let depth = 1;
+        cursor++;
+        while (cursor < source.length && depth > 0) {
+          const inner = source[cursor]!;
+          if (inner === '"' || inner === "'") {
+            const q = inner;
+            cursor++;
+            while (cursor < source.length && source[cursor] !== q) {
+              if (source[cursor] === '\\') cursor++;
+              cursor++;
+            }
+            if (cursor < source.length) cursor++;
+            continue;
+          }
+          if (inner === '<') depth++;
+          else if (inner === '>') depth--;
+          cursor++;
+        }
+        continue;
+      }
+      if (/[A-Za-z_$]/.test(ch)) {
+        const attrStart = cursor;
+        cursor++;
+        while (cursor < source.length && /[A-Za-z0-9_$:-]/.test(source[cursor]!)) cursor++;
+        const attrName = source.slice(attrStart, cursor);
+        const afterName = skipHorizontalAndNewlineWs(source, cursor);
+        if (source[afterName] === '=') {
+          const afterEq = skipHorizontalAndNewlineWs(source, afterName + 1);
+          if (source[afterEq] === '{') {
+            // Preserve `attrName =` before `{ ... }` so `hostInfo={{ ... }}` matches MCP prefix rules.
+            tokens.push({
+              kind: 'ident',
+              text: attrName,
+              start: attrStart,
+              end: cursor,
+            });
+            tokens.push({
+              kind: 'punct',
+              text: '=',
+              start: afterName,
+              end: afterName + 1,
+            });
+            cursor = afterEq;
+          } else {
+            cursor = afterName + 1;
+          }
+        }
+        continue;
+      }
+      cursor++;
+      continue;
+    }
+
+    // JS / TS mode (`js`, `templateExpr`, `jsxExpr`).
     const ch = source[cursor]!;
-    if (ch === "'" || ch === '"' || ch === '`') {
-      cursor = skipQuotedString(source, cursor);
+    if (/\s/.test(ch)) {
+      cursor++;
+      continue;
+    }
+    if (ch === '/' && source[cursor + 1] === '/') {
+      cursor += 2;
+      while (cursor < source.length && source[cursor] !== '\n') cursor++;
+      continue;
+    }
+    if (ch === '/' && source[cursor + 1] === '*') {
+      cursor += 2;
+      while (
+        cursor + 1 < source.length && !(source[cursor] === '*' && source[cursor + 1] === '/')
+      ) {
+        cursor++;
+      }
+      cursor = Math.min(source.length, cursor + 2);
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const start = cursor;
+      const quote = ch;
+      cursor++;
+      let escaped = false;
+      while (cursor < source.length) {
+        const current = source[cursor]!;
+        if (escaped) {
+          escaped = false;
+          cursor++;
+          continue;
+        }
+        if (current === '\\') {
+          escaped = true;
+          cursor++;
+          continue;
+        }
+        if (current === '\n' || current === '\r') {
+          break;
+        }
+        if (current === quote) {
+          cursor++;
+          break;
+        }
+        cursor++;
+      }
+      const rawEnd = cursor > start + 1 && source[cursor - 1] === quote ? cursor - 1 : cursor;
+      tokens.push({
+        kind: 'string',
+        text: source.slice(start, cursor),
+        value: decodeQuotedString(source.slice(start + 1, rawEnd)),
+        start,
+        end: cursor,
+      });
+      continue;
+    }
+    if (ch === '`') {
+      const start = cursor;
+      cursor++;
+      readTemplateChunk(start, true);
       continue;
     }
     if (ch === '/') {
-      const regexEnd = trySkipRegexLiteral(source, cursor);
+      const regexEnd = tryReadRegexEnd(source, cursor, tokens[tokens.length - 1]);
       if (regexEnd !== undefined) {
+        tokens.push({
+          kind: 'regex',
+          text: source.slice(cursor, regexEnd),
+          start: cursor,
+          end: regexEnd,
+        });
         cursor = regexEnd;
         continue;
       }
     }
-    if (ch === '(') parenDepth++;
-    else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
-    else if (ch === '[') bracketDepth++;
-    else if (ch === ']') bracketDepth = Math.max(0, bracketDepth - 1);
-    else if (ch === '{') braceDepth++;
-    else if (ch === '}') {
-      if (braceDepth === 0) return cursor;
-      braceDepth--;
-    } else if (
-      (ch === ',' || ch === ';') && parenDepth === 0 && bracketDepth === 0 && braceDepth === 0
-    ) {
-      return cursor;
+    if (ch === '<' && isTsx) {
+      const tag = tryParseJsxTagHead(source, cursor, tokens[tokens.length - 1], false);
+      if (tag) {
+        tokens.push({
+          kind: 'jsx',
+          text: tag.text,
+          start: cursor,
+          end: tag.afterHead,
+        });
+        cursor = tag.afterHead;
+        if (tag.kind === 'fragment') {
+          modes.push({ kind: 'jsxChildren' });
+        } else {
+          modes.push({ kind: 'jsxOpeningTag' });
+        }
+        continue;
+      }
+    }
+    if (ch === '{') {
+      if (mode.kind === 'templateExpr' || mode.kind === 'jsxExpr') {
+        mode.braceDepth++;
+      }
+      tokens.push({ kind: 'punct', text: '{', start: cursor, end: cursor + 1 });
+      cursor++;
+      continue;
+    }
+    if (ch === '}') {
+      if (mode.kind === 'templateExpr') {
+        mode.braceDepth--;
+        if (mode.braceDepth === 0) {
+          modes.pop();
+          const tailStart = cursor;
+          cursor++;
+          readTemplateChunk(tailStart, false);
+          continue;
+        }
+      } else if (mode.kind === 'jsxExpr') {
+        mode.braceDepth--;
+        if (mode.braceDepth === 0) {
+          modes.pop();
+          tokens.push({
+            kind: 'punct',
+            text: '}',
+            start: cursor,
+            end: cursor + 1,
+            isJsxExprClose: true,
+          });
+          cursor++;
+          continue;
+        }
+      }
+      tokens.push({ kind: 'punct', text: '}', start: cursor, end: cursor + 1 });
+      cursor++;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = cursor;
+      cursor++;
+      while (cursor < source.length && /[A-Za-z0-9_$]/.test(source[cursor]!)) cursor++;
+      tokens.push({ kind: 'ident', text: source.slice(start, cursor), start, end: cursor });
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      const start = cursor;
+      cursor++;
+      while (cursor < source.length && /[0-9A-Za-z_.]/.test(source[cursor]!)) cursor++;
+      tokens.push({ kind: 'number', text: source.slice(start, cursor), start, end: cursor });
+      continue;
+    }
+    let matchedPunct: string | undefined;
+    for (const punct of MULTI_CHAR_PUNCTS) {
+      if (source.startsWith(punct, cursor)) {
+        matchedPunct = punct;
+        break;
+      }
+    }
+    if (matchedPunct) {
+      tokens.push({
+        kind: 'punct',
+        text: matchedPunct,
+        start: cursor,
+        end: cursor + matchedPunct.length,
+      });
+      cursor += matchedPunct.length;
+      continue;
+    }
+    tokens.push({ kind: 'punct', text: ch, start: cursor, end: cursor + 1 });
+    cursor++;
+  }
+
+  return tokens;
+}
+
+function buildMatchTable(tokens: readonly Token[]): Int32Array {
+  const match = new Int32Array(tokens.length).fill(-1);
+  const parenStack: number[] = [];
+  const bracketStack: number[] = [];
+  const braceStack: number[] = [];
+  const tplStack: number[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct') {
+      if (tok.text === '(') parenStack.push(i);
+      else if (tok.text === ')' && parenStack.length > 0) {
+        const open = parenStack.pop()!;
+        match[open] = i;
+        match[i] = open;
+      } else if (tok.text === '[') bracketStack.push(i);
+      else if (tok.text === ']' && bracketStack.length > 0) {
+        const open = bracketStack.pop()!;
+        match[open] = i;
+        match[i] = open;
+      } else if (tok.text === '{') braceStack.push(i);
+      else if (tok.text === '}' && braceStack.length > 0) {
+        const open = braceStack.pop()!;
+        match[open] = i;
+        match[i] = open;
+      }
+    } else if (tok.kind === 'tplHead') {
+      tplStack.push(i);
+    } else if (tok.kind === 'tplMid' && tplStack.length > 0) {
+      const prev = tplStack.pop()!;
+      match[prev] = i;
+      tplStack.push(i);
+    } else if (tok.kind === 'tplTail' && tplStack.length > 0) {
+      const prev = tplStack.pop()!;
+      match[prev] = i;
+    }
+  }
+  return match;
+}
+
+function hasNewlineBetween(source: string, prevEnd: number, nextStart: number): boolean {
+  for (let i = prevEnd; i < nextStart; i++) {
+    if (source.charCodeAt(i) === 10) return true;
+  }
+  return false;
+}
+
+function skipBalancedAngles(tokens: readonly Token[], start: number, limit: number): number {
+  if (start >= limit || tokens[start]?.text !== '<') return start;
+  let depth = 0;
+  for (let i = start; i < limit; i++) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct') {
+      if (tok.text === '<') depth++;
+      else if (tok.text === '>') {
+        depth--;
+        if (depth === 0) return i + 1;
+      } else if (tok.text === '>>') {
+        depth -= 2;
+        if (depth <= 0) return i + 1;
+      } else if (tok.text === '>>>') {
+        depth -= 3;
+        if (depth <= 0) return i + 1;
+      }
     }
   }
   return limit;
 }
 
-function parseStaticStringExpression(
-  raw: string,
-  localConstants: ReadonlyMap<string, string>,
-): { readonly value: string; readonly isDirectLiteral: boolean } | undefined {
-  const cleaned = raw.replace(/\s+as\s+const\s*$/, '').trim();
-  if (cleaned.length >= 2) {
-    const first = cleaned[0]!;
-    const last = cleaned[cleaned.length - 1]!;
-    if ((first === "'" || first === '"') && last === first) {
-      const inner = cleaned.slice(1, -1);
-      if (!inner.includes(first) && !inner.includes('${')) {
-        return { value: inner, isDirectLiteral: true };
-      }
-      return undefined;
+function findAngleClose(tokens: readonly Token[], start: number, limit: number): number {
+  const after = skipBalancedAngles(tokens, start, limit);
+  return after > start && after <= limit ? after - 1 : -1;
+}
+
+function skipTypeExpr(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  limit: number,
+  stopTokens: ReadonlySet<string>,
+): number {
+  let i = start;
+  let angleDepth = 0;
+  while (i < limit) {
+    const tok = tokens[i]!;
+    if (angleDepth === 0 && tok.kind === 'punct' && stopTokens.has(tok.text)) {
+      return i;
     }
-    if (first === '`' && last === '`') {
-      const inner = cleaned.slice(1, -1);
-      if (!inner.includes('`') && !inner.includes('${')) {
-        return { value: inner, isDirectLiteral: true };
+    if (
+      angleDepth === 0 &&
+      i > start &&
+      hasNewlineBetween(source, tokens[i - 1]!.end, tok.start) &&
+      !TYPE_CONT_PREV.has(tokens[i - 1]!.text) &&
+      !TYPE_CONT_NEXT.has(tok.text)
+    ) {
+      return i;
+    }
+    if (tok.kind === 'punct') {
+      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
+        const close = matchIndex[i]!;
+        if (close > i && close < limit) {
+          i = close + 1;
+          continue;
+        }
+      } else if (tok.text === '<') {
+        angleDepth++;
+      } else if (tok.text === '>') {
+        if (angleDepth > 0) angleDepth--;
+      } else if (tok.text === '>>') {
+        angleDepth = Math.max(0, angleDepth - 2);
+      } else if (tok.text === '>>>') {
+        angleDepth = Math.max(0, angleDepth - 3);
+      } else if ((tok.text === ')' || tok.text === ']' || tok.text === '}') && angleDepth === 0) {
+        return i;
       }
-      return undefined;
+    }
+    i++;
+  }
+  return limit;
+}
+
+function findStatementEnd(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  limit: number,
+): number {
+  let i = start;
+  while (i < limit) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct') {
+      if (tok.text === ';') return i + 1;
+      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
+        const close = matchIndex[i]!;
+        if (close > i && close < limit) {
+          i = close + 1;
+          continue;
+        }
+      }
+      if (tok.text === ')' || tok.text === ']' || tok.text === '}') return i;
+    }
+    if (
+      i > start &&
+      hasNewlineBetween(source, tokens[i - 1]!.end, tok.start) &&
+      (tok.kind === 'ident' &&
+        (tok.text === 'import' || tok.text === 'export' || tok.text === 'const' ||
+          tok.text === 'let' || tok.text === 'var' || tok.text === 'function' ||
+          tok.text === 'class' || tok.text === 'type' || tok.text === 'interface' ||
+          tok.text === 'declare' || tok.text === 'return' || tok.text === 'enum'))
+    ) {
+      return i;
+    }
+    i++;
+  }
+  return limit;
+}
+
+function findTemplateEnd(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  headIdx: number,
+): number {
+  let cur = headIdx;
+  while (cur >= 0 && cur < tokens.length && tokens[cur]!.kind !== 'tplTail') {
+    const next = matchIndex[cur]!;
+    if (next <= cur) return tokens.length - 1;
+    cur = next;
+  }
+  return cur;
+}
+
+function evalStaticStringExpr(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  start: number,
+  end: number,
+  resolveConst: (name: string) => string | undefined,
+  fromInterpolation?: readonly boolean[],
+): StaticStringResult | undefined {
+  let s = start;
+  let e = end;
+
+  // Unwrap parentheses, prefix `<Type>expr`, postfix `!`, and postfix `as <Type>` / `satisfies <Type>`.
+  let changed = true;
+  while (changed && s < e) {
+    changed = false;
+    // Unwrap outer parentheses `(expr)`.
+    if (tokens[s]?.text === '(' && matchIndex[s] === e - 1) {
+      s++;
+      e--;
+      changed = true;
+      continue;
+    }
+    // Unwrap postfix non-null assertion `expr!`.
+    if (tokens[e - 1]?.kind === 'punct' && tokens[e - 1]?.text === '!') {
+      e--;
+      changed = true;
+      continue;
+    }
+    // Unwrap prefix angle-bracket assertion `<Type>expr` (non-TSX `.ts`).
+    if (tokens[s]?.kind === 'punct' && tokens[s]?.text === '<') {
+      const gt = findAngleClose(tokens, s, e);
+      if (gt > s && gt < e - 1) {
+        s = gt + 1;
+        changed = true;
+        continue;
+      }
+    }
+    // Strip top-level `as <Type>` / `satisfies <Type>`.
+    for (let i = s; i < e; i++) {
+      const tok = tokens[i]!;
+      if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+        const close = matchIndex[i]!;
+        if (close > i && close < e) {
+          i = close;
+          continue;
+        }
+      }
+      if (tok.kind === 'tplHead') {
+        i = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, i));
+        continue;
+      }
+      if (tok.kind === 'ident' && (tok.text === 'as' || tok.text === 'satisfies') && i > s) {
+        e = i;
+        changed = true;
+        break;
+      }
     }
   }
-  if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(cleaned)) {
-    const resolved = localConstants.get(cleaned);
-    if (resolved !== undefined) {
-      return { value: resolved, isDirectLiteral: false };
+
+  if (s >= e) return undefined;
+
+  // Single-token cases.
+  if (s + 1 === e) {
+    const tok = tokens[s]!;
+    if (tok.kind === 'string' || tok.kind === 'template') {
+      const interpolated = fromInterpolation !== undefined &&
+        isSpanInterpolated(fromInterpolation, tok.start, tok.end);
+      return { value: tok.value ?? '', isDirectLiteral: !interpolated };
     }
+    if (tok.kind === 'ident') {
+      const resolved = resolveConst(tok.text);
+      if (resolved !== undefined) {
+        return { value: resolved, isDirectLiteral: false };
+      }
+    }
+    return undefined;
+  }
+
+  // Template literal with interpolations: `` `0.0.${PATCH}` `` or `` `${VER}` ``.
+  if (tokens[s]?.kind === 'tplHead' && findTemplateEnd(tokens, matchIndex, s) === e - 1) {
+    let acc = tokens[s]!.value ?? '';
+    let allDirect = true;
+    let cur = s;
+    while (tokens[cur]!.kind !== 'tplTail') {
+      const nextChunk = matchIndex[cur]!;
+      if (nextChunk <= cur || nextChunk >= e) return undefined;
+      const exprStart = cur + 1;
+      const exprEnd = nextChunk;
+      if (exprStart + 1 === exprEnd && tokens[exprStart]!.kind === 'number') {
+        acc += tokens[exprStart]!.text;
+      } else {
+        const inner = evalStaticStringExpr(
+          tokens,
+          matchIndex,
+          exprStart,
+          exprEnd,
+          resolveConst,
+          fromInterpolation,
+        );
+        if (!inner) return undefined;
+        acc += inner.value;
+        if (!inner.isDirectLiteral) allDirect = false;
+      }
+      acc += tokens[nextChunk]!.value ?? '';
+      cur = nextChunk;
+    }
+    return { value: acc, isDirectLiteral: allDirect };
+  }
+
+  // Static `+` string concatenation at depth 0: `'0.0.' + '10'`.
+  const plusSplits: number[] = [];
+  for (let i = s; i < e; i++) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+      const close = matchIndex[i]!;
+      if (close > i && close < e) {
+        i = close;
+        continue;
+      }
+    }
+    if (tok.kind === 'tplHead') {
+      i = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, i));
+      continue;
+    }
+    if (tok.kind === 'punct' && tok.text === '+') {
+      plusSplits.push(i);
+    }
+  }
+  if (plusSplits.length > 0) {
+    let acc = '';
+    let allDirect = true;
+    let partStart = s;
+    for (const split of [...plusSplits, e]) {
+      if (partStart >= split) return undefined;
+      if (partStart + 1 === split && tokens[partStart]!.kind === 'number') {
+        acc += tokens[partStart]!.text;
+      } else {
+        const part = evalStaticStringExpr(
+          tokens,
+          matchIndex,
+          partStart,
+          split,
+          resolveConst,
+          fromInterpolation,
+        );
+        if (!part) return undefined;
+        acc += part.value;
+        if (!part.isDirectLiteral) allDirect = false;
+      }
+      partStart = split + 1;
+    }
+    return { value: acc, isDirectLiteral: allDirect };
+  }
+
+  return undefined;
+}
+
+/**
+ * Evaluate `JSON.stringify(<staticStringExpr>)` inside a template interpolation (for example
+ * `` version: ${JSON.stringify(LOCAL_VERSION)} ``) into its JSON-quoted string literal.
+ */
+function evalStaticJsonStringify(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  start: number,
+  end: number,
+  resolveConst: (name: string) => string | undefined,
+): string | undefined {
+  if (
+    end - start >= 5 &&
+    tokens[start]?.kind === 'ident' &&
+    tokens[start]?.text === 'JSON' &&
+    tokens[start + 1]?.text === '.' &&
+    tokens[start + 2]?.kind === 'ident' &&
+    tokens[start + 2]?.text === 'stringify' &&
+    tokens[start + 3]?.text === '(' &&
+    matchIndex[start + 3] === end - 1
+  ) {
+    const inner = evalStaticStringExpr(tokens, matchIndex, start + 4, end - 1, resolveConst);
+    if (inner) return JSON.stringify(inner.value);
   }
   return undefined;
 }
 
-interface TemplateExtract {
-  readonly textSegments: Array<{ readonly text: string; readonly baseOffset: number }>;
-  readonly exprSegments: Array<{ readonly text: string; readonly baseOffset: number }>;
+function isSpanInterpolated(flags: readonly boolean[], start: number, end: number): boolean {
+  for (let i = start; i < end && i < flags.length; i++) {
+    if (flags[i]) return true;
+  }
+  return false;
+}
+
+function isMcpInfoPrefix(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  openBrace: number,
+): boolean {
+  let idx = openBrace - 1;
+  // Unwrap wrapping `(` or JSX `{` immediately enclosing `{ ... }`.
+  while (
+    idx >= 0 &&
+    ((tokens[idx]!.kind === 'punct' && tokens[idx]!.text === '(') || tokens[idx]!.isJsxExprOpen)
+  ) {
+    idx--;
+  }
+  if (idx < 0) return false;
+
+  // Handle `prop: fallback ?? { ... }` or `prop = fallback || { ... }`.
+  if (tokens[idx]!.kind === 'punct' && (tokens[idx]!.text === '??' || tokens[idx]!.text === '||')) {
+    const beforeOp = idx - 1;
+    if (
+      beforeOp >= 0 && tokens[beforeOp]!.kind === 'ident' &&
+      MCP_INFO_IDENT.test(tokens[beforeOp]!.text)
+    ) {
+      return true;
+    }
+    // Walk back over simple fallback expression (e.g. `options.foo` or `getInfo()`) to see if `clientInfo:` precedes it.
+    let cursor = beforeOp;
+    while (cursor >= 0) {
+      const tok = tokens[cursor]!;
+      if (tok.kind === 'punct' && (tok.text === ')' || tok.text === ']')) {
+        const open = matchIndex[cursor]!;
+        if (open >= 0 && open < cursor) {
+          cursor = open - 1;
+          continue;
+        }
+        break;
+      }
+      if (
+        tok.kind === 'ident' ||
+        (tok.kind === 'punct' &&
+          (tok.text === '.' || tok.text === '?.' || tok.text === '??' || tok.text === '||'))
+      ) {
+        cursor--;
+        continue;
+      }
+      break;
+    }
+    if (
+      cursor >= 1 &&
+      tokens[cursor]!.kind === 'punct' &&
+      (tokens[cursor]!.text === ':' || tokens[cursor]!.text === '=') &&
+      tokens[cursor - 1]!.kind === 'ident' &&
+      MCP_INFO_IDENT.test(tokens[cursor - 1]!.text)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  if (tokens[idx]!.kind === 'punct' && (tokens[idx]!.text === ':' || tokens[idx]!.text === '=')) {
+    const prev = idx - 1;
+    if (prev >= 0 && tokens[prev]!.kind === 'ident' && MCP_INFO_IDENT.test(tokens[prev]!.text)) {
+      return true;
+    }
+    // Support `const clientInfo: ClientInfo = { ... }`.
+    if (tokens[idx]!.text === '=') {
+      let cursor = prev;
+      while (cursor >= 0) {
+        const tok = tokens[cursor]!;
+        if (tok.kind === 'punct' && (tok.text === ';' || tok.text === '{' || tok.text === ',')) {
+          break;
+        }
+        if (tok.kind === 'punct' && tok.text === ':') {
+          if (
+            cursor >= 1 &&
+            tokens[cursor - 1]!.kind === 'ident' &&
+            MCP_INFO_IDENT.test(tokens[cursor - 1]!.text)
+          ) {
+            return true;
+          }
+          break;
+        }
+        cursor--;
+      }
+    }
+  }
+  return false;
+}
+
+function isObjectLiteralOpen(tokens: readonly Token[], index: number): boolean {
+  if (index === 0) return false;
+  const prev = tokens[index - 1]!;
+  if (prev.isJsxExprOpen) return true;
+  if (prev.kind === 'tplHead' || prev.kind === 'tplMid') return true;
+  if (prev.kind === 'punct') return OBJECT_LITERAL_PREV_PUNCT.has(prev.text);
+  if (prev.kind === 'ident') return OBJECT_LITERAL_PREV_KEYWORDS.has(prev.text);
+  return false;
+}
+
+function isStatementBoundary(tokens: readonly Token[], index: number): boolean {
+  if (index === 0) return true;
+  const prev = tokens[index - 1]!;
+  if (prev.kind === 'punct') return STMT_BOUNDARY_PREV_PUNCT.has(prev.text);
+  if (prev.kind === 'ident') return STMT_BOUNDARY_PREV_KEYWORDS.has(prev.text);
+  return false;
+}
+
+function findNextTopLevelDelimiter(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  start: number,
+  limit: number,
+  delimiters: ReadonlySet<string>,
+): number {
+  for (let i = start; i < limit; i++) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct') {
+      if (delimiters.has(tok.text)) return i;
+      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
+        const close = matchIndex[i]!;
+        if (close > i && close < limit) {
+          i = close;
+          continue;
+        }
+      }
+      if (tok.text === ')' || tok.text === ']' || tok.text === '}') return i;
+    } else if (tok.kind === 'tplHead') {
+      i = Math.min(limit - 1, findTemplateEnd(tokens, matchIndex, i));
+    }
+  }
+  return limit;
+}
+
+function findInitializerEnd(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  limit: number,
+): number {
+  let i = start;
+  while (i < limit) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct') {
+      if (tok.text === ',' || tok.text === ';') return i;
+      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
+        const close = matchIndex[i]!;
+        if (close > i && close < limit) {
+          i = close + 1;
+          continue;
+        }
+      }
+      if (tok.text === ')' || tok.text === ']' || tok.text === '}') return i;
+    } else if (tok.kind === 'tplHead') {
+      i = Math.min(limit, findTemplateEnd(tokens, matchIndex, i) + 1);
+      continue;
+    }
+    if (
+      i > start &&
+      hasNewlineBetween(source, tokens[i - 1]!.end, tok.start) &&
+      !isExprContinuationPrev(tokens[i - 1]!) &&
+      !isExprContinuationNext(tok)
+    ) {
+      return i;
+    }
+    i++;
+  }
+  return limit;
+}
+
+const EXPR_CONT_PREV_PUNCT = new Set([
+  '=',
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '**',
+  '?',
+  ':',
+  '??',
+  '||',
+  '&&',
+  '.',
+  '?.',
+  '(',
+  '[',
+  '{',
+  ',',
+  '=>',
+  '!',
+  '~',
+  '<',
+  '>',
+  '<=',
+  '>=',
+  '==',
+  '!=',
+  '===',
+  '!==',
+]);
+const EXPR_CONT_PREV_KEYWORDS = new Set([
+  'return',
+  'await',
+  'yield',
+  'typeof',
+  'void',
+  'new',
+  'as',
+  'satisfies',
+  'in',
+  'of',
+  'instanceof',
+]);
+const EXPR_CONT_NEXT_PUNCT = new Set([
+  '.',
+  '?.',
+  '?',
+  ':',
+  '??',
+  '||',
+  '&&',
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '(',
+  '[',
+]);
+const EXPR_CONT_NEXT_KEYWORDS = new Set(['as', 'satisfies', 'instanceof', 'in']);
+
+function isExprContinuationPrev(tok: Token): boolean {
+  if (tok.kind === 'punct') return EXPR_CONT_PREV_PUNCT.has(tok.text);
+  if (tok.kind === 'ident') return EXPR_CONT_PREV_KEYWORDS.has(tok.text);
+  return false;
+}
+
+function isExprContinuationNext(tok: Token): boolean {
+  if (tok.kind === 'punct') return EXPR_CONT_NEXT_PUNCT.has(tok.text);
+  if (tok.kind === 'ident') return EXPR_CONT_NEXT_KEYWORDS.has(tok.text);
+  return false;
 }
 
 /**
- * Extract both static template literal text segments (with `${...}` replaced by an equal-length
- * non-semver placeholder so `${PKG_VERSION}` is never misread as a fixed literal) and inner
- * `${...}` expression slices so embedded JS/HTML and interpolated objects are both scanned.
+ * Check if the tokens inside `(openParen .. closeParen)` can legally be an arrow function
+ * parameter list (rejects parenthesized object/call expressions such as `({ name: 'a' })`).
  */
-function extractTemplateSegments(
-  masked: string,
-  baseOffset = 0,
-  out: TemplateExtract = { textSegments: [], exprSegments: [] },
-): TemplateExtract {
-  for (let cursor = 0; cursor < masked.length; cursor++) {
-    const ch = masked[cursor]!;
-    if (ch === "'" || ch === '"') {
-      cursor = skipQuotedString(masked, cursor);
+function canBeArrowParamList(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  openParen: number,
+  closeParen: number,
+): boolean {
+  let cur = openParen + 1;
+  while (cur < closeParen) {
+    const paramEnd = findNextTopLevelDelimiter(tokens, matchIndex, cur, closeParen, new Set([',']));
+    if (cur >= paramEnd) {
+      cur = paramEnd + 1;
       continue;
     }
-    if (ch === '/') {
-      const regexEnd = trySkipRegexLiteral(masked, cursor);
-      if (regexEnd !== undefined) {
-        cursor = regexEnd;
+    let p = cur;
+    if (tokens[p]!.kind === 'punct' && tokens[p]!.text === '...') p++;
+    while (p < paramEnd && tokens[p]!.kind === 'ident' && PARAM_MODIFIERS.has(tokens[p]!.text)) {
+      p++;
+    }
+    const head = tokens[p];
+    if (!head) return false;
+    if (head.kind === 'ident') {
+      // Valid param head (`x`, `x?: T = v`). Reject operators like `a + b` or `foo(...)`.
+      const next = p + 1 < paramEnd ? tokens[p + 1] : undefined;
+      if (
+        next &&
+        !(next.kind === 'punct' && (next.text === '?' || next.text === ':' || next.text === '='))
+      ) {
+        return false;
+      }
+    } else if (head.kind === 'punct' && (head.text === '{' || head.text === '[')) {
+      const close = matchIndex[p]!;
+      if (close <= p || close >= paramEnd) return false;
+      // In object destructuring `{ k: binding }`, a literal value after `:` is illegal JS/TS syntax.
+      if (head.text === '{') {
+        let k = p + 1;
+        while (k < close) {
+          const itemEnd = findNextTopLevelDelimiter(tokens, matchIndex, k, close, new Set([',']));
+          if (k + 2 < itemEnd && tokens[k + 1]!.text === ':') {
+            const bound = tokens[k + 2]!;
+            if (
+              bound.kind !== 'ident' &&
+              !(bound.kind === 'punct' && (bound.text === '{' || bound.text === '['))
+            ) {
+              return false;
+            }
+          }
+          k = itemEnd + 1;
+        }
+      }
+      const next = close + 1 < paramEnd ? tokens[close + 1] : undefined;
+      if (
+        next &&
+        !(next.kind === 'punct' && (next.text === '?' || next.text === ':' || next.text === '='))
+      ) {
+        return false;
+      }
+    } else {
+      return false;
+    }
+    cur = paramEnd + 1;
+  }
+  return true;
+}
+
+/**
+ * Check if `(` at `openParen` is the parameter list of an arrow function `(...) [: ReturnType] =>`.
+ * Returns the token index of `=>` if so, or `-1`.
+ */
+function findArrowAfterParen(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  openParen: number,
+  limit: number,
+): number {
+  const closeParen = matchIndex[openParen]!;
+  if (closeParen <= openParen || closeParen >= limit) return -1;
+  if (!canBeArrowParamList(tokens, matchIndex, openParen, closeParen)) return -1;
+  const cursor = closeParen + 1;
+  if (cursor < limit && tokens[cursor]!.kind === 'punct' && tokens[cursor]!.text === '=>') {
+    return cursor;
+  }
+  if (cursor < limit && tokens[cursor]!.kind === 'punct' && tokens[cursor]!.text === ':') {
+    let typeCur = cursor + 1;
+    // A return type may itself be a function type `(...) => Ret` before the arrow's own `=>`.
+    while (typeCur < limit) {
+      const afterType = skipTypeExpr(
+        tokens,
+        matchIndex,
+        source,
+        typeCur,
+        limit,
+        new Set(['=>', '{', ';', ',', ')', ']', '}']),
+      );
+      if (
+        afterType >= limit || tokens[afterType]!.kind !== 'punct' ||
+        tokens[afterType]!.text !== '=>'
+      ) {
+        return -1;
+      }
+      // If `typeCur` started with `(` whose matching `)` is directly before `=>`, this `=>` belongs
+      // to a function-type annotation (or a ternary branch `: () => expr`), not to `openParen`.
+      if (tokens[typeCur]?.text === '(' && matchIndex[typeCur] === afterType - 1) {
+        typeCur = afterType + 1;
         continue;
+      }
+      return afterType;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Scan a JS/TS/TSX token stream with lexical scoping, type-only skipping, template interpolation
+ * resolution, and embedded `<script>` scanning.
+ */
+function analyzeSourceSegment(
+  source: string,
+  isTsx: boolean,
+  mapOffset: (localOffset: number) => number,
+  sink: CandidateViolation[],
+  fromInterpolation?: readonly boolean[],
+  initialScopes?: readonly ReadonlyMap<string, string | null>[],
+): void {
+  const tokens = tokenizeTs(source, isTsx);
+  const matchIndex = buildMatchTable(tokens);
+
+  const scopes: Array<Map<string, string | null>> = initialScopes
+    ? initialScopes.map((frame) => new Map(frame))
+    : [new Map()];
+
+  const pushScope = (): void => {
+    scopes.push(new Map());
+  };
+  const popScope = (): void => {
+    if (scopes.length > 1) scopes.pop();
+  };
+  const bindConst = (name: string, value: string): void => {
+    scopes[scopes.length - 1]!.set(name, value);
+  };
+  const bindDynamic = (name: string): void => {
+    scopes[scopes.length - 1]!.set(name, null);
+  };
+  const resolveConst = (name: string): string | undefined => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      const frame = scopes[i]!;
+      if (frame.has(name)) {
+        const val = frame.get(name);
+        return val ?? undefined;
       }
     }
-    if (ch !== '`') continue;
+    return undefined;
+  };
 
-    const start = cursor + 1;
-    const end = skipQuotedString(masked, cursor);
-    if (end <= start) {
-      cursor = end;
-      continue;
-    }
-
-    const chars = [...masked.slice(start, end)];
-    let escaped = false;
-    let hasObjectSyntax = false;
-    for (let index = 0; index < chars.length; index++) {
-      const current = chars[index]!;
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (current === '\\') {
-        escaped = true;
-        continue;
-      }
-      if (current === '$' && chars[index + 1] === '{') {
-        const exprOpen = start + index + 1;
-        const exprClose = findMatchingDelimiter(masked, exprOpen, '{', '}');
-        const exprText = masked.slice(exprOpen + 1, exprClose);
-        const exprBase = baseOffset + exprOpen + 1;
-        if (exprText.includes('{')) {
-          out.exprSegments.push({ text: exprText, baseOffset: exprBase });
-        }
-        if (exprText.includes('`')) {
-          extractTemplateSegments(exprText, exprBase, out);
-        }
-        const localEnd = exprClose - start;
-        for (let fill = index; fill <= localEnd && fill < chars.length; fill++) {
-          if (chars[fill] !== '\n' && chars[fill] !== '\r') {
-            chars[fill] = fill === index ? 'X' : ' ';
+  // Pre-collect top-level (depth 0) static `const` bindings so functions declared above a module
+  // constant still resolve it, while local constants inside blocks/functions stay lexically scoped.
+  const precollectTopLevelConstants = (): void => {
+    for (let pass = 0; pass < 2; pass++) {
+      let i = 0;
+      while (i < tokens.length) {
+        const tok = tokens[i]!;
+        if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+          const close = matchIndex[i]!;
+          if (close > i) {
+            i = close + 1;
+            continue;
           }
         }
-        index = localEnd;
+        if (tok.kind === 'tplHead') {
+          i = findTemplateEnd(tokens, matchIndex, i) + 1;
+          continue;
+        }
+        if (
+          tok.kind === 'ident' &&
+          tok.text === 'const' &&
+          (i === 0 ||
+            (tokens[i - 1]!.text !== 'as' && tokens[i - 1]!.text !== '.' &&
+              tokens[i - 1]!.text !== '<'))
+        ) {
+          const next = tokens[i + 1];
+          if (next?.kind === 'ident' && next.text !== 'enum') {
+            let cur = i + 2;
+            if (cur < tokens.length && tokens[cur]!.text === ':') {
+              cur = skipTypeExpr(
+                tokens,
+                matchIndex,
+                source,
+                cur + 1,
+                tokens.length,
+                new Set(['=', ',', ';']),
+              );
+            }
+            if (cur < tokens.length && tokens[cur]!.text === '=') {
+              const initStart = cur + 1;
+              const initEnd = findInitializerEnd(
+                tokens,
+                matchIndex,
+                source,
+                initStart,
+                tokens.length,
+              );
+              const evaluated = evalStaticStringExpr(
+                tokens,
+                matchIndex,
+                initStart,
+                initEnd,
+                resolveConst,
+                fromInterpolation,
+              );
+              if (evaluated) {
+                scopes[0]!.set(next.text, evaluated.value);
+              }
+              i = initEnd;
+              continue;
+            }
+          }
+        }
+        i++;
+      }
+    }
+  };
+  precollectTopLevelConstants();
+
+  /** Bind all variable identifiers declared in a destructuring/parameter pattern, walking default expressions. */
+  const bindPatternAndWalkDefaults = (start: number, end: number): void => {
+    let i = start;
+    while (i < end) {
+      const tok = tokens[i]!;
+      if (tok.kind === 'punct' && tok.text === '...') {
+        i++;
         continue;
       }
-      if (current === '{') hasObjectSyntax = true;
-    }
-    if (hasObjectSyntax) {
-      out.textSegments.push({ text: chars.join(''), baseOffset: baseOffset + start });
-    }
-    cursor = end;
-  }
-  return out;
-}
-
-interface CandidateViolation {
-  readonly offset: number;
-  readonly rule: Exclude<HardcodedVersionRule, 'empty-allowance'>;
-  readonly version: string;
-  readonly message: string;
-}
-
-function scanObjectLiteralsInSegment(
-  segment: string,
-  baseOffset: number,
-  localConstants: ReadonlyMap<string, string>,
-  sink: CandidateViolation[],
-): void {
-  for (let cursor = 0; cursor < segment.length; cursor++) {
-    const ch = segment[cursor]!;
-    if (ch === "'" || ch === '"' || ch === '`') {
-      cursor = skipQuotedString(segment, cursor);
-      continue;
-    }
-    if (ch === '/') {
-      const regexEnd = trySkipRegexLiteral(segment, cursor);
-      if (regexEnd !== undefined) {
-        cursor = regexEnd;
+      if (
+        tok.kind === 'ident' && PARAM_MODIFIERS.has(tok.text) && tokens[i + 1]?.kind === 'ident'
+      ) {
+        i++;
         continue;
       }
+      if (tok.kind === 'punct' && (tok.text === '{' || tok.text === '[')) {
+        const close = matchIndex[i]!;
+        if (close > i && close < end) {
+          if (tok.text === '{') {
+            let cur = i + 1;
+            while (cur < close) {
+              const itemEnd = findNextTopLevelDelimiter(
+                tokens,
+                matchIndex,
+                cur,
+                close,
+                new Set([',']),
+              );
+              if (cur < itemEnd) {
+                let p = cur;
+                if (tokens[p]!.text === '...') p++;
+                if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
+                  if (tokens[p + 1]?.text === ':') {
+                    // `{ key: localBinding = defaultVal }`
+                    bindPatternAndWalkDefaults(p + 2, itemEnd);
+                  } else {
+                    if (tokens[p]!.kind === 'ident') bindDynamic(tokens[p]!.text);
+                    if (tokens[p + 1]?.text === '=') {
+                      walkRange(p + 2, itemEnd);
+                    }
+                  }
+                }
+              }
+              cur = itemEnd + 1;
+            }
+          } else {
+            let cur = i + 1;
+            while (cur < close) {
+              const itemEnd = findNextTopLevelDelimiter(
+                tokens,
+                matchIndex,
+                cur,
+                close,
+                new Set([',']),
+              );
+              if (cur < itemEnd) bindPatternAndWalkDefaults(cur, itemEnd);
+              cur = itemEnd + 1;
+            }
+          }
+          i = close + 1;
+          if (i < end && tokens[i]!.text === '?') i++;
+          if (i < end && tokens[i]!.text === ':') {
+            i = skipTypeExpr(tokens, matchIndex, source, i + 1, end, new Set(['=', ',', ';']));
+          }
+          if (i < end && tokens[i]!.text === '=') {
+            walkRange(i + 1, end);
+            return;
+          }
+          continue;
+        }
+      }
+      if (tok.kind === 'ident') {
+        bindDynamic(tok.text);
+        i++;
+        if (i < end && tokens[i]!.text === '?') i++;
+        if (i < end && tokens[i]!.text === ':') {
+          i = skipTypeExpr(tokens, matchIndex, source, i + 1, end, new Set(['=', ',', ';']));
+        }
+        if (i < end && tokens[i]!.text === '=') {
+          walkRange(i + 1, end);
+          return;
+        }
+        continue;
+      }
+      i++;
     }
-    if (ch !== '{') continue;
+  };
 
-    const closeIndex = findMatchingDelimiter(segment, cursor, '{', '}');
-    if (closeIndex <= cursor) continue;
+  /** Parse parameter list inside `(openParen .. closeParen)` into the current (pushed) scope. */
+  const bindFunctionParams = (openParen: number, closeParen: number): void => {
+    let cur = openParen + 1;
+    while (cur < closeParen) {
+      const paramEnd = findNextTopLevelDelimiter(
+        tokens,
+        matchIndex,
+        cur,
+        closeParen,
+        new Set([',']),
+      );
+      if (cur < paramEnd) {
+        bindPatternAndWalkDefaults(cur, paramEnd);
+      }
+      cur = paramEnd + 1;
+    }
+  };
 
-    const properties = extractDirectProperties(segment, cursor, closeIndex, localConstants);
+  /** Inspect direct properties of a runtime object literal `{ openBrace .. closeBrace }` and recurse into values. */
+  const inspectObjectLiteral = (openBrace: number, closeBrace: number): void => {
+    const properties: ParsedProperty[] = [];
+    let cur = openBrace + 1;
+
+    while (cur < closeBrace) {
+      while (cur < closeBrace && tokens[cur]!.kind === 'punct' && tokens[cur]!.text === ',') {
+        cur++;
+      }
+      if (cur >= closeBrace) break;
+
+      const entryEnd = findNextTopLevelDelimiter(
+        tokens,
+        matchIndex,
+        cur,
+        closeBrace,
+        new Set([',']),
+      );
+      const first = tokens[cur]!;
+
+      // Spread `...expr`.
+      if (first.kind === 'punct' && first.text === '...') {
+        walkRange(cur + 1, entryEnd);
+        cur = entryEnd + 1;
+        continue;
+      }
+
+      // Computed property `[expr]: value` or `[expr](...) { ... }`.
+      if (first.kind === 'punct' && first.text === '[') {
+        walkRange(cur, entryEnd);
+        cur = entryEnd + 1;
+        continue;
+      }
+
+      // Object method or getter/setter: `[async] [get|set] [*] name [<...>] (...) [: Ret] { ... }`.
+      let methodHead = cur;
+      if (
+        tokens[methodHead]?.kind === 'ident' &&
+        (tokens[methodHead]!.text === 'async' || tokens[methodHead]!.text === 'get' ||
+          tokens[methodHead]!.text === 'set') &&
+        methodHead + 1 < entryEnd &&
+        tokens[methodHead + 1]!.text !== ':' &&
+        tokens[methodHead + 1]!.text !== ',' &&
+        tokens[methodHead + 1]!.text !== '('
+      ) {
+        methodHead++;
+      }
+      if (tokens[methodHead]?.text === '*') methodHead++;
+      let afterMethodName = methodHead + 1;
+      if (tokens[afterMethodName]?.text === '<') {
+        afterMethodName = skipBalancedAngles(tokens, afterMethodName, entryEnd);
+      }
+      if (
+        (tokens[methodHead]?.kind === 'ident' || tokens[methodHead]?.kind === 'string') &&
+        tokens[afterMethodName]?.text === '('
+      ) {
+        const closeParen = matchIndex[afterMethodName]!;
+        if (closeParen > afterMethodName && closeParen < entryEnd) {
+          let bodyOpen = closeParen + 1;
+          if (tokens[bodyOpen]?.text === ':') {
+            bodyOpen = skipTypeExpr(
+              tokens,
+              matchIndex,
+              source,
+              bodyOpen + 1,
+              entryEnd,
+              new Set(['{']),
+            );
+          }
+          if (tokens[bodyOpen]?.text === '{') {
+            const bodyClose = matchIndex[bodyOpen]!;
+            if (bodyClose > bodyOpen && bodyClose < entryEnd) {
+              pushScope();
+              bindFunctionParams(afterMethodName, closeParen);
+              walkRange(bodyOpen + 1, bodyClose);
+              popScope();
+              cur = entryEnd + 1;
+              continue;
+            }
+          }
+        }
+      }
+
+      // Standard `key: value` or shorthand `key`.
+      if (first.kind === 'ident' || first.kind === 'string') {
+        const key = first.kind === 'string' ? (first.value ?? '') : first.text;
+        const second = cur + 1 < entryEnd ? tokens[cur + 1] : undefined;
+
+        if (!second) {
+          // Shorthand `{ version }`.
+          if (first.kind === 'ident') {
+            const resolved = resolveConst(key);
+            if (resolved !== undefined) {
+              properties.push({
+                key,
+                stringValue: resolved,
+                isDirectLiteral: false,
+                offset: first.start,
+              });
+            }
+          }
+          cur = entryEnd + 1;
+          continue;
+        }
+
+        if (second.kind === 'punct' && second.text === ':') {
+          const valStart = cur + 2;
+          if (valStart < entryEnd) {
+            const parsed = evalStaticStringExpr(
+              tokens,
+              matchIndex,
+              valStart,
+              entryEnd,
+              resolveConst,
+              fromInterpolation,
+            );
+            properties.push({
+              key,
+              stringValue: parsed?.value,
+              isDirectLiteral: parsed?.isDirectLiteral ?? false,
+              offset: tokens[valStart]!.start,
+            });
+            walkRange(valStart, entryEnd);
+          }
+          cur = entryEnd + 1;
+          continue;
+        }
+      }
+
+      walkRange(cur, entryEnd);
+      cur = entryEnd + 1;
+    }
+
     const versionProp = properties.find((prop) => prop.key === 'version');
     if (versionProp?.stringValue !== undefined && SEMVER_LITERAL.test(versionProp.stringValue)) {
       const nameProp = properties.find((prop) => prop.key === 'name');
-      const prefixWindow = segment.slice(Math.max(0, cursor - 80), cursor);
-
       if (
         nameProp?.stringValue !== undefined &&
         NETSCRIPT_IDENTITY_NAME.test(nameProp.stringValue)
       ) {
         sink.push({
-          offset: baseOffset + versionProp.offset,
+          offset: mapOffset(versionProp.offset),
           rule: 'netscript-identity-version',
           version: versionProp.stringValue,
           message:
             `NetScript identity "${nameProp.stringValue}" hardcodes version "${versionProp.stringValue}"; import the package's generated version constant instead`,
         });
-      } else if (MCP_INFO_PREFIX.test(prefixWindow)) {
+      } else if (isMcpInfoPrefix(tokens, matchIndex, openBrace)) {
         sink.push({
-          offset: baseOffset + versionProp.offset,
+          offset: mapOffset(versionProp.offset),
           rule: 'mcp-info-fixed-version',
           version: versionProp.stringValue,
           message:
@@ -641,7 +2206,7 @@ function scanObjectLiteralsInSegment(
         NONZERO_ZERO_ZERO_SEMVER.test(versionProp.stringValue)
       ) {
         sink.push({
-          offset: baseOffset + versionProp.offset,
+          offset: mapOffset(versionProp.offset),
           rule: 'fixed-netscript-version-property',
           version: versionProp.stringValue,
           message:
@@ -649,45 +2214,598 @@ function scanObjectLiteralsInSegment(
         });
       }
     }
-  }
-}
+  };
 
-async function collectUnpublishedDirectories(
-  roots: readonly string[],
-  cwd: string,
-): Promise<Set<string>> {
-  const unpublished = new Set<string>();
-  for (const root of roots) {
-    const rootDir = `${cwd}/${root}`;
-    try {
-      for await (const entry of walk(rootDir, { includeDirs: false, match: [/deno\.json$/] })) {
-        const rel = normalized(relative(cwd, entry.path));
-        if (
-          rel.includes('/tests/') || rel.includes('/fixtures/') || rel.includes('/node_modules/')
-        ) {
+  /** Assemble and scan a template literal (plain or interpolated) using the active lexical scopes. */
+  const inspectTemplateLiteral = (headIdx: number): number => {
+    const head = tokens[headIdx]!;
+    const chars: string[] = [];
+    const offsets: number[] = [];
+    const interpFlags: boolean[] = [];
+
+    const appendRawSlice = (rawStart: number, rawEnd: number): void => {
+      for (let pos = rawStart; pos < rawEnd; pos++) {
+        const ch = source[pos]!;
+        if (ch === '\\' && pos + 1 < rawEnd) {
+          const next = source[pos + 1]!;
+          if (next === '`' || next === '$' || next === '\\') {
+            chars.push(next);
+            offsets.push(mapOffset(pos));
+            interpFlags.push(false);
+            pos++;
+            continue;
+          }
+        }
+        chars.push(ch);
+        offsets.push(mapOffset(pos));
+        interpFlags.push(false);
+      }
+    };
+
+    const appendSynthetic = (text: string, sourceOffset: number): void => {
+      const mapped = mapOffset(sourceOffset);
+      for (let k = 0; k < text.length; k++) {
+        chars.push(text[k]!);
+        offsets.push(mapped);
+        interpFlags.push(true);
+      }
+    };
+
+    let endIdx = headIdx;
+    if (head.kind === 'template') {
+      appendRawSlice(head.rawStart ?? head.start + 1, head.rawEnd ?? head.end - 1);
+    } else {
+      appendRawSlice(head.rawStart ?? head.start + 1, head.rawEnd ?? head.end - 2);
+      let cur = headIdx;
+      while (tokens[cur]!.kind !== 'tplTail') {
+        const nextChunk = matchIndex[cur]!;
+        if (nextChunk <= cur) {
+          endIdx = tokens.length - 1;
+          break;
+        }
+        const exprStart = cur + 1;
+        const exprEnd = nextChunk;
+        // Walk the interpolation expression itself in normal JS/TS mode.
+        walkRange(exprStart, exprEnd);
+
+        // Substitute static local constant values directly into the template text; mask dynamic
+        // values (such as imported generated metadata constants) with a non-semver placeholder.
+        const exprSourceOffset = exprStart < exprEnd ? tokens[exprStart]!.start : tokens[cur]!.end;
+        const staticVal = evalStaticStringExpr(
+          tokens,
+          matchIndex,
+          exprStart,
+          exprEnd,
+          resolveConst,
+          fromInterpolation,
+        );
+        if (staticVal !== undefined) {
+          appendSynthetic(staticVal.value, exprSourceOffset);
+        } else {
+          const staticJson = evalStaticJsonStringify(
+            tokens,
+            matchIndex,
+            exprStart,
+            exprEnd,
+            resolveConst,
+          );
+          if (staticJson !== undefined) {
+            appendSynthetic(staticJson, exprSourceOffset);
+          } else {
+            appendSynthetic('__DYNAMIC__', exprSourceOffset);
+          }
+        }
+
+        const chunk = tokens[nextChunk]!;
+        appendRawSlice(chunk.rawStart ?? chunk.start + 1, chunk.rawEnd ?? chunk.end - 1);
+        cur = nextChunk;
+        endIdx = nextChunk;
+      }
+    }
+
+    const assembled = chars.join('');
+    if (/<script\b/i.test(assembled)) {
+      // Extract only `<script ...>...</script>` bodies so HTML prose apostrophes (even on the same
+      // line before `<script>`) never poison JS lexing.
+      const scriptPattern = /<script\b[^>]*>([\s\S]*?)(?:<\/script>|$)/gi;
+      for (const match of assembled.matchAll(scriptPattern)) {
+        const body = match[1] ?? '';
+        if (!body.includes('{') || !body.includes('version')) continue;
+        const fullMatchStart = match.index ?? 0;
+        const bodyOffset = fullMatchStart + match[0]!.indexOf('>') + 1;
+        const bodyInterp = interpFlags.slice(bodyOffset, bodyOffset + body.length);
+        analyzeSourceSegment(
+          body,
+          false,
+          (localOffset) => {
+            const idx = Math.min(offsets.length - 1, Math.max(0, bodyOffset + localOffset));
+            return offsets[idx] ?? mapOffset(head.start);
+          },
+          sink,
+          bodyInterp,
+        );
+      }
+    } else if (assembled.includes('{') && assembled.includes('version')) {
+      analyzeSourceSegment(
+        assembled,
+        false,
+        (localOffset) => {
+          const idx = Math.min(offsets.length - 1, Math.max(0, localOffset));
+          return offsets[idx] ?? mapOffset(head.start);
+        },
+        sink,
+        interpFlags,
+      );
+    }
+
+    return endIdx;
+  };
+
+  /** Walk tokens `[start, end)` with full lexical scoping and type-only context skipping. */
+  const walkRange = (start: number, end: number, inClassBody = false): void => {
+    let i = start;
+    while (i < end) {
+      const tok = tokens[i]!;
+
+      // 1. `import` / `export` clauses.
+      if (tok.kind === 'ident' && tok.text === 'import' && isStatementBoundary(tokens, i)) {
+        // Skip dynamic `import(...)` and `import.meta`.
+        if (tokens[i + 1]?.text !== '(' && tokens[i + 1]?.text !== '.') {
+          const stmtEnd = findStatementEnd(tokens, matchIndex, source, i + 1, end);
+          // Mark imported identifiers as dynamic so they cannot be mistaken for local literals.
+          for (let j = i + 1; j < stmtEnd; j++) {
+            if (tokens[j]!.kind === 'ident' && tokens[j]!.text === 'from') break;
+            if (
+              tokens[j]!.kind === 'ident' &&
+              tokens[j]!.text !== 'type' &&
+              tokens[j]!.text !== 'as' &&
+              tokens[j + 1]?.text !== 'as'
+            ) {
+              bindDynamic(tokens[j]!.text);
+            }
+          }
+          i = stmtEnd;
           continue;
         }
-        try {
-          const parsed = JSON.parse(await Deno.readTextFile(entry.path)) as Record<string, unknown>;
-          if (parsed.publish === false) {
-            unpublished.add(normalized(dirname(rel)));
+      }
+
+      if (tok.kind === 'ident' && tok.text === 'export' && isStatementBoundary(tokens, i)) {
+        const next = tokens[i + 1];
+        if (next?.kind === 'ident' && next.text === 'type') {
+          if (tokens[i + 2]?.text === '{' || tokens[i + 2]?.text === '*') {
+            i = findStatementEnd(tokens, matchIndex, source, i + 2, end);
+            continue;
           }
-        } catch {
-          // Ignore unreadable or non-JSON manifests.
+          // `export type Foo = ...` falls through to `type` alias handling at `i + 1`.
+          i++;
+          continue;
+        }
+        if (next?.text === '{' || next?.text === '*') {
+          i = findStatementEnd(tokens, matchIndex, source, i + 1, end);
+          continue;
+        }
+        i++;
+        continue;
+      }
+
+      // 2. Ambient `declare` declarations (type-only; no runtime object literals).
+      if (tok.kind === 'ident' && tok.text === 'declare' && isStatementBoundary(tokens, i)) {
+        i = findStatementEnd(tokens, matchIndex, source, i + 1, end);
+        continue;
+      }
+
+      // 3. `interface Name [<...>] [extends ...] { ... }` (type-only).
+      if (
+        tok.kind === 'ident' &&
+        tok.text === 'interface' &&
+        isStatementBoundary(tokens, i) &&
+        tokens[i + 1]?.kind === 'ident'
+      ) {
+        let cur = i + 2;
+        while (cur < end && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') cur++;
+        if (cur < end && tokens[cur]!.text === '{') {
+          const close = matchIndex[cur]!;
+          i = close > cur ? close + 1 : cur + 1;
+          continue;
+        }
+        i = cur + 1;
+        continue;
+      }
+
+      // 4. `type Name [<...>] = <Type>` (type-only).
+      if (
+        tok.kind === 'ident' &&
+        tok.text === 'type' &&
+        isStatementBoundary(tokens, i) &&
+        tokens[i + 1]?.kind === 'ident'
+      ) {
+        let cur = i + 2;
+        if (cur < end && tokens[cur]!.text === '<') {
+          cur = skipBalancedAngles(tokens, cur, end);
+        }
+        if (cur < end && tokens[cur]!.text === '=') {
+          const afterType = skipTypeExpr(tokens, matchIndex, source, cur + 1, end, new Set([';']));
+          i = afterType < end && tokens[afterType]!.text === ';' ? afterType + 1 : afterType;
+          continue;
         }
       }
-    } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
+
+      // 5. `enum Name { ... }` (and `const enum Name { ... }`).
+      if (
+        tok.kind === 'ident' &&
+        tok.text === 'enum' &&
+        tokens[i + 1]?.kind === 'ident' &&
+        tokens[i + 2]?.text === '{'
+      ) {
+        const close = matchIndex[i + 2]!;
+        i = close > i + 2 ? close + 1 : i + 3;
+        continue;
+      }
+
+      // 6. `const` / `let` / `var` variable declarations.
+      if (
+        tok.kind === 'ident' &&
+        (tok.text === 'const' || tok.text === 'let' || tok.text === 'var') &&
+        (i === start ||
+          (tokens[i - 1]!.text !== 'as' && tokens[i - 1]!.text !== '.' &&
+            tokens[i - 1]!.text !== '<'))
+      ) {
+        if (
+          tok.text === 'const' && tokens[i + 1]?.kind === 'ident' && tokens[i + 1]!.text === 'enum'
+        ) {
+          i++;
+          continue;
+        }
+        const declKind = tok.text;
+        let cur = i + 1;
+        while (cur < end) {
+          const target = tokens[cur];
+          if (!target) break;
+          if (target.kind === 'ident') {
+            const varName = target.text;
+            cur++;
+            if (cur < end && tokens[cur]!.text === '!') cur++;
+            if (cur < end && tokens[cur]!.text === ':') {
+              cur = skipTypeExpr(
+                tokens,
+                matchIndex,
+                source,
+                cur + 1,
+                end,
+                new Set(['=', ',', ';']),
+              );
+            }
+            if (cur < end && tokens[cur]!.text === '=') {
+              const initStart = cur + 1;
+              const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, end);
+              if (declKind === 'const') {
+                const evaluated = evalStaticStringExpr(
+                  tokens,
+                  matchIndex,
+                  initStart,
+                  initEnd,
+                  resolveConst,
+                  fromInterpolation,
+                );
+                if (evaluated) bindConst(varName, evaluated.value);
+                else bindDynamic(varName);
+              } else {
+                bindDynamic(varName);
+              }
+              walkRange(initStart, initEnd);
+              cur = initEnd;
+            } else {
+              bindDynamic(varName);
+            }
+          } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
+            const close = matchIndex[cur]!;
+            if (close > cur && close < end) {
+              bindPatternAndWalkDefaults(cur, close + 1);
+              cur = close + 1;
+              if (cur < end && tokens[cur]!.text === ':') {
+                cur = skipTypeExpr(
+                  tokens,
+                  matchIndex,
+                  source,
+                  cur + 1,
+                  end,
+                  new Set(['=', ',', ';']),
+                );
+              }
+              if (cur < end && tokens[cur]!.text === '=') {
+                const initStart = cur + 1;
+                const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, end);
+                walkRange(initStart, initEnd);
+                cur = initEnd;
+              }
+            } else {
+              break;
+            }
+          } else {
+            break;
+          }
+          if (cur < end && tokens[cur]!.text === ',') {
+            cur++;
+            continue;
+          }
+          break;
+        }
+        i = cur < end && tokens[cur]!.text === ';' ? cur + 1 : cur;
+        continue;
+      }
+
+      // 7. `function [*] [name] [<...>] (params) [: ReturnType] { body }`.
+      if (
+        tok.kind === 'ident' && tok.text === 'function' &&
+        (i === start || tokens[i - 1]!.text !== '.')
+      ) {
+        let cur = i + 1;
+        if (tokens[cur]?.text === '*') cur++;
+        if (tokens[cur]?.kind === 'ident') cur++;
+        if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, end);
+        if (cur < end && tokens[cur]!.text === '(') {
+          const closeParen = matchIndex[cur]!;
+          if (closeParen > cur && closeParen < end) {
+            let bodyStart = closeParen + 1;
+            if (bodyStart < end && tokens[bodyStart]!.text === ':') {
+              bodyStart = skipTypeExpr(
+                tokens,
+                matchIndex,
+                source,
+                bodyStart + 1,
+                end,
+                new Set(['{', ';']),
+              );
+            }
+            if (bodyStart < end && tokens[bodyStart]!.text === '{') {
+              const bodyClose = matchIndex[bodyStart]!;
+              if (bodyClose > bodyStart && bodyClose < end) {
+                pushScope();
+                bindFunctionParams(cur, closeParen);
+                walkRange(bodyStart + 1, bodyClose);
+                popScope();
+                i = bodyClose + 1;
+                continue;
+              }
+            }
+            i = bodyStart < end && tokens[bodyStart]!.text === ';' ? bodyStart + 1 : bodyStart;
+            continue;
+          }
+        }
+      }
+
+      // 8. `catch (err [: Type]) { body }`.
+      if (
+        tok.kind === 'ident' && tok.text === 'catch' && (i === start || tokens[i - 1]!.text !== '.')
+      ) {
+        let cur = i + 1;
+        let openParen = -1;
+        let closeParen = -1;
+        if (cur < end && tokens[cur]!.text === '(') {
+          openParen = cur;
+          closeParen = matchIndex[cur]!;
+          if (closeParen > cur && closeParen < end) cur = closeParen + 1;
+        }
+        if (cur < end && tokens[cur]!.text === '{') {
+          const bodyClose = matchIndex[cur]!;
+          if (bodyClose > cur && bodyClose < end) {
+            pushScope();
+            if (openParen >= 0 && closeParen > openParen) {
+              bindFunctionParams(openParen, closeParen);
+            }
+            walkRange(cur + 1, bodyClose);
+            popScope();
+            i = bodyClose + 1;
+            continue;
+          }
+        }
+      }
+
+      // 9. `for (...) { body }` (keeps loop-variable declarations scoped to the loop).
+      if (
+        tok.kind === 'ident' && tok.text === 'for' && (i === start || tokens[i - 1]!.text !== '.')
+      ) {
+        let cur = i + 1;
+        if (tokens[cur]?.kind === 'ident' && tokens[cur]!.text === 'await') cur++;
+        if (cur < end && tokens[cur]!.text === '(') {
+          const closeParen = matchIndex[cur]!;
+          if (closeParen > cur && closeParen < end) {
+            const afterParen = closeParen + 1;
+            if (afterParen < end && tokens[afterParen]!.text === '{') {
+              const bodyClose = matchIndex[afterParen]!;
+              if (bodyClose > afterParen && bodyClose < end) {
+                pushScope();
+                walkRange(cur + 1, closeParen);
+                walkRange(afterParen + 1, bodyClose);
+                popScope();
+                i = bodyClose + 1;
+                continue;
+              }
+            }
+          }
+        }
+      }
+
+      // 10. Parenthesized arrow function `(params) [: ReturnType] => ...`.
+      if (tok.kind === 'punct' && tok.text === '(') {
+        const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, i, end);
+        if (arrowIdx >= 0) {
+          const closeParen = matchIndex[i]!;
+          pushScope();
+          bindFunctionParams(i, closeParen);
+          const bodyStart = arrowIdx + 1;
+          if (bodyStart < end && tokens[bodyStart]!.text === '{') {
+            const bodyClose = matchIndex[bodyStart]!;
+            if (bodyClose > bodyStart && bodyClose < end) {
+              walkRange(bodyStart + 1, bodyClose);
+              popScope();
+              i = bodyClose + 1;
+              continue;
+            }
+          }
+          const exprEnd = findInitializerEnd(tokens, matchIndex, source, bodyStart, end);
+          walkRange(bodyStart, exprEnd);
+          popScope();
+          i = exprEnd;
+          continue;
+        }
+      }
+
+      // 11. Single-parameter arrow function `ident => ...`.
+      if (tok.kind === 'ident' && i + 1 < end && tokens[i + 1]!.text === '=>') {
+        pushScope();
+        bindDynamic(tok.text);
+        const bodyStart = i + 2;
+        if (bodyStart < end && tokens[bodyStart]!.text === '{') {
+          const bodyClose = matchIndex[bodyStart]!;
+          if (bodyClose > bodyStart && bodyClose < end) {
+            walkRange(bodyStart + 1, bodyClose);
+            popScope();
+            i = bodyClose + 1;
+            continue;
+          }
+        }
+        const exprEnd = findInitializerEnd(tokens, matchIndex, source, bodyStart, end);
+        walkRange(bodyStart, exprEnd);
+        popScope();
+        i = exprEnd;
+        continue;
+      }
+
+      // 11b. `class [Name] [<...>] [extends ...] [implements ...] { body }`.
+      if (
+        tok.kind === 'ident' && tok.text === 'class' && (i === start || tokens[i - 1]!.text !== '.')
+      ) {
+        let cur = i + 1;
+        while (cur < end && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') {
+          if (tokens[cur]!.text === '<') {
+            cur = skipBalancedAngles(tokens, cur, end);
+            continue;
+          }
+          cur++;
+        }
+        if (cur < end && tokens[cur]!.text === '{') {
+          const bodyClose = matchIndex[cur]!;
+          if (bodyClose > cur && bodyClose < end) {
+            pushScope();
+            walkRange(cur + 1, bodyClose, true);
+            popScope();
+            i = bodyClose + 1;
+            continue;
+          }
+        }
+      }
+
+      // 12. Class method `methodName [<...>] (params) [: ReturnType] { body }`.
+      if (
+        inClassBody &&
+        tok.kind === 'ident' &&
+        !CONTROL_HEADER_KEYWORDS.has(tok.text) &&
+        tok.text !== 'class' &&
+        (i === start || tokens[i - 1]!.text !== '.')
+      ) {
+        let afterName = i + 1;
+        if (afterName < end && tokens[afterName]!.text === '<') {
+          const afterAngles = skipBalancedAngles(tokens, afterName, end);
+          if (tokens[afterAngles]?.text === '(') afterName = afterAngles;
+        }
+        if (afterName < end && tokens[afterName]!.text === '(') {
+          const closeParen = matchIndex[afterName]!;
+          if (closeParen > afterName && closeParen < end) {
+            let bodyStart = closeParen + 1;
+            if (bodyStart < end && tokens[bodyStart]!.text === ':') {
+              bodyStart = skipTypeExpr(
+                tokens,
+                matchIndex,
+                source,
+                bodyStart + 1,
+                end,
+                new Set(['{', ';', '=>']),
+              );
+            }
+            if (
+              bodyStart < end &&
+              tokens[bodyStart]!.text === '{' &&
+              (tokens[closeParen + 1]!.text !== ':' || bodyStart > closeParen + 2)
+            ) {
+              const bodyClose = matchIndex[bodyStart]!;
+              if (bodyClose > bodyStart && bodyClose < end) {
+                pushScope();
+                bindFunctionParams(afterName, closeParen);
+                walkRange(bodyStart + 1, bodyClose);
+                popScope();
+                i = bodyClose + 1;
+                continue;
+              }
+            }
+          }
+        }
+      }
+
+      // 13. Postfix `as <Type>` and `satisfies <Type>` in expressions (skip object type literals).
+      if (
+        tok.kind === 'ident' &&
+        (tok.text === 'as' || tok.text === 'satisfies') &&
+        i > start &&
+        tokens[i - 1]!.text !== '.' &&
+        tokens[i + 1]?.text !== ':'
+      ) {
+        if (tokens[i + 1]?.kind === 'ident' && tokens[i + 1]!.text === 'const') {
+          i += 2;
+          continue;
+        }
+        i = skipTypeExpr(
+          tokens,
+          matchIndex,
+          source,
+          i + 1,
+          end,
+          new Set([',', ';', ')', ']', '}', '=', '??', '||', '&&', '?', ':']),
+        );
+        continue;
+      }
+
+      // 14. Template literals (plain or interpolated).
+      if (tok.kind === 'template' || tok.kind === 'tplHead') {
+        i = inspectTemplateLiteral(i) + 1;
+        continue;
+      }
+
+      // 15. Braces `{ ... }`: JSX expression wrapper, runtime object literal, or statement block.
+      if (tok.kind === 'punct' && tok.text === '{') {
+        const close = matchIndex[i]!;
+        if (close > i && close < end) {
+          if (tok.isJsxExprOpen) {
+            walkRange(i + 1, close);
+          } else if (isObjectLiteralOpen(tokens, i)) {
+            inspectObjectLiteral(i, close);
+          } else {
+            pushScope();
+            walkRange(i + 1, close);
+            popScope();
+          }
+          i = close + 1;
+          continue;
+        }
+      }
+
+      i++;
     }
-  }
-  return unpublished;
+  };
+
+  walkRange(0, tokens.length);
 }
 
-function isUnderUnpublishedDirectory(path: string, unpublished: ReadonlySet<string>): boolean {
-  for (const dir of unpublished) {
-    if (path === dir || path.startsWith(`${dir}/`)) return true;
+function lineNumberAt(source: string, offset: number): number {
+  let line = 1;
+  for (let index = 0; index < offset && index < source.length; index++) {
+    if (source.charCodeAt(index) === 10) line++;
   }
-  return false;
+  return line;
+}
+
+function sourceLine(lines: readonly string[], line: number): string {
+  return lines[line - 1] ?? '';
 }
 
 const RULE_PRIORITY: Readonly<Record<HardcodedVersionRule, number>> = {
@@ -704,7 +2822,7 @@ export async function scanHardcodedPackageVersions(
 ): Promise<HardcodedVersionScanResult> {
   const findings: HardcodedVersionFinding[] = [];
   const allowances: HardcodedVersionAllowance[] = [];
-  const unpublished = await collectUnpublishedDirectories(roots, cwd);
+  const policies = await collectPackagePublishPolicies(roots, cwd);
   let scannedFiles = 0;
 
   for (const root of roots) {
@@ -719,11 +2837,7 @@ export async function scanHardcodedPackageVersions(
     }
     for await (const entry of entries) {
       const path = normalized(relative(cwd, entry.path));
-      if (
-        isExcludedPath(path) ||
-        isUnderUnpublishedDirectory(path, unpublished) ||
-        !hasSourceExtension(path)
-      ) {
+      if (!isPublishedSourceFile(path, policies)) {
         continue;
       }
       scannedFiles++;
@@ -749,17 +2863,8 @@ export async function scanHardcodedPackageVersions(
         }
       }
 
-      const masked = maskComments(source);
-      const localConstants = collectLocalStringConstants(masked);
       const candidates: CandidateViolation[] = [];
-      scanObjectLiteralsInSegment(masked, 0, localConstants, candidates);
-      const templates = extractTemplateSegments(masked);
-      for (const segment of templates.textSegments) {
-        scanObjectLiteralsInSegment(segment.text, segment.baseOffset, localConstants, candidates);
-      }
-      for (const segment of templates.exprSegments) {
-        scanObjectLiteralsInSegment(segment.text, segment.baseOffset, localConstants, candidates);
-      }
+      analyzeSourceSegment(source, isTsxPath(path), (offset) => offset, candidates);
 
       const bestByLine = new Map<number, CandidateViolation>();
       for (const candidate of candidates) {
@@ -798,29 +2903,33 @@ export async function scanHardcodedPackageVersions(
   };
 }
 
-function printResult(result: HardcodedVersionScanResult, pretty: boolean): void {
-  if (!pretty) {
-    console.log(JSON.stringify({ ok: result.findings.length === 0, ...result }));
-    return;
-  }
-  for (const finding of result.findings) {
-    console.error(
-      `FAIL PACKAGE-VERSION-LITERAL [${finding.rule}] ${finding.path}:${finding.line} — ${finding.message}`,
-    );
-  }
-  for (const allowance of result.allowances) {
-    console.log(
-      `ALLOW PACKAGE-VERSION-LITERAL ${allowance.path}:${allowance.line} — ${allowance.reason}`,
-    );
-  }
-  console.log(
-    `Published package-version literal guard: scanned=${result.scannedFiles} ` +
-      `allowances=${result.allowances.length} failures=${result.findings.length}`,
-  );
-}
-
 if (import.meta.main) {
-  const result = await scanHardcodedPackageVersions();
-  printResult(result, Deno.args.includes('--pretty'));
-  if (result.findings.length > 0) Deno.exit(1);
+  const pretty = Deno.args.includes('--pretty');
+  const roots: string[] = [];
+  for (let index = 0; index < Deno.args.length; index++) {
+    const arg = Deno.args[index]!;
+    if (arg === '--root' && Deno.args[index + 1]) {
+      roots.push(Deno.args[++index]!);
+    }
+  }
+
+  const result = await scanHardcodedPackageVersions(roots.length > 0 ? roots : DEFAULT_ROOTS);
+  const ok = result.findings.length === 0;
+  if (pretty) {
+    if (ok) {
+      console.log(
+        `OK: ${result.scannedFiles} published source files scanned, no hardcoded NetScript package versions (${result.allowances.length} documented allowances).`,
+      );
+    } else {
+      console.error(
+        `FAIL: ${result.findings.length} hardcoded package version finding(s) across ${result.scannedFiles} published source files:`,
+      );
+      for (const finding of result.findings) {
+        console.error(`  - ${finding.path}:${finding.line} [${finding.rule}] ${finding.message}`);
+      }
+    }
+  } else {
+    console.log(JSON.stringify({ ok, ...result }, null, 2));
+  }
+  if (!ok) Deno.exit(1);
 }

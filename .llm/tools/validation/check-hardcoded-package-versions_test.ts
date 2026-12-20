@@ -183,3 +183,234 @@ Deno.test('honors reasoned inline allowances and rejects empty allowance markers
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('unwraps parentheses, type assertions, satisfies, and wrapped local constants', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/mcp/wrapped.ts',
+    [
+      "const WRAPPED_LOCAL = ('0.0.10' as string);",
+      "const a = { name: 'netscript-ai', version: ('0.0.10') };",
+      "const b = { name: 'netscript-ai', version: '0.0.11' as string };",
+      "const c = { name: 'netscript-ai', version: ('0.0.12' as const) satisfies string };",
+      "const d = { name: 'netscript-ai', version: <string>'0.0.13' };",
+      "const e = { name: 'netscript-ai', version: WRAPPED_LOCAL };",
+      "const f = { label: 'x', version: (('0.0.9' as unknown as string)!) };",
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(
+      result.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 2, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 3, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 4, rule: 'netscript-identity-version', version: '0.0.12' },
+        { line: 5, rule: 'netscript-identity-version', version: '0.0.13' },
+        { line: 6, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 7, rule: 'fixed-netscript-version-property', version: '0.0.9' },
+      ],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('flags local constants interpolated into embedded HTML/JS templates while allowing generated imports', async () => {
+  const localConstRoot = await fixtureWithFile(
+    'plugins/notifications/frontend/inspector-html.ts',
+    [
+      "const PLUGIN_PACKAGE_VERSION = '0.0.10';",
+      'export function renderInspectorHtml(): string {',
+      '  return `<!doctype html>',
+      '<script>',
+      '  sendMcpRequest("ui/initialize", {',
+      "    appInfo: { name: 'netscript-notifications-inspector', version: '${PLUGIN_PACKAGE_VERSION}' },",
+      '  });',
+      '  sendMcpRequest("ui/ping", {',
+      '    appInfo: { name: "netscript-notifications-inspector", version: ${JSON.stringify(HOISTED_VERSION)} },',
+      '  });',
+      '</script>`;',
+      '}',
+      "const HOISTED_VERSION = ('0.0.11' as const);",
+      '',
+    ].join('\n'),
+  );
+  const importedRoot = await fixtureWithFile(
+    'plugins/notifications/frontend/inspector-html.ts',
+    [
+      "import { PLUGIN_PACKAGE_VERSION } from '../src/package-metadata.generated.ts';",
+      'export function renderInspectorHtml(): string {',
+      '  return `<!doctype html>',
+      '<script>',
+      '  sendMcpRequest("ui/initialize", {',
+      "    appInfo: { name: 'netscript-notifications-inspector', version: '${PLUGIN_PACKAGE_VERSION}' },",
+      '  });',
+      '  sendMcpRequest("ui/ping", {',
+      '    appInfo: { name: "netscript-notifications-inspector", version: ${JSON.stringify(PLUGIN_PACKAGE_VERSION)} },',
+      '  });',
+      '</script>`;',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const stale = await scanHardcodedPackageVersions(['plugins'], localConstRoot);
+    assertEquals(
+      stale.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 6, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 9, rule: 'netscript-identity-version', version: '0.0.11' },
+      ],
+    );
+
+    const dynamic = await scanHardcodedPackageVersions(['plugins'], importedRoot);
+    assertEquals(dynamic.findings, []);
+  } finally {
+    await Deno.remove(localConstRoot, { recursive: true });
+    await Deno.remove(importedRoot, { recursive: true });
+  }
+});
+
+Deno.test('scans published src/testing modules from deno.json publish surface while excluding test files', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-hardcoded-ver-pub-' });
+  try {
+    await Deno.mkdir(`${root}/packages/ai/src/testing`, { recursive: true });
+    await Deno.mkdir(`${root}/packages/ai/tests`, { recursive: true });
+    await Deno.mkdir(`${root}/packages/ai/scripts`, { recursive: true });
+    await Deno.writeTextFile(
+      `${root}/packages/ai/deno.json`,
+      JSON.stringify({
+        name: '@netscript/ai',
+        version: '0.0.12',
+        exports: {
+          '.': './mod.ts',
+          './testing': './src/testing/mod.ts',
+        },
+        publish: {
+          include: ['mod.ts', 'src/**/*.ts', 'deno.json'],
+          exclude: ['tests/', '**/*_test.ts', '**/*.test.ts'],
+        },
+      }),
+    );
+    await Deno.writeTextFile(
+      `${root}/packages/ai/src/testing/mod.ts`,
+      "export const clientInfo = { name: 'netscript-ai', version: '0.0.10' };\n",
+    );
+    await Deno.writeTextFile(
+      `${root}/packages/ai/tests/helper.ts`,
+      "export const clientInfo = { name: 'netscript-ai', version: '0.0.10' };\n",
+    );
+    await Deno.writeTextFile(
+      `${root}/packages/ai/src/testing/mod_test.ts`,
+      "export const clientInfo = { name: 'netscript-ai', version: '0.0.10' };\n",
+    );
+    await Deno.writeTextFile(
+      `${root}/packages/ai/scripts/dev.ts`,
+      "export const clientInfo = { name: 'netscript-ai', version: '0.0.10' };\n",
+    );
+
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(result.scannedFiles, 1);
+    assertEquals(result.findings.length, 1);
+    assertEquals(result.findings[0]?.path, 'packages/ai/src/testing/mod.ts');
+    assertEquals(result.findings[0]?.line, 1);
+    assertEquals(result.findings[0]?.rule, 'netscript-identity-version');
+    assertEquals(result.findings[0]?.version, '0.0.10');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('handles same-line JSX apostrophes, JSX prop objects, ternaries, and same-line HTML prose before script', async () => {
+  const tsxRoot = await fixtureWithFile(
+    'packages/fresh-ui/src/same-line.tsx',
+    [
+      "const view = <p>Don't use {JSON.stringify({ name: 'netscript-ai', version: '0.0.10' })}</p>;",
+      "const hostEl = <McpAppFrame title=\"Don't break\" hostInfo={{ name: 'custom-host', version: '1.0.0' }} />;",
+      "const tern = cond ? fn({ name: 'netscript-ai', version: '0.0.11' }) : { name: 'netscript-ai', version: '0.0.12' };",
+      "const ternFn = cond ? ({ name: 'netscript-ai', version: '0.0.13' }) : () => 1;",
+      '',
+    ].join('\n'),
+  );
+  const htmlRoot = await fixtureWithFile(
+    'plugins/notifications/frontend/same-line-html.ts',
+    [
+      "const html = `<p>Don't</p><script>appInfo: { name: 'netscript-notifications-inspector', version: '0.0.11' }</script>`;",
+      '',
+    ].join('\n'),
+  );
+  try {
+    const tsxResult = await scanHardcodedPackageVersions(['packages'], tsxRoot);
+    assertEquals(
+      tsxResult.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 1, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 2, rule: 'mcp-info-fixed-version', version: '1.0.0' },
+        { line: 3, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 4, rule: 'netscript-identity-version', version: '0.0.13' },
+      ],
+    );
+
+    const htmlResult = await scanHardcodedPackageVersions(['plugins'], htmlRoot);
+    assertEquals(htmlResult.findings.length, 1);
+    assertEquals(htmlResult.findings[0]?.line, 1);
+    assertEquals(htmlResult.findings[0]?.rule, 'netscript-identity-version');
+    assertEquals(htmlResult.findings[0]?.version, '0.0.11');
+  } finally {
+    await Deno.remove(tsxRoot, { recursive: true });
+    await Deno.remove(htmlRoot, { recursive: true });
+  }
+});
+
+Deno.test('does not false-flag lexically shadowed constants or type-only declarations', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/scopes-and-types.ts',
+    [
+      "type Info = { name: 'netscript-ai', version: '0.0.10' };",
+      'type InfoNoSemi = {',
+      "  name: 'netscript-ai';",
+      "  version: '0.0.10';",
+      '}',
+      'interface ServerMeta {',
+      "  name: 'netscript-ai';",
+      "  version: '0.0.10';",
+      '}',
+      "declare const declaredInfo: { name: 'netscript-ai'; version: '0.0.10' };",
+      "const annotated: { name: 'netscript-ai'; version: '0.0.10' } = getDynamic();",
+      "const asserted = getDynamic() as { name: 'netscript-ai'; version: '0.0.10' };",
+      "function a() { const version = '0.0.10'; return version; }",
+      "function b(version: string) { return { name: 'netscript-ai', version }; }",
+      "const MODULE_VER = '0.0.10';",
+      "const arrow = (MODULE_VER: string) => ({ name: 'netscript-ai', version: MODULE_VER });",
+      "const singleArrow = MODULE_VER => ({ name: 'netscript-ai', version: MODULE_VER });",
+      "function destructured({ MODULE_VER }: { MODULE_VER: string }) { return { name: 'netscript-ai', version: MODULE_VER }; }",
+      'class Box {',
+      "  build(MODULE_VER: string) { return { name: 'netscript-ai', version: MODULE_VER }; }",
+      '}',
+      "export const realLeak = { name: 'netscript-ai', version: MODULE_VER };",
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(result.findings.length, 1);
+    assertEquals(result.findings[0]?.line, 22);
+    assertEquals(result.findings[0]?.rule, 'netscript-identity-version');
+    assertEquals(result.findings[0]?.version, '0.0.10');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
