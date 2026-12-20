@@ -97,6 +97,7 @@ model Checkout {
   lines     CheckoutLine[]
 
   @@index([status, updatedAt])
+  @@index([createdAt])
 }
 
 /// Keeps the price that the customer saw.
@@ -149,6 +150,7 @@ model Order {
 
   @@unique([groupId, sellerId])
   @@index([sellerId, createdAt])
+  @@index([sellerId, status])
 }
 
 /// Copies the names and the price of the product, so a later change does not rewrite an order.

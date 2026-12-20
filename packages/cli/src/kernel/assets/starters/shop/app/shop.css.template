@@ -131,7 +131,8 @@
   align-items: center;
   gap: .75rem;
 }
-.shop-product-name .store-picture {
+.shop-product-name .store-picture,
+.workspace-section [data-scope='item'] .store-picture {
   flex: none;
   width: 2.25rem;
   border-radius: var(--ns-radius-control, 0);
