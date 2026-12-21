@@ -14,6 +14,7 @@ import type { Block, Page } from '../content/page.ts';
 import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
 import { CodeBlock } from './code/block.tsx';
+import { GuideFilter, GuideGroup, GuidePath } from './guides.tsx';
 import { ProjectFiles } from './file-tree.tsx';
 import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
@@ -143,7 +144,8 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   if (page.frontMatter.type === 'home') return <HomePage page={page} />;
   if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
-  const rows = readRows(page.blocks);
+  const path = page.blocks.find((b) => b.role === 'meta' && b.notes['system-path']);
+  const rows = readRows(path ? page.blocks.filter((b) => b !== path) : page.blocks);
   const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
@@ -181,6 +183,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
             <Markdown nodes={block.nodes} />
           </div>
         ))}
+        {page.key === 'guides' && <GuideFilter />}
       </header>
       {/* A column as high as the rows beside it, so that the list inside can stay in view. */}
       <div
@@ -188,6 +191,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
         style={{ gridRow: `1 / ${nextTaken(1)}` }}
       >
         <PageSections page={page} />
+        {path && <GuidePath block={path} />}
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
         <>
@@ -208,7 +212,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
                 src={row.blocks[0].preview}
               />
             )}
-            <RowContent {...row} />
+            <RowContent {...row} guide={Boolean(path) || page.key === 'guides'} />
           </div>
           {notes.length > 0 && (
             <div
@@ -291,6 +295,7 @@ const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);
 const HEADING_ROLES: ReadonlySet<Role | undefined> = new Set(['section', 'step', 'subsection']);
 
 function belongsTo([first, output]: readonly Block[], block: Block): boolean {
+  if (first.role === 'section' && first.notes.mark) return !output && block.role === 'body';
   if (first.role === 'recovery') return block.role === 'recovery';
   // The box of a command has one output. Another one, such as a log, gets its own box.
   return first.role === 'code' && !output && block.role === 'result' &&
@@ -319,9 +324,12 @@ function codeOf({ nodes: [node] }: Block): Code {
 }
 
 function RowContent(
-  { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
+  { blocks, above, step, guide }: Pick<Row, 'blocks' | 'above' | 'step'> & { guide: boolean },
 ): VNode {
   const [{ role, nodes, notes, part }, output] = blocks;
+  if (role === 'section' && notes.mark && output) {
+    return <GuideGroup heading={blocks[0]} body={output} />;
+  }
   if (CODE_ROLES.has(role)) {
     return (
       <CodeBlock
@@ -337,7 +345,9 @@ function RowContent(
     );
     return <Recoveries recoveries={recoveries} label={!HEADING_ROLES.has(above)} />;
   }
-  if (part && 'callout' in part) return <CalloutBox callout={part.callout} />;
+  if (part && 'callout' in part) {
+    return <CalloutBox callout={part.callout} info={notes.tone === 'info'} />;
+  }
   if (part && 'facts' in part) return <FactStrip facts={part.facts} />;
   if (part && 'drawing' in part) {
     return (
@@ -349,7 +359,7 @@ function RowContent(
     );
   }
   if (part && 'tree' in part) return <ProjectFiles tree={part.tree} />;
-  if (part && 'related' in part) return <RelatedPages pages={part.related} />;
+  if (part && 'related' in part) return <RelatedPages pages={part.related} guide={guide} />;
   return (
     <>
       {step && <span class='docs-step__number docs-raised'>{step}</span>}
@@ -362,14 +372,16 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
   const place = findGroup(site.contents, page.key);
   if (!place || page.key === 'reference') return null;
   const { section, group } = place;
+  const guide = group.pages[0]?.key === 'guides';
+  const number = group.pages.findIndex((p) => p.key === page.key) + 1;
   return (
     <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
       <ol>
         <li>
           <a href={pageAddress(site.baseUrl, section.groups[0].pages[0].key)}>{section.title}</a>
-          <Icon name='chevron-right' size={14} />
+          {guide ? '/' : <Icon name='chevron-right' size={14} />}
         </li>
-        <li>{group.title}</li>
+        <li>{guide ? String(number).padStart(2, '0') : group.title}</li>
       </ol>
     </nav>
   );
