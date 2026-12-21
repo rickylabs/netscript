@@ -33,7 +33,7 @@ export const chartsCodemod: AppCodemod = {
         const target = configs.at(-1)!;
         if (target.json.value.importMap) {
           diagnostics.push(
-            `${target.name}: add @netscript/charts to the external import map first.`,
+            `${target.name}: move the external import map into "imports" before migrating charts.`,
           );
         } else {
           target.json.set(['imports', '@netscript/charts'], netscriptJsrSpecifier('charts'));
@@ -41,7 +41,7 @@ export const chartsCodemod: AppCodemod = {
         }
       }
       const sources = rewriteSources(
-        app.files,
+        new Map([...app.files].filter(([name]) => !name.startsWith(ui + '/'))),
         /chart-block|\bChart(?:Block)?\b|\bDonut\b|\/donut\.|\/chart\./,
         (file, edits) => rewriteCharts(file, edits, ui, notes),
       );

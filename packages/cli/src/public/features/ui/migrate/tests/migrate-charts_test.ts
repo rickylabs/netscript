@@ -60,7 +60,7 @@ const view = <>
     assertStringIncludes(after, "form='line'");
     assertStringIncludes(
       after,
-      "<Share data={rows} title='Chart' name='label' value='value' form='ring' total={String(42)}",
+      "<Share total={(42)?.toString()} data={rows} title='Chart' name='label' value='value' form='ring'",
     );
     assertEquals(after.match(/import \{ OverTime \}/g)?.length, 1);
     assert(!after.includes('ui/donut.tsx'));
@@ -71,6 +71,36 @@ const view = <>
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+Deno.test('chart migration keeps empty rows typed, optional values optional and expressions in order', () => {
+  const files = new Map([
+    ['deno.json', '{}'],
+    ['components/ui/chart-block.tsx', '/* ChartBlock: app-owned code is never parsed'],
+    [
+      'overview.tsx',
+      `import { Chart, ChartBlock, Donut } from './components/ui/mod.ts';
+const view = <>
+  <ChartBlock title={title} /* monthly */ data={[]}/>
+  <Chart data={[] as const} series={[{ label: 'Sales' }]} title='Sales' />
+  <Donut total={readTotal()} data={readRows()} />
+</>;`,
+    ],
+    [
+      'other.jsx',
+      `import { Donut } from './components/ui/donut.tsx';
+const view = <Donut data={[]}/>;`,
+    ],
+  ]);
+  const migrated = chartsCodemod.migrate({ files, workspace: new Map() });
+  assertEquals(migrated.diagnostics, []);
+  assertEquals(migrated.notes, []);
+  const result = migrated.files.get('overview.tsx')!;
+  assertStringIncludes(result, "title={(title) || 'Chart'} /* monthly */ data=");
+  assertEquals(result.match(/data=\{\[\] as \{ label: string; value: number \}\[\]\}/g)?.length, 2);
+  assert(!result.includes('.map('));
+  assertStringIncludes(result, 'total={(readTotal())?.toString()} data={readRows()}');
+  assertStringIncludes(migrated.files.get('other.jsx')!, "<Share data={[]} title='Chart'");
 });
 
 Deno.test('chart migration respects custom aliases and local pins, and reports each ambiguous data shape', () => {

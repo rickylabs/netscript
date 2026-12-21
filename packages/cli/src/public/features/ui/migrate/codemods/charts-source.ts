@@ -32,6 +32,7 @@ function replacement(
   name: Legacy,
   element: JsxElement,
   edits: ModuleEdits,
+  typescript: boolean,
 ): { component: Component; props: string } | string {
   const { source } = edits.scan;
   const { start, end, attributes } = element;
@@ -43,45 +44,58 @@ function replacement(
   if (!data || data.kind !== 'expression' || attributes.length !== props.size || props.has('')) {
     return 'Check the chart data and any spread props.';
   }
-  const take = (key: string) => {
-    const attr = props.get(key);
-    props.delete(key);
-    return attr;
-  };
+  // Keep expression evaluation order and comments between attributes.
+  const changed = new Map<string, string>();
+  const empty = /^\s*\[\s*\]\s*(?:as\s+const\s*)?$/.test(data.value);
+  if (empty && typescript) {
+    changed.set('data', 'data={[] as { label: string; value: number }[]}');
+  }
   const extra: string[] = [];
-  if (!props.has('title')) extra.push("title='Chart'");
+  const title = props.get('title');
+  if (!title) extra.push("title='Chart'");
+  else if (name !== 'Chart' && title.kind === 'expression' && literal(title) === undefined) {
+    changed.set('title', `title={(${title.value}) || 'Chart'}`);
+  }
   let component: Component;
   if (name === 'Chart') {
-    const series = take('series');
+    const series = props.get('series');
     const label = series?.kind === 'expression' &&
       /^\s*\[\s*\{\s*label\s*:\s*(['"])([^'"\\\n]*)\1\s*,?\s*\}\s*,?\s*\]\s*$/.exec(series.value);
     if (!label) {
       return 'Give each series its own numeric column and choose the measures for OverTime.';
     }
-    const type = take('type');
+    const type = props.get('type');
     const form = type ? literal(type) : 'area';
     if (form !== 'line' && form !== 'area') return 'Choose an OverTime form for this chart type.';
     component = 'OverTime';
-    take('data');
-    extra.push(
-      `data={(${data.value}).map(({ label, values }) => ({ label, value: values[0] }))}`,
-      `x='label' y='value' label={${JSON.stringify(label[2])}} form='${form}'`,
-    );
+    changed.set('series', '');
+    changed.set('type', '');
+    if (!empty) {
+      changed.set(
+        'data',
+        `data={(${data.value}).map(({ label, values }) => ({ label, value: values[0] }))}`,
+      );
+    }
+    extra.push(`x='label' y='value' label={${JSON.stringify(label[2])}} form='${form}'`);
   } else if (name === 'Donut') {
     component = 'Share';
     extra.push("name='label' value='value' form='ring'");
-    const total = take('total');
-    if (total?.kind === 'expression') extra.push(`total={String(${total.value})}`);
-    else if (total?.kind === 'string') extra.push(source.slice(total.start, total.end));
-    else if (total) return 'Choose a total for Share.';
+    const total = props.get('total');
+    if (total?.kind === 'expression') {
+      changed.set('total', `total={(${total.value})?.toString()}`);
+    } else if (total?.kind === 'string') {
+      changed.set('total', source.slice(total.start, total.end));
+    } else if (total) return 'Choose a total for Share.';
   } else {
-    const variant = take('variant');
+    const variant = props.get('variant');
     const form = variant ? literal(variant) : 'bar';
     if (form !== 'bar' && form !== 'column') {
       return 'Choose Ranking for bars or OverTime for columns.';
     }
-    const sub = take('sub');
-    if (sub) extra.push('description' + source.slice(sub.start + 3, sub.end));
+    changed.set('variant', '');
+    const sub = props.get('sub');
+    if (sub && props.has('description')) return 'Choose one description for the chart.';
+    if (sub) changed.set('sub', 'description' + source.slice(sub.start + 3, sub.end));
     component = form === 'column' ? 'OverTime' : 'Ranking';
     extra.push(
       form === 'column'
@@ -89,16 +103,22 @@ function replacement(
         : "name='label' value='value' form='bars'",
     );
   }
-  for (const attr of props.values()) {
+  let kept = '';
+  let offset = start + 1 + element.name.length;
+  for (const attr of attributes) {
     if (
-      !['title', 'data', 'key', 'id', 'description', 'locale'].includes(attr.name) ||
+      (!changed.has(attr.name) &&
+        !['title', 'data', 'key', 'id', 'description', 'locale'].includes(attr.name)) ||
       attr.kind === 'flag'
     ) {
       return `Check how to express "${attr.name}" on ${component}.`;
     }
+    kept += source.slice(offset, attr.start) +
+      (changed.get(attr.name) ?? source.slice(attr.start, attr.end));
+    offset = attr.end;
   }
-  const kept = Array.from(props.values(), (attr) => source.slice(attr.start, attr.end));
-  return { component, props: [...kept, ...extra].join(' ') };
+  kept += source.slice(offset, end - 2);
+  return { component, props: [kept.trimStart().replace(/[ \t]+$/, ''), ...extra].join(' ') };
 }
 
 function uiModule(path: string, ui: string, specifier: string): string | undefined {
@@ -115,7 +135,6 @@ function uiModule(path: string, ui: string, specifier: string): string | undefin
 
 /** Only migrate calls bound to a known copied component or its app barrel. */
 export function rewriteCharts(path: string, edits: ModuleEdits, ui: string, notes: string[]): void {
-  if (path.startsWith(ui + '/')) return;
   const { source, code, elements } = edits.scan;
   const note = (offset: number, message: string) =>
     notes.push(`${path}:${lineAt(source, offset)}: ${message}`);
@@ -155,7 +174,7 @@ export function rewriteCharts(path: string, edits: ModuleEdits, ui: string, note
       }
       let keep = false;
       for (const el of calls) {
-        const target = replacement(name, el, edits);
+        const target = replacement(name, el, edits, path.endsWith('.tsx'));
         if (typeof target === 'string') {
           note(el.start, target);
           keep = true;
