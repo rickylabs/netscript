@@ -10,7 +10,8 @@ browser, bind a transaction to one server request or parse connection settings. 
 adapters support PostgreSQL, SQL Server and MySQL.
 
 To declare a Drizzle space, generate a browser schema or review a PostgreSQL migration,
-see the [Drizzle integration](../database-drizzle/index.md).
+see the [Drizzle integration](../database-drizzle/index.md) and the
+[PostgreSQL 18 Drizzle adapter](../database-drizzle-postgres/index.md).
 
 ## Sub-path exports
 

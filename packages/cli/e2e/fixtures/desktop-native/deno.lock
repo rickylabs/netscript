@@ -263,6 +263,13 @@
           "jsr:@std/async@1"
         ]
       },
+      "jsr:@netscript/database-drizzle-postgres@0.0.12": {
+        "dependencies": [
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/telemetry@0.0.12"
+        ]
+      },
       "jsr:@netscript/database-drizzle@0.0.12": {
         "dependencies": [
           "jsr:@netscript/database@0.0.12",

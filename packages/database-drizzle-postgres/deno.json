@@ -1,0 +1,43 @@
+{
+  "name": "@netscript/database-drizzle-postgres",
+  "version": "0.0.12",
+  "description": "Pure-TS PostgreSQL 18 Drizzle adapter with three-principal RLS, extensions, audited system access, migrations, Effect 4 and test kit.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./migrations": "./src/migrations/mod.ts",
+    "./extensions": "./src/extensions/mod.ts",
+    "./rls": "./src/rls/mod.ts",
+    "./effect": "./src/effect/mod.ts",
+    "./testing": "./src/testing/mod.ts"
+  },
+  "imports": {
+    "@netscript/database": "jsr:@netscript/database@0.0.12",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
+    "@effect/sql-pg": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:",
+    "zod": "catalog:"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv ./mod.ts ./src/migrations/mod.ts ./src/extensions/mod.ts ./src/rls/mod.ts ./src/effect/mod.ts ./src/testing/mod.ts",
+    "test": "deno test --allow-all --unstable-kv ./tests/",
+    "lint": "deno lint",
+    "fmt": "deno fmt --check"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "tests/**",
+      "**/*_test.ts",
+      "**/*.test.ts"
+    ]
+  }
+}

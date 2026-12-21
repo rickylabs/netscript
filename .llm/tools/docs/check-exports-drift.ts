@@ -450,6 +450,18 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'database-drizzle-postgres',
+    packagePath: 'packages/database-drizzle-postgres',
+    docPath: 'docs/site/reference/database-drizzle-postgres/index.md',
+    packageName: '@netscript/database-drizzle-postgres',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The reference covers every symbol across the six PostgreSQL 18 Drizzle adapter entrypoints.',
+    },
+  },
+  {
     name: 'fresh-ui',
     packagePath: 'packages/fresh-ui',
     docPath: 'docs/site/reference/fresh-ui/index.md',

@@ -37,6 +37,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/cron` | `@netscript/cron` | 2 | Keep | Preserve the runtime-agnostic scheduling seam. |
 | `packages/database` | `@netscript/database` | 2 | Refactor | Split the adapter into narrow ports in W1 and remove the legacy contract in W9. |
 | `packages/database-drizzle` | `@netscript/database-drizzle` | 2 | Keep | Compose spaces and implement shared Drizzle policy behind the database ports. |
+| `packages/database-drizzle-postgres` | `@netscript/database-drizzle-postgres` | 2 | Keep | Implement the PostgreSQL 18 pure-TS wire adapter, three-principal RLS, extensions, migrations, Effect 4 and test kit. |
 | `packages/devtools-core` | `@netscript/devtools-core` | 1 | Keep | Keep the contribution spine and DevTools vocabulary pure: types and pure functions, no IO or framework. |
 | `packages/directory-ldap` | `@netscript/directory-ldap` | 2 | Keep | Keep LDAP/AD transport, strict TLS, and `ldapts` filters behind `DirectoryPort`. |
 | `packages/email` | `@netscript/email` | 2 | Keep | Keep standalone provider-neutral email transport, SMTP/Resend/Bird adapters, signed webhooks, and address verification behind `EmailTransportPort` with zero npm runtime deps. |
@@ -104,7 +105,7 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 50 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 51 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 

@@ -25,6 +25,7 @@ const positions: Record<string, number[]> = {
   'plugin-triggers': [765, 236],
   database: [569, 325, 7, 36],
   'database-drizzle': [610, 279],
+  'database-drizzle-postgres': [648, 304],
   kv: [682, 130, -30, -17],
   queue: [811, 252, 0, 30],
   cron: [770, 296],
