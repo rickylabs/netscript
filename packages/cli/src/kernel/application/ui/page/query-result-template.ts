@@ -28,16 +28,31 @@ export function uiBarrelImport(names: readonly string[]): string {
   return `import {\n${sorted.map((name) => `  ${name},\n`).join('')}} from '${UI_BARREL}';`;
 }
 
-/** App-owned view for unknown query payloads: Fresh UI tables, badges and fields, no JSON dump. */
-export const QUERY_RESULT_TEMPLATE: string = `
-function fieldLabel(value: string): string {
-  return value.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
+const STANDARD_TABLE = `/** Render each field the service returned, in contract order. */
+function RecordTable({ rows }: { rows: readonly Record<string, unknown>[] }): VNode {
+  const fields = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  const columns: ResponsiveTableColumn<Record<string, unknown>>[] = fields.map((field, index) => ({
+    key: field,
+    label: fieldLabel(field),
+    priority: index === 0 ? 'primary' : 'secondary',
+    cell: (row) =>
+      field === 'status' && typeof row.status === 'string'
+        ? <StatusBadge status={row.status} />
+        : <QueryResult value={row[field]} />,
+  }));
+  return (
+    <ResponsiveTable
+      columns={columns}
+      rows={rows}
+      getRowKey={(row, index) =>
+        typeof row.id === 'string' || typeof row.id === 'number' ? row.id : index}
+    />
+  );
 }
-function isFieldRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
-    !(value instanceof Date);
-}
-/** Amount units are explicit; unknown service contracts retain their raw numeric value. */
+`;
+
+const UNIT_TABLE =
+  `/** Amount units are explicit; unknown service contracts retain their raw numeric value. */
 type AmountUnit = 'minor' | 'major';
 function RichRecordValue(
   { row, field, amountUnit }: {
@@ -83,23 +98,6 @@ function RichRecordValue(
     );
   }
   return <QueryResult value={row[field]} amountUnit={amountUnit} />;
-}
-/** Status strings read as badges; failures stay destructive and cancellations stay neutral. */
-function StatusBadge({ status }: { status: string }): VNode {
-  const variant = status === 'paid' || status === 'completed'
-    ? 'success'
-    : status === 'failed'
-    ? 'destructive'
-    : status === 'awaiting_payment'
-    ? 'warning'
-    : status === 'shipped'
-    ? 'info'
-    : 'muted';
-  return (
-    <Badge variant={variant}>
-      {fieldLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
-    </Badge>
-  );
 }
 /** Record lists render as a ResponsiveTable: columns on wide screens, labelled cards on phones. */
 function RecordTable(
@@ -165,8 +163,46 @@ function RecordTable(
     />
   );
 }
-/** Tables preserve the actual payload fields; dates are values rather than empty objects. */
-function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: AmountUnit }): VNode {
+`;
+
+/**
+ * Emit unit conversion only for a contract that declares its numeric unit.
+ * All other tables use the keys returned by the service.
+ */
+export function queryResultTemplate(unit?: QueryAmountUnit): string {
+  const props = unit
+    ? '{ value, amountUnit }: { value: unknown; amountUnit?: AmountUnit }'
+    : '{ value }: { value: unknown }';
+  const unitProp = unit ? ' amountUnit={amountUnit}' : '';
+  return `
+function fieldLabel(value: string): string {
+  return value.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
+}
+function isFieldRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    !(value instanceof Date);
+}
+/** Status strings read as badges; failures stay destructive and cancellations stay neutral. */
+function StatusBadge({ status }: { status: string }): VNode {
+  const variant = status === 'active' || status === 'completed'
+    ? 'success'
+    : status === 'failed'
+    ? 'destructive'
+    : status === 'running'
+    ? 'info'
+    : 'muted';
+  return (
+    <Badge variant={variant}>
+      {fieldLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
+    </Badge>
+  );
+}
+${
+    unit
+      ? UNIT_TABLE
+      : STANDARD_TABLE
+  }/** Tables preserve the actual payload fields; dates are values rather than empty objects. */
+function QueryResult(${props}): VNode {
   if (value === null || value === undefined) return <span class='text-ns-muted-fg'>—</span>;
   if (value instanceof Date || (typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}T/.test(value))) {
     const date = value instanceof Date ? value : new Date(value);
@@ -188,12 +224,12 @@ function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: Amoun
         </EmptyState>
       );
     }
-    if (value.every(isFieldRecord)) return <RecordTable rows={value} amountUnit={amountUnit} />;
+    if (value.every(isFieldRecord)) return <RecordTable rows={value}${unitProp} />;
     return (
       <ul class='ns-stack ns-stack--sm'>
         {value.map((item, index) => (
           <li key={index}>
-            <QueryResult value={item} amountUnit={amountUnit} />
+            <QueryResult value={item}${unitProp} />
           </li>
         ))}
       </ul>
@@ -235,17 +271,17 @@ function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: Amoun
                 {label !== 'data' && label !== 'items' && (
                   <h3 class='workspace-query-label'>{fieldLabel(label)}</h3>
                 )}
-                <QueryResult value={field} amountUnit={amountUnit} />
+                <QueryResult value={field}${unitProp} />
               </section>
             )
             : label === 'pagination' && isFieldRecord(field) && typeof field.page === 'number' &&
                 typeof field.total === 'number' && typeof field.totalPages === 'number'
-            ? <QueryResult key={label} value={field} amountUnit={amountUnit} />
+            ? <QueryResult key={label} value={field}${unitProp} />
             : (
               <dl key={label} class='workspace-query-field'>
                 <dt>{fieldLabel(label)}</dt>
                 <dd>
-                  <QueryResult value={field} amountUnit={amountUnit} />
+                  <QueryResult value={field}${unitProp} />
                 </dd>
               </dl>
             )
@@ -256,6 +292,10 @@ function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: Amoun
   return <span>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</span>;
 }
 `;
+}
+
+/** Default view for a query with no unit metadata. */
+export const QUERY_RESULT_TEMPLATE: string = queryResultTemplate();
 
 /** Loading and failure states for a generated query surface, built from Fresh UI primitives. */
 export const QUERY_STATE_TEMPLATE: string = `
@@ -296,10 +336,12 @@ function QueryFailure(
 `;
 
 /** The query surface a generated module embeds: its UI barrel import plus state and result views. */
-export function queryResultModuleParts(): Readonly<{ uiImport: string; body: string }> {
+export function queryResultModuleParts(
+  unit?: QueryAmountUnit,
+): Readonly<{ uiImport: string; body: string }> {
   return {
     uiImport: uiBarrelImport([...QUERY_STATE_COMPONENTS, ...QUERY_RESULT_COMPONENTS]),
-    body: `${QUERY_STATE_TEMPLATE}${QUERY_RESULT_TEMPLATE.slice(1)}`,
+    body: `${QUERY_STATE_TEMPLATE}${queryResultTemplate(unit).slice(1)}`,
   };
 }
 

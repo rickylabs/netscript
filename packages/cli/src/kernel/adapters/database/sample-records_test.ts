@@ -17,14 +17,15 @@ const orpcServerSpecifier = 'npm:@orpc/server@' +
     .catalog['@orpc/server'];
 const anchor = new Date('2026-11-01T15:00:00Z');
 
-Deno.test('shared sample has forty deterministic rich rows across sixty UTC days', () => {
+Deno.test('shared sample has forty deterministic neutral rows across sixty UTC days', () => {
   const rows = createSampleRecords(anchor);
   assertEquals(rows, createSampleRecords(new Date(anchor)));
   assertEquals(rows.length, 40);
-  assertEquals(new Set(rows.map((row: { reference: string }) => row.reference)).size, 40);
-  assertEquals(new Set(rows.map((row: { status: string }) => row.status)).size, 6);
-  assertEquals(new Set(rows.map((row: { ownerEmail: string }) => row.ownerEmail)).size, 5);
-  assertEquals(rows[0].reference, 'REC-10482');
+  assertEquals(Object.keys(rows[0]).sort(), ['createdAt', 'name', 'status']);
+  assertEquals(
+    new Set(rows.map((row: { status: string }) => row.status)),
+    new Set(['active', 'archived']),
+  );
   assertEquals(rows[0].name, 'Seed Shipment');
   assertEquals(rows[0].createdAt, '2026-11-01T15:00:00.000Z');
   assertEquals(rows[39].createdAt, '2026-09-03T15:58:00.000Z');
@@ -42,28 +43,28 @@ Deno.test('shared sample has forty deterministic rich rows across sixty UTC days
     rows.every((row: { createdAt: string }, index: number) =>
       index === 0 || row.createdAt <= rows[index - 1].createdAt
     ),
-    'reference and insertion order remain chronological',
-  );
-  assert(
-    rows.every((row: { amount: number; status: string; currency: string }) =>
-      Number.isSafeInteger(row.amount) && row.currency === 'USD' &&
-      (row.status !== 'refunded' || row.amount < 0)
-    ),
+    'timestamps and insertion order remain chronological',
   );
 });
 
-Deno.test('emitted seed upserts every reference, preserves edits on rerun and disconnects on error', async () => {
+Deno.test('emitted seed populates an empty table, preserves edits on rerun and disconnects on error', async () => {
   const databaseUrl = moduleUrl(`
-    export const rows = new Map<string, {reference: string; name: string}>();
+    export const rows = new Map<number, {name: string}>();
     export let disconnects = 0;
+    let serial: Promise<unknown> = Promise.resolve();
     export let fail = false;
     export function setFail(value = true) { fail = value; }
     export const db = {
-      getClient: async () => ({ shipment: { upsert: async ({where, create, update}: {where: {reference: string}; create: {reference: string; name: string}; update: object}) => {
+      getClient: async () => ({ $transaction: (run: (tx: unknown) => Promise<number>) => serial = serial.catch(() => {}).then(() => {
         if (fail) throw new Error('database failure');
-        if (Object.keys(update).length) throw new Error('seed must preserve edits');
-        if (!rows.has(where.reference)) rows.set(where.reference, create);
-      } } }),
+        return run({ shipment: {
+          count: async () => rows.size,
+          createMany: async ({data}: {data: {name: string}[]}) => {
+            for (const row of data) rows.set(rows.size + 1, row);
+            return { count: data.length };
+          }
+        } });
+      })}),
       disconnect: async () => { disconnects++; },
     };`);
   const database = await import(databaseUrl);
@@ -113,12 +114,12 @@ Deno.test('emitted seed upserts every reference, preserves edits on rerun and di
     assert(observed.every((id) => id === JSON.parse(seedRequest).seedId));
     // Fresh auto-increment IDs preserve chronology, so the default descending CRUD page is recent.
     const inserted = [...database.rows.values()];
-    assertEquals(inserted[0].reference, 'REC-10443');
-    assertEquals(inserted.at(-1).reference, 'REC-10482');
-    database.rows.get('REC-10482').name = 'Owner edited this';
+    assertEquals(inserted[0].name, 'Account review');
+    assertEquals(inserted.at(-1).name, 'Seed Shipment');
+    database.rows.get(40).name = 'Owner edited this';
     await runSeed();
     assertEquals(database.rows.size, 40);
-    assertEquals(database.rows.get('REC-10482').name, 'Owner edited this');
+    assertEquals(database.rows.get(40).name, 'Owner edited this');
     assertEquals(database.disconnects, 10);
     await Promise.all(Array.from({ length: 8 }, () => runSeed()));
     assertEquals(await Deno.readTextFile(marker), seedRequest);
@@ -138,7 +139,7 @@ Deno.test('emitted seed upserts every reference, preserves edits on rerun and di
 });
 
 for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
-  Deno.test(`${engine} generates the rich portable model, placeholder contract and idempotent model-named seed`, async () => {
+  Deno.test(`${engine} generates the neutral portable model, placeholder contract and idempotent model-named seed`, async () => {
     const fs = new MemoryFileSystemAdapter();
     const adapter = new StringTemplateAdapter(fs);
     const scaffolder = new DatabaseScaffolder(new Scaffolder(adapter, fs), fs, adapter);
@@ -151,26 +152,17 @@ for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
     });
     const schema = await fs.readFile(`/project/database/${engine}/schema/schema.prisma`);
     for (
-      const field of [
-        'reference',
-        'ownerName',
-        'ownerEmail',
-        'status',
-        'amount',
-        'currency',
-        'createdAt',
-        'updatedAt',
-      ]
+      const field of ['id', 'name', 'status', 'createdAt']
     ) assert(new RegExp(`\\b${field}\\s+(?:String|Int|DateTime)\\b`).test(schema), field);
-    assert(schema.includes('reference String   @unique @default(cuid())'));
+    assert(!/amount|currency|ownerName|reference|updatedAt/.test(schema));
     const zod = await fs.readFile(`/project/database/${engine}/schema/.generated/zod/crud.ts`);
     const zodUrl = moduleUrl(zod.replace("'zod'", JSON.stringify(import.meta.resolve('zod'))));
     const { ShipmentSchema, ShipmentCreateInput } = await import(zodUrl);
     const sample = { ...createSampleRecords(anchor)[0], id: 1 };
-    assertEquals(ShipmentSchema.parse(sample).reference, 'REC-10482');
+    assertEquals(ShipmentSchema.parse(sample).name, 'Seed Shipment');
     assertEquals(ShipmentCreateInput.parse({ name: 'New record' }), { name: 'New record' });
     const seed = await fs.readFile(`/project/database/${engine}/scripts/seed.ts`);
-    assert(seed.includes('client.shipment.upsert('));
+    assert(seed.includes('tx.shipment.createMany('));
     const markerUrl = new URL(
       '../../../.netscript/sample-seed.json',
       `file:///project/database/${engine}/scripts/seed.ts`,
@@ -193,34 +185,31 @@ for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
         JSON.stringify(new URL('../../../../../contracts/crud.ts', import.meta.url).href),
       );
     const contract = await import(moduleUrl(contractSource));
-    assertEquals(contract.ShipmentsShipmentSchemaV1.parse(sample).amount, 8990);
+    assertEquals(contract.ShipmentsShipmentSchemaV1.parse(sample).status, 'active');
     assertEquals(
-      'reference' in
-        contract.ShipmentsShipmentCreateInputSchemaV1.parse({
-          name: 'New record',
-          reference: 'REC-10482',
-        }),
-      false,
-    );
-    assertEquals(
-      'reference' in
-        contract.ShipmentsShipmentUpdateInputSchemaV1.parse({ reference: 'REC-10482' }),
-      false,
+      contract.ShipmentsShipmentCreateInputSchemaV1.parse({
+        name: 'New record',
+        status: 'archived',
+      }),
+      { name: 'New record', status: 'archived' },
     );
     assertEquals(
       contract.ShipmentsShipmentSchemaV1.safeParse({ ...sample, status: 'invented' }).success,
       false,
     );
     assertEquals(
-      contract.ShipmentsShipmentCreateInputSchemaV1.safeParse({ name: 'New record', amount: 0.5 })
+      contract.ShipmentsShipmentCreateInputSchemaV1.safeParse({
+        name: 'New record',
+        status: 'invalid',
+      })
         .success,
       false,
     );
     const listSchema = contract.ShipmentsCrudContractV1.list['~orpc'].inputSchemas?.[0];
     assertEquals(
-      listSchema.parse({ status: 'paid', page: 2, limit: 10, sortBy: 'amount', sortOrder: 'asc' })
+      listSchema.parse({ status: 'active', page: 2, limit: 10, sortBy: 'name', sortOrder: 'asc' })
         .status,
-      'paid',
+      'active',
     );
     assertEquals(listSchema.safeParse({ status: 'invented' }).success, false);
     const entity = renderTemplateAssetSync(TEMPLATE_KEYS.serviceDomainEntity, {
@@ -236,12 +225,12 @@ for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
       }]);
     }
     assertEquals(
-      domain.listQuery({ page: 2, limit: 10, status: 'paid', sortBy: 'amount', sortOrder: 'asc' }),
+      domain.listQuery({ page: 2, limit: 10, status: 'active', sortBy: 'name', sortOrder: 'asc' }),
       {
         skip: 10,
         take: 10,
-        where: { status: 'paid' },
-        orderBy: [{ amount: 'asc' }, { id: 'asc' }],
+        where: { status: 'active' },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
       },
     );
     assertEquals(
@@ -259,25 +248,29 @@ Deno.test('memory sample supports status filtering and stable sorting before pag
   }).replace("'./sample-records.ts'", JSON.stringify(moduleUrl(sampleSource)));
   const { createMemoryMembersRepository } = await import(moduleUrl(source));
   const repository = createMemoryMembersRepository();
-  const query = { offset: 0, limit: 2, status: 'paid', sortBy: 'amount', sortOrder: 'asc' };
+  const query = { offset: 0, limit: 2, status: 'active', sortBy: 'name', sortOrder: 'asc' };
   const first = await repository.list(query);
   const second = await repository.list({ ...query, offset: 2 });
-  assertEquals(first.total, 7);
-  assert(first.items.every((row: { status: string }) => row.status === 'paid'));
-  assert(first.items[0].amount <= first.items[1].amount);
-  assert(first.items[1].amount <= second.items[0].amount);
+  assertEquals(first.total, 27);
+  assert(first.items.every((row: { status: string }) => row.status === 'active'));
+  assert(first.items[0].name <= first.items[1].name);
+  assert(first.items[1].name <= second.items[0].name);
   // Equal status values exercise ID ties in both directions and across a page boundary.
   const tiedQuery = { ...query, limit: 40, sortBy: 'status' };
   const ascending = await repository.list(tiedQuery);
   const descending = await repository.list({ ...tiedQuery, sortOrder: 'desc' });
-  assertEquals(ascending.items.map((row: { id: number }) => row.id), [1, 7, 13, 19, 25, 31, 37]);
-  assertEquals(descending.items.map((row: { id: number }) => row.id), [37, 31, 25, 19, 13, 7, 1]);
+  const activeIds = Array.from({ length: 40 }, (_, i) => i + 1).filter((id) => id % 3 !== 0);
+  assertEquals(ascending.items.map((row: { id: number }) => row.id), activeIds);
+  assertEquals(descending.items.map((row: { id: number }) => row.id), activeIds.toReversed());
   const tiedPage = await repository.list({ ...tiedQuery, sortOrder: 'desc', offset: 2, limit: 2 });
-  assertEquals(tiedPage.items.map((row: { id: number }) => row.id), [25, 19]);
-  const copy = await repository.updateStatus(first.items[0].id, 'refunded', 'Refunded');
-  assertEquals(copy.status, 'refunded');
-  assertEquals(first.items[0].status, 'paid');
-  assertEquals((await createMemoryMembersRepository().list(query)).total, 7);
+  assertEquals(
+    tiedPage.items.map((row: { id: number }) => row.id),
+    activeIds.toReversed().slice(2, 4),
+  );
+  const copy = await repository.updateStatus(first.items[0].id, 'archived');
+  assertEquals(copy.status, 'archived');
+  assertEquals(first.items[0].status, 'active');
+  assertEquals((await createMemoryMembersRepository().list(query)).total, 27);
 });
 
 Deno.test('database search uses PostgreSQL insensitive mode without leaking it into SQLite', async () => {
@@ -292,22 +285,20 @@ Deno.test('database search uses PostgreSQL insensitive mode without leaking it i
     const query = listQuery({
       page: 2,
       limit: 3,
-      search: ' rec-10482 ',
-      status: 'paid',
+      search: ' seed ',
+      status: 'active',
       sortOrder: 'desc',
     });
-    assertEquals(query.where.status, 'paid');
+    assertEquals(query.where.status, 'active');
     assertEquals(
-      query.where.OR.map((filter: Record<string, unknown>) => Object.values(filter)[0]),
-      Array(4).fill(
-        searchMode ? { contains: 'rec-10482', mode: 'insensitive' } : { contains: 'rec-10482' },
-      ),
+      query.where.name,
+      searchMode ? { contains: 'seed', mode: 'insensitive' } : { contains: 'seed' },
     );
     assertEquals(query.skip, 3);
   }
 });
 
-Deno.test('memory search returns a matching total and page for lowercase reference and owner', async () => {
+Deno.test('memory search returns a matching total and page for lowercase name', async () => {
   const source = renderTemplateAssetSync(TEMPLATE_KEYS.serviceMemoryRepository, {
     serviceName: 'members',
     projectName: 'sample',
@@ -318,15 +309,20 @@ Deno.test('memory search returns a matching total and page for lowercase referen
   const exact = await repository.list({
     offset: 0,
     limit: 2,
-    search: 'rec-10482',
+    search: 'seed',
     sortOrder: 'desc',
   });
   assertEquals(exact.total, 1);
-  assertEquals(exact.items[0].reference, 'REC-10482');
-  const owner = await repository.list({ offset: 2, limit: 3, search: 'maya', sortOrder: 'desc' });
-  assertEquals(owner.total, 8);
-  assertEquals(owner.items.length, 3);
-  assert(owner.items.every((row: { ownerName: string }) => row.ownerName === 'Maya Rossi'));
+  assertEquals(exact.items[0].name, 'Seed Shipment');
+  const matches = await repository.list({
+    offset: 2,
+    limit: 3,
+    search: 'integration',
+    sortOrder: 'desc',
+  });
+  assertEquals(matches.total, 5);
+  assertEquals(matches.items.length, 3);
+  assert(matches.items.every((row: { name: string }) => row.name === 'Integration review'));
 });
 
 Deno.test('sample records never exceed the seed instant, including early UTC and midnight', () => {
@@ -334,7 +330,6 @@ Deno.test('sample records never exceed the seed instant, including early UTC and
     const instant = new Date(iso);
     for (const row of createSampleRecords(instant)) {
       assert(Date.parse(row.createdAt) <= instant.getTime());
-      assertEquals(row.updatedAt, row.createdAt);
     }
   }
 });

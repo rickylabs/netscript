@@ -2,6 +2,7 @@ import { createDefaultJobDeadLetterStore, recordJobDeadLetter } from './job-dead
 import {
   DEFAULT_TOPIC,
   type JobMessage,
+  resolveJobRetryPolicy,
   type TaskMessage,
   type TriggerType,
   TriggerTypeSchema,
@@ -142,6 +143,7 @@ export async function processWorkerJob(
       context.executionState,
       {
         jobId,
+        maxAttempts: 1 + resolveJobRetryPolicy(jobDef, jobDef.handler).maxRetries,
         topic,
         triggeredBy,
         payload,

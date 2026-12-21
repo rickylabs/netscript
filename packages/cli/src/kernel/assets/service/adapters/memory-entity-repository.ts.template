@@ -4,10 +4,10 @@ import type { {{serviceName | pascalCase}}Repository } from '../application/{{en
 import { createSampleRecords } from './sample-records.ts';
 
 export function createMemory{{serviceName | pascalCase}}Repository(): {{serviceName | pascalCase}}Repository {
-  const records: {{serviceName | pascalCase}}ListItemV1[] = createSampleRecords().map((row, index) => ({ ...row, id: index + 1, summary: `Workspace record owned by ${row.ownerName}.` }));
+  const records: {{serviceName | pascalCase}}ListItemV1[] = createSampleRecords().map((row, index) => ({ ...row, id: index + 1 }));
   return {
     list(query) {
-      const filtered = records.filter((record) => (!query.search || [record.reference, record.name, record.ownerName, record.ownerEmail].some((value) => value.toLowerCase().includes(query.search!))) && (!query.status || record.status === query.status));
+      const filtered = records.filter((record) => (!query.search || record.name.toLowerCase().includes(query.search)) && (!query.status || record.status === query.status));
       const direction = query.sortOrder === 'asc' ? 1 : -1;
       filtered.sort((a, b) => {
         const left = a[query.sortBy];
@@ -16,12 +16,10 @@ export function createMemory{{serviceName | pascalCase}}Repository(): {{serviceN
       });
       return Promise.resolve({ items: filtered.slice(query.offset, query.offset + query.limit).map((record) => ({ ...record })), total: filtered.length });
     },
-    updateStatus(id, status, summary) {
+    updateStatus(id, status) {
       const record = records.find((entry) => entry.id === id);
       if (!record) return Promise.resolve(null);
       record.status = status;
-      record.summary = summary;
-      record.updatedAt = new Date().toISOString();
       return Promise.resolve({ ...record });
     },
   };

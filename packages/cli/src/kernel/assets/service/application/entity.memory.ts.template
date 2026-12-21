@@ -3,13 +3,13 @@ import type {
   {{serviceName | pascalCase}}ListItemV1 as Entity,
   {{serviceName | pascalCase}}UpdateStatusInputV1 as UpdateStatusInput,
 } from '@{{projectName}}/contracts';
-import { type ListInput, listQuery, listResult, statusSummary } from '../domain/{{entityName}}.ts';
+import { type ListInput, listQuery, listResult } from '../domain/{{entityName}}.ts';
 
 import type { RecordActor, RecordActivityPublisher } from '../domain/record-activity.ts';
 
 export interface {{serviceName | pascalCase}}Repository {
   list(query: ReturnType<typeof listQuery>): Promise<{ items: Entity[]; total: number }>;
-  updateStatus(id: number, status: Entity['status'], summary: string): Promise<Entity | null>;
+  updateStatus(id: number, status: Entity['status']): Promise<Entity | null>;
 }
 
 export function create{{serviceName | pascalCase}}Application(repository: {{serviceName | pascalCase}}Repository, activity?: RecordActivityPublisher) {
@@ -26,7 +26,7 @@ export function create{{serviceName | pascalCase}}Application(repository: {{serv
       return listResult(input, items, total);
     },
     async updateStatus(input: UpdateStatusInput, actor?: RecordActor) {
-      const record = await repository.updateStatus(input.id, input.status, statusSummary(input.status));
+      const record = await repository.updateStatus(input.id, input.status);
       if (record) await publish('updated', record, actor);
       return record;
     },

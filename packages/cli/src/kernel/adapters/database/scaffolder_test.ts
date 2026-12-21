@@ -148,8 +148,8 @@ describe('DatabaseScaffolder', () => {
       seededCrudZod,
       'export const ProductUpdateInput = ProductCreateInput.partial();',
     );
-    assertStringIncludes(seed, 'await client.product.upsert(');
-    assertStringIncludes(seed, 'where: { reference: row.reference }');
+    assertStringIncludes(seed, 'await tx.product.createMany(');
+    assertStringIncludes(seed, 'if (await tx.product.count() > 0) return 0;');
   });
 
   it('derives unique container database names for added engines', async () => {
@@ -181,6 +181,6 @@ describe('DatabaseScaffolder', () => {
 
     assertStringIncludes(mysql.databaseName, 'alpha-app-mysql-db');
     assertStringIncludes(mssql.databaseName, 'alpha-app-mssql-db');
-    assertStringIncludes(defaultSeed, 'client.exampleRecord.upsert(');
+    assertStringIncludes(defaultSeed, 'tx.exampleRecord.createMany(');
   });
 });

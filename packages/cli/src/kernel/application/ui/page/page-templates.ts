@@ -176,7 +176,7 @@ function dataIslandTemplate(binding: ClientBinding, path: string, name: string):
   ];
   const data = distinctName(`${name}Data`, [...reserved, loader]);
   const island = distinctName(`${name}Island`, [...reserved, loader, data]);
-  const { uiImport, body } = queryResultModuleParts();
+  const { uiImport, body } = queryResultModuleParts(binding.amountUnit);
   return `import type { VNode } from 'preact';\nimport type { InferDefinePageLayerLoaderProps } from '@netscript/fresh/builders';\nimport { useState } from 'preact/hooks';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\n${uiImport}\nimport { ${query} } from '${
     specifier(path, binding.path)
   }';\nimport { ${loader} } from '../(_shared)/query-loaders.ts';\n\n${
@@ -193,7 +193,7 @@ function queryIslandTemplate(binding: ClientBinding, path: string, name: string)
   const reserved = [...QUERY_MODULE_IDENTIFIERS, query, 'input'];
   const island = distinctName(name, reserved);
   const data = distinctName(`${name}Data`, [...reserved, island]);
-  const { uiImport, body } = queryResultModuleParts();
+  const { uiImport, body } = queryResultModuleParts(binding.amountUnit);
   return `import type { VNode } from 'preact';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\n${uiImport}\nimport { ${query} } from '${
     specifier(path, binding.path)
   }';\n\nconst input = ${binding.input};\n\nfunction ${data}() {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(input),\n    queryKey: ${query}.list.clientKey(input),\n  });\n${

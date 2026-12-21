@@ -16,7 +16,7 @@ async function run(args: readonly string[], expected = 0): Promise<string> {
     true,
     new TextDecoder().decode(result.stderr),
   );
-  return new TextDecoder().decode(result.stdout);
+  return new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr);
 }
 
 Deno.test('documented installs persist app links and compile workers before any generate command', async () => {
@@ -45,6 +45,23 @@ Deno.test('documented installs persist app links and compile workers before any 
     settings.NetScript.Apps.off = { Type: 'app', Enabled: false };
     settings.NetScript.Apps.task = { Type: 'task' };
     await Deno.writeTextFile(path, JSON.stringify(settings));
+    const empty = await Deno.readTextFile(path);
+    const blocked = await run(
+      ['plugin', 'install', 'worker', '--no-db', '--project-root', root],
+      1,
+    );
+    assertStringIncludes(blocked, 'netscript plugin install streams');
+    assertEquals(await Deno.readTextFile(path), empty);
+    await run([
+      'plugin',
+      'install',
+      'streams',
+      '--name',
+      'streams',
+      '--project-root',
+      root,
+      '--samples',
+    ]);
     const before = await Deno.readTextFile(path);
     await run([
       'plugin',
@@ -90,8 +107,8 @@ Deno.test('documented installs persist app links and compile workers before any 
     const registry = join(root, '.netscript/generated/plugin-workers/job-registry.ts');
     assertStringIncludes(await Deno.readTextFile(registry), 'export const jobDefinitions');
     let current = JSON.parse(await Deno.readTextFile(path)).NetScript;
-    assertEquals(current.Apps.web.PluginReferences, ['workers-api']);
-    assertEquals(current.Apps.admin.PluginReferences, undefined);
+    assertEquals(current.Apps.web.PluginReferences, ['streams', 'workers-api']);
+    assertEquals(current.Apps.admin.PluginReferences, ['streams']);
     const manifest = JSON.parse(
       await Deno.readTextFile(join(root, 'workers/scaffold.plugin.json')),
     );
@@ -107,16 +124,6 @@ Deno.test('documented installs persist app links and compile workers before any 
     await run(['generate', 'plugins', '--project-root', root]);
     assertStringIncludes(await Deno.readTextFile(registry), 'export const jobDefinitions');
 
-    await run([
-      'plugin',
-      'install',
-      'streams',
-      '--name',
-      'streams',
-      '--project-root',
-      root,
-      '--samples',
-    ]);
     current = JSON.parse(await Deno.readTextFile(path)).NetScript;
     assertEquals(current.Apps.web.PluginReferences, ['streams', 'workers-api']);
     assertEquals(current.Apps.admin.PluginReferences, ['streams']);

@@ -188,6 +188,7 @@ Deno.test('local plugin remove reconciles surviving auth without recreating remo
     await addService(root, 'users');
     const publicMain = await Deno.readTextFile(join(root, 'services/users/src/main.ts'));
     await installAuth(root);
+    await run(['plugin', 'install', 'streams', '--no-db', '--project-root', root]);
     await run([
       'plugin',
       'install',
@@ -201,6 +202,7 @@ Deno.test('local plugin remove reconciles surviving auth without recreating remo
     ]);
     await resetScaffold(root, publicMain);
     await run(['plugin', 'remove', 'workers', '--skip-dispatch', '--project-root', root]);
+    await run(['plugin', 'remove', 'streams', '--skip-dispatch', '--project-root', root]);
     await assertBrowserAuth(root);
     await run(['plugin', 'remove', 'auth', '--skip-dispatch', '--project-root', root]);
     assertEquals(await readAuthServiceName(root, new DenoFileSystem()), undefined);

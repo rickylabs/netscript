@@ -49,7 +49,14 @@ Deno.test('webhook adoption preserves project files and doctor state in any regi
     .filter((gate) => gate.id.endsWith('.outbound-webhook')).map(asCommand);
   assert(adoption.length > 0, 'Webhook adoption gate missing');
   try {
-    for (const id of [GATE.SCAFFOLD_INIT, 'scaffold.plugin.worker', 'scaffold.plugin.saga']) {
+    for (
+      const id of [
+        GATE.SCAFFOLD_INIT,
+        'scaffold.plugin.stream',
+        'scaffold.plugin.worker',
+        'scaffold.plugin.saga',
+      ]
+    ) {
       const gate = suite.gates.find((gate) => gate.id === id);
       if (!gate) throw new Error(`Missing setup gate ${id}`);
       const result = await execute(asCommand(gate), context);

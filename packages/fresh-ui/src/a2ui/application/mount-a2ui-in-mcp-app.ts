@@ -25,6 +25,7 @@ import {
   type OriginCheckedLinkPolicy,
 } from '@netscript/ai/a2ui';
 import { extractA2uiMcpResources } from '@netscript/ai/a2ui/mcp';
+import { FRESH_UI_PACKAGE_VERSION } from '../../package-metadata.generated.ts';
 import type { A2uiComponentRegistry } from '../domain/registry-types.ts';
 import { A2uiSurface } from '../presentation/A2uiSurface.tsx';
 import { createFreshUiA2uiRegistry } from '../presentation/fresh-ui-components.tsx';
@@ -100,7 +101,10 @@ export async function mountA2uiInMcpApp(
 ): Promise<MountedA2uiMcpApp> {
   const linkPolicy = options.linkPolicy ?? createOriginCheckedLinkPolicy();
   const registry = options.registry ?? createFreshUiA2uiRegistry();
-  const app = new App(options.appInfo ?? { name: 'netscript-a2ui-mcp-app', version: '0.0.10' }, {});
+  const app = new App(
+    options.appInfo ?? { name: 'netscript-a2ui-mcp-app', version: FRESH_UI_PACKAGE_VERSION },
+    {},
+  );
 
   const store = createA2uiSurfaceStore({
     catalogs: options.catalogs,

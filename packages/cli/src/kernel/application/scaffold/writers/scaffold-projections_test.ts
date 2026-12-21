@@ -16,32 +16,19 @@ const { projectScaffoldOverview: project, scaffoldMetric, scaffoldWeeklyCounts }
 );
 const now = new Date('2026-11-01T23:59:00Z');
 
-function row(id: number, createdAt: string, amount = 100, status = 'paid', currency = 'USD') {
-  return {
-    id: String(id),
-    reference: `REC-${id}`,
-    name: `Record ${id}`,
-    description: '',
-    ownerName: 'Owner',
-    ownerEmail: 'owner@example.com',
-    amount,
-    currency,
-    status,
-    createdAt,
-    updatedAt: createdAt,
-    fields: [],
-  };
+function row(id: number, createdAt: string, status = 'active') {
+  return { id: String(id), name: 'Record ' + id, status, createdAt, fields: [] };
 }
 
-Deno.test('overview compares adjacent UTC periods, signed amounts, averages and refund rates', () => {
+Deno.test('overview compares adjacent UTC periods, counts and active percentages', () => {
   const rows = [
-    row(1, '2026-10-03T00:00:00Z', 300),
-    row(2, '2026-11-01T23:59:59Z', -100, 'refunded'),
-    row(3, '2026-09-03T00:00:00Z', 100),
-    row(4, '2026-10-02T23:59:59Z', 100),
-    row(5, '2026-09-02T23:59:59Z', 9000, 'cancelled'),
-    row(6, '2026-11-02T00:00:00Z', 9000, 'pending'),
-    row(7, '2026-10-09T10:00:00Z', 500, 'shipped', 'JPY'),
+    row(1, '2026-10-03T00:00:00Z'),
+    row(2, '2026-11-01T23:59:59Z', 'archived'),
+    row(3, '2026-09-03T00:00:00Z'),
+    row(4, '2026-10-02T23:59:59Z'),
+    row(5, '2026-09-02T23:59:59Z'),
+    row(6, '2026-11-02T00:00:00Z'),
+    row(7, '2026-10-09T10:00:00Z'),
   ];
   const result = project({ state: 'ready', rows, total: rows.length, message: 'live' }, {
     now,
@@ -52,20 +39,8 @@ Deno.test('overview compares adjacent UTC periods, signed amounts, averages and 
     previous: { from: '2026-09-03T00:00:00.000Z', to: '2026-10-03T00:00:00.000Z' },
   });
   assertEquals(result.totals.records, { current: 3, previous: 2, delta: 1, percentChange: 50 });
-  assertEquals(result.totals.currencies.map((item: { currency: string }) => item.currency), [
-    'JPY',
-    'USD',
-  ]);
-  assertEquals(result.totals.currencies[1].amount, {
-    current: 200,
-    previous: 200,
-    delta: 0,
-    percentChange: 0,
-  });
-  assertEquals(result.totals.currencies[1].averageAmount.current, 100);
-  assertAlmostEquals(result.totals.refundRate.current, 100 / 3);
-  assertEquals(result.totals.refundRate.previous, 0);
-  assertEquals(result.totals.refundRate.percentChange, null);
+  assertAlmostEquals(result.totals.activeRate.current, 200 / 3);
+  assertEquals(result.totals.activeRate.previous, 100);
   assertEquals(result.latest.map((item: { id: string }) => item.id), ['6', '2']);
   assertEquals(
     result.statusCounts.reduce((sum: number, item: { count: number }) => sum + item.count, 0),
@@ -73,37 +48,31 @@ Deno.test('overview compares adjacent UTC periods, signed amounts, averages and 
   );
 });
 
-Deno.test('daily series fills all sixty days and status counts include zero-valued statuses', () => {
+Deno.test('daily series fills all sixty days and reports status counts', () => {
   const result = project({
     state: 'ready',
     message: 'live',
     rows: [
-      row(1, '2026-11-01T02:00:00+02:00', 120),
-      row(2, '2026-11-01T01:00:00Z', -20, 'refunded'),
+      row(1, '2026-11-01T02:00:00+02:00'),
+      row(2, '2026-11-01T01:00:00Z', 'archived'),
     ],
   }, { now });
   assertEquals(result.daily.length, 60);
   assertEquals(result.daily[0], {
     date: '2026-09-03',
     count: 0,
-    amounts: [{ currency: 'USD', amount: 0 }],
   });
   assertEquals(result.daily[59], {
     date: '2026-11-01',
     count: 2,
-    amounts: [{ currency: 'USD', amount: 100 }],
   });
   assertEquals(result.statusCounts, [
-    { status: 'pending', count: 0 },
-    { status: 'awaiting_payment', count: 0 },
-    { status: 'paid', count: 1 },
-    { status: 'shipped', count: 0 },
-    { status: 'refunded', count: 1 },
-    { status: 'cancelled', count: 0 },
+    { status: 'active', count: 1 },
+    { status: 'archived', count: 1 },
   ]);
 });
 
-Deno.test('delta semantics handle growth, decline, zero baseline and negative previous amounts', () => {
+Deno.test('delta semantics handle growth, decline, zero baseline and negative previous values', () => {
   assertEquals(scaffoldMetric(120, 100), {
     current: 120,
     previous: 100,
@@ -131,7 +100,7 @@ Deno.test('projections preserve absent, empty, unauthorized and unavailable with
   const empty = project({ state: 'empty', rows: [], total: 0, message: 'No rows' }, { now });
   assertEquals(empty.state, 'empty');
   assertEquals(empty.totals.records, scaffoldMetric(0, 0));
-  assertEquals(empty.totals.currencies, []);
+  assertEquals(empty.totals.activeRate.current, 0);
   assertEquals(empty.latest, []);
   assertEquals(empty.daily.length, 60);
   assert(empty.daily.every((bucket: { count: number }) => bucket.count === 0));
@@ -178,7 +147,7 @@ Deno.test('complete overview follows pages, forwards credentials and rejects par
     message: 'live',
   };
   const last = { ...first, rows: [row(2, '2026-10-02T00:00:00Z')], hasNext: false };
-  const request = new Request('https://app.example/?page=99&status=paid', {
+  const request = new Request('https://app.example/?page=99&status=active', {
     headers: { cookie: 'session=proof', authorization: 'Bearer proof' },
   });
   pages.setPages([first, last]);
@@ -218,7 +187,7 @@ Deno.test('complete overview follows pages, forwards credentials and rejects par
   assertEquals((await loadScaffoldOverview(request, { now })).state, 'unavailable');
 });
 
-Deno.test('both storage adapters forward status, sort and pagination and project rich fields', async () => {
+Deno.test('both storage adapters forward status, sort and pagination and project neutral fields', async () => {
   const contextUrl = moduleUrl(
     `let result: unknown; let query: unknown; export function setResult(value: unknown) { result = value; } export const queryValue = () => query; export const scaffoldServiceClient = async () => ({ client: { list: async (input: unknown) => { query = input; return result; } }, context: {} }); export const scaffoldReadFailure = () => ({ state: 'unavailable', rows: [], message: 'Unavailable' });`,
   );
@@ -248,26 +217,25 @@ Deno.test('both storage adapters forward status, sort and pagination and project
       hasMore: false,
     });
     const result = await module.loadScaffoldRecords(
-      new Request('https://app.example/records?page=2&status=paid&sortBy=amount&sortOrder=asc'),
+      new Request('https://app.example/records?page=2&status=active&sortBy=name&sortOrder=asc'),
     );
-    assertEquals(result.rows[0].reference, 'REC-27');
-    assertEquals(result.rows[0].ownerName, 'Owner');
-    assertEquals(result.rows[0].amount, 100);
-    assertEquals(result.rows[0].status, 'paid');
+    assertEquals(result.rows[0].id, '27');
+    assertEquals(result.rows[0].name, 'Record 27');
+    assertEquals(result.rows[0].status, 'active');
     const { scaffoldPageHref } = await import(contractUrl);
     const nextUrl = new URL(scaffoldPageHref('/records', result, 3), 'https://app.example');
     assertEquals(Object.fromEntries(nextUrl.searchParams), {
       page: '3',
-      status: 'paid',
-      sortBy: 'amount',
+      status: 'active',
+      sortBy: 'name',
       sortOrder: 'asc',
     });
     assertEquals(result.rows[0].createdAt, '2026-11-01T00:00:00.000Z');
     assertEquals(context.queryValue(), {
       page: 2,
-      sortBy: 'amount',
+      sortBy: 'name',
       sortOrder: 'asc',
-      status: 'paid',
+      status: 'active',
       limit: 25,
       ...(key === TEMPLATE_KEYS.appScaffoldRecordsMemory ? { offset: 25 } : {}),
     });
@@ -279,22 +247,11 @@ Deno.test('both storage adapters forward status, sort and pagination and project
       hasMore: false,
     });
     const empty = await module.loadScaffoldRecords(
-      new Request('https://app.example/records?status=paid'),
+      new Request('https://app.example/records?status=active'),
     );
     assertEquals(empty.state, 'empty');
     assertEquals(empty.message, 'No records match your filters.');
   }
-});
-
-Deno.test('activity selects latest changes before limiting, independently of record creation', () => {
-  const older = { ...row(1, '2026-09-01T00:00:00Z'), updatedAt: '2026-11-01T20:00:00Z' };
-  const newer = row(2, '2026-11-01T00:00:00Z');
-  const result = project({ state: 'ready', rows: [older, newer], total: 2, message: 'live' }, {
-    now,
-    latestLimit: 1,
-  });
-  assertEquals(result.latest[0].id, '2');
-  assertEquals(result.changes[0].id, '1');
 });
 
 Deno.test('weekly chart preserves the complete current window and identifies the partial last group', () => {
