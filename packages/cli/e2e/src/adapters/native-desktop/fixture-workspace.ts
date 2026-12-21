@@ -43,6 +43,7 @@ export async function prepareDesktopFixture(
     '@orpc/client': 'npm:@orpc/client@2.0.0-beta.55',
     '@orpc/contract': 'npm:@orpc/contract@2.0.0-beta.55',
     '@orpc/server': 'npm:@orpc/server@2.0.0-beta.55',
+    '@orpc/shared': 'npm:@orpc/shared@2.0.0-beta.55',
     '@std/assert': 'jsr:@std/assert@^1',
     '@std/path': 'jsr:@std/path@^1',
     zod: 'npm:zod@^4.6.7',

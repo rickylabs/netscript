@@ -481,6 +481,17 @@ POST-only transport. Request contributions receive procedure path, metadata, inp
 projection, signal, and the resolved destination; they never receive the HTTP method or control
 retry, deduplication, tracing, fetch, or link plugins.
 
+### Set request and stream deadlines
+
+Pass `transportPolicy: { timeout: 5000, streamingTimeout: 60000 }` to `createServiceClient` to
+allow five seconds for the first result and one minute for an open stream. The first deadline
+covers preparation, retries and backoff. The stream deadline starts when the call returns an
+iterator or a readable stream. Events do not restart it.
+
+Both settings are optional. Use whole milliseconds from 1 to 2147483647. A deadline rejects
+with `TimeoutError` from `@orpc/client`. If you cancel first, the call keeps your abort reason.
+The deprecated top-level `timeout` option has no effect.
+
 ## Service URL resolution
 
 By default a service client resolves its origin on each call through `getServiceUrl`, which reads

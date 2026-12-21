@@ -184,6 +184,10 @@ export interface SdkClientTransportPolicyMethodOptions {
 
 /** Narrow, upstream-neutral override for SDK-owned transport policy. */
 export interface SdkClientTransportPolicy {
+  /** Milliseconds until the call returns a result or a stream. Disabled by default. */
+  readonly timeout?: number;
+  /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */
+  readonly streamingTimeout?: number;
   /** Override the contract-derived HTTP method for one logical call. */
   readonly method?: (
     options: Readonly<SdkClientTransportPolicyMethodOptions>,
@@ -380,11 +384,11 @@ export interface CreateServiceClientOptions<
   /**
    * Compatibility-only request timeout in milliseconds. The value is accepted but ignored.
    *
-   * @deprecated Pass a per-call `AbortSignal` for cancellation instead. This option is a no-op and
+   * @deprecated Use `transportPolicy.timeout` or a per-call `AbortSignal`. This option is a no-op and
    * will be removed in a future major version.
    */
   timeout?: number;
-  /** Optional HTTP method adaptation resolved before client contributions compose. */
+  /** HTTP method selection and optional request and stream deadlines. */
   transportPolicy?: SdkClientTransportPolicy;
   /** Whether to propagate trace context headers automatically. */
   propagateTraceContext?: boolean;
