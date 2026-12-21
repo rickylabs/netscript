@@ -30,7 +30,17 @@ export interface DbErrorDetails {
   readonly nextAction: string;
 }
 
-const statuses = {
+/** RPC status names for the public database error mapping. */
+export type DbRpcCode =
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'BAD_REQUEST'
+  | 'FORBIDDEN'
+  | 'SERVICE_UNAVAILABLE'
+  | 'GATEWAY_TIMEOUT'
+  | 'INTERNAL_SERVER_ERROR';
+
+const statuses: Record<DbRpcCode, number> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   BAD_REQUEST: 400,
@@ -38,9 +48,8 @@ const statuses = {
   SERVICE_UNAVAILABLE: 503,
   GATEWAY_TIMEOUT: 504,
   INTERNAL_SERVER_ERROR: 500,
-} as const;
-type TransportCode = keyof typeof statuses;
-const failures: Record<DbErrorCode, readonly [TransportCode, string]> = {
+};
+const failures: Record<DbErrorCode, readonly [DbRpcCode, string]> = {
   'db.query.not_found': ['NOT_FOUND', 'Check the record identifier and try again.'],
   'db.constraint.unique': ['CONFLICT', 'Choose a different unique value.'],
   'db.constraint.foreign_key': ['BAD_REQUEST', 'Check the referenced record.'],
@@ -79,7 +88,7 @@ export class DbError extends Error implements DbErrorDetails {
   /** HTTP response status. */
   readonly status: number;
   /** RPC error code, independent of the transport library. */
-  readonly rpcCode: TransportCode;
+  readonly rpcCode: DbRpcCode;
   /** Action the caller can take. */
   readonly nextAction: string;
   /** Registered target name. */

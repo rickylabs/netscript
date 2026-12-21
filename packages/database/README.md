@@ -45,8 +45,7 @@ from `@netscript/database/testing`.
 deno add jsr:@netscript/database@<version>
 ```
 
-Pin `<version>` to match your installed CLI; bare `jsr:@netscript/*` specifiers do not resolve on
-the pre-release line.
+Pin `<version>` to match your installed CLI. Pre-release packages require an explicit version.
 
 ## Quick example
 
@@ -142,26 +141,52 @@ Messages never include option values or credentials. The scaffolded Postgres mod
 config use generated inline code from this same helper, with no runtime package import in Prisma
 config. The scaffold wrapper trims environment values before calling the helper.
 
+## Parse MySQL and SQL Server settings
+
+Pass the ADO.NET connection string from Aspire to the parser for your database. Both parsers
+require a host, database, login and password. Keep the result private because it contains the
+unescaped password. The parsers reject unknown or repeated keys, including aliases.
+
+```ts
+import { normalizeMysqlConnectionString } from '@netscript/database/connection-strings/mysql';
+import { normalizeMssqlConnectionString } from '@netscript/database/connection-strings/mssql';
+
+const mysql = normalizeMysqlConnectionString(
+  'Server=db;Database=orders;UID=app;Pwd="a;b";SslMode=VerifyFull',
+);
+const mssql = normalizeMssqlConnectionString(
+  'Server=tcp:db,1433;Initial Catalog=orders;User ID=app;Password="a;b"',
+);
+```
+
+MySQL uses port 3306 by default. The example returns `sslMode: 'verify-full'`. Your driver
+must enforce the selected TLS policy. SQL Server uses port 1433 by default and requires
+encryption and certificate validation unless you explicitly change those settings.
+
 ## Public surface
 
-| Entry                 | What it gives you                                                                                                           |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `.`                   | The `DatabaseAdapter` contract, `createPostgresAdapter`, connection-string helpers, `jsonUtils`                             |
-| `./contracts` | Browser-safe `DbError`, transport mapping and `requireRow` |
-| `./ports/operations` | Input and result types for the database ports |
-| `./runtime` | Trusted identity binding and transaction scopes for server adapters |
-| `./connection-strings/mysql` | `normalizeMysqlConnectionString` parses Aspire settings for MySQL |
-| `./connection-strings/mssql` | `normalizeMssqlConnectionString` parses Aspire settings for SQL Server |
-| `./ports`             | Connection, transaction, health, migration, seed, change delivery and telemetry ports                                |
-| `./adapters/postgres` | `PostgresAdapter` over the official Prisma pg driver adapter and `allocateConnections` for shared budgets                     |
-| `./adapters/mssql`    | SQL Server adapter over the official Prisma mssql driver adapter                                                            |
-| `./adapters/mysql`    | MySQL/MariaDB adapter over `@netscript/prisma-adapter-mysql`                                                                |
-| `./extensions`        | JSON field registry and serialization utilities                                                                             |
-| `./tracing`           | `enablePrismaTracing` and `attachPrismaTracing` for Prisma OpenTelemetry spans                                                                      |
-| `./commands`          | Bound command port, logical rows, store errors and true callback-client boundary                                            |
-| `./commands/prisma`   | `prismaTransactions` for a stock generated PostgreSQL Prisma client                                                        |
-| `./commands/postgres` | `createPostgresCommandStore` and `createPostgresCommandOutboxRelayStore` over the consumer-owned schema and callback bridge |
-| `./testing`           | `runDatabaseAdapterContract`, `createMockDatabaseAdapter`                                                                   |
+| Entry                           | What it gives you                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `.`                             | The `DatabaseAdapter` contract, `createPostgresAdapter`, connection-string helpers, `jsonUtils`                             |
+| `./contracts`                   | Browser-safe `DbError`, transport mapping and `requireRow`                                                                  |
+| `./ports/operations`            | Input and result types for the database ports                                                                               |
+| `./runtime`                     | Trusted identity binding and transaction scopes for server adapters                                                         |
+| `./connection-strings/postgres` | PostgreSQL URL and ADO.NET normalization                                                                                    |
+| `./connection-strings/mysql`    | `normalizeMysqlConnectionString` parses Aspire settings for MySQL                                                           |
+| `./connection-strings/mssql`    | `normalizeMssqlConnectionString` parses Aspire settings for SQL Server                                                      |
+| `./adapters`                    | PostgreSQL adapter and shared Prisma adapter types                                                                              |
+| `./ports`                       | Connection, transaction, health, migration, seed, change delivery and telemetry ports                                       |
+| `./adapters/postgres`           | `PostgresAdapter` over the official Prisma pg driver adapter and `allocateConnections` for shared budgets                   |
+| `./adapters/mssql`              | SQL Server adapter over the official Prisma mssql driver adapter                                                            |
+| `./adapters/mysql`              | MySQL/MariaDB adapter over `@netscript/prisma-adapter-mysql`                                                                |
+| `./extensions`                  | JSON field registry and serialization utilities                                                                             |
+| `./tracing`                     | `enablePrismaTracing` and `attachPrismaTracing` for Prisma OpenTelemetry spans                                              |
+| `./commands`                    | Bound command port, logical rows, store errors and true callback-client boundary                                            |
+| `./commands/prisma`             | `prismaTransactions` for a stock generated PostgreSQL Prisma client                                                         |
+| `./commands/postgres`           | `createPostgresCommandStore` and `createPostgresCommandOutboxRelayStore` over the consumer-owned schema and callback bridge |
+| `./testing`                     | `runDatabaseAdapterContract`, `createMockDatabaseAdapter`                                                                   |
+| `./scripts`                     | Schema generation and Prisma client utilities                                                                               |
+| `./pg-fast`                     | Opt-in PostgreSQL client for transaction pooling                                                                            |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/database@<version>`](https://jsr.io/@netscript/database/doc) (pin

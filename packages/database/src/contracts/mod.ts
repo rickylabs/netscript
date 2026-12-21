@@ -8,4 +8,10 @@
  * ```
  * @module
  */
-export { DbError, type DbErrorCode, type DbErrorDetails, requireRow } from './error.ts';
+export {
+  DbError,
+  type DbErrorCode,
+  type DbErrorDetails,
+  type DbRpcCode,
+  requireRow,
+} from './error.ts';

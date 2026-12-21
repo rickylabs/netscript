@@ -35,3 +35,4 @@ export {
   type TransactionPort,
   TX_BRAND,
 } from '../src/ports/kernel.ts';
+export type { DbOperations } from '../src/ports/operations.ts';

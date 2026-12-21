@@ -97,6 +97,23 @@ Deno.test('the issuer rejects cloned handles, different checkouts and switched t
   });
 });
 
+Deno.test('invalid space lists never activate a checkout', async () => {
+  const scope = createTransactionScope('app'), lease = {};
+  for (const spaces of [[], [' '], ['orders', 'orders'], 'ab', null]) {
+    await assertRejects(
+      () => scope.run(lease, spaces as readonly string[], unreachable),
+      DbError,
+      refusal,
+    );
+    assertEquals(scope.current(), undefined);
+  }
+  await scope.run(
+    lease,
+    ['orders'],
+    (tx) => Promise.resolve(scope.assertActive(tx, lease, 'orders')),
+  );
+});
+
 Deno.test('only the current nested frame runs and failed children restore their parent', async () => {
   const scope = createTransactionScope('app'), lease = {};
   const pause = Promise.withResolvers<void>();

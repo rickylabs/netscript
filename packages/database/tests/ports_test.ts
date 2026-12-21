@@ -4,6 +4,7 @@ import type {
   DbCdcPort,
   DbConnectionPort,
   DbHealthPort,
+  DbOperations,
   DbTelemetryPort,
   DbTransactionHandle,
   MigrationPort,
@@ -12,6 +13,7 @@ import type {
 } from '../ports/mod.ts';
 import type { TransactionClientPort } from '../commands.ts';
 import type { DbHealthReport } from '../src/ports/operations.ts';
+import type { DbErrorCode } from '../src/contracts/mod.ts';
 
 Deno.test('the seven ports keep infrastructure and business operations separate', async () => {
   assertType<
@@ -22,6 +24,13 @@ Deno.test('the seven ports keep infrastructure and business operations separate'
   >(true);
   assertType<IsExact<keyof TransactionPort, 'transaction'>>(true);
   assertType<IsExact<keyof DbHealthPort, 'checkHealth'>>(true);
+  assertType<IsExact<DbOperations.DbHealthReport, DbHealthReport>>(true);
+  assertType<
+    IsExact<
+      Extract<DbHealthReport, { healthy: false }>['code'],
+      Extract<DbErrorCode, `db.connection.${string}`>
+    >
+  >(true);
   assertType<IsExact<keyof MigrationPort, 'plan' | 'apply' | 'verifyNoDrift'>>(true);
   assertType<IsExact<keyof SeedPort, 'seed'>>(true);
   assertType<IsExact<keyof DbCdcPort, 'start'>>(true);

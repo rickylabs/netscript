@@ -86,7 +86,8 @@ export function createTransactionScope(target: string): DbTransactionScope {
     const identity = currentDbExecutionContext();
     const ambient = transactions.getStore();
     const parent = ambient && resolve(ambient);
-    const allowed = Object.freeze([...spaces]);
+    if (!Array.isArray(spaces)) mismatch();
+    const allowed: readonly string[] = Object.freeze([...spaces]);
     if (
       !connection || typeof connection !== 'object' || !allowed.length ||
       allowed.some((name) => typeof name !== 'string' || !name.trim()) ||

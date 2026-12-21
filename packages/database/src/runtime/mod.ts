@@ -20,3 +20,5 @@ export {
   withDbExecutionContext,
 } from './context.ts';
 export { createTransactionScope, type DbTransactionScope } from './transaction.ts';
+
+export type { DbTransactionHandle, TX_BRAND } from '../ports/kernel.ts';

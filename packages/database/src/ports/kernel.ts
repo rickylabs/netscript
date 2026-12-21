@@ -1,17 +1,5 @@
 import type { TransactionOptions } from '../../ports/database-client.ts';
-import type {
-  ApplyOptions,
-  CdcDeliveryHandlers,
-  CdcRunnerHandle,
-  CdcSubscriptionSpec,
-  DbHealthReport,
-  DriftReport,
-  ExecutableMigrationPlan,
-  MigrationReceipt,
-  QueryMetricsSnapshot,
-  SeedOptions,
-  SeedReceipt,
-} from './operations.ts';
+import type { DbOperations } from './operations.ts';
 
 /** Engines recognized by the kernel. A dialect alone does not imply feature support. */
 export type DbDialect = 'postgres' | 'mysql' | 'mssql' | 'turso' | 'sqlite' | 'pglite';
@@ -83,33 +71,43 @@ export interface DbHealthPort {
   /** Check connectivity within the supplied deadline. */
   checkHealth(
     options?: { readonly timeoutMs?: number; readonly signal?: AbortSignal },
-  ): Promise<DbHealthReport>;
+  ): Promise<DbOperations.DbHealthReport>;
 }
 
 /** Plan, verify and apply schema changes under an adapter-owned lock. */
 export interface MigrationPort {
   /** Bind the requested spaces and observed baseline to a target. */
-  plan(target: string, spaceIds?: readonly string[]): Promise<ExecutableMigrationPlan>;
+  plan(target: string, spaceIds?: readonly string[]): Promise<DbOperations.ExecutableMigrationPlan>;
   /** Revalidate the approved plan and baseline before applying it. */
-  apply(plan: ExecutableMigrationPlan, options?: ApplyOptions): Promise<MigrationReceipt>;
+  apply(
+    plan: DbOperations.ExecutableMigrationPlan,
+    options?: DbOperations.ApplyOptions,
+  ): Promise<DbOperations.MigrationReceipt>;
   /** Compare the deployed schema with the expected state. */
-  verifyNoDrift(target: string, spaceIds?: readonly string[]): Promise<DriftReport>;
+  verifyNoDrift(target: string, spaceIds?: readonly string[]): Promise<DbOperations.DriftReport>;
 }
 
 /** Execute registered seed jobs for selected spaces. */
 export interface SeedPort {
   /** Report the jobs that ran and those that were already applied. */
-  seed(target: string, spaceIds?: readonly string[], options?: SeedOptions): Promise<SeedReceipt>;
+  seed(
+    target: string,
+    spaceIds?: readonly string[],
+    options?: DbOperations.SeedOptions,
+  ): Promise<DbOperations.SeedReceipt>;
 }
 
 /** Subscribe to committed changes with durable delivery before acknowledgement. */
 export interface DbCdcPort {
   /** Start the subscription and return its shutdown handle. */
-  start(spec: CdcSubscriptionSpec, handlers: CdcDeliveryHandlers): Promise<CdcRunnerHandle>;
+  start(
+    spec: DbOperations.CdcSubscriptionSpec,
+    handlers: DbOperations.CdcDeliveryHandlers,
+  ): Promise<DbOperations.CdcRunnerHandle>;
 }
 
 /** Read aggregate counters without exporting queries or values. */
 export interface DbTelemetryPort {
   /** Take a point-in-time snapshot. */
-  snapshotMetrics(): QueryMetricsSnapshot;
+  snapshotMetrics(): DbOperations.QueryMetricsSnapshot;
 }
