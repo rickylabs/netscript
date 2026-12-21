@@ -1,3 +1,4 @@
+import type { ManifestPage } from '../../tools/docs-site/manifest/contract.ts';
 import { aliases } from './content/links.ts';
 import type { Page } from './content/page.ts';
 import type { Site } from './content/site.ts';
@@ -21,4 +22,12 @@ function siteFile(): string {
     );
   }
   return path;
+}
+
+/** Look up the exact compiler route before applying any preview aliases. */
+export function findManifestPage(url: URL): ManifestPage | undefined {
+  const base = new URL(site.baseUrl).pathname;
+  if (!url.pathname.startsWith(base)) return;
+  const path = '/' + url.pathname.slice(base.length);
+  return site.manifest?.pages.find((p) => p.logicalUrl === path);
 }

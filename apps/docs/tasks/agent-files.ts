@@ -38,8 +38,12 @@ export function assertUses(pages: readonly Page[], reference: Reference): void {
 }
 
 /** The generated pages; records sharing a written address move to `/exports` or `/generated` so no export is hidden. */
-export function generatedPages(site: Site, reference: ReferenceResult): readonly Page[] {
-  const written = new Set(site.pages.map(({ key }) => key));
+export function generatedPages(
+  site: Site,
+  reference: ReferenceResult,
+  reserved: readonly string[] = [],
+): readonly Page[] {
+  const written = new Set([...site.pages.map(({ key }) => key), ...reserved]);
   return referencePages(reference, {
     baseUrl: site.baseUrl,
     sourceUrl: sourceAddress(site.version),

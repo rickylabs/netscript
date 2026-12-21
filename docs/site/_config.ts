@@ -85,10 +85,12 @@ const siteLocation = resolveDocsSiteBaseUrl(
   readOptionalEnv('DOCS_SITE_BASE_URL'),
 );
 
+const manifestPath = readOptionalEnv('DOCS_SITE_MANIFEST_OUT');
+const compiler = manifestPath ? await import('../../tools/docs-site/manifest/emit.ts') : undefined;
 const site: ReturnType<typeof lume> = lume({
   location: siteLocation,
   src: '.',
-  dest: '_site',
+  dest: compiler && manifestPath ? compiler.isolatedDestination(manifestPath) : '_site',
 }, {
   markdown: {
     plugins: [[anchor, { slugify, level: [1, 2, 3, 4] }], fileTreeFence, markdownAlerts],
@@ -406,6 +408,9 @@ site.use(pagefind());
 
 // MUST run last: rewrite every root-relative href/src to the /netscript/ base (TD-1).
 site.use(basePath());
+
+// Bind article-relative links to their own page before aiTooling extracts Markdown.
+if (manifestPath) compiler?.emitManifest(site, manifestPath);
 
 // AI-affordance tooling (SOTA rec #1): per-page Markdown twins + tiered llms.txt.
 // Registered last so its `afterRender` pass runs after pagefind's indexing but

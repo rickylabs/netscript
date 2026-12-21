@@ -1,3 +1,4 @@
+import type { ManifestSlice } from './manifest-loader.ts';
 import { join, relative } from '@std/path';
 import { benchmarkSource } from './benchmarks.ts';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
@@ -29,6 +30,7 @@ export interface SiteOptions {
 
 /** Everything that the server needs to render the pages. */
 export interface Site {
+  readonly manifest?: ManifestSlice;
   readonly baseUrl: string;
   /** Address of the site that the preview will replace. */
   readonly currentSiteUrl: string;
