@@ -2,7 +2,6 @@ import { takeDocsRoot } from './docs-root.ts';
 import { type CliCommand, loadPublicCommandTree } from './cli-command-tree.ts';
 import { checkResolvedPluginCaveats } from './plugin-caveat-policy.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './agent-docs-page-carrier.ts';
-import { resolve } from '@std/path';
 import { SCAFFOLD_ASPIRE_INTEGRATIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-aspire.ts';
 import { SCAFFOLD_VERSIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts';
 import {
@@ -147,8 +146,8 @@ export const COMMAND_REFERENCE_PATHS: readonly string[] = [
   'docs/site/cli-reference.md',
 ];
 
-/** Ratified command paths; includes `tokens check`, `ui:theme`, `ui:preset read`, `ui:preset list`, `ui:preset build`, `ui:migrate`, `plugin resource`, and single-service `compile`. */
-export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 121;
+/** Ratified roots and direct subcommands, including `ui:migrate charts`. */
+export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 122;
 /** Ratified UI preset flags are checked against the live tree as well as the reference prose. */
 export const RATIFIED_UI_PRESET_OPTIONS = [
   { command: 'init', flag: '--preset' },
