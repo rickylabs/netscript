@@ -49,7 +49,7 @@ Deno.test('the active evidence retains each unresolved W0 gate and cannot author
       : []),
     ...u.verifiedSource ? [] : ['Lane 8 immutable revision or pinned rerun'],
     ...u.baseline ? [] : ['five guarded PG18 baseline runs'],
-    'Studio offline matrix and PostgreSQL fallback',
+    ...receipt.commands.studio === null ? ['Studio offline matrix and PostgreSQL fallback'] : [],
     ...u.verifiedSource ? ['Lane 8 requires private evidence and companion verification'] : [],
     ...u.baseline ? ['guarded PG18 runs require private evidence verification'] : [],
     ...Deno.permissions.querySync({ name: 'run', command: 'git' }).state === 'granted'
@@ -61,7 +61,8 @@ Deno.test('the active evidence retains each unresolved W0 gate and cannot author
 Deno.test('missing provenance, swapped commands, inexact policy and invented success fail closed', () => {
   for (
     const patch of [
-      { status: 'measured' },
+      { status: receipt.status === 'measured' ? 'blocked' : 'measured' },
+      { studio: receipt.studio === 'pending' ? 'pgweb' : 'pending' },
       { inputs: {} },
       { revision: 'a2'.repeat(20) },
       { base: null },
@@ -104,7 +105,26 @@ Deno.test('Effect cycles, leakage and borrower deadline are mandatory on each dr
   }
 });
 Deno.test('MSSQL network errors cannot impersonate missing GA and RC cannot promote', () => {
-  const sql = historicalOutput('mssql');
+  const sql = receipt.scope === 'full' ? output('mssql') : historicalOutput('mssql');
+  assert.throws(() => check.mssql(historicalOutput('mssql')));
+  if (receipt.scope === 'full') {
+    check.mssql(sql);
+    const [compile, rc] = sql.split('\n');
+    const { preview } = JSON.parse(rc);
+    for (
+      const patch of [
+        { exit: 1 },
+        { args: [] },
+        { lock: sha('other') },
+        { result: { ...preview.result, page: [preview.result.head] } },
+        { result: { ...preview.result, head: preview.result.page[0] } },
+        { result: { ...preview.result, ref: preview.result.ref.slice(1) } },
+      ]
+    ) {
+      const changed = { ...JSON.parse(rc), preview: { ...preview, ...patch } };
+      assert.throws(() => check.mssql(compile + '\n' + JSON.stringify(changed)));
+    }
+  }
   assert.throws(() => check.mssql(sql.replace('Could not find', 'Timeout')));
   assert.throws(() => check.mssql(sql.replace('"enabled":false', '"enabled":true')));
 });
@@ -120,6 +140,7 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
     readyMs: 5000,
     launched: true,
     challenge: sha(engine),
+    mysql2: engine === 'mysql' ? sha(engine) : undefined,
     observed: sha(engine),
     bound: true,
     schema: true,

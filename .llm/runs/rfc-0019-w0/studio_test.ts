@@ -1,7 +1,15 @@
 import { strict as assert } from 'node:assert';
 import { matrix } from './verify-studio-offline.ts';
-import { contentType, studioAssets } from './fixtures/studio/assets.mjs';
-import { networkEvidence, offline, ready, ui } from './fixtures/studio/policy.mjs';
+import { contentType, distribution, studioAssets } from './fixtures/studio/assets.mjs';
+import {
+  announcement,
+  networkEvidence,
+  offline,
+  ready,
+  refusal,
+  ui,
+  unsupported,
+} from './fixtures/studio/policy.mjs';
 import { studio } from './thresholds.ts';
 import { dir, hashFile, sha } from './evidence.ts';
 
@@ -49,6 +57,7 @@ function simulate(crash = '', exit = 0) {
       engine,
       tool,
       challenge,
+      mysql2: engine === 'mysql' ? challenge : undefined,
       observed: failed ? null : challenge,
       status: failed ? 0 : 200,
       launched: true,
@@ -107,6 +116,8 @@ Deno.test('a read requires the actual browser origin, listener, DB destination a
     const patch of [
       { launched: false },
       { requests: [] },
+      { mysql2: null },
+      { mysql2: sha('wrong row') },
       { readyMs: 1, status: 0 },
       { schema: true },
     ]
@@ -245,4 +256,82 @@ Deno.test('Studio accepts split execve only for the intended binary and successf
     ),
   );
   assert(!launched(pending, success.replace('= 0', '= -1 ENOENT'), success));
+});
+
+Deno.test('only an absent UI and the inspected RC distribution allow the diagnostic path', () => {
+  const root = Deno.makeTempDirSync();
+  const ui = root + '/studio';
+  try {
+    assert.throws(() => distribution(ui, root));
+    Deno.writeTextFileSync(root + '/bin.js', '');
+    Deno.writeTextFileSync(root + '/package.json', '{"version":"1.0.0-rc.5"}');
+    assert.throws(() => distribution(ui, root));
+    Deno.writeTextFileSync(root + '/package.json', '{"version":"1.0.0-rc.6"}');
+    assert.deepEqual(distribution(ui, root).kit, { version: '1.0.0-rc.6', html: [] });
+    Deno.mkdirSync(root + '/dist');
+    Deno.writeTextFileSync(root + '/dist/index.HTML', 'offline');
+    assert.throws(() => distribution(ui, root));
+    Deno.symlinkSync(root + '/dist', ui);
+    assert.throws(() => distribution(ui, root));
+    Deno.removeSync(ui);
+    Deno.mkdirSync(ui);
+    assert.throws(() => distribution(ui, root));
+    Deno.writeTextFileSync(ui + '/index.html', 'index');
+    assert.equal(distribution(ui, root).assets?.digest, studioAssets(ui).digest);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test('hosted Studio and unsupported SQL Server require exact independent failure evidence', () => {
+  const result = simulate('mysql');
+  result.disabled = ['mysql', 'mssql', 'sqlite'];
+  for (const row of result.rows.slice(0, 4)) {
+    const sqlServer = row.engine === 'mssql';
+    const diagnostic = sqlServer
+      ? refusal(row.engine, unsupported, 1)
+      : refusal(row.engine, announcement, null);
+    Object.assign(row, {
+      assets: null,
+      status: 0,
+      readyMs: null,
+      schema: false,
+      observed: null,
+      read: false,
+      bound: !sqlServer,
+      server: [],
+      requests: sqlServer
+        ? []
+        : [{ host: 'local.drizzle.studio', port: 443, blocked: true, ui: true }],
+      unavailable: { version: '1.0.0-rc.6', html: [], ...diagnostic },
+    });
+  }
+  studio(JSON.stringify(result));
+  for (const exit of [0, null, 2, 124]) assert.throws(() => refusal('mssql', unsupported, exit));
+  assert.throws(() => refusal('mssql', announcement, 1));
+  assert.throws(() => refusal('mssql', 'other error', 1));
+  assert.throws(() => refusal('mysql', unsupported, 1));
+  assert.throws(() => refusal('sqlite', announcement, 1));
+  assert.throws(() => refusal('postgres', announcement + '.invalid', null));
+  for (const [i, row] of result.rows.entries()) {
+    const diagnostic = row.unavailable;
+    const controls: Record<string, unknown>[] = [
+      { exit: 1 },
+      { launched: false },
+      { bound: !row.bound },
+      { requests: i === 2 ? result.rows[0].requests : [] },
+      { unavailable: { ...diagnostic, message: 'unknown error' } },
+      { unavailable: { ...diagnostic, exit: 137 } },
+      { unavailable: { ...diagnostic, html: ['ui/index.html'] } },
+      { unavailable: { ...diagnostic, version: '1.0.0' } },
+    ];
+    if (i < 4) controls.push({ unavailable: undefined }, { status: 200 }, { assets: sha('ui') });
+    for (const patch of controls) {
+      const changed = structuredClone(result);
+      Object.assign(changed.rows[i], patch);
+      assert.throws(() => studio(JSON.stringify(changed)), JSON.stringify(patch));
+    }
+  }
+  result.rows.pop();
+  assert.throws(() => studio(JSON.stringify(result)));
 });

@@ -79,3 +79,25 @@ export function networkEvidence(trace, pgweb = false) {
   }
   return { launched, bound, server };
 }
+
+// Only these two pinned Kit outcomes are conclusive without a vendored UI.
+// Keep arbitrary CLI output (including connection strings) out of the receipt.
+export const hosted = "https://local.drizzle.studio";
+export const announcement = "Drizzle Studio is up and running on " + hosted;
+export const unsupported =
+  "Error  You can't use 'studio' command with MsSql dialect yet";
+
+export function refusal(engine, output, exit) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(
+    Boolean,
+  );
+  const message = lines.at(-1);
+  if (engine === "mssql") {
+    if (exit === 1 && message === unsupported) {
+      return { reason: "unsupported-dialect", exit, message };
+    }
+  } else if (exit === null && message === announcement) {
+    return { reason: "hosted-ui", exit, message };
+  }
+  throw new Error("No recognized Kit Studio diagnostic");
+}

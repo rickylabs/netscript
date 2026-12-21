@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { argv, env } from "node:process";
 import { strict as assert } from "node:assert";
 import { int, mssqlTable } from "drizzle-orm/mssql-core";
 import { drizzle } from "drizzle-orm/node-mssql";
@@ -16,8 +18,8 @@ const query = {
   orderBy: { id: "asc" },
   with: { posts: { orderBy: { id: "asc" } } },
 } as const;
-const preview = Deno.args.includes("--compile-only");
-const connection = Deno.env.get("W0_MSSQL_URL");
+const preview = argv.includes("--compile-only");
+const connection = env.W0_MSSQL_URL;
 if (!preview && (!connection || new URL(connection).hostname !== "127.0.0.1")) {
   throw new Error("Disposable SQL Server 2022 loopback URL required");
 }
@@ -38,13 +40,13 @@ if (preview) {
   );
 } else {
   try {
-    await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       await tx.execute(
         sql.raw(
           "IF CAST(SERVERPROPERTY('ProductMajorVersion') AS int) <> 16 THROW 50001, 'SQL Server 2022 required', 1;",
         ),
       );
-      await tx.execute(sql.raw(await Deno.readTextFile("./relations.sql")));
+      await tx.execute(sql.raw(readFileSync("./relations.sql", "utf8")));
       const ref = await tx.select({ id: authors.id, post: posts.id }).from(
         authors,
       ).innerJoin(posts, eq(authors.id, posts.author)).where(gt(authors.id, 1))
@@ -69,8 +71,9 @@ if (preview) {
       assert.deepEqual(page, [nested(3)]);
       assert.deepEqual(head, nested(2));
       await tx.execute(sql.raw("DROP TABLE w0_posts; DROP TABLE w0_authors;"));
-      console.log(JSON.stringify({ mode: "sql-server-2022", page, head, ref }));
+      return { mode: "sql-server-2022", page, head, ref };
     });
+    console.log(JSON.stringify(result));
   } finally {
     if (typeof db.$client !== "string") {
       await (await db.$client.$instance()).close();

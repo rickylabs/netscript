@@ -1,14 +1,15 @@
 # RFC 0019 W0 evidence and decisions
 
-**Blocked on 2026-12-21.** Issue #2790 belongs to #2789. W1 requires authenticated Lane 8
+**W0 decisions on 2026-12-21.** Issue #2790 belongs to #2789. W1 requires authenticated Lane 8
 evidence, five guarded PG18 runs, the offline Studio matrix with any required fallback,
 transaction handle containment and independent PLAN-EVAL. The [current selector](current.sha256)
 identifies the receipt. Private verification now resolves the four regenerated Lane 8 artifacts
-and all five guarded baseline runs. The Studio matrix and independent PLAN-EVAL remain open.
+and all five guarded baseline runs. Use PgWeb for PostgreSQL. Disable Studio on all four
+engines. The independent PLAN-EVAL must cover this plan and its exact measured receipt before W1.
 
 ## Scope and provenance
 
-- The integration input is `next` at `71d77082c9379c315034bc2c562f88dc8312835a`.
+- The integration input is `next` at `77c38180e195715e2c2d96bcb61a9bbd34e6121d`.
   The observed `origin/main` was `9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a`. Keep
   `e39d5eb60b90d7bbd59422ff5204988584f60179` as the original proposal's ancestry anchor.
   RFC 0019 pins NetScript 0.0.10 at `56e359733eb824bedc07c656d09ed11fee1586e4`.
@@ -160,7 +161,7 @@ stay private. This establishes the baseline only. W10 must supply the correspond
   integrations. The raw receipt holds their SHA-512 integrities and generated SDK SHA-256. The PG
   resource declares `withArgs(args: string[]): PostgresServerResourcePromise;` and
   `withPgWeb(options?: WithPgWebOptions): PostgresServerResourcePromise;`. Pass a single array for
-  logical WAL and replication limits. Keep Studio explicit-start. The generated signature does not
+  logical WAL and replication limits. Keep PgWeb explicit-start. The generated signature does not
   establish offline readiness.
 - The workspace Fresh 3 runtime, Vite 8.4.1, Preact 11.2.0, Zod 4.6.7, Playwright 1.63.0, Chromium
   153.0.8010.12. Production island closure at gzip level 9 includes each static and dynamic JS
@@ -187,9 +188,14 @@ stay private. This establishes the baseline only. W10 must supply the correspond
   wrapper-only. Cancellation occurs between statements. In-flight socket cancellation, fiber context
   and the physical bridge remain W3 verification. Keep `/effect` preview and reject mixed sessions
   with `db.tx.context_mismatch`.
-- MSSQL remains first-class. RC.6 with mssql 12.8.4 compiled QB joins and relational SQL including
-  nested filtering and paging. No SQL Server execution or GA parity is claimed. Keep RQBv2 disabled
-  with `db.capability.unsupported` and require QB/joins including auth. W7 repeats with SQL Server
+- On a disposable SQL Server 2022 Developer instance, RC.6 with `mssql` 12.8.4 compiled and
+  executed the join and both relational queries. The join returned four rows. After filtering out
+  author 1 and skipping one author, `findMany` returned author 3 with posts 31 and 32. The first
+  match was author 2 with post 21. The [comparison](fixtures/mssql-rqb/compare.ts) checks the
+  server major version and compares both nested results against the ordered join before commit.
+  The live preview uses Node 22, the Studio npm lock and a separate network-isolated container.
+  The exact `1.0.0` resolver still failed. Keep RQBv2 disabled with
+  `db.capability.unsupported` and require QB/joins including auth. W7 repeats with SQL Server
   2022 and the exact GA driver, and tests each Better Auth provider or supplies a conformance-tested
   QB binding.
 - The PG logical replication fixture observed relation, insert, update and delete in a single
@@ -205,24 +211,41 @@ stay private. This establishes the baseline only. W10 must supply the correspond
   materialized views under a lock and publish only after commit. Native/serverless Turso and
   node-sqlite remain the intended paths. Gate PGlite on raw stream support, Turso WASM on a working
   runtime, and Bun on W7.
-- Studio remains pending. The project Docker daemons had no approved runner set. The probe
-  stopped before building images. This gives no UI verdict and selects no fallback.
-  The isolated harness requires digest-pinned Linux runner images via
-  W0_POSTGRES, W0_MYSQL, W0_MSSQL and W0_SQLITE. Each supplies Node 22, npm, openssl, strace, an
-  approved vendored UI in /opt/studio for Studio, and the engine server/client in PATH (also pgweb
-  on PG). PgWeb is independent of Studio assets. SQL Server requires an appropriately licensed 2022
-  runner. The Dockerfile runs npm ci against its isolated lock, then installs Chromium. Each
-  disposable run uses network none, an authenticated fixture or local file and server/browser
-  request capture. Pin the path and digest of every file served from the vendored UI and reject
-  off-host or opaque blob origins. Require the SQLite server's successful loopback bind even when
-  it makes no outbound calls. Require a traced successful tool launch and loopback database
-  connection on the correct port for each server read (PG 5432, MySQL 3306, SQL Server 1433).
-  Each run seeds and independently reads a fresh random row. The browser harness receives its
-  challenge on file descriptor 3 and compares the visible row by digest. Require HTTP 200 and
-  visible schema in 5 s, a matching row and no external attempts. A failed instrumented Studio
-  lane requires a passing PgWeb trial for PG and disables failed non-PG lanes. Broken infrastructure,
-  missing launch evidence or an unverified seed leave the matrix inconclusive and cannot select
-  a fallback. Only simulated controls ran here. The real offline matrix remains outstanding.
+
+## Offline database tools
+
+Select `.withPgWeb()` for PostgreSQL. Keep Studio disabled on PostgreSQL, MySQL, SQL Server and
+SQLite until a new run qualifies each engine. These results cover the tools in the isolated
+[fixture](fixtures/studio/offline.mjs). W6 must still wire and verify the generated AppHost.
+
+- The approved images intentionally lack a vendored UI. Kit 1.0.0-rc.6 installed no HTML entry
+  point. On PostgreSQL 18.7, MySQL 8.0.46 and SQLite, the trace showed Node binding the local
+  backend on 127.0.0.1 port 4983. Kit advertised `https://local.drizzle.studio`. Chromium
+  attempted that URL and the offline route blocked it before fetching any content. Each attempt
+  produced no HTTP response, visible schema or Studio row. No proprietary UI was copied.
+- On SQL Server 2022, Kit exited 1 with `You can't use 'studio' command with MsSql dialect yet`.
+  There was no listener or advertised page. The trace and the exact CLI diagnostic must agree.
+  The fixture itself must exit successfully after verifying the refusal.
+- PgWeb 0.17.0 on the same PostgreSQL image passed a separate fresh challenge over loopback.
+  Chromium saw HTTP 200 and the schema within five seconds, then read the authenticated row.
+  The trace showed the listener on 8081 and the connection to PostgreSQL on 5432. Neither side
+  attempted an external request. The raw observation records the time and both request lists.
+
+Supply digest-pinned Linux runner references in W0_POSTGRES, W0_MYSQL, W0_MSSQL and W0_SQLITE.
+The MSSQL comparison also requires W0_MSSQL. Use a licensed SQL Server 2022 runner. Supply Node
+22, npm, openssl, strace, each engine and client, and pgweb on PostgreSQL. Build with the isolated
+npm lock and Playwright Chromium. Run every trial with `--network none` after building. Each
+database client must first retrieve a fresh random row. The MySQL trial also reads the row with
+`drizzle-orm/mysql2`. The harness passes the challenge on file descriptor 3. Only the visible
+browser row counts toward the UI gate. Compare digests and reject replay across trials.
+
+With an approved UI under `/opt/studio`, serve only the hashed bytes and require HTTP 200 with a
+visible schema within five seconds of launch, a matching read and zero external attempts. Require
+a successful traced tool launch and listener, including for SQLite. For a server read also require
+a loopback connection on the engine port. A missing runner, malformed UI tree, failed seed,
+unrecognized diagnostic, incomplete trace or failed fallback leaves the matrix inconclusive.
+Absence of the UI alone cannot select a fallback. The pinned Kit failure paths can only record
+unsuccessful Studio lanes.
 
 ## Exact Drizzle candidate order
 
@@ -231,8 +254,8 @@ conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/
 proposes the shared rules. There is no release authorization in this record.
 
 The original graph had 46 members and 385 paths. The integration check pins packages, plugins, apps,
-examples, toolchain pins, root manifest and lock to `next` at `71d77082c9379c315034bc2c562f88dc8312835a`.
-This revision has 48 publishable members and 419 public paths, including
+examples, toolchain pins, root manifest and lock to `next` at `77c38180e195715e2c2d96bcb61a9bbd34e6121d`.
+This revision has 48 publishable members and 423 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
 members. Propose **0.1.0-alpha.1**, then **0.1.0-rc.1**, coordinated across that entire set. These
@@ -262,7 +285,7 @@ transaction. Each failing scope must see its insert before rollback. The final r
 exactly the two committed rows. Use synchronous callbacks and `.run()` with
 `drizzle-orm/node-sqlite`. Its RC.6 driver commits when the callback returns. Use awaited callbacks
 with `drizzle-orm/tursodatabase/database` and `@tursodatabase/database@0.8.4`. This check covers
-local rollback only. Studio, escaped handles and multiprocess Turso sync need separate checks.
+local rollback only. The separate SQLite Studio trial cannot prove handle lifetime or Turso sync.
 
 Use an executable temporary filesystem for the upstream command. The native Turso library loads
 from the isolated fixture install. On a `noexec` mount the binding failed to load. The same pin
@@ -383,8 +406,8 @@ matching Playwright browser. The browser builder runs from the integrated Fresh 
 its frozen root lock. Use executable temporary storage for the browser and upstream fixtures. Each
 capture checks the entire checkout before and after execution. Only new hash-matching raw JSON files
 may be untracked. Every command digest covers argv, workspace Git trees, tools, manifests, locks,
-doctrine, research and all fixture bytes. Any change invalidates all eight captures and the deferred
-Studio run. Each Deno driver probe runs in a fresh copy of tracked fixture files with its own
+doctrine, research and all fixture bytes. Any change invalidates all nine captures.
+Each Deno driver probe runs in a fresh copy of tracked fixture files with its own
 frozen install. Accumulate stdout in a private NDJSON file outside the checkout. Run
 `deno run --frozen -A .llm/runs/rfc-0019-w0/assemble.ts <ndjson>` and commit the new raw files,
 `reruns/<sha256>.json` and `current.sha256` separately. Never overwrite the original.

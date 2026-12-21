@@ -5,7 +5,7 @@ USER root
 ARG ENGINE
 ENV ENGINE=${ENGINE} PLAYWRIGHT_BROWSERS_PATH=/opt/chromium
 WORKDIR /w0
-COPY . .
+COPY package*.json ./
 RUN command -v strace && command -v openssl && command -v node && command -v npm && \
     case "$ENGINE" in \
       postgres) command -v pgweb && command -v pg_ctl && command -v psql ;; \
@@ -15,4 +15,5 @@ RUN command -v strace && command -v openssl && command -v node && command -v npm
     npm ci --no-audit --no-fund && \
     test -r node_modules/drizzle-kit/bin.js && \
     ./node_modules/.bin/playwright install --with-deps chromium
+COPY *.mjs *.sql boot.sh ./
 ENTRYPOINT ["bash","boot.sh"]

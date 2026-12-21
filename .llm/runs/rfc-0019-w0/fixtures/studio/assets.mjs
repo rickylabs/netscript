@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 const types = new Map([
@@ -40,4 +40,22 @@ export function studioAssets(root) {
     name,
   ) => [name, hash(files.get(name))]);
   return { files, digest: hash(JSON.stringify(manifest)) };
+}
+
+// A malformed or unreadable vendor tree is a fixture error. Only an absent
+// directory and a verified Kit distribution allow the hosted-UI probe.
+export function distribution(root, kit) {
+  const entry = lstatSync(root, { throwIfNoEntry: false });
+  if (entry) {
+    if (!entry.isDirectory()) throw new Error("Invalid Studio asset root");
+    return { assets: studioAssets(root) };
+  }
+  const version =
+    JSON.parse(readFileSync(join(kit, "package.json"), "utf8")).version;
+  const files = readdirSync(kit, { recursive: true });
+  const html = files.filter((path) => /\.html?$/i.test(path));
+  if (version !== "1.0.0-rc.6" || !files.includes("bin.js") || html.length) {
+    throw new Error("Review the installed Studio distribution");
+  }
+  return { assets: null, kit: { version, html } };
 }

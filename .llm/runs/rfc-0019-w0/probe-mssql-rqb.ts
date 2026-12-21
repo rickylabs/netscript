@@ -1,4 +1,5 @@
-import { fixtures, probe } from './fixture.ts';
+import { fixtures, inFixture, probe } from './fixture.ts';
+import { dir, hashFile, run } from './evidence.ts';
 import { strict as assert } from 'node:assert';
 assert.deepEqual(Deno.args, ['--orm', '1.0.0']);
 const resolver = await new Deno.Command(Deno.execPath(), {
@@ -11,8 +12,31 @@ if (!resolver.success) {
     throw new Error(stderr);
   }
   await probe('mssql-rqb/compare.ts', ['--compile-only']);
+  // GA remains refused. Run the same nested queries on the pinned preview in
+  // a separate disposable SQL Server instance with no published ports.
+  const runner = Deno.env.get('W0_MSSQL') ?? '';
+  assert.match(runner, /^\S+@sha256:[a-f0-9]{64}$/);
+  const build = [
+    'build',
+    '--quiet',
+    '--build-arg',
+    'RUNNER=' + runner,
+    '-f',
+    'mssql-rqb/Dockerfile',
+    '.',
+  ];
+  const built = await inFixture((cwd) => run('docker', build, cwd));
+  assert.equal(built.exit, 0, 'SQL Server fixture build failed');
+  const image = built.stdout;
+  assert.match(image, /^sha256:[a-f0-9]{64}$/);
+  const args = ['run', '--rm', '--network', 'none', image];
+  const live = run('docker', args);
+  assert.equal(live.exit, 0, 'SQL Server preview comparison failed');
+  const lock = hashFile(dir + '/fixtures/studio/package-lock.json');
+  const result = JSON.parse(live.stdout);
   console.log(
     JSON.stringify({
+      preview: { runner, build, image, args, lock, exit: live.exit, result },
       orm: '1.0.0',
       resolverExit: resolver.code,
       stderr,

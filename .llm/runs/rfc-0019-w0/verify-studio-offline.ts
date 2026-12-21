@@ -1,10 +1,12 @@
 import { dir, hashFile, run } from './evidence.ts';
 import { strict as assert } from 'node:assert';
+import { announcement, unsupported } from './fixtures/studio/policy.mjs';
 const engines = ['postgres', 'mysql', 'mssql', 'sqlite'];
 const ports: Record<string, number> = { postgres: 5432, mysql: 3306, mssql: 1433 };
 type Observation = {
   launched: boolean;
   challenge: string;
+  mysql2?: string;
   observed: string | null;
   tool: string;
   status: number;
@@ -15,6 +17,13 @@ type Observation = {
   server: { call: string; port: number; blocked: boolean }[];
   bound: boolean;
   assets: string | null;
+  unavailable?: {
+    version: string;
+    html: string[];
+    reason: 'hosted-ui' | 'unsupported-dialect';
+    message: string;
+    exit: number | null;
+  };
   lock: string;
 };
 type Build = { runner: string; image: string; engine: string; build: string[] };
@@ -43,6 +52,7 @@ function observed(x: Row) {
   assert.equal(x.exit, 0, 'incomplete offline fixture');
   assert.equal(x.launched, true, 'tracer did not observe tool launch');
   assert.match(x.challenge, /^[a-f0-9]{64}$/);
+  assert.equal(x.mysql2, x.engine === 'mysql' ? x.challenge : undefined, 'mysql2 fixture read');
   assert.equal(typeof x.bound, 'boolean');
   assert.equal(typeof x.read, 'boolean');
   assert.equal(typeof x.schema, 'boolean');
@@ -51,6 +61,35 @@ function observed(x: Row) {
   assert(!x.schema || x.readyMs !== null);
   assert(!x.read || x.schema);
   assert.equal(x.observed, x.read ? x.challenge : null, 'fixture row mismatch');
+  assert(Array.isArray(x.server));
+  for (const event of x.server) {
+    assert.equal(typeof event.blocked, 'boolean');
+    assert(['connect', 'sendto', 'sendmsg', 'bind'].includes(event.call));
+    assert(Number.isInteger(event.port) && event.port >= 0 && event.port <= 65535);
+  }
+  if (x.unavailable !== undefined) {
+    assert.equal(x.tool, 'studio');
+    assert.equal(x.assets, null);
+    assert.equal(x.status, 0);
+    assert.equal(x.read, false);
+    const sqlServer = x.engine === 'mssql';
+    assert.deepEqual(x.unavailable, {
+      version: '1.0.0-rc.6',
+      html: [],
+      reason: sqlServer ? 'unsupported-dialect' : 'hosted-ui',
+      message: sqlServer ? unsupported : announcement,
+      exit: sqlServer ? 1 : null,
+    });
+    assert.equal(x.bound, !sqlServer);
+    if (sqlServer) assert.deepEqual(x.server, []);
+    assert.deepEqual(
+      x.requests,
+      sqlServer ? [] : [
+        { host: 'local.drizzle.studio', port: 443, blocked: true, ui: true },
+      ],
+    );
+    return;
+  }
   const uiPort = x.tool === 'pgweb' ? 8081 : 4984;
   assert(Array.isArray(x.requests) && x.requests.some((r) => r.ui === true));
   for (const request of x.requests) {
@@ -64,12 +103,6 @@ function observed(x: Row) {
       assert.equal(request.blocked, false);
     }
     if (!request.blocked) assert(['127.0.0.1', 'localhost', '[::1]'].includes(request.host));
-  }
-  assert(Array.isArray(x.server));
-  for (const event of x.server) {
-    assert.equal(typeof event.blocked, 'boolean');
-    assert(['connect', 'sendto', 'sendmsg', 'bind'].includes(event.call));
-    assert(Number.isInteger(event.port) && event.port >= 0 && event.port <= 65535);
   }
   if (x.read) {
     assert(x.bound, 'missing tool listener');
@@ -114,7 +147,7 @@ export function validate(result: Result): void {
       assert(passed(x), 'offline pgweb read failed');
     }
     assert.equal(x.lock, hashFile(context + '/package-lock.json'));
-    if (pg) assert.equal(x.assets, null);
+    if (pg || x.unavailable) assert.equal(x.assets, null);
     else {
       assert.match(x.assets!, /^[0-9a-f]{64}$/);
       assert(new Set(x.assets!).size > 1);

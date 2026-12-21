@@ -5,7 +5,7 @@ import { validate } from './verify-studio-offline.ts';
 import { strict as assert } from 'node:assert';
 import { digest, guarded, recovery, revision } from './baseline.ts';
 import { validateArchive } from './companion.ts';
-import { base, integration, lane, pinnedMain } from './evidence.ts';
+import { base, dir, hashFile, integration, lane, pinnedMain } from './evidence.ts';
 import { candidates, order, project } from './graph.ts';
 import { cover, inventory } from './inventory.ts';
 
@@ -132,6 +132,7 @@ export function transactionIssues(
 }
 export function mssql(stdout: string): void {
   const lines = stdout.split('\n').map((x) => JSON.parse(x));
+  assert.equal(lines.length, 2);
   const result = lines.at(-1);
   assert.equal(result.orm, '1.0.0');
   // This base freezes the refusal. Promotion requires a new reviewed GA receipt.
@@ -147,6 +148,27 @@ export function mssql(stdout: string): void {
   for (const q of sql) assert(/w0_posts/i.test(q.sql) && /w0_authors/i.test(q.sql));
   assert.match(sql[0].sql, /inner join/i);
   assert.match(sql[1].sql, /offset/i);
+  const live = result.preview;
+  assert.match(live.runner, /^\S+@sha256:[a-f0-9]{64}$/);
+  assert.match(live.image, /^sha256:[a-f0-9]{64}$/);
+  assert.deepEqual(live.build, [
+    'build',
+    '--quiet',
+    '--build-arg',
+    'RUNNER=' + live.runner,
+    '-f',
+    'mssql-rqb/Dockerfile',
+    '.',
+  ]);
+  assert.deepEqual(live.args, ['run', '--rm', '--network', 'none', live.image]);
+  assert.equal(live.lock, hashFile(dir + '/fixtures/studio/package-lock.json'));
+  assert.equal(live.exit, 0);
+  assert.deepEqual(live.result, {
+    mode: 'sql-server-2022',
+    page: [{ id: 3, posts: [{ id: 31, author: 3 }, { id: 32, author: 3 }] }],
+    head: { id: 2, posts: [{ id: 21, author: 2 }] },
+    ref: [{ id: 2, post: 21 }, { id: 3, post: 31 }, { id: 3, post: 32 }, { id: 4, post: 41 }],
+  });
 }
 export function transactions(stdout: string): void {
   const { cases, failures } = JSON.parse(stdout);
