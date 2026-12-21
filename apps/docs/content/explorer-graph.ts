@@ -1,8 +1,14 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+import type { DocsSiteManifest } from '../../../tools/docs-site/manifest/contract.ts';
+import { GuidanceIndex } from '../../../packages/mcp/src/domain/docs/guidance-index.ts';
 import { createFindGuidanceFlow } from '../../../packages/mcp/src/application/docs/find-guidance-flow.ts';
 import { parse } from 'npm:@babel/parser@7.29.9';
 import { join } from '@std/path';
 import { documentPackage } from '../../../.llm/tools/docs/generate-export-surface-corpus.ts';
-import { FilesystemDocsCorpus } from '../../../packages/mcp/src/infrastructure/filesystem-docs-corpus.ts';
+import {
+  FilesystemDocsCorpus,
+  processDocsSources,
+} from '../../../packages/mcp/src/infrastructure/filesystem-docs-corpus.ts';
 import { indexGuidanceDocuments } from '../../../packages/mcp/src/domain/docs/guidance-parser.ts';
 import { resolveGuidanceLinks } from '../../../packages/mcp/src/domain/docs/guidance-links.ts';
 import { toGuidanceRecommendation } from '../../../packages/mcp/src/domain/docs/guidance-result.ts';
@@ -16,6 +22,7 @@ import {
   type Corpus,
   type Entity,
   type Explorer,
+  guideUrl,
   type Module,
   type Point,
   queries,
@@ -215,8 +222,10 @@ export async function buildExplorer(
   reference: Reference,
   sourceUrl: string,
   channel: string,
+  manifest?: DocsSiteManifest,
 ): Promise<{ graph: Explorer; guidance: Corpus; entities: Entity[] }> {
-  const base = new URL(site.baseUrl).pathname;
+  const address = (key: string) => resolveDocsUrl(site.baseUrl, key + '/');
+  const base = address('');
   const modules: Module[] = [], entities: Entity[] = [], arcs: Arc[] = [];
   const used = new Map<string, Set<string>>();
   const pages = new Map(site.pages.map((p) => [p.key, p]));
@@ -265,7 +274,7 @@ export async function buildExplorer(
         id,
         plugin,
         ...layout(id),
-        href: pages.has('reference/' + id) ? base + 'reference/' + id + '/' : href + 'mod.ts',
+        href: pages.has('reference/' + id) ? address('reference/' + id) : href + 'mod.ts',
         imports: [
           ...new Set(
             names.filter((s) => s.startsWith('@netscript/')).map(unscoped).filter((key) =>
@@ -336,7 +345,7 @@ export async function buildExplorer(
     const owner = unscoped(record.package);
     if (!lookup[owner]) continue;
     const page = pages.get(record.key + '/exports') ?? pages.get(record.key);
-    const href = page ? base + page.key + '/' : sourceUrl + record.source.file;
+    const href = page ? address(page.key) : sourceUrl + record.source.file;
     const subpath = record.specifier.slice(record.package.length);
     if (subpath.startsWith('/mcp') && lookup[owner].plugin) {
       entities.push({
@@ -390,21 +399,45 @@ export async function buildExplorer(
     entities.push({
       kind: 'CLI command',
       title: c.command,
-      href: base + key + '/',
+      href: address(key),
       owner: 'cli',
       consumers: targets,
     });
   }
   const corpus = new FilesystemDocsCorpus({ root: join(root, 'docs/site') });
-  const documents = await corpus.snapshot();
+  const documents = manifest ? compiledDocuments(manifest) : await corpus.snapshot();
+  const guidanceIndex = manifest && new GuidanceIndex(documents);
+  const articles = new Map(manifest?.pages.map((p) => [p.logicalUrl.slice(1, -1) || 'index', p]));
+  const slice = new Set(site.manifest?.pages.map((p) => p.logicalUrl));
   const indexed = indexGuidanceDocuments(documents), links = resolveGuidanceLinks(indexed);
   const indices = new Map(indexed.map((s, i) => [s.id, i]));
   const sections = indexed.map((s) => {
     const { slug, section, heading, excerpt } = toGuidanceRecommendation(s, []);
-    return { slug, section, heading, excerpt: excerpt.slice(0, 260) };
+    // MCP section names are search keys. Only link to IDs that appear in the rendered article.
+    const page = articles.get(slug);
+    const existing = page && !slice.has(page.logicalUrl) && pages.get(slug);
+    const headings = existing
+      ? existing.blocks.flatMap((b) =>
+        b.nodes.flatMap((n) =>
+          n.type === 'heading' && n.depth > 1
+            ? [{ text: textOf(n.children), id: headingId(n) }]
+            : []
+        )
+      )
+      : page?.headings;
+    const anchor = headings
+      ? headings.find((h) => h.id === section || h.text === heading)?.id ?? ''
+      : undefined;
+    return { slug, section, heading, anchor, excerpt: excerpt.slice(0, 260) };
   });
   const examples: Corpus['examples'] = [];
-  const find = createFindGuidanceFlow(corpus);
+  const find = createFindGuidanceFlow(
+    guidanceIndex
+      ? {
+        findGuidance: (intent) => Promise.resolve(guidanceIndex.find(intent)),
+      }
+      : corpus,
+  );
   for (const intent of queries) {
     const result = await find({ intent });
     if (!result.ok) throw new Error(result.error.message);
@@ -452,7 +485,9 @@ export async function buildExplorer(
         ),
       ),
     ];
-    const owner = ids.shift() ?? paths.find((p) => href.endsWith('/' + p.guide + '/'))?.primary ??
+    const owner = ids.shift() ??
+      (href.includes('/design-system/') || href.endsWith('/create/') ? 'fresh-ui' : undefined) ??
+      paths.find((p) => href.endsWith('/' + p.guide + '/'))?.primary ??
       (content.includes('netscript ') ? 'cli' : undefined);
     if (!owner) return;
     const words = new Set(content.match(/[A-Za-z]\w+/g));
@@ -481,14 +516,14 @@ export async function buildExplorer(
       p.file.startsWith('docs/content/') && p.key && p.key !== 'explore'
     )
   ) {
-    guide(p.frontMatter.title, base + p.key + '/', await Deno.readTextFile(join(root, p.file)));
+    guide(p.frontMatter.title, address(p.key), await Deno.readTextFile(join(root, p.file)));
   }
-  const legacy = new URL('../', site.baseUrl).href;
+  const legacy = manifest ? site.baseUrl : new URL('../', site.baseUrl).href;
   for (const d of documents.filter((d) => !d.slug.startsWith('reference/'))) {
     const related = indexed.filter((s) => s.slug === d.slug).flatMap((s) =>
       (links.get(s.id) ?? []).map((l) => l.target.title)
     );
-    guide(d.title, legacy + d.slug + '/', d.content, related);
+    guide(d.title, guideUrl(legacy, d.slug), d.content, related);
   }
   for (const m of modules) {
     const symbols = entities.filter((e) => e.owner === m.id && e.kind === 'Method / Symbol');
@@ -604,4 +639,21 @@ export function compactIndex(items: Entity[]): import('./explorer-model.ts').Sea
       ];
     }),
   };
+}
+
+/** Feed Explorer exactly the Lume twins, including generated references and Vento templates. */
+function compiledDocuments(manifest: DocsSiteManifest) {
+  const sources = manifest.pages.flatMap((p) =>
+    p.markdownTwin
+      ? [{
+        slug: p.markdownTwin.outputRelativePath,
+        source: p.markdownTwin.content,
+      }]
+      : []
+  );
+  const { documents, rejected } = processDocsSources(sources);
+  if (rejected.size || documents.size !== sources.length) {
+    throw new Error('Incomplete Explorer corpus');
+  }
+  return [...documents.values()];
 }

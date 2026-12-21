@@ -1,6 +1,12 @@
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { type Corpus, type Explorer, queries, type Section } from '../content/explorer-model.ts';
+import {
+  type Corpus,
+  type Explorer,
+  guideUrl,
+  queries,
+  type Section,
+} from '../content/explorer-model.ts';
 import { action, Glyph, Switch, useGraphZoom } from './explorer.tsx';
 
 const stages = ['Prerequisite', 'Implementation', 'Verification'];
@@ -128,8 +134,7 @@ export function Guidance(
     );
   }, []);
   const result = useMemo(() => corpus ? match(corpus, query) : undefined, [corpus, query]);
-  const legacy = graph.legacy;
-  const url = (s: Section) => new URL(s.slug + '/#' + s.section, legacy).href;
+  const url = (s: Section) => guideUrl(graph.legacy, s.slug, s.anchor ?? s.section);
   const { response, ids = [], related = [], weak, example = -1 } = result ?? {};
   const all = [...ids, ...related].map((i) => corpus!.sections[i]);
   const selected = choice !== undefined && choice < all.length

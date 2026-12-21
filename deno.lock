@@ -86,7 +86,8 @@
     "npm:@durable-streams/state@0.3.2": "0.3.2_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/state@~0.3.1": "0.3.2_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/tanstack-ai-transport@0.0.10": "0.0.10",
-    "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextprotocol+core@2.3.1_react@19.3.1_zod@4.6.7",
+    "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7",
+    "npm:@modelcontextprotocol/server@2.6.0": "2.6.0",
     "npm:@multiformats/base-x@^4.0.1": "4.0.1",
     "npm:@openapi-spec/router@0.11.0": "0.11.0",
     "npm:@opentelemetry/api@^1.10.0": "1.10.0",
@@ -108,6 +109,7 @@
     "npm:@orpc/client@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/contract@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/json-schema@2.0.0-beta.55": "2.0.0-beta.55",
+    "npm:@orpc/mcp@2.0.0-beta.55": "2.0.0-beta.55_@modelcontextprotocol+server@2.6.0",
     "npm:@orpc/openapi@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/opentelemetry@2.0.0-beta.55": "2.0.0-beta.55_@opentelemetry+api@1.10.0_@opentelemetry+instrumentation@0.302.0",
     "npm:@orpc/server@2.0.0-beta.55": "2.0.0-beta.55",
@@ -1403,27 +1405,29 @@
         "zod@4.6.7"
       ]
     },
-    "@modelcontextprotocol/core@2.3.1": {
-      "integrity": "sha512-laVmIhPGpWi7rG9q+0UigblRN0Hws/Yjlb6qLFtVqryXVLkc4h+yN8z731POD2LnAGQlFe7/tXhUm7Bi0YB91g==",
-      "dependencies": [
-        "zod@4.6.7"
-      ]
-    },
     "@modelcontextprotocol/core@2.4.0": {
       "integrity": "sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==",
       "dependencies": [
         "zod@4.6.7"
       ]
     },
-    "@modelcontextprotocol/ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextprotocol+core@2.3.1_react@19.3.1_zod@4.6.7": {
+    "@modelcontextprotocol/core@2.6.0": {
+      "integrity": "sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==",
+      "dependencies": [
+        "zod@4.6.7"
+      ]
+    },
+    "@modelcontextprotocol/ext-apps@2.0.4_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7": {
       "integrity": "sha512-B+PcbuGiaf0e5I3uy4iO5tS3Abo+5w8JvZFzHMzQdq9yVwP836zJkw2+KCGOQ0r4TM1fuQi4JdnbuWjkS4aBvg==",
       "dependencies": [
         "@modelcontextprotocol/client",
+        "@modelcontextprotocol/server",
         "@standard-schema/spec",
         "react",
         "zod@4.6.7"
       ],
       "optionalPeers": [
+        "@modelcontextprotocol/server",
         "react"
       ]
     },
@@ -1449,10 +1453,11 @@
         "zod-to-json-schema"
       ]
     },
-    "@modelcontextprotocol/server@2.3.1": {
-      "integrity": "sha512-e59MfWuSssj6DoQ96JCTqdW1AXT5/XtnTl0WWd6MU1Ka434fFUGGosCLJbGNySDhHGvxQWoRWK137FXYFkYNWw==",
+    "@modelcontextprotocol/server@2.6.0": {
+      "integrity": "sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==",
       "dependencies": [
-        "@modelcontextprotocol/core@2.3.1",
+        "@modelcontextprotocol/core@2.6.0",
+        "@opentelemetry/api@1.9.1",
         "zod@4.6.7"
       ]
     },
@@ -1640,6 +1645,19 @@
         "@orpc/server",
         "@orpc/shared",
         "@standard-schema/spec"
+      ]
+    },
+    "@orpc/mcp@2.0.0-beta.55_@modelcontextprotocol+server@2.6.0": {
+      "integrity": "sha512-OtaBp+Vqsx83wpUITERg8Ww8JrnR1YTqtnnUJsWwPEX/eutIyVi7JQchQDMLNCXuLOcm4/0HTqa1Xh1usQy9fA==",
+      "dependencies": [
+        "@modelcontextprotocol/server",
+        "@orpc/client",
+        "@orpc/contract",
+        "@orpc/json-schema",
+        "@orpc/openapi",
+        "@orpc/server",
+        "@orpc/shared",
+        "@standard-server/core"
       ]
     },
     "@orpc/openapi@2.0.0-beta.55": {
@@ -5978,10 +5996,12 @@
         ],
         "packageJson": {
           "dependencies": [
+            "npm:@modelcontextprotocol/server@2.6.0",
             "npm:@openapi-spec/router@0.11.0",
             "npm:@orpc/client@2.0.0-beta.55",
             "npm:@orpc/contract@2.0.0-beta.55",
             "npm:@orpc/json-schema@2.0.0-beta.55",
+            "npm:@orpc/mcp@2.0.0-beta.55",
             "npm:@orpc/openapi@2.0.0-beta.55",
             "npm:@orpc/server@2.0.0-beta.55",
             "npm:@orpc/shared@2.0.0-beta.55",

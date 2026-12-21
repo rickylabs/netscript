@@ -1,4 +1,4 @@
-import { join } from '@std/path';
+import { fromFileUrl, join } from '@std/path';
 import { preprocessCSS, resolveConfig } from 'vite';
 import {
   assertBenchmarkHtml,
@@ -22,7 +22,8 @@ const THEME = new URL(
 export async function pageSheets(
   dist: string,
   base: string,
-): Promise<(html: string, path: string) => string> {
+  manifest = false,
+): Promise<(html: string, path: string, slice?: boolean) => string> {
   const dir = join(dist, 'assets');
   const files = Array.from(Deno.readDirSync(dir)).filter((file) => file.name.endsWith('.css'));
   const sheets = await Promise.all(
@@ -156,14 +157,65 @@ export async function pageSheets(
     join(dir, 'architecture.css'),
     removeUnusedValues(architecture.code, readers),
   );
+  if (manifest) {
+    // Keep the app's type, navigation controls, sheet and contextual syntax colours.
+    // The rendered articles bring their own component markup and example styles.
+    const source = await Deno.readTextFile(
+      new URL('../assets/parts/manifest.css', import.meta.url),
+    );
+    const filtered = await preprocessCSS(
+      docs.css,
+      join(dir, 'manifest.css'),
+      await resolveConfig({
+        configFile: false,
+        css: {
+          postcss: {
+            plugins: [{
+              postcssPlugin: 'docs:manifest-shell',
+              AtRule(rule) {
+                if (
+                  rule.name === 'keyframes' && rule.params !== 'ns-sheet-enter-bottom' &&
+                  rule.params !== 'ns-sheet-backdrop-in'
+                ) rule.remove();
+              },
+              Rule(rule) {
+                if (
+                  /^(?:main|\[data-|\.docs-header|\.docs-sheet-link--sections)|data-side=right|\.docs-sheet--menu \.docs-(?:sections|search)|\.docs-sheet \.docs-section-links/
+                    .test(rule.selector) && !rule.selector.includes('data-theme')
+                ) {
+                  rule.remove();
+                  return;
+                }
+                if (
+                  /\.(?:docs-(?:logo|skip|sheet|search|icon-button)|code-(?:comment|function|keyword|number|property|punctuation|string|tag|type))|data-scope=.?(?:sheet|theme)/
+                    .test(rule.selector)
+                ) return;
+                if (/\.[a-z]|data-scope/.test(rule.selector)) rule.remove();
+              },
+            }],
+          },
+        },
+      }, 'build'),
+    );
+    const css = shorten(
+      removeUnusedValues(
+        filtered.code + source,
+        await readValueNames(
+          fromFileUrl(new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url)),
+        ),
+      ),
+    );
+    await Deno.writeTextFile(join(dir, 'manifest.css'), css);
+  }
   const link = (file: string) => `<link rel="stylesheet" href="${base}assets/${file}"/>`;
-  return (html, path) => {
+  return (html, path, slice) => {
     const benchmark = path === join('benchmarks', 'index.html');
     const homePage = path === 'index.html';
-    if (homePage) assertHomeHtml(html);
+    if (homePage && !slice) assertHomeHtml(html);
     if (benchmark) assertBenchmarkHtml(html);
     let out = html;
     for (const sheet of chartSheets) out = out.replace(link(sheet.name), '');
+    if (slice) return out.replace(link(docs.name), link('manifest.css'));
     if (path === join('create', 'index.html')) {
       assertBuilderHtml(html);
       const standalone = `<link rel="stylesheet" href="${base}assets/fresh-ui/docs.css">`;

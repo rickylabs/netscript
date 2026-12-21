@@ -1,3 +1,5 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+import type { DocsSiteManifest } from '../../../tools/docs-site/manifest/contract.ts';
 import { close, createIndex } from 'pagefind';
 import { join } from '@std/path';
 import { pageAddress } from '../content/links.ts';
@@ -125,6 +127,38 @@ function stripQuotes(text: string): string {
   return text.trim().replace(/^['"]|['"]$/g, '');
 }
 
+export function manifestEntries(manifest: DocsSiteManifest): Hit[] {
+  return manifest.pages.flatMap((page): Hit[] => {
+    if (page.indexingPolicy !== 'index') return [];
+    const url = resolveDocsUrl(manifest.baseUrl, page.logicalUrl);
+    const common = {
+      page: page.title,
+      summary: page.description,
+      scope: page.lane === 'reference' ? 'Reference' : 'Guides',
+    };
+    const hit: Hit = {
+      ...common,
+      kind: 'Title',
+      name: page.title,
+      url,
+      keywords: topics[page.logicalUrl.slice(1, -1)],
+    };
+    const errors: Hit[] = page.markdownTwin?.content.includes('A task was canceled')
+      ? [{ ...common, kind: 'Error', name: 'A task was canceled', scope: 'Errors', url }]
+      : [];
+    return [
+      hit,
+      ...errors,
+      ...page.headings.filter((h) => h.id && h.level > 1).map((heading): Hit => ({
+        ...common,
+        kind: 'Heading',
+        name: heading.text,
+        url: url + '#' + heading.id,
+      })),
+    ];
+  });
+}
+
 async function currentPages(site: Site): Promise<Hit[]> {
   const hits: Hit[] = [];
   const root = new URL('../../../docs/site/', import.meta.url);
@@ -174,11 +208,26 @@ async function hasLegacySite(root: URL): Promise<boolean> {
   }
 }
 
-export async function buildSearch(site: Site, dist: string): Promise<void> {
+export async function buildSearch(
+  site: Site,
+  dist: string,
+  manifest?: DocsSiteManifest,
+): Promise<void> {
   const isPreview = site.preview || new URL(site.baseUrl).pathname.endsWith('/preview/');
   const legacyRoot = new URL('../../../docs/site/', import.meta.url);
-  const fallback = isPreview && await hasLegacySite(legacyRoot) ? await currentPages(site) : [];
-  const index = deduplicate([...entries(site), ...fallback]);
+  // A URL has just one renderer. Never offer a heading from the displaced version.
+  const slice = new Set(site.manifest?.pages.map((p) => p.logicalUrl.slice(1, -1)));
+  const pages = site.pages.filter((p) => !slice.has(p.key));
+  const captured = new Set(pages.map((p) => p.key));
+  const additional = manifest
+    ? manifestEntries({
+      ...manifest,
+      pages: manifest.pages.filter((p) => !captured.has(p.logicalUrl.slice(1, -1))),
+    })
+    : isPreview && await hasLegacySite(legacyRoot)
+    ? await currentPages(site)
+    : [];
+  const index = deduplicate([...entries({ ...site, pages }), ...additional]);
   checkStudy(index);
   await Deno.writeTextFile(join(dist, 'search.json'), JSON.stringify(index));
   try {

@@ -1,9 +1,11 @@
 {
   "dependencies": {
+    "@modelcontextprotocol/server": "catalog:",
     "@openapi-spec/router": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
     "@orpc/json-schema": "catalog:",
+    "@orpc/mcp": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/shared": "catalog:",

@@ -1,4 +1,10 @@
 import type { GuidanceResult } from '../../../packages/mcp/src/domain/docs/guidance-contract.ts';
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+
+export function guideUrl(base: string, slug: string, anchor?: string): string {
+  const path = slug === 'index' ? '/' : '/' + slug + '/';
+  return new URL(resolveDocsUrl(base, path + (anchor ? '#' + anchor : '')), base).href;
+}
 
 export type Point = [number, number];
 export type Relation = 'Runtime calls' | 'Package imports' | 'Plugin contributions' | 'Doc links';
@@ -73,10 +79,12 @@ export interface Explorer {
   legacy: string;
   channel: string;
 }
-export type Section = Pick<
-  GuidanceResult['recommendations'][number],
-  'slug' | 'heading' | 'section' | 'excerpt'
->;
+export type Section =
+  & Pick<
+    GuidanceResult['recommendations'][number],
+    'slug' | 'heading' | 'section' | 'excerpt'
+  >
+  & { anchor?: string };
 export interface Corpus {
   revision: string;
   examples: GuidanceResult[];
