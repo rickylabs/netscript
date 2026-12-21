@@ -10,6 +10,8 @@ orchestration, a Workers API service, CLI commands, a `./scaffold` adapter entry
 streams and Aspire process wiring. It binds the host plugin system to the worker primitives in
 [`@netscript/plugin-workers-core`](/reference/plugin-workers-core/).
 
+See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-authentication) for session checks and public access.
+
 ## Sub-path exports
 
 | Export | Entrypoint | Purpose |
@@ -162,7 +164,7 @@ Import is inert; policy validation precedes factory I/O. `serve.port`, including
 `context.env.PORT` and process `PORT`. The returned native handle drains its listener without
 closing host-owned global KV. See
 [Host workers and streams services](/services-sdk/how-to/host-plugin-services/) for typed
-composition, discovery, credential ownership and the legacy adoption boundary.
+composition, discovery, credential ownership and the project policy.
 
 The public signature also re-exports the native `PluginServiceContext` from `@netscript/plugin/sdk`;
 `CorsOptions`, `RunningService`, `RunningServiceAddress`, `ServeOptions`, `ServiceApp`,

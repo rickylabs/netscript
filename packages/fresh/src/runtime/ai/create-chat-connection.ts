@@ -2,10 +2,9 @@
  * FA1 — the client-facing durable chat connection layer for
  * `@netscript/fresh/ai`.
  *
- * This module wraps `@durable-streams/tanstack-ai-transport` with NetScript's
- * durable-streams URL resolution and auth injection (the exact same
- * `@netscript/plugin-streams-core` seam — `getStreamsUrl`, `getStreamsAuth`,
- * `buildStreamUrl` — that `@netscript/fresh/streams` uses for StreamDB shapes).
+ * This module wraps `@durable-streams/tanstack-ai-transport`. It resolves
+ * stream URLs and headers through `@netscript/plugin-streams-core/config`,
+ * the same entry point that `@netscript/fresh/streams` uses.
  * It owns three things:
  *
  * - `createNetScriptChatConnection` — a live handle over one durable chat
@@ -29,7 +28,11 @@ import {
   toDurableChatSessionResponse,
 } from '@durable-streams/tanstack-ai-transport';
 import { stream } from '@durable-streams/client';
-import { buildStreamUrl, getStreamsAuth, getStreamsUrl } from '@netscript/plugin-streams-core';
+import {
+  buildStreamUrl,
+  getStreamsAuth,
+  getStreamsUrl,
+} from '@netscript/plugin-streams-core/config';
 import type { ModelMessage, UIMessage } from '@tanstack/ai';
 import { projectChatSnapshot, type RenderPart } from './project-chat-snapshot.ts';
 export { projectChatSnapshot, type RenderPart } from './project-chat-snapshot.ts';

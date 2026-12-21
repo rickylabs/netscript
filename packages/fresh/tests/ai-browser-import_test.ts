@@ -22,8 +22,6 @@ interface BrowserUnsafeGraphReport {
   readonly unsafeEdges: readonly string[];
 }
 
-const aiEntry = new URL('../src/runtime/ai/mod.ts', import.meta.url);
-
 function decode(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
 }
@@ -99,15 +97,18 @@ function findBrowserUnsafeEdges(graph: InfoGraph): BrowserUnsafeGraphReport {
   };
 }
 
-Deno.test(
-  '@netscript/fresh/ai remains browser-safe without node: or logger/kv/service runtime edges',
-  async () => {
-    const { visitedCount, unsafeEdges } = findBrowserUnsafeEdges(await readInfoGraph(aiEntry));
-    assert(visitedCount > 0, `Expected non-empty runtime graph for ${aiEntry.href}`);
-    if (unsafeEdges.length > 0) {
-      throw new Error(
-        `${aiEntry.pathname} reaches server-only runtime edges:\n${unsafeEdges.join('\n')}`,
-      );
-    }
-  },
-);
+for (const subpath of ['ai', 'streams']) {
+  Deno.test(
+    `@netscript/fresh/${subpath} remains browser-safe without node: or logger/kv/service runtime edges`,
+    async () => {
+      const entry = new URL(`../src/runtime/${subpath}/mod.ts`, import.meta.url);
+      const { visitedCount, unsafeEdges } = findBrowserUnsafeEdges(await readInfoGraph(entry));
+      assert(visitedCount > 0, `Expected non-empty runtime graph for ${entry.href}`);
+      if (unsafeEdges.length > 0) {
+        throw new Error(
+          `${entry.pathname} reaches server-only runtime edges:\n${unsafeEdges.join('\n')}`,
+        );
+      }
+    },
+  );
+}

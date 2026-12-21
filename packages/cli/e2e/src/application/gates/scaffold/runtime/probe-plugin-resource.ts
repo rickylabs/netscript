@@ -1,4 +1,8 @@
 import {
+  deriveInternalCredential,
+  loadInstallationSecret,
+} from '@netscript/service/internal-credential';
+import {
   type HttpExchangeContract,
   httpExchangeInit,
   type HttpExchangeOutcome,
@@ -112,14 +116,21 @@ export async function probePluginResource(
   resourceName: string,
   action: ProbeAction,
   path?: string,
+  secretFile?: string,
 ): Promise<void> {
   const baseUrls = await resolveResourceUrlsFromAppHost(appHost, resourceName);
   const errors: string[] = [];
+  const credential = secretFile
+    ? await deriveInternalCredential(
+      await loadInstallationSecret({ path: secretFile }),
+      resourceName,
+    )
+    : undefined;
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     for (const baseUrl of baseUrls) {
       try {
-        await runAction(baseUrl, action, path);
+        await runAction({ baseUrl, credential }, action, path);
         console.info(`${resourceName} ${action} probe passed via ${baseUrl}`);
         return;
       } catch (error) {
@@ -136,40 +147,61 @@ export async function probePluginResource(
   );
 }
 
+interface Target {
+  readonly baseUrl: string;
+  readonly credential?: string;
+}
+
 async function runAction(
-  baseUrl: string,
+  target: Target,
   action: ProbeAction,
   path?: string,
 ): Promise<void> {
   switch (action) {
     case 'get':
-      await expectOk(baseUrl, requiredPath(path), 'GET');
+      await expectOk(target, requiredPath(path), 'GET');
       return;
     case 'post':
-      await expectOk(baseUrl, requiredPath(path), 'POST');
+      await expectOk(target, requiredPath(path), 'POST');
       return;
     case 'workers-trigger':
-      await triggerWorkerHealthJob(baseUrl);
+      await triggerWorkerHealthJob(target);
       return;
     case 'workers-executions':
-      await validateWorkerExecutions(baseUrl);
+      await validateWorkerExecutions(target);
       return;
     case 'trigger-webhook':
-      await acceptTriggerWebhook(baseUrl);
+      await acceptTriggerWebhook(target.baseUrl);
       return;
     case 'trigger-events':
-      await validateTriggerEvents(baseUrl);
+      await validateTriggerEvents(target);
       return;
   }
 }
 
 async function expectOk(
-  baseUrl: string,
+  { baseUrl, credential }: Target,
   path: string,
   method: 'GET' | 'POST',
 ): Promise<Response> {
   const url = resourceUrl(baseUrl, path);
-  const response = await fetch(url, { method });
+  const headers = new Headers();
+  if (credential) {
+    const target = new URL(url);
+    if (
+      target.origin !== new URL(baseUrl).origin ||
+      !['localhost', '127.0.0.1'].includes(target.hostname)
+    ) {
+      throw new Error('The plugin probe requires the discovered loopback origin.');
+    }
+    if (method === 'GET') {
+      const anonymous = await fetch(url, { redirect: 'error' });
+      await anonymous.body?.cancel();
+      if (anonymous.status !== 401) throw new Error('Expected 401 for anonymous ' + path);
+    }
+    headers.set('authorization', 'Bearer ' + credential);
+  }
+  const response = await fetch(url, { method, headers, redirect: 'error' });
   if (!response.ok) {
     throw new Error(
       `HTTP ${response.status} from ${url}: ${(await response.text()).slice(0, 200)}`,
@@ -178,20 +210,20 @@ async function expectOk(
   return response;
 }
 
-async function triggerWorkerHealthJob(baseUrl: string): Promise<void> {
+async function triggerWorkerHealthJob(target: Target): Promise<void> {
   const path = '/api/v1/workers/jobs/health-check';
-  const currentResponse = await expectOk(baseUrl, path, 'GET');
+  const currentResponse = await expectOk(target, path, 'GET');
   const current: unknown = await currentResponse.json();
   if (!isRecord(current)) {
     throw new Error('Flow-B job read did not return an object');
   }
-  await expectOk(baseUrl, `${path}/trigger`, 'POST');
+  await expectOk(target, `${path}/trigger`, 'POST');
   console.info(`Flow-B callback job ${String(current.id)} triggered`);
 }
 
-async function validateWorkerExecutions(baseUrl: string): Promise<void> {
+async function validateWorkerExecutions(target: Target): Promise<void> {
   const response = await expectOk(
-    baseUrl,
+    target,
     '/api/v1/workers/executions?limit=10',
     'GET',
   );
@@ -224,8 +256,8 @@ async function acceptTriggerWebhook(baseUrl: string): Promise<void> {
   }
 }
 
-async function validateTriggerEvents(baseUrl: string): Promise<void> {
-  const response = await expectOk(baseUrl, '/api/v1/events?limit=10', 'GET');
+async function validateTriggerEvents(target: Target): Promise<void> {
+  const response = await expectOk(target, '/api/v1/events?limit=10', 'GET');
   const body: unknown = await response.json();
   if (!isRecord(body) || !Array.isArray(body.events)) {
     throw new Error('events response is missing events[]');
@@ -273,7 +305,7 @@ if (import.meta.main) {
       parseHttpExchangeContract(contract),
     );
   } else if (isProbeAction(action)) {
-    await probePluginResource(appHost, resourceName, action, path);
+    await probePluginResource(appHost, resourceName, action, path, Deno.args[4]);
   } else {
     throw new Error(`unsupported plugin probe action: ${action}`);
   }

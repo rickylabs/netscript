@@ -34,6 +34,9 @@ export async function prepareStreamsStorageFixture(projectRoot: string): Promise
   plugins[STREAMS_STORAGE_RESOURCES.MEMORY] = control;
   plugins[STREAMS_STORAGE_RESOURCES.FILE] = {
     ...original,
+    // This isolated replay fixture also drives native EventSource and the public
+    // Overview. Neither browser client should receive an installation credential.
+    ApiPublicReason: 'Local E2E fixture for anonymous EventSource replay and activity.',
     DataDirectories: { [STREAMS_STORAGE_ENV]: '.netscript/data/streams' },
   };
   // The Overview consumes record events. Link the real fixture service so its
