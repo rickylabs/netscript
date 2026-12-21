@@ -1,8 +1,9 @@
 import { Icon, type IconProps } from '@netscript/fresh-ui/primitives';
 import { NETSCRIPT_ICONS } from '@registry/lib/netscript-icons.ts';
 import type { Code } from 'mdast';
-import type { ComponentChildren, VNode } from 'preact';
-import { Fragment } from 'preact';
+import type { ComponentChildren, Context, VNode } from 'preact';
+import { createContext, Fragment } from 'preact';
+import { useContext } from 'preact/hooks';
 import type { Choices } from '../../content/choices.ts';
 import type { Token } from '../../content/code/highlight.ts';
 import type {
@@ -14,6 +15,9 @@ import type {
 } from '../../content/code/model.ts';
 import { CommandChoices } from './choices.tsx';
 import { TypeCardTemplate } from './type-card.tsx';
+
+/** Initial state for the code well and its wrap control. */
+export const WrapLines: Context<boolean> = createContext(false);
 
 export interface CodeBlockProps {
   readonly node: Code;
@@ -53,6 +57,7 @@ export function CodeView({ block, output, choices }: CodeViewProps): VNode {
   return (
     <div
       class='code-block'
+      data-wrap={useContext(WrapLines) ? '' : undefined}
       id={block.id}
       data-type={block.type}
       data-view={block.type === 'changes' ? 'changes' : undefined}
@@ -363,13 +368,14 @@ function LastCheck({ day, version }: { day: string; version: string }): VNode {
 }
 
 export function WrapButton(): VNode {
+  const wrapped = useContext(WrapLines);
   return (
     <button
       type='button'
       class='code-block__action code-block__wrap'
       aria-label='Wrap lines'
-      title='Wrap lines'
-      aria-pressed='false'
+      title={wrapped ? 'Scroll lines' : 'Wrap lines'}
+      aria-pressed={wrapped}
     >
       <svg
         width='20'

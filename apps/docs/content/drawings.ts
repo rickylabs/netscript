@@ -61,7 +61,35 @@ export interface Benchmark {
   }[];
 }
 
+export const architectureFigures = {
+  'service-placement': 'Service placement',
+  operation: 'An operation in four files',
+  'failure-windows': 'Two failure windows',
+  'plugin-install': 'Installing a plugin',
+  'polyglot-task': 'Running a polyglot task',
+  'chat-resume': 'Resuming an AI conversation',
+  'request-trace': 'Following a request',
+  layers: 'Dependency layers',
+  'identity-flow': 'Session lifecycle',
+  'render-flow': 'Render layers',
+} as const;
+
+export type ArchitectureFigure = keyof typeof architectureFigures;
+
+export interface RequestTrace {
+  traceId: string;
+  spans: { service: string; request: string; start: string; end: string }[];
+}
+
+export type ArchitectureDrawing =
+  & { name: 'architecture' }
+  & (
+    | { figure: 'request-trace'; trace: RequestTrace }
+    | { figure: Exclude<ArchitectureFigure, 'request-trace'> }
+  );
+
 export type Drawing =
+  | ArchitectureDrawing
   | { readonly name: 'answers'; readonly answers: readonly Answer[] }
   | {
     readonly name: 'themes';
@@ -145,6 +173,13 @@ export async function readDrawings(
     if (!drawing) return block;
     // "crash, Mail server" passes an option to the drawing.
     const [name, option] = drawing.split(/,\s*/);
+    if (Object.hasOwn(architectureFigures, name)) {
+      const figure = name as ArchitectureFigure;
+      const drawing: ArchitectureDrawing = figure === 'request-trace'
+        ? { name: 'architecture', figure, trace: await read('runs/request-trace.json') }
+        : { name: 'architecture', figure };
+      return { ...block, part: { drawing } };
+    }
     const reader = READERS[name];
     if (reader) return { ...block, part: { drawing: await reader(read, context, option) } };
     context.problems.add(
