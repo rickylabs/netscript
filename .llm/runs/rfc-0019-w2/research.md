@@ -57,3 +57,31 @@ and `node api-smoke.mjs`, then repeat with `kit.mjs`. Deno 2.9.8, Node 22.24.0 a
   absent. Root lock already resolves `@babel/parser` 7.29.9. The shared Deno files and
   generated MCP assets overlap #3190. Coordinate the refresh through the external handoff.
   The release graph will require a coordinated candidate version in a later release step.
+
+## First review follow-up, 2026-12-21
+
+The two remote baselines above were unchanged at 15:11 UTC. The first plan review
+identified an overlapping Zod exclusion in the RFC orders example. I reproduced it
+with RC.6 `createInsertSchema` and Zod 4.6.7 using the same frozen fixture as above.
+Omitting `id`, `tenantId`, `status` and `createdAt` left `totalCents` and `metadata`.
+Passing the RFC update mask to a second `omit` and inspecting the partial shape
+threw `Unrecognized key: "id"` on Deno 2.9.8 and Node 22.24.0 and 24.20.0. The extra
+Node 26.8.2 observation came from the scratch directory's default executable. Pin
+the absolute Node binaries because a directory change can change the active version.
+The archive's `overlap/` folder has `rc6-overlap.mjs`, `observed.jsonl` and `SHA256SUMS`.
+Repeat with the same preflight commands and verify with `sha256sum --check SHA256SUMS`.
+
+I checked the two publication paths in `.llm/tools/release/publish-workspace.ts`.
+`publishMemberDryRun` prepares a throwaway root but does not expand catalog entries.
+`publishWorkspaceInPlace` iterates over the members and materializes imports for
+the workspace dry run. The existing catalog isolation test passed with
+`deno test --frozen --cached-only --allow-read --allow-write .llm/tools/release/publish-workspace_test.ts --filter 'publish dry-run isolates catalog'`.
+The test uses a recording runner. W2 must still pass both actual dry runs.
+
+Baseline `deno task quality:gate` exited zero. The scan had no findings and seven
+existing allowances. The architecture scan reported existing warnings. W0's
+`executableTemp()` and `inFixture()` succeeded with frozen cached-only Playwright.
+Headless Chromium launched at 153.0.8010.12. From `packages/fresh-runtime`,
+`deno check --cached-only --frozen --unstable-kv ../../.llm/runs/rfc-0019-w0/build-island.ts`
+passed. These checks establish the tooling inputs only. W2 must measure the emitted
+module in the production build.

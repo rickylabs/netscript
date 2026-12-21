@@ -10,3 +10,7 @@ with research. Implementation requires a passing independent plan evaluation.
 `39681179c`. Read the [research](research.md), [plan](plan.md), [design checkpoint](worklog.md)
 and [scope](supervisor.md). The preflight uses W0 fixture versions. Repeat it under
 the W2 workspace graph. Coordinate catalog and generated inventories with #3190.
+
+The first W2 review requested [five changes](worklog.md#plan-review-1). The revised
+plan includes all five. Require a fresh independent PASS. If this second plan
+evaluation fails, record the decision and escalate to the owner before another review.

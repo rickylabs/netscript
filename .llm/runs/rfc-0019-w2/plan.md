@@ -22,6 +22,31 @@ The browser imports `@database/dto`, a generated Zod-only module. It never impor
 the six server paths. Keep the root free of Kit, telemetry and physical clients.
 Use no internal `mod.ts`. Each barrel has at most 20 explicitly named exports.
 
+### Import boundaries
+
+The five folders `src/{dto,hooks,telemetry,migrations,control-plane}` mirror the five
+public subpaths one to one. They group related exports so a consumer can load one
+capability without pulling in the rest. Their `mod.ts` files only re-export names.
+Inside these boundaries, use the roles and dependency direction of Doctrine 05.
+
+- Domain holds pure descriptions and invariants. It imports no ORM or other layer.
+  Ports consume domain types. Application code consumes domain and ports only.
+  Technology adapters implement those ports without importing application code.
+- The root exports `defineDbSpace` from `src/define-db-space.ts`. That module supplies
+  the Drizzle implementation of `SchemaInspector` to `src/application/define-space.ts`.
+  The inspector returns physical namespace, object and FK facts. Application validation
+  uses those facts without importing Drizzle or an adapter.
+- `src/application/create-migration-port.ts` accepts a `MigrationStore`. Only the injected
+  store can lock, inspect, provision or write. Keep the deterministic SQL digest and
+  lexer in domain so the application never reaches through a barrel or driver. W2
+  injects the recording store from tests. W3 supplies a live implementation.
+- `src/telemetry/instrument.ts` composes the physical hooks with a bounded telemetry sink.
+  `src/control-plane/run-kit.ts` supplies a `KitRunner` from the Kit adapter to the
+  staging operation. Only the adapter loads `drizzle-kit/cli`, dynamically. The DTO
+  emitter consumes only the field description and pure validation rules through leaf
+  imports. No direct, dynamic or transitive edge from `emit-dto.ts` to Kit, its adapter,
+  the control-plane barrel or Drizzle. Verify these directions in `tests/graph_test.ts`.
+
 ### Space metadata
 
 1. `defineDbSpace(id, options)` preserves schema inference and accepts bundled migrations,
@@ -43,9 +68,13 @@ Use no internal `mod.ts`. Each barrel has at most 20 explicitly named exports.
 ### DTOs and seek order
 
 - Accept the RFC `crudSchemas(table, { idSchema, entitySchema, createSchema, updateOmit })`
-  shape. Return four schemas usable by `createCrudContract`. Build strict partial updates
-  from caller-writable create fields minus additional exclusions. Never restore protected
-  keys from a select schema. Exercise server derivation with real `drizzle-orm/zod`.
+  shape. Return four schemas usable by `createCrudContract`. The create shape is the
+  upper bound for update fields. Intersect the own keys marked true in `updateOmit`
+  with own keys of `createSchema.shape` before calling Zod's `omit`. Already absent
+  fields are harmless. Make the remaining fields optional and reject unknown keys.
+  Keep the inferred update type aligned with this intersection. Never restore fields
+  from the entity schema. Preserve field validation and leave the create schema intact.
+  Exercise server derivation with real `drizzle-orm/zod`.
 - One closed field description drives validation and emission. Support bounded strings,
   integer, boolean, UUID, nullability, ISO date and timestamp, precision/scale checked
   decimal strings, enums and explicit nested object and array schemas for JSONB. Require
@@ -76,7 +105,7 @@ Use no internal `mod.ts`. Each barrel has at most 20 explicitly named exports.
   namespace, collection, space, target, operation, RLS and transaction depth on spans.
   Reject raw statement, error, host, URI, tenant, actor and arbitrary label propagation.
 - Implement W1 `DbTelemetryPort.snapshotMetrics`. Use `MeterPort` for operation duration,
-  connection count, use time, pending requests, batch size and CDC lag per RFC `6.
+  connection count, use time, pending requests, batch size and CDC lag per RFC section 6.
   Labels are limited to system, target, space, operation and error type. Release gauge
   callbacks and await `MeterPort.forceFlush()` once on shutdown, including concurrent calls.
   Exercise failure, success and overlapping requests with synthetic sentinels at every sink.
@@ -133,6 +162,7 @@ with `deno install --frozen=false --entrypoint` on changed entries as needed. Ve
 frozen resolution and review the lock delta against next. Retain other lanes' changes.
 
 1. **Descriptors.** Member `deno.json`, `README.md`, `mod.ts`, `src/domain/{space,extension,view,order}.ts`,
+   `src/define-db-space.ts`, `src/ports/schema-inspector.ts`,
    `src/adapters/drizzle-schema.ts`, `src/application/define-space.ts` and
    `tests/{space,view,extension}_test.ts`. Root `deno.json` and `deno.lock`, plus
    `docs/architecture/doctrine/{06-archetypes,10-codebase-verdict-and-handoff}.md`.
@@ -144,20 +174,23 @@ frozen resolution and review the lock delta against next. Retain other lanes' ch
    `src/control-plane/emit-dto.ts`, `tests/{crud,cursor,wire,emit-dto}_test.ts` and
    `tests/verify-browser.ts`. Test protected fields, typed contract consumption, invalid
    JSON, dates and decimal boundaries, deterministic emission, duplicate sort values,
-   reverse order, invalid cursors and query parameter binding. Run
-   `deno run --allow-all packages/database-drizzle/tests/verify-browser.ts`. In a temporary
-   copy of W0's frozen DTO fixture use the W2 emitter for the emitted variant. Preserve
-   the control, production Fresh/Vite build, lazy graph, gzip accounting, Chromium
-   hydration and validation oracles. Require delta ≤15,360 bytes and zero forbidden
-   modules. Exercise the richer DTO corpus on the generated module separately.
+   reverse order, invalid cursors and query parameter binding. In `tests/crud_test.ts`
+   reproduce the RFC orders case with Zod 4. Derive the insert schema with explicit
+   metadata, omit `id`, `tenantId`, `status` and `createdAt`, then pass
+   `updateOmit: { id: true, tenantId: true, createdAt: true }`. Force shape inspection
+   and parsing. Only `totalCents` and `metadata` may be updated. Check each forbidden
+   key separately. Also omit one present field in a mixed mask and test both inference
+   and validation. Run the [production browser gate](#production-browser-gate).
 3. **Hooks and telemetry.** `src/hooks/{mod,dispatch}.ts`,
-   `src/telemetry/{mod,sanitize,metrics}.ts`, `src/adapters/drizzle-telemetry.ts`,
+   `src/telemetry/{mod,instrument,sanitize,metrics}.ts`, `src/ports/telemetry-sink.ts`,
+   `src/adapters/drizzle-telemetry.ts`,
    `tests/{hooks,telemetry}_test.ts`. Test veto order, thenable refusal, async observers,
    overlapping spans, failure scrubbing across every sink, metric label bounds, aggregate
    counters and awaited flush with the actual upstream callbacks. Require zero leaks.
-4. **Migration execution and Kit.** `src/ports/migration-store.ts`,
-   `src/migrations/{mod,digest,split}.ts`, `src/application/create-migration-port.ts`,
-   `src/adapters/drizzle-kit.ts`, `src/control-plane/{mod,pull,emit,stage}.ts`,
+4. **Migration execution and Kit.** `src/ports/{migration-store,kit-runner}.ts`,
+   `src/migrations/mod.ts`, `src/domain/{digest,split}.ts`,
+   `src/application/create-migration-port.ts`, `src/adapters/drizzle-kit.ts`,
+   `src/control-plane/{mod,run-kit,pull,emit,stage}.ts`,
    `src/testing/memory-migration-store.ts` and `tests/{migration,split,kit,pull,emit}_test.ts`.
    Prove zero writes on stale, tampered, denied and aborted plans, recheck under lock,
    durable journal and unknown-outcome behavior, coherent extensions and actual
@@ -176,6 +209,35 @@ frozen resolution and review the lock delta against next. Retain other lanes' ch
    where needed. Review each changed file in `packages/cli/src/kernel/assets/{agent-docs,publish-assets}.generated.ts`,
    `packages/mcp/src/{infrastructure/docs/agent-docs-prose,infrastructure/export-surfaces/export-surface-corpus,publish-assets}.generated.ts`
    and `.llm/tools/validation/fixtures/aspire-surface-manifest.tsv`. Reject unrelated drift.
+   Require `deno task check:agent-docs-prose` on regenerated output as well as the
+   other four generated carrier checks below.
+
+## Production browser gate
+
+Run `deno run --allow-all packages/database-drizzle/tests/verify-browser.ts` from the
+repository root. This check exercises the W2 emitter on the current workspace.
+
+1. Resolve the repository from `import.meta.url`. Require the root manifest and lock,
+   `packages/fresh-runtime/deno.json`, and the tracked W0 `build-island.ts`, `fixture.ts`,
+   fixture manifest, lock and DTO sources under `.llm/runs/rfc-0019-w0/`. Use the W0
+   `executableTemp()` preflight and `inFixture()` to copy tracked inputs to private
+   scratch. Leave W0 sources, receipt and integration pin intact.
+2. In scratch replace only the illustrative emitted source construction in
+   `dto-browser/build.ts` with the actual W2 output for the same bounded name field.
+   Assert exactly one source match, identical emitted bytes and that the emitted variant
+   executes. Retain the raw Zod control, derived negative control and browser oracles.
+   Refuse any result where `selected.variant` is not `emitted`.
+3. In the copied fixture directory run `deno run --quiet --config deno.json --frozen --cached-only --unstable-no-legacy-abort -A dto-browser/build.ts <runtime> <builder>`.
+   Supply absolute real paths to `packages/fresh-runtime` and the W0 `build-island.ts`
+   in that order. Preserve the inner frozen cached-only installs and Vite build from
+   the runtime directory. Use the fixture's locked Playwright and its installed headless
+   Chromium. Any missing input, unavailable cached graph, temp execution failure,
+   browser launch failure, nonzero child exit or incomplete result fails the command.
+4. Require successful production Fresh SSR and hydration, the same four validation
+   outcomes, zero page errors and complete Vite manifest and client graph coverage.
+   Compare each unique reachable JS chunk once including lazy imports. Require gzip
+   delta ≤15,360 bytes vs control and zero forbidden imports. Exercise the richer
+   generated DTO corpus separately. Clean up scratch, browser and server on all exits.
 
 ## JSR readiness and gates
 
@@ -184,14 +246,25 @@ frozen resolution and review the lock delta against next. Retain other lanes' ch
   Use npm-only `catalog:` for existing Zod and OTel API, new exact `drizzle-orm` and
   `drizzle-kit` 1.0.0-rc.6 and `@babel/parser` 7.29.9. Preserve root strict mode and
   `isolatedDeclarations: true`. No local lib overrides. Use explicit published file
-  allowlist for README, manifest, root and shipped TS. Exclude tests, memory fixtures,
-  scratch paths, handwritten SQL assets and secrets. No runtime file reads for migrations.
-- F-1 to F-4, F-8, F-10 to F-12, F-14 to F-18. Run `deno task arch:check` and review
+  allowlist for README, manifest, root and shipped TS. Set `publish.exclude` to include
+  `src/testing/**`, `tests/**`, `**/*_test.ts` and `**/*.test.ts`. Check the dry-run file
+  list excludes `src/testing/memory-migration-store.ts`, other fixtures, scratch paths,
+  handwritten SQL assets and secrets. No runtime file reads for migrations.
+- F-1 to F-4, F-8, F-10 to F-12, F-14 to F-18. Require `deno task quality:gate`
+  (`quality:scan` with root coverage and existing limits, then `arch:check`). Review
   size, helper reuse, imports, inheritance, test layout, naming, directory counts, logs,
   upstream exports, class placement and barrels. Verify no new findings. F-13 and CLI
   shape gates are inapplicable to the integration. Review generated diffs in their owners.
 - F-5 to F-7. Require zero diagnostics from `deno task doc:lint --root packages/database-drizzle`
   and `deno task publish:dry-run --member packages/database-drizzle` on clean source.
+  Also run `deno task publish:dry-run` for the entire workspace. The member wrapper
+  leaves `catalog:` mappings intact. Only the workspace wrapper calls
+  `materializeCatalogImports` for each member before checking the full sibling graph.
+  In `tests/manifest_test.ts` apply that repository helper to the W2 member imports
+  and real root catalog. Require exactly the five npm mappings above to expand to
+  `npm:<name>@<catalog version>`, both JSR pins unchanged and no unresolved `catalog:`.
+  Check manifests and lock remain unchanged after both simulations. Never invoke a
+  real publish or preflight.
   Include `@module` docs, JSDoc on public symbols and working `@example` blocks. Enforce
   description ≤250 characters and README introduction ≤250 bytes. Verify all six mapped
   entries ship. Explicit named interfaces, return annotations and type-only imports keep
@@ -205,7 +278,8 @@ frozen resolution and review the lock delta against next. Retain other lanes' ch
 - F-19. Run the package check and tests above, plus
   `deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root packages/database-drizzle --ext ts,tsx`
   and `deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root packages/database-drizzle --ext ts,tsx`.
-  Verify `deno task deps:check`, `deno task check:assets-barrel`, `deno task check:mcp-export-corpus`,
+  Verify `deno task deps:check`, `deno task check:agent-docs-prose`,
+  `deno task check:assets-barrel`, `deno task check:mcp-export-corpus`,
   `deno task check:publish-assets` and `deno task check:aspire-version-parity`.
 - Runtime and consumer. Traverse reachable `deno info --json --frozen` dependencies and
   reject missing resolutions, Kit outside the control plane, Effect, ORM in domain and
@@ -230,6 +304,8 @@ frozen resolution and review the lock delta against next. Retain other lanes' ch
 | Browser validation differs from the server | Use the same closed field descriptions and adversarial corpus, then build and hydrate. |
 | Kit rewrites shared objects or leaks into runtime | Isolate the SDK, pin schema scope, reject shared pushes and verify transitive graphs. |
 | Inference breaks JSR or Node | Assert an inferred negative control, named structural output and two exact Node runtimes. |
+| A member dry run hides catalog drift | Check the expanded imports and run both member and workspace dry runs. |
+| Repeated omissions invalidate an update schema | Intersect the mask with the create fields and parse the RFC case under Zod 4. |
 | Concurrent dependency edits | Coordinate with #3190 and Docs, integrate clean next with the shared script and rerun affected gates. |
 
 ## Open-decision sweep
