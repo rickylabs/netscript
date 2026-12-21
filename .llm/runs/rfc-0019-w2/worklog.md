@@ -404,3 +404,39 @@ doc lint, copy, browser, Node and quality gates. The first inventory
 refresh in `f5ce434a4` decoded to two added rows and a loss of two
 type descriptions on `/dto`. [Adjusted the type export](drift.md#shared-dto-documentation)
 and repeated the combined documentation check before regenerating.
+
+### Slice 4 reconciliation
+
+At `915544bc602e6cb045036f1f4ea81706614c5d40` the package tree
+`8a4baf019c78bc3847cdf838c8b3a9633bb8de3a` is identical to `855c72d4c`.
+The base remains `cf50db540`. Compared with `2f213b61c` the only files
+outside this run and package are the generated CLI inventory and MCP
+corpus. The decoded corpus preserves all existing rows for this package
+and adds only `./migrations` and `./control-plane`. The complete index
+has 49 packages, 436 subpaths and 12,344 symbols. The root manifest
+and locks are unchanged in this slice.
+
+The `slice4/SHA256SUMS` manifest in the local W2 archive covers 37
+files and hashes to
+`93ce4b097e5924630ebd1e3061a8089b416b20326404a4eb9543806f59a46752`.
+`s4fixed-reconcile` binds all 58 package files. Use `s4fixed-*` for
+the revised checks. `s4final-upstream` is the offline push reproducer's
+output. `s4-mig-first`, `s4base-publish` and `s4-dupe-types` are
+historical regression evidence.
+
+- The 55-file compiler, lint and formatting checks, six package entries,
+  71 package tests, 14 strict examples, standalone and combined doc lint,
+  targeted copy and quality gate passed. The package has zero doctrine
+  findings. No repository allowances were added.
+- The member dry run lists 41 files with no test store or tests and no
+  unanalyzable resolver warning. Aspire parity, publish assets, MCP corpus
+  and the thread gate passed. The latter concerns the current draft and
+  must run again at merge time.
+- Frozen graphs contain 15 local migration entries, 22 control-plane
+  entries including the dynamic SDK, and three DTO emitter entries
+  including Zod. The repeated browser probe hydrated with no forbidden
+  entries at 28,545 bytes gzip. The corrected live PostgreSQL and staged
+  Node probes passed again.
+
+Pending supervisor decision before push. This slice does not establish
+the real W3 lock and journal adapter or overall W2 readiness.

@@ -92,3 +92,7 @@ and its refreshed inventories. Keep #3197 in draft.
 The [slice 4 inventory check](worklog.md#slice-4-inventory-check) found
 a documentation regression invisible to the ordinary freshness check.
 Preserve the earlier DTO declarations while adding the two rows.
+
+[Reconciliation](worklog.md#slice-4-reconciliation) binds the slice 4
+evidence to `915544bc6`. All previous MCP rows now match. Supervisor
+review precedes push and the final documentation and consumer slice.
