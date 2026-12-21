@@ -510,3 +510,19 @@ and `s5-gen` the successful retry on committed input.
 - Zero unanswered threads on the draft. The full CLI runtime pass started
   at `6d45129d9` on the project-local Docker daemon with cleanup enabled.
   This is separate from the pending final implementation and hosted gates.
+
+### Slice 5 signoff
+
+The independent [Helium High verdict](slice-5-review.md) passed on
+`9a3ccf33e46cfaac58b0014b2fe64e16d589e778`. All five slices now have
+supervisor approval. This commit archives the decision and run notes only.
+
+The reviewer noted that the compile-only example check produced an empty
+log and that the asset checker did not print its final exit status.
+I reran both at the reviewed head and recorded each command, exit and
+output separately. In addition, the 14 source examples ran successfully
+and `git diff --exit-code HEAD` returned zero. The local archive's
+`slice5-commands/SHA256SUMS` hashes to
+`8bc7d625a470535e7868bcb0602d476527d87b0e68cf7addb284d6591408b73d`.
+Independent implementation review, CLI runtime and hosted checks remain
+separate requirements.

@@ -110,3 +110,8 @@ generated changes, verify both dry runs, and seek independent review before push
 and generated evidence to `6d45129d9` on `4a15ae26d`. Await a fresh independent
 supervisor verdict before push. The CLI runtime pass and final implementation
 review are separate merge requirements.
+
+[Slice 5 passed](slice-5-review.md) with both logging notes addressed in
+[the command receipts](worklog.md#slice-5-signoff). All five supervisor
+verdicts are archived. Verify the unchanged package tree and complete
+the independent implementation assessment and remaining merge gates.
