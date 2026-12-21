@@ -184,6 +184,15 @@ export interface SdkClientTransportPolicyMethodOptions {
 
 /** Narrow, upstream-neutral override for SDK-owned transport policy. */
 export interface SdkClientTransportPolicy {
+  /** Honor Retry-After on HTTP GET responses with status 429 or 503. Disabled by default. */
+  readonly retryAfter?: {
+    /** Maximum attempts including the initial request. */
+    readonly maxAttempts: number;
+    /** Maximum elapsed milliseconds for scheduling another attempt. */
+    readonly maxWaitMs: number;
+  };
+  /** Select an incoming request as the identity for a private, per-origin HTTP cookie jar. */
+  readonly cookieJar?: () => Request;
   /** Milliseconds until the call returns a result or a stream. Disabled by default. */
   readonly timeout?: number;
   /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */

@@ -135,6 +135,9 @@ export function createServiceQueryUtils<
     path: options?.path,
   }]);
   const runtime = getServiceClientContributionRuntime(client as object);
+  if (runtime?.directOnly) {
+    throw new TypeError('A direct-only client cannot use shared query caches');
+  }
   const contributionAware = runtime === undefined || !isObjectLike(utils)
     ? utils
     : wrapContributionAwareUtils(
