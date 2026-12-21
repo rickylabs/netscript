@@ -9,7 +9,7 @@ engines. The independent PLAN-EVAL must cover this plan and its exact measured r
 
 ## Scope and provenance
 
-- The integration input is `next` at `77c38180e195715e2c2d96bcb61a9bbd34e6121d`.
+- The integration input is `next` at `b8804d6573c6cd53c3abef2738a83b58a488e402`.
   The observed `origin/main` was `9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a`. Keep
   `e39d5eb60b90d7bbd59422ff5204988584f60179` as the original proposal's ancestry anchor.
   RFC 0019 pins NetScript 0.0.10 at `56e359733eb824bedc07c656d09ed11fee1586e4`.
@@ -254,7 +254,7 @@ conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/
 proposes the shared rules. There is no release authorization in this record.
 
 The original graph had 46 members and 385 paths. The integration check pins packages, plugins, apps,
-examples, toolchain pins, root manifest and lock to `next` at `77c38180e195715e2c2d96bcb61a9bbd34e6121d`.
+examples, toolchain pins, root manifest and lock to `next` at `b8804d6573c6cd53c3abef2738a83b58a488e402`.
 This revision has 48 publishable members and 423 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
