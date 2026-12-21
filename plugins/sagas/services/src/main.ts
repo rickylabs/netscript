@@ -39,6 +39,17 @@ type PluginServiceBootstrap = {
   createPluginServiceContext(pluginName: string): Promise<PluginServiceContext>;
 };
 
+// A legacy host may supply only the saga backend selectors. In that case the
+// project file still owns authentication. Never discard a full or invalid policy.
+function sagaAuthHost(ctx: PluginServiceContext) {
+  const settings = ctx.appsettings;
+  if (!settings || typeof settings !== 'object' || 'NetScript' in settings) return ctx;
+  const keys = Object.keys(settings);
+  const storageOnly = keys.length > 0 &&
+    keys.every((key) => ['Sagas', 'sagas', 'SagaStore', 'SagasStore'].includes(key));
+  return storageOnly ? { env: ctx.env, projectRoot: ctx.projectRoot } : ctx;
+}
+
 /**
  * Starts the Sagas API service using host-provided infrastructure.
  *
@@ -55,7 +66,7 @@ export default async function createSagasService(
 ): Promise<RunningService> {
   return await startSagasService(ctx, {
     ...options,
-    auth: await resolvePluginApiAuth('sagas-api', ctx),
+    auth: await resolvePluginApiAuth('sagas-api', sagaAuthHost(ctx)),
     serve: { onCleanup: ctx.dispose ? [ctx.dispose] : [], disposeDatabaseOnSignal: !ctx.dispose },
   });
 }
