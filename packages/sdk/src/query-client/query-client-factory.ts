@@ -4,6 +4,10 @@
  * @module
  */
 
+import { RPCJsonSerializer } from '@orpc/client';
+import { createHydrationOptions } from '@orpc/tanstack-query';
+import type { CreateServiceQueryUtilsOptions } from './create-service-query-utils.ts';
+import { queryClientHydration } from '../internal/query-client-hydration-registry.ts';
 import { QueryClient } from '@tanstack/query-core';
 import { DEFAULT_QUERY_CACHE_TIME, DEFAULT_QUERY_STALE_TIME } from '../cache/defaults.ts';
 
@@ -24,7 +28,9 @@ export interface NetScriptQueryClientOptions {
   /** Whether to refetch on window focus. Default: false (server-first). */
   refetchOnWindowFocus?: boolean;
   /** Retry failed queries. Default: 1. */
-  retry?: number;
+  retry?: number | boolean;
+  /** Custom oRPC JSON handlers shared with the browser during hydration. */
+  hydration?: CreateServiceQueryUtilsOptions['serializer'];
 }
 
 /**
@@ -53,6 +59,7 @@ export function createNetScriptQueryClient(
 
   const queryClient = new QueryClient({
     defaultOptions: {
+      ...createHydrationOptions({ serializer: new RPCJsonSerializer(options.hydration) }),
       queries: {
         staleTime,
         gcTime,
@@ -61,5 +68,12 @@ export function createNetScriptQueryClient(
       },
     },
   });
+  queryClientHydration.set(
+    queryClient,
+    Object.freeze({
+      enabled: true,
+      ...(options.hydration && { serializer: options.hydration }),
+    }),
+  );
   return queryClient;
 }

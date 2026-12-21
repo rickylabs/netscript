@@ -61,8 +61,31 @@ export interface DefineServiceConfig<
   propagateTraceContext?: boolean;
   /** Default cache policy for generated query helpers. */
   options?: QueryParams;
-  /** TanStack Query path prefix for service query utils; defaults to the map key. */
-  queryPath?: string[];
+  /** First element of each TanStack query key. Defaults to the service map key. */
+  queryPrefix?: string;
+  /** Serialize query inputs with the same handlers used for hydration. */
+  querySerializer?: {
+    /** Map each wire name to a handler or disable a built-in with undefined. */
+    readonly handlers?: Readonly<
+      Record<
+        string,
+        {
+          /** Identify matching domain values. */
+          condition(value: unknown): boolean;
+          /** Encode a matched value. */
+          serialize(value: never): unknown;
+          /** Validate and reconstruct a domain value. */
+          deserialize(serialized: unknown): unknown;
+          /** Skip recursive serialization of the encoded result. */
+          readonly isTerminal?: boolean;
+        } | undefined
+      >
+    >;
+    /** Omit undefined properties on plain objects. Defaults to true. */
+    readonly omitUndefinedProperties?: boolean;
+  };
+  /** Control the server and browser defaults for live and streamed queries. */
+  ssrStreaming?: 'auto' | 'server' | 'client' | false;
   /** Client transport mode. Defaults to `{ kind: 'http' }`. */
   readonly transport?: ServiceClientTransport;
   /** Explicit literal tuple of typed SDK client contributions. */
@@ -209,7 +232,9 @@ export function defineServices<const TServices extends DefineServicesConfigMap>(
     if (getServiceClientContributionRuntime(client)?.directOnly) continue;
     queries[key] = createQueryFactory(key, config.contract, client, config.options);
     queryUtils[key] = createServiceQueryUtils(client, {
-      path: config.queryPath ?? [key],
+      prefix: config.queryPrefix ?? key,
+      serializer: config.querySerializer,
+      ssrStreaming: config.ssrStreaming,
     });
   }
 

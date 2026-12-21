@@ -72,7 +72,7 @@ export type ServiceQueryKeyOptions<
       input: TInput;
     })
   & {
-    /** Additional key segments appended to the generated key. */
+    /** Override the generated key before applying contribution partitions. */
     queryKey?: readonly unknown[];
   }
   & NonNullable<ServiceRequestRest<TContext>[0]>;
@@ -165,6 +165,8 @@ export type ServiceProcedureStreamedOptions<
   TInput,
   TContext extends object = Record<never, never>,
 > = ServiceProcedureQueryOptions<TInput, TContext> & {
+  /** Resolve on connection before pulling chunks. A fresh stream returns an empty array. */
+  settleOnFirstData?: boolean;
   /** Streamed-query function options. */
   fnOptions?: ServiceStreamedKeyOptions;
 };
@@ -230,7 +232,10 @@ export interface ServiceProcedureQueryUtils<
   liveOptions(
     ...options: ServiceOptionalInputRest<
       TInput,
-      ServiceProcedureQueryOptions<TInput, TContext>
+      ServiceProcedureQueryOptions<TInput, TContext> & {
+        /** Resolve on the first event instead of waiting for the stream to close. */
+        settleOnFirstData?: boolean;
+      }
     >
   ): ServiceProcedureLiveResult<TOutput>;
   /** Generate a full infinite-query key for this procedure. */

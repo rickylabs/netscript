@@ -243,6 +243,19 @@ Deno.test('recursive query utils partition every full read key but not mutation 
   const fnOptions = { refetchMode: 'append', maxChunks: 10 } as const;
   const stream = { ...options, fnOptions };
   const key = utils.streamedKey(stream);
+  const overridden = { ...options, queryKey: ['custom'] };
+  assertEquals<readonly unknown[]>(utils.queryOptions(overridden).queryKey, [
+    'custom',
+    ...expectedSuffix,
+  ]);
+  assertEquals<readonly unknown[]>(utils.streamedOptions(overridden).queryKey, [
+    'custom',
+    ...expectedSuffix,
+  ]);
+  assertEquals<readonly unknown[]>(utils.liveOptions(overridden).queryKey, [
+    'custom',
+    ...expectedSuffix,
+  ]);
   assertEquals(utils.streamedOptions(stream).queryKey, key);
   assertEquals(JSON.parse(JSON.stringify(key.at(-3))), {
     input: options.input,
@@ -360,7 +373,7 @@ Deno.test('v2 streamed options append chunks and retain only the requested windo
       },
     }),
   });
-  const watch = createServiceQueryUtils(client).watch;
+  const watch = createServiceQueryUtils(client, { ssrStreaming: false }).watch;
   const settings = { fnOptions: { refetchMode: 'append', maxChunks: 3 } } as const;
   const options = watch.streamedOptions(settings);
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
