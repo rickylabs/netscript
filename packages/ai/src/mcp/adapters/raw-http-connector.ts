@@ -10,6 +10,7 @@
 
 import { AiError } from '../../contracts/errors.ts';
 import { MCP_APP_RESOURCE_MIME_TYPE, MCP_APPS_EXTENSION_ID } from '../../mcp-apps/domain/types.ts';
+import { AI_PACKAGE_VERSION } from '../../package-metadata.generated.ts';
 import type {
   McpClientConnection,
   McpClientConnector,
@@ -123,7 +124,10 @@ export function createRawHttpMcpConnector(
       : defaults.clientCapabilities !== undefined
       ? defaults.clientCapabilities
       : DEFAULT_CLIENT_CAPABILITIES;
-    const clientInfo = defaults.clientInfo ?? { name: 'netscript-ai', version: '0.0.10' };
+    const clientInfo = defaults.clientInfo ?? {
+      name: 'netscript-ai',
+      version: AI_PACKAGE_VERSION,
+    };
 
     let rpcSeq = 0;
     let sessionId: string | undefined;

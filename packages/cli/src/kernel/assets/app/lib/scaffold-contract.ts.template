@@ -13,12 +13,8 @@ export interface ScaffoldCapability {
 
 /** Stable status labels and semantic tones for sample records. */
 export const scaffoldStatuses = {
-  pending: { label: 'Pending', tone: 'neutral', badgeVariant: 'muted' },
-  awaiting_payment: { label: 'Awaiting payment', tone: 'warning', badgeVariant: 'warning' },
-  paid: { label: 'Paid', tone: 'success', badgeVariant: 'success' },
-  shipped: { label: 'Shipped', tone: 'info', badgeVariant: 'info' },
-  refunded: { label: 'Refunded', tone: 'neutral', badgeVariant: 'muted' },
-  cancelled: { label: 'Cancelled', tone: 'neutral', badgeVariant: 'muted' },
+  active: { label: 'Active', tone: 'success', badgeVariant: 'success' },
+  archived: { label: 'Archived', tone: 'neutral', badgeVariant: 'muted' },
 } as const;
 export type ScaffoldStatus = keyof typeof scaffoldStatuses;
 
@@ -26,16 +22,8 @@ export type ScaffoldStatus = keyof typeof scaffoldStatuses;
 export interface ScaffoldRecord {
   readonly id: string;
   readonly name: string;
-  readonly description: string;
-  readonly reference: string;
-  readonly ownerName: string;
-  readonly ownerEmail: string;
   readonly status: ScaffoldStatus;
-  /** Signed integer minor units; never add amounts with different currency codes. */
-  readonly amount: number;
-  readonly currency: string;
   readonly createdAt: string;
-  readonly updatedAt: string;
   readonly fields: readonly { readonly label: string; readonly value: string }[];
 }
 
@@ -72,7 +60,7 @@ export interface ScaffoldRecordDetail {
 }
 
 /** List query vocabulary shared by both generated storage adapters. */
-export const scaffoldSortFields = ['id', 'reference', 'name', 'ownerName', 'status', 'amount', 'currency', 'createdAt', 'updatedAt'] as const;
+export const scaffoldSortFields = ['id', 'name', 'status', 'createdAt'] as const;
 
 /** Parse supported table controls; invalid values fall back to the stable default sort. */
 export function scaffoldRecordQuery(request: Request) {
@@ -103,12 +91,6 @@ export function scaffoldLocale(request: Request): string | undefined {
   return undefined;
 }
 
-/** Format signed minor units using the currency's actual decimal precision. */
-export function scaffoldAmount(amount: number, currency: string, locale?: string): string {
-  const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
-  return formatter.format(amount / 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 2));
-}
-
 /** Dates are presented in the user's locale; invalid data never crashes a page. */
 export function scaffoldDate(value: string, locale?: string, time = false): string {
   const date = new Date(value);
@@ -125,11 +107,11 @@ export function scaffoldRecordCount(count: number, locale?: string): string {
   return `${new Intl.NumberFormat(locale).format(count)} ${count === 1 ? 'record' : 'records'}`;
 }
 
-/** CSV retains signed numeric minor units and protects untrusted text from spreadsheet formulas. */
+/** CSV protects untrusted text from spreadsheet formulas. */
 export function scaffoldRecordsCsv(rows: readonly ScaffoldRecord[]): string {
   const cell = (value: string | number) => {
     const text = typeof value === 'number' ? String(value) : (/^\s*[=+@-]/.test(value) || value.charCodeAt(0) < 32) ? "'" + value : value;
     return '"' + text.replaceAll('"', '""') + '"';
   };
-  return [['Reference', 'Owner', 'Email', 'Status', 'Amount (minor units)', 'Currency'], ...rows.map((row) => [row.reference, row.ownerName, row.ownerEmail, scaffoldStatuses[row.status].label, row.amount, row.currency])].map((row) => row.map(cell).join(',')).join('\r\n');
+  return [['ID', 'Name', 'Status', 'Created'], ...rows.map((row) => [row.id, row.name, scaffoldStatuses[row.status].label, row.createdAt])].map((row) => row.map(cell).join(',')).join('\r\n');
 }

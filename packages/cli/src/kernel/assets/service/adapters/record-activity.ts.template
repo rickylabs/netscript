@@ -40,7 +40,7 @@ export function createRecordActivityPublisher(): RecordActivityPublisher | undef
         });
         const receipt = producer.upsert('recordActivity', {
           id: crypto.randomUUID(), actor, verb, recordId: String(record.id),
-          reference: record.reference, timestamp: new Date(record.updatedAt).toISOString(),
+          reference: record.name, timestamp: new Date().toISOString(),
         });
         const outcome = await receipt.completion;
         if (outcome.status !== 'delivered') {

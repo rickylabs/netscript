@@ -18,19 +18,12 @@ export const {{serviceName | pascalCase}}HealthSchemaV1 = z.object({
   uptime: z.number().int().nonnegative().optional().describe('Uptime in seconds'),
 });
 
-export const {{serviceName | pascalCase}}StatusesV1 = ['pending', 'awaiting_payment', 'paid', 'shipped', 'refunded', 'cancelled'] as const;
+export const {{serviceName | pascalCase}}StatusesV1 = ['active', 'archived'] as const;
 export const {{serviceName | pascalCase}}StatusSchemaV1 = z.enum({{serviceName | pascalCase}}StatusesV1);
 
 export const {{serviceName | pascalCase}}ListItemSchemaV1 = z.object({
   id: z.number().int().positive().describe('Stable identifier'),
   name: z.string().min(1).describe('Display name'),
-  reference: z.string().min(1).describe('Unique human-readable reference'),
-  ownerName: z.string().min(1),
-  ownerEmail: z.email(),
-  amount: z.number().int().min(-2147483648).max(2147483647).describe('Signed integer minor units'),
-  currency: z.string().regex(/^[A-Z]{3}$/),
-  updatedAt: z.string().datetime(),
-  summary: z.string().min(1).describe('Short record summary'),
   status: {{serviceName | pascalCase}}StatusSchemaV1.describe('Record lifecycle status'),
   createdAt: z.string().datetime().describe('ISO creation timestamp'),
 });
@@ -40,7 +33,7 @@ export const {{serviceName | pascalCase}}ListInputSchemaV1 = z.object({
   offset: z.number().int().nonnegative().describe('Starting offset'),
   search: z.string().min(1).optional().describe('Optional record name search'),
   status: {{serviceName | pascalCase}}StatusSchemaV1.optional(),
-  sortBy: z.enum(['id', 'reference', 'name', 'ownerName', 'status', 'amount', 'currency', 'createdAt', 'updatedAt']).optional(),
+  sortBy: z.enum(['id', 'name', 'status', 'createdAt']).optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),
 });
 

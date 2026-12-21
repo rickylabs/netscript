@@ -150,14 +150,7 @@ Deno.test('memory detail pagination distinguishes found, missing and exhausted l
   const row = {
     id: 26,
     name: 'Actual record',
-    summary: 'From typed fixture',
-    status: 'paid',
-    reference: 'REC-26',
-    ownerName: 'Test Owner',
-    ownerEmail: 'test@example.com',
-    amount: 12500,
-    currency: 'USD',
-    updatedAt: '2026-01-01T00:00:00Z',
+    status: 'active',
     createdAt: '2026-01-01T00:00:00Z',
   };
   const calls: number[] = [];

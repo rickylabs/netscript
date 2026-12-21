@@ -16,6 +16,7 @@ import {
   sanitizeMcpUiCsp,
 } from '@netscript/ai/mcp-apps';
 import { Icon } from '../../presentation/primitives.tsx';
+import { FRESH_UI_PACKAGE_VERSION } from '../../package-metadata.generated.ts';
 import type { A2uiRenderNode } from '../../a2ui/domain/registry-types.ts';
 import { OriginCheckedPostMessageTransport } from '../adapters/origin-checked-transport.ts';
 import {
@@ -286,7 +287,7 @@ export function McpAppFrameInternal(
 
     const bridge = new AppBridge(
       null,
-      cur0.hostInfo ?? { name: 'netscript-fresh-ui', version: '0.0.10' },
+      cur0.hostInfo ?? { name: 'netscript-fresh-ui', version: FRESH_UI_PACKAGE_VERSION },
       {
         openLinks: cur0.onOpenLink ? {} : undefined,
         serverTools: cur0.onCallTool ? {} : undefined,

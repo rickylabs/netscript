@@ -76,7 +76,6 @@
 .workspace-owner strong { font-weight: 500; font-size: 13px; }
 .workspace-avatar { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--ns-muted); color: var(--ns-muted-fg); font: 11px var(--ns-font-eyebrow, var(--ns-font-mono)); }
 .workspace-record-description { overflow-wrap: anywhere; }
-.workspace-money { text-align: end; font-variant-numeric: tabular-nums; font-size: 13px; }
 .workspace-table-scroll { position: relative; overflow-x: auto; }
 .workspace-table { min-width: 650px; width: 100%; border-collapse: collapse; }
 .workspace-table tr { display: grid; }
@@ -111,8 +110,6 @@
 .workspace-activity time, .workspace-timeline time { color: var(--ns-muted-fg); font-size: 11px; }
 .workspace-timeline li { display: flex; gap: 12px; padding: 16px 0; font-size: 14px; }
 .workspace-timeline-dot { border: 1px solid var(--ns-border); background: var(--ns-fg); width: 8px; height: 8px; margin-top: 6px; flex: none; }
-.workspace-detail-amount { font-size: 36px; letter-spacing: -.04em; margin-block: 12px; }
-.workspace-detail-amount > span { font: 12px var(--ns-font-eyebrow, var(--ns-font-mono)); color: var(--ns-muted-fg); }
 @media (max-width: 640px) {
   .workspace-table { min-width: 0; }
   .workspace-table thead { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -183,8 +180,6 @@
 :root[data-theme] .workspace-status-chart [data-part='bar'][data-tone='success'] { background: var(--ns-success); }
 :root[data-theme] .workspace-status-chart [data-part='bar'][data-tone='warning'] { background: var(--ns-warning); }
 :root[data-theme] .workspace-status-chart [data-part='bar'][data-tone='secondary'] { background: var(--ns-muted-fg); }
-/* Rich result tables have canonical reference, owner, status, amount, created columns. */
-.workspace-query-table[data-rich] > thead > tr > th:nth-child(4), .workspace-query-table[data-rich] > tbody > tr > td[data-field='amount'] { text-align: end; font-variant-numeric: tabular-nums; }
 .workspace-example-list { list-style: none; padding: 0; margin: 0; }
 .workspace-example-list > li { display: flex; align-items: center; gap: 16px; padding: 18px 8px; border-bottom: 1px solid var(--ns-border); }
 .workspace-example-copy { flex: 1; min-width: 0; font-size: 14px; }
@@ -233,7 +228,6 @@
   .workspace-query-table td::before { content: attr(data-label); display: block; color: var(--ns-muted-fg); font-size: 10px; text-transform: capitalize; }
   .workspace-query-table[data-rich] > tbody > tr > td::before { display: none; }
   .workspace-query-table[data-rich] > tbody > tr > td[data-field='reference'], .workspace-query-table[data-rich] > tbody > tr > td[data-field='ownerName'] { grid-column: 1 / -1; }
-  .workspace-query-table td[data-field='amount'] { text-align: end; }
   .workspace-query-table td[data-field='createdAt'] { color: var(--ns-muted-fg); font-size: 11px; }
   .workspace-query-table td[data-field='details'] { min-width: 0; font-size: 11px; text-align: end; }
   .workspace-query-table td[data-field='details']:has(details[open]) { grid-column: 1 / -1; text-align: start; }

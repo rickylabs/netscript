@@ -157,3 +157,39 @@ function setReconciledRecord(
     netScript[key] = sortRecord(record);
   }
 }
+
+/** Report unmet manifest dependencies, either before installation or for all installed plugins. */
+export async function missingPluginDependencies(
+  projectRoot: string,
+  fs: FileSystemPort,
+  incoming?: { readonly canonicalName: string; readonly dependencies: readonly string[] },
+): Promise<string[]> {
+  if (incoming?.dependencies.length === 0) return [];
+  const path = join(projectRoot, SCAFFOLD_FILES.APPSETTINGS);
+  const settings: AppsettingsShape = await fs.exists(path)
+    ? JSON.parse(await fs.readFile(path))
+    : {};
+  const plugins = settings.NetScript?.Plugins ?? {};
+  const processors = settings.NetScript?.BackgroundProcessors ?? {};
+  const declarations = await readInstalledDeclarations(
+    projectRoot,
+    plugins,
+    processors,
+    await readConfiguredPluginDirectories(projectRoot, fs),
+    fs,
+  );
+  const issues: string[] = [];
+  for (const plugin of incoming ? [incoming] : declarations) {
+    for (const name of plugin.dependencies) {
+      const target = declarations.find((item) => item.canonicalName === name);
+      const key = target?.resourceConfigKey ?? name;
+      const entry = plugins[key] ?? processors[key];
+      if (entry && entry.Enabled !== false) continue;
+      const action = entry
+        ? 'Enable "' + key + '" in appsettings.json.'
+        : 'Run `netscript plugin install ' + name + '` first.';
+      issues.push('Plugin "' + plugin.canonicalName + '" requires "' + name + '". ' + action);
+    }
+  }
+  return issues;
+}
