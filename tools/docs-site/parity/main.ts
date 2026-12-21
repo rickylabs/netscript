@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildSnapshot, extractRefSnapshot, requireBuilt } from '../assemble-channels.ts';
+import { buildSnapshot, channelSnapshot, requireBuilt } from '../assemble-channels.ts';
 import { channelTags, requestDocsVersions } from '../resolve-versions.ts';
 import { serveDocs } from '../serve.ts';
 import { compare, readPages } from './compare.ts';
@@ -17,9 +17,8 @@ const temp = await Deno.makeTempDir({ prefix: 'docs-parity-' });
 const commit = await gitCommit('.');
 const report: Report = { outcome: 'FAIL', commit, mounts: [NEXT, PREVIEW] };
 try {
-  const root = join(temp, 'source');
-  await Deno.mkdir(root);
-  await extractRefSnapshot('.', commit, root);
+  await using snapshot = await channelSnapshot('.', 'next', commit);
+  const { root } = snapshot;
   const versions = report.versions = await requestDocsVersions();
   const input = join(temp, 'versions.json');
   await Deno.writeTextFile(input, JSON.stringify(versions));

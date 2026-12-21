@@ -234,7 +234,7 @@ async function refSupportsSwitcher(repoRoot: string, ref: string): Promise<boole
   return layout.ok && layout.stdout.includes('data-version-switcher') && channelsModule.ok;
 }
 
-export async function extractRefSnapshot(
+async function extractRefSnapshot(
   repoRoot: string,
   ref: string,
   targetDir: string,
@@ -259,13 +259,28 @@ async function buildChannelFromSpec(
   outputDir: string,
   versionsFile: string,
 ): Promise<AssemblyResult['preview']> {
-  const snapshotDir = await Deno.makeTempDir({ prefix: `netscript-pages-${spec.channel}-` });
+  const commit = await gitCommit(repoRoot, spec.ref);
+  await using snapshot = await channelSnapshot(repoRoot, spec.channel, commit);
+  return await buildSnapshot(snapshot.root, { ...spec, ref: commit }, outputDir, versionsFile);
+}
+
+/**
+ * Keep the same archive depth for tests and publication. Deno's split bundle filenames depend
+ * on relative module paths, including the distance from the project to the dependency cache.
+ */
+export async function channelSnapshot(
+  repoRoot: string,
+  channel: DocsChannelId,
+  commit: string,
+): Promise<{ root: string } & AsyncDisposable> {
+  const root = await Deno.makeTempDir({ prefix: `netscript-pages-${channel}-` });
+  const dispose = () => Deno.remove(root, { recursive: true });
   try {
-    const commit = await gitCommit(repoRoot, spec.ref);
-    await extractRefSnapshot(repoRoot, commit, snapshotDir);
-    return await buildSnapshot(snapshotDir, { ...spec, ref: commit }, outputDir, versionsFile);
-  } finally {
-    await Deno.remove(snapshotDir, { recursive: true }).catch(() => {});
+    await extractRefSnapshot(repoRoot, commit, root);
+    return { root, [Symbol.asyncDispose]: dispose };
+  } catch (error) {
+    await dispose();
+    throw error;
   }
 }
 
