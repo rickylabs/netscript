@@ -7,7 +7,7 @@ identifies the receipt. A reference to a private measurement still requires veri
 
 ## Scope and provenance
 
-- The integration input is `next` at `9e6afb7cb9d4390b8f8fbc13752f2bfee124a9a7`.
+- The integration input is `next` at `1eee3437ef9ea940e085027d0599d00a9808061d`.
   The observed `origin/main` was `9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a`. Keep
   `e39d5eb60b90d7bbd59422ff5204988584f60179` as the original proposal's ancestry anchor.
   RFC 0019 pins NetScript 0.0.10 at `56e359733eb824bedc07c656d09ed11fee1586e4`.
@@ -116,12 +116,13 @@ The client checks every tenant, ID and amount. An unscoped application read must
 after the cache warms.
 
 The first pilot failed. Its snapshots crossed a proof response and an authorization refusal,
-which each closed a span. Its short warm-up also exceeded the drift limit. Keep that run out of
-the baseline. The new series accounts for both spans and requires unchanged SQL, cache,
-application and hook counters across the refusal. Freeze the longer warm-up for every pair.
+which each closed a span. Its short warm-up also exceeded the drift limit. A second trial with
+longer windows passed conformance and still exceeded the limit. Exclude both. Each new block
+accounts for both spans and requires unchanged SQL, cache, application and hook counters across
+the refusal. Freeze the same conditioning period and warm-up windows for every pair.
 
-Use one application CPU, four database CPUs and eight clients. After 10 seconds at 50 requests per
-second, compare throughput across the first and second halves of four 30-second warm-up windows.
+Use one application CPU, four database CPUs and eight clients. After a fixed 60 seconds at
+saturation, compare throughput across the first and second halves of four 30-second warm-up windows.
 Reject absolute drift above the predeclared 15% limit. Measure a full 60 seconds at saturation and
 60 seconds at 50 scheduled requests per second. Include queue delay, drain outstanding requests,
 take the nearest-rank p99 and read peak process RSS from Linux VmHWM. Reject errors, drops,
@@ -223,7 +224,7 @@ conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/
 proposes the shared rules. There is no release authorization in this record.
 
 The original graph had 46 members and 385 paths. The integration check pins packages, plugins, apps,
-examples, toolchain pins, root manifest and lock to `next` at `9e6afb7cb9d4390b8f8fbc13752f2bfee124a9a7`.
+examples, toolchain pins, root manifest and lock to `next` at `1eee3437ef9ea940e085027d0599d00a9808061d`.
 This revision has 48 publishable members and 419 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
