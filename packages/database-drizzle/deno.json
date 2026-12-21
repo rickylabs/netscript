@@ -4,7 +4,8 @@
   "description": "Compose Drizzle database spaces, typed views and extensions, validated DTOs, query telemetry and reviewed migrations for NetScript.",
   "license": "Apache-2.0",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./dto": "./src/dto/mod.ts"
   },
   "imports": {
     "@netscript/database": "jsr:@netscript/database@0.0.12",
@@ -16,7 +17,7 @@
     "zod": "catalog:"
   },
   "tasks": {
-    "check": "deno check --unstable-kv ./mod.ts",
+    "check": "deno check --unstable-kv ./mod.ts ./src/dto/mod.ts",
     "test": "deno test --allow-all --unstable-kv ./tests/",
     "lint": "deno lint",
     "fmt": "deno fmt --check"

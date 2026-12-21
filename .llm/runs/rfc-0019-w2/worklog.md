@@ -130,3 +130,31 @@ on `next` `f341d149a`. The reviewer verified all five repairs and the 20 evidenc
 checksums. This commit archives the read-only supervisor's decision verbatim.
 It changes only this run. Slice 2 can proceed. The full W2 evaluation, hosted
 checks and merge gates remain open.
+
+### Slice 2 DTOs and cursor paging
+
+The draft now carries the slice 1 signoff at `156c2fe23`. The second slice adds
+`/dto` with a matching check entry and the private emitter leaf for the later
+`/control-plane` entry. [Drift](drift.md#slice-2) records the public types,
+precision choices, composite key requirement and bounds.
+
+- All 31 package tests passed. They include the exact RFC orders overlap, a mixed
+  omission mask, create defaults, transformed types and consumption by
+  `createCrudContract`. An isolated consumer type-checked and ran the emitted
+  Zod module. Its results matched the server for two accepted and 15 rejected rows.
+- `deno run --allow-all packages/database-drizzle/tests/verify-browser.ts` passed on
+  the frozen cached fixture with Chromium 153.0.8010.12. The control used 28,561 gzip
+  bytes. The derived build used 111,277 bytes and had 63 forbidden entries. The W2
+  emitted module used 28,545 bytes, 16 fewer than control, with zero forbidden entries.
+  All three variants hydrated and produced invalid, valid, valid, invalid. This build
+  measures the bounded name field. Richer cases run in the separate consumer test.
+- A supplemental PostgreSQL 18.6 probe used the isolated W0 fixture and a copy of
+  the cursor source. The first reference query assumed named rows from the raw pool.
+  Reading the two positional values in select order corrected that probe. The final
+  12 traversals matched reference SQL in both directions at limits 1, 2, 5, 12, 24
+  and 40, with all 24 distinct composite keys exactly once. The data included tied
+  dates with submillisecond differences and repeated IDs across tenants.
+- Package check, all three TypeScript wrappers (22 files), doc lint for both paths,
+  targeted copy and `quality:gate` passed. The frozen DTO graph contains four local
+  modules and imports ORM, PG core and Zod only. The browser consumes emitted Zod.
+  The package and root versions, root catalog, locks and archived W0 inputs are intact.

@@ -39,3 +39,7 @@ the implementation, recording its evidence on the draft and starting slice 2.
 The [slice 1 supervisor verdict](slice-1-review.md) is PASS at `b404232ee`.
 Continue with [slice 2](plan.md#ordered-commit-slices) on the same draft.
 Add the Archetype 2 note to the README during the final documentation pass.
+
+Slice 2 adds [server DTOs, wire conversion, browser emission and cursor paging](worklog.md#slice-2-dtos-and-cursor-paging).
+Refresh the public inventories, check the member simulation and require supervisor
+signoff on the integrated slice before continuing with hooks and telemetry.

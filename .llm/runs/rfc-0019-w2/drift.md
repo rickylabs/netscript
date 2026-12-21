@@ -28,3 +28,32 @@ would also preserve mutable accessors. The result now exposes validated
 `DbSpaceDescriptor<T['schema']>` snapshots with the original schema inference.
 The view graph checks declared sources. Only a live adapter can prove catalog
 dependencies and grants, including a tenant filter over a shared materialized view.
+
+## Slice 2
+
+- Zod 4 defaults on a partial object can populate fields that the client omitted.
+  Test for absence before applying each original field validator. A strict patch
+  accepts only the remaining create keys, including when create has a catchall.
+- Deno doc reported 12 private type references for annotations naming npm declaration
+  types directly. The API now describes patch and wire validation structurally and
+  uses the published constructor types for Drizzle and Zod inputs and SQL outputs.
+  The patch retains the input and output markers for Zod inference and CRUD contracts.
+  No lint exclusion, additional dependency or upstream re-export was added.
+- The RFC example orders table declares a composite key on tenant and ID. Its
+  two-column pagination sketch assumes a single fixed tenant. The generic helper
+  has no trusted tenant predicate. Use `[orders.createdAt, orders.tenantId, orders.id]`
+  for that table. A separately unique ID permits the shorter order. The helper
+  requires a primary key or unique constraint in the supplied order and rejects
+  a final key that leaves ties. A cursor does not establish access.
+- Date-backed PostgreSQL timestamps with more than three fractional digits sort and
+  seek at millisecond precision. PostgreSQL otherwise compares microseconds that the
+  previous page's JavaScript Date lost. Use `timestamp({ precision: 3 })` for a
+  direct index-compatible timestamp comparison. The cursor format is version 1,
+  with at most eight ordering columns, 4,096 base64url characters and 1,000 rows
+  per page. The PostgreSQL implementation accepts native integer numbers, text,
+  varchar, UUID and Date timestamps. Other types and dialects require explicit
+  binding and parity coverage before expansion.
+- The DTO wire format uses plain JSON objects and arrays with explicit descriptions.
+  Encode date-only values from UTC midnight, timestamps at UTC millisecond precision,
+  and decimal strings without rounding. Dates inside JSON stay strings. The field
+  tree accepts at most 512 fields and 16 levels.
