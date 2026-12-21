@@ -446,7 +446,7 @@ html[data-component-style='style-tactile'] {
     }
   }
 }
-.shop-reminders[data-scope='dialog'][data-part='content'] {
+html[data-component-style='style-tactile'] .shop-reminders[data-scope='dialog'][data-part='content'] {
   margin: auto;
   width: min(60rem,100% - var(--ns-space-6));
   max-width: none;
@@ -473,6 +473,7 @@ html[data-component-style='style-tactile'] {
         --plot-figure: 1rem;
         & [data-part='centre'] > strong { white-space: nowrap; }
       }
+      & > .ns-btn { justify-self: end; }
       & > button[aria-pressed] {
         display: flex;
         align-items: center;

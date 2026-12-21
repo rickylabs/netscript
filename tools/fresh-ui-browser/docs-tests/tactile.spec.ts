@@ -107,15 +107,28 @@ test.describe('Tactile Orders', () => {
     const key = page.getByRole('button', { name: 'New order', exact: true });
     const label = key.locator('[data-part=label]');
     await expect(key).toHaveCSS('height', '48px');
+    // Read sRGB channels for both rgb() and color-mix() computed values.
+    const fill = () =>
+      key.evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((animation) => animation.finished));
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.fillStyle = getComputedStyle(el).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+      });
     for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       await page.emulateMedia({ reducedMotion });
       await key.hover();
       await expect(key).toHaveCSS('box-shadow', /6px 16px/);
+      const hover = await fill();
       const box = await key.boundingBox();
       await page.mouse.down();
       try {
         await expect(key).toHaveCSS('box-shadow', /inset/);
         await expect(key).not.toHaveCSS('box-shadow', /6px 16px/);
+        const pressed = await fill();
+        expect(pressed[3]).toBe(255);
+        for (const channel of [0, 1, 2]) expect(pressed[channel]).toBeLessThan(hover[channel]);
         expect(await key.boundingBox()).toEqual(box);
         await expect(label).toHaveCSS(
           'translate',
@@ -234,6 +247,30 @@ test.describe('Tactile Orders', () => {
       expect(await light()).toBe('none');
     },
   );
+});
+
+test('Tactile centers the installer link and preserves its raised surface and glow', async ({ page }) => {
+  await page.goto('assets/fresh-ui/preview/?component=desktop-update-prompt&theme=tactile');
+  const panel = page.locator('.ns-desktop-update-prompt[data-state=manual]');
+  const action = panel.getByRole('link', { name: 'Open installer' });
+  await expect(action).toHaveCSS('height', '44px');
+  await page.evaluate(() => document.fonts.ready);
+  const offset = await action.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const ink = text.getBoundingClientRect();
+    const pill = el.getBoundingClientRect();
+    return Math.abs(ink.y + ink.height / 2 - pill.y - pill.height / 2);
+  });
+  expect(offset).toBeLessThan(2);
+  await expect(panel).toHaveCSS('border-inline-start-width', '1px');
+  await expect(panel).toHaveCSS(
+    'background-color',
+    await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
+  await expect(action).toHaveCSS('box-shadow', /0px 4px 10px/);
+  await action.focus();
+  await expect(action).toHaveCSS('outline-style', 'solid');
 });
 
 test('Tactile keeps disabled controls flat and raises the switch thumb', async ({ page }) => {

@@ -21,7 +21,6 @@
       color: var(--ns-tactile-text-muted);
       background: var(--ns-tactile-surface-disabled);
       box-shadow: none;
-      border-color: transparent;
       opacity: 1;
     }
     & [data-part='indicator'] {

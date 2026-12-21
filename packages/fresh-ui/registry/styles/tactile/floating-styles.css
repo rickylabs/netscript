@@ -6,6 +6,10 @@
   box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
     var(--ns-tactile-shadow-shade);
   --ns-muted-fg: var(--ns-tactile-text-muted);
+  &:modal {
+    box-shadow: inset 1px 1px var(--ns-tactile-inset-highlight), 0 12px 40px
+      var(--ns-elevation-key);
+  }
   &[data-scope='tooltip'] {
     padding: var(--ns-space-2) var(--ns-space-3);
     border-radius: var(--ns-radius-input);

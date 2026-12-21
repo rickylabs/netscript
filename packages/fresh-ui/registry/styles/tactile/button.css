@@ -55,8 +55,10 @@
         background: var(--ns-primary-hover);
       }
       &:is(:active,[aria-pressed='true']):not(:disabled,[aria-disabled='true']) {
-        background: color-mix(in srgb,var(--ns-primary-hover) 84%,var(--ns-primary-text));
-        --ns-tactile-pressed: inset 0 2px 4px var(--ns-tactile-shadow-shade), inset 3px 5px 9px color-mix(in srgb,var(--ns-tactile-text-strong) 25%,transparent);
+        /* Deepen blue under white labels. A custom brand with dark labels needs a lighter face. */
+        background: color-mix(in srgb, var(--ns-primary-hover) 82%, hsl(from var(--ns-primary-fg) 0
+          0 calc(100 - l)));
+        --ns-tactile-pressed: inset 0 2px 4px var(--ns-elevation-ambient), inset 3px 5px 9px var(--ns-elevation-key);
       }
     }
     &:is(:active,[aria-pressed='true']):not(:disabled,[aria-disabled='true']) {

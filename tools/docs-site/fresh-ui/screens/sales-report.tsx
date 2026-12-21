@@ -99,7 +99,7 @@ function Reminders() {
                   <p>Approved by Nora Keller</p>
                   <p>Payment link {link ? 'included' : 'omitted'}</p>
                   <p>Copy to sender {copy ? 'on' : 'off'}</p>
-                  <Button onClick={close}>Back to orders</Button>
+                  <Button variant='secondary' onClick={close}>Back to orders</Button>
                 </div>
               )
               : (
