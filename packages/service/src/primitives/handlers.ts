@@ -29,6 +29,10 @@ import {
   CORSHandlerPlugin,
   type CORSHandlerPluginOptions,
   GetMethodCsrfProtectionHandlerPlugin,
+  HeadMethodHandlerPlugin,
+  RequestCompressionHandlerPlugin,
+  RequestLimitHandlerPlugin,
+  ResponseCompressionHandlerPlugin,
   ResponseHeadersHandlerPlugin,
   SignalSyncHandlerPlugin,
   TimeoutHandlerPlugin,
@@ -52,6 +56,7 @@ import { openApiValidation, procedureErrors } from './openapi-validation.ts';
 import { isOrpcRouter } from './orpc-router.ts';
 import { type RawRequestContext, readJsonFast } from './request-json.ts';
 import {
+  appendVaryToken,
   ProtocolGuardHandlerPlugin,
   RPC_PROTOCOL_HEADER,
   RPC_PROTOCOL_HEADER_LOWER,
@@ -68,6 +73,23 @@ export interface RPCHandlerConfig {
   serviceName?: string;
   /** Additional oRPC plugins */
   plugins?: ServiceHandlerPlugin[];
+  /** Compress eligible unary responses when the caller accepts gzip or deflate. Off by default. */
+  responseCompression?: {
+    /** Minimum payload bytes. Defaults to 1024. */
+    threshold?: number;
+  };
+  /** Accept compressed requests and enforce a decoded body limit. Off by default. */
+  requestCompression?: {
+    /** Maximum decoded request bytes, including for uncompressed requests. */
+    maxBodySize: number;
+  };
+  /** Process-wide oRPC trace propagation in verbose mode. Omitted directions default to true. */
+  propagation?: {
+    /** Read incoming trace context. */
+    extract?: boolean;
+    /** Write outgoing trace context. */
+    inject?: boolean;
+  };
   /** Enable request tracing (default: true) */
   tracing?: boolean;
   /** Compact creates one procedure span. Omission preserves verbose upstream instrumentation. */
@@ -145,6 +167,38 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
     plugins.push(new TimeoutHandlerPlugin<object>({ timeout, streamingTimeout }));
   }
 
+  if (config.requestCompression) {
+    const { maxBodySize } = config.requestCompression;
+    if (!Number.isSafeInteger(maxBodySize) || maxBodySize <= 0) {
+      throw new RangeError('requestCompression.maxBodySize must be a positive safe integer');
+    }
+    plugins.push(
+      new RequestCompressionHandlerPlugin<object>(),
+      new RequestLimitHandlerPlugin<object>({ maxBodySize }),
+    );
+  }
+  if (config.responseCompression) {
+    const { threshold = 1024 } = config.responseCompression;
+    if (!Number.isSafeInteger(threshold) || threshold < 0) {
+      throw new RangeError('responseCompression.threshold must be a non-negative safe integer');
+    }
+    plugins.push(new ResponseCompressionHandlerPlugin<object>({ threshold }), {
+      name: 'netscript-vary-encoding',
+      after: ['~response-compression'],
+      init(options) {
+        // Identity representations also vary when the client omits Accept-Encoding.
+        return {
+          ...options,
+          routingInterceptors: [async ({ next }) => {
+            const result = await next();
+            if (result.matched) appendVaryToken(result.response.headers, 'Accept-Encoding');
+            return result;
+          }, ...options.routingInterceptors ?? []],
+        };
+      },
+    });
+  }
+
   // Tracing plugin
   if (config.tracing !== false && config.serviceName) {
     plugins.push(
@@ -152,6 +206,7 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
         serviceName: config.serviceName,
         recordInputKeys: true,
         traceDetail: config.traceDetail,
+        propagation: config.propagation,
         errorStatusMap: config.errorStatusMap,
       }),
     );
@@ -189,7 +244,7 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
     plugins.push(createSafeResponseHeadersHandlerPlugin());
   }
 
-  // CORS plugin (opt-out via cors: false)
+  // Standalone CORS is opt-in.
   if (config.cors) {
     plugins.push(new CORSHandlerPlugin(config.cors === true ? {} : config.cors));
   }
@@ -246,6 +301,7 @@ export function createRPCHandler<T extends ServiceRouter>(
   const guard = new ProtocolGuardHandlerPlugin(router, { allowMethods });
   const plugins = [
     guard,
+    new HeadMethodHandlerPlugin<object>(),
     ...(cors ? [guard.preflight()] : []),
     ...(allowGet ? [new GetMethodCsrfProtectionHandlerPlugin<object>()] : []),
     ...createRPCPlugins({ ...config, cors, errorStatusMap }),
@@ -301,7 +357,11 @@ export function createOpenAPIHandler<T extends ServiceRouter>(
   return new OpenAPIHandler(router, {
     errorStatuses: codecStatuses(errorStatusMap),
     ...validation,
-    plugins: [...plugins, ...validation?.plugins ?? [procedureErrors()]],
+    plugins: [
+      new HeadMethodHandlerPlugin<object>(),
+      ...plugins,
+      ...validation?.plugins ?? [procedureErrors()],
+    ],
   });
 }
 

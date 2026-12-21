@@ -725,6 +725,21 @@ commit reply requires a same-key retry. Cancellation alone says nothing about ro
 
 ### Procedure cancellation and timeouts
 
+### HEAD and compression
+
+A HEAD request to a GET procedure returns the status and headers without the body. An explicit
+OpenAPI HEAD route takes precedence. Native RPC callers still send `X-NetScript-RPC-Protocol`.
+Setting `allowGetRpc: false` disables the corresponding HEAD fallback on RPC.
+
+Enable `responseCompression: { threshold: 1024 }` on `withRPC()` to negotiate gzip or deflate
+for unary JSON responses of at least 1024 bytes. The handlers leave event streams uncompressed.
+Compression defaults to off. Keep it off on responses that mix secrets and attacker-controlled
+text. Observing changes in compressed size can reveal secrets in a BREACH attack.
+
+To accept compressed requests, set `requestCompression: { maxBodySize: 1048576 }` on the
+handler. This example limits the decoded body to one MiB. A separate `withBodyLimit()` still
+limits bytes received over the network. Enable decoding on the service before updating clients.
+
 By default, a disconnected client aborts the procedure signal and closes its stream. Cancelling
 the response body also aborts the signal. Set `withRPC({ signalSync: false })` only if another
 component manages this coordination.

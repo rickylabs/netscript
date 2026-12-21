@@ -184,6 +184,13 @@ export interface SdkClientTransportPolicyMethodOptions {
 
 /** Narrow, upstream-neutral override for SDK-owned transport policy. */
 export interface SdkClientTransportPolicy {
+  /** Compress eligible HTTP request bodies. Off by default. */
+  readonly requestCompression?: {
+    /** Minimum bytes to compress. Defaults to 1024. */
+    readonly threshold?: number;
+    /** Compression format. Defaults to gzip. */
+    readonly encoding?: 'gzip' | 'deflate' | 'deflate-raw';
+  };
   /** Honor Retry-After on HTTP GET responses with status 429 or 503. Disabled by default. */
   readonly retryAfter?: {
     /** Maximum attempts including the initial request. */
