@@ -186,3 +186,59 @@ for (const finish of ['cancel', 'done', 'deadline', 'abort'] as const) {
     }
   });
 }
+
+for (const mode of ['caller', 'deadline', 'return'] as const) {
+  Deno.test('iterator cleanup runs once without racing ' + mode, async () => {
+    const policy = resolveTransportPolicy(contract, { transportPolicy: { streamingTimeout: 40 } });
+    const caller = new AbortController();
+    const closing = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    let returns = 0;
+    const link = withClientTimeouts({
+      call: () =>
+        Promise.resolve({
+          [Symbol.asyncIterator]() {
+            return this;
+          },
+          next: () => Promise.resolve({ done: false, value: 1 }),
+          async return() {
+            returns++;
+            closing.resolve();
+            await closed.promise;
+            return { done: true, value: undefined };
+          },
+        }),
+    }, policy);
+    const iterator = await link.call(['read'], undefined, { context: { signal: caller.signal } });
+    assertInstanceOf(iterator, AsyncIteratorClass);
+    const consume = async () => {
+      for await (const value of iterator) {
+        assertEquals(value, 1);
+        if (mode === 'caller') caller.abort(new Error('left'));
+        if (mode !== 'return') await closing.promise;
+        break;
+      }
+    };
+    const finished = consume();
+    await closing.promise;
+    if (mode === 'return') await new Promise((resolve) => setTimeout(resolve, 70));
+    closed.resolve();
+    await finished;
+    assertEquals(returns, 1);
+  });
+}
+
+Deno.test('a query signal and a caller context signal both cancel the request', async () => {
+  for (const abortContext of [true, false]) {
+    const caller = new AbortController();
+    const query = new AbortController();
+    const policy = resolveTransportPolicy(contract, { transportPolicy: { timeout: 60_000 } });
+    const link = withClientTimeouts({ call: () => new Promise(() => {}) }, policy);
+    const reason = new Error('cancelled');
+    const pending = assertRejects(() =>
+      link.call(['read'], undefined, { signal: query.signal, context: { signal: caller.signal } })
+    );
+    (abortContext ? caller : query).abort(reason);
+    assertEquals(await pending, reason);
+  }
+});

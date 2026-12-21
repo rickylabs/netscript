@@ -1,9 +1,9 @@
 import { assert, assertEquals, assertInstanceOf, assertThrows } from '@std/assert';
-import { TimeoutError } from '@orpc/client';
+import { AsyncIteratorClass, TimeoutError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { SignalSyncHandlerPlugin } from '@orpc/server/plugins';
 import { routeMeta } from '@netscript/contracts';
-import { createRPCPlugins, createService } from '../mod.ts';
+import { createOpenAPIHandler, createRPCHandler, createRPCPlugins, createService } from '../mod.ts';
 
 function rpc(path: string, signal?: AbortSignal): Request {
   return new Request('https://test.invalid/api/rpc/' + path, {
@@ -87,3 +87,55 @@ for (const mode of ['cancel', 'abort', 'timeout'] as const) {
     },
   );
 }
+
+Deno.test('standalone handlers return 504 on a first-response timeout without telemetry', async () => {
+  const router = {
+    slow: os.meta(routeMeta({ method: 'GET', path: '/slow' })).handler(async ({ signal }) => {
+      assert(signal);
+      await new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      );
+      signal.throwIfAborted();
+    }),
+  };
+  for (
+    const [handler, request, prefix] of [
+      [createRPCHandler(router, { timeout: 35 }), rpc('slow'), '/api/rpc'],
+      [
+        createOpenAPIHandler(router, { timeout: 35 }),
+        new Request('https://test.invalid/api/slow'),
+        '/api',
+      ],
+    ] as const
+  ) {
+    const result = await handler.handle(request, { prefix });
+    assert(result.matched);
+    const text = await result.response.text();
+    assertEquals(result.response.status, 504, text);
+    assert(text.includes('GATEWAY_TIMEOUT'));
+  }
+});
+
+Deno.test('cancelling an event response releases an iterator that ignores its signal', async () => {
+  const stopped = Promise.withResolvers<void>();
+  let signal: AbortSignal | undefined;
+  const feed = os.handler((options) => {
+    signal = options.signal;
+    return new AsyncIteratorClass(
+      () => Promise.resolve({ done: false as const, value: 'event' }),
+      () => {
+        stopped.resolve();
+        return Promise.resolve();
+      },
+    );
+  });
+  const app = createService({ feed }, { name: 'events' }).withRPC({ streamingTimeout: 60_000 })
+    .build();
+  const response = await app.request(rpc('feed'));
+  assert(response.body && signal);
+  const reader = response.body.getReader();
+  assert(!(await reader.read()).done);
+  await reader.cancel();
+  await stopped.promise;
+  assert(signal.aborted);
+});

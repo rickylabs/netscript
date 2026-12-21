@@ -723,7 +723,7 @@ keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTim
 every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
 commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
 
-### Validate OpenAPI mutations
+### Procedure cancellation and timeouts
 
 By default, a disconnected client aborts the procedure signal and closes its stream. Cancelling
 the response body also aborts the signal. Set `withRPC({ signalSync: false })` only if another
@@ -733,6 +733,8 @@ Use `withRPC({ timeout: 5000, streamingTimeout: 60000 })` to give the procedure 
 to return a result and a stream one minute to finish. Both limits are optional. Set them in whole
 milliseconds from 1 to 2147483647. The same limits apply to RPC and REST requests. Pass the
 procedure signal to database and network calls so work can stop when the signal aborts.
+
+### Validate OpenAPI mutations
 
 Set `withRPC({ validationStatus: 422, smartCoercion: false })` to return only
 `{"code":"VALIDATION_ERROR"}` for malformed JSON, invalid procedure inputs and bad command keys
