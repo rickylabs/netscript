@@ -113,7 +113,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         app: options.app,
       });
       const names = Object.keys(SETTING_OPTIONS) as (keyof UiThemeSettings)[];
-      // Cliffy omits empty string arguments. Preserve an explicitly empty scale so the
+      // Cliffy omits empty string arguments. Preserve an explicitly empty scale or form so the
       // generator can reject it, including when both names for corners were passed.
       const args = command.getRawArgs();
       const settings: UiThemeSettings = Object.fromEntries(

@@ -5,6 +5,7 @@ import {
   assertRejects,
   assertStringIncludes,
 } from '@std/assert';
+import { COMPONENT_FORMS, FORM_NAMES } from '@netscript/fresh-ui/token-config';
 import { join } from '@std/path';
 import { DenoFileSystem } from '../../adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
@@ -793,4 +794,34 @@ Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned
   await run('--reset');
   assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
   assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+});
+
+Deno.test('ui:theme accepts each form flag, rejects empty values and keeps the app unchanged on error', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const tokenEngine = new FreshUiTokenEngine();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', await loadPresetCss('studio-utility'));
+  const preset = '/app/assets/theme-preset.json';
+  await fs.writeFile(preset, JSON.stringify({ id: 'studio-utility', density: 'comfortable' }));
+  const run = async (...args: string[]) => {
+    const lines: string[] = [];
+    await createUiThemeCommand({
+      installDependencies: { fs, tokenEngine },
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (line) => lines.push(line),
+    }).throwErrors().parse([...args, '--json']);
+    return JSON.parse(lines.join(''));
+  };
+  const forms = Object.fromEntries(FORM_NAMES.map((name) => [name, COMPONENT_FORMS[name][0]]));
+  const flags = Object.entries(forms).flatMap(([name, value]) => ['--' + name, value]);
+  assertEquals((await run(...flags)).settings, forms);
+  const before = await fs.readFile('/app/assets/styles.css');
+  for (const flag of ['--buttons', '--meters', '--focus']) {
+    await assertRejects(() => run(flag, ''), Error, 'Invalid ' + flag);
+    await assertRejects(() => run(flag + '='), Error, 'Invalid ' + flag);
+  }
+  await assertRejects(() => run('--buttons', 'lip', '--meters', 'nope'), Error, 'Invalid --meters');
+  assertEquals(await fs.readFile('/app/assets/styles.css'), before);
+  assertEquals(JSON.parse(await fs.readFile(preset)).forms, forms);
 });

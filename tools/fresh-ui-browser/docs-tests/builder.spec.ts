@@ -1617,9 +1617,11 @@ test('component forms load on demand, follow the nearest wrapper and round trip'
   const track = view.locator('.ns-progress__track').first();
   const height = await track.evaluate((node) => node.getBoundingClientRect().height);
   expect(height).toBeGreaterThan(14);
-  await track.evaluate((node) => node.parentElement!.setAttribute('data-form-meters', 'thin'));
+  const wrapper = track.locator('../..');
+  await wrapper.evaluate((node) => node.setAttribute('data-form-meters', 'thin'));
   await expect(track).toHaveCSS('height', '3px');
-  await track.evaluate((node) => node.parentElement!.removeAttribute('data-form-meters'));
+  await wrapper.evaluate((node) => node.removeAttribute('data-form-meters'));
+  await expect(track).toHaveCSS('height', '18px');
   await pick(page, 'buttons', 'lip');
   await expect(code(page)).toHaveValue('ns2_studio-utility.buttons-lip.meters-fat');
   await expect(root).toHaveAttribute('data-form-buttons', 'lip');

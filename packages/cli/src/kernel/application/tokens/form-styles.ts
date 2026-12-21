@@ -31,7 +31,9 @@ export async function syncFormStyles(
   let next = before;
   if (Object.keys(forms).length) {
     const { FRESH_UI_REGISTRY_CONTENT } = await import('@netscript/fresh-ui/registry');
-    const sheets = FORM_NAMES.flatMap((name) => {
+    // Match the canonical order of the preview bundle, including combinations such as
+    // a focus ring on a button inside a notice.
+    const sheets = FORM_NAMES.toSorted().flatMap((name) => {
       const value = forms[name];
       if (!value) return [];
       const source = `registry/forms/${name}/${value}.css`;

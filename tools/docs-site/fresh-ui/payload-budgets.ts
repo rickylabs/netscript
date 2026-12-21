@@ -58,7 +58,7 @@ export const PAYLOAD_BUDGETS = {
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
   componentCss: { raw: 442_000, gzip: 64_200 },
   // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
-  formsCss: { raw: 130_000, gzip: 17_300 },
+  formsCss: { raw: 114_000, gzip: 10_000 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
