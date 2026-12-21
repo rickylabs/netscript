@@ -1,0 +1,74 @@
+import { join, resolve } from 'node:path';
+
+export interface Study {
+  queries: { text: string; limit: number; path: string; urls: string[] }[];
+  deferred: { url: string; bytes: number }[];
+}
+interface Suite {
+  suites?: Suite[];
+  specs: { title: string; tests: { projectName: string; status: string }[] }[];
+}
+export interface BrowserChecks {
+  tests: string[];
+  study: Study;
+}
+
+export async function browserChecks(url: string, dir: string): Promise<BrowserChecks> {
+  const output = resolve(dir, 'playwright');
+  const report = resolve(dir, 'search.json');
+  const env = {
+    DOCS_BROWSER_BASE_URL: url,
+    DOCUMENTATION_BASE_URL: url,
+    DOCS_BROWSER_OUTPUT_DIR: output,
+    DOCS_SEARCH_REPORT: report,
+  };
+  async function run(args: string[]) {
+    const proc = new Deno.Command('node', {
+      cwd: 'tools/fresh-ui-browser',
+      env,
+      args,
+      stdout: 'inherit',
+      stderr: 'inherit',
+    });
+    if (!(await proc.output()).success) throw new Error('Browser check failed ' + args.join(' '));
+  }
+  await run(['docs-tests/search.mjs']);
+  const study: Study = JSON.parse(await Deno.readTextFile(report));
+  if (study.queries.length !== 42 || !study.deferred.length) {
+    throw new Error('Incomplete search report');
+  }
+  await run([
+    'node_modules/@playwright/test/cli.js',
+    'test',
+    '--config',
+    'docs.playwright.config.ts',
+    '--workers=2',
+    'documentation.spec.ts',
+    'explorer.spec.ts',
+    'code-blocks.spec.ts',
+    'benchmarks.spec.ts',
+    'parity.spec.ts',
+  ]);
+  const tests: string[] = [];
+  function collect(suite: Suite) {
+    for (const child of suite.suites ?? []) collect(child);
+    for (const spec of suite.specs ?? []) {
+      for (const test of spec.tests) {
+        if (test.status !== 'expected') {
+          throw new Error('Missing or failed browser check ' + spec.title);
+        }
+        tests.push(test.projectName + ' ' + spec.title);
+      }
+    }
+  }
+  collect(JSON.parse(await Deno.readTextFile(join(output, 'results.json'))));
+  for (const color of ['light', 'dark']) {
+    for (const width of [390, 1440]) {
+      const project = color + '-' + width;
+      if (tests.filter((t) => t.startsWith(project + ' ')).length < 14) {
+        throw new Error('Incomplete browser matrix ' + project);
+      }
+    }
+  }
+  return { tests, study };
+}

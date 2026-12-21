@@ -148,7 +148,12 @@ Deno.test('assembleChannels puts the documentation app of next behind the three 
   await withRepository(
     documentationApp(channelBuild('dist', '/netscript/next/preview/')),
     async (repoRoot, outputDir) => {
-      const { preview, plan } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
+      const { preview, plan } = await assembleChannels({
+        repoRoot,
+        outputDir,
+        versions: VERSIONS,
+        requirePreview: true,
+      });
       const page = (path: string) => Deno.readTextFile(join(outputDir, path, 'index.html'));
       assertEquals(preview, 'built');
       assertEquals(plan.manifest.channels.map((channel) => channel.version), [
@@ -175,6 +180,11 @@ for (
     await withRepository(app, async (repoRoot, outputDir) => {
       const { preview, plan } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
       assertEquals(preview, 'failed');
+      await assertRejects(
+        () => assembleChannels({ repoRoot, outputDir, versions: VERSIONS, requirePreview: true }),
+        Error,
+        'Required preview was failed',
+      );
       assertEquals(plan.builds.map((build) => build.channel), ['stable', 'canary', 'next']);
       for (const path of ['index.html', 'canary/index.html', 'next/index.html', 'versions.json']) {
         assertEquals((await Deno.stat(join(outputDir, path))).isFile, true);
@@ -188,5 +198,10 @@ Deno.test('assembleChannels works while next has no documentation app', async ()
   await withRepository({}, async (repoRoot, outputDir) => {
     const { preview } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
     assertEquals(preview, 'absent');
+    await assertRejects(
+      () => assembleChannels({ repoRoot, outputDir, versions: VERSIONS, requirePreview: true }),
+      Error,
+      'Required preview was absent',
+    );
   });
 });
