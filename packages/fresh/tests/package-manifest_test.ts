@@ -61,7 +61,7 @@ Deno.test('packed catalog dependencies support Vite 8 SSR with a cold Deno cache
     await Deno.writeTextFile(
       join(root, 'render.js'),
       `
-import { dehydrateQueryClient } from './package/src/application/query/hydration.js';
+import { dehydrateQueryClient, hydrateFromDehydrated } from './package/src/application/query/hydration.js';
 import { QueryClient } from '@tanstack/query-core';
 import { QueryClientProvider } from '@tanstack/preact-query';
 import { signal } from '@preact/signals';
@@ -71,8 +71,10 @@ import { renderToString } from 'preact-render-to-string';
 const client = new QueryClient();
 client.setQueryData(['probe'], signal('cold').value);
 if (typeof useLiveQuery !== 'function') throw new Error('missing DB hook');
-const data = dehydrateQueryClient(client).queries[0].state.data;
-export const html = renderToString(h(QueryClientProvider, { client }, h('span', null, data)));
+const target = new QueryClient();
+hydrateFromDehydrated(target, JSON.parse(JSON.stringify(dehydrateQueryClient(client))));
+const data = target.getQueryData(['probe']);
+export const html = renderToString(h(QueryClientProvider, { client: target }, h('span', null, data)));
 `,
     );
     await Deno.writeTextFile(
@@ -94,6 +96,17 @@ try {
     );
     await run(root, deno, ['install', '--lockfile-only']);
     await run(root, deno, ['ci'], env);
+    // Install the matching, unpublished SDK archive so Vite resolves its actual subpath exports.
+    const sdkArchive = join(root, 'sdk.tgz');
+    await run(new URL('../../sdk/', import.meta.url), deno, [
+      'pack',
+      '--allow-dirty',
+      '--output',
+      sdkArchive,
+    ]);
+    const sdk = join(root, 'node_modules', '@netscript', 'sdk');
+    await Deno.mkdir(sdk, { recursive: true });
+    await run(root, 'tar', ['-xzf', sdkArchive, '--strip-components=1', '-C', sdk]);
     await run(root, deno, ['run', '-A', '--frozen', '--cached-only', 'probe.ts'], env);
   } finally {
     await Deno.remove(root, { recursive: true });

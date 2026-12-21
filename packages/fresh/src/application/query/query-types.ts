@@ -32,6 +32,8 @@ export type IslandQueryClient = QueryClient;
 
 /** State produced by server-side query dehydration. */
 export interface DehydratedState {
+  /** Wire format shared by the server loader and its islands. */
+  readonly codec: 'orpc-rpc-json-v2';
   /** Serialized mutation cache entries. */
   readonly mutations: readonly unknown[];
   /** Serialized query cache entries. */
@@ -129,7 +131,16 @@ export interface IslandQueryOptions<TData = unknown, TError = unknown, TSelected
   /** Stable cache key for the query. */
   queryKey: QueryKey;
   /** Function that loads query data. */
-  queryFn: () => Promise<TData> | TData;
+  queryFn: (context: {
+    readonly client: IslandQueryClient;
+    readonly queryKey: never;
+    readonly signal: AbortSignal;
+    readonly meta: Record<string, unknown> | undefined;
+  }) => Promise<TData> | TData;
+  /** Allow a server-prefetched stream to reconnect when the island mounts. */
+  refetchOnMount?: boolean | 'always';
+  /** Control reuse of unchanged values during cache updates. */
+  structuralSharing?: boolean | ((oldData: unknown, newData: unknown) => unknown);
   /** Initial data supplied from a Fresh server loader. */
   initialData?: TData;
   /** Timestamp when the server loaded `initialData`, used to preserve its cache age. */

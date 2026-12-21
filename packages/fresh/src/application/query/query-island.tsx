@@ -13,7 +13,6 @@
 
 import { QueryClientContext, QueryClientProvider } from '@tanstack/preact-query';
 import { useContext, useRef } from 'preact/hooks';
-import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import { createIslandQueryClient, getIslandQueryClient } from './query-client.ts';
 import type { IslandQueryClient, QueryIslandChildren } from './query-types.ts';
 
@@ -47,24 +46,16 @@ export interface QueryIslandProps {
  * ```
  */
 export function QueryIsland({ children, queryClient }: QueryIslandProps): object {
-  const inheritedClient = useContext(QueryClientContext);
-  const serverClientRef = useRef<IslandQueryClient | undefined>(undefined);
+  const client = useIslandClient(queryClient);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
-  let client: IslandQueryClient;
-  if (queryClient) {
-    client = queryClient;
-  } else if (inheritedClient) {
-    client = inheritedClient;
-  } else if (IS_BROWSER) {
-    client = getIslandQueryClient();
-  } else {
-    serverClientRef.current ??= createIslandQueryClient();
-    client = serverClientRef.current;
-  }
-
-  return (
-    <QueryClientProvider client={client}>
-      {children}
-    </QueryClientProvider>
-  );
+/** Resolve the same client in either nesting order without conditional hooks. */
+export function useIslandClient(explicit?: IslandQueryClient): IslandQueryClient {
+  const inherited = useContext(QueryClientContext);
+  const fallback = useRef<IslandQueryClient | undefined>(undefined);
+  if (explicit) return explicit;
+  if (inherited) return inherited;
+  if (typeof document !== 'undefined') return getIslandQueryClient();
+  return fallback.current ??= createIslandQueryClient();
 }

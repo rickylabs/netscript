@@ -103,7 +103,7 @@ store and dedup spans:
 // apps/dashboard/routes/(dashboard)/dashboard/orders/index.tsx
 import { definePage } from '@app/utils.ts';
 import { dehydrateQueryClient } from '@netscript/fresh/query';
-import { createNetScriptQueryClient } from '@netscript/sdk/query-client';
+import { createSsrQueryClient } from '@netscript/fresh/query/ssr';
 import { ordersQueries } from '@app/lib/orders.ts';
 import { routes } from '@app/router.ts';
 import OrdersQueryIsland from './(_islands)/OrdersQueryIsland.tsx';
@@ -123,7 +123,7 @@ export const ordersListPage = definePage()
     });
   })
   .withResource('dehydratedQuery', async (ctx) => {
-    const queryClient = createNetScriptQueryClient();
+    await using queryClient = createSsrQueryClient({ signal: ctx.signal });
     await queryClient.prefetchQuery(ordersQueries.list.queryOptions({
       limit: ctx.search.limit,
       offset: ctx.search.offset,

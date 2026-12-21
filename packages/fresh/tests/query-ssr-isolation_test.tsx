@@ -1,4 +1,10 @@
-import { assert, assertEquals, assertNotStrictEquals, assertStringIncludes } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertNotStrictEquals,
+  assertStringIncludes,
+  assertThrows,
+} from '@std/assert';
 import { fromFileUrl } from '@std/path';
 import { QueryClient } from '@tanstack/query-core';
 import { useRef } from 'preact/hooks';
@@ -131,14 +137,7 @@ Deno.test(
     assertEquals(capturedClients.length, 2);
     assertNotStrictEquals(capturedClients[0], capturedClients[1]);
 
-    // Direct calls to getIslandQueryClient() during SSR must also be isolated
-    // and never populate a process-wide module singleton.
-    const firstDirect = getIslandQueryClient();
-    firstDirect.setQueryData(['ssr-direct-leak-check'], 'secret-from-first-call');
-    const secondDirect = getIslandQueryClient();
-
-    assertNotStrictEquals(firstDirect, secondDirect);
-    assertEquals(secondDirect.getQueryData(['ssr-direct-leak-check']), undefined);
+    assertThrows(() => getIslandQueryClient(), Error, 'requires a browser');
   },
 );
 
@@ -200,23 +199,6 @@ Deno.test(
       return <p>{data ?? 'EMPTY'}</p>;
     }
 
-    // Regression contract: on the server, getIslandQueryClient() returns an
-    // isolated throwaway client that is NOT connected to <QueryIsland>.
-    function ThrowawayClientInner(
-      { state }: { readonly state: DehydratedState },
-    ): object {
-      const hydrated = useRef(false);
-      if (!hydrated.current) {
-        hydrateFromDehydrated(getIslandQueryClient(), state);
-        hydrated.current = true;
-      }
-      const { data } = useIslandQuery<string>({
-        queryKey: probeKey,
-        queryFn: () => Promise.resolve('fetched'),
-      });
-      return <p>{data ?? 'EMPTY'}</p>;
-    }
-
     const contextHtml1 = renderToString(
       <QueryIsland>
         <ContextHydratedInner state={makeDehydratedState('ROW-context')} />
@@ -232,14 +214,11 @@ Deno.test(
     );
     assertEquals(contextHtml2, '<p>EMPTY</p>');
 
-    // Hydrating into getIslandQueryClient() during SSR never reaches the active
-    // <QueryIsland> render client (proving getIslandQueryClient() is not the SSR render client).
-    const throwawayHtml = renderToString(
-      <QueryIsland>
-        <ThrowawayClientInner state={makeDehydratedState('ROW-throwaway')} />
-      </QueryIsland>,
+    assertThrows(
+      () => hydrateFromDehydrated(getIslandQueryClient(), makeDehydratedState('ROW-throwaway')),
+      Error,
+      'requires a browser',
     );
-    assertEquals(throwawayHtml, '<p>EMPTY</p>');
   },
 );
 
@@ -292,7 +271,7 @@ Deno.test(
     );
 
     assertStringIncludes(html, '<span>child</span>');
-    assertEquals(getIslandQueryClient().getQueryData(['boundary-ssr']), undefined);
+    assertThrows(() => getIslandQueryClient(), Error, 'requires a browser');
   },
 );
 
