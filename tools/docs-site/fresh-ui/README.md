@@ -36,7 +36,8 @@ settings, undo, the choice of the command and the copy button.
 | Module                       | Holds                                                                                              |
 | ---------------------------- | -------------------------------------------------------------------------------------------------- |
 | `builder-page.ts`            | The HTML of the page, from the catalog. `SETTING_GROUPS` lists the groups and rows of the settings |
-| `builder-state.ts`           | The choices of the reader: history, locks, shuffle and search. Plain functions without a document  |
+| `builder-state.ts`           | History, locks and shuffle. Plain functions without a document                                     |
+| `builder-search.ts`          | Finds matching settings and restores the panel when cleared. Loads on the first search             |
 | `builder-panel.ts`           | One open group at a time, the search field, the list of all themes and the code field              |
 | `builder-narrow.ts`          | The order of the page on a narrow screen, and the part of the preview that stays visible           |
 | `builder.ts`                 | Connects the page, the state and the preview                                                       |
@@ -140,5 +141,7 @@ preview inventory.
    that goes back to the theme. Add it to shuffle in `builder-state.ts`.
 3. Let the preview draw it, so that the page shows what the commands write.
 
-`COMPONENT_STYLES` lists the component styles that a theme code can name. Utility is the only one.
+The preset names its component style. The preview loads the same stylesheets that `ui:apply` adds
+to the app. Bloom, Brutal, Cupertino, Fluent, Liquid, Tactile and Tonal each have their own style. Other presets
+use the shared Utility rules.
 A code with an unknown setting or value fails with a message. The builder never drops a part of it.

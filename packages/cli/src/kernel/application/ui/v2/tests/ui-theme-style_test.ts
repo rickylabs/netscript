@@ -71,17 +71,7 @@ async function app(source = registry()) {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
-  const tokenEngine: TokenEnginePort = {
-    defaults: () =>
-      Promise.resolve({
-        preset: 'plain',
-        presets: ['plain', 'own', 'cupertino', 'ledger'],
-        sources: {},
-      }),
-    outputFiles: () => Promise.resolve(['tokens.css']),
-    build: ({ preset }) =>
-      Promise.resolve({ preset: preset!, files: { 'tokens.css': `${preset}:tokens.css` } }),
-  };
+  const tokenEngine = testTokens();
   const deps = {
     fs,
     tokenEngine,
@@ -90,6 +80,37 @@ async function app(source = registry()) {
   const apply = (preset: string, only?: string) =>
     applyUiPreset({ root: '/app', preset, only }, deps);
   return { fs, deps, apply };
+}
+
+function testTokens(): TokenEnginePort {
+  return {
+    defaults: () =>
+      Promise.resolve({
+        preset: 'plain',
+        presets: [
+          'plain',
+          'own',
+          'cupertino',
+          'tonal',
+          'fluent',
+          'liquid',
+          'bloom',
+          'brutal',
+          'tactile',
+          'ledger',
+        ],
+        sources: {},
+      }),
+    outputFiles: () => Promise.resolve(['tokens.css', 'theme-preset.json']),
+    build: ({ preset }) =>
+      Promise.resolve({
+        preset: preset!,
+        files: {
+          'tokens.css': `${preset}:tokens.css`,
+          'theme-preset.json': JSON.stringify({ id: preset }),
+        },
+      }),
+  };
 }
 
 Deno.test('a theme brings its component style, and another theme takes it away again', async () => {
@@ -238,4 +259,86 @@ Deno.test('a style cannot add CSS to a component without a stylesheet', async ()
     Error,
     'needs exactly one stylesheet in: button',
   );
+});
+
+Deno.test('the built-in styles add their rules to the installed files and switch back cleanly', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  const install = (...names: string[]) => installUiRegistry({ root: '/app', names }, { fs });
+  const apply = (preset: string) =>
+    applyUiPreset({ root: '/app', preset }, { fs, tokenEngine: testTokens() });
+  const path = '/app/assets/layouts.css';
+  await install('sidebar-shell', 'responsive-table', 'button');
+  const layouts = await fs.readFile(path);
+  const table = await fs.readFile('/app/assets/ui/responsive-table.css');
+  const button = await fs.readFile(CSS);
+  for (
+    const style of [
+      'style-bloom',
+      'style-brutal',
+      'style-tactile',
+      'style-cupertino',
+      'style-fluent',
+      'style-liquid',
+      'style-tonal',
+    ]
+  ) {
+    const preset = style.slice(6);
+    assertEquals((await apply('ns2_' + preset)).style, style);
+    assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).id, preset);
+    assertEquals((await readUiConfig('/app', fs)).style, style);
+    assertEquals((await readUiLock('/app', fs))!.items[style].files, []);
+    const installed = await fs.readFile(path);
+    assertEquals(installed.startsWith(layouts.trimEnd()), true);
+    assertEquals(installed.includes('var(--ns-aurora-1)'), style === 'style-cupertino');
+    assertEquals(installed.includes('var(--ns-space-24) minmax(0, 1fr)'), style === 'style-tonal');
+    assertStringIncludes(
+      await fs.readFile('/app/assets/ui/responsive-table.css'),
+      "[data-state='selected']",
+    );
+    const styledButton = await fs.readFile(CSS);
+    if (style === 'style-tactile') {
+      assertStringIncludes(installed, '--ns-tactile-inset-shade');
+      assertStringIncludes(styledButton, '--ns-tactile-convex-start');
+    } else if (style === 'style-brutal') {
+      assertStringIncludes(installed, '--ns-block-yellow');
+      assertStringIncludes(styledButton, '--ns-ink-fg');
+    } else if (style === 'style-bloom') {
+      assertStringIncludes(installed, '--ns-bloom-line');
+      assertStringIncludes(styledButton, '--ns-bloom-peach');
+    } else if (style === 'style-fluent') {
+      assertStringIncludes(installed, '--ns-fluent-mica-tint');
+      assertStringIncludes(styledButton, '--ns-fluent-elevation-accent-bottom');
+    } else if (style === 'style-liquid') {
+      assertStringIncludes(installed, '--ns-liquid-material-glass-sidebar');
+      assertStringIncludes(styledButton, '--ns-liquid-on-accent-rim');
+    } else {
+      assertEquals(styledButton, button);
+    }
+  }
+  assertEquals((await apply('ledger')).style, 'style-utility');
+  assertEquals(await fs.readFile(path), layouts);
+  assertEquals(await fs.readFile('/app/assets/ui/responsive-table.css'), table);
+});
+
+Deno.test('a standalone field stylesheet follows style changes and protects local edits', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  const install = (name: string) => installUiRegistry({ root: '/app', names: [name] }, { fs });
+  const path = '/app/assets/ui/form-control-styles.css';
+  await install('form-control-styles');
+  const shared = await fs.readFile(path);
+  await install('style-fluent');
+  const fluent = await fs.readFile(path);
+  assertStringIncludes(fluent, '--ns-fluent-control-input-active');
+  await install('style-utility');
+  assertEquals(await fs.readFile(path), shared);
+  await install('style-fluent');
+  const edited = fluent + '/* App changes */\n';
+  await fs.writeFile(path, edited);
+  await assertRejects(() => install('style-utility'), UiRegistryConflictError);
+  assertEquals(await fs.readFile(path), edited);
+  assertEquals((await readUiConfig('/app', fs)).style, 'style-fluent');
 });

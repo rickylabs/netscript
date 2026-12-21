@@ -71,7 +71,7 @@ function BlockContent({ block, choices }: Pick<CodeViewProps, 'block' | 'choices
   switch (block.type) {
     case 'files':
       return block.files.length > 1
-        ? <FileTabs id={block.id} files={block.files} />
+        ? <FileTabs id={block.id} files={block.files} initialRuntime={block.initialRuntime} />
         : <SingleFile file={block.files[0]} choices={choices} />;
     case 'changes':
       return <Changes file={block.file} versions={block.versions} />;
@@ -86,18 +86,31 @@ function SingleFile({ file, choices }: { file: CodeFile; choices?: Choices }): V
       {file.name && (
         <Head name={file.name} kind={file.kind}>
           {choices && <CommandChoices choices={choices} />}
+          <WrapButton />
           <CopyButton />
         </Head>
       )}
       <Lines name={file.name} lines={file.lines} />
-      {!file.name && <CopyButton />}
+      {!file.name && (
+        <>
+          <WrapButton />
+          <CopyButton />
+        </>
+      )}
     </>
   );
 }
 
 /** Without a script, the files stand below one another, each with its name. */
-function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VNode {
+function FileTabs(
+  { id, files, initialRuntime }: {
+    id: string;
+    files: readonly CodeFile[];
+    initialRuntime?: string;
+  },
+): VNode {
   const names = files.map(({ name = '' }) => name);
+  const active = Math.max(0, names.indexOf(initialRuntime ?? ''));
   const labelOf = (name: string) => {
     const label = baseName(name);
     return names.filter((other) => baseName(other) === label).length > 1 ? name : label;
@@ -105,7 +118,7 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
   return (
     <>
       <div class='code-block__tabs'>
-        <div role='tablist' aria-label='Files'>
+        <div role='tablist' aria-label={initialRuntime ? 'Runtime' : 'Files'}>
           {names.map((name, index) => (
             <button
               key={name}
@@ -113,15 +126,16 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
               role='tab'
               id={`${id}-tab-${index}`}
               aria-controls={`${id}-file-${index}`}
-              aria-selected={index === 0}
-              tabIndex={index === 0 ? undefined : -1}
+              aria-selected={index === active}
+              tabIndex={index === active ? undefined : -1}
               title={name}
               data-file={name}
             >
-              {labelOf(name)}
+              {initialRuntime ? <span class='docs-raised'>{labelOf(name)}</span> : labelOf(name)}
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </div>
       {files.map((file, index) => (
@@ -131,7 +145,7 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
           role='tabpanel'
           id={`${id}-file-${index}`}
           aria-labelledby={`${id}-tab-${index}`}
-          data-selected={index === 0 || undefined}
+          data-selected={index === active || undefined}
         >
           <Head name={file.name!} kind={file.kind} />
           <Lines name={file.name} lines={file.lines} />
@@ -155,6 +169,7 @@ function Changes(
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </Head>
       <Lines name={file.name} lines={file.lines} signs />
@@ -173,6 +188,7 @@ function Cases({ name, cases }: { name?: string; cases: readonly ExampleCase[] }
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </Head>
       {cases.map(({ label, lines, error }, index) => (
@@ -243,10 +259,12 @@ const SIGNS = {
 function Line({ line, sign }: { line: CodeLine; sign?: boolean }): VNode {
   const { tokens, number, focus, change, prompt, id } = line;
   const [mark, label] = change ? SIGNS[change] : ['', ''];
+  const indent = /^ */.exec(tokens[0]?.[0] ?? '')![0].length;
   return (
     <span
       class='code-block__line'
       id={id}
+      style={indent ? `--indent:${indent}` : undefined}
       data-number={number}
       data-prompt={prompt}
       data-focus={focus}
@@ -344,9 +362,40 @@ function LastCheck({ day, version }: { day: string; version: string }): VNode {
   );
 }
 
+export function WrapButton(): VNode {
+  return (
+    <button
+      type='button'
+      class='code-block__action code-block__wrap'
+      aria-label='Wrap lines'
+      title='Wrap lines'
+      aria-pressed='false'
+    >
+      <svg
+        width='20'
+        height='20'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='1.8'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+        aria-hidden='true'
+      >
+        <path d='M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M16 15l-3 3 3 3M3 18h6' />
+      </svg>
+    </button>
+  );
+}
+
 export function CopyButton(): VNode {
   return (
-    <button type='button' class='code-block__copy' aria-label='Copy code' title='Copy code'>
+    <button
+      type='button'
+      class='code-block__action code-block__copy'
+      aria-label='Copy code'
+      title='Copy code'
+    >
       <Glyph name='copy' size={20} />
       <Glyph name='check' size={20} />
     </button>

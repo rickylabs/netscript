@@ -2,29 +2,127 @@
   "sections": [
     {
       "title": "Start",
-      "groups": [{ "title": "Starters", "pages": ["starters/shop"] }]
+      "groups": [
+        {
+          "title": "Getting started",
+          "pages": [
+            "start/create-a-project",
+            "start/project-structure"
+          ]
+        },
+        {
+          "title": "Starters",
+          "pages": [
+            "starters",
+            "starters/shop",
+            "starters/assistant",
+            "starters/analytics"
+          ]
+        },
+        {
+          "title": "Benchmarks",
+          "pages": [
+            "benchmarks"
+          ]
+        }
+      ]
     },
-    { "title": "Learn", "groups": [] },
+    {
+      "title": "Learn",
+      "groups": []
+    },
     {
       "title": "Guides",
       "groups": [
         {
-          "title": "Services and contracts",
-          "pages": ["guides/apis/define-a-contract", "guides/apis/handle-a-missing-record"]
+          "title": "Guides",
+          "pages": [
+            "guides",
+            "guides/jobs/run-a-polyglot-task",
+            "guides/ai/build-a-durable-chat",
+            "guides/auth/configure-auth-and-directory",
+            "guides/jobs/sagas-streams-and-triggers",
+            "guides/notifications/send-notifications",
+            "guides/plugins/author-a-plugin",
+            "guides/operations/deploy-and-operate"
+          ]
         },
-        { "title": "Background processing", "pages": ["guides/jobs/run-a-job"] },
-        { "title": "Components and themes", "pages": ["guides/ui/change-the-theme"] }
+        {
+          "title": "Services and contracts",
+          "pages": [
+            "guides/apis/define-a-contract",
+            "guides/apis/handle-a-missing-record"
+          ]
+        },
+        {
+          "title": "Background processing",
+          "pages": [
+            "guides/jobs/run-a-job"
+          ]
+        },
+        {
+          "title": "Components and themes",
+          "pages": [
+            "guides/ui/change-the-theme"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Architecture",
+      "groups": [
+        {
+          "title": "Architecture",
+          "pages": [
+            "architecture",
+            "architecture/services-and-contracts",
+            "architecture/plugins-and-generated-code",
+            "architecture/jobs-workflows-and-streams",
+            "architecture/ai-agents-and-interfaces",
+            "architecture/identity-and-notifications",
+            "architecture/web-and-desktop",
+            "architecture/running-an-application"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Explorer",
+      "groups": [
+        {
+          "title": "System explorer",
+          "pages": [
+            "explore"
+          ]
+        }
       ]
     },
     {
       "title": "Concepts",
-      "groups": [{ "title": "Background processing", "pages": ["concepts/durability"] }]
+      "groups": [
+        {
+          "title": "Background processing",
+          "pages": [
+            "concepts/durability"
+          ]
+        }
+      ]
     },
     {
       "title": "Reference",
       "groups": [
-        { "title": "CLI", "pages": ["reference/cli/service-add"] },
-        { "title": "@netscript/sdk", "pages": ["reference/sdk/client"] }
+        {
+          "title": "CLI",
+          "pages": [
+            "reference/cli/service-add"
+          ]
+        },
+        {
+          "title": "@netscript/sdk",
+          "pages": [
+            "reference/sdk/client"
+          ]
+        }
       ]
     }
   ]

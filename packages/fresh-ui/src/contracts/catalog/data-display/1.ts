@@ -165,6 +165,11 @@ export const data_display_1: readonly ComponentContract[] = [
         'default': true,
         'description': 'False removes the status dot, for example for a plain count.',
       },
+      'preferDot': {
+        'kind': 'boolean',
+        'default': false,
+        'description': 'Let a style use a status dot in place of the decorative icon.',
+      },
       'remove': {
         'kind': 'boolean',
       },
@@ -175,8 +180,7 @@ export const data_display_1: readonly ComponentContract[] = [
       },
       {
         'name': 'dot',
-        'when':
-          'unless dot is false; each theme decides whether to draw it, and an icon takes its place',
+        'when': 'unless dot is false. An icon takes its place unless the style uses preferDot.',
       },
       {
         'name': 'icon',
@@ -209,6 +213,7 @@ export const data_display_1: readonly ComponentContract[] = [
           'outline',
         ],
       },
+      'data-prefer-dot': { 'values': ['true'] },
     },
     'booleans': [
       'dot',

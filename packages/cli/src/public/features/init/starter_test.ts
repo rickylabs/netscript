@@ -9,6 +9,7 @@ import {
 import { walk } from '@std/fs';
 import { fromFileUrl, join, relative } from '@std/path';
 import { StarterRegistry } from '../../../kernel/application/registries/starter-registry.ts';
+import { netscriptJsrSpecifier } from '../../../kernel/constants/jsr-specifiers.ts';
 import { ScaffoldValidationError } from '../../../kernel/domain/errors.ts';
 import type { InitOptions } from '../../../kernel/domain/scaffold/scaffold-options.ts';
 import {
@@ -29,6 +30,24 @@ const defaults: InitOptions = {
   noGit: true,
   noAspire: false,
 };
+
+// The app checks CSS and SVG files that the workspace TypeScript check does not visit.
+async function checkAppFormat(project: string) {
+  const result = await new Deno.Command(Deno.execPath(), {
+    cwd: join(project, 'apps/portal'),
+    args: ['fmt', '--check', '.'],
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  const report = decode(result.stdout) + decode(result.stderr);
+  assert(
+    result.success,
+    report.split('\n').filter((line) => /^(from |error)/.test(line)).join('\n') ||
+      report.slice(-500),
+  );
+}
 
 async function netscript(entrypoint: string, ...args: string[]): Promise<string> {
   const result = await new Deno.Command(Deno.execPath(), {
@@ -121,12 +140,34 @@ Deno.test('init --list-starters prints the registry without creating a project',
   });
 });
 
+Deno.test('published starters import charts from the same release as the CLI', async () => {
+  const parent = join(repository, '.llm/tmp', `charts-${crypto.randomUUID()}`);
+  try {
+    await netscript(
+      'netscript.ts',
+      'reports',
+      '--from',
+      'analytics',
+      '--path',
+      parent,
+      '--yes',
+      '--ci',
+      '--no-git',
+    );
+    const config = JSON.parse(await Deno.readTextFile(join(parent, 'reports/deno.json')));
+    assertEquals(config.imports['@netscript/charts'], netscriptJsrSpecifier('charts'));
+  } finally {
+    await Deno.remove(parent, { recursive: true });
+  }
+});
+
 Deno.test('init creates the complete shop under its current and its earlier name', async () => {
   const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
   try {
     const [shop, earlier] = await Promise.all(['shop', 'showcase'].map(async (from) => {
       const path = join(parent, from);
       const args = ['--from', from, '--app-name', 'portal', '--path', path, '--ci', '--yes'];
+      if (from === 'showcase') args.push('--preset', 'cupertino');
       await netscript('netscript-dev.ts', 'my-shop', ...args, '--no-git');
       const target = join(path, 'my-shop');
       return {
@@ -134,6 +175,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
         tasks: JSON.parse(await Deno.readTextFile(join(target, 'deno.json'))).tasks,
       };
     }));
+    await checkAppFormat(shop.target);
     const read = (path: string) => Deno.readTextFile(join(shop.target, path));
     assert(shop.tasks.setup, 'The documented setup task must exist');
     assert(shop.tasks.netscript, 'The documented CLI task must exist');
@@ -181,6 +223,15 @@ Deno.test('init creates the complete shop under its current and its earlier name
     const order = await read('apps/portal/routes/admin/orders/[id].tsx');
     assertStringIncludes(order, 'OrderFulfilment');
     // The shop installs both the components and their styles in the customer's app.
+    assertStringIncludes(
+      await read('apps/portal/islands/SalesCharts.tsx'),
+      '@netscript/charts/over-time',
+    );
+    assertStringIncludes(await read('apps/portal/client.ts'), 'reports.css');
+    assertStringIncludes(
+      await read('apps/portal/routes/_app.tsx'),
+      '@layer theme, base, ns-chart,',
+    );
     const styles = await read('apps/portal/assets/styles.css');
     const exports = await read('apps/portal/components/ui/mod.ts');
     for (const part of ['facts', 'price', 'product-card', 'quantity']) {
@@ -248,8 +299,23 @@ Deno.test('init creates the complete shop under its current and its earlier name
 
     await testService(join(shop.target, 'services/shop'));
 
-    // The app carries its own name, and no name of the sample that it came from.
-    assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '>my-shop</span>');
+    // Storefront and back office share a brand. Page titles keep the project name.
+    assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '>Forma</span>');
+    assertStringIncludes(await read('apps/portal/routes/admin/index.tsx'), 'Overview | my-shop');
+    assertStringIncludes(await read('apps/portal/static/pictures/studio.svg'), 'data:image/jpeg');
+    assertEquals(
+      JSON.parse(await read('apps/portal/components.json')).settings.primary,
+      '#a33b19',
+    );
+    assertEquals(JSON.parse(await read('apps/portal/tokens.config.json')).preset, 'studio-utility');
+    assertEquals(
+      JSON.parse(
+        await Deno.readTextFile(
+          join(earlier.target, 'apps/portal/tokens.config.json'),
+        ),
+      ).preset,
+      'cupertino',
+    );
     const sampleName = /northwind/i;
     const leftovers: string[] = [];
     const skip = [/[\\/]node_modules$/, /[\\/]my-shop[\\/](?:packages|plugins)$/];
@@ -279,6 +345,7 @@ Deno.test('init creates the complete analytics app for both databases', async ()
         ...['--path', parent, '--ci', '--yes', '--no-git'],
       );
     }));
+    await checkAppFormat(join(parent, 'sqlite'));
     const read = (path: string) => Deno.readTextFile(join(parent, path));
     for (
       const [engine, provider, isolation] of [
@@ -295,6 +362,19 @@ Deno.test('init creates the complete analytics app for both databases', async ()
       }
     }
 
+    assertEquals(
+      JSON.parse(await read('sqlite/apps/portal/components.json')).settings.primary,
+      '#4542c6',
+    );
+    assertEquals(
+      JSON.parse(await read('sqlite/apps/portal/tokens.config.json')).preset,
+      'studio-ledger',
+    );
+    assertStringIncludes(
+      await read('sqlite/apps/portal/routes/(_components)/workspace-frame.tsx'),
+      '>Relay</span>',
+    );
+    assertStringIncludes(await read('sqlite/apps/portal/islands/TrafficCharts.tsx'), 'setCompare');
     // Rankings and the lists in the live report keep their columns on a phone.
     const app = 'sqlite/apps/portal';
     for (
@@ -344,6 +424,7 @@ Deno.test('init creates the complete assistant app for both databases', async ()
         ...['--path', parent, '--ci', '--yes', '--no-git'],
       );
     }));
+    await checkAppFormat(join(parent, 'sqlite'));
     const read = (path: string) => Deno.readTextFile(join(parent, path));
     for (const [engine, provider] of [['sqlite', 'sqlite'], ['postgres', 'postgresql']]) {
       const source = `${engine}/services/assistant/src/adapters`;
@@ -357,6 +438,19 @@ Deno.test('init creates the complete assistant app for both databases', async ()
       }
     }
 
+    assertEquals(
+      JSON.parse(await read('sqlite/apps/portal/components.json')).settings.primary,
+      '#08705b',
+    );
+    assertEquals(
+      JSON.parse(await read('sqlite/apps/portal/tokens.config.json')).preset,
+      'studio-cloud',
+    );
+    assertStringIncludes(
+      await read('sqlite/apps/portal/routes/(_components)/workspace-frame.tsx'),
+      '>Cove</span>',
+    );
+    assertStringIncludes(await read('sqlite/apps/portal/static/cove.svg'), '<svg');
     // Every page of a chat, a note or a task is behind the middleware that asks for a sign-in.
     assertEquals(await routesOutside('(signed-in)', join(parent, 'sqlite/apps/portal/routes')), [
       '_app.tsx',

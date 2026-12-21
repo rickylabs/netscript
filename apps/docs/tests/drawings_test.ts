@@ -27,7 +27,7 @@ Deno.test('the lists of a command have the starters and themes of the CLI', asyn
 });
 
 Deno.test('the home page names the number of themes that the CLI has', async () => {
-  const [, count] = /NetScript has (\d+) themes/.exec(await readText('index.md')) ?? [];
+  const [, count] = /(\d+) presets and ns2\\?_/.exec(await readText('index.md')) ?? [];
   assertEquals(Number(count), THEME_COUNT);
 });
 

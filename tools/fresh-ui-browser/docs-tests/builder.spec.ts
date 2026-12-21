@@ -204,6 +204,18 @@ test('one group is open after the first click, and its header stays in place', a
   await expect(group('color').locator('> summary')).toContainText('1 changed');
 });
 
+test('the theme stays editable when settings search cannot load', async ({ page }) => {
+  await page.route(/\/builder-search-[^/]+\.js$/, (route) => route.abort());
+  const find = page.getByRole('searchbox', { name: 'Find a setting' });
+  const result = page.locator('[data-find-result]');
+  await find.fill('icon');
+  await expect(result).toContainText('Search could not load');
+  await find.press('Escape');
+  await expect(result).toBeEmpty();
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud');
+});
+
 test('search shows matching settings and puts the panel back', async ({ page }) => {
   const find = page.getByRole('searchbox', { name: 'Find a setting' });
   const result = page.locator('[data-find-result]');
@@ -971,6 +983,52 @@ test('a locked shape goes along to another theme', async ({ page }) => {
   await expect(code(page)).toHaveValue('ns2_studio-utility.density-comfortable.shadows-float');
 });
 
+test('brand areas replace translucent backgrounds with the selected colors', async ({ page }) => {
+  for (const theme of ['bloom', 'cupertino', 'liquid', 'fluent']) {
+    const preset = `ns2_${theme}.sidebar-brand.topbar-brand`;
+    await openCode(page, preset);
+    await expect(code(page)).toHaveValue(preset);
+    await expect(preview(page)).toHaveAttribute('data-preset', theme);
+    for (const area of ['sidebar', 'topbar']) {
+      const surface = preview(page).locator(`.ns-dashboard__${area}`).first();
+      const swatch = page.locator(`[data-area-chip][data-area="${area}"] i`);
+      await expect.poll(async () => {
+        const color = (node: Element) => getComputedStyle(node).backgroundColor;
+        return await surface.evaluate(color) === await swatch.evaluate(color);
+      }, { message: `${theme} ${area} should match its swatch` }).toBe(true);
+    }
+  }
+});
+
+test('Tactile top bar buttons use the brand colors on hover and press', async ({ page }) => {
+  await openCode(page, 'ns2_tactile.topbar-brand');
+  await expect(code(page)).toHaveValue('ns2_tactile.topbar-brand');
+  await page.goto((await page.locator('[data-full-page]').getAttribute('href'))!);
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  const button = page.locator('.ns-dashboard__topbar').getByRole('button', {
+    name: 'Notifications',
+  });
+  const fill = (state: string) =>
+    button.evaluate((node, state) => {
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = getComputedStyle(node).getPropertyValue(
+        `--ns-button-quiet-${state}`,
+      );
+      return sample.style.backgroundColor;
+    }, state);
+  await expect(button).toHaveCSS('background-image', /linear-gradient/);
+  await button.hover();
+  await expect(button).toHaveCSS('background-image', 'none');
+  await expect(button).toHaveCSS('background-color', await fill('hover'));
+  await page.mouse.down();
+  try {
+    await expect(button).toHaveCSS('background-image', 'none');
+    await expect(button).toHaveCSS('background-color', await fill('active'));
+  } finally {
+    await page.mouse.up();
+  }
+});
+
 test('the area picker keeps the top bar and its matching swatch in view', async ({ page }) => {
   await pick(page, 'theme', 'studio-cloud');
   await openRow(page, 'topbar');
@@ -1379,16 +1437,26 @@ test('JSON preview, paste, edit, download and file import keep the document loca
   const doc = {
     version: 2,
     theme: 'studio-cloud',
-    settings: { primary: '#0f7a5a', icons: 'sharp' },
+    settings: {
+      primary: '#0f7a5a',
+      sidebar: 'brand',
+      topbar: 'dark',
+      scheme: 'light',
+      errors: 'orange',
+      icons: 'sharp',
+    },
   };
   const hash = '#theme=' + encodeURIComponent(JSON.stringify(doc));
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.method() + ' ' + request.url()));
   await page.goto('create/' + hash);
-  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0f7a5a.icons-sharp');
+  const base =
+    'ns2_studio-cloud.primary-0f7a5a.sidebar-brand.topbar-dark.scheme-light.errors-orange';
+  await expect(code(page)).toHaveValue(base + '.icons-sharp');
+  await expect(preview(page)).toHaveAttribute('data-scheme', 'light');
   await expect(preview(page)).toHaveAttribute('data-icons', 'sharp');
   await pick(page, 'icons', 'minimal');
-  const edited = 'ns2_studio-cloud.primary-0f7a5a.icons-minimal';
+  const edited = base + '.icons-minimal';
   await expect(code(page)).toHaveValue(edited);
   const link = new URL(page.url());
   expect(link.searchParams.has('preset')).toBe(false);
@@ -1404,14 +1472,20 @@ test('JSON preview, paste, edit, download and file import keep the document loca
   expect(file.suggestedFilename()).toBe('studio-cloud.json');
   await openCode(page, JSON.stringify({ version: 2, theme: 'tonal', settings: {} }));
   await expect(code(page)).toHaveValue('ns2_tonal');
+  const config = page.locator('[data-written-config]');
+  await expect(config).toContainText('"style": "style-tonal"');
+  await expect(preview(page)).toHaveAttribute('data-component-style', 'style-tonal');
   const choose = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Open JSON file' }).click();
   await (await choose).setFiles(await file.path());
   await expect(code(page)).toHaveValue(edited);
+  await expect(config).toContainText('"style": "style-utility"');
+  await expect(preview(page)).toHaveAttribute('data-component-style', 'style-utility');
   await expect(preview(page)).toHaveAttribute('data-icons', 'minimal');
   await page.getByRole('button', { name: 'Undo', exact: true }).filter({ visible: true }).first()
     .click();
   await expect(code(page)).toHaveValue('ns2_tonal');
+  await expect(preview(page)).toHaveAttribute('data-component-style', 'style-tonal');
   await page.locator('[data-theme-file]').setInputFiles(await file.path());
   await expect(code(page)).toHaveValue(edited);
   await openCode(page, JSON.stringify({ ...doc, settings: { icons: 'unknown' } }));

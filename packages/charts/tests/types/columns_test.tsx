@@ -8,11 +8,19 @@ import { createChart } from '../../src/axis/create-chart.ts';
 import { createMark } from '../../src/axis/create-mark.ts';
 import type { ChartContent } from '../../src/domain/content.ts';
 import type { ChartSettings, FormOf } from '../../src/domain/questions.ts';
+import { Flow } from '../../src/plots/flow.tsx';
+import { Radar } from '../../src/plots/radar.tsx';
 import { Scatter } from '../../src/plots/scatter.tsx';
+import { Swarm } from '../../src/plots/swarm.tsx';
+import { Cohort } from '../../src/questions/cohort.tsx';
+import { Compare } from '../../src/questions/compare.tsx';
+import { Days } from '../../src/questions/days.tsx';
 import { Funnel } from '../../src/questions/funnel.tsx';
 import { Goal } from '../../src/questions/goal.tsx';
+import { Hours } from '../../src/questions/hours.tsx';
 import { OverTime } from '../../src/questions/over-time.tsx';
 import { Ranking } from '../../src/questions/ranking.tsx';
+import { Rows } from '../../src/questions/rows.tsx';
 import { Share } from '../../src/questions/share.tsx';
 import { Spread } from '../../src/questions/spread.tsx';
 import { Trend } from '../../src/questions/trend.tsx';
@@ -140,6 +148,39 @@ export const columns = (): ChartContent[] => [
   <Goal title='Seats' goal={20} />,
   // @ts-expect-error A yes or a no is not a value.
   <Trend values={[true]} />,
+
+  // A matrix has two names, a calendar a moment, and a comparison two values.
+  <Hours {...rows} row='team' column={(row) => row.team} />,
+  <Cohort {...rows} row='team' column='team' value='amount' />,
+  <Days {...rows} day='day' focus={(row) => row.team === 'Support'} />,
+  <Days {...rows} day={(row) => new Date(row.team)} />,
+  <Compare {...rows} before='answers' />,
+  <Rows {...rows} parts={[{ value: 'answers', label: 'Answers' }]} />,
+  <Radar title='Quality' measures={['Speed']} series={[{ name: 'Now', values: [null] }]} />,
+  <Flow title='Ways' links={[{ from: 'a', to: 'b', value: 1 }]} />,
+  <Swarm title='Times' groups={[{ name: 'Now', values: [1] }]} />,
+  // @ts-expect-error A moment is not a name.
+  <Hours {...rows} row='day' column='team' />,
+  // @ts-expect-error A value is not a name.
+  <Cohort {...rows} row='team' column='invitations' />,
+  // @ts-expect-error The question has no such form.
+  <Cohort {...rows} row='team' column='team' form='clock' />,
+  // @ts-expect-error A name is not a day.
+  <Days {...rows} day='team' />,
+  // @ts-expect-error The function returns a text.
+  <Days {...rows} day={(row) => row.team} />,
+  // @ts-expect-error A comparison needs the earlier value.
+  <Compare {...rows} />,
+  // @ts-expect-error A moment is not a value.
+  <Compare {...rows} before='day' />,
+  // @ts-expect-error A name is not a part.
+  <Rows {...rows} parts={[{ value: 'team', label: 'Team' }]} />,
+  // @ts-expect-error A theme has eight colors.
+  <Flow title='Ways' links={[]} tone={() => 9} />,
+  // @ts-expect-error A text is not a value.
+  <Radar title='Quality' measures={['Speed']} series={[{ name: 'Now', values: ['1'] }]} />,
+  // @ts-expect-error A single value is not a missing one.
+  <Swarm title='Times' groups={[{ name: 'Now', values: [null] }]} />,
 ];
 
 /** A form and a setting are names that the package knows. */

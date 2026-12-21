@@ -39,6 +39,17 @@ export function describe({ frontMatter: { task, when } }: Page): string {
 
 /** The nodes of a block without its role. The name of a file goes into the first line of its code. */
 function writeBlock({ role, notes, nodes, part }: Block): readonly RootContent[] {
+  const [first, ...rest] = nodes;
+  if (notes['version-source'] === 'receipt' && first?.type === 'paragraph') {
+    return [
+      {
+        type: 'html',
+        value: '<!-- copy-ok: version Measured versions from the benchmark receipts. -->',
+      },
+      first,
+      ...rest,
+    ];
+  }
   switch (role) {
     case 'code':
       return nodes.flatMap((node) => expandCode(node, notes.file));
@@ -182,7 +193,6 @@ function diffLinesToText(lines: readonly CodeLine[]): string {
     return prefix + tokens.map(([text]) => text).join('');
   }).join('\n');
 }
-
 /** `parts.ts` accepts a callout of paragraphs only, so this filter drops nothing. */
 function isBlock(node: RootContent): node is BlockContent {
   return ['blockquote', 'code', 'list', 'paragraph', 'table'].includes(node.type);

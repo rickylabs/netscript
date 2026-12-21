@@ -13,6 +13,7 @@ const TEXT_FONT = 'fonts/host-grotesk-latin.woff2';
 /** The document around every page. */
 export default function App({ Component, url }: { Component: ComponentType; url: URL }): VNode {
   const page = findPage(url);
+  const builder = page?.builder;
   const styles = page && site.styles?.[page.key];
   return (
     <html lang='en' data-theme='netscript' data-scheme='light'>
@@ -21,6 +22,11 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <meta name='viewport' content='width=device-width, initial-scale=1' />
         {site.preview && <meta name='robots' content='noindex' />}
         <meta name='netscript-version' content={site.version} />
+        {builder && (
+          <style>
+            {'.docs-builder{--docs-topbar-height:var(--docs-header)}@media(min-width:1200px){.docs-builder{padding-right:var(--docs-page)}}.ns-sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}'}
+          </style>
+        )}
         <title>{titleOf(page)}</title>
         {page && <meta name='description' content={page.frontMatter.task} />}
         <link

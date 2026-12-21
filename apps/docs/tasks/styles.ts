@@ -1,3 +1,4 @@
+import { roles } from '../content/diagrams/svg.ts';
 /**
  * Removes the styles that no page can use.
  *
@@ -15,14 +16,30 @@ export const ONE_THEME: Styles = {
     plugins: [{
       postcssPlugin: 'docs:one-theme',
       Rule(rule) {
-        if (rule.selector.startsWith(":root:where([data-theme='studio")) rule.remove();
+        // RelatedPages uses only the Card root, and CalloutBox omits actions and close buttons.
+        if (
+          rule.selectors.every((selector) =>
+            /\.ns-(?:card|panel)__/.test(selector) ||
+            selector.includes('.ns-alert__close') ||
+            selector.includes('.ns-alert__actions')
+          )
+        ) {
+          rule.remove();
+          return;
+        }
+        if (rule.selector.includes("[data-theme='studio")) rule.remove();
       },
     }],
   },
 };
 
-/** The values that the markup of an icon reads. `tests/layout_test.tsx` finds a missing one. */
-const READ_BY_ICONS = ['--ns-icon-stroke-width'];
+/** Values read by icon markup, inline diagrams, lazy drawing styles, and the theme builder stylesheet. */
+const EXTERNAL_VALUES = [
+  '--ns-icon-stroke-width',
+  '--ns-input-border',
+  '--ns-radius-input',
+  ...Object.values(roles).map((name) => '--ns-' + name),
+];
 
 /** The values that the drawings and the styles of single pages read. */
 export async function readValueNames(...paths: readonly string[]): Promise<readonly string[]> {
@@ -58,7 +75,7 @@ export function usedValues(readers: readonly string[]): Plugin {
 
 /** A value can be the only reader of another one, so the search repeats until nothing changes. */
 export function removeUnusedValues(css: string, readers: readonly string[] = []): string {
-  const used = new Set([...READ_BY_ICONS, ...readers]);
+  const used = new Set([...EXTERNAL_VALUES, ...readers]);
   for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
   const result = css.replace(
     /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,

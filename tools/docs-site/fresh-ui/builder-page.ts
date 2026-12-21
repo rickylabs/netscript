@@ -8,32 +8,34 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
-  AREA_CHOICES,
-  BORDER_CHOICES,
-  BRAND_CHOICES,
-  COMPONENT_STYLES,
   type ComponentCatalog,
-  CORNER_CHOICES,
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
-  DENSITY_CHOICES,
-  ERROR_CHOICES,
-  GRAY_CHOICES,
-  GROUND_CHOICES,
+  DEFAULT_STYLE,
   ICON_LIBRARIES,
-  LINE_CHOICES,
   PRESET_GROUPS,
   type PresetChoice,
   presetGroup,
   type PresetSwatch,
-  SCHEME_CHOICES,
   SCREENS,
   SCREENS_URL,
+} from './catalog.ts';
+import {
+  AREA_CHOICES,
+  BORDER_CHOICES,
+  BRAND_CHOICES,
+  CORNER_CHOICES,
+  DENSITY_CHOICES,
+  ERROR_CHOICES,
+  GRAY_CHOICES,
+  GROUND_CHOICES,
+  LINE_CHOICES,
+  SCHEME_CHOICES,
   SHADOW_CHOICES,
   type SurfaceChoice,
   TINT_CHOICES,
-} from './catalog.ts';
+} from './color-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
 import { previewAssets, type ReferencePage } from './render.ts';
 import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
@@ -227,9 +229,11 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
       e(preset.id)
     }"${preset.id === current.id ? ' checked' : ''} data-code="${e(preset.code)}" data-label="${
       e(label(preset))
-    }" data-language="${e(preset.language)}" data-words="${
-      e(`${label(preset)} ${preset.id} ${preset.accent}`)
-    }"${preset.checkedPairs ? ` data-checked-pairs="${preset.checkedPairs}"` : ''}${
+    }"${preset.style ? ` data-style="${e(preset.style)}"` : ''} data-language="${
+      e(preset.language)
+    }" data-words="${e(`${label(preset)} ${preset.id} ${preset.accent}`)}"${
+      preset.checkedPairs ? ` data-checked-pairs="${preset.checkedPairs}"` : ''
+    }${
       preset.swatch
         ? ` data-primary="${e(preset.swatch.light.primary)}" data-primary-dark="${
           e(preset.swatch.dark.primary)
@@ -873,7 +877,7 @@ function commandSection(cli: string, preset: PresetChoice): string {
         ],
         [
           code('components.json'),
-          `<code data-written-config>"style": "${COMPONENT_STYLES[0].id}"</code>`,
+          `<code data-written-config>"style": "${e(preset.style ?? DEFAULT_STYLE)}"</code>`,
         ],
         [code('fresh-ui.lock.json'), 'The state of each file, for later updates.'],
         [

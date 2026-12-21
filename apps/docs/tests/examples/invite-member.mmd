@@ -1,0 +1,9 @@
+sequenceDiagram
+  participant web as Web app
+  participant members
+  participant db as Database
+  web->>members: POST /members/invitations
+  members->>members: Check session, access, size and input
+  members->>db: Read the member by email
+  db-->>members: Maya Rossi
+  members-->>web: 409 ALREADY_MEMBER

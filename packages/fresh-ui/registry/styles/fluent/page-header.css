@@ -1,0 +1,9 @@
+.ns-page-header .ns-page-header__heading:has(.ns-page-header__actions) {
+  flex-direction: column;
+  align-items: start;
+  gap: var(--ns-space-4);
+}
+
+.ns-page-header .ns-page-header__intro {
+  gap: var(--ns-space-1);
+}

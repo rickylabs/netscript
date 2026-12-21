@@ -40,6 +40,7 @@ export function Totals(
 ) {
   return (
     <Facts>
+      <Facts.Row label='Subtotal'><Price amount={amount} currency={currency} locale={locale} /></Facts.Row>
       <Facts.Row label='Shipping'>Free</Facts.Row>
       <Facts.Row label={label} strong>
         <Price amount={amount} currency={currency} locale={locale} />

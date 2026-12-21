@@ -3,7 +3,7 @@ import { dirname, join } from '@std/path';
 import { writeLlmsIndex, writePageList } from '../content/agent-files.ts';
 import { compareCopy } from '../content/compare-copies.ts';
 import { writeCopy } from '../content/copies.ts';
-import { pageAddress } from '../content/links.ts';
+import { GENERATED_KEYS, pageAddress } from '../content/links.ts';
 import type { Page } from '../content/page.ts';
 import { Problems } from '../content/problems.ts';
 import type { Site } from '../content/site.ts';
@@ -44,6 +44,7 @@ export function generatedPages(site: Site, reference: ReferenceResult): readonly
     baseUrl: site.baseUrl,
     sourceUrl: sourceAddress(site.version),
     pages: site.pages,
+    separateWritten: true,
   }).map((page): Page => {
     if (!written.has(page.key)) return page;
     const isCommand = page.frontMatter.type === 'command';
@@ -61,18 +62,20 @@ export function generatedPages(site: Site, reference: ReferenceResult): readonly
 }
 
 /** Write the files into `directory`, which already has the HTML. Returns a summary for the log. */
-export async function writeAgentFiles(site: Site, directory: string): Promise<string> {
+export async function writeAgentFiles(
+  site: Site,
+  directory: string,
+  reference: ReferenceResult,
+  generated: readonly Page[],
+): Promise<string> {
   const started = performance.now();
-  const reference = await readRecords();
-  assertUses(site.pages, reference);
-  const generated = generatedPages(site, reference);
   const copies = new Map<string, string>();
   const write = async (file: string, text: string) => {
     const path = join(directory, file);
     await Deno.mkdir(dirname(path), { recursive: true });
     await Deno.writeTextFile(path, text);
   };
-  for (const page of [...site.pages, ...generated]) {
+  for (const page of site.pages) {
     const copy = writeCopy(page, site.baseUrl);
     copies.set(page.key, copy);
     await write(join(page.key, 'index.md'), copy);
@@ -83,7 +86,16 @@ export async function writeAgentFiles(site: Site, directory: string): Promise<st
     const address = new URL(pageAddress(site.baseUrl, key), site.baseUrl).href;
     differences.push(...compareCopy(html, copies.get(key)!, address));
   }
-  const missingDestinations = await checkGeneratedLinks(generated, copies, site.baseUrl, directory);
+  const records = new Set(generated.map(({ key }) => key));
+  const generatedPages = site.pages.filter(({ key }) =>
+    records.has(key) || GENERATED_KEYS.has(key)
+  );
+  const missingDestinations = await checkGeneratedLinks(
+    generatedPages,
+    copies,
+    site.baseUrl,
+    directory,
+  );
   differences.push(...missingDestinations);
   if (differences.length) {
     throw new Error(
@@ -96,7 +108,7 @@ export async function writeAgentFiles(site: Site, directory: string): Promise<st
     baseUrl: site.baseUrl,
     currentSiteUrl: site.preview ? site.currentSiteUrl : undefined,
     version: site.version,
-    pages: site.pages,
+    pages: site.pages.filter(({ key }) => !records.has(key)),
     reference: generated,
   });
   await write('llms.txt', index);

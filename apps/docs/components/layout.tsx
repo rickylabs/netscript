@@ -14,12 +14,17 @@ import type { Block, Page } from '../content/page.ts';
 import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
 import { CodeBlock } from './code/block.tsx';
+import { GuideFilter, GuideGroup, GuidePath } from './guides.tsx';
 import { ProjectFiles } from './file-tree.tsx';
-import { ContentsList, Footer, Header, PageBar, PageSections } from './frame.tsx';
+import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
 import { FigureDrawing } from './drawings/mod.tsx';
 import { HomePage } from './home.tsx';
+import { ExplorerIcons } from './explorer-icons.tsx';
+import SystemExplorer from '../islands/SystemExplorer.tsx';
+import type { Explorer } from '../content/explorer-model.ts';
 import { CalloutBox, FactStrip, Recoveries, RelatedPages } from './parts.tsx';
+import { Benchmark } from './benchmark.tsx';
 
 export interface LayoutProps {
   readonly site: Site;
@@ -29,9 +34,31 @@ export interface LayoutProps {
 
 /** Header, contents list and footer around the content of a page. */
 export function Layout({ site, page, children }: LayoutProps): VNode {
+  if (page?.key === 'explore') {
+    return (
+      <IconProvider iconSet={NETSCRIPT_ICONS}>
+        <a href='#main-content' class='docs-skip'>Skip to content</a>
+        <Header site={site} page={page} />
+        <main id='main-content' tabIndex={-1} data-pagefind-body=''>{children}</main>
+        <Footer site={site} page={page} />
+      </IconProvider>
+    );
+  }
+  if (page?.key === 'benchmarks') {
+    return (
+      <IconProvider iconSet={NETSCRIPT_ICONS}>
+        <Header site={site} page={page} />
+        <main id='main-content' data-pagefind-body='' tabIndex={-1}>{children}</main>
+        <footer id='site-links'>
+          <a href={pageAddress(site.baseUrl, '')}>NetScript docs</a>
+          <ContentsList site={site} page={page} />
+        </footer>
+      </IconProvider>
+    );
+  }
   return (
     <IconProvider iconSet={NETSCRIPT_ICONS}>
-      <a href='#main-content' class='docs-skip'>Skip to the content</a>
+      <a href='#main-content' class='docs-skip'>Skip to content</a>
       {site.preview && (
         <aside class='docs-banner' aria-label='Preview'>
           This preview of the new documentation is incomplete.{' '}
@@ -39,12 +66,22 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && page.frontMatter.type !== 'home' && <PageBar page={page} />}
+      {page && !page.builder && page.frontMatter.type !== 'home' && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
-        <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
+        <main aria-label='Documentation' data-pagefind-body='' id='main-content' tabIndex={-1}>
+          {children}
+        </main>
       </div>
-      <Footer site={site} page={page} />
+      {page?.key === ''
+        ? (
+          <noscript>
+            <div id='site-links' class='docs-sheet--menu'>
+              <Sections site={site} page={page} />
+            </div>
+          </noscript>
+        )
+        : <Footer site={site} page={page} />}
     </IconProvider>
   );
 }
@@ -69,7 +106,7 @@ const KINDS: Readonly<Record<Role, Kind>> = {
   result: 'object',
   table: 'object',
   tree: 'object',
-  figure: 'text',
+  figure: 'object',
   caption: 'text',
   callout: 'object',
   facts: 'object',
@@ -96,15 +133,49 @@ interface Row {
 
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
 export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
+  if (page.key === 'explore' && 'graph' in page) {
+    return (
+      <>
+        <ExplorerIcons />
+        <SystemExplorer graph={page.graph as Explorer} />
+      </>
+    );
+  }
   if (page.frontMatter.type === 'home') return <HomePage page={page} />;
+  if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
-  const rows = readRows(page.blocks);
+  const path = page.blocks.find((b) => b.role === 'meta' && b.notes['system-path']);
+  const rows = readRows(path ? page.blocks.filter((b) => b !== path) : page.blocks);
+  const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
   const taken = placed.filter(({ notes, wide }) => notes.length > 0 || wide);
   const nextTaken = (line: number) => taken.find((row) => row.line > line)?.line ?? rows.length + 2;
   return (
-    <article class='docs-article'>
+    <article
+      class='docs-article'
+      data-reference-hub={page.key === 'reference' || undefined}
+    >
+      {assets.diagramWidths.length > 0 && (
+        <style>
+          {assets.diagramWidths.map((w) =>
+            `@container(max-width:${w - 1}px){.diagram-${w}{display:none}}`
+          ).join('') +
+            `@media(forced-colors:none){${
+              assets.diagramWidths.map((w) =>
+                `@container(min-width:${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
+              ).join('')
+            }}@media(forced-colors:active){.diagram{display:none}}.diagram-list li+li{margin-block-start:var(--ns-space-3)}.diagram-list li p:first-child{font-weight:var(--ns-weight-heading)}`}
+        </style>
+      )}
+      {assets.drawingAssets && (
+        <>
+          <script type='module' src={assets.drawingAssets + 'load.js'} />
+          <noscript>
+            <style>{`@import url(${assets.drawingAssets}sim.css);`}</style>
+          </noscript>
+        </>
+      )}
       <header>
         <Breadcrumb site={site} page={page} />
         {head.map((block, index) => (
@@ -112,21 +183,36 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
             <Markdown nodes={block.nodes} />
           </div>
         ))}
+        {page.key === 'guides' && <GuideFilter />}
       </header>
       {/* A column as high as the rows beside it, so that the list inside can stay in view. */}
-      <div class='docs-article__sections' style={{ gridRow: `1 / ${nextTaken(1)}` }}>
+      <div
+        class='docs-article__sections'
+        style={{ gridRow: `1 / ${nextTaken(1)}` }}
+      >
         <PageSections page={page} />
+        {path && <GuidePath block={path} />}
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
         <>
           <div
             key={index}
             class={`docs-row docs-${row.blocks[0].role}`}
+            data-version-source={row.blocks[0].notes['version-source']}
             data-space={space}
             data-wide={wide || undefined}
             style={{ gridRow: line }}
           >
-            <RowContent {...row} />
+            {row.blocks[0].preview && (
+              <iframe
+                data-example=''
+                title='Live example'
+                width='100%'
+                height='300'
+                src={row.blocks[0].preview}
+              />
+            )}
+            <RowContent {...row} guide={Boolean(path) || page.key === 'guides'} />
           </div>
           {notes.length > 0 && (
             <div
@@ -173,14 +259,43 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
   return rows.map((row) => ({
     ...row,
     wide: row.notes.length === 0 &&
-      (columnsOf(row.blocks[0]) > 3 || 'drawing' in (row.blocks[0].part ?? {})),
+      (columnsOf(row.blocks[0]) > 3 || isWideFigure(row.blocks[0]) ||
+        'drawing' in (row.blocks[0].part ?? {})),
   }));
+}
+
+function isWideFigure(block: Block): boolean {
+  return block.nodes.some((node) => {
+    if (node.type !== 'list' || !node.data?.figure) return false;
+    return 'html' in node.data.figure || node.data.figure.width > 600;
+  });
+}
+
+function collectFigureAssets(blocks: readonly Block[]): {
+  diagramWidths: number[];
+  drawingAssets?: string;
+} {
+  let drawingAssets: string | undefined;
+  const widths = new Set<number>();
+  for (const block of blocks) {
+    for (const node of block.nodes) {
+      if (node.type !== 'list' || !node.data?.figure) continue;
+      const figure = node.data.figure;
+      if ('html' in figure) {
+        drawingAssets ??= figure.assets;
+      } else {
+        widths.add(figure.width);
+      }
+    }
+  }
+  return { diagramWidths: [...widths].sort((a, b) => a - b), drawingAssets };
 }
 
 const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);
 const HEADING_ROLES: ReadonlySet<Role | undefined> = new Set(['section', 'step', 'subsection']);
 
 function belongsTo([first, output]: readonly Block[], block: Block): boolean {
+  if (first.role === 'section' && first.notes.mark) return !output && block.role === 'body';
   if (first.role === 'recovery') return block.role === 'recovery';
   // The box of a command has one output. Another one, such as a log, gets its own box.
   return first.role === 'code' && !output && block.role === 'result' &&
@@ -209,9 +324,12 @@ function codeOf({ nodes: [node] }: Block): Code {
 }
 
 function RowContent(
-  { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
+  { blocks, above, step, guide }: Pick<Row, 'blocks' | 'above' | 'step'> & { guide: boolean },
 ): VNode {
   const [{ role, nodes, notes, part }, output] = blocks;
+  if (role === 'section' && notes.mark && output) {
+    return <GuideGroup heading={blocks[0]} body={output} />;
+  }
   if (CODE_ROLES.has(role)) {
     return (
       <CodeBlock
@@ -227,7 +345,9 @@ function RowContent(
     );
     return <Recoveries recoveries={recoveries} label={!HEADING_ROLES.has(above)} />;
   }
-  if (part && 'callout' in part) return <CalloutBox callout={part.callout} />;
+  if (part && 'callout' in part) {
+    return <CalloutBox callout={part.callout} info={notes.tone === 'info'} />;
+  }
   if (part && 'facts' in part) return <FactStrip facts={part.facts} />;
   if (part && 'drawing' in part) {
     return (
@@ -239,7 +359,7 @@ function RowContent(
     );
   }
   if (part && 'tree' in part) return <ProjectFiles tree={part.tree} />;
-  if (part && 'related' in part) return <RelatedPages pages={part.related} />;
+  if (part && 'related' in part) return <RelatedPages pages={part.related} guide={guide} />;
   return (
     <>
       {step && <span class='docs-step__number docs-raised'>{step}</span>}
@@ -250,16 +370,18 @@ function RowContent(
 
 function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
   const place = findGroup(site.contents, page.key);
-  if (!place) return null;
+  if (!place || page.key === 'reference') return null;
   const { section, group } = place;
+  const guide = group.pages[0]?.key === 'guides';
+  const number = group.pages.findIndex((p) => p.key === page.key) + 1;
   return (
     <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
       <ol>
         <li>
           <a href={pageAddress(site.baseUrl, section.groups[0].pages[0].key)}>{section.title}</a>
-          <Icon name='chevron-right' size={14} />
+          {guide ? '/' : <Icon name='chevron-right' size={14} />}
         </li>
-        <li>{group.title}</li>
+        <li>{guide ? String(number).padStart(2, '0') : group.title}</li>
       </ol>
     </nav>
   );
@@ -268,7 +390,7 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
 function Replaces({ site, page }: { site: Site; page: Page }): VNode {
   return (
     <section class='docs-replaces' aria-labelledby='replaces'>
-      <p id='replaces'>Pages of the current documentation that this page replaces</p>
+      <p id='replaces'>Replaces these current pages</p>
       <ul>
         {page.replaces.map((address) => (
           <li key={address}>

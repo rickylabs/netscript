@@ -138,14 +138,14 @@ Deno.test('R1 Code compiles top-level, blockquoted, and list-nested TS blocks an
 Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext headings, and fallback anchors', async () => {
   await withTempSite({
     'docs/content/_data/planned-pages.json': JSON.stringify({
-      create: '/create/',
       theme: '/theme-fallback/',
     }),
     'docs/site/theme-fallback.md': '# Theme\n\n## Known heading\n\nText.\n',
     'docs/content/guides/jobs/run.md': VALID_GUIDE,
   }, async (root) => {
     // Setext heading must resolve #hello via shared headingId.
-    const withSetext = VALID_GUIDE + '\nHello\n=====\n\nSee [go](#hello).\n';
+    const withSetext = VALID_GUIDE +
+      '\nHello\n=====\n\nSee [go](?path=test#hello), [relative](./run.md?x=y#hello), [fallback](/theme/?view=map#known-heading) and [Reference](/reference/?q=api).\n';
     const pass = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: withSetext,
@@ -156,7 +156,7 @@ Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext he
 
     // Single-quoted title link to missing page, missing same-file anchor, and missing fallback anchor must fail.
     const broken = VALID_GUIDE +
-      "\nSee [x](/missing/ 'go'), [Bad](#no-heading), and [Fallback](/theme/#missing-fallback).\n";
+      "\nSee [x](/missing/ 'go'), [Bad](./run.md?view=system#no-heading), and [Fallback](/theme/?path=demo#missing-fallback).\n";
     const fail = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: broken,
@@ -331,6 +331,13 @@ when: Writing prose
   const html =
     '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg><template><pre>skip</pre><p>Skip the type card.</p></template></article></body></html>';
   assertEquals(countBuiltArticleWords(html), 3);
+  assertEquals(
+    countBuiltArticleWords(
+      '<figure data-scope="plot"><figcaption>Peak memory</figcaption><ol><li>Rails 425</li></ol></figure>' +
+        '<figure>Ordinary figure</figure><p>Following prose</p>',
+    ),
+    6,
+  );
 
   // Guide limit is 600 words; 650 words -> WARN; 800 words -> FAIL.
   const warnBody = VALID_GUIDE + '\n' + 'word '.repeat(630) + '\n';

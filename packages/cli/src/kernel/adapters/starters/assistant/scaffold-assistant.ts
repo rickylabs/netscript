@@ -6,7 +6,7 @@ import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync } from '../../templates/template-asset.ts';
 import { replaceToEnd } from '../edit-source.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
-import { reportFiles } from '../shared/reports.ts';
+import { reportFiles, reportLayers } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
 import {
   examplePages,
@@ -67,7 +67,7 @@ export async function scaffoldAssistant(
     ...workspaceFiles(options.appName),
     ...assistantFiles(options.appName, options.dbEngine),
   ], {
-    ...starterVariables(options, service),
+    ...starterVariables(options, ASSISTANT_STARTER),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
     streamPath: 'TURN_STREAM_PATH',
@@ -96,6 +96,7 @@ export async function scaffoldAssistant(
     `${app}/utils.ts`,
     (source) => pageState(source, { service, types: ['Account'], fields: STATE }),
   );
+  await patch(`${app}/routes/_app.tsx`, reportLayers);
   await patch(`${app}/vite.config.ts`, localServer);
   await patch(`${app}/navigation.ts`, (source) => workspaceNavigation(source, LINKS));
   await patch(`${app}/client.ts`, (source) => styled(source, 'assistant'));

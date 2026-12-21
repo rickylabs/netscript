@@ -62,16 +62,22 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
   language('macos-27', 'macOS 27', 'Slate', 'Blue', 'comfortable', 'B'),
   language('apple-classic', 'Apple Classic', 'Slate', 'Blue', 'comfortable', 'B'),
   language('fluent-2-web', 'Fluent 2 Web', 'Neutral', 'Blue', 'comfortable', 'B'),
-  language('tonal', 'Tonal', 'Mauve', 'Violet'),
-  language('bloom', 'Bloom', 'Mauve', 'Violet', 'comfortable', 'B'),
-  language('cupertino', 'Cupertino', 'Slate', 'Blue', 'comfortable', 'B'),
-  language('liquid', 'Liquid', 'Slate', 'Blue', 'comfortable', 'B'),
-  language('fluent', 'Fluent', 'Neutral', 'Blue'),
-  language('brutal', 'Brutal', 'Sand', 'Orange'),
+  { ...language('tonal', 'Tonal', 'Mauve', 'Violet'), style: 'style-tonal' },
+  { ...language('bloom', 'Bloom', 'Mauve', 'Violet', 'comfortable', 'B'), style: 'style-bloom' },
+  {
+    ...language('cupertino', 'Cupertino', 'Slate', 'Blue', 'comfortable', 'B'),
+    style: 'style-cupertino',
+  },
+  {
+    ...language('liquid', 'Liquid', 'Slate', 'Blue', 'comfortable', 'B'),
+    style: 'style-liquid',
+  },
+  { ...language('fluent', 'Fluent', 'Neutral', 'Blue'), style: 'style-fluent' },
+  { ...language('brutal', 'Brutal', 'Sand', 'Orange'), style: 'style-brutal' },
   language('filigrane', 'Filigrane', 'Sand', 'Tomato'),
   language('terminal', 'Terminal', 'Neutral', 'Lime', 'compact', 'B'),
   language('pixel', 'Pixel', 'Sand', 'Orange'),
-  language('tactile', 'Tactile', 'Slate', 'Blue'),
+  { ...language('tactile', 'Tactile', 'Slate', 'Blue'), style: 'style-tactile' },
 ];
 
 /** Reject unknown presets instead of silently changing a visual language. */

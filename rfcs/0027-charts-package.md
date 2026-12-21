@@ -575,29 +575,34 @@ a label and a value, and today it draws horizontal bars:
 
 ### Size and speed
 
-Compressed with gzip, without Preact. The rows up to the stylesheets of these eight are measured in
-the package, as Vite builds it for an app. The other rows come from a working version of every
-component above, bundled with esbuild, and each of them is measured again when its component enters
-the package:
+Compressed with gzip, without Preact, measured in the package as Vite builds it for an app:
 
-| Import                                                            | Script        | Limit in CI                |
-| ----------------------------------------------------------------- | ------------- | -------------------------- |
-| `createChart`                                                     | 15.0 KB       | 15.5 KB                    |
-| `./over-time`                                                     | 17.0 KB       | 17 KB                      |
-| `./spread`                                                        | 16.2 KB       | 16.5 KB                    |
-| `./trend`                                                         | 1.7 KB        | 4.5 KB                     |
-| `./share`                                                         | 3.7 KB        | 4.5 KB                     |
-| `./goal`                                                          | 3.6 KB        | 4.5 KB                     |
-| `./funnel`                                                        | 2.9 KB        | 4.5 KB                     |
-| `./ranking`, with nine forms                                      | 5.0 KB        | 5.2 KB                     |
-| `./scatter`                                                       | 5.4 KB        | 6 KB                       |
-| The stylesheets of these eight                                    | 21.0 KB       | 21 KB, for all stylesheets |
-| `./rows`, `./compare` and the other components without axis marks | 1.7 to 3.8 KB | 4.5 KB each                |
-| Every component                                                   | 24.1 KB       | 28 KB                      |
-| Every stylesheet                                                  | 18.4 KB       | 21 KB                      |
+| Import                       | Script  | Limit in CI |
+| ---------------------------- | ------- | ----------- |
+| `createChart`                | 15.1 KB | 15.5 KB     |
+| `./over-time`                | 17.0 KB | 17 KB       |
+| `./spread`                   | 16.3 KB | 16.5 KB     |
+| `./trend`                    | 1.7 KB  | 4.5 KB      |
+| `./share`                    | 3.7 KB  | 4.5 KB      |
+| `./goal`                     | 3.6 KB  | 4.5 KB      |
+| `./funnel`                   | 2.9 KB  | 4.5 KB      |
+| `./ranking`, with nine forms | 5.1 KB  | 5.2 KB      |
+| `./hours`, with six forms    | 5.8 KB  | 6 KB        |
+| `./cohort`, with six forms   | 5.4 KB  | 5.5 KB      |
+| `./days`                     | 3.7 KB  | 4.5 KB      |
+| `./compare`                  | 4.5 KB  | 4.5 KB      |
+| `./rows`                     | 4.1 KB  | 4.5 KB      |
+| `./scatter`                  | 6.0 KB  | 6 KB        |
+| `./radar`                    | 2.9 KB  | 4.5 KB      |
+| `./flow`                     | 3.5 KB  | 4.5 KB      |
+| `./swarm`                    | 3.5 KB  | 4.5 KB      |
+| Every stylesheet             | 28.6 KB | 29 KB       |
 
-The stylesheets of these eight reach the limit for all of them, because each one also covers narrow
-charts, forced colors and print. The next component needs shorter rules or a new limit.
+`Hours` and `Cohort` have higher limits than the other components without axis marks. Each of them
+has six forms, and the forms with a drawing load the code for lines and for names along an edge.
+
+The stylesheets cover narrow charts, forced colors and print for all sixteen components. Rules that
+several components use stand once in `styles/figure`.
 
 A page that uses no island sends no script for its charts.
 
@@ -701,7 +706,6 @@ the data needs a decision. The release notes show the table above with code.
   it, and needs a repetition on the CI runner.
 - Reading order and wording with NVDA, VoiceOver and TalkBack. The roles and texts are tested, a
   person with a screen reader has not used the charts yet.
-- The contrast of text on the cells of `Days` with `forced-colors`.
 
 ## Future possibilities
 

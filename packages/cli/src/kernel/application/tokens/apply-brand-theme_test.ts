@@ -219,7 +219,10 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   });
   await warnCmd.parse(['--primary', '#2563eb', '--dry-run']);
   const warnOutput = warnLines.join('\n');
-  assertStringIncludes(warnOutput, 'advisory best-effort static check');
+  assertStringIncludes(
+    warnOutput,
+    'in the static check. Check the rendered contrast in the browser.',
+  );
   assertStringIncludes(warnOutput, 'warning:');
   assertStringIncludes(
     warnOutput,

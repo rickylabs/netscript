@@ -19,7 +19,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/auth-workos": ["."],
 
-  "@netscript/charts": [".","./funnel","./goal","./marks","./over-time","./questions","./ranking","./scatter","./share","./spread","./trend"],
+  "@netscript/charts": [".","./a2ui","./cohort","./compare","./days","./flow","./funnel","./goal","./hours","./marks","./over-time","./questions","./radar","./ranking","./rows","./scatter","./share","./spread","./swarm","./trend"],
 
   "@netscript/cli": [".","./scaffolding","./testing"],
 

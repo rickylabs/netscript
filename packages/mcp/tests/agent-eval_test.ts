@@ -9,7 +9,6 @@ import {
   normalizeExpectedPage,
   runPrivateCountsEval,
   singleFactMatches,
-  unavailableTaskReport,
 } from '../benchmarks/agent-eval.ts';
 import { tokens } from '../benchmarks/doc-retrieval.ts';
 import { EmbeddedDocsCorpus } from '../src/infrastructure/embedded-docs-corpus.ts';
@@ -363,11 +362,9 @@ Deno.test('benchmark:docs rejects conflicting --root and --embedded options', as
   assert(new TextDecoder().decode(proc.stderr).includes('not both'));
 });
 
-Deno.test('measure 4 reports unavailable without calling a model', () => {
-  const m4 = unavailableTaskReport();
-  assertEquals(m4.available, false);
-  assertEquals(AGENT_TASKS.length, 6);
-  assertEquals(m4.tasks.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
+Deno.test('measure 4 has six tasks with the same limits', () => {
+  assertEquals(AGENT_TASKS.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
+  assert(AGENT_TASKS.every((t) => t.maxToolCalls === 40 && t.timeoutMinutes === 30));
 });
 
 Deno.test('open benchmark questions have 8 valid entries per group across g00 to g13', async () => {
@@ -822,11 +819,15 @@ Deno.test('--measure 1 and --measure 2 run only the requested measure and emit n
 Deno.test('each group adds two alternate questions and two link sets with planned targets', async () => {
   const dir = new URL('../benchmarks/questions', import.meta.url);
   const qs = await loadQuestions(dir.pathname);
-  const { routes } = JSON.parse(
+  const { routes, aliases = {} } = JSON.parse(
     await Deno.readTextFile(
       new URL('../../../docs/content/_data/planned-routes.json', import.meta.url),
     ),
-  );
+  ) as { routes: string[]; aliases?: Record<string, string> };
+  for (const [legacy, canonical] of Object.entries(aliases)) {
+    assert(!routes.includes(legacy), `alias key should not remain a canonical route: ${legacy}`);
+    assert(routes.includes(canonical), `alias target missing from planned routes: ${canonical}`);
+  }
   const kinds = new Map<string, number>();
   for (let i = 0; i < 14; i++) {
     const extra = qs.filter((q) => q.group === i && q.extra);
@@ -839,7 +840,11 @@ Deno.test('each group adds two alternate questions and two link sets with planne
       kinds.set(w.kind, (kinds.get(w.kind) ?? 0) + 1);
       for (const k of ['prerequisite', 'next'] as const) {
         assert(links!.old[k].length > 0);
-        assert(links!.new[k].length > 0 && links!.new[k].every((p) => routes.includes(p)), q.id);
+        assert(
+          links!.new[k].length > 0 &&
+            links!.new[k].every((p) => routes.includes(aliases[p] ?? p)),
+          q.id,
+        );
       }
     }
   }

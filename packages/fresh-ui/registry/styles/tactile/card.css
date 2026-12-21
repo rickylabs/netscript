@@ -1,0 +1,20 @@
+.ns-card[data-scope='card'] {
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-card);
+  box-shadow: -18px -18px 44px var(--ns-tactile-shadow-highlight), 18px 18px 44px
+    var(--ns-tactile-shadow-shade);
+  & > :is(.ns-card__header,.ns-card__footer) {
+    background: none;
+    border: 0;
+  }
+  & > .ns-card__header .ns-card__title {
+    font: var(--ns-weight-heading) var(--ns-text-heading)/1.4 var(--ns-font-heading);
+    color: var(--ns-tactile-text-strong);
+  }
+  & .ns-card[data-scope='card'] {
+    border: 0;
+    box-shadow: none;
+  }
+}

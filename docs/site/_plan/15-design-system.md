@@ -148,8 +148,8 @@ The benchmark page uses twelve columns with a gap of 24 px inside 1392 px.
 ## Icons and marks
 
 [`icons.json`](./samples/design-system/icons.json) has 96 icons on a 24 px grid with square
-joints. The stroke is 1.5 px on screen at every size, so `stroke-width` is 36 divided by the icon size. [`marks.json`](./samples/design-system/marks.json) has 23 marks, the
-NetScript mark `signal` and one for each of 22 parts of the framework. Each has three paths: face, left
+joints. The stroke is 1.5 px on screen at every size, so `stroke-width` is 36 divided by the icon size. [`marks.json`](./samples/design-system/marks.json) has 24 marks, the
+NetScript mark `signal` and one for each of 23 parts of the framework. Each has three paths: face, left
 side and bottom side.
 
 A mark labels a part of the framework and is at least 32 px high. Below that size an icon replaces it.
@@ -207,7 +207,7 @@ layers, search, file tree and charts. A component that only makes sense with the
 
 ## Charts
 
-All charts read from one data file and share the draw list in `samples/benchmark-page/src/core.js`.
+All charts read from one data file and use `@netscript/charts`.
 NetScript uses orange and black. Other series use blue, ochre and violet in this order. Bars are raised
 surfaces, areas are flat. Each chart has a title that states the measure, a table view, and the same
 values for the keyboard and for screen readers. Hatching marks a value that the database limited.

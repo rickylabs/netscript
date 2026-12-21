@@ -1,0 +1,328 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
+/** Interactive Overview hero (KPI tabs + OverTime chart) and Breakdown / Pages / Sources trio. */
+import { ChartScope } from '@netscript/charts';
+import { OverTime } from '@netscript/charts/over-time';
+import { Share } from '@netscript/charts/share';
+import { useEffect, useState } from 'preact/hooks';
+import type { Figure } from '@app/lib/figures.ts';
+import { countryNames, DEVICES, type RankedList as RankedListData } from '@app/lib/report-texts.ts';
+import type { OverviewReport } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { RankedList } from '../routes/(_components)/ranked-list.tsx';
+
+const measures = ['Visitors', 'Views', 'Visits'] as const;
+type Measure = typeof measures[number];
+const columns = { Visitors: 'dailyVisitors', Views: 'pageViews', Visits: 'visits' } as const;
+const measureTitles: Readonly<Record<Measure, string>> = {
+  Visitors: 'Daily visitors',
+  Views: 'Page views',
+  Visits: 'Visits',
+};
+const measureUnits: Readonly<Record<Measure, string>> = {
+  Visitors: 'visitors',
+  Views: 'views',
+  Visits: 'visits',
+};
+
+const chartForms = ['line', 'area', 'bars'] as const;
+type ChartForm = typeof chartForms[number];
+type BreakdownKey = 'device' | 'country' | 'browser';
+
+const KPI_ICONS: Readonly<Record<string, string>> = {
+  Visitors: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
+  'Page views': 'M12 2 2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',
+  'Bounce rate': 'M9 14 4 9l5-5 M20 20v-7a4 4 0 0 0-4-4H4',
+  'Time per visit': 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',
+};
+
+function SmallIcon({ d }: { d: string }) {
+  return (
+    <svg
+      width='15'
+      height='15'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='1.75'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+      aria-hidden='true'
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+type Props = Pick<
+  OverviewReport,
+  'series' | 'granularity' | 'devices' | 'countries' | 'browsers' | 'to'
+> & {
+  figures: readonly Figure[];
+  totalVisitors: number;
+  totalVisits: number;
+  pagesList: RankedListData;
+  sourcesList: RankedListData;
+  sourcesHref: string;
+  locale?: string;
+};
+
+export default function TrafficCharts({
+  figures,
+  series,
+  granularity,
+  devices,
+  countries,
+  browsers,
+  totalVisitors,
+  totalVisits,
+  pagesList,
+  sourcesList,
+  sourcesHref,
+  to,
+  locale,
+}: Props) {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const query = matchMedia('(max-width: 40rem)');
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  const [measure, setMeasure] = useState<Measure>('Visitors');
+  const [form, setForm] = useState<ChartForm>('area');
+  const [compare, setCompare] = useState(true);
+  const [breakdown, setBreakdown] = useState<BreakdownKey>('device');
+
+  const hour = granularity === 'hour';
+  const field = columns[measure];
+  const end = Date.parse(to);
+  const number = new Intl.NumberFormat(locale);
+  const countryName = countryNames(locale);
+  const until = new Intl.DateTimeFormat(locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(end);
+
+  const data = series.map((row) => {
+    const date = new Date(row.bucket);
+    return {
+      date,
+      current: date.getTime() >= end ? null : row[field],
+      previous: date.getTime() >= end ? null : row[`${field}Before`],
+    };
+  });
+
+  const peak = data.reduce<{ date: Date; value: number } | undefined>((best, row) => {
+    if (row.current === null || row.current <= 0) return best;
+    return !best || row.current > best.value ? { date: row.date, value: row.current } : best;
+  }, undefined);
+
+  const peakDate = peak
+    ? new Intl.DateTimeFormat(
+      locale,
+      hour
+        ? { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }
+        : { month: 'short', day: 'numeric', timeZone: 'UTC' },
+    ).format(peak.date)
+    : undefined;
+
+  const breakdownData = breakdown === 'device'
+    ? devices.filter((row) => row.visits > 0).map((row) => ({
+      key: row.device,
+      name: DEVICES[row.device],
+      visits: row.visits,
+    }))
+    : breakdown === 'country'
+    ? countries.filter((row) => row.visits > 0).slice(0, 6).map((row) => ({
+      key: row.country ?? 'unknown',
+      name: countryName(row.country),
+      visits: row.visits,
+    }))
+    : browsers.filter((row) => row.visits > 0).slice(0, 6).map((row) => ({
+      key: row.browser,
+      name: row.browser,
+      visits: row.visits,
+    }));
+
+  // The server returns the leaders. Keep the rest in the denominator of every share.
+  const remaining = totalVisits - breakdownData.reduce((sum, row) => sum + row.visits, 0);
+  const tabFor = (label: string): Measure | undefined =>
+    label === 'Visitors' ? 'Visitors' : label === 'Page views' ? 'Views' : undefined;
+
+  return (
+    <ChartScope
+      locale={locale}
+      timeZone='UTC'
+      settings={{ grid: 'lines', curve: 'smooth', readout: 'dark' }}
+    >
+      <section class='relay-card relay-hero'>
+        <div class='relay-kpi-strip' role='group' aria-label='Key metrics'>
+          {figures.map((fig) => {
+            const tab = tabFor(fig.label);
+            const active = tab !== undefined && measure === tab;
+            const icon = KPI_ICONS[fig.label];
+            const inner = (
+              <>
+                <span class='relay-kpi__head'>
+                  {icon && <SmallIcon d={icon} />}
+                  <span>{fig.label}</span>
+                </span>
+                <span class='relay-kpi__row'>
+                  <span class='relay-kpi__value'>{fig.value}</span>
+                  {fig.change && (
+                    <span
+                      class='relay-delta'
+                      data-tone={fig.deltaTone ??
+                        (fig.delta === 'up'
+                          ? 'success'
+                          : fig.delta === 'down'
+                          ? 'destructive'
+                          : undefined)}
+                    >
+                      {(fig.delta === 'up' || fig.delta === 'down') && (
+                        <Icon name={fig.delta === 'up' ? 'arrow-up-right' : 'arrow-down-right'} />
+                      )}
+                      {fig.change}
+                    </span>
+                  )}
+                </span>
+                {fig.detail && <span class='relay-kpi__detail'>{fig.detail}</span>}
+              </>
+            );
+            return tab
+              ? (
+                <button
+                  key={fig.label}
+                  type='button'
+                  class='relay-kpi'
+                  aria-pressed={active}
+                  onClick={() => setMeasure(tab)}
+                >
+                  {inner}
+                </button>
+              )
+              : (
+                <div key={fig.label} class='relay-kpi'>
+                  {inner}
+                </div>
+              );
+          })}
+        </div>
+
+        <div class='relay-chart-body'>
+          <div class='relay-chart-toolbar'>
+            <div class='relay-chart-title-group'>
+              <h2>{measureTitles[measure]}</h2>
+              {peak && peakDate && (
+                <span class='relay-peak-pill'>
+                  Peak {hour ? 'at' : 'on'} {peakDate} · {number.format(peak.value)}{' '}
+                  {measureUnits[measure]}
+                </span>
+              )}
+              <p class='relay-chart-subtitle'>
+                {hour
+                  ? `Today through ${until} UTC`
+                  : `${number.format(totalVisitors)} daily visitors made ${
+                    number.format(totalVisits)
+                  } visits`}
+              </p>
+            </div>
+            <div class='relay-chart-controls'>
+              <button
+                type='button'
+                class='relay-toggle-chip'
+                aria-pressed={compare}
+                onClick={() => setCompare((value) => !value)}
+              >
+                <span class='relay-toggle-chip__track' aria-hidden='true' />
+                <span>Compare</span>
+              </button>
+              <select
+                class='relay-select'
+                aria-label='Measure'
+                value={measure}
+                onChange={(event) => setMeasure((event.currentTarget as HTMLSelectElement).value as Measure)}
+              >
+                {measures.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+              <select
+                class='relay-select'
+                aria-label='Chart style'
+                value={form}
+                onChange={(event) => setForm((event.currentTarget as HTMLSelectElement).value as ChartForm)}
+              >
+                <option value='line'>Line</option>
+                <option value='area'>Area</option>
+                <option value='bars'>Bars</option>
+              </select>
+            </div>
+          </div>
+
+          <OverTime
+            title={hour ? 'Traffic by hour' : 'Traffic by day'}
+            data={data}
+            x='date'
+            y='current'
+            label={measure === 'Views' ? 'Page views' : measure}
+            before={compare
+              ? { y: 'previous', label: hour ? 'Yesterday' : 'Previous period' }
+              : undefined}
+            form={form}
+            status={data.some(({ current, previous }) => current || (compare && previous)) ? 'ready' : 'empty'}
+            message={compare ? 'No traffic in either period.' : 'No traffic in this period.'}
+          />
+        </div>
+      </section>
+
+      <div class='relay-overview-trio'>
+        <section class='relay-card relay-card--padded relay-breakdown-card'>
+          <header class='relay-card-head'>
+            <h2>Breakdown</h2>
+            <select
+              class='relay-select'
+              aria-label='Breakdown dimension'
+              value={breakdown}
+              onChange={(event) =>
+                setBreakdown((event.currentTarget as HTMLSelectElement).value as BreakdownKey)}
+            >
+              <option value='device'>Device</option>
+              <option value='country'>Country</option>
+              <option value='browser'>Browser</option>
+            </select>
+          </header>
+          <Share
+            title={breakdown === 'device'
+              ? 'Visits by device'
+              : breakdown === 'country'
+              ? 'Visits by country'
+              : 'Visits by browser'}
+            data={remaining > 0 ? [...breakdownData, { name: 'Other', visits: remaining }] : breakdownData}
+            name='name'
+            value='visits'
+            unit='visits'
+            form={compact ? 'bar' : 'ring'}
+            message='No visits in this period.'
+          />
+        </section>
+
+        <RankedList
+          {...pagesList}
+          locale={locale}
+          variant='pages'
+          action={{ label: 'Entry pages', href: '#all-breakdowns' }}
+        />
+
+        <RankedList
+          {...sourcesList}
+          locale={locale}
+          variant='sources'
+          form='range'
+          action={{ label: 'View all', href: sourcesHref }}
+        />
+      </div>
+    </ChartScope>
+  );
+}

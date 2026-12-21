@@ -14,7 +14,7 @@ export interface AgentIndexOptions {
   readonly version: string;
   /** The pages that a person wrote. */
   readonly pages: readonly Page[];
-  /** The pages from the source. They have a Markdown copy and no HTML yet. */
+  /** The pages from the source. Each has HTML and Markdown. */
   readonly reference: readonly Page[];
 }
 
@@ -25,7 +25,10 @@ export interface AgentIndexOptions {
  */
 export function writeLlmsIndex(options: AgentIndexOptions): string {
   const { baseUrl, currentSiteUrl, pages, reference, version } = options;
-  const modules = reference.filter(({ frontMatter }) => frontMatter.type === 'reference');
+  const components = reference.filter(({ key }) => key.startsWith('design-system/components'));
+  const modules = reference.filter(({ key, frontMatter }) =>
+    key.startsWith('reference/') && frontMatter.type === 'reference'
+  );
   const commands = reference.filter(({ frontMatter }) => frontMatter.type === 'command');
   const address = ({ key }: Page, file = '') => new URL(`${key && `${key}/`}${file}`, baseUrl).href;
   const lines = [
@@ -47,10 +50,24 @@ export function writeLlmsIndex(options: AgentIndexOptions): string {
     '',
     ...pages.map((page) => `- [${page.frontMatter.title}](${address(page)}): ${describe(page)}`),
   ];
-  for (const [title, entries] of [['Modules', modules], ['Commands', commands]] as const) {
+  const sectionHeaders: Readonly<Record<string, string>> = {
+    Components: 'You want to browse or use a Fresh UI component',
+  };
+  for (
+    const [title, entries] of [['Modules', modules], ['Commands', commands], [
+      'Components',
+      components,
+    ]] as const
+  ) {
     if (entries.length === 0) continue;
     // The situation is the same for every entry, so the list says it once.
-    lines.push('', `## ${title}`, '', `${entries[0].frontMatter.when}:`, '');
+    lines.push(
+      '',
+      `## ${title}`,
+      '',
+      `${sectionHeaders[title] ?? entries[0].frontMatter.when}:`,
+      '',
+    );
     for (const page of entries) {
       lines.push(`- [${page.frontMatter.title}](${address(page, 'index.md')}): ${ledeOf(page)}`);
     }

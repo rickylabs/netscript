@@ -118,6 +118,10 @@ export async function probeShowcase(
     assert(overview.includes(text), `The overview does not show "${text}"`);
   }
   assert(!overview.includes('not available'), 'The figures of the overview are not available');
+  assert(
+    overview.includes('data-chart="axes"') && overview.includes('data-chart="share"'),
+    'The sales trend or revenue mix did not render on the server',
+  );
   const assistant = await staff.html('/admin/ai');
   const credentialPresent = [
     'ANTHROPIC_API_KEY',

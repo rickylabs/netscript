@@ -24,13 +24,21 @@ export function usageFigures(report: UsageReport, locale?: string): Figure[] {
   const options = {
     show: (value: number) => number.format(value),
     none: 'No answer',
-    noneBefore: 'No answer in the period before',
+    noneBefore: 'No answers in the previous period',
     locale,
   };
+  const daily = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const tokens = (label: string, metric: UsageReport['totalTokens']) =>
+    figure(label, metric, {
+      ...options,
+      noneBefore: metric.value === 0
+        ? 'No tokens recorded'
+        : `${daily.format(metric.value / report.days)} per day`,
+    });
   return [
+    tokens('Tokens', report.totalTokens),
+    tokens('Tokens sent', report.tokensIn),
+    tokens('Tokens received', report.tokensOut),
     figure('Answers', report.turns, options),
-    figure('Tokens', report.totalTokens, options),
-    figure('Tokens sent', report.tokensIn, options),
-    figure('Tokens received', report.tokensOut, options),
   ];
 }

@@ -32,16 +32,48 @@ export async function openNavigation(
       ? { count: <ApprovalCount count={approvals} /> }
       : {}),
   });
-  return [
-    { label: '{{projectName}}', items: visibleNavigation().map(page) },
-    {
-      label: 'Latest chats',
-      items: chats.map((chat) => ({
+  const primaryOrder: readonly string[] = [
+    appRoutes.newChat.href(),
+    appRoutes.notes.href(),
+    appRoutes.tasks.href(),
+    appRoutes.approvals.href(),
+    appRoutes.usage.href(),
+    appRoutes.chats.href(),
+  ];
+  const visible = visibleNavigation();
+  const designHref = appRoutes.design.href();
+  const reference = visible.filter((item) => item.href === designHref).map(page);
+  const rank = (href: string) => {
+    const index = primaryOrder.indexOf(href);
+    return index === -1 ? primaryOrder.length : index;
+  };
+  const workspace = visible
+    .filter((item) => item.href !== designHref)
+    .toSorted((a, b) => rank(a.href) - rank(b.href))
+    .map(page);
+
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const groups = Object.groupBy(chats, ({ updatedAt }) => {
+    if (updatedAt.startsWith(day)) return 'Today';
+    return now - Date.parse(updatedAt) < 7 * 86_400_000 ? 'Past week' : 'Earlier';
+  });
+  const navigation: NavigationGroup[] = [{ label: 'Workspace', items: workspace }];
+  for (const label of ['Today', 'Past week', 'Earlier'] as const) {
+    const recent = groups[label]?.slice(0, 2);
+    if (!recent) continue;
+    navigation.push({
+      label,
+      items: recent.map((chat) => ({
         href: chatAddress(chat),
         label: chat.title,
         match: 'prefix',
         icon: CHAT,
       })),
-    },
-  ];
+    });
+  }
+  if (reference.length > 0) {
+    navigation.push({ label: 'Reference', items: reference });
+  }
+  return navigation;
 }

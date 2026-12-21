@@ -6,7 +6,7 @@ import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync } from '../../templates/template-asset.ts';
 import { replaceToEnd } from '../edit-source.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
-import { reportFiles } from '../shared/reports.ts';
+import { reportFiles, reportLayers } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
 import {
   examplePages,
@@ -43,7 +43,7 @@ export async function scaffoldAnalytics(
     ...workspaceFiles(options.appName),
     ...analyticsFiles(options.appName, options.dbEngine),
   ], {
-    ...starterVariables(options, service),
+    ...starterVariables(options, ANALYTICS_STARTER),
     // A report reads several tables at one moment. SQLite has only one isolation level.
     snapshotIsolation: options.dbEngine === 'postgres' ? 'RepeatableRead' : 'Serializable',
   });
@@ -71,6 +71,7 @@ export async function scaffoldAnalytics(
         fields: STATE,
       }),
   );
+  await patch(`${app}/routes/_app.tsx`, reportLayers);
   await patch(`${app}/vite.config.ts`, localServer);
   await patch(`${app}/navigation.ts`, (source) => workspaceNavigation(source, LINKS));
   await patch(

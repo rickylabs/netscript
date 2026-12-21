@@ -44,15 +44,18 @@ export async function resolveUiStyleSources(input: {
     ? undefined
     : choices.find((entry) => entry.ref === input.config.style) ?? choices[0];
   const styleRef = chosen?.ref ?? input.config.style;
-  const changed = styleRef !== (previous?.appliedStyle ?? input.config.style) ||
+  const previousStyle = previous?.appliedStyle ?? input.config.style;
+  const changed = styleRef !== previousStyle ||
     (chosen !== undefined && styleRef !== input.config.style);
   const config = { ...input.config, style: styleRef };
   if (changed) {
     entries = await client.resolve([
       ...new Set([
-        ...Object.keys(previous?.items ?? {}).filter((ref) =>
-          previous!.items[ref].type !== 'registry:style'
-        ),
+        // Standalone CSS such as form-control-styles is also a registry:style. Reapply it
+        // even when no installed component pulls it in as a dependency.
+        ...Object.entries(previous?.items ?? {}).filter(([ref, item]) =>
+          item.type !== 'registry:style' || (!item.componentStyle && ref !== previousStyle)
+        ).map(([ref]) => ref),
         ...names,
       ]),
     ], theme);

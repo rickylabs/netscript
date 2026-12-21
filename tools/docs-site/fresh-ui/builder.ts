@@ -1,3 +1,4 @@
+import { fromPreview } from './component-frame.ts';
 import type {
   ThemeSettingName,
   ThemeSettings,
@@ -20,7 +21,7 @@ import {
   withFonts,
   withSetting,
 } from './builder-state.ts';
-import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN, DEFAULT_STYLE } from './catalog.ts';
 import {
   FONT_PAIRS,
   FONT_SETTINGS,
@@ -64,10 +65,6 @@ const VALUE_WORDS = {
   },
 } as const;
 const FROM_THEME = 'Theme default';
-const fromPreview = (event: MessageEvent, frame: HTMLIFrameElement, type: string): boolean =>
-  event.origin === location.origin && event.source === frame.contentWindow &&
-  event.data?.type === type;
-
 /**
  * The theme builder. Every theme, its code and its values live in the static page, so a visit and
  * the link of a theme need no catalog request. Only a code with own settings loads the codec.
@@ -559,7 +556,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         : '',
     );
     const value = own?.code ?? data.code!;
-    text('[data-written-config]', `"style": "style-utility"${own?.config ?? ''}`);
+    text('[data-written-config]', `"style": "${data.style ?? DEFAULT_STYLE}"${own?.config ?? ''}`);
     code.value = value;
     text('[data-written-code]', value);
     const share = new URL(location.href);

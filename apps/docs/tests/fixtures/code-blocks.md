@@ -133,7 +133,7 @@ export const jobs = createServiceClient({
 });
 ```
 
-<!-- file: workers/email.ts | focus: line 6 -->
+<!-- file: workers/email.ts | focus: lines 6 to 11 -->
 
 ```ts
 import { createEnvSecretResolver } from '@netscript/email/routing';
@@ -229,7 +229,7 @@ export async function inviteMember(email: string) {
 ## A command
 
 <!-- role: code -->
-<!-- file: Terminal | focus: line 2 -->
+<!-- file: Terminal | focus: lines 2 to 3 -->
 
 ```bash
 MEMBERS=http://localhost:58804   # your port differs

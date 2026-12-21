@@ -1,0 +1,81 @@
+.ns-dashboard[data-layout='dashboard'] {
+  --ns-page-gutter: clamp(1rem, 5vw, 4rem);
+  --ns-arc: var(--ns-bloom-line, var(--ns-border));
+  background:
+    radial-gradient(circle at 92% -16rem, transparent 27.75rem, var(--ns-arc) calc(27.75rem + 1px),
+    transparent calc(27.75rem + 2px)),
+    radial-gradient(circle at 59% 79rem, transparent 34rem, var(--ns-arc) calc(34rem + 1px),
+    transparent calc(34rem + 2px)),
+    var(--ns-bg);
+
+  & > .ns-dashboard__content,
+  & .ns-dashboard__main > .ns-dashboard__content {
+    max-width: 88rem;
+  }
+  & > .ns-dashboard__topbar {
+    background: var(--ns-area-bg, var(--ns-bg));
+    border: 0;
+    box-shadow: none;
+  }
+  & .ns-dashboard__topbar-end .ns-btn {
+    border-color: var(--ns-bloom-control-outline, var(--ns-border-strong));
+  }
+}
+
+@media (min-width: 1025px) {
+  .ns-dashboard[data-layout='dashboard'][data-sidebar-presentation='auto'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'sidebar topbar' 'main main';
+    padding-block-start: var(--ns-space-4);
+
+    & > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
+      position: static;
+      background: var(--ns-area-bg, transparent);
+    }
+    & > .ns-dashboard__sidebar {
+      height: auto;
+      margin-inline-start: var(--ns-page-gutter);
+      overflow: auto hidden;
+      align-self: stretch;
+    }
+    & .ns-dashboard__topbar {
+      padding-inline-start: var(--ns-space-3);
+    }
+    & :is(.ns-dashboard__sidebar, .ns-dashboard__sidebar-body, .ns-dashboard__nav-list, .ns-dashboard__nav-group, [data-part='nav-section']) {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: var(--ns-space-1);
+      border: 0;
+      padding: 0;
+    }
+    & .ns-dashboard__sidebar-body {
+      overflow: auto hidden;
+      padding: var(--ns-space-1);
+    }
+    & .ns-dashboard__sidebar-header {
+      padding: 0 var(--ns-space-3) 0 0;
+      border: 0;
+    }
+    & :is(.ns-dashboard__nav-divider, span.ns-dashboard__nav-group-label) {
+      display: none;
+    }
+    & .ns-dashboard__nav-item {
+      border-radius: var(--ns-radius-full);
+      min-block-size: var(--ns-space-11);
+      padding-inline: var(--ns-space-3);
+      white-space: nowrap;
+      &[aria-current='page'] {
+        background: var(--ns-bloom-lavender, var(--ns-selected));
+      }
+    }
+    & .ns-dashboard__nav-item:not([aria-current='page']) .ns-dashboard__nav-label,
+    & .ns-dashboard__sidebar-footer:not(:has(:is(button, a, input, select, textarea, [tabindex]))) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+}

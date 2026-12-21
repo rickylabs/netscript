@@ -102,7 +102,7 @@ Deno.test('shared queue worker isolates sequential and concurrent jobs and resto
       assertEquals(nested.spanContext().traceId, traceId);
       assertEquals(nested.parentSpanContext?.spanId, job.spanContext().spanId);
       assertEquals(consumer.status.code, index === 2 ? SpanStatusCode.ERROR : SpanStatusCode.OK);
-      assertEquals(job.status.code, index === 2 ? SpanStatusCode.ERROR : SpanStatusCode.OK);
+      assertEquals(job.status.code, index === 2 ? SpanStatusCode.ERROR : SpanStatusCode.UNSET);
       assertEquals(consumer.parentSpanContext?.spanId, index === 4 ? REMOTE_PARENT_ID : undefined);
       if (index === 4) {
         assertEquals(traceId, REMOTE_TRACE_ID);

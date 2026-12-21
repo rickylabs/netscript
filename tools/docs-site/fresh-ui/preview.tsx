@@ -3,6 +3,7 @@ import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/
 import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
+  DEFAULT_STYLE,
   type PresetCatalog,
   STYLE_SETTINGS,
 } from './catalog.ts';
@@ -151,6 +152,7 @@ export async function start(
     brand.textContent = override;
     Object.assign(root.dataset, {
       preset: preset.id,
+      componentStyle: preset.style ?? DEFAULT_STYLE,
       theme: preset.language,
       flavor: preset.flavor ?? '',
       density: preset.density.toLowerCase(),

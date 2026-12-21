@@ -1,0 +1,40 @@
+.ns-calendar {
+  border: 2px solid var(--ns-ink);
+  border-radius: var(--ns-radius-card);
+  box-shadow: var(--ns-shadow-xs);
+  & :is(th, [data-part='day']) {
+    font: var(--ns-weight-label) var(--ns-text-label) / 1.2 var(--ns-font-label);
+    text-transform: var(--ns-label-case);
+  }
+  & [data-part='day'] {
+    block-size: var(--ns-space-9);
+    border-radius: var(--ns-nav-radius);
+    &[data-range='end'] {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+    &[data-state='today'] {
+      border: 2px solid var(--ns-border-control);
+    }
+    &[data-state='selected']:enabled {
+      background: var(--ns-ink);
+      color: var(--ns-ink-fg);
+    }
+    &[data-range='middle']:enabled {
+      border-radius: 0;
+      background: var(--ns-block-yellow);
+      color: var(--ns-block-fg);
+    }
+    &:disabled {
+      opacity: 1;
+      color: var(--ns-muted-fg);
+      background: var(--ns-muted);
+    }
+    &:focus-visible {
+      z-index: 1;
+      outline-color: var(--ns-ink);
+      outline-offset: -2px;
+      box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-ring);
+    }
+  }
+}

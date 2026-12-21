@@ -444,7 +444,7 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder :is(.ns-hint, .ns-caption, .ns-out-note), .ns-parts { font-size: var(--ns-text-sm); line-height: 1.45; }
   .ns-builder .ns-find input { height: 44px; }
   .ns-find .ns-glyph { inset-block-start: 14px; }
-  .ns-files > summary { min-height: 44px; }
+  .ns-facets > summary, .ns-files > summary { min-height: 44px; }
   .ns-builder .ns-code textarea { flex-basis: 100%; }
   .ns-code__actions { margin-inline-start: 0; }
   .ns-code__actions .ns-button { padding-inline: var(--ns-space-2); }

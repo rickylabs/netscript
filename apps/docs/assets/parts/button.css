@@ -32,6 +32,5 @@
 }
 
 a.docs-button:hover {
-  --docs-left: var(--ns-depth-left);
-  --docs-bottom: var(--ns-depth-bottom);
+  --side: 6px;
 }

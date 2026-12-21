@@ -26,19 +26,23 @@ interface FrameProps {
 
 export function Header({ site, page }: FrameProps): VNode {
   return (
-    <header class='docs-header' data-base={pageAddress(site.baseUrl, '')}>
+    <header
+      aria-label='NetScript documentation'
+      class='docs-header'
+      data-base={pageAddress(site.baseUrl, '')}
+    >
       <div class='docs-header__inner'>
-        <a href={pageAddress(site.baseUrl, '')} class='docs-header__home'>
+        <a
+          href={pageAddress(site.baseUrl, '')}
+          class='docs-header__home'
+          aria-label='NetScript documentation'
+        >
           <Logo />
-          <span class='docs-sr'>NetScript documentation</span>
         </a>
         <Sections site={site} page={page} />
         <SearchButton />
         <div class='docs-header__tools'>
           <Version site={site} />
-          <a href={REPOSITORY} class='docs-icon-button' aria-label='NetScript on GitHub'>
-            <Icon name='repo' size={20} />
-          </a>
           <ThemeButton />
         </div>
         <SiteMenu site={site} page={page} />
@@ -47,29 +51,28 @@ export function Header({ site, page }: FrameProps): VNode {
   );
 }
 
-/** The sections of the site. A section without a page is text, because a link would lead nowhere. */
-function Sections({ site, page }: FrameProps): VNode {
-  // The home page belongs to the first section.
-  const current = page?.key === ''
-    ? site.contents[0]
-    : findGroup(site.contents, page?.key)?.section;
+const destinations = [
+  ['Guides', 'guides'],
+  ['Architecture', 'architecture'],
+  ['Explorer', 'explore'],
+  ['Reference', 'reference'],
+  ['Benchmarks', 'benchmarks'],
+  ['Themes', 'create'],
+] as const;
+
+export function Sections({ site, page }: FrameProps): VNode {
+  const section = findGroup(site.contents, page?.key)?.section.title;
   return (
     <nav class='docs-sections' aria-label='Sections'>
       <ul>
-        {site.contents.map((section) => {
-          const first = section.groups[0]?.pages[0];
+        {destinations.map(([label, key]) => {
+          const current = page?.key === key || page?.key.startsWith(key + '/') ||
+            section === label;
           return (
-            <li key={section.title}>
-              {first
-                ? (
-                  <a
-                    href={pageAddress(site.baseUrl, first.key)}
-                    aria-current={section === current ? 'true' : undefined}
-                  >
-                    {section.title}
-                  </a>
-                )
-                : <span>{section.title}</span>}
+            <li key={key}>
+              <a href={pageAddress(site.baseUrl, key)} aria-current={current ? 'true' : undefined}>
+                {label}
+              </a>
             </li>
           );
         })}
@@ -79,10 +82,17 @@ function Sections({ site, page }: FrameProps): VNode {
 }
 
 function Version({ site }: { site: Site }): VNode {
+  const base = new URL(site.baseUrl);
+  const root = base.pathname.replace(/\/(?:(?:next|canary)\/)?(?:preview\/)?$/, '/');
+  const stable = site.channel === 'stable';
   return (
-    <p class='docs-version'>
-      <span class='docs-sr'>Version</span> {site.version}
-    </p>
+    <label class='docs-version'>
+      <select aria-label='Documentation channel' title={site.version}>
+        <option selected={!stable} value={root + 'next/preview/'}>preview</option>
+        <option selected={stable} value={root}>stable</option>
+      </select>
+      <Icon name='chevron-down' size={16} />
+    </label>
   );
 }
 
@@ -90,13 +100,20 @@ function Version({ site }: { site: Site }): VNode {
 export function ContentsList({ site, page }: FrameProps): VNode | null {
   const place = findGroup(site.contents, page?.key);
   if (!place) return null;
+  // The reference has hundreds of pages. Show the current package beside the article.
+  const reference = place.section.title === 'Reference';
+  const hub = page?.key === 'reference';
+  const groups = reference ? [place.group] : place.section.groups;
   return (
     <nav class='docs-contents' aria-label={`Pages in ${place.section.title}`}>
       <div class='docs-contents__groups'>
-        {place.section.groups.map((group) => (
+        {reference && !hub && <a href={pageAddress(site.baseUrl, 'reference')}>All reference</a>}
+        {groups.map((group) => (
           <section key={group.title}>
             <h2 aria-current={group === place.group ? 'true' : undefined}>{group.title}</h2>
-            <PageLinks site={site} page={page} group={group} />
+            {hub
+              ? <SectionLinks page={page} depth={3} />
+              : <PageLinks site={site} page={page} group={group} />}
           </section>
         ))}
       </div>
@@ -130,19 +147,14 @@ function SiteMenu({ site, page }: FrameProps): VNode {
       href='#site-links'
       title='Menu'
       heading={<Logo />}
-      link={
-        <>
-          <Icon name='menu' size={20} />
-          <span class='docs-sr'>Menu</span>
-        </>
-      }
+      link='Menu'
     >
       <Sections site={site} page={page} />
       <SearchButton />
       <MenuGroups site={site} page={page} />
       <div class='docs-menu__end'>
         <ThemeChoice />
-        <Version site={site} />
+        <a href={REPOSITORY}>GitHub</a>
       </div>
     </BottomSheet>
   );
@@ -153,27 +165,40 @@ function MenuGroups({ site, page }: FrameProps): VNode {
   const sections: readonly ContentsSection[] = place ? [place.section] : site.contents;
   return (
     <div class='docs-menu__groups'>
-      {sections.flatMap(({ groups }) =>
-        groups.map((group) => (
-          <details key={group.title} open={group === place?.group}>
-            <summary aria-current={group === place?.group ? 'true' : undefined}>
-              {group.title}
-              <Icon name='chevron-down' size={18} />
-            </summary>
-            <PageLinks site={site} page={page} group={group} />
-          </details>
-        ))
+      {sections.flatMap(({ title, groups }) =>
+        groups.map((group) =>
+          title === 'Reference' && group !== place?.group && group.pages[0]
+            ? (
+              <a
+                key={group.title}
+                class='docs-menu__group'
+                href={pageAddress(site.baseUrl, group.pages[0].key)}
+              >
+                {group.title}
+                <Icon name='chevron-right' size={18} />
+              </a>
+            )
+            : (
+              <details key={group.title} open={group === place?.group}>
+                <summary aria-current={group === place?.group ? 'true' : undefined}>
+                  {group.title}
+                  <Icon name='chevron-down' size={18} />
+                </summary>
+                <PageLinks site={site} page={page} group={group} />
+              </details>
+            )
+        )
       )}
     </div>
   );
 }
 
 /** The sections of the page as links. */
-function SectionLinks({ page }: { page: Page }): VNode {
+function SectionLinks({ page, depth = 2 }: { page: Page; depth?: 2 | 3 }): VNode {
   return (
-    <ul class='docs-section-links'>
+    <ul class={depth === 2 ? 'docs-section-links' : undefined}>
       {page.blocks.flatMap(({ nodes }) => nodes).map((node) =>
-        node.type === 'heading' && node.depth === 2
+        node.type === 'heading' && node.depth === depth
           ? (
             <li key={headingId(node)}>
               <a href={`#${headingId(node)}`}>
@@ -232,7 +257,9 @@ export function Footer({ site, page }: FrameProps): VNode {
             <section key={section.title}>
               <h2>{section.title}</h2>
               <ul>
-                {section.groups.map(({ title, pages: [first] }) => (
+                {(section.title === 'Reference' ? section.groups.slice(0, 1) : section.groups).map((
+                  { title, pages: [first] },
+                ) => (
                   <li key={title}>
                     <a href={pageAddress(site.baseUrl, first.key)}>{title}</a>
                   </li>
@@ -267,7 +294,7 @@ function SearchButton(): VNode {
     >
       <Icon name='search' size={20} />
       <span>Search</span>
-      <kbd>/</kbd>
+      <kbd>⌘K</kbd>
     </button>
   );
 }

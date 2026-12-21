@@ -6,6 +6,7 @@ export function analyticsFiles(
   engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
+    [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.analyticsRelay],
     ['contracts/versions/v1/analytics.contract.ts', TEMPLATE_KEYS.analyticsContract],
     ['services/analytics/src/main.ts', TEMPLATE_KEYS.analyticsServiceMain],
     ['services/analytics/src/service.ts', TEMPLATE_KEYS.analyticsServiceSetup],
@@ -82,6 +83,7 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['static/collect.js', TEMPLATE_KEYS.analyticsCollectScript],
   ['assets/analytics.css', TEMPLATE_KEYS.analyticsCss],
   ['islands/CodeSample.tsx', TEMPLATE_KEYS.analyticsCodeSample],
+  ['islands/TrafficCharts.tsx', TEMPLATE_KEYS.analyticsTrafficCharts],
   ['islands/LiveReport.tsx', TEMPLATE_KEYS.analyticsLiveReport],
   ['lib/account.ts', TEMPLATE_KEYS.analyticsAccount],
   ['lib/analytics.ts', TEMPLATE_KEYS.analyticsClient],

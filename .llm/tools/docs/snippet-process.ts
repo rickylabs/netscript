@@ -23,7 +23,13 @@ export interface SnippetProcessResult {
 export function runSnippetProcess(
   command: string,
   args: string[],
-  options: { source: string; cwd: string; timeoutMs?: number; terminationGraceMs?: number },
+  options: {
+    env?: Record<string, string>;
+    source: string;
+    cwd: string;
+    timeoutMs?: number;
+    terminationGraceMs?: number;
+  },
 ): Promise<SnippetProcessResult> {
   const timeoutMs = options.timeoutMs ?? SNIPPET_TIMEOUT_MS;
   const terminationGraceMs = options.terminationGraceMs ?? TERMINATION_GRACE_MS;
@@ -37,6 +43,7 @@ export function runSnippetProcess(
     // detached creates a dedicated POSIX process group without an external setsid dependency.
     const child = spawn(command, args, {
       cwd: options.cwd,
+      env: options.env,
       detached: Deno.build.os !== 'windows',
       stdio: ['ignore', 'pipe', 'pipe'],
     });

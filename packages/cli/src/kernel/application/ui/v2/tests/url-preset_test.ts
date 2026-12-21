@@ -206,7 +206,12 @@ Deno.test('a remote version 2 document uses the same validation as a local file'
   deps.set(preset);
   assertEquals(await resolveUiPreset(URL, deps), { kind: 'preset', preset });
   deps.set({ ...preset, settings: { icons: 'other' } });
-  await assertRejects(() => resolveUiPreset(URL, deps), Error, 'icons');
+  const error = await assertRejects(
+    () => resolveUiPreset(URL, deps),
+    Error,
+    'Invalid UI preset JSON',
+  );
+  assertStringIncludes(error.message, 'icons');
   assertEquals(deps.calls(), 2);
 });
 

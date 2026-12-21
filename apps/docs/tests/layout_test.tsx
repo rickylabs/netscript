@@ -1,8 +1,17 @@
+import { componentPages } from '../reference/components.ts';
+import { withReference } from '../reference/site.ts';
+import { GENERATED_KEYS } from '../content/links.ts';
+import { writeCopy } from '../content/copies.ts';
+import { compareCopy } from '../content/compare-copies.ts';
+import { entries } from '../tasks/search.ts';
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { renderToString } from 'preact-render-to-string';
 import { Layout, PageContent } from '../components/layout.tsx';
 import type { FrontMatter } from '../content/front-matter.ts';
-import type { Site } from '../content/site.ts';
+import { readSite, type Site } from '../content/site.ts';
+import { siteOptions } from '../tasks/options.ts';
+import { TOOL_NAMES } from '@netscript/mcp';
+import { assertBenchmarkHtml, assertHomeHtml } from '../tasks/benchmark-styles-policy.ts';
 import { removeUnusedValues } from '../tasks/styles.ts';
 import { FRONT_MATTER, read } from './read-site.ts';
 
@@ -143,117 +152,23 @@ for (const type of TYPES) {
   });
 }
 
-const HOME = `
-<!-- role: title -->
-# A title
-
-<!-- role: lede -->
-A lede.
-
-<!-- role: code -->
-<!-- file: Terminal -->
-\`\`\`bash
-netscript generate
-\`\`\`
-
-<!-- role: section -->
-## Four files
-
-<!-- role: body -->
-An introduction.
-
-<!-- role: subsection -->
-<!-- number: 1 -->
-### Write the handler
-
-<!-- role: margin-note -->
-Runs in the service
-
-<!-- role: code -->
-<!-- file: src/main.ts -->
-\`\`\`ts
-start();
-\`\`\`
-
-<!-- role: section -->
-<!-- layout: rows -->
-## Included
-
-<!-- role: subsection -->
-<!-- mark: database -->
-### Database
-
-<!-- role: body -->
-Tables.
-
-<!-- role: code -->
-\`\`\`bash
-netscript db add postgres
-\`\`\`
-
-<!-- role: section -->
-<!-- layout: terms -->
-## Terms
-
-<!-- role: table -->
-| Name | Use |
-| --- | --- |
-| one | two |
-
-<!-- role: section -->
-<!-- layout: links -->
-## Start here
-
-<!-- role: subsection -->
-### [The other page](/b/)
-
-<!-- role: body -->
-[Open it](/b/)
-`;
-
-Deno.test('the home page gives each section its layout', async () => {
-  const site = await read({
-    'index.md': source('home', HOME),
-    'b.md': source('reference', BLOCKS),
-  });
-  const html = render(site, '');
-  for (
-    const part of [
-      '<header class="home-hero">',
-      'class="home-section home-files"',
-      '<div class="home-example__head" data-number="1">',
-      'Runs in the service',
-      'class="home-section home-rows"',
-      '<span>netscript</span> db add postgres',
-      'class="home-section home-terms"',
-      'class="docs-table"',
-      'class="home-section home-links"',
-      '<a class="docs-button docs-raised" href="/docs/preview/b/">Open it',
-    ]
-  ) assertStringIncludes(html, part);
-  const headings = [...html.slice(html.indexOf('<article')).matchAll(/<h([1-3])/g)].map((
-    [, level],
-  ) => level);
-  assertEquals(headings.slice(0, 3), ['1', '2', '3']);
-  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
-  assertEquals(ids.length, new Set(ids).size, 'Two elements of a page have the same id');
-});
-
-Deno.test('the frame marks the page and its section, and links to existing pages only', async () => {
+Deno.test('the frame marks the page and its global section', async () => {
   const site = await read({
     'a.md': source('guide', BLOCKS),
     'b.md': source('reference', BLOCKS),
     '_data/contents.json': JSON.stringify({
       sections: [
         { title: 'Start', groups: [{ title: 'Install', pages: [] }] },
+        { title: 'Learn', groups: [] },
         { title: 'Guides', groups: [{ title: 'Jobs', pages: ['a'] }] },
         { title: 'Reference', groups: [{ title: 'Packages', pages: ['b'] }] },
       ],
     }),
   });
   const html = render(site, 'a');
-  assertStringIncludes(html, '<span>Start</span></li>');
-  assertStringIncludes(html, '<a href="/docs/preview/a/" aria-current="true">Guides</a>');
+  assert(!html.includes('>Start<'));
+  assert(!html.includes('>Learn<'));
+  assertStringIncludes(html, '<a href="/docs/preview/guides/" aria-current="true">Guides</a>');
   assertStringIncludes(html, '<h2 aria-current="true">Jobs</h2>');
   assertStringIncludes(
     html,
@@ -262,7 +177,19 @@ Deno.test('the frame marks the page and its section, and links to existing pages
   const inside = [...html.matchAll(/href="(\/[^"#]*)/g)].map(([, address]) => address);
   assertEquals(
     new Set(inside),
-    new Set(['/docs/preview/', '/docs/preview/a/', '/docs/preview/b/']),
+    new Set(
+      [
+        '',
+        'a/',
+        'b/',
+        'guides/',
+        'architecture/',
+        'explore/',
+        'reference/',
+        'benchmarks/',
+        'create/',
+      ].map((path) => '/docs/preview/' + path),
+    ),
   );
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
   assertEquals(ids.length, new Set(ids).size, 'Two elements of a page have the same id');
@@ -287,4 +214,142 @@ Deno.test('the styles lose each value that nothing reads', () => {
     ),
     ':root{--ns-used:1;--docs-own:3}p{top:var(--ns-used)}',
   );
+});
+
+Deno.test('a registry example precedes its signature and shares its links with Markdown and search', async () => {
+  const input = await read({
+    '_data/contents.json': JSON.stringify({ sections: [{ title: 'Reference', groups: [] }] }),
+  });
+  const pages = componentPages(
+    {
+      inputHash: 'test',
+      presets: [],
+      componentCssSources: [],
+      styleCssSources: {},
+      components: [{
+        name: 'sample',
+        symbol: 'Sample',
+        description: 'A sample control.',
+        example: '<Sample />',
+        source: 'sample.tsx',
+        signatures: ['function Sample(): VNode'],
+        props: [],
+        cssTokens: [],
+      }],
+    },
+    input.baseUrl,
+    'https://example.com/source/',
+  );
+  const site = withReference(input, pages, 'https://example.com/source/');
+  const page = pages[1];
+  const html = render(site, page.key);
+  assertStringIncludes(
+    html,
+    'src="/docs/preview/assets/fresh-ui/preview/?component=sample&amp;theme=',
+  );
+  assert(html.indexOf('<iframe') < html.indexOf('function Sample()'));
+  assertStringIncludes(html, 'href="#signature"');
+  assert(!html.includes('builder.js') && !html.includes('fresh-ui/docs.css'));
+  const copy = writeCopy(page, site.baseUrl);
+  assertStringIncludes(copy, '<Sample />');
+  assertEquals(compareCopy(html, copy, new URL(page.key + '/', site.baseUrl).href), []);
+  assert(
+    entries(site).some((hit) =>
+      hit.url === '/docs/preview/design-system/components/sample/#signature'
+    ),
+  );
+});
+
+Deno.test('the home index, interactive examples, links and Markdown share one source', async () => {
+  const written = await readSite({
+    ...await siteOptions(),
+    baseUrl: 'https://example.com/docs/preview/',
+    preview: false,
+    testPages: undefined,
+  });
+  const site = withReference(written, [], 'https://example.com/source/');
+  const home = render(site, '');
+  assertHomeHtml(home);
+  assertBenchmarkHtml(render(site, 'benchmarks'));
+  assertStringIncludes(home, `${TOOL_NAMES.length} tools for docs`);
+  assertStringIncludes(home, 'apps/my-app-web/routes/members/invite.tsx');
+  assert(!home.includes('apps/web/routes/members.tsx'));
+  assertStringIncludes(home, '/docs/preview/explore/?path=service-placement&amp;edge=sdk-service');
+  assertEquals(home.match(/role="tabpanel"/g)?.length, 11);
+  assertEquals(home.match(/data-switch=/g)?.length, 3);
+  const ids = [...home.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+  assertEquals(ids.length, new Set(ids).size);
+  const page = site.pages.find(({ key }) => key === '')!;
+  assertEquals(compareCopy(home, writeCopy(page, site.baseUrl), site.baseUrl), []);
+  for (const [, href] of home.matchAll(/href="(\/[^"]*)"/g)) {
+    const url = new URL(href, site.baseUrl);
+    const key = url.pathname.slice(new URL(site.baseUrl).pathname.length).replace(/\/$/, '');
+    assert(GENERATED_KEYS.has(key) || site.pages.some((p) => p.key === key), href);
+  }
+  assertStringIncludes(home, 'href="/docs/preview/create/"');
+  assert(!home.includes('>Learn<'));
+  assertStringIncludes(render(site, 'benchmarks'), 'aria-label="Pages in Start"');
+});
+
+Deno.test('the reference hub and sidebars connect modules, commands and components in two links', async () => {
+  for (
+    const [baseUrl, prefix] of [
+      ['https://example.com/docs/preview/', '/docs/preview/'],
+      ['https://example.com/', '/'],
+    ] as const
+  ) {
+    const input = await read({
+      '_data/contents.json': JSON.stringify({ sections: [{ title: 'Reference', groups: [] }] }),
+    }, { baseUrl });
+    const sample = (await read({ 'a.md': source('reference', '') }, { baseUrl })).pages[0];
+    const pages = [
+      ['reference/charts', '@netscript/charts'],
+      ['reference/charts/a2ui', '@netscript/charts/a2ui'],
+      ['reference/cli/service-add', 'netscript service add'],
+      ['reference/cli/service-add/generated', 'netscript service add (generated)'],
+      ['design-system/components', 'Components'],
+      ['design-system/components/button', 'Button'],
+    ].map(([key, title]) => ({
+      ...sample,
+      key,
+      frontMatter: {
+        ...sample.frontMatter,
+        title,
+        type: title.startsWith('netscript ') ? 'command' as const : 'reference' as const,
+      },
+    }));
+    const site = withReference(input, pages, 'https://example.com/source/');
+    const hubHtml = render(site, 'reference');
+    const hub = hubHtml.split('<article')[1].split('</article>')[0];
+    const hubSidebar = hubHtml.split('aria-label="Pages in Reference"')[1].split('</nav>')[0];
+    assert(!hubHtml.includes('aria-label="Breadcrumb"'));
+    assert(!hubSidebar.includes('>All reference</a>'));
+    assertStringIncludes(hubSidebar, '<h2 aria-current="true">All reference</h2>');
+    assertStringIncludes(hubSidebar, 'href="#netscriptcharts">@netscript/charts</a>');
+    assertStringIncludes(hubSidebar, 'href="#service">service</a>');
+    assertStringIncludes(hub, 'Web, UI and charts');
+    assertStringIncludes(hub, '>./a2ui</a>');
+    assertStringIncludes(hub, '>service add</a>');
+    assertStringIncludes(hub, 'https://example.com/source/packages/bench/README.md');
+    assertStringIncludes(hub, 'CLI commands');
+    assertStringIncludes(hub, 'Fresh UI components');
+    assertStringIncludes(
+      hub,
+      `<p>Browse <a href="${prefix}design-system/components/">all Fresh UI components</a> or open one directly.</p>`,
+    );
+    const ids = Array.from(hub.matchAll(/\sid="([^"]+)"/g), (match) => match[1]);
+    assertEquals(ids.length, new Set(ids).size);
+    const idSet = new Set(ids);
+    for (const [, target] of hubSidebar.matchAll(/href="#([^"]+)"/g)) {
+      assert(idSet.has(target), `missing hub anchor #${target}`);
+    }
+    for (const { key } of pages) {
+      assertStringIncludes(hub, `href="${prefix}${key}/"`);
+      const html = render(site, key);
+      const sidebar = html.split('aria-label="Pages in Reference"')[1].split('</nav>')[0];
+      assertStringIncludes(sidebar, `href="${prefix}reference/">All reference</a>`);
+      assertStringIncludes(sidebar, `href="${prefix}${key}/" aria-current="page"`);
+      assertStringIncludes(html, `href="${prefix}reference/" aria-current="true">Reference</a>`);
+    }
+  }
 });

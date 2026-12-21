@@ -1,0 +1,20 @@
+.ns-choice .ns-switch__track {
+  justify-content: center;
+}
+.ns-choice .ns-switch__track .ns-switch__thumb {
+  display: none;
+}
+.ns-switch:checked + .ns-switch__track::before {
+  content: '';
+  width: 10px;
+  height: 5px;
+  margin-block-end: 3px;
+  border: solid var(--ns-primary-fg);
+  border-width: 0 0 2px 2px;
+  rotate: -45deg;
+}
+@media (forced-colors: active) {
+  .ns-switch:checked + .ns-switch__track::before {
+    border-color: CanvasText;
+  }
+}

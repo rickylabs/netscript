@@ -1,0 +1,24 @@
+/* The parts of many things. */
+.ns-plot[data-chart='rows'] [data-part='lane'] {
+  block-size: 1.25rem;
+
+  > i {
+    inline-size: max(1px, var(--q) * 100% * var(--ns-plot-grow) - 1.5px);
+    border-radius: 0;
+
+    &:last-child {
+      border-start-end-radius: var(--r);
+      border-end-end-radius: var(--r);
+    }
+  }
+  /* A gap in a row that is longer than the scale. */
+  &[data-cut]::after {
+    content: '';
+    position: absolute;
+    inset-block: -0.125rem;
+    inset-inline-end: 0.875rem;
+    inline-size: 0.375rem;
+    background: var(--plot-surface);
+    transform: skewX(-18deg);
+  }
+}

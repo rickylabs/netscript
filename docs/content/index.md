@@ -7,463 +7,398 @@ when: You want to see what NetScript does before you create a project
 ---
 
 <!-- role: title -->
+
 # A TypeScript framework for full-stack web apps and distributed systems.
 
 <!-- role: lede -->
-Pages, APIs, background jobs and AI agents in one project on Deno, Fresh and Preact. Run a service inside the web app or on its own server. The code that calls it stays the same.
+
+Pages, APIs, background jobs and AI agents in one project on Deno, Fresh and Preact. Run a service
+inside the web app or on its own server. The code that calls it stays the same.
 
 <!-- role: code -->
-<!-- file: Terminal | choices: starter and theme -->
+
 ```bash
-deno run -A jsr:@netscript/cli@{{version}} \
-  init my-app
-cd my-app
-deno task dev
+deno run -A jsr:@netscript/cli init my-app
 ```
 
-<!-- role: meta -->
-The web app needs only Deno {{version.deno}}. To run services and jobs beside it, install the Aspire CLI and the .NET SDK.
-
-<!-- role: section -->
-<!-- layout: files -->
-## A feature in four files
-
 <!-- role: body -->
-An administrator invites someone by email. The service checks the role and stores the invitation. A worker sends the email.
 
-<!-- role: figure -->
-<!-- drawing: answers -->
-The handler writes the message. The form shows it next to the field.
-
-<!-- role: subsection -->
-<!-- number: 1 -->
-### Describe the operation
-
-<!-- role: body -->
-The service checks the session, the role and the input before it calls your handler. The OpenAPI document comes from the same file.
-
-<!-- role: margin-note -->
-Shared by the service and the web app
-
-<!-- role: code -->
-<!-- file: contracts/versions/v1/members.contract.ts (excerpt) -->
-```ts
-invite: baseContract
-  .route({ method: 'POST', path: '/members/invitations' })
-  .meta({ access: { authentication: 'required', authorization: { roles: ['admin'] } } })
-  .errors({ ALREADY_MEMBER: { status: 409, data: z.object({ name: z.string() }) } })
-  .input(z.object({ email: z.email() }))
-  .output(z.object({ id: z.string(), email: z.email() })),
-```
-
-<!-- role: subsection -->
-<!-- number: 2 -->
-### Write the handler
-
-<!-- role: body -->
-`errors.ALREADY_MEMBER` exists because the contract declares it. A second request for the same address returns the stored invitation. To save the row and the job in one transaction, use the [command outbox](/guides/apis/accept-retries-safely/).
-
-<!-- role: margin-note -->
-Runs in the `members` service
-
-<!-- role: code -->
-<!-- file: services/members/src/routers/invite.ts (excerpt) -->
-```ts
-export const invite = v1.members.invite.handler(async ({ input, errors }) => {
-  const member = await db.client.member.findUnique({ where: { email: input.email } });
-  if (member) {
-    throw errors.ALREADY_MEMBER({
-      message: `${member.name} is already a member.`,
-      data: { name: member.name },
-    });
-  }
-  const invitation = await db.client.invitation.upsert({
-    where: { email: input.email },
-    create: { email: input.email },
-    update: {},
-  });
-  await jobs.triggerJob({ id: 'send-invitation', payload: invitation });
-  return invitation;
-});
-```
-
-<!-- role: subsection -->
-<!-- number: 3 -->
-### Send the email from a worker
-
-<!-- role: body -->
-The response does not wait for the email. If the email API fails, the worker tries up to five more times. The idempotency key tells the API that a repeated request is the same email, so it sends one.
-
-<!-- role: margin-note -->
-Runs in the `workers` process
-
-<!-- role: code -->
-<!-- file: workers/jobs/send-invitation.ts (excerpt) -->
-```ts
-const sendInvitation = defineJobHandler(invitation, async ({ payload, signal }) => {
-  const result = await email.send({
-    idempotencyKey: `invitation-${payload.id}`,
-    from: { email: 'team@acme.example' },
-    to: [{ email: payload.email }],
-    subject: 'Join your team on Acme',
-    text: `Accept the invitation: https://acme.example/invitations/${payload.id}`,
-  }, { signal });
-  if (result.status !== 'provider_accepted') throw new Error(`Email: ${result.status}`);
-  return createSuccessResult({ messageId: result.providerMessageId });
-});
-```
-
-<!-- role: subsection -->
-<!-- number: 4 -->
-### Build the form
-
-<!-- role: body -->
-The server checks the form again and calls the service as the signed-in user. The form also works when the browser runs no JavaScript.
-
-<!-- role: margin-note -->
-Runs in `my-app-web`
-
-<!-- role: code -->
-<!-- file: apps/my-app-web/routes/members/invite.tsx (excerpt) -->
-```tsx
-const schema = z.object({ email: z.email('Enter an email address.') });
-
-function InviteForm({ fields: { email }, ...form }: RuntimeFormState<z.input<typeof schema>>) {
-  return (
-    <form {...form.formProps}>
-      <input {...form.csrfInputProps} />
-      <FormField name={email.id} label='Email' error={email.error ?? form.formErrors[0]}>
-        <Input {...email.controlProps({ type: 'email' })} />
-      </FormField>
-      <Button type='submit'>Send invitation</Button>
-    </form>
-  );
-}
-
-export const { default: page, handler } = definePage()
-  .withRoute(routes.members.invite.$route)
-  .withForm('invite', InviteForm, {
-    schema,
-    mutate: async (input, { req }) => {
-      const { client, context } = await membersClient(req);
-      return client.invite(input, { context });
-    },
-    redirectTo: () => '/dashboard',
-  })
-  .build('/members/invite');
-```
-
-<!-- role: caption -->
-The [complete project](/learn/members/02/) also has the two tables, the email settings and the file that creates the client.
-
-<!-- role: subsection -->
-### Rename a field
-
-<!-- role: body -->
-Change `email` to `address` in the contract. The type check finds three lines in the handler and one in the form.
-
-<!-- role: result -->
-<!-- label: deno task check -->
-```text
-services/members/src/routers/invite.ts:6:76
-services/members/src/routers/invite.ts:14:27
-services/members/src/routers/invite.ts:15:28
-  Property 'email' does not exist on type '{ address: string; }'.
-apps/my-app-web/routes/members/invite.tsx:28:28
-  Property 'address' is missing in type '{ email: string; }'
-  but required in type '{ address: string; }'.
-```
-
-<!-- role: subsection -->
-### Use it from an AI agent
-
-<!-- role: body -->
-The tool calls the service as the signed-in user, so the role check also applies to the agent. When the service refuses, the model receives the message.
-
-<!-- role: margin-note -->
-Runs in `my-app-web`
-
-<!-- role: code -->
-<!-- file: apps/my-app-web/lib/invite-agent.ts (excerpt) -->
-```ts
-const inviteMember = defineAiTool('invite_member')
-  .describe('Invite a person to the team by email.')
-  .parameters({ type: 'object', properties: { email: { type: 'string' } } })
-  .input(z.object({ email: z.email() }))
-  .server(async (input) => {
-    const { client, context } = await membersClient(request);
-    return client.invite(input, { context });
-  });
-const tools = createToolRegistry([inviteMember]);
-const agent = createAgentLoop({ modelProvider, tools, defaultMaxSteps: 4 });
-return agent.run({ model, messages, tools: tools.list() });
-```
-
-<!-- role: table -->
-| Signed in as | The agent invites | Result of the tool |
-| --- | --- | --- |
-| Administrator | `maya@acme.example` | `Maya Rossi is already a member.` |
-| Administrator | `jonas@example.com` | `{"id":"c5a6ab52-…","email":"jonas@example.com"}` |
-| Viewer | `jonas@example.com` | `Forbidden` |
-
-<!-- role: section -->
-<!-- layout: rows -->
-## Included in NetScript
-
-<!-- role: body -->
-A new project contains the web app. Add the other parts later.
-
-<!-- role: subsection -->
-<!-- mark: pages -->
-### Web app
-
-<!-- role: body -->
-Fresh renders pages on the server. Only the parts that need the browser send code to it. The components are source files in your project.
-
-<!-- role: meta -->
-In every project
-
-<!-- role: subsection -->
-<!-- mark: contracts -->
-### Services
-
-<!-- role: body -->
-Typed operations with access rules, an OpenAPI document and a typed client.
-
-<!-- role: code -->
-```bash
-netscript service add --name members
-```
-
-<!-- role: subsection -->
-<!-- mark: data -->
-### Database
-
-<!-- role: body -->
-PostgreSQL, SQL Server, MySQL or SQLite, with migrations and generated types.
-
-<!-- role: code -->
-```bash
-netscript db add postgres
-```
-
-<!-- role: subsection -->
-<!-- mark: jobs -->
-### Background jobs
-
-<!-- role: body -->
-Retries, schedules and a dead letter queue. A task runs an existing Python or .NET program.
-
-<!-- role: code -->
-```bash
-netscript plugin install worker --name workers
-```
-
-<!-- role: subsection -->
-<!-- mark: sagas -->
-### Workflows
-
-<!-- role: body -->
-A saga stores each completed step. If one fails, it runs your code that undoes the earlier steps.
-
-<!-- role: code -->
-```bash
-netscript plugin install saga --name sagas
-```
-
-<!-- role: subsection -->
-<!-- mark: triggers -->
-### Webhooks and schedules
-
-<!-- role: body -->
-Start work from a signed webhook, a cron schedule or a new file.
-
-<!-- role: code -->
-```bash
-netscript plugin install trigger --name triggers
-```
-
-<!-- role: subsection -->
-<!-- mark: streams -->
-### Live updates
-
-<!-- role: body -->
-A browser that loses its connection continues from the last update it received.
-
-<!-- role: code -->
-```bash
-netscript plugin install stream --name streams
-```
-
-<!-- role: subsection -->
-<!-- mark: auth -->
-### Sign-in
-
-<!-- role: body -->
-Better Auth, WorkOS or an OAuth 2 provider. Look up users and groups in Active Directory.
-
-<!-- role: code -->
-```bash
-netscript plugin install auth --name auth
-```
-
-<!-- role: subsection -->
-<!-- mark: plugins -->
-### Notifications
-
-<!-- role: body -->
-Messages in the app, by email, push or SMS. Each person sets channels and quiet hours.
-
-<!-- role: code -->
-```bash
-netscript plugin install notifications --name notifications
-```
-
-<!-- role: subsection -->
-<!-- mark: agents -->
-### AI agents
-
-<!-- role: body -->
-Tools with checked arguments, saved chats and a limit on the steps of a run.
-
-<!-- role: code -->
-```bash
-netscript plugin install ai --name ai
-```
-
-<!-- role: subsection -->
-<!-- mark: telemetry -->
-### Traces and deployment
-
-<!-- role: body -->
-One trace follows a request through the service and the worker. Deploy to Docker, Kubernetes, Azure, Cloud Run or Deno Deploy.
-
-<!-- role: code -->
-```bash
-netscript deploy
-```
-
-<!-- role: subsection -->
-<!-- mark: mcp -->
-### Coding agents
-
-<!-- role: body -->
-Installs this manual for your version and 26 MCP tools. They read the docs, the job runs, the logs and the traces.
-
-<!-- role: code -->
-```bash
-netscript agent init --with-docs
-```
-
-<!-- role: section -->
-<!-- layout: themes -->
-## Choose a theme
-
-<!-- role: body -->
-NetScript has 24 themes. Each one sets the colours, type, corners and density, in light and dark. The components are source files in your project, so you can also change how they work.
-
-<!-- role: figure -->
-<!-- drawing: themes -->
-To use your own colour, open the [theme builder](/create/). It checks the contrast in light and dark.
+[Get started](/start/create-a-project/) [Explore the architecture](/architecture/)
 
 <!-- role: section -->
 <!-- layout: placement -->
-## Run a service inside the web app or on its own server
 
-<!-- role: body -->
-One build variable decides where the members service runs. The contract, the handler and the form stay the same.
-
-<!-- role: subsection -->
-### Inside the web app
+## Service placement
 
 <!-- role: code -->
-<!-- file: Terminal -->
+<!-- file: apps/my-app-web/routes/members/invite.tsx (excerpt) -->
+
+```ts
+return client.invite(input, { context });
+```
+
+<!-- role: body -->
+
+Inside the web app
+
 ```bash
 NETSCRIPT_UNIFIED_SERVICES=members deno task build
 ```
 
-<!-- role: figure -->
-<!-- drawing: placement, inside -->
+Separate
 
-<!-- role: subsection -->
-### On its own server
-
-<!-- role: code -->
-<!-- file: Terminal -->
 ```bash
 deno task build
 ```
 
-<!-- role: figure -->
-<!-- drawing: placement -->
-
-<!-- role: caption -->
-We invited an existing member and a new address, with and without browser JavaScript. Both builds gave the same results.
+[See what changes](/explore/?path=service-placement&edge=sdk-service)
 
 <!-- role: section -->
-<!-- layout: crash -->
-## Recover a job after a crash
+<!-- layout: index -->
+
+## Framework documentation
 
 <!-- role: body -->
-We killed the worker while its request to the email API was open. The queue offered the job again after 61 seconds. A second worker sent the same idempotency key, and the API sent one email.
 
-<!-- role: figure -->
-<!-- drawing: crash -->
-Recorded with a local server that follows the idempotency rule of the Resend API. Delivery is at least once. [Background jobs and crash recovery](/concepts/durability/) lists what your code must handle.
+[All guides](/guides/)
+
+<!-- role: subsection -->
+
+### Getting started
+
+<!-- role: body -->
+
+- [Installation](/start/create-a-project/)
+- [Project structure](/start/project-structure/)
+- [CLI and code generation](/reference/cli/)
+- [Starters](/starters/)
+
+<!-- role: subsection -->
+
+### Architecture & core
+
+<!-- role: body -->
+
+- [Application layers](/architecture/)
+- [Contracts and oRPC](/guides/apis/define-a-contract/)
+- [Services in process and over HTTP](/architecture/services-and-contracts/)
+- [Transactional commands and outbox](/reference/service/commands/)
+- [File ownership](/start/project-structure/)
+- [Plugins and contribution layers](/architecture/plugins-and-generated-code/)
+
+<!-- role: subsection -->
+
+### Execution & durability
+
+<!-- role: body -->
+
+- [Workers and background jobs](/guides/jobs/run-a-job/)
+- [Polyglot tasks](/#run-a-python-task) _Deno, Python, .NET, shell, PowerShell, cmd, executables and
+  custom adapters_
+- [Durable sagas](/reference/plugin-sagas/)
+- [Replayable streams](/reference/plugin-streams/)
+- [Triggers, cron and watchers](/reference/plugin-triggers/)
+- [Databases, KV and queues](/concepts/durability/)
+
+<!-- role: subsection -->
+
+### AI across the stack
+
+<!-- role: body -->
+
+- [AI engine and model providers](/reference/ai/)
+- [Typed tools, roles and skills](/reference/ai/tools/)
+- [Resumable chat](/architecture/ai-agents-and-interfaces/)
+- [Generative UI](/reference/ai/a2ui/) _A2UI, MCP Apps and charts/a2ui_
+- [MCP for coding agents](/reference/mcp/) _28 tools for docs, code and runtime inspection_
+- [AI traces and observability](/reference/telemetry/ai/)
+
+<!-- role: subsection -->
+
+### Identity, directory & notifications
+
+<!-- role: body -->
+
+- [Authentication](/architecture/identity-and-notifications/) _WorkOS, Better Auth and KV OAuth_
+- [Sessions and role-based access](/reference/plugin-auth-core/)
+- [Directory access over LDAP](/reference/directory-ldap/) _Active Directory and Samba AD_
+- [Notification channels](/reference/plugin-notifications/) _Email, SMS, FCM, Web Push and inbox_
+
+<!-- role: subsection -->
+
+### Web, desktop & UI
+
+<!-- role: body -->
+
+- [Fresh and server rendering](/architecture/web-and-desktop/)
+- [Desktop apps and signed releases](/reference/cli/deploy-desktop-release/)
+- [Fresh UI](/reference/fresh-ui/) _117 components and blocks in your project_
+- [Themes and design tokens](/guides/ui/change-the-theme/) _24 presets and ns2\_ theme codes_
+- [16 server-rendered charts and plots](/reference/charts/)
+
+<!-- role: subsection -->
+
+### Operations & deployment
+
+<!-- role: body -->
+
+- [Aspire AppHost](/start/create-a-project/#start-the-app-and-service-with-aspire)
+- [OpenTelemetry traces](/reference/telemetry/)
+- [Runtime configuration and overrides](/reference/runtime-config/)
+- [Health checks and graceful shutdown](/reference/plugin/health/)
+- [Compile an application](/reference/cli/compile/)
+- [Containers and deployment](/reference/cli/deploy/)
 
 <!-- role: section -->
-<!-- layout: benchmark -->
-## NetScript benchmarks
+<!-- layout: explorer -->
+
+## System explorer
 
 <!-- role: body -->
-On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release.
 
-[Open the benchmarks](/compare/)
+[Open the system explorer](/explore/)
 
-<!-- role: figure -->
-<!-- drawing: benchmark -->
+Select a path to see which parts of the application run each step. Inspect a connection to see what
+crosses it.
+
+<!-- role: subsection -->
+
+### Service placement
+
+<!-- role: body -->
+
+[Web page](/explore/?path=service-placement&node=web)
+[uses](/explore/?path=service-placement&edge=web-sdk)
+[SDK client](/explore/?path=service-placement&node=sdk)
+[calls](/explore/?path=service-placement&edge=sdk-service)
+[Service](/explore/?path=service-placement&node=service)
+[queries](/explore/?path=service-placement&edge=service-database)
+[Database](/explore/?path=service-placement&node=database)
+
+Follow a typed request across a process boundary.
+
+[Focused path](/explore/?view=system&scale=path&path=service-placement)
+[System map](/explore/?view=system&scale=map&path=service-placement)
+[Network graph](/explore/?view=system&scale=network&path=service-placement)
+
+<!-- role: subsection -->
+
+### Polyglot task
+
+<!-- role: body -->
+
+[Trigger](/explore/?path=polyglot-task&node=trigger)
+[queues](/explore/?path=polyglot-task&edge=trigger-job) [Job](/explore/?path=polyglot-task&node=job)
+[starts](/explore/?path=polyglot-task&edge=job-worker)
+[Worker](/explore/?path=polyglot-task&node=worker)
+[runs](/explore/?path=polyglot-task&edge=worker-task)
+[Python task](/explore/?path=polyglot-task&node=task)
+
+Follow a worker as it starts a Python process.
+
+[Focused path](/explore/?view=system&scale=path&path=polyglot-task)
+[System map](/explore/?view=system&scale=map&path=polyglot-task)
+[Network graph](/explore/?view=system&scale=network&path=polyglot-task)
+
+<!-- role: subsection -->
+
+### Durable AI chat
+
+<!-- role: body -->
+
+[Chat UI](/explore/?path=durable-ai-chat&node=chat)
+[calls](/explore/?path=durable-ai-chat&edge=chat-agent)
+[Agent](/explore/?path=durable-ai-chat&node=agent)
+[writes](/explore/?path=durable-ai-chat&edge=agent-stream)
+[Stream](/explore/?path=durable-ai-chat&node=stream)
+[updates](/explore/?path=durable-ai-chat&edge=stream-client)
+[Client](/explore/?path=durable-ai-chat&node=client)
+
+Follow chat events from the agent to a client that resumes reading.
+
+[Focused path](/explore/?view=system&scale=path&path=durable-ai-chat)
+[System map](/explore/?view=system&scale=map&path=durable-ai-chat)
+[Network graph](/explore/?view=system&scale=network&path=durable-ai-chat)
+
+<!-- role: subsection -->
+
+### Plugin contributions
+
+<!-- role: body -->
+
+[Plugin](/explore/?path=plugin-contributions&node=plugin)
+[declares](/explore/?path=plugin-contributions&edge=plugin-manifest)
+[Manifest](/explore/?path=plugin-contributions&node=manifest)
+[feeds](/explore/?path=plugin-contributions&edge=manifest-generator)
+[Generator](/explore/?path=plugin-contributions&node=generator)
+[writes](/explore/?path=plugin-contributions&edge=generator-registry)
+[Registry](/explore/?path=plugin-contributions&node=registry)
+
+See how a contribution reaches the generated registry.
+
+[Focused path](/explore/?view=system&scale=path&path=plugin-contributions)
+[System map](/explore/?view=system&scale=map&path=plugin-contributions)
+[Network graph](/explore/?view=system&scale=network&path=plugin-contributions)
+
+<!-- role: subsection -->
+
+### Auth & directory
+
+<!-- role: body -->
+
+[Request](/explore/?path=auth-directory&node=request)
+[uses](/explore/?path=auth-directory&edge=request-session)
+[Session](/explore/?path=auth-directory&node=session)
+[identifies](/explore/?path=auth-directory&edge=session-principal)
+[Principal](/explore/?path=auth-directory&node=principal)
+[checks](/explore/?path=auth-directory&edge=principal-directory)
+[Directory](/explore/?path=auth-directory&node=directory)
+
+Trace a membership check for the signed-in user.
+
+[Focused path](/explore/?view=system&scale=path&path=auth-directory)
+[System map](/explore/?view=system&scale=map&path=auth-directory)
+[Network graph](/explore/?view=system&scale=network&path=auth-directory)
 
 <!-- role: section -->
-<!-- layout: terms -->
-## Before you choose NetScript
+<!-- layout: examples -->
 
-<!-- role: table -->
-| Topic | What to expect |
-| --- | --- |
-| Stability | NetScript has not reached 1.0. A release can change an API. A project pins exact versions, so an upgrade happens when you run it. |
-| Browser code | Preact. Keep your current framework if you depend on a large React, Vue or Svelte component library. |
-| Local tools | Deno runs the web app. The Aspire CLI and the .NET SDK start all processes together. Database servers run in Docker. |
-| Production | Background jobs need a worker process that keeps running and a Redis-compatible store. |
-| A single small API | Hono or Fresh alone has fewer parts. |
-| Licence | Apache 2.0 |
+## Code examples
 
 <!-- role: body -->
-[Compare NetScript](/why/) with Next.js, SvelteKit, NestJS and Hono.
+
+[Read the reference](/reference/)
+
+<!-- role: subsection -->
+<!-- tab: Service & contract -->
+
+### Create a typed client
+
+<!-- role: code -->
+<!-- file: apps/my-app-web/lib/local-client.ts (excerpt) | focus: line 8 -->
+
+```ts
+import { createServiceClient } from '@netscript/sdk/client';
+import { createInProcessTransport } from '@netscript/sdk/in-process';
+import { MembersContractV1 } from '@my-app/contracts';
+
+const client = createServiceClient({
+  contract: MembersContractV1,
+  serviceName: 'members',
+  transport: createInProcessTransport({ app }),
+});
+
+const result = await client.invite(input, { context });
+```
+
+<!-- role: body -->
+
+The SDK takes the service contract and a transport. Here the transport dispatches a Request to the
+app in the current process.
+
+The HTTP transport uses the same contract. The service still checks access and validates the input.
+
+[Services and contracts](/architecture/services-and-contracts/)
+
+<!-- role: subsection -->
+<!-- tab: Polyglot task -->
+
+### Run a Python task
+
+<!-- role: code -->
+<!-- focus: line 4 -->
+
+```ts
+import { defineTask } from '@netscript/plugin-workers-core/builders';
+
+export const score = defineTask('score-batch')
+  .runtime('python')
+  .entrypoint('./scripts/score.py')
+  .args('--threshold', '0.8')
+  .timeout(120_000)
+  .build();
+```
+
+<!-- role: body -->
+
+The worker passes the script and arguments to the Python adapter. The timeout limits the process to
+two minutes.
+
+The built-in adapters are deno, python, dotnet, shell, powershell, cmd and executable. You can
+register a custom adapter.
+
+[Jobs, workflows and streams](/architecture/jobs-workflows-and-streams/)
+
+<!-- role: subsection -->
+<!-- tab: AI tool & durable stream -->
+
+### Record a tool result
+
+<!-- role: code -->
+<!-- file: apps/my-app-web/lib/chat-tool.ts (excerpt) | focus: line 6 -->
+
+```ts
+const lookup = defineAiTool('lookup')
+  .describe('Find a document by ID.')
+  .parameters({ type: 'object', properties: { id: { type: 'string' } } })
+  .input(z.object({ id: z.string() }))
+  .server(async ({ id }) => {
+    const document = await findDocument(id);
+    const receipt = stream.upsert('document', document);
+    const outcome = await receipt.completion;
+    if (outcome.status !== 'delivered') throw new Error(outcome.status);
+    return document;
+  });
+```
+
+<!-- role: body -->
+
+The tool validates the document ID before the lookup. The producer sends the result to the service
+from plugins/streams. Check the delivery receipt before reporting a successful write.
+
+A client resumes reading from its last offset. Set STREAMS_DATA_DIR to a writable directory to
+retain events across service restarts.
+
+[AI agents and interfaces](/architecture/ai-agents-and-interfaces/)
+
+<!-- role: subsection -->
+<!-- tab: Plugin manifest -->
+
+### Contribute a service
+
+<!-- role: code -->
+<!-- focus: line 5 -->
+
+```ts
+import { definePlugin } from '@netscript/plugin';
+
+export function billing(version: string) {
+  return definePlugin('@example/billing', version)
+    .withDescription('Billing service and invoice processor.')
+    .withService({
+      name: 'billing-api',
+      entrypoint: 'services/api/main.ts',
+    })
+    .build();
+}
+```
+
+<!-- role: body -->
+
+The plugin declares the service name and entrypoint in its manifest. The builder validates the
+contributions when you call build.
+
+The CLI uses those declarations to generate the workspace registry. Edit the manifest to change what
+the plugin contributes.
+
+[Plugins and generated code](/architecture/plugins-and-generated-code/)
 
 <!-- role: section -->
 <!-- layout: links -->
-## Start here
 
-<!-- role: subsection -->
-### [Create a project](/start/create-a-project/)
+## Next steps
 
 <!-- role: body -->
-Add a service and a database to an empty project.
 
-<!-- role: subsection -->
-### [Open a complete app](/starters/shop/)
-
-<!-- role: body -->
-Create a finished app and read its pages, jobs and workflow.
-
-<!-- role: subsection -->
-### [Build the invitation](/learn/members/01/)
-
-<!-- role: body -->
-Write the four files above, step by step, with sign-in and tests.
-
-<!-- role: subsection -->
-### [Look something up](/reference/)
-
-<!-- role: body -->
-Commands, packages, configuration and error codes.
+[Quickstart](/start/create-a-project/) [System explorer](/explore/) [Benchmarks](/benchmarks/)
+[Theme builder](/create/) [Reference](/reference/)

@@ -22,11 +22,11 @@ export const storeHeader = (request: Request) => ({
 export type StoreHeader = ReturnType<typeof storeHeader>;
 
 /** The newest products, for the first page. */
-export function loadNewProducts(request: Request) {
+export function loadNewProducts(request: Request, limit = 24) {
   const { client, context } = shopClient(request);
   return read(
     'Products',
-    () => client.catalogue.list({ ...CatalogueInputSchema.parse({}), limit: 6 }, { context }),
+    () => client.catalogue.list({ ...CatalogueInputSchema.parse({}), limit }, { context }),
   );
 }
 
@@ -59,9 +59,9 @@ export function loadProduct(request: Request, slug: string) {
   return read('Product', async () => {
     const product = await client.catalogue.get({ slug }, { context });
     const query = CatalogueInputSchema.parse({ category: product.category, limit: 5 });
-    const { data } = await client.catalogue.list(query, { context });
+    const { data, categories } = await client.catalogue.list(query, { context });
     const others = data.filter((other: CatalogueProduct) => other.slug !== slug).slice(0, 4);
-    return { product, others };
+    return { product, others, categories };
   });
 }
 

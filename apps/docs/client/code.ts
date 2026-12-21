@@ -13,7 +13,7 @@ const CLOSE_MS = 200;
 const ANSWER_MS = 4_000;
 const CHOSEN_FILES = 'ns-docs-files';
 /** A code block, or a single command on the home page. */
-const BLOCK = '.code-block, .code-command';
+const BLOCK = '.code-block, .code-command, [data-copy-block]';
 const PHONE = matchMedia('(width < 768px)');
 
 type Tokens = readonly (readonly Token[])[];
@@ -405,6 +405,9 @@ function press(button: HTMLElement): void {
 
 /** The text of the code that the reader sees, as it belongs in a file or a terminal. */
 function textOf(block: HTMLElement): string {
+  if (block.hasAttribute('data-copy-block')) {
+    return block.querySelector('pre code:not([hidden] *)')!.textContent;
+  }
   return select<HTMLElement>(block, '.code-block__line')
     .filter((line) =>
       line.getClientRects().length > 0 &&
@@ -444,6 +447,20 @@ async function copy(button: HTMLElement): Promise<void> {
   }, ANSWER_MS);
 }
 
+function toggleWrap(block: HTMLElement, control: HTMLElement): void {
+  const wrapped = block.toggleAttribute('data-wrap');
+  control.ariaPressed = String(wrapped);
+  control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
+}
+
+// Keep long imports inside the guide column. The same button restores horizontal scrolling.
+if (document.querySelector('.guide-path')) {
+  for (const block of select<HTMLElement>(document, '.code-block')) {
+    const control = block.querySelector<HTMLElement>('.code-block__wrap');
+    if (control) toggleWrap(block, control);
+  }
+}
+
 document.addEventListener('click', (event) => {
   const name = nameOf(event);
   if (name) {
@@ -460,7 +477,10 @@ document.addEventListener('click', (event) => {
   const block = control.closest<HTMLElement>(BLOCK)!;
   const { file, show, case: shown, definition, more, close: cancel } = control.dataset;
   if (control.matches('.code-block__copy, [data-copy]')) copy(control);
-  else if (file) {
+  else if (control.matches('.code-block__wrap')) {
+    toggleWrap(block, control);
+    if (open && block.contains(open.name)) close();
+  } else if (file) {
     chooseFile(file);
     keepFile(file);
   } else if (show) {

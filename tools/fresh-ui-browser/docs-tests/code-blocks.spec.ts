@@ -210,6 +210,76 @@ test('code: the copied text has the code alone', async ({ page }) => {
   expect(wrong).not.toContain('TS2345');
 });
 
+test('code: blocks scroll by default and toggle wrap with hanging indentation', async ({ page }) => {
+  const block = blockWith(page, 'MembersContractV1');
+  const pre = block.locator('pre');
+  const wrap = block.getByRole('button', { name: 'Wrap lines' });
+  const longLine = block.locator('.code-block__line').filter({ hasText: 'ALREADY_MEMBER' }).first();
+
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(block).not.toHaveAttribute('data-wrap');
+  const scrollMetrics = await longLine.evaluate((el) => ({
+    whiteSpace: getComputedStyle(el).whiteSpace,
+    height: el.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+  }));
+  expect(scrollMetrics.whiteSpace).toBe('pre');
+  expect(scrollMetrics.height).toBeLessThanOrEqual(scrollMetrics.lineHeight + 2);
+  if (isPhone(page)) {
+    expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()!.width,
+    );
+  }
+
+  await wrap.click();
+  await expect(block).toHaveAttribute('data-wrap', '');
+  await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  await expect(wrap).toHaveAttribute('title', 'Scroll lines');
+  const wrapMetrics = await longLine.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      whiteSpace: style.whiteSpace,
+      paddingLeft: parseFloat(style.paddingLeft),
+      textIndent: parseFloat(style.textIndent),
+      beforeIndent: parseFloat(getComputedStyle(el, '::before').textIndent),
+    };
+  });
+  expect(wrapMetrics.whiteSpace).toBe('pre-wrap');
+  expect(wrapMetrics.textIndent).toBeLessThan(0);
+  expect(wrapMetrics.paddingLeft + wrapMetrics.textIndent).toBeGreaterThan(0);
+  expect(wrapMetrics.beforeIndent).toBe(0);
+
+  const copied = await copiedFrom(page, block);
+  expect(copied).toContain("if (result.isDefined && result.error.code === 'ALREADY_MEMBER') {");
+  const answerBox = await block.getByRole('status').boundingBox();
+  const wrapBox = await wrap.boundingBox();
+  expect(answerBox!.x + answerBox!.width).toBeLessThanOrEqual(wrapBox!.x + 1);
+
+  // Prompted terminal blocks and diff blocks keep their gutter markers unshifted when wrapped.
+  const promptBlock = blockWith(page, 'curl -X POST');
+  await promptBlock.getByRole('button', { name: 'Wrap lines' }).click();
+  const promptIndent = await promptBlock.locator('.code-block__line[data-prompt="$"]').first()
+    .evaluate((el) => parseFloat(getComputedStyle(el, '::before').textIndent));
+  expect(promptIndent).toBe(0);
+
+  const diffBlock = blockWith(page, 'defineService');
+  await diffBlock.getByRole('button', { name: 'Wrap lines' }).click();
+  const signMetrics = await diffBlock.locator('.code-block__sign').first().evaluate((el) => {
+    const preLeft = el.closest('pre')!.getBoundingClientRect().left;
+    const rect = el.getBoundingClientRect();
+    return { textIndent: parseFloat(getComputedStyle(el).textIndent), offset: rect.left - preLeft };
+  });
+  expect(signMetrics.textIndent).toBe(0);
+  expect(signMetrics.offset).toBeGreaterThanOrEqual(-1);
+
+  await wrap.click();
+  await expect(block).not.toHaveAttribute('data-wrap');
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(wrap).toHaveAttribute('title', 'Wrap lines');
+  expect(await longLine.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre');
+});
+
 test(
   'code: without a script every file, version and example is readable',
   async ({ browser }, info) => {

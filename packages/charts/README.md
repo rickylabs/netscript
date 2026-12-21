@@ -147,6 +147,111 @@ export function Invitations({ totals }: { totals: (number | null)[] }) {
 `pace` holds the total after each step until the goal is due, with `null` for the steps ahead. The
 form `pace` draws these totals against a line that reaches the goal in equal steps.
 
+## Hours, days and groups that come back
+
+`Hours` and `Cohort` take one row for each value, with the name of its row and the name of its
+column. `Days` takes a column with dates, and `timeZone` decides on which day a date falls.
+
+```tsx
+import { Cohort } from '@netscript/charts/cohort';
+import { Days } from '@netscript/charts/days';
+import { Hours } from '@netscript/charts/hours';
+
+interface Hour {
+  day: string;
+  hour: string;
+  signIns: number;
+}
+interface Day {
+  day: Date;
+  signIns: number;
+}
+interface Return {
+  start: string;
+  week: string;
+  active: number;
+}
+
+export function Activity(props: { hours: Hour[]; days: Day[]; returns: Return[] }) {
+  return (
+    <>
+      <Hours title='Sign-ins by hour' data={props.hours} row='day' column='hour' value='signIns' />
+      <Days
+        title='Sign-ins by day'
+        data={props.days}
+        day='day'
+        value='signIns'
+        timeZone='Europe/Zurich'
+      />
+      <Cohort
+        title='Members who come back'
+        data={props.returns}
+        row='start'
+        column='week'
+        value='active'
+        format={{ style: 'percent' }}
+      />
+    </>
+  );
+}
+```
+
+The strongest color has the highest value. `from` sets the value with the lightest color, and it is
+zero without this property. `Cohort` writes the number into each cell, and `values={false}` leaves
+it out. `Hours` has its numbers in the table below, and `values` writes them into the cells.
+
+## Two moments and parts of a row
+
+`Compare` shows each row at two moments. `Rows` divides the bar of each row into parts:
+
+```tsx
+import { Compare } from '@netscript/charts/compare';
+import { Rows } from '@netscript/charts/rows';
+
+interface Team {
+  team: string;
+  members: number;
+  lastYear: number;
+}
+interface Route {
+  route: string;
+  p50: number;
+  p90: number;
+  p99: number;
+}
+
+export function Overview(props: { teams: Team[]; routes: Route[] }) {
+  return (
+    <>
+      <Compare
+        title='Members by team'
+        data={props.teams}
+        name='team'
+        value='members'
+        before='lastYear'
+        labels={['Last year', 'This year']}
+      />
+      <Rows
+        title='Time to answer by route'
+        description='Milliseconds'
+        data={props.routes}
+        name='route'
+        parts={[
+          { value: 'p50', label: 'p50' },
+          { value: 'p90', label: 'p90' },
+          { value: 'p99', label: 'p99' },
+        ]}
+        form='steps'
+        scale='log'
+      />
+    </>
+  );
+}
+```
+
+In the forms `stack` and `share`, the parts of a row add up. In the form `steps`, each value is the
+end of its part, so the values of a row go from the lowest to the highest.
+
 ## Two measures of many things
 
 `Scatter` draws one point for each row. `scale='log'` gives each power of ten the same room, and a
@@ -181,6 +286,47 @@ export function Benchmarks({ rows }: { rows: Benchmark[] }) {
 A name stands beside its point when it has room there in a narrow, a middle and a wide chart. In an
 island, the pointer, a finger and the arrow keys read every point. The table below the chart has all
 of them without a script.
+
+## Profiles, ways and single values
+
+`Radar`, `Flow` and `Swarm` take lists of their own in place of rows and columns:
+
+```tsx
+import { Flow, type FlowLink } from '@netscript/charts/flow';
+import { Radar } from '@netscript/charts/radar';
+import { Swarm } from '@netscript/charts/swarm';
+
+export function Service(props: { invitations: FlowLink[]; stable: number[]; next: number[] }) {
+  return (
+    <>
+      <Radar
+        title='Service quality'
+        measures={['Speed', 'Uptime', 'Support', 'Docs', 'Price']}
+        series={[
+          { name: 'This year', values: [0.9, 0.98, 0.7, 0.8, 0.6] },
+          { name: 'Last year', values: [0.6, 0.95, 0.5, 0.4, 0.7], tone: 'quiet' },
+        ]}
+      />
+      <Flow
+        title='What happens to invitations'
+        links={props.invitations}
+        tone={(name) => name === 'Joined' ? 1 : undefined}
+      />
+      <Swarm
+        title='Time to answer'
+        groups={[
+          { name: 'Stable', values: props.stable, tone: 'quiet' },
+          { name: 'Next', values: props.next },
+        ]}
+      />
+    </>
+  );
+}
+```
+
+The values of `Radar` go from 0 in the middle to 1 at the rim, and `text` of a series replaces the
+percentages beside the measures. A link of `Flow` has a `from`, a `to` and a `value`. `Swarm` draws
+a dot for each value and a line at the median of each group.
 
 ## Labels
 
@@ -252,6 +398,11 @@ export function DeferredCharts(props: { charts: ChartSettings; children: Compone
 | Component  | Forms                                                                                     |
 | ---------- | ----------------------------------------------------------------------------------------- |
 | `OverTime` | `area` `pair` `line` `bars` `slim` `diff` `stack` `brush` `weeks` `pills` `limit` `level` |
+| `Hours`    | `cells` `dots` `waves` `profile` `sheet` `clock`                                          |
+| `Days`     | `month` `strip`                                                                           |
+| `Cohort`   | `cells` `dots` `lines` `bars` `table` `units`                                             |
+| `Compare`  | `range` `pairs` `bars` `columns` `waterfall` `slope` `change`                             |
+| `Rows`     | `stack` `share` `steps`                                                                   |
 | `Spread`   | `bars` `dots` `curve` `bands` `mirror`                                                    |
 | `Trend`    | `fit` `line` `bars` `area` `ruler` `meter` `none`                                         |
 | `Share`    | `ring` `arc` `bar` `thin` `blocks` `waffle` `columns` `bubbles` `map`                     |
@@ -259,7 +410,8 @@ export function DeferredCharts(props: { charts: ChartSettings; children: Compone
 | `Ranking`  | `bars` `line` `range` `bump` `trends` `table` `numbers` `units` `rings`                   |
 | `Funnel`   | `steps` `flow` `bars` `center` `lost` `rings`                                             |
 
-`Scatter` has one form. `fit` leaves the choice to the theme, then to `suggest`, then to `line`.
+`Scatter`, `Radar`, `Flow` and `Swarm` have one form each. `fit` leaves the choice to the theme,
+then to `suggest`, then to `line`.
 
 Some forms need a property. Without it, the chart draws another form:
 
@@ -381,6 +533,22 @@ In the charts without a time axis:
   development.
 - A point of `Scatter` without a number on one of its axes is missing in the drawing and stays in
   the table. With `scale='log'`, that is also a point at zero or below.
+- An hour that occurs twice in one row of `Hours` has two columns next to each other, because the
+  clocks can change on that day. In `Cohort`, the last value of a place applies, with a warning in
+  development.
+- `Days` shows every day from the first one to the last. A day without a row is a missing value.
+  When two rows fall on the same day, the last one applies, with a warning in development.
+- The week of `Days` starts on the day that is usual in the region of `locale`.
+- A row of `Compare` without one of its two values has a dash. `waterfall` has no step for it, and
+  its two totals do not contain the row.
+- The parts of `Rows` are lengths, so a value below zero has no part in the bar. The total and the
+  table contain it, with a warning in development. `scale='log'` only applies to the form `steps`.
+- `max` of `Rows` and `Swarm` ends the scale. A longer row is cut with a gap in it, and a higher
+  value of `Swarm` stands at the edge.
+- A value of `Radar` below 0 or above 1 stands in the middle or at the rim, with a warning in
+  development.
+- A link of `Flow` that leads back to a name before it has no band, and neither has a link without a
+  value above zero. Both are in the text for screen readers, with a warning in development.
 - `href` returns a relative address, or one with `http:`, `https:`, `mailto:` or `tel:`. A row with
   another address shows its name as text.
 
@@ -402,6 +570,8 @@ in all of them. A chart without a value is `empty`.
 | Names and totals of `Groups` without enough room | The chart leaves them out, and the table has them                                      |
 | Steps that `bin` returns                         | 1,000, and one last step for all higher values                                         |
 | Points of `Scatter`                              | All are drawn, with a warning in development above 2,000                               |
+| Days in `Days`                                   | The last 371, with a warning in development                                            |
+| Dots of `Swarm`                                  | All are drawn, with a warning in development above 2,000                               |
 | Names beside the points of `Scatter`             | The ones with room. The table shows the first 500 rows, with the rest in groups of 500 |
 
 The script of a component in the browser, compressed, without Preact, has these limits:
@@ -412,6 +582,10 @@ The script of a component in the browser, compressed, without Preact, has these 
 | `OverTime`                         | 17 KB   |
 | `Spread`                           | 16.5 KB |
 | `Trend`, `Share`, `Goal`, `Funnel` | 4.5 KB  |
+| `Days`, `Compare`, `Rows`          | 4.5 KB  |
+| `Radar`, `Flow`, `Swarm`           | 4.5 KB  |
+| `Cohort`                           | 5.5 KB  |
+| `Hours`                            | 6 KB    |
 | `Ranking`                          | 5.2 KB  |
 | `Scatter`                          | 6 KB    |
 
@@ -456,11 +630,52 @@ The position of a mark is in its `style` attribute, so the policy of the page ne
 `style-src-attr 'unsafe-inline'`. The stylesheets are files of the app, and the package runs no
 inline script. The JSON of `ChartProvider` is data that no browser runs.
 
+## Charts in A2UI
+
+Pass `catalogs` and `registry` to `A2uiSurface`. Set `createSurface.catalogId` to
+`CHARTS_CATALOG_ID` for a chart surface. In a Fresh UI surface, set `@catalogId` on the chart.
+
+```ts
+import {
+  CHARTS_A2UI_CATALOG,
+  CHARTS_CATALOG_ID,
+  createChartsA2uiRegistry,
+} from '@netscript/charts/a2ui';
+import {
+  composeA2uiCatalogs,
+  createFreshUiA2uiRegistry,
+  FRESH_UI_A2UI_CATALOG,
+} from '@netscript/fresh-ui/a2ui';
+
+const catalogs = composeA2uiCatalogs(FRESH_UI_A2UI_CATALOG, CHARTS_A2UI_CATALOG);
+const registry = createChartsA2uiRegistry(createFreshUiA2uiRegistry());
+const chart = {
+  id: 'root',
+  component: 'Ranking',
+  '@catalogId': CHARTS_CATALOG_ID,
+  title: 'Invitations by city',
+  name: 'label',
+  value: 'value',
+  data: [{ label: 'Basel', value: 42 }],
+};
+```
+
+All sixteen components accept JSON. Use column names for row values. To read rows from the data
+model, set `data` to `{ "@path": "/metrics/rows" }`. The renderer ignores callbacks, `href`,
+`format` and JSX slots. To extend a registry yourself, pass `CHARTS_CATALOG_COMPONENT_ENTRIES` to
+`extend`.
+
+Send ISO 8601 text for the `x` column and `view` endpoints of `OverTime` (`OverTime` also accepts
+numbers) and for the `day` column of `Days`. A date such as `2026-06-01` or a timestamp without an
+offset is resolved in `timeZone` (UTC by default). A timestamp with an offset keeps its instant.
+Invalid dates leave gaps. An invalid endpoint clears the range.
+
 ## Public surface
 
 | Entry         | Exports                                                                                         |
 | ------------- | ----------------------------------------------------------------------------------------------- |
 | `.`           | `createChart`, `createMark`, `useChartLink`, `ChartProvider`, `ChartScope` and their types      |
+| `./a2ui`      | Chart catalog and renderers for `A2uiSurface`                                                   |
 | `./marks`     | `Between`, `Groups`, `Strip`, `Brush`                                                           |
 | `./over-time` | `OverTime` and its types                                                                        |
 | `./spread`    | `Spread`, `bin` and their types                                                                 |
@@ -469,11 +684,16 @@ inline script. The JSON of `ChartProvider` is data that no browser runs.
 | `./goal`      | `Goal` and its properties                                                                       |
 | `./ranking`   | `Ranking` and its properties                                                                    |
 | `./funnel`    | `Funnel` and its properties                                                                     |
+| `./hours`     | `Hours` and its properties                                                                      |
+| `./cohort`    | `Cohort` and its properties                                                                     |
+| `./days`      | `Days` and its properties                                                                       |
+| `./compare`   | `Compare` and its properties                                                                    |
+| `./rows`      | `Rows` and its types                                                                            |
+| `./radar`     | `Radar` and its types                                                                           |
+| `./flow`      | `Flow` and its types                                                                            |
+| `./swarm`     | `Swarm` and its types                                                                           |
 | `./scatter`   | `Scatter` and its properties                                                                    |
 | `./questions` | `CHART_QUESTIONS`, `CHART_SETTINGS` and the state machine of a reader. This entry has no Preact |
-
-`CHART_QUESTIONS` also lists the questions whose component does not exist yet. `forms` accepts a
-form for each of them.
 
 ## Required permissions
 
@@ -489,8 +709,9 @@ None. The package reads no file, no environment variable and no address.
 
 ## Compatibility
 
-The package depends on Preact. Text from right to left needs `dir='rtl'` on an element around the
-chart, and `dir='auto'` has no effect on a chart.
+The package depends on Preact. Only `./a2ui` also imports `@netscript/fresh-ui/a2ui`. Text from
+right to left needs `dir='rtl'` on an element around the chart, and `dir='auto'` has no effect on a
+chart.
 
 ## License
 

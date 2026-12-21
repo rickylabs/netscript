@@ -1,0 +1,43 @@
+.ns-action-bar[data-variant='floating'] {
+  --ns-bar-shadow: 0 var(--ns-shadow-overlay-y) var(--ns-shadow-overlay-blur)
+    var(--ns-shadow-overlay-color);
+
+  & > .ns-action-bar__bar {
+    border: 0;
+    border-radius: var(--ns-radius-full);
+    background: var(--ns-primary-container);
+    color: var(--ns-primary-on-container);
+    box-shadow: var(--ns-bar-shadow);
+
+    & .ns-btn[data-icon='true'] {
+      --ns-btn-square: var(--ns-space-12);
+      --ns-btn-icon: var(--ns-space-6);
+    }
+    & .ns-btn[data-variant='ghost'] {
+      color: inherit;
+    }
+  }
+
+  & > [data-part='main'] .ns-btn[data-icon='true'] {
+    --ns-btn-square: var(--ns-space-16);
+    --ns-btn-icon: var(--ns-space-7);
+    border-radius: var(--ns-space-5);
+    box-shadow: var(--ns-bar-shadow);
+  }
+}
+
+/* A wrapping bar needs less rounding and must leave the viewport free for the controls above it. */
+@media (max-width: 40rem), (max-height: 30rem) {
+  .ns-action-bar[data-variant='floating'] {
+    position: static;
+    justify-content: center;
+
+    & > .ns-action-bar__bar {
+      flex: 0 1 auto;
+      border-radius: var(--ns-space-6);
+    }
+    & [data-part='actions'] {
+      gap: 0;
+    }
+  }
+}

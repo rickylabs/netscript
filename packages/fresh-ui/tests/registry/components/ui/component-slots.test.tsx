@@ -93,6 +93,9 @@ Deno.test('icons in an input, a badge and a notice are hidden from screen reader
   assertEquals(input.match(/aria-hidden="true"[^>]*data-part="icon-(?:start|end)"/g)?.length, 2);
   const badge = render(<Badge iconStart={<Icon name='check' />}>Paid</Badge>);
   assertEquals(parts(badge, 'badge'), ['root', 'icon', 'dot', 'label']);
+  assertEquals(badge.includes('data-prefer-dot'), false);
+  assertMatch(render(<Badge preferDot iconStart='!'>Late</Badge>), /data-prefer-dot="true"/);
+  assertEquals(render(<Badge dot={false} preferDot>4</Badge>).includes('data-prefer-dot'), false);
   assertMatch(badge, /<span[^>]*data-part="icon"[^>]*aria-hidden="true"/);
   assertEquals(parts(render(<Badge>Paid</Badge>), 'badge'), ['root', 'dot', 'label']);
 });
@@ -208,6 +211,31 @@ Deno.test('a hidden caption still names the table', () => {
     );
   assertMatch(table(true), /<caption[^>]*data-hidden="true"[^>]*>People<\/caption>/);
   assert(!table(false).includes('data-hidden'));
+});
+
+Deno.test('a table highlights only the rows the app selects', () => {
+  const table = (isRowSelected?: (name: string, index: number) => boolean) =>
+    render(
+      <ResponsiveTable
+        columns={[{
+          key: 'name',
+          label: 'Name',
+          cell: (name: string) => (
+            <label>
+              <input type='checkbox' checked />
+              {name}
+            </label>
+          ),
+        }]}
+        rows={['Ada', 'Lin']}
+        getRowKey={(name) => name}
+        isRowSelected={isRowSelected}
+      />,
+    );
+  assert(!table().includes('data-state'));
+  const html = table((name, index) => name === 'Lin' && index === 1);
+  assertEquals(html.match(/data-state="selected"/g)?.length, 1);
+  assertMatch(html, /Ada[\s\S]*<tr[^>]*data-state="selected"[^>]*>[\s\S]*Lin/);
 });
 
 Deno.test('a table keeps its columns only when it is told to', () => {

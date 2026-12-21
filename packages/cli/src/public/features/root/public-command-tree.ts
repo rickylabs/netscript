@@ -234,7 +234,8 @@ export function createPublicCommandTree(host: PublicCliHost): PublicCliCommand {
   return registry.program({
     name: 'netscript',
     version: CLI_PACKAGE_VERSION,
-    description: 'NetScript - enterprise-grade polyglot backend framework CLI',
+    description:
+      'NetScript: a TypeScript framework for full-stack web apps and distributed systems',
     context: { host, dependencies },
   });
 }

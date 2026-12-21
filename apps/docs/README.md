@@ -23,8 +23,9 @@ The path of a Markdown file is its address: `docs/content/guides/ui/change-the-t
   name that starts with `version` is an error with spaces too.
 - **Links.** Link to a page by its address or by its Markdown file. A planned page without a file is
   listed in `docs/content/_data/planned-pages.json`, with its address on the current site.
-- **Contents list.** Each page is in one group of `docs/content/_data/contents.json`. A group
-  without a page does not appear, and a section without a page is plain text in the header.
+- **Contents list.** List each written page except the home page in one group of
+  `docs/content/_data/contents.json`. The header skips empty sections. The build adds the reference
+  index, packages, commands and components to the Reference section.
 - **Blocks.** A comment such as `<!-- role: lede -->` names the role of the block below it, and the
   layout places the block. The roles are in [`content/roles.ts`](./content/roles.ts). Guides, start
   pages and tutorials also have the role `step`, which numbers a section.
@@ -66,9 +67,11 @@ command and the address of the page, such as `/?theme=cupertino&from=shop`.
 
 ## Change the home page
 
-Each section of `docs/content/index.md` names its layout in a note such as `<!-- layout: rows -->`.
-[`components/home.tsx`](./components/home.tsx) has the layouts. `number: 1` puts a number before a
-heading, and `mark: database` names the mark of a row.
+The sections in `docs/content/index.md` use the layouts `placement`, `index`, `explorer`, `examples`
+and `links`. Each Explorer path has four node links interleaved with three connection links, a
+caption and three view links. Each example has a `tab` label, a heading, a checked code block, two
+paragraphs and a link. [The renderer](./components/home.tsx) reads the same blocks as the Markdown
+export.
 
 ## Show code
 
@@ -133,10 +136,15 @@ The build writes files for coding agents beside the HTML:
 The build compares each copy with its HTML. A heading, a code block, a link or a name in code that
 only one of them has stops the build.
 
-The reference has one page for each exported module and one for each command. It comes from
-`deno doc` and from the command definitions of the CLI, so correct a text in the JSDoc comment or in
-the command. Its pages have a Markdown copy and no HTML yet. When a page in `docs/content/` has the
-same address, the complete generated record stays available under `/exports/` or `/generated/`.
+The index at `/reference/` links directly to every published module, command and Fresh UI component.
+The build generates one page per exported module of a published package and one per command. It
+reads `deno doc` output and the CLI command definitions. Edit the JSDoc comment or the command to
+change its description. When a written page has the same address, the complete module stays
+available under `/exports/` and the complete command under `/generated/`. Each address serves HTML
+and has an `index.md` copy.
+
+The Fresh UI registry supplies the examples at `/design-system/components/`. Each example runs in
+its own frame. Only `/create/` loads the theme builder controls and their styles.
 
 ```bash
 deno task reference                          # names without a description, for each package
@@ -170,11 +178,12 @@ them into the pages that need them, so a page without a drawing does not load it
    of the other themes and the values that no rule reads.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
    A page that loads more than the limits in `tasks/page-weight.ts` stops the build. The home page
-   has a higher limit for its styles.
+   has a higher limit for its styles, and the theme builder has its own limits in
+   `tools/docs-site/fresh-ui/payload-budgets.ts`.
 4. Pagefind indexes the main content of the HTML files. `tasks/search.ts` writes `search.json` for
    names, commands, files, messages, titles and headings. While the preview has only part of the
-   documentation, the index also reads export tables and selected topics from `docs/site/`. Those
-   links say “Current docs”. The build checks the queries in `tasks/search-study.json`.
+   documentation, the index also reads selected topics from `docs/site/`. Those links say “Current
+   docs”. The build checks the queries in `tasks/search-study.json`.
 5. `tasks/agent-files.ts` writes the Markdown copies, `llms.txt` and `pages.json`.
 
 The scripts in `client/` open the menu, switch the theme, copy code, write the chosen starter and
@@ -199,3 +208,26 @@ npx playwright test --config docs.playwright.config.ts documentation
 
 [`tools/docs-site/assemble-channels.ts`](../../tools/docs-site/assemble-channels.ts) sets them and
 publishes the result with the other docs.
+
+## Diagrams and drawings
+
+Use a `mermaid` fence for a flowchart, state diagram, sequence diagram or entity relationship
+diagram. The build writes the SVG and an ordered list. A screen reader gets the list, as does a
+reader whose screen is too narrow for the drawing. The same list goes into `index.md`.
+
+For an interactive drawing, put `jobs`, `workflow` or `stream` in a `drawing` fence. Each can appear
+once on a page. The [test page](tests/fixtures/figures.md) shows all three. With reduced motion or
+without JavaScript the reader sees a still and the explanation of each step.
+
+## Pictures of the members page
+
+From the repository root, install the browser tools with
+`npm ci --ignore-scripts --prefix tools/fresh-ui-browser` and install Chromium with
+`npm exec --prefix tools/fresh-ui-browser -- playwright install chromium`. Run
+`deno task docs:theme-pictures` before building the site. It writes four pictures per theme to
+`apps/docs/static/theme-pictures/`. A second run reuses complete sets with the same markup, styles
+and capture settings.
+
+Load `theme-pictures/picture.js` as a module on the page with the picker. Set `data-theme-picture`
+on the image to the selected preset ID. The image follows the page’s colour scheme unless the picker
+sets `data-scheme` on the image. An empty preset loads no picture.

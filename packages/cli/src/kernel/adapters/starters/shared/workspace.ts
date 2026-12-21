@@ -78,4 +78,5 @@ export function pageState(
 /** Load the styles of the shared pages, and then the ones of the starter. */
 export const styled = (source: string, starter: string): string =>
   source +
-  ['sign-in', 'page-form', starter].map((name) => `import './assets/${name}.css';\n`).join('');
+  ['sign-in', 'page-form', 'reports', starter].map((name) => `import './assets/${name}.css';\n`)
+    .join('');

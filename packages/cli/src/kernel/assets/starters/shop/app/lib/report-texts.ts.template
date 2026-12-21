@@ -8,9 +8,20 @@ import {
 import { type Figure, figure } from './figures.ts';
 import { scaffoldAmount } from './scaffold-contract.ts';
 
-/** The four numbers on top of a report. */
+/** Format minor units without trailing zero decimals when the amount is a whole unit. */
+export function shortAmount(amount: number, currency: string, locale?: string): string {
+  const money = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    trailingZeroDisplay: 'stripIfInteger',
+  });
+  return money.format(amount / 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2));
+}
+
+/** The four figures at the top of the sales overview. */
 export function reportFigures(report: SalesReport, locale?: string): Figure[] {
   const { currency, days } = report;
+  const money = (value: number) => shortAmount(value, currency, locale);
   const number = new Intl.NumberFormat(locale);
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const texts = {
@@ -18,11 +29,10 @@ export function reportFigures(report: SalesReport, locale?: string): Figure[] {
     noneBefore: `None in the ${days} days before`,
     locale,
   };
-  const money = (value: number) => scaffoldAmount(value, currency, locale);
   return [
     figure('Revenue', report.revenue, { ...texts, show: money }),
     figure('Orders', report.orders, { ...texts, show: (value) => number.format(value) }),
-    figure('Average order', report.averageOrder, { ...texts, show: money }),
+    figure('Average paid order', report.averageOrder, { ...texts, show: money }),
     figure('Refund rate', report.refundRate, {
       ...texts,
       show: (value) => percent.format(value),
@@ -42,8 +52,8 @@ export interface AttentionItem {
 
 const OPEN_ORDERS: Partial<Record<OrderStatus, readonly [one: string, many: string]>> = {
   paid: ['order to ship', 'orders to ship'],
-  awaiting_payment: ['order waits for its payment', 'orders wait for their payment'],
-  pending: ['new order to start', 'new orders to start'],
+  awaiting_payment: ['order awaiting payment', 'orders awaiting payment'],
+  pending: ['pending order', 'pending orders'],
 };
 
 export function attentionItems(

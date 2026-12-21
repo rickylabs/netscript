@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./mod.ts",
+    "./a2ui": "./src/a2ui/mod.ts",
     "./marks": "./src/axis/marks/mod.ts",
     "./questions": "./src/domain/mod.ts",
     "./over-time": "./src/questions/over-time.tsx",
@@ -14,7 +15,15 @@
     "./goal": "./src/questions/goal.tsx",
     "./ranking": "./src/questions/ranking.tsx",
     "./funnel": "./src/questions/funnel.tsx",
-    "./scatter": "./src/plots/scatter.tsx"
+    "./hours": "./src/questions/hours.tsx",
+    "./cohort": "./src/questions/cohort.tsx",
+    "./days": "./src/questions/days.tsx",
+    "./compare": "./src/questions/compare.tsx",
+    "./rows": "./src/questions/rows.tsx",
+    "./scatter": "./src/plots/scatter.tsx",
+    "./radar": "./src/plots/radar.tsx",
+    "./flow": "./src/plots/flow.tsx",
+    "./swarm": "./src/plots/swarm.tsx"
   },
   "tasks": {
     "styles:build": "deno run --allow-read=src/styles --allow-write=src/styles scripts/build-styles.ts",

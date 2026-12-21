@@ -199,7 +199,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         if (!name.startsWith('primary')) print(`  ${name}: ${value}`);
       }
       print(
-        `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed (advisory best-effort static check — a pass does not guarantee rendered contrast).`,
+        `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed in the static check. Check the rendered contrast in the browser.`,
       );
       if (result.brand.contrast.failures.length > 0) {
         print(

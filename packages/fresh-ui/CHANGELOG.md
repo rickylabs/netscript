@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
+  In Orders, a ring shows the refund rate against the shop’s limit.
+
+- Brutal adds black outlines and offset shadows in both light and dark mode. In Orders,
+  the bars below each figure show five weeks of data. Selected rows turn yellow.
+
+- Bloom adds pastel cards, round controls and a floating selection bar. On Orders, open a
+  figure to see its weekly values or select an order to edit it beside the list.
+
+- The Liquid preset adds a translucent sidebar, a wide revenue chart and a floating order editor.
+  In the Orders preview, select a row to edit it. On a phone the editor opens below the list.
+
+- The Fluent preset adds a tinted sidebar, selection marks in navigation and tables, and a
+  blue edge on focused text fields. In the Orders preview, select one order to open its
+  settings beside the table on wide screens or below it on a phone. Choosing a brand color
+  also changes the Shipped badge. Avatars, alerts and other order statuses keep their colors.
+- Choosing Cupertino or Tonal in the builder or with `ui:apply` gives the sidebar, search, avatars,
+  badges, tables, summaries, grouped fields, switches and alerts the shapes of that theme.
+  Tonal adds a floating pill for actions and a wave to the standard progress bar.
+  The Orders preview keeps edits for each selected order while you try different themes.
+  Switch to a theme without its own component style to restore the shared rules.
+- `ResponsiveTable` accepts `isRowSelected(row, index)`. It marks the rows an app selects.
+  The app supplies a labeled checkbox or another control in a cell.
+- A `Badge` with `preferDot` lets Cupertino use a status dot in place of the icon. Setting
+  `dot={false}` keeps the icon. Charts in A2UI no longer change the bars of other charts on the page.
 - Subtle badges use the text color of their tone in NS One. Menu items keep a focus ring under
   the pointer. Sidebar links keep theirs when a theme leaves the ring dimensions unset.
 - A surface can set `--ns-button-quiet-hover` and `--ns-button-quiet-active` for ghost and outline

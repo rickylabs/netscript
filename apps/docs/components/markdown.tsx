@@ -36,6 +36,28 @@ function renderNode(node: Nodes): ComponentChildren {
     case 'code':
       return <CodeBlock node={node} />;
     case 'list': {
+      const figure = node.data?.figure;
+      if (figure && 'html' in figure) {
+        return (
+          <div
+            style={`height:${figure.height}px;overflow:hidden;visibility:hidden`}
+            data-drawing=''
+            dangerouslySetInnerHTML={{ __html: figure.html }}
+          />
+        );
+      }
+      if (figure) {
+        return (
+          <div style='container-type:inline-size'>
+            <div
+              class={'diagram-' + figure.width}
+              aria-hidden='true'
+              dangerouslySetInnerHTML={{ __html: figure.svg }}
+            />
+            <ol class='diagram-list'>{node.children.map(renderNode)}</ol>
+          </div>
+        );
+      }
       const List = node.ordered ? 'ol' : 'ul';
       return <List start={node.start ?? undefined}>{node.children.map(renderNode)}</List>;
     }

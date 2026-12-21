@@ -1,9 +1,11 @@
 /**
  * Charts that the server renders complete and the theme styles.
  *
- * The other entries have one component for each question about data: `OverTime`, `Spread`, `Trend`,
- * `Share`, `Goal`, `Ranking`, `Funnel` and `Scatter`. This entry has the parts below them: `createChart` composes a chart from marks,
- * `createMark` makes a mark of an app, and `ChartProvider` gives every chart of an app its settings.
+ * The other entries have one component for each question about data: `OverTime`, `Trend`, `Share`,
+ * `Goal`, `Hours`, `Days`, `Cohort`, `Funnel`, `Ranking`, `Spread`, `Compare` and `Rows`, and the
+ * plots `Scatter`, `Radar`, `Flow` and `Swarm`. This entry has the parts below them: `createChart`
+ * composes a chart from marks, `createMark` makes a mark of an app, and `ChartProvider` gives every
+ * chart of an app its settings.
  *
  * @example
  * ```tsx
@@ -45,7 +47,14 @@ export type {
   TotalProps,
 } from './src/domain/marks.ts';
 export type { ChartMessages } from './src/domain/messages.ts';
-export type { ChartQuestion, ChartSetting, ChartSettings, FormOf } from './src/domain/questions.ts';
+export type {
+  CHART_QUESTIONS,
+  CHART_SETTINGS,
+  ChartQuestion,
+  ChartSetting,
+  ChartSettings,
+  FormOf,
+} from './src/domain/questions.ts';
 export type {
   ChartProps,
   ChartStatus,
@@ -55,11 +64,13 @@ export type {
 } from './src/domain/root.ts';
 export type {
   Amount,
+  DayColumn,
   NameColumn,
   NumberColumn,
   Position,
   PositionColumn,
   RowAmount,
+  RowDay,
   RowName,
 } from './src/domain/rows.ts';
 export type { ChartEvent, ChartLink, ChartState } from './src/domain/state.ts';

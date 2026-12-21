@@ -15,8 +15,15 @@ import {
   oneLine,
   type Snippet,
 } from './checker.ts';
-import { colourLines, compareLines, markRange, readCommands, readFocus } from './lines.ts';
-import { textOf } from './highlight.ts';
+import {
+  colourLines,
+  compareLines,
+  markRange,
+  readCommands,
+  readFocus,
+  shellContinuations,
+} from './lines.ts';
+import { structuralBracesByLine, textOf } from './highlight.ts';
 import type { CodeBlock, CodeFile, CodeLine, ExampleCase, TypeCard } from './model.ts';
 
 /** The type check of a build. Without it, the pages have coloured code and no types. */
@@ -100,8 +107,7 @@ async function preparePage(
   const byNode = new Map(samples.map((sample) => [sample.node, sample]));
   const linesOf = (sample: Sample): CodeLine[] => {
     const { snippet, node, kind, name, focus, id } = sample;
-    // Commands, signatures and the examples of the home page are short, so they have no numbers
-    // and no marks.
+    // The home viewer supplies its own line numbers. Keep the focus marks on its examples.
     const isSource = kind === 'file' && name !== 'Signature' && page.frontMatter.type !== 'home';
     const names = snippet ? bySnippet.get(snippet)?.names : undefined;
     const tokens = colourLines(node.value, node.lang ?? '', names);
@@ -113,7 +119,9 @@ async function preparePage(
       }));
     return lines.map((line, index) => ({
       ...line,
-      ...(isSource && focus.has(index + 1) ? { focus: true } : {}),
+      ...((isSource || page.frontMatter.type === 'home') && focus.has(index + 1)
+        ? { focus: true }
+        : {}),
       ...(cards.anchors.has(`${id}-${index + 1}`) ? { id: `${id}-${index + 1}` } : {}),
     }));
   };
@@ -148,7 +156,12 @@ async function preparePage(
     if (first.notes.case) {
       return { ...common, type: 'cases', name: first.name, cases: group.map(buildCase) };
     }
-    return { ...common, type: 'files', files: group.map(file) };
+    return {
+      ...common,
+      type: 'files',
+      files: group.map(file),
+      initialRuntime: first.notes.runtime,
+    };
   };
   const buildCase = (sample: Sample): ExampleCase => {
     const { checked, notes } = sample;
@@ -273,7 +286,7 @@ async function readSamples(page: Page, context: CodeContext): Promise<Sample[]> 
       notes,
       ...(kind === 'output' ? { name: notes.label } : { name }),
       kind,
-      focus: readLines(page, node, notes.focus, context),
+      focus: readLines(page, node, notes.focus, notes['point at'], isShell, context),
       id: `code-${index + 1}`,
       ...(isChecked
         ? {
@@ -309,19 +322,98 @@ function readLines(
   page: Page,
   node: Code,
   note: string | undefined,
+  pointAt: string | undefined,
+  isShell: boolean,
   { problems }: CodeContext,
 ): ReadonlySet<number> {
+  if (pointAt !== undefined) {
+    if (!pointAt.trim()) {
+      problems.add(
+        page.file,
+        lineOf(node),
+        'The note "point at:" needs a non-empty target.',
+      );
+    } else if (note === undefined) {
+      problems.add(
+        page.file,
+        lineOf(node),
+        `The note "point at: ${pointAt}" requires a "focus:" note on the same code block.`,
+      );
+    }
+  }
   if (note === undefined) return new Set();
   const focus = readFocus(note);
-  const count = node.value.split('\n').length;
-  if (focus && [...focus].every((line) => line >= 1 && line <= count)) return focus;
-  problems.add(
-    page.file,
-    lineOf(node),
-    `The note "focus: ${note}" does not name lines of this block, which has ${count}. Write ` +
-      '"line 4", "lines 4 to 9" or "lines 4 and 9".',
-  );
-  return new Set();
+  const lines = node.value.split('\n');
+  const count = lines.length;
+  if (!focus || focus.size === 0 || ![...focus].every((line) => line >= 1 && line <= count)) {
+    problems.add(
+      page.file,
+      lineOf(node),
+      `The note "focus: ${note}" does not name lines of this block, which has ${count}. Write ` +
+        '"line 4", "lines 4 to 9" or "lines 4 and 9".',
+    );
+    return new Set();
+  }
+  if (pointAt?.trim() && ![...focus].some((line) => lines[line - 1].includes(pointAt))) {
+    const found = lines.findIndex((line) => line.includes(pointAt)) + 1;
+    const hint = found > 0
+      ? ` It appears on line ${found}.`
+      : ' It does not appear in this code block.';
+    problems.add(
+      page.file,
+      lineOf(node),
+      `The note "focus: ${note}" does not include "point at: ${pointAt}".${hint}`,
+    );
+  }
+  // Check each contiguous focused span for split shell continuations or shifted brace blocks.
+  const sorted = [...focus].sort((a, b) => a - b);
+  const continued = isShell ? shellContinuations(lines) : undefined;
+  const braces = isShell ? undefined : structuralBracesByLine(node.value, node.lang ?? '');
+  for (let start = 0; start < sorted.length;) {
+    let end = start;
+    while (end + 1 < sorted.length && sorted[end + 1] === sorted[end] + 1) end++;
+    const first = sorted[start];
+    const last = sorted[end];
+    if (continued) {
+      if (first > 1 && continued[first - 2]) {
+        problems.add(
+          page.file,
+          lineOf(node),
+          `The note "focus: ${note}" starts mid-command on line ${first} after a line continuation.`,
+        );
+      }
+      if (continued[last - 1]) {
+        problems.add(
+          page.file,
+          lineOf(node),
+          `The note "focus: ${note}" ends on line ${last} with a trailing "\\". Include the continued lines.`,
+        );
+      }
+    } else if (braces && !hasBalancedBraces(braces, first, last)) {
+      problems.add(
+        page.file,
+        lineOf(node),
+        `The note "focus: ${note}" splits a brace block across lines ${first} to ${last}.`,
+      );
+    }
+    start = end + 1;
+  }
+  return focus;
+}
+
+/** True when structural `{` and `}` stay balanced across lines `first..last` (1-based). */
+function hasBalancedBraces(bracesByLine: readonly string[], first: number, last: number): boolean {
+  let depth = 0;
+  for (let line = first; line <= last; line++) {
+    for (const ch of bracesByLine[line - 1] ?? '') {
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth < 0) return false;
+      }
+    }
+  }
+  return depth === 0;
 }
 
 function reportErrors(

@@ -2,6 +2,7 @@
 
 .docs-article {
   display: grid;
+  overflow-wrap: anywhere;
   grid-template-columns: minmax(0, var(--ns-prose-wide)) minmax(15rem, 1fr);
   column-gap: var(--ns-space-6);
   align-items: start;
@@ -58,6 +59,16 @@ h1 {
 
 .docs-lede code {
   font-size: 1.125rem;
+}
+
+.docs-code > pre {
+  padding: var(--ns-space-4);
+  background: var(--ns-code-bg);
+  font-size: var(--ns-text-sm);
+}
+
+.docs-figure iframe {
+  border: 1px solid var(--ns-border);
 }
 
 h2 {
@@ -119,7 +130,7 @@ h3 {
   padding-left: var(--ns-space-5);
 }
 
-:is(.docs-caption, .docs-figure) {
+.docs-caption {
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-small);
   line-height: var(--ns-leading-small);
@@ -230,11 +241,12 @@ h3 {
   padding: var(--ns-space-4) var(--ns-space-5) 18px var(--ns-space-4);
   border: 0;
   border-left: 3px solid var(--ns-alert-text);
+  border-radius: 0;
 }
 
 .docs-callout.ns-alert[data-scope='alert'] .ns-alert__title {
   margin-bottom: 2px;
-  color: inherit;
+  color: var(--ns-alert-text);
   font-size: var(--ns-text-heading);
   line-height: var(--ns-leading-heading);
 }

@@ -23,8 +23,9 @@ export function partsOf(page: Page): readonly string[] {
     for (const name of Object.keys(part ?? {})) parts.add(name);
     if (part && 'drawing' in part) drawings.add(part.drawing.name);
     visit(block.nodes, (node) => {
-      const type = node.type === 'code' ? node.data?.block?.type : undefined;
-      if (type === 'changes' || type === 'cases') parts.add('versions');
+      const code = node.type === 'code' ? node.data?.block : undefined;
+      if (code?.type === 'changes' || code?.type === 'cases') parts.add('versions');
+      if (code && code.type !== 'check' && code.cards.length > 0) parts.add('code-types');
     });
   }
   const isHome = page.frontMatter.type === 'home';
@@ -33,12 +34,18 @@ export function partsOf(page: Page): readonly string[] {
     [FILE_TREE, parts.has('tree')],
     ['tree', parts.has('tree')],
     ['recovery', parts.has('recovery')],
+    ['code-types', !isHome && (Boolean(page.types) || parts.has('code-types'))],
     ['versions', parts.has('versions')],
     ['choices', parts.has('choices')],
     ['facts', parts.has('facts')],
     ['order', drawings.has('order')],
     ['drawing', ['crash', 'placement', 'benchmark'].some((name) => drawings.has(name))],
     ['home', isHome],
+    ['../explorer', page.key === 'explore'],
+    ['guides', page.key === 'guides' || page.blocks.some((b) => Boolean(b.notes['system-path']))],
+    ['guide-runtime', page.blocks.some((b) => Boolean(b.notes.runtime))],
+    ['guide-index', page.key === 'guides'],
+    ['reference-hub', page.key === 'reference'],
   ];
   return needed.flatMap(([file, needed]) => needed ? [file] : []);
 }
@@ -61,7 +68,7 @@ export async function readPageStyles(
 }
 
 /** Leave out the comments and the space that a browser does not need. */
-function shorten(css: string): string {
+export function shorten(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/ ?([{};,]) ?/g, '$1')
-    .replaceAll(';}', '}').trim();
+    .replace(/([;{])([a-z-]+): /g, '$1$2:').replace(/ > /g, '>').replaceAll(';}', '}').trim();
 }
