@@ -37,7 +37,7 @@
  * @module
  */
 
-import { getStreamsAuth } from '@netscript/plugin-streams-core';
+import { getStreamsAuth } from '@netscript/plugin-streams-core/config';
 import {
   type ChatProxyInput,
   type ChatProxyRequestContext,

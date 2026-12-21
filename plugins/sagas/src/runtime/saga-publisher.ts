@@ -13,6 +13,7 @@ import type {
   SagaPublisherResult,
 } from '@netscript/plugin-sagas-core/integration/publisher';
 
+import { pluginApiHeaders } from '@netscript/service/internal-credential';
 import { SAGAS_API_SERVICE_NAME } from '../constants.ts';
 import {
   createSagaEndpointResolver,
@@ -98,6 +99,7 @@ export class HttpSagaPublisher<TMessage extends SagaMessage = SagaMessage>
 
   private readonly endpoint: SagaEndpointResolver;
   private readonly publishPath: string;
+  private readonly useDiscoveryAuth: boolean;
   private readonly headers: Readonly<Record<string, string>>;
   private readonly fetcher: SagaPublisherFetch;
   private readonly retryableStatusCodes: readonly number[];
@@ -112,6 +114,8 @@ export class HttpSagaPublisher<TMessage extends SagaMessage = SagaMessage>
       listEnvKeys: options.listEnvKeys ?? listDenoEnvKeys,
     });
     this.publishPath = normalizePath(options.publishPath ?? DEFAULT_PUBLISH_PATH);
+    this.useDiscoveryAuth = !options.baseUrl && !options.readEnv && !options.fetcher &&
+      !options.serviceName && !options.headers;
     this.headers = Object.freeze(options.headers ?? {});
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
     this.retryableStatusCodes = options.retryableStatusCodes ?? DEFAULT_RETRYABLE_STATUS_CODES;
@@ -130,7 +134,13 @@ export class HttpSagaPublisher<TMessage extends SagaMessage = SagaMessage>
       }
       const response = await this.fetcher(publishUrl, {
         body: JSON.stringify(input),
-        headers: createPublishHeaders(this.headers, message, options),
+        headers: createPublishHeaders(
+          this.useDiscoveryAuth
+            ? await pluginApiHeaders(SAGAS_API_SERVICE_NAME, publishUrl, this.headers)
+            : this.headers,
+          message,
+          options,
+        ),
         method: 'POST',
       });
 

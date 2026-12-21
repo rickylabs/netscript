@@ -257,7 +257,7 @@ access to the selected local KV path if used. Enable Deno KV with `--unstable-kv
 permissions to the host's resources; the recipe's type check does not qualify a deployed host.
 
 The plural `@netscript/plugin-workers/services` default remains the legacy context delegate. It
-registers Redis, preserves the existing public policy reason, reads context `PORT` before process
+registers Redis, applies the project authentication policy, reads context `PORT` before process
 `PORT`, and uses native wildcard-host and signal defaults. Its direct-run bootstrap still requires
 `NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE`. Choose the singular factory to own auth and binding.
 

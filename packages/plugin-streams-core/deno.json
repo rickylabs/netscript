@@ -6,6 +6,7 @@
   "exports": {
     ".": "./mod.ts",
     "./admin": "./admin.ts",
+    "./config": "./src/public/config.ts",
     "./proxy": "./proxy.ts",
     "./sse": "./src/sse/mod.ts",
     "./tcp-sse": "./src/sse/tcp-sse.ts",
@@ -21,7 +22,7 @@
     "@netscript/service": "jsr:@netscript/service@0.0.12"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts admin.ts proxy.ts src/sse/mod.ts src/sse/tcp-sse.ts src/telemetry/mod.ts src/testing/mod.ts commands.ts",
+    "check": "deno check --unstable-kv mod.ts admin.ts src/public/config.ts proxy.ts src/sse/mod.ts src/sse/tcp-sse.ts src/telemetry/mod.ts src/testing/mod.ts commands.ts",
     "test": "deno test --allow-all tests/",
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },

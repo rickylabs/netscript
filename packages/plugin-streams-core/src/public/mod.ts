@@ -11,11 +11,7 @@ export {
   DurableStreamProducer,
 } from '../application/create-durable-stream.ts';
 export { createServiceStreamProducer } from '../application/create-service-stream-producer.ts';
-export {
-  buildStreamUrl,
-  getStreamsAuth,
-  getStreamsUrl,
-} from '../application/stream-url-resolver.ts';
+export { buildStreamUrl, getStreamsAuth, getStreamsUrl } from './config.ts';
 export { inspectStreamTopic } from '../diagnostics/inspect-stream-topic.ts';
 export type {
   StreamTopicInspectionInput,
