@@ -5,7 +5,7 @@ import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
 import { replaceOnce, replaceSection, replaceToEnd } from '../edit-source.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
-import { reportFiles, reportLayers } from '../shared/reports.ts';
+import { reportFiles } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
 import {
   openStarterProject,
@@ -101,7 +101,6 @@ export async function scaffoldShop(
     (source) => systemHealthLink(accessSettings(source)),
   );
   await patch(`${app}/utils.ts`, accountState);
-  await patch(`${app}/routes/_app.tsx`, reportLayers);
   await patch(`${app}/vite.config.ts`, localServer);
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(`${app}/lib/scaffold-contract.ts`, sharedLocale);

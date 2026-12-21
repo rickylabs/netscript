@@ -11,6 +11,7 @@ import {
   THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
+import { CHART_RULES } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { ICON_LIBRARIES } from './catalog.ts';
 import { BRAND_CHOICES } from './color-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettings } from './font-choices.ts';
@@ -41,9 +42,10 @@ export interface ShuffleChoices {
   readonly borders: readonly string[];
   readonly lines: readonly string[];
   readonly icons: readonly string[];
+  readonly charts?: typeof CHART_RULES;
 }
 
-/** Another theme with other colors, fonts, shapes and icons. Locked parts stay as they are. */
+/** Another theme with other colors, fonts, shapes, icons and charts. Locked parts stay as they are. */
 export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,
@@ -76,6 +78,7 @@ export function shuffle(
     const value = random() < share ? pick(values, look.settings[name]) : '';
     next = changeSetting(next, name, value, locks, shown);
   };
+  for (const { name, values } of choices.charts ?? []) sometimes(name, values, 0.25);
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);
   sometimes('sidebar', choices.areas, 0.3);
@@ -127,6 +130,7 @@ export function shuffledLook(
     // The colors of the page are the start of most themes, so they would change nothing.
     areas: THEME_AREA_SURFACES.filter((surface) => surface !== 'page'),
     fonts: FONT_PAIRS,
+    charts: CHART_RULES,
     corners: THEME_CORNER_PRESETS,
     densities: THEME_DENSITY_PRESETS,
     shadows: THEME_SHADOW_PRESETS,

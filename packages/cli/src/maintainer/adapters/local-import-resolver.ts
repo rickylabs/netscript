@@ -60,6 +60,7 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_SERVER]: 'packages/fresh/src/runtime/server/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_VITE]: 'packages/fresh/src/application/vite/vite.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_KV]: 'packages/kv/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_CHARTS]: 'packages/charts/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_UI]: 'packages/fresh-ui/mod.ts',
 };
 

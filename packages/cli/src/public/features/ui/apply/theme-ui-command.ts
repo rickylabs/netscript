@@ -1,3 +1,4 @@
+import type { ChartChoices } from '@netscript/fresh-ui/token-config';
 import type { BrandThemeInput } from '@netscript/fresh-ui/tokens';
 import { Command } from '@cliffy/command';
 import {
@@ -17,7 +18,8 @@ export interface UiThemeCommandDependencies {
 }
 
 /** The settings of `ui:theme`, with the names of a theme code. The generator checks the values. */
-const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, string]>> = {
+type SingleSetting = Exclude<keyof UiThemeSettings, keyof ChartChoices>;
+const SETTING_OPTIONS: Readonly<Record<SingleSetting, readonly [string, string]>> = {
   primary: ['color', 'Brand color (opaque hex, CSS name, rgb(), hsl() or oklch())'],
   'primary-dark': [
     'color',
@@ -67,12 +69,14 @@ const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, 
   ],
 };
 
-// The parser supplies strings. Only the start mode is stored outside the stylesheet.
+// The parser supplies a string for each flag except the repeatable chart choice.
 type ThemeFlags = Partial<
   Record<Exclude<keyof BrandThemeInput, 'existingCss' | 'preset'> | 'scheme', string>
 >;
 
 interface UiThemeCommandOptions extends ThemeFlags {
+  readonly icons?: string;
+  readonly chart?: string[];
   readonly reset?: boolean;
   readonly dryRun?: boolean;
   readonly projectRoot?: string;
@@ -86,12 +90,18 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const command = new Command()
     .name('ui:theme')
     .description(
-      'Set colors, start mode, fonts, corners, density, shadows and borders. Check contrast against WCAG AA',
+      'Set colors, start mode, fonts, shape, density, icons and charts. Check contrast against WCAG AA',
     );
   for (const [name, [value, description]] of Object.entries(SETTING_OPTIONS)) {
     command.option(`--${name} <${value}:string>`, description);
   }
   return command
+    .option('--icons <set:string>', 'Icon set (lucide, sharp, geometric or minimal)')
+    .option(
+      '--chart <choice:string>',
+      'Chart setting or form, for example marks=ticks or time=bars. Repeat for more choices',
+      { collect: true },
+    )
     .option('--reset', 'Drop the settings of earlier runs and start from the theme', {
       default: false,
     })
@@ -106,7 +116,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         projectRoot: options.projectRoot,
         app: options.app,
       });
-      const names = Object.keys(SETTING_OPTIONS) as (keyof UiThemeSettings)[];
+      const names = Object.keys(SETTING_OPTIONS) as SingleSetting[];
       // Cliffy omits empty string arguments. Preserve an explicitly empty scale so the
       // generator can reject it, including when both names for corners were passed.
       const args = command.getRawArgs();
@@ -118,7 +128,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         }),
       );
       const result = await applyBrandTheme(
-        { root, ...settings, reset: options.reset, dryRun: options.dryRun },
+        {
+          root,
+          ...settings,
+          chart: options.chart,
+          icons: options.icons,
+          reset: options.reset,
+          dryRun: options.dryRun,
+        },
         {
           fs: dependencies.installDependencies.fs,
           tokenEngine: dependencies.installDependencies.tokenEngine,
@@ -130,6 +147,11 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           JSON.stringify(
             {
               target: result.target,
+              runtimeFile: result.runtimeFile,
+              icons: result.icons,
+              cssChanged: result.cssChanged,
+              presetChanged: result.presetChanges.length > 0,
+              presetChanges: result.presetChanges,
               dryRun: result.dryRun,
               changed: result.changed,
               settings: result.settings,
@@ -164,16 +186,29 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       }
       for (const warning of result.warnings) print(warning);
       const mode = result.dryRun ? '[dry-run] Would update' : 'Updated';
-      const summary = result.cssChanged
-        ? result.brand.changedTokens.length > 0
-          ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
-          : `${mode} ${result.target} to the values of the theme.`
-        : result.changed
-        ? `${mode} the start mode in ${result.presetTarget} to ${
-          result.settings.scheme ?? 'device'
-        }.`
-        : 'No theme changes needed.';
-      print(summary);
+      if (result.cssChanged) {
+        print(
+          result.brand.changedTokens.length > 0
+            ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
+            : `${mode} ${result.target} to the values of the theme.`,
+        );
+      }
+      if (result.presetChanges.includes('density')) {
+        print(`${mode} the density in ${result.presetTarget}.`);
+      }
+      if (result.presetChanges.includes('scheme')) {
+        print(
+          `${mode} the start mode in ${result.presetTarget} to ${
+            result.settings.scheme ?? 'device'
+          }.`,
+        );
+      }
+      if (result.presetChanges.includes('fontImports')) {
+        print(`${mode} font stylesheet URLs in ${result.presetTarget}.`);
+      }
+      if (result.runtimeFile) print(`${mode} icon and chart settings in ${result.runtimeFile}.`);
+      if (options.icons || options.chart || result.runtimeFile) print(`  icons: ${result.icons}`);
+      if (!result.changed) print('No theme changes needed.');
       const primaries = [
         ...(result.brand.lightPrimary
           ? [`light ${result.brand.lightPrimary} (fg ${result.brand.lightPrimaryFg})`]

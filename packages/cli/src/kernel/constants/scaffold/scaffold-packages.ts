@@ -69,6 +69,7 @@ export const SCAFFOLD_PACKAGES = {
   NETSCRIPT_FRESH_SERVER: '@netscript/fresh/server',
   NETSCRIPT_FRESH_VITE: '@netscript/fresh/vite',
   NETSCRIPT_KV: '@netscript/kv',
+  NETSCRIPT_CHARTS: '@netscript/charts',
   NETSCRIPT_FRESH_UI: '@netscript/fresh-ui',
   NETSCRIPT_FRESH_UI_INTERACTIVE: '@netscript/fresh-ui/interactive',
   TANSTACK_AI_MCP: '@tanstack/ai-mcp',

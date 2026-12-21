@@ -1,3 +1,4 @@
+import { stageRuntimeSettings } from '../../../tokens/runtime-settings.ts';
 import type { ThemeSettings } from '@netscript/fresh-ui/token-config';
 import { resolve } from '@std/path';
 import { type ResolvedUiPreset, resolveUiPreset } from './resolve-preset.ts';
@@ -13,7 +14,7 @@ import { findThemeItem, themeStyleChange } from './theme-style.ts';
 import { planUiWrites } from '../ui-write-plan.ts';
 import { createPathContainment } from '../../../paths/path-containment.ts';
 
-/** The settings of a theme code that `assets/tokens.css` holds. */
+/** The app records the icon library separately from its other settings. */
 function brandSettings({ icons: _icons, ...brand }: ThemeSettings): UiThemeSettings {
   return brand;
 }
@@ -193,6 +194,10 @@ export async function applyUiPreset(
       owner.files = owner.files.filter((file) => file.target !== target);
       owner.files.push({ target, content, hash: await uiContentHash(content), managed: true });
     }
+  }
+  if (theme) {
+    const runtime = await stageRuntimeSettings(root, config, plan.fs);
+    if (runtime) files = [...files, runtime];
   }
   await recordManagedFiles(lock, project, plan.fs);
   await writeUiMetadata(root, config, lock, plan.fs);

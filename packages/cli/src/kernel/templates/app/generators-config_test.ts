@@ -106,6 +106,7 @@ describe('generateAppDenoJson', () => {
     }));
     assert(config.imports['@netscript/fresh']);
     assert(config.imports['@netscript/fresh/defer/island']);
+    assert(config.imports['@netscript/charts']);
     assert(config.imports['@netscript/fresh-ui']);
     assert(config.imports['@test/contracts']);
     assert(config.imports['@netscript/sdk']);
@@ -160,6 +161,23 @@ describe('generateAppDenoJson', () => {
     );
   });
 
+  it('resolves the chart package and dashboard questions in an external local checkout', () => {
+    const config = JSON.parse(generateAppDenoJson({
+      projectName: 'test',
+      appName: 'web',
+      importMode: 'local',
+      localBase: '../../../external',
+      packagesAsWorkspaceMembers: false,
+    }));
+    assertEquals(config.imports['@netscript/charts'], '../../../external/packages/charts/mod.ts');
+    for (const name of ['over-time', 'ranking']) {
+      assertEquals(
+        config.imports['@netscript/charts/' + name],
+        '../../../external/packages/charts/src/questions/' + name + '.tsx',
+      );
+    }
+  });
+
   it('emits the expected app manifest shape for JSR mode', () => {
     const config = JSON.parse(generateAppDenoJson({
       projectName: 'my-project',
@@ -178,7 +196,7 @@ describe('generateAppDenoJson', () => {
       'start',
     ]);
     assertEquals(config.exclude, ['**/.fresh/**', '**/.nitro/**', '**/.output/**']);
-    assertEquals(Object.keys(config.imports).slice(0, 16), [
+    assertEquals(Object.keys(config.imports).slice(0, 17), [
       '@app/',
       '@my-project/contracts',
       '@netscript/sdk/in-process',
@@ -191,6 +209,7 @@ describe('generateAppDenoJson', () => {
       '@netscript/fresh-runtime/runtime',
       '@netscript/fresh-runtime/vite',
       '@netscript/fresh/defer/island',
+      '@netscript/charts',
       '@netscript/fresh-ui',
       '@netscript/sdk',
       '@netscript/mcp',

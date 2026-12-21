@@ -4,6 +4,7 @@ import { uiContentHash } from '../../../../domain/ui/ui-lock.ts';
 import { readUiConfig, readUiLock, writeUiMetadata } from '../config-lock.ts';
 import { createUiRegistryClient, type UiRegistryDependencies } from '../registry-client.ts';
 import { prepareUiRegistryInstall } from '../install-registry.ts';
+import { stageRuntimeSettings } from '../../../tokens/runtime-settings.ts';
 import { planUiWrites } from '../ui-write-plan.ts';
 import { figmaThemeFiles, transferThemeBaselines } from './figma-theme-files.ts';
 import { uiTargetPath } from '../copy-files.ts';
@@ -77,6 +78,7 @@ export async function applyRemoteUiPreset(
     }
     await writeUiMetadata(root, install.config, install.lock, plan.fs);
   }
+  await stageRuntimeSettings(root, install.config, plan.fs);
   await plan.commit(deps.paths);
   return {
     preset: { version: 1 as const, theme: url },
