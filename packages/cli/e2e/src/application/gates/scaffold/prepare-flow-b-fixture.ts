@@ -65,7 +65,8 @@ const rootCatalog = (JSON.parse(
   await Deno.readTextFile(new URL('../../../../../../../deno.json', import.meta.url)),
 ) as { readonly catalog: Readonly<Record<string, string>> }).catalog;
 const sharedNpmImports = {
-  '@hono/otel': 'jsr:@hono/otel@^1.4.0',
+  'hono': 'jsr:@hono/hono@4.13.23',
+  'hono/route': 'jsr:@hono/hono@4.13.23/route',
   '@opentelemetry/api': 'npm:@opentelemetry/api@^1.9.1',
   '@opentelemetry/instrumentation': 'npm:@opentelemetry/instrumentation@0.223.2',
   '@opentelemetry/semantic-conventions': 'npm:@opentelemetry/semantic-conventions@1.45.0',
