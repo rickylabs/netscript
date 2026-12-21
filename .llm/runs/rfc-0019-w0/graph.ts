@@ -26,13 +26,13 @@ const jsr = /^https:\/\/jsr\.io\/(@netscript\/[\w-]+)\/([^/]+)\/(.+)$/;
 function checkResolutions(graph: Graph, local = false) {
   const modules = new Set(graph.modules.map((m) => m.specifier));
   for (const mod of graph.modules) {
-    assert(!mod.error, mod.error);
+    if (mod.error !== undefined) throw new Error(mod.error);
     for (const d of mod.dependencies ?? []) {
       const req = packageName.exec(d.specifier);
       if (req) assert(d.code || d.type, 'missing dependency resolution ' + d.specifier);
       for (const edge of [d.code, d.type]) {
         if (!edge) continue;
-        assert(!edge.error, edge.error);
+        if (edge.error !== undefined) throw new Error(edge.error);
         assert(edge.specifier, 'missing dependency target');
         const target = graph.redirects?.[edge.specifier] ?? edge.specifier;
         if (local) continue;
@@ -71,7 +71,7 @@ export function audit(
   let modules = 0;
   assert(graph.modules.length);
   for (const mod of graph.modules) {
-    assert(!mod.error, mod.error);
+    if (mod.error !== undefined) throw new Error(mod.error);
     const resolved = /^https:\/\/jsr.io\/(@netscript\/[\w-]+)\/([^/]+)\//.exec(mod.specifier);
     if (resolved) {
       const [, name, v] = resolved;
@@ -178,7 +178,7 @@ function source() {
       [...index.values()].sort().map((n) => [n, []]),
     );
     for (const mod of graph.modules) {
-      assert(!mod.error, mod.error);
+      if (mod.error !== undefined) throw new Error(mod.error);
       const from = owner(mod.specifier);
       if (!from) continue;
       for (const dep of mod.dependencies ?? []) {

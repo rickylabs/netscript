@@ -90,6 +90,9 @@ Deno.test('graph rejects resolution errors, missing modules and mismatching reso
   for (const side of ['code', 'type']) {
     for (
       const target of [{ error: 'resolution failed' }, {
+        error: '',
+        specifier: url(members[1].name),
+      }, {
         specifier: url(members[1].name).replace(pin, '0.1.0-alpha.2'),
       }, { specifier: url(members[1].name) + 'x' }]
     ) {
