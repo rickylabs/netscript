@@ -72,3 +72,14 @@ temporary file boundary in `src/control-plane/files.ts`. The former snapshots
 explicit approvals and rename choices. The latter enforces one path policy
 for staged migration inputs, generated files and the pull normalizer.
 Neither loads the Kit SDK.
+
+### CI census repair
+
+The new publishable member changes three live inventories. Include
+`.llm/tools/quality/check-root-coverage_test.ts`,
+`.llm/tools/docs/jsdoc-example-compiler_test.ts` and
+`.llm/tools/docs/snippet-compiler_test.ts`. Keep exact member and catalog
+counts and check the new member by name. Preserve both task boundaries,
+non-publishable exclusions, conflict checks and copied-lock assertions.
+Integrate the simplified Explorer from #3200 and exercise the new node
+in its current browser suite. Do not change CI or the scanner.

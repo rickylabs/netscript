@@ -526,3 +526,20 @@ and `git diff --exit-code HEAD` returned zero. The local archive's
 `8bc7d625a470535e7868bcb0602d476527d87b0e68cf7addb284d6591408b73d`.
 Independent implementation review, CLI runtime and hosted checks remain
 separate requirements.
+
+## CI inventory repair
+
+The [test-1 report](https://github.com/rickylabs/netscript/actions/runs/50860085445/job/156979879735)
+on `a14877a62` recorded 1,379 passes, one ignored test and one failure.
+The report SHA-256 matches `431fc6557888ec7c02854e80898c2fd1698846d7994880d05e7962d9faca02e1`.
+The live root census expected the previous denominator. The quality gate
+checked coverage correctly but its separate regression test still failed.
+Running the JSDoc and snippet compiler suites exposed three more stale
+assertions, including the catalog count on a copied lock.
+
+Updated the exact expectations for 52 workspace members, 51 inside the
+package and plugin boundary, 49 publishable members and 55 catalog entries.
+Added direct assertions for the Drizzle package, its DTO path and three npm
+resolutions. Both exclusions and all zero-conflict assertions remain.
+The three test files reproduced four failures before the fix and passed
+42 tests after it. Formatting and lint passed on all three.
