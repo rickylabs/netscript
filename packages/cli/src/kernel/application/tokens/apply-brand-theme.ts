@@ -283,9 +283,9 @@ export async function writeBrandTheme(
     : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
   const presetTarget = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
   const { path: presetPath } = await project.resolve(presetTarget);
-  if ((brand.fontImports || scheme) && !await fs.exists(presetPath)) {
+  if ((brand.fontImports || brand.density || scheme) && !await fs.exists(presetPath)) {
     throw new Error(
-      `Missing ${presetTarget}, which holds the fonts and the start mode of the app. Run \`netscript tokens build\` first.`,
+      `Missing ${presetTarget}, which holds the fonts, density and start mode of the app. Run \`netscript tokens build\` first.`,
     );
   }
   const fontWarnings: string[] = [];
@@ -354,8 +354,8 @@ export async function writeBrandTheme(
  * Apply the settings of `ui:theme` to an application's `assets/tokens.css`, together with the ones
  * of earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
  * closest passing shade before any write. `assets/theme-preset.json` gets the addresses of the
- * chosen fonts and the start mode. `components.json` records the settings and `lib/theme/settings.ts`
- * supplies the app's icon set and charts.
+ * chosen fonts, the density and the start mode. `components.json` records the settings and
+ * `lib/theme/settings.ts` supplies the app's icon set and charts.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
