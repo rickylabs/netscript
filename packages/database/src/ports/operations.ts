@@ -9,6 +9,9 @@
  * @module
  */
 
+// Keep the entry point ESM when Node strips the type declarations.
+export {};
+
 /** Inputs and results for the database ports. */
 export declare namespace DbOperations {
   /** Connectivity result with a bounded failure code. */
