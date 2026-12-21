@@ -12,17 +12,14 @@
  *   never read or written. `<QueryIsland>` creates a fresh `QueryClient` once
  *   per render and provides it through Preact context (`QueryClientProvider`),
  *   so one request's seeded query data cannot leak into another request's SSR
- *   HTML. Direct calls to {@link getIslandQueryClient} on the server return an
- *   isolated throwaway `QueryClient` that is not connected to `<QueryIsland>`
- *   and must not be used to seed or hydrate render data; use `useQueryClient()`
- *   inside the island instead.
+ *   HTML. Direct server calls throw. Use the provider inside a render or
+ * a request-scoped client in a loader.
  *
  * @module
  */
 
 import { QueryClient } from '@tanstack/query-core';
 import { DEFAULT_GC_TIME, DEFAULT_STALE_TIME } from '@netscript/sdk/query-client';
-import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import type { IslandQueryClient } from './query-types.ts';
 
 let islandQueryClient: QueryClient | undefined;
@@ -40,7 +37,7 @@ export function createIslandQueryClient(): IslandQueryClient {
         // Prevents immediate refetch after server hydration
         staleTime: DEFAULT_STALE_TIME,
         // Matches server KV cache default TTL
-        gcTime: DEFAULT_GC_TIME,
+        gcTime: typeof document === 'undefined' ? Infinity : DEFAULT_GC_TIME,
         // Server-first: no refetch on window focus by default
         refetchOnWindowFocus: false,
       },
@@ -54,11 +51,8 @@ export function createIslandQueryClient(): IslandQueryClient {
  * In the browser (`IS_BROWSER === true`), returns the shared tab-lifetime
  * singleton used across all Fresh islands on the page.
  *
- * During server-side rendering (`!IS_BROWSER`), returns an isolated throwaway
- * `QueryClient` without reading or writing any module-level singleton. Because
- * that client is not attached to the active `<QueryIsland>`, it **must not** be
- * used to seed or hydrate render data during SSR; call `useQueryClient()`
- * inside the island instead.
+ * Throws on the server. Use useQueryClient() inside QueryIsland or
+ * withSsrQueryClient() in a loader.
  *
  * @example
  * ```ts
@@ -66,8 +60,10 @@ export function createIslandQueryClient(): IslandQueryClient {
  * ```
  */
 export function getIslandQueryClient(): IslandQueryClient {
-  if (!IS_BROWSER) {
-    return createIslandQueryClient();
+  if (typeof document === 'undefined') {
+    throw new Error(
+      'getIslandQueryClient() requires a browser. Use useQueryClient() in a QueryIsland or withSsrQueryClient() in a loader.',
+    );
   }
   if (!islandQueryClient) {
     islandQueryClient = createIslandQueryClient();

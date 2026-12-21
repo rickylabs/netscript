@@ -4,6 +4,8 @@
     "@durable-streams/client": "0.2.7",
     "@durable-streams/state": "0.3.2",
     "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/tanstack-query": "2.0.0-beta.55",
     "@preact/signals": "2.11.4",
     "@prefresh/vite": "^4.0.1",
     "@tanstack/preact-query": "^5.108.4",

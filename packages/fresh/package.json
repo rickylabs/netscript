@@ -2,7 +2,9 @@
   "dependencies": {
     "@durable-streams/client": "catalog:",
     "@durable-streams/state": "catalog:",
+    "@orpc/client": "catalog:",
     "@orpc/server": "catalog:",
+    "@orpc/tanstack-query": "catalog:",
     "@preact/signals": "catalog:",
     "@tanstack/preact-query": "catalog:",
     "@tanstack/query-core": "catalog:",
