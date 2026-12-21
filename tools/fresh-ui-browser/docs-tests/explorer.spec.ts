@@ -30,9 +30,12 @@ test('each graph node selects one card with working documentation links', async 
     }
   }
   for (const path of targets) {
+    const url = new URL(path, preview);
+    expect(url.origin).toBe(new URL(preview).origin);
     expect(path.startsWith(new URL(preview).pathname)).toBe(true);
     const response = await page.request.get(path);
     expect(response.ok(), path).toBe(true);
+    expect(response.url().startsWith(preview), response.url()).toBe(true);
     if (path.includes('#')) {
       expect(await response.text()).toContain(
         'id="' + decodeURIComponent(path.split('#')[1]) + '"',

@@ -13,6 +13,9 @@ export interface PageWeight {
 /** The limits of a page in KB. A script that the page imports later does not count. */
 export const PAGE_LIMITS: PageWeight = { scripts: 40, styles: 12, fonts: 80 };
 
+export const BENCHMARK_LIMITS: PageWeight = { ...PAGE_LIMITS, scripts: 60 };
+export const DATA_LIMIT_KB = 20;
+
 const REFERENCES = {
   html: /(?:href|src)="([^"]+\.(?:js|css|woff2))"|from "([^"]+\.js)"/g,
   js: /(?:from|import)\s*["']([^"']+\.js)["']/g,
@@ -54,9 +57,7 @@ export async function weighPage(dist: string, page: string, baseUrl: string): Pr
 export function assertPageWeight(
   page: string,
   weight: PageWeight,
-  limits: PageWeight = page === join('benchmarks', 'index.html')
-    ? { ...PAGE_LIMITS, scripts: 60 }
-    : PAGE_LIMITS,
+  limits: PageWeight = page === join('benchmarks', 'index.html') ? BENCHMARK_LIMITS : PAGE_LIMITS,
 ): void {
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     if (weight[part] <= limits[part] * 1024) continue;

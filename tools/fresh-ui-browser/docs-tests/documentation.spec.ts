@@ -83,8 +83,20 @@ test('search filters the mounted index and loads Pagefind for body text', async 
   await lane.selectOption({ label: 'Build' });
   await expect(first).toHaveAttribute('href', new RegExp('^' + mount + 'web-layer/'));
   await expect(page.locator('.ns-cmdk__sr-only[aria-live=polite]')).toContainText('result');
-  await lane.selectOption({ label: 'All' });
+  // Exercise full-text results on both sides of a lane change.
   await query.fill('workspace changes that affect');
+  await expect(first.locator('.ns-cmdk__item-kind')).toHaveText('Text');
+  for (
+    const href of await page.locator('a.ns-cmdk__item').evaluateAll((nodes) =>
+      nodes.map((node) => (node as HTMLAnchorElement).href)
+    )
+  ) {
+    expect(href.startsWith(preview)).toBe(true);
+    expect(await (await page.request.get(href)).text()).toContain(
+      'data-pagefind-filter="lane:Build"',
+    );
+  }
+  await lane.selectOption({ label: 'Start' });
   await expect(first).toHaveAttribute('href', mount + 'upgrade/');
   await query.press('Enter');
   await expect(page).toHaveURL(preview + 'upgrade/');

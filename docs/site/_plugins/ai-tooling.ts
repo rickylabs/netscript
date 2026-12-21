@@ -1,3 +1,4 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { CALLOUT_TYPES, calloutType } from '../../../tools/docs-site/callout-types.ts';
 import { Page } from 'lume/core/file.ts';
 import { releaseVersion } from '../_data.ts';
@@ -83,6 +84,25 @@ export function aiTooling(options: AiToolingOptions = {}) {
 
   return (site: Lume.Site) => {
     const origin = site.options.location;
+    // Resolve article-relative links and interactive frames before extracting either edition.
+    site.addEventListener('afterRender', () => {
+      for (const page of site.pages) {
+        const article = page.document?.querySelector('article.ns-prose');
+        if (!article) continue;
+        for (const element of article.querySelectorAll('[href], [src], [data-preview-url]')) {
+          for (const name of ['href', 'src', 'data-preview-url']) {
+            const raw = element.getAttribute(name);
+            if (!raw || raw.startsWith('#')) continue;
+            // Browsers can navigate a heading in HTML, but not in a plain Markdown response.
+            const href = name === 'href' && !/^(?:[a-z]+:|\/\/)/i.test(raw)
+              ? raw.replace(/\/index\.md(?=#)/, '/')
+              : raw;
+            const resolved = resolveDocsUrl(origin, href, { currentLogicalPage: page.data.url });
+            if (resolved !== raw) element.setAttribute(name, resolved);
+          }
+        }
+      }
+    });
 
     site.addEventListener('afterRender', () => {
       const infos: PageInfo[] = [];
