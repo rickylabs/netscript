@@ -49,7 +49,7 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
   assertEquals(denials[0].level, 'WARN');
   const standalone = records.filter((r) => r.service === 'standalone');
   assertEquals(standalone.length, 4);
-  assertEquals(standalone.map((r) => [r.status, r.level]), [[409, 'warn'], [400, 'warn'], [
+  assertEquals(standalone.map((r) => [r.status, r.level]), [[500, 'error'], [400, 'warn'], [
     500,
     'error',
   ], [409, 'warn']]);
@@ -90,7 +90,7 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
       ['selective', 'conflict', 'CONFLICT', 409, 'WARN'],
       ['strict', 'conflict', 'CONFLICT', 409, 'ERROR'],
       ['loggerOnly', 'missing', 'NOT_FOUND', 404, 'WARN'],
-      ['loggerOnly', 'privateCode', 'UNKNOWN', 409, 'WARN'],
+      ['loggerOnly', 'privateCode', 'UNKNOWN', 500, 'ERROR'],
       ['loggerOnly', 'plain', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
       ['loggerOnly', 'codeOnly', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
       ['loggerOnly', 'locked', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],

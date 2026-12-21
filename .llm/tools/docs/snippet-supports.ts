@@ -102,9 +102,10 @@ export const UpdateUserSchema = CreateUserSchema;
   await writeSnippetFile(
     supports['@playground/contracts'],
     `import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 export const ordersContract = {
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({ limit: z.number().int().positive().optional() }))
     .output(z.array(z.object({ id: z.string(), total: z.number() }))),
 };
@@ -114,20 +115,21 @@ export const ordersContract = {
   await writeSnippetFile(
     supports['@my-app/contracts'],
     `import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
 
 export const WidgetsContractV1 = {
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({}))
     .output(z.array(z.object({ id: z.string(), name: z.string() }))),
 };
 
 export const ordersContract = {
-  get: oc.route({ method: 'POST' })
+  get: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string() })),
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({ offset: z.number(), limit: z.number() }))
     .output(z.array(z.object({ id: z.string() }))),
 };
@@ -187,12 +189,13 @@ export async function materializePageSupports(pageRoot: string): Promise<void> {
   await writeSnippetFile(
     join(pageRoot, 'lib/docs.ts'),
     `import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
 
 export const DocsContract = {
-  getById: oc.route({ method: 'POST' })
+  getById: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ status: z.enum(['pending', 'embedding', 'ready']) })),
 };
@@ -205,14 +208,15 @@ export const docsQueries = createQueryFactories({
   await writeSnippetFile(
     join(pageRoot, 'apps/dashboard/lib/todos.ts'),
     `import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
 
 const Todo = z.object({ id: z.string(), title: z.string(), done: z.boolean() });
 const TodosContract = {
-  list: oc.route({ method: 'POST' }).input(z.object({})).output(z.array(Todo)),
-  update: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' })).input(z.object({})).output(z.array(Todo)),
+  update: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({ id: z.string(), done: z.boolean() }))
     .output(Todo),
 };
@@ -225,12 +229,13 @@ export const todosQueries = createQueryFactories({
   await writeSnippetFile(
     join(pageRoot, 'apps/dashboard/lib/orders.ts'),
     `import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
 
 const OrdersContract = {
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({ limit: z.number().int().positive() }))
     .output(z.array(z.object({ id: z.string(), reference: z.string() }))),
 };
@@ -243,12 +248,13 @@ export const ordersQueries = createQueryFactories({
   await writeSnippetFile(
     join(pageRoot, 'apps/dashboard/lib/widgets.ts'),
     `import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { createServiceClient } from '@netscript/sdk/client';
 import { createQueryFactories } from '@netscript/sdk/query';
 
 const WidgetsContract = {
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(z.object({}))
     .output(z.array(z.object({ id: z.string(), name: z.string() }))),
 };

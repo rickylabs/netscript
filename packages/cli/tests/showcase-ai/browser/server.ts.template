@@ -41,7 +41,7 @@ const orders = new RPCHandler({
       },
     },
   },
-});
+}, { allowMethods: ['GET', 'POST'] });
 const runtime = createAssistant({
   store: createThreadStore(kv),
   configured: () => true,

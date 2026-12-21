@@ -197,8 +197,8 @@ try {
 // All SDK/BFF calls share one immutable child environment, isolated from the shard and server.
 const calls = `
 import { assert, assertEquals, assertRejects } from '@std/assert';
-import { ORPCError } from '@orpc/client';
-import { createServiceClient } from '@netscript/sdk/client';
+import { ResponseError } from '@orpc/client';
+import { createServiceClient, getErrorHttpStatus } from '@netscript/sdk/client';
 import { WorkspaceContractV1 } from './contract.ts';
 import { workspaceClient, listWorkspaceMembers } from './sdk.ts';
 import { handleWorkspaceMembers, loadWorkspaceMembers } from './tutorial.ts';
@@ -215,11 +215,11 @@ async function verify() {
     await response.arrayBuffer();
   }
   const unauthenticated = await assertRejects(() => anonymous.members(input));
-  assert(unauthenticated instanceof ORPCError);
-  assertEquals(unauthenticated.status, 401);
+  assert(unauthenticated instanceof ResponseError);
+  assertEquals(getErrorHttpStatus(unauthenticated), 401);
   const forbidden = await assertRejects(() => listWorkspaceMembers('write'));
-  assert(forbidden instanceof ORPCError);
-  assertEquals(forbidden.status, 403);
+  assert(forbidden instanceof ResponseError);
+  assertEquals(getErrorHttpStatus(forbidden), 403);
   assertEquals(await listWorkspaceMembers('read'), { ...input, subject: 'user:reader', members: [] });
   await assertRejects(() => workspaceClient.members(input, { context: {} }), Error);
   for (const [token, status] of [['write', 403], ['read', 200]] as const) {
@@ -228,8 +228,8 @@ async function verify() {
     });
     if (status === 403) {
       const denied = await assertRejects(() => loadWorkspaceMembers(request, 'ws-1'));
-      assert(denied instanceof ORPCError);
-      assertEquals(denied.status, 403);
+      assert(denied instanceof ResponseError);
+      assertEquals(getErrorHttpStatus(denied), 403);
     } else {
       assertEquals(await loadWorkspaceMembers(request, 'ws-1'), {
         ...input, subject: 'user:reader', members: [],

@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertFalse, assertThrows } from '@std/assert';
-import { lazy, os } from '@orpc/server';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { os } from '@orpc/server';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { defineStreamEndpoint, type StreamEndpointContract } from '@netscript/contracts/streams';
 import { z } from 'zod';
 import {
@@ -51,8 +51,8 @@ const internalEventsEndpoint = defineStreamEndpoint({
 const baseApiContract = {
   orders: {
     list: baseContract
-      .route({ method: 'GET', path: '/orders' })
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['orders:read'] } } })
+      .meta(routeMeta({ method: 'GET', path: '/orders' }))
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
       .output(SuccessSchema),
   },
 };
@@ -639,7 +639,7 @@ Deno.test('Gate 7 symmetric patternsIntersect overlap detection and pre-authn ca
   // 2. Concrete-inside-template oRPC overlap throws at build()
   const concreteOverlapContract = {
     summary: baseContract
-      .route({ method: 'GET', path: '/streams/projects/summary' })
+      .meta(routeMeta({ method: 'GET', path: '/streams/projects/summary' }))
       .output(SuccessSchema),
   };
   assertThrows(
@@ -657,7 +657,7 @@ Deno.test('Gate 7 symmetric patternsIntersect overlap detection and pre-authn ca
   // 3. Template-vs-template oRPC overlap throws at build() (/api/streams/{a}/feed vs /api/streams/projects/{b})
   const templateOverlapContract = {
     feed: baseContract
-      .route({ method: 'GET', path: '/streams/{a}/feed' })
+      .meta(routeMeta({ method: 'GET', path: '/streams/{a}/feed' }))
       .output(SuccessSchema),
   };
   const projectsSubFeed = defineStreamEndpoint({
@@ -1219,10 +1219,10 @@ Deno.test('Regression item 3: service-local overlay/contract binding, custom bin
 
   // 5. Lazy oRPC routes MUST fail closed at build() time (unresolved route metadata cannot bypass overlap checks)
   const eagerCollisionProc = os
-    .route({ method: 'GET', path: '/streams/projects/summary' })
+    .meta(routeMeta({ method: 'GET', path: '/streams/projects/summary' }))
     .handler(() => ({ ok: true }));
   const lazySubRouter = {
-    streams: lazy(() => Promise.resolve({ default: { summary: eagerCollisionProc } })),
+    streams: os.lazy(() => Promise.resolve({ default: { summary: eagerCollisionProc } })),
   };
   assertThrows(
     () =>
@@ -1234,7 +1234,9 @@ Deno.test('Regression item 3: service-local overlay/contract binding, custom bin
     Error,
     'unresolved lazy oRPC route',
   );
-  const lazyRootRouter = lazy(() => Promise.resolve({ default: { summary: eagerCollisionProc } }));
+  const lazyRootRouter = os.lazy(() =>
+    Promise.resolve({ default: { summary: eagerCollisionProc } })
+  );
   assertThrows(
     () =>
       createService(lazyRootRouter as unknown as Record<string, unknown>, {

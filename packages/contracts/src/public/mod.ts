@@ -1,8 +1,23 @@
 // arch:barrel-ok Root mod.ts delegates to this curated public package surface.
+export {
+  accessMeta,
+  type BaseContractMeta,
+  type ContractMetaCarrier,
+  type ContractMetaPlugin,
+  type ContractRoute,
+  getAccessMeta,
+  getPolicyMeta,
+  getRouteMeta,
+  policyMeta,
+  routeMeta,
+} from '../application/procedure-metadata.ts';
+export {
+  type ContractErrorDefinition,
+  defineContractErrors,
+} from '../application/contract-errors.ts';
 export { type BaseContract, baseContract } from '../application/contract-primitives.ts';
 export type {
   BaseContractErrors,
-  BaseContractMeta,
   BaseContractOutputRoute,
   BaseContractRoute,
   CommonErrorMap,

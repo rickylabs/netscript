@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 
 export const {{serviceName | pascalCase}}HealthSchemaV1 = z.object({
@@ -74,24 +74,24 @@ export const {{serviceName | pascalCase}}ContractV1 = {
   // Access metadata describes guarded posture. An explicit service-wide public opt-out
   // skips those guards: session returns 200 with authenticated: false without a principal.
   session: baseContract
-    .route({ method: 'POST', path: '/{{serviceName}}/session' })
-    .meta({ access: { authentication: 'required' } })
+    .meta(routeMeta({ method: 'POST', path: '/{{serviceName}}/session' }))
+    .meta(accessMeta({ authentication: 'required' }))
     .output(z.object({ authenticated: z.boolean() })),
   health: {
     check: baseContract
-      .route({ method: 'GET' })
-      .meta({ access: { authentication: 'none' } })
+      .meta(routeMeta({ method: 'GET' }))
+      .meta(accessMeta({ authentication: 'none' }))
       .input(z.object({}).optional())
       .output({{serviceName | pascalCase}}HealthSchemaV1),
   },
   list: baseContract
-    .route({ method: 'POST' })
-    .meta({ access: { authentication: 'none' } })
+    .meta(routeMeta({ method: 'POST' }))
+    .meta(accessMeta({ authentication: 'none' }))
     .input({{serviceName | pascalCase}}ListInputSchemaV1)
     .output({{serviceName | pascalCase}}ListResponseSchemaV1),
   updateStatus: baseContract
-    .route({ method: 'POST' })
-    .meta({ access: { authentication: 'none' } })
+    .meta(routeMeta({ method: 'POST' }))
+    .meta(accessMeta({ authentication: 'none' }))
     .input({{serviceName | pascalCase}}UpdateStatusInputSchemaV1)
     .output({{serviceName | pascalCase}}UpdateStatusResponseSchemaV1),
 };

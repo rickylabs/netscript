@@ -1,3 +1,4 @@
+import { copy } from 'jsr:@std/fs@1/copy';
 import { fromFileUrl, join } from '@std/path';
 
 const DATABASE_ZOD_ALIAS = '@database/zod';
@@ -136,6 +137,7 @@ export const UsersListItemSchemaV1 = DatabaseUserSchema
 /** Homepage Tab 1, compiled against the Tab 0 derivation module. */
 export const DOCUMENTED_HOMEPAGE_CONTRACT: string = `import { z } from 'zod';
 import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { UsersListItemSchemaV1 } from './users.schemas.ts';
 
@@ -144,7 +146,7 @@ export const UsersListInputSchemaV1 = z.object({
 });
 
 export const UsersContractV1 = {
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(UsersListInputSchemaV1)
     .output(z.object({ items: z.array(UsersListItemSchemaV1) })),
 };
@@ -370,6 +372,14 @@ export async function checkDocsContractDerivation(
     const contractsConfigPath = join(root, 'contracts', 'deno.json');
     const rootConfig = JSON.parse(await Deno.readTextFile(rootConfigPath));
     const contractsConfig = JSON.parse(await Deno.readTextFile(contractsConfigPath));
+    // Test the unpublished contracts entrypoint with the scaffold's own dependency
+    // pins. Keep the two generated database aliases intact for the negative controls.
+    const source = fromFileUrl(new URL('../../../packages/contracts/', import.meta.url));
+    const local = join(root, 'contracts', 'framework');
+    await copy(join(source, 'src'), join(local, 'src'));
+    await Deno.copyFile(join(source, 'mod.ts'), join(local, 'mod.ts'));
+    contractsConfig.imports['@netscript/contracts'] = './framework/mod.ts';
+    await Deno.writeTextFile(contractsConfigPath, JSON.stringify(contractsConfig));
     const rootAlias = rootConfig.imports[DATABASE_ZOD_ALIAS];
     const contractsAlias = contractsConfig.imports[DATABASE_ZOD_ALIAS];
 

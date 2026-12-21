@@ -1,4 +1,4 @@
-import { ORPCError, withEventMeta } from '@orpc/server';
+import { withEventMeta } from '@orpc/server';
 import { abortable } from '@std/async';
 import { KvSagaEventFeed } from '@netscript/plugin-sagas-core/adapters';
 import type { PluginCapabilities } from '@netscript/plugin/contract-base';
@@ -168,7 +168,7 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
   }),
 
   /** Subscribe to real-time saga state updates over SSE. */
-  subscribe: router.subscribe.handler(async function* ({ input, signal, lastEventId }) {
+  subscribe: router.subscribe.handler(async function* ({ input, signal, lastEventId, errors }) {
     try {
       const kv = await getKv();
       const feed = new KvSagaEventFeed(kv);
@@ -190,7 +190,7 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
         : error.reason === 'history-lost'
         ? 'CONFLICT'
         : 'SERVICE_UNAVAILABLE';
-      throw new ORPCError(code, {
+      throw errors[code]({
         message: error.message,
         cause: error,
         data: { reason: error.reason, oldestId: error.oldestId, latestId: error.latestId },

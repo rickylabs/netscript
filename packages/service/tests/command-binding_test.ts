@@ -1,3 +1,4 @@
+import { createORPCErrorConstructorMap } from '@orpc/contract';
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
 import { call, implement, ORPCError, os } from '@orpc/server';
 import { commandBaseContract } from '@netscript/contracts/commands';
@@ -86,7 +87,7 @@ Deno.test('local principal precedes projections, active trace and normalized inp
       () => bound({ input: 5, context: { principal: unverified }, errors }),
       ORPCError,
     );
-    assertEquals(failure.status, 401);
+    assertEquals(failure.code, 'UNAUTHORIZED');
   }
   assertEquals(events, []);
   await recording(async (tracer) => {
@@ -134,8 +135,8 @@ Deno.test('key policies reject invalid optional keys before transactions and dig
           () => handler({ ...invocation, context: { principal, idempotencyKey: key } }),
           ORPCError,
         ))
-          .status,
-        400,
+          .code,
+        'BAD_REQUEST',
       );
     }
   }
@@ -237,13 +238,13 @@ Deno.test('only three recognized conflicts reach the contract mapper, other erro
       },
     );
     const outcome = await assertRejects(() => bound(invocation), ORPCError);
-    assertEquals([outcome.status, outcome.code], [status, code]);
+    assertEquals(outcome.code, code);
     if (status === 409) assertEquals(outcome.data, failure);
     assertEquals(outcome.cause, undefined);
     assert(!JSON.stringify(outcome).includes('private'));
   }
   assertEquals(mapped, ['IDEMPOTENCY_KEY_REUSE', 'COMMAND_IN_PROGRESS', 'COMMAND_CONFLICT']);
-  const business = new ORPCError('UNKNOWN_AUTHOR', { status: 422, defined: true });
+  const business = createORPCErrorConstructorMap({ UNKNOWN_AUTHOR: {} }).UNKNOWN_AUTHOR();
   const failure = bindCommand(
     executor,
     command(() => {
@@ -268,7 +269,7 @@ Deno.test('only three recognized conflicts reach the contract mapper, other erro
     ]
   ) {
     const error = await assertRejects(() => bound(invocation), ORPCError);
-    assertEquals(error.status, 500);
+    assertEquals(error.code, 'INTERNAL_SERVER_ERROR');
     assert(!JSON.stringify(error).includes('private'));
   }
 });
@@ -293,7 +294,7 @@ Deno.test('cancellation preserves identity, server deadline is 504 and neither c
     );
     const error = await assertRejects(() => handler({ ...invocation, signal: controller.signal }));
     if (reason.name === 'AbortError') assertStrictEquals(error, reason);
-    else assert(error instanceof ORPCError && error.status === 504);
+    else assert(error instanceof ORPCError && error.code === 'GATEWAY_TIMEOUT');
     assertEquals(store.snapshot().receipts, []);
   }
 });

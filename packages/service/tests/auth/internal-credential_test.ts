@@ -6,7 +6,13 @@ import {
   assertRejects,
   assertThrows,
 } from '@std/assert';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import {
+  accessMeta,
+  baseContract,
+  getAccessMeta,
+  routeMeta,
+  SuccessSchema,
+} from '@netscript/contracts';
 import {
   type AuthenticatorPort,
   type AuthnRequest,
@@ -255,14 +261,16 @@ Deno.test('contract index covers OpenAPI defaults under the RPC mount and wildca
   const contract = {
     rpc: {
       // Default OpenAPI path `/rpc/flush` lands inside the `/api/rpc` RPC mount.
-      flush: baseContract.output(SuccessSchema).meta({ access: { audience: 'internal' } }),
+      flush: baseContract.output(SuccessSchema).meta(accessMeta({ audience: 'internal' })),
     },
     files: {
-      read: baseContract.route({ method: 'GET', path: '/files/{+path}' })
+      read: baseContract.meta(routeMeta({ method: 'GET', path: '/files/{+path}' }))
         .output(SuccessSchema)
-        .meta({ access: { audience: 'internal' } }),
+        .meta(accessMeta({ audience: 'internal' })),
     },
-    open: { ping: baseContract.route({ method: 'GET', path: '/ping' }).output(SuccessSchema) },
+    open: {
+      ping: baseContract.meta(routeMeta({ method: 'GET', path: '/ping' })).output(SuccessSchema),
+    },
   };
   const resolver = createContractOverlayAuthorizer(contract).bind({
     apiPath: '/api',
@@ -289,15 +297,15 @@ Deno.test('contract index covers OpenAPI defaults under the RPC mount and wildca
 
 Deno.test('contract authorizers reject unknown and anonymous internal audiences', () => {
   const unknown = {
-    odd: baseContract.output(SuccessSchema).meta({ access: { audience: 'internal' } }),
+    odd: baseContract.output(SuccessSchema).meta(accessMeta({ audience: 'internal' })),
   };
   // Malformed runtime metadata, as an untyped or older contract could carry it.
-  assert(Reflect.set(unknown.odd['~orpc'].meta.access ?? {}, 'audience', 'partners'));
-  assertEquals(unknown.odd['~orpc'].meta.access?.audience, 'partners');
+  assert(Reflect.set(getAccessMeta(unknown.odd) ?? {}, 'audience', 'partners'));
+  assertEquals(getAccessMeta(unknown.odd)?.audience, 'partners');
   const anonymous = {
-    open: baseContract.output(SuccessSchema).meta({
-      access: { audience: 'internal', authentication: 'none' },
-    }),
+    open: baseContract.output(SuccessSchema).meta(
+      accessMeta({ audience: 'internal', authentication: 'none' }),
+    ),
   };
 
   assertThrows(() => createContractOverlayAuthorizer(unknown), Error, 'unsupported audience: odd');

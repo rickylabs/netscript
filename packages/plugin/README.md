@@ -436,12 +436,12 @@ import { assemblePluginContractRouter, createPluginService } from '@netscript/pl
 import { createAuthServiceAuthenticator } from '@netscript/plugin-auth/authenticator';
 import { createContractAuthorizer } from '@netscript/service/auth';
 import { mountPluginContract } from '@netscript/plugin/contract-base';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, routeMeta, baseContract, SuccessSchema } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 
 const contract = {
-  list: baseContract.route({ method: 'GET', path: '/reports' }).output(SuccessSchema)
-    .meta({ access: { authentication: 'required', authorization: { scopes: ['reports:read'] } } }),
+  list: baseContract.meta(routeMeta({ method: 'GET', path: '/reports' })).output(SuccessSchema)
+    .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['reports:read'] } })),
 };
 const contractMount = { version: 'v1', namespace: 'reports' };
 const implementation = implement(contract);

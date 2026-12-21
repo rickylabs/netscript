@@ -1,6 +1,6 @@
 /**
  * Package-private epoch-pinned in-process RPC client link built over the shared
- * `createFetchRpcClientLink` and `createStableV1ClientLink` pipeline.
+ * `createFetchRpcClientLink` and `createOrpcClientLink` pipeline.
  *
  * @module
  */
@@ -8,9 +8,9 @@
 import type { PreparedSdkClientCall } from '../internal/client-contributions/adapter-ports.ts';
 import { createPreparedOutboundHeadersPort } from '../internal/client-contributions/prepared-call.ts';
 import {
-  createStableV1ClientLink,
-  type StableV1TransportContext,
-} from '../internal/client-contributions/stable-v1-adapter.ts';
+  createOrpcClientLink,
+  type OrpcTransportContext,
+} from '../internal/client-contributions/orpc-adapter.ts';
 import { createFetchRpcClientLink } from '../internal/fetch-rpc-link.ts';
 import type { ResolvedTransportPolicy } from '../internal/transport-policy.ts';
 import type { ClientLinkPort } from '../ports/client-link-factory.ts';
@@ -77,7 +77,7 @@ export function createInProcessClientLink<
       fetch: createInProcessFetch(options.app, options.serviceName, snapshot),
     });
 
-    return createStableV1ClientLink<SdkClientContributionContext<TContributions>>({
+    return createOrpcClientLink<SdkClientContributionContext<TContributions>>({
       link: directLink,
       preparation,
       transportPolicy: options.transportPolicy,
@@ -90,12 +90,12 @@ export function createInProcessClientLink<
   const activeRegistry = options.registry;
   const linksByApp = new WeakMap<
     InProcessServiceApp,
-    ClientLinkPort<StableV1TransportContext<object>, PreparedSdkClientCall<object>>
+    ClientLinkPort<OrpcTransportContext<object>, PreparedSdkClientCall<object>>
   >();
 
   const getOrCreateLinkForApp = (
     app: InProcessServiceApp,
-  ): ClientLinkPort<StableV1TransportContext<object>, PreparedSdkClientCall<object>> => {
+  ): ClientLinkPort<OrpcTransportContext<object>, PreparedSdkClientCall<object>> => {
     let cached = linksByApp.get(app);
     if (cached === undefined) {
       cached = createFetchRpcClientLink({
@@ -110,7 +110,7 @@ export function createInProcessClientLink<
     return cached;
   };
 
-  return createStableV1ClientLink<SdkClientContributionContext<TContributions>>({
+  return createOrpcClientLink<SdkClientContributionContext<TContributions>>({
     resolveEpoch: () => {
       const app = activeRegistry.resolve(options.serviceName);
       return {

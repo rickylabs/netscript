@@ -55,7 +55,7 @@ Deno.test('CRUD markers retain the configured identifier schema', () => {
     idSchema,
   });
 
-  type IdInputSchema = typeof contract.getById['~orpc']['inputSchema'];
+  type IdInputSchema = typeof contract.getById['__netscriptSchemas']['inputSchema'];
   const input: ContractSchemaInput<IdInputSchema> = {
     id: '123e4567-e89b-12d3-a456-426614174000',
   };

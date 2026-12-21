@@ -7,9 +7,9 @@
  */
 
 import type { Context, Hono } from 'hono';
-import { toHttpPath } from '@orpc/client/standard';
-import { toRou3Pattern } from '@orpc/openapi/standard';
-import { isLazy, traverseContractProcedures } from '@orpc/server';
+import { mergeHttpPath, pathToHttpPath } from '@orpc/shared';
+import { getOpenAPIMeta } from '@orpc/openapi';
+import { Lazy, walkProcedureContractsSync } from '@orpc/server';
 import { createLogger } from '@netscript/logger';
 import type { InternalCallerPredicate } from '../auth/contract/contract-policy.ts';
 import { isInternalServicePrincipal } from '../auth/internal-credential/internal-credential-authenticator.ts';
@@ -173,7 +173,7 @@ function extractRouterOpenApiPatterns(
   router: ServiceRouter,
   apiPath: string,
 ): readonly string[] {
-  if (isLazy(router)) {
+  if (router instanceof Lazy) {
     throw new Error(
       "[netscript.service.stream-proxy] cannot verify stream endpoint path overlap against unresolved lazy oRPC route at '<root>'; pass an eager router or unlazy before build()",
     );
@@ -181,13 +181,11 @@ function extractRouterOpenApiPatterns(
   if (!isOrpcRouter(router)) return [];
 
   const patterns: string[] = [];
-  const lazyNodes = traverseContractProcedures({ router, path: [] }, ({ contract, path }) => {
-    const rawHttpPath = contract['~orpc'].route.path;
-    const httpPath: `/${string}` = typeof rawHttpPath === 'string' && rawHttpPath.length > 0
-      ? (rawHttpPath.startsWith('/') ? `/${rawHttpPath.slice(1)}` : `/${rawHttpPath}`)
-      : toHttpPath(path);
-    const rou3Pattern = toRou3Pattern(httpPath);
-    patterns.push(joinMountPattern(apiPath, rou3Pattern));
+  const lazyNodes = walkProcedureContractsSync(router, (contract, path) => {
+    const meta = getOpenAPIMeta(contract);
+    const relative = meta?.path ?? pathToHttpPath(path);
+    const pattern = meta?.prefix ? mergeHttpPath(meta.prefix, relative) : relative;
+    patterns.push(joinMountPattern(apiPath, pattern));
   });
   if (lazyNodes.length > 0) {
     const firstPath = lazyNodes[0]!.path.join('.') || '<root>';

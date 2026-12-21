@@ -43,13 +43,13 @@ try {
       throw Object.assign(new Error(marker), { code: 'ORDER_LOCKED' });
     }),
     privateCode: os.handler(() => {
-      throw new ORPCError(marker, { status: 409, message: marker, data: { value: marker } });
+      throw new ORPCError(marker, { message: marker, data: { value: marker } });
     }),
     codeOnly: os.handler(() => {
       throw { code: 'CONFLICT', message: marker, meta: { nested: marker } };
     }),
     explicit: os.handler(() => {
-      throw new ORPCError('CONFLICT', { status: 412, message: marker, data: { value: marker } });
+      throw new ORPCError('CONFLICT', { message: marker, data: { value: marker } });
     }),
     plain: os.handler(() => {
       throw { code: 'CONFLICT', status: 409, message: marker, data: { nested: marker } };
@@ -75,7 +75,11 @@ try {
   });
   warnings.splice(0, 1, 'NOT_FOUND');
   const strict = createRPCHandler(router, { serviceName: 'strict', warnOnlyCodes: [] });
-  const loggerOnly = createRPCHandler(router, { serviceName: 'loggerOnly', errorHandling: false });
+  const loggerOnly = createRPCHandler(router, {
+    serviceName: 'loggerOnly',
+    errorHandling: false,
+    errorStatusMap: { CONFLICT: 412 },
+  });
   const standalone = createRPCHandler(router, {
     serviceName: 'standalone',
     logging: false,
@@ -131,7 +135,7 @@ try {
     const result = await h.handle(
       new Request('https://example.com/' + path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: { n: { nested: marker } } }),
       }),
       { prefix: '/', context: { requestId } },
@@ -171,7 +175,7 @@ try {
   for (
     const [path, status] of Object.entries({
       plain: 500,
-      privateCode: 409,
+      privateCode: 500,
       codeOnly: 500,
       locked: 500,
       explicit: 412,
@@ -205,7 +209,7 @@ try {
   if (customLevels.join(',') !== 'warn 409,error 500') throw new Error('custom logger skipped');
   await call(fallback, 'plain', 409);
   await call(fallback, 'missing', 404);
-  await call(standalone, 'privateCode', 409);
+  await call(standalone, 'privateCode', 500);
   await call(standalone, 'invalid', 400);
   await call(standalone, 'unknown', 500);
   await call(standalone, 'locked', 409);

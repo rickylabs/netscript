@@ -1,3 +1,4 @@
+import { getAccessMeta, getRouteMeta } from '@netscript/contracts';
 import { assertEquals } from '@std/assert';
 import {
   AUTH_SESSIONS_REVOKE_SCOPE,
@@ -33,17 +34,17 @@ Deno.test('authContract exposes the v1 auth procedures', () => {
 });
 
 Deno.test('authContract declares public and credential-required routes', () => {
-  assertEquals(authContract.describe['~orpc'].meta.access?.authentication, 'none');
-  assertEquals(authContract.signin['~orpc'].meta.access?.authentication, 'none');
-  assertEquals(authContract.callback['~orpc'].meta.access?.authentication, 'none');
-  assertEquals(authContract.signout['~orpc'].meta.access?.authentication, 'required');
-  assertEquals(authContract.session['~orpc'].meta.access?.authentication, 'required');
-  assertEquals(authContract.me['~orpc'].meta.access?.authentication, 'required');
-  assertEquals(authContract.revokeSession['~orpc'].meta.access, {
+  assertEquals(getAccessMeta(authContract.describe)?.authentication, 'none');
+  assertEquals(getAccessMeta(authContract.signin)?.authentication, 'none');
+  assertEquals(getAccessMeta(authContract.callback)?.authentication, 'none');
+  assertEquals(getAccessMeta(authContract.signout)?.authentication, 'required');
+  assertEquals(getAccessMeta(authContract.session)?.authentication, 'required');
+  assertEquals(getAccessMeta(authContract.me)?.authentication, 'required');
+  assertEquals(getAccessMeta(authContract.revokeSession), {
     authentication: 'required',
     authorization: { scopes: [AUTH_SESSIONS_REVOKE_SCOPE] },
   });
-  assertEquals(authContract.revokeSession['~orpc'].route, {
+  assertEquals(getRouteMeta(authContract.revokeSession), {
     method: 'POST',
     path: '/sessions/revoke',
   });

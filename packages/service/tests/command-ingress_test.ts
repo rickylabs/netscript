@@ -1,3 +1,4 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assertEquals, assertRejects } from '@std/assert';
 import { call, implement, ORPCError } from '@orpc/server';
 import { z } from 'zod';
@@ -20,8 +21,8 @@ import { command } from './_fixtures/command-executor-fixture.ts';
 import { policy, principal } from './_fixtures/binding.ts';
 
 const contract = {
-  edit: commandBaseContract.route({ method: 'POST', path: '/edit' })
-    .meta({ access: { authentication: 'required' } })
+  edit: commandBaseContract.meta(routeMeta({ method: 'POST', path: '/edit' }))
+    .meta(accessMeta({ authentication: 'required' }))
     .input(z.object({ value: z.string() })).output(z.string()),
 };
 const api = implement(contract).$context<ServiceHandlerContext>();
@@ -62,6 +63,7 @@ for (const transport of ['rpc', 'openapi']) {
         const response = await app.request(transport === 'rpc' ? '/api/rpc/edit' : '/api/edit', {
           method: 'POST',
           headers: {
+            ...(transport === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
             'content-type': 'application/json',
             'authorization': token,
             'idempotency-key': 'unique-command-001',
@@ -139,13 +141,13 @@ Deno.test('an opted-in local service accepts an explicitly trusted live principa
     assertEquals(authCalls, 0);
     for (const [trust, listed] of [[false, true], [true, false]]) {
       const error = await assertRejects(() => invoke(trust, listed), ORPCError);
-      assertEquals(error.status, 401);
+      assertEquals(error.code, 'UNAUTHORIZED');
     }
   } finally {
     scope.end();
   }
   const stale = await assertRejects(() => invoke(true, true), ORPCError);
-  assertEquals(stale.status, 401);
+  assertEquals(stale.code, 'UNAUTHORIZED');
   assertEquals(authCalls, 3);
   assertEquals(subjects, ['subject']);
 });

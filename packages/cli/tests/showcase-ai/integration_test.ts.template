@@ -134,7 +134,7 @@ Deno.test('the assistant works for staff only and reads orders with the session 
         },
       },
     },
-  });
+  }, { allowMethods: ['GET', 'POST'] });
   const shop = Deno.serve({ port: 0, onListen() {} }, async (request) => {
     const result = await handler.handle(request, {
       prefix: '/api/rpc',

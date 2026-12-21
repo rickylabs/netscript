@@ -143,7 +143,7 @@ the scaffold generated:
 export const CartContractV1 = {
   // List carts with pagination.
   list: baseContract
-    .route({ method: 'GET', path: '/cart' })
+    .meta(routeMeta({ method: 'GET', path: '/cart' }))
     .input(OffsetPaginationQuerySchema.extend({ status: CartStatusSchemaV1.optional() }))
     .output(z.object({
       items: z.array(CartSchemaV1),
@@ -200,7 +200,7 @@ netscript contract inspect cart --json
 export const CartContractV1 = {
   // List carts with pagination.
   list: baseContract
-    .route({ method: 'GET', path: '/cart' })
+    .meta(routeMeta({ method: 'GET', path: '/cart' }))
     .input(OffsetPaginationQuerySchema.extend({ status: CartStatusSchemaV1.optional() }))
     .output(z.object({
       items: z.array(CartSchemaV1),
@@ -212,19 +212,19 @@ export const CartContractV1 = {
 
   // Fetch one cart. @throws NOT_FOUND when the id is unknown.
   getById: baseContract
-    .route({ method: 'GET', path: '/cart/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/cart/{id}' }))
     .input(z.object({ id: positiveInt({ description: 'Cart ID' }) }))
     .output(CartSchemaV1),
 
   // Create a cart. @throws VALIDATION_ERROR when input is invalid.
   create: baseContract
-    .route({ method: 'POST', path: '/cart' })
+    .meta(routeMeta({ method: 'POST', path: '/cart' }))
     .input(CreateCartSchemaV1)
     .output(CartSchemaV1),
 
   // Update status or items. @throws NOT_FOUND, VALIDATION_ERROR.
   update: baseContract
-    .route({ method: 'PATCH', path: '/cart/{id}' })
+    .meta(routeMeta({ method: 'PATCH', path: '/cart/{id}' }))
     .input(UpdateCartSchemaV1)
     .output(CartSchemaV1),
 };

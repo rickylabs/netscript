@@ -38,7 +38,8 @@ const RESERVED_HEADERS = new Set(
     'accept-charset accept-encoding access-control-request-headers ' +
     'access-control-request-method connection content-length content-type cookie cookie2 date dnt ' +
     'expect host keep-alive origin permissions-policy referer set-cookie te traceparent tracestate ' +
-    'trailer transfer-encoding upgrade via x-http-method x-http-method-override x-method-override'
+    'trailer transfer-encoding upgrade via x-http-method x-http-method-override x-method-override ' +
+    'x-netscript-rpc-protocol'
   ).split(' '),
 );
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;

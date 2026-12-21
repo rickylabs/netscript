@@ -1,7 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { implement } from '@orpc/server';
-import { StandardOpenAPIMatcher } from '@orpc/openapi/standard';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { OpenAPIMatcher } from '@orpc/openapi/standard';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { createContractAuthorizer } from '../../src/auth/mod.ts';
 
 /**
@@ -11,8 +11,8 @@ import { createContractAuthorizer } from '../../src/auth/mod.ts';
  */
 
 function procedure(method: 'GET' | 'POST', path: `/${string}`, name: string) {
-  return baseContract.route({ method, path }).output(SuccessSchema)
-    .meta({ access: { authorization: { scopes: [name] } } });
+  return baseContract.meta(routeMeta({ method, path })).output(SuccessSchema)
+    .meta(accessMeta({ authorization: { scopes: [name] } }));
 }
 
 const contract = {
@@ -25,7 +25,7 @@ const contract = {
   fileStatic: procedure('GET', '/files/admin/keys', 'fileStatic'),
   defaults: {
     sync: baseContract.output(SuccessSchema)
-      .meta({ access: { authorization: { scopes: ['defaults.sync'] } } }),
+      .meta(accessMeta({ authorization: { scopes: ['defaults.sync'] } })),
   },
 };
 
@@ -61,15 +61,14 @@ const REQUESTS: readonly (readonly [string, `/${string}`])[] = [
 ];
 
 Deno.test('contract index selects the procedure oRPC’s OpenAPI matcher selects', async () => {
-  const matcher = new StandardOpenAPIMatcher();
-  matcher.init(router);
+  const matcher = new OpenAPIMatcher(router);
   const resolver = createContractAuthorizer(contract).bind({
     apiPath: '/api',
     rpcPath: '/api/rpc',
   });
 
   for (const [method, path] of REQUESTS) {
-    const expected = (await matcher.match(method, path))?.path.join('.');
+    const expected = (await matcher.match(method, path, undefined))?.path.join('.');
     const resolution = resolver.resolve({ method, path: `/api${path}` });
     const actual = resolution.matched ? resolution.policy?.requiredScopes[0] : undefined;
     assertEquals(actual, expected, `${method} ${path}`);

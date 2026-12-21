@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from '@std/assert';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { createContractAuthorizer } from '../../src/auth/mod.ts';
 import { createScopeAuthorizer } from '../../src/auth/scope-authorizer.ts';
 import type {
@@ -19,11 +19,11 @@ const principal: Principal = {
 
 Deno.test('contract resolver preserves canonical mounted RPC paths and remaps only legacy paths', () => {
   const flat = {
-    list: baseContract.route({ method: 'GET', path: '/items' }).output(SuccessSchema)
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['items:read'] } } }),
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/items' })).output(SuccessSchema)
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['items:read'] } })),
   };
   const resolver = createContractAuthorizer({
-    v1: { sample: baseContract.prefix('/v1/sample').router(flat) },
+    v1: { sample: baseContract.meta(routeMeta({ prefix: '/v1/sample' })).router(flat) },
   })
     .bind({
       apiPath: '/api',
@@ -60,9 +60,9 @@ function request(
 Deno.test('createContractAuthorizer rejects optional authentication during construction', () => {
   const contract = {
     optionalItem: baseContract
-      .route({ method: 'GET', path: '/items/optional' })
+      .meta(routeMeta({ method: 'GET', path: '/items/optional' }))
       .output(SuccessSchema)
-      .meta({ access: { authentication: 'optional' } }),
+      .meta(accessMeta({ authentication: 'optional' })),
   } satisfies ContractPolicyContract;
 
   assertThrows(
@@ -76,14 +76,12 @@ Deno.test('contract resolver dispatches REST, RPC, aliases, and renamed procedur
   const contract = {
     v1: {
       renamedRead: baseContract
-        .route({ method: 'GET', path: '/items/{id}' })
+        .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
         .output(SuccessSchema)
-        .meta({
-          access: {
-            authentication: 'required',
-            authorization: { scopes: ['items:read'], roles: ['reader'] },
-          },
-        }),
+        .meta(accessMeta({
+          authentication: 'required',
+          authorization: { scopes: ['items:read'], roles: ['reader'] },
+        })),
     },
   } satisfies ContractPolicyContract;
   const authorizer = createContractAuthorizer(contract);
@@ -117,7 +115,7 @@ Deno.test('contract resolver dispatches REST, RPC, aliases, and renamed procedur
 Deno.test('contract authorizer uses fallback only when matched procedure metadata is absent', async () => {
   const contract = {
     legacyItem: baseContract
-      .route({ method: 'GET', path: '/legacy/items' })
+      .meta(routeMeta({ method: 'GET', path: '/legacy/items' }))
       .output(SuccessSchema),
   } satisfies ContractPolicyContract;
   const fallback = createScopeAuthorizer({
@@ -140,14 +138,12 @@ Deno.test('contract authorizer uses fallback only when matched procedure metadat
 Deno.test('contract authorizer denies a principal missing a declared scope', async () => {
   const contract = {
     updateItem: baseContract
-      .route({ method: 'POST', path: '/items/{id}' })
+      .meta(routeMeta({ method: 'POST', path: '/items/{id}' }))
       .output(SuccessSchema)
-      .meta({
-        access: {
-          authentication: 'required',
-          authorization: { scopes: ['items:write'] },
-        },
-      }),
+      .meta(accessMeta({
+        authentication: 'required',
+        authorization: { scopes: ['items:write'] },
+      })),
   } satisfies ContractPolicyContract;
   const authorizer = createContractAuthorizer(contract);
   authorizer.bind({ apiPath: '/rest', rpcPath: '/rpc' });
@@ -161,18 +157,16 @@ Deno.test('contract authorizer denies a principal missing a declared scope', asy
 Deno.test('contract metadata wins when fallback authorization disagrees', async () => {
   const contract = {
     publicStatus: baseContract
-      .route({ method: 'GET', path: '/status' })
+      .meta(routeMeta({ method: 'GET', path: '/status' }))
       .output(SuccessSchema)
-      .meta({ access: { authentication: 'none' } }),
+      .meta(accessMeta({ authentication: 'none' })),
     protectedItem: baseContract
-      .route({ method: 'GET', path: '/items/{id}' })
+      .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
       .output(SuccessSchema)
-      .meta({
-        access: {
-          authentication: 'required',
-          authorization: { scopes: ['items:write'] },
-        },
-      }),
+      .meta(accessMeta({
+        authentication: 'required',
+        authorization: { scopes: ['items:write'] },
+      })),
   } satisfies ContractPolicyContract;
   let fallbackCalls = 0;
   const fallback: MatchAwareAuthorizerPort = {
@@ -197,9 +191,9 @@ Deno.test('contract metadata wins when fallback authorization disagrees', async 
 
 const rawRouteContract = {
   readItem: baseContract
-    .route({ method: 'GET', path: '/items/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
     .output(SuccessSchema)
-    .meta({ access: { authentication: 'required' } }),
+    .meta(accessMeta({ authentication: 'required' })),
 } satisfies ContractPolicyContract;
 
 Deno.test('contract resolver matches a declared raw route exactly as authentication-required', () => {

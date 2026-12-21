@@ -3,7 +3,7 @@
     "@opentelemetry/api": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
-    "@orpc/otel": "catalog:",
+    "@orpc/opentelemetry": "catalog:",
     "@orpc/shared": "catalog:",
     "@opentelemetry/instrumentation": "catalog:"
   },

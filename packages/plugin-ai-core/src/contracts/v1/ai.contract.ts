@@ -14,10 +14,11 @@
  * @module
  */
 
+import { routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnySchema,
-  ContractProcedureBuilderWithInputOutput,
+  ContractBuilderWithInputOutput,
   ErrorMap,
   MergedErrorMap,
 } from '@orpc/contract';
@@ -157,17 +158,16 @@ const baseContract: ReturnType<typeof oc.errors> = oc.errors(
 type BaseErrors = MergedErrorMap<Record<never, never>, ErrorMap>;
 
 /**
- * Precise type of a route built via `baseContract.route(...).input(...).output(...)`.
+ * Precise type of a route built via `baseContract.meta(routeMeta(...)).input(...).output(...)`.
  *
  * Parameterized on the input and output schemas so `typeof <inputConst>` and
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through
  * to {@link implement}, keeping every handler's input/output precisely typed.
  */
-type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractProcedureBuilderWithInputOutput<
+type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractBuilderWithInputOutput<
   TIn,
   TOut,
-  BaseErrors,
-  Record<never, never>
+  BaseErrors
 >;
 
 // --- Route IO types ----------------------------------------------------------
@@ -333,7 +333,7 @@ export const TranscribeResponseSchema: AiContractSchema<TranscribeResponse> =
   transcribeResponseZodSchema;
 
 // --- chat route (SSE) --------------------------------------------------------
-// Built via `oc.route` (not `baseContract`), so its error map is an empty
+// Built via `oc.meta(routeMeta(...))` (not `baseContract`), so its error map is an empty
 // `Record<never, never>` — recoverable/terminal errors surface in-stream as the
 // `error` chunk of {@link ChatChunk}. Its output is an `eventIterator` whose type
 // derives from the chat-chunk schema's input/output: the contract output type is
@@ -346,10 +346,9 @@ type ChatChunkOutput = ReturnType<
 >;
 
 /** Precise type of the `chat` streaming route. */
-type ChatRoute = ContractProcedureBuilderWithInputOutput<
+type ChatRoute = ContractBuilderWithInputOutput<
   typeof chatInputZodSchema,
   ChatChunkOutput,
-  Record<never, never>,
   Record<never, never>
 >;
 
@@ -399,27 +398,27 @@ const aiContractDefinition: AiContractDefinitionShapeInternal = {
   ...BASE_PLUGIN_CONTRACT_ROUTES,
 
   chat: oc
-    .route({ method: 'POST', path: '/chat' })
+    .meta(routeMeta({ method: 'POST', path: '/chat' }))
     .input(chatInputZodSchema)
     .output(eventIterator(chatChunkZodSchema)),
 
   models: baseContract
-    .route({ method: 'GET', path: '/models' })
+    .meta(routeMeta({ method: 'GET', path: '/models' }))
     .input(modelsInputZodSchema)
     .output(modelsResponseZodSchema),
 
   invokeTool: baseContract
-    .route({ method: 'POST', path: '/tools/{name}' })
+    .meta(routeMeta({ method: 'POST', path: '/tools/{name}' }))
     .input(toolInvokeInputZodSchema)
     .output(toolInvokeResponseZodSchema),
 
   embed: baseContract
-    .route({ method: 'POST', path: '/embed' })
+    .meta(routeMeta({ method: 'POST', path: '/embed' }))
     .input(embedInputZodSchema)
     .output(embedResponseZodSchema),
 
   transcribe: baseContract
-    .route({ method: 'POST', path: '/transcribe' })
+    .meta(routeMeta({ method: 'POST', path: '/transcribe' }))
     .input(transcribeInputZodSchema)
     .output(transcribeResponseZodSchema),
 };
@@ -460,7 +459,6 @@ export type AiContractDefinition = typeof aiContract;
  */
 export const aiContractV1: Implementer<
   AiContractDefinition,
-  Record<never, never>,
   Record<never, never>
 > = implement(aiContractDefinition);
 

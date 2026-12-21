@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertExists, assertRejects } from '@std/assert';
 import { call, createRouterClient, implement, ORPCError } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { createService, type Principal } from '@netscript/service';
 import {
@@ -11,11 +11,11 @@ import type { VariableOptions, VariableWindowStore } from '@netscript/service/ra
 import { getStartedServiceInternals } from '../src/runtime/started-service.ts';
 
 const contract = {
-  read: baseContract.route({ method: 'POST', path: '/read' })
-    .meta({ access: { authentication: 'required', authorization: { scopes: ['read'] } } })
+  read: baseContract.meta(routeMeta({ method: 'POST', path: '/read' }))
+    .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['read'] } }))
     .input(z.object({ id: z.string().min(1) })).output(z.string()),
-  ping: baseContract.route({ method: 'POST', path: '/ping' })
-    .meta({ access: { authentication: 'none' } }).output(z.string()),
+  ping: baseContract.meta(routeMeta({ method: 'POST', path: '/ping' }))
+    .meta(accessMeta({ authentication: 'none' })).output(z.string()),
 };
 function router() {
   const api = implement(contract).$context<{
@@ -46,6 +46,7 @@ function request(token = '', id = '1') {
   return {
     method: 'POST',
     headers: {
+      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       ...(token && { authorization: 'Bearer ' + token }),
     },
@@ -96,7 +97,7 @@ Deno.test('HTTP and local procedures reserve once after auth, before schema vali
       () => call(wrapped.read, { id: '1' }, { context: { principal: forged } }),
       ORPCError,
     );
-    assertEquals(unauthorized.status, 401);
+    assertEquals(unauthorized.code, 'UNAUTHORIZED');
     assertEquals(resolves, 0);
     assertEquals(reservations.length, 0);
     assertEquals((await app.request(read, request('basic', ''))).status, 400);
@@ -110,7 +111,7 @@ Deno.test('HTTP and local procedures reserve once after auth, before schema vali
 
     exhausted = true;
     const denied = await assertRejects(() => client.read({ id: '' }), ORPCError);
-    assertEquals(denied.status, 429);
+    assertEquals(denied.code, 'RATE_LIMITED');
     assertEquals(denied.data, { retryAfter: 2, limit: 20 });
     for (const path of [read, '/api/read']) {
       const response = await app.request(path, request('pro', ''));

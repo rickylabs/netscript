@@ -5,6 +5,7 @@
  */
 
 import { createORPCClient } from '@orpc/client';
+import { clientErrorWithStatus } from './errors.ts';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
 import { getTraceContext } from '@netscript/telemetry/context';
 import { createInternalCredentialSdkClientContribution } from './internal-credential-contribution.ts';
@@ -20,7 +21,7 @@ import {
   getSdkClientTransportFactory,
   type SdkClientTransportFactory,
 } from '../internal/client-transport-symbol.ts';
-import { createStableV1ProcedureMetadataPort } from '../internal/client-contributions/stable-v1-adapter.ts';
+import { createOrpcProcedureMetadataPort } from '../internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../internal/transport-policy.ts';
 import type {
   ContractLike,
@@ -191,7 +192,7 @@ export function createServiceClient<
       ? [createInternalCredentialSdkClientContribution({ service: serviceName })] as const
       : contributions;
   const contributionTuple = validateSdkClientContributions(selected ?? []);
-  const procedureMetadata = createStableV1ProcedureMetadataPort();
+  const procedureMetadata = createOrpcProcedureMetadataPort();
   const pathSegment = routerName ?? serviceName;
   const rpcPath = buildServiceRpcPath({
     routerName: pathSegment,
@@ -215,10 +216,19 @@ export function createServiceClient<
       rpcPath,
       propagateTraceContext,
       getTraceHeaders,
-      contributions,
+      contributions: selected,
     });
 
-  const client = createORPCClient(link) as ServiceClient<
+  const statusLink: typeof link = {
+    async call(path, input, options) {
+      try {
+        return await link.call(path, input, options);
+      } catch (error) {
+        throw clientErrorWithStatus(error, contract, path);
+      }
+    },
+  };
+  const client = createORPCClient(statusLink) as ServiceClient<
     TContract,
     ServiceClientContext & SdkClientContributionContext<TContributions>
   >;

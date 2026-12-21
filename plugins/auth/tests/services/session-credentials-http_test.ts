@@ -39,7 +39,11 @@ Deno.test('native auth service verifies bearer sessions through the SDK and pres
     `${service.baseUrl}/api/rpc/v1/auth/session`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: `__Host-ns_session=${sessionId}` },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        cookie: `__Host-ns_session=${sessionId}`,
+      },
       body: JSON.stringify({ json: {} }),
     },
   );
@@ -73,6 +77,7 @@ Deno.test('native auth service verifies bearer sessions through the SDK and pres
       {
         method: 'POST',
         headers: new Headers({
+          'X-NetScript-RPC-Protocol': 'orpc-v2',
           'content-type': 'application/json',
           ...Object.fromEntries(new Headers(headers)),
         }),

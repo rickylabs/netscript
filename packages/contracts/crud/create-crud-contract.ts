@@ -24,6 +24,7 @@
  * @module
  */
 
+import { routeMeta } from '../src/application/procedure-metadata.ts';
 import { z } from 'zod';
 import type { AnySchema } from '@orpc/contract';
 import { baseContract, type BaseContractRoute } from '../src/application/contract-primitives.ts';
@@ -106,7 +107,7 @@ export type CrudOperationDisable = Readonly<{
 /**
  * Concrete sound route type produced by every CRUD operation builder.
  *
- * Each operation is `baseContract.route(...).input(...).output(...)`, where the
+ * Each operation is `baseContract.meta(routeMeta(...)).input(...).output(...)`, where the
  * input/output schemas are widened to oRPC's {@link AnySchema} at the single
  * {@link asSchema} boundary. That expression's type is exactly
  * `BaseContractRoute<AnySchema, AnySchema>` — a real `@orpc/contract` procedure
@@ -134,11 +135,6 @@ export type CrudContractOperation<
   & Readonly<{
     /** NetScript-owned schema marker used by downstream SDK type extraction. */
     readonly __netscriptSchemas: {
-      readonly inputSchema: TInputSchema;
-      readonly outputSchema: TOutputSchema;
-    };
-    /** Public oRPC schema metadata used by downstream client type extraction. */
-    readonly '~orpc': {
       readonly inputSchema: TInputSchema;
       readonly outputSchema: TOutputSchema;
     };
@@ -348,31 +344,31 @@ export function createCrudContract<
   const operations: CrudContract<TEntity, TCreate, TUpdate, TId, TFilter> = {
     list: crudOperation(
       baseContract
-        .route({ method: 'GET', path: `/${resource}` })
+        .meta(routeMeta({ method: 'GET', path: `/${resource}` }))
         .input(asSchema(listInputSchema))
         .output(asSchema(listOutputSchema)),
     ),
     getById: crudOperation(
       baseContract
-        .route({ method: 'GET', path: `/${resource}/{id}` })
+        .meta(routeMeta({ method: 'GET', path: `/${resource}/{id}` }))
         .input(asSchema(idInputSchema))
         .output(asSchema(entitySchema)),
     ),
     create: crudOperation(
       baseContract
-        .route({ method: 'POST', path: `/${resource}` })
+        .meta(routeMeta({ method: 'POST', path: `/${resource}` }))
         .input(asSchema(createSchema))
         .output(asSchema(entitySchema)),
     ),
     update: crudOperation(
       baseContract
-        .route({ method: 'PATCH', path: `/${resource}/{id}` })
+        .meta(routeMeta({ method: 'PATCH', path: `/${resource}/{id}` }))
         .input(asSchema(updateInputSchema))
         .output(asSchema(entitySchema)),
     ),
     delete: crudOperation(
       baseContract
-        .route({ method: 'DELETE', path: `/${resource}/{id}` })
+        .meta(routeMeta({ method: 'DELETE', path: `/${resource}/{id}` }))
         .input(asSchema(idInputSchema))
         .output(asSchema(entitySchema)),
     ),

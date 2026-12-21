@@ -1,4 +1,4 @@
-import { createORPCErrorConstructorMap } from '@orpc/server';
+import { createORPCErrorConstructorMap } from '@orpc/contract';
 import {
   commandBaseContract,
   type CommandErrorConstructors,

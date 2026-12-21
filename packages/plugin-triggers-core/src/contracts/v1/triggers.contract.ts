@@ -1,7 +1,8 @@
+import { routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnySchema,
-  ContractProcedureBuilderWithInputOutput,
+  ContractBuilderWithInputOutput,
   ErrorMap,
   MergedErrorMap,
 } from '@orpc/contract';
@@ -142,17 +143,16 @@ const baseContract: ReturnType<typeof oc.errors> = oc.errors(basePluginErrors);
 type BaseErrors = MergedErrorMap<Record<never, never>, ErrorMap>;
 
 /**
- * Precise type of a route built via `baseContract.route(...).input(...).output(...)`.
+ * Precise type of a route built via `baseContract.meta(routeMeta(...)).input(...).output(...)`.
  *
  * Parameterized on the input and output schemas so `typeof <inputConst>` and
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through
  * to {@link implement}, keeping every handler's input/output precisely typed.
  */
-type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractProcedureBuilderWithInputOutput<
+type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractBuilderWithInputOutput<
   TIn,
   TOut,
-  BaseErrors,
-  Record<never, never>
+  BaseErrors
 >;
 
 // --- Public response types ---------------------------------------------------
@@ -545,8 +545,8 @@ const subscribeEventsInput: z.ZodOptional<z.ZodObject<typeof EventFiltersShape>>
   EventFiltersShape,
 ).optional();
 
-// --- subscribeEvents route (built via `oc.route`, not `baseContract`) --------
-// `oc.route` carries no `.errors(...)`, so its error map is an empty
+// --- subscribeEvents route (built via `oc.meta(routeMeta(...))`, not `baseContract`) --------
+// `oc.meta(routeMeta(...))` carries no `.errors(...)`, so its error map is an empty
 // `Record<never, never>` rather than {@link BaseErrors}; its output is an
 // `eventIterator` whose type derives from the SSE event schema's input/output.
 
@@ -559,10 +559,9 @@ type SubscribeEventsOutput = ReturnType<
 >;
 
 /** Precise type of the `subscribeEvents` streaming route. */
-type SubscribeEventsRoute = ContractProcedureBuilderWithInputOutput<
+type SubscribeEventsRoute = ContractBuilderWithInputOutput<
   typeof subscribeEventsInput,
   SubscribeEventsOutput,
-  Record<never, never>,
   Record<never, never>
 >;
 
@@ -613,52 +612,52 @@ const triggersContractDefinition: TriggersContractDefinitionShape = {
   ...BASE_PLUGIN_CONTRACT_ROUTES,
 
   listTriggers: baseContract
-    .route({ method: 'GET', path: '/triggers' })
+    .meta(routeMeta({ method: 'GET', path: '/triggers' }))
     .input(listTriggersInput)
     .output(listTriggersOutput),
 
   getTrigger: baseContract
-    .route({ method: 'GET', path: '/triggers/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/triggers/{id}' }))
     .input(getTriggerInput)
     .output(triggerDefinitionResponseSchema),
 
   listEvents: baseContract
-    .route({ method: 'GET', path: '/events' })
+    .meta(routeMeta({ method: 'GET', path: '/events' }))
     .input(listEventsInput)
     .output(listEventsOutput),
 
   getEvent: baseContract
-    .route({ method: 'GET', path: '/events/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/events/{id}' }))
     .input(getEventInput)
     .output(triggerEventResponseSchema),
 
   fireTrigger: baseContract
-    .route({ method: 'POST', path: '/triggers/{id}/fire' })
+    .meta(routeMeta({ method: 'POST', path: '/triggers/{id}/fire' }))
     .input(fireTriggerInput)
     .output(triggerFireResponseSchema),
 
   testWebhook: baseContract
-    .route({ method: 'POST', path: '/webhooks/{id}/test' })
+    .meta(routeMeta({ method: 'POST', path: '/webhooks/{id}/test' }))
     .input(testWebhookInput)
     .output(triggerFireResponseSchema),
 
   previewSchedule: baseContract
-    .route({ method: 'GET', path: '/triggers/{id}/preview' })
+    .meta(routeMeta({ method: 'GET', path: '/triggers/{id}/preview' }))
     .input(previewScheduleInput)
     .output(triggerPreviewResponseSchema),
 
   enableTrigger: baseContract
-    .route({ method: 'POST', path: '/triggers/{id}/enable' })
+    .meta(routeMeta({ method: 'POST', path: '/triggers/{id}/enable' }))
     .input(enableTriggerInput)
     .output(triggerDefinitionResponseSchema),
 
   disableTrigger: baseContract
-    .route({ method: 'POST', path: '/triggers/{id}/disable' })
+    .meta(routeMeta({ method: 'POST', path: '/triggers/{id}/disable' }))
     .input(disableTriggerInput)
     .output(triggerDefinitionResponseSchema),
 
   subscribeEvents: oc
-    .route({ method: 'GET', path: '/events/subscribe' })
+    .meta(routeMeta({ method: 'GET', path: '/events/subscribe' }))
     .input(subscribeEventsInput)
     .output(eventIterator(triggerSSEEventSchema)),
 };

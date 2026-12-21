@@ -4,6 +4,7 @@
  * @module
  */
 
+import { routeMeta } from '@netscript/contracts';
 import { type AnyRouter, os } from '@orpc/server';
 import type { ServiceRouter } from '@netscript/service';
 import type { PluginContractMount } from '../../contract-base/domain/contract-mount.ts';
@@ -84,12 +85,12 @@ export interface PluginContractBinder<TContract extends PluginContractImplemente
  * @example
  * ```ts
  * import { implement } from '@orpc/server';
- * import { baseContract } from '@netscript/contracts';
+ * import { routeMeta, baseContract } from '@netscript/contracts';
  * import { z } from 'zod';
  *
  * const workersContractV1 = implement({
  *   describe: baseContract
- *     .route({ method: 'GET', path: '/workers/describe' })
+ *     .meta(routeMeta({ method: 'GET', path: '/workers/describe' }))
  *     .output(z.object({ capabilities: z.array(z.string()) })),
  * });
  *
@@ -146,7 +147,7 @@ export function assemblePluginContractRouter<
   // The flat procedures under the version node preserve beta.11's
   // `/api/rpc/version/procedure` route for one compatibility window.
   const namespaced = os
-    .prefix(`/${config.version}/${config.namespace}`)
+    .meta(routeMeta({ prefix: `/${config.version}/${config.namespace}` }))
     .router(implemented);
   const assembled = os.router({
     [config.version]: os.router({

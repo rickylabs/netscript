@@ -79,20 +79,21 @@ These symbols are available from the root export and the focused, browser-safe
 | `ProcedureInputFromNode`     | type alias | Input payload for a contract procedure node.                                                                                                      |
 | `ProcedureOutputFromNode`    | type alias | Output payload for a contract procedure node.                                                                                                     |
 | `DefinedError`               | interface  | Public shape of an oRPC defined error.                                                                                                            |
-| `SafeResult`                 | type alias | Result returned by `safe`; narrow with `isSuccess` first, then `isDefined` on failure.                                                            |
+| `SafeResult`                 | type alias | Result returned by `safe`. Narrow with `isSuccess` first, then `isDefined` on failure. The tuple is `[error, data, definedError, isSuccess]`.                                                            |
 | `SafeSuccess`                | type alias | Success branch returned by `safe`.                                                                                                                |
-| `SafeFailure`                | type alias | Failure branch returned by `safe`; after checking `isSuccess`, use `isDefined` to narrow the error.                                               |
+| `SafeFailure`                | type alias | Failure returned by `safe` when `isSuccess` is false. Use `isDefined` or the third tuple item to identify a declared failure and read its payload.                                               |
 
-Prefer the named discriminants: check `result.isSuccess` first, then `result.isDefined` on the
-failure before reading contract error codes and data. See
-[Safe error narrowing](/services-sdk/sdk/#safe-error-narrowing) for a service-client example.
-`isDefinedError` preserves defined members of an already typed error union; it does not infer
-contract errors from an arbitrary `unknown` value.
+Check `result.isSuccess` first, then `result.isDefined` on failure to read contract error codes
+and data. See [Safe error narrowing](/services-sdk/sdk/#safe-error-narrowing) for a service-client
+example. `isDefinedError` preserves declared members of a typed error union. An arbitrary
+`unknown` value carries no contract information.
 
-Tuple destructuring remains supported:
-`const [error, data, isDefined, isSuccess] = await safe(promise)`. Both forms describe the same
-result. A bare promise without contract error typing has no statically reachable defined-error arm;
-see
+You can also use `const [error, data, definedError, isSuccess] = await safe(promise)`.
+The third item holds the declared error object or `null`.
+A declared status gives the SDK error a numeric `status` even when the transport has no HTTP
+response. A response status takes precedence. Errors without either source can omit `status`.
+The oRPC v2 wire error itself omits this field.
+A bare promise has no statically reachable declared error. See
 [Bare promises and the defined-error arm](/services-sdk/sdk/#bare-promises-and-the-defined-error-arm).
 
 ### Client contributions (`SdkClientContribution`)
@@ -114,13 +115,14 @@ Every `SdkClientContribution` descriptor contains six required fields:
   (`{ headers?: Record<string, string> }`) for one logical request epoch.
 
 ```ts
+import { routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import { createServiceClient, defineSdkClientContribution } from '@netscript/sdk/client';
 import { z } from 'zod';
 
 const contract = {
   echo: oc
-    .route({ method: 'POST', path: '/echo' })
+    .meta(routeMeta({ method: 'POST', path: '/echo' }))
     .input(z.object({ message: z.string() }))
     .output(z.object({ echoed: z.string() })),
 };
@@ -526,5 +528,5 @@ Available from the root export.
 ## Related guides
 
 - [Call services in process](/services-sdk/how-to/call-services-in-process/)
-- [Handle SDK errors and prepare for oRPC v2](/services-sdk/how-to/handle-sdk-errors/)
+- [Handle SDK errors with oRPC v2](/services-sdk/how-to/handle-sdk-errors/)
 - [Typed SDK & client](/services-sdk/sdk/)

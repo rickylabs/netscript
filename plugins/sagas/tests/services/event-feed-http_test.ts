@@ -5,7 +5,11 @@ import '@netscript/kv/redis';
 import { KvSagaEventFeed } from '@netscript/plugin-sagas-core/adapters';
 import { closeKv, getKv, getRawKv } from '@netscript/kv';
 import { createPluginService } from '@netscript/plugin/service';
-import { type SagaSSEEvent, SagaSSEEventSchema } from '@netscript/plugin-sagas-core/contracts/v1';
+import {
+  sagasContract,
+  type SagaSSEEvent,
+  SagaSSEEventSchema,
+} from '@netscript/plugin-sagas-core/contracts/v1';
 import { router } from '../../services/src/router.ts';
 import type { SagaServiceDatabaseClient } from '../../services/src/routers/v1-types.ts';
 
@@ -350,7 +354,7 @@ for (const backend of ['redis', 'garnet']) {
 
 async function assertErrorFrame(
   connection: Connection,
-  code: string,
+  code: 'BAD_REQUEST' | 'CONFLICT' | 'SERVICE_UNAVAILABLE',
   status: number,
   reason: string,
 ): Promise<void> {
@@ -359,7 +363,11 @@ async function assertErrorFrame(
   assertEquals(frame.id, undefined);
   assert(frame.data && typeof frame.data === 'object');
   assertEquals(Reflect.get(frame.data, 'code'), code);
-  assertEquals(Reflect.get(frame.data, 'status'), status);
+  // A stream failure follows the HTTP 200. Its wire payload carries the declared
+  // error and data, while the transport status stays on the contract.
+  assertEquals(Reflect.get(frame.data, 'defined'), true);
+  assertEquals(Object.hasOwn(frame.data, 'status'), false);
+  assertEquals(sagasContract.subscribe['~orpc'].errorMap[code].status, status);
   const data: unknown = Reflect.get(frame.data, 'data');
   assert(data && typeof data === 'object');
   assertEquals(Reflect.get(data, 'reason'), reason);

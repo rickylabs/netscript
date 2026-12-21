@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { context as otelContext, createContextKey, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { BasicTracerProvider } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
 import {
   configure as configureLogger,

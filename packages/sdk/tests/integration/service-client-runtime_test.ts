@@ -1,5 +1,6 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { createService } from '../../../service/mod.ts';
 import { createServiceClient } from '../../src/client/service-client.ts';
 import { createHttpClientLink } from '../../src/client/http-client-link.ts';
@@ -26,17 +27,21 @@ function clientOrigin(hostname: string, port: number): string {
 
 function createRuntimeRouter() {
   return {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(({ input }: { input: unknown }) => {
-      const payload = input as EchoInput;
-      return { echoed: payload.message } satisfies EchoOutput;
-    }),
-    slow: os.route({ method: 'POST', path: '/slow' }).handler(
-      async ({ input }: { input: unknown }) => {
-        const payload = input as EchoInput;
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        return { echoed: payload.message } satisfies EchoOutput;
-      },
-    ),
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).input(inputType<EchoInput>())
+      .handler(
+        ({ input }: { input: unknown }) => {
+          const payload = input as EchoInput;
+          return { echoed: payload.message } satisfies EchoOutput;
+        },
+      ),
+    slow: os.meta(routeMeta({ method: 'POST', path: '/slow' })).input(inputType<EchoInput>())
+      .handler(
+        async ({ input }: { input: unknown }) => {
+          const payload = input as EchoInput;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          return { echoed: payload.message } satisfies EchoOutput;
+        },
+      ),
   };
 }
 
@@ -91,21 +96,23 @@ Deno.test('createServiceClient round-trips through live service discovery', asyn
 Deno.test('deprecated port and timeout options remain accepted no-ops', async () => {
   let dispatches = 0;
   const router = {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(
-      ({ input }: { input: unknown }) => {
-        dispatches += 1;
-        const payload = input as EchoInput;
-        return { echoed: payload.message } satisfies EchoOutput;
-      },
-    ),
-    slow: os.route({ method: 'POST', path: '/slow' }).handler(
-      async ({ input }: { input: unknown }) => {
-        dispatches += 1;
-        const payload = input as EchoInput;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        return { echoed: payload.message } satisfies EchoOutput;
-      },
-    ),
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).input(inputType<EchoInput>())
+      .handler(
+        ({ input }: { input: unknown }) => {
+          dispatches += 1;
+          const payload = input as EchoInput;
+          return { echoed: payload.message } satisfies EchoOutput;
+        },
+      ),
+    slow: os.meta(routeMeta({ method: 'POST', path: '/slow' })).input(inputType<EchoInput>())
+      .handler(
+        async ({ input }: { input: unknown }) => {
+          dispatches += 1;
+          const payload = input as EchoInput;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          return { echoed: payload.message } satisfies EchoOutput;
+        },
+      ),
   };
   const running = await createService(router, { name: SERVICE_NAME })
     .withRPC({ rpcPath: RPC_PATH })

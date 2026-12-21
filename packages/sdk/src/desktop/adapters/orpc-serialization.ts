@@ -1,7 +1,7 @@
 import type { DesktopRpcJsonSerializer } from '../domain/types.ts';
 
 /** Stable custom serializer type id reserved for Desktop `Uint8Array` values. */
-export const DESKTOP_UINT8_ARRAY_SERIALIZER_TYPE = 32;
+export const DESKTOP_UINT8_ARRAY_SERIALIZER_TYPE = 'netscript.uint8array';
 
 function isByteArray(value: unknown): value is readonly number[] {
   return Array.isArray(value) &&
@@ -29,6 +29,6 @@ export const DESKTOP_UINT8_ARRAY_SERIALIZER: DesktopRpcJsonSerializer = {
 };
 
 /** Symmetric oRPC JSON serializers required by both Desktop link and handler. */
-export const DESKTOP_RPC_JSON_SERIALIZERS: readonly DesktopRpcJsonSerializer[] = [
-  DESKTOP_UINT8_ARRAY_SERIALIZER,
-];
+export const DESKTOP_RPC_JSON_SERIALIZERS: Readonly<Record<string, DesktopRpcJsonSerializer>> = {
+  [DESKTOP_UINT8_ARRAY_SERIALIZER_TYPE]: DESKTOP_UINT8_ARRAY_SERIALIZER,
+};

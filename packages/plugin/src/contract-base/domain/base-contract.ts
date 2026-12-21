@@ -22,15 +22,15 @@
  * @module
  */
 
+import { routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnyContractRouter,
   AnySchema,
-  ContractProcedure,
-  ContractProcedureBuilderWithOutput,
+  ContractBuilderWithOutput,
   ErrorMap,
   MergedErrorMap,
-  Meta,
+  ProcedureContract,
   Schema,
 } from '@orpc/contract';
 import { BASE_PLUGIN_ERRORS } from './base-errors.ts';
@@ -45,11 +45,10 @@ import { type PluginCapabilities, PluginCapabilitiesSchema } from './capabilitie
  * errors onto the seam route, but the output is invariant: a `describe` route
  * whose output is not `PluginCapabilities` fails `satisfies BasePluginContract`.
  */
-export type BasePluginDescribeProcedure = ContractProcedure<
+export type BasePluginDescribeProcedure = ProcedureContract<
   AnySchema,
   Schema<unknown, PluginCapabilities>,
-  ErrorMap,
-  Meta
+  ErrorMap
 >;
 
 /**
@@ -87,11 +86,9 @@ export interface BasePluginContract {
  * concrete annotation that satisfies `--isolatedDeclarations` (the JSR
  * slow-types bar) without inferring a complex initializer type.
  */
-export type BasePluginDescribeRoute = ContractProcedureBuilderWithOutput<
-  Schema<unknown, unknown>,
+export type BasePluginDescribeRoute = ContractBuilderWithOutput<
   typeof PluginCapabilitiesSchema,
-  MergedErrorMap<Record<never, never>, ReturnType<typeof oc.errors>['~orpc']['errorMap']>,
-  Record<never, never>
+  MergedErrorMap<Record<never, never>, ReturnType<typeof oc.errors>['~orpc']['errorMap']>
 >;
 
 /**
@@ -112,6 +109,6 @@ export const BASE_PLUGIN_CONTRACT_ROUTES: { readonly describe: BasePluginDescrib
   .freeze({
     describe: oc
       .errors({ ...BASE_PLUGIN_ERRORS })
-      .route({ method: 'GET', path: '/describe' })
+      .meta(routeMeta({ method: 'GET', path: '/describe' }))
       .output(PluginCapabilitiesSchema),
   });

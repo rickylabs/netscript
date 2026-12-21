@@ -1,6 +1,6 @@
 /** Assistant contract, version 1. It is the boundary between the assistant service and its callers. */
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 
 const uuid = z.uuid();
@@ -442,7 +442,7 @@ const internal = { access: { authentication: 'required', audience: 'internal' } 
 
 export const AssistantContractV1 = {
   health: {
-    check: assistantBase.route({ method: 'GET', path: '/assistant/health' }).meta(open).output(
+    check: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/health' })).meta(accessMeta(open.access)).output(
       z.object({
         status: z.enum(['healthy', 'unhealthy', 'degraded']),
         service: z.string(),
@@ -454,46 +454,46 @@ export const AssistantContractV1 = {
   },
   account: {
     /** Send a sign-in code by email. In production, refuses without ASSISTANT_PEOPLE. */
-    requestCode: assistantBase.route({ method: 'POST', path: '/assistant/account/code' }).meta(open)
+    requestCode: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/account/code' })).meta(accessMeta(open.access))
       .input(z.object({ email: EmailSchema }))
       .output(z.object({ expiresInMinutes: count })),
-    signIn: assistantBase.route({ method: 'POST', path: '/assistant/account/session' }).meta(open)
+    signIn: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/account/session' })).meta(accessMeta(open.access))
       .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
       .output(z.object({ accessToken: z.string(), expiresAt: z.iso.datetime() })),
-    signOut: assistantBase.route({ method: 'DELETE', path: '/assistant/account/session' })
-      .meta(signedIn)
+    signOut: assistantBase.meta(routeMeta({ method: 'DELETE', path: '/assistant/account/session' }))
+      .meta(accessMeta(signedIn.access))
       .output(z.object({ signedOut: z.literal(true) })),
-    get: assistantBase.route({ method: 'GET', path: '/assistant/account' }).meta(signedIn)
+    get: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/account' })).meta(accessMeta(signedIn.access))
       .output(AccountSchema),
   },
   threads: {
     /** List conversations newest first, searching in title, messages and answers. */
-    list: assistantBase.route({ method: 'GET', path: '/assistant/threads' }).meta(signedIn)
+    list: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/threads' })).meta(accessMeta(signedIn.access))
       .input(ThreadListInputSchema)
       .output(ThreadListOutputSchema),
     /** Read one conversation with all its turns, their parts and actions. */
-    get: assistantBase.route({ method: 'GET', path: '/assistant/threads/{threadId}' })
-      .meta(signedIn)
+    get: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/threads/{threadId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ threadId: uuid }))
       .output(ThreadDetailSchema),
-    rename: assistantBase.route({ method: 'PUT', path: '/assistant/threads/{threadId}' })
-      .meta(signedIn)
+    rename: assistantBase.meta(routeMeta({ method: 'PUT', path: '/assistant/threads/{threadId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ threadId: uuid, title: text(120) }))
       .output(ThreadSummarySchema),
     /** Remove a thread with its turns and actions. Refused while busy or while a task uses it. */
-    remove: assistantBase.route({ method: 'DELETE', path: '/assistant/threads/{threadId}' })
-      .meta(signedIn)
+    remove: assistantBase.meta(routeMeta({ method: 'DELETE', path: '/assistant/threads/{threadId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ threadId: uuid }))
       .output(z.object({ removed: z.literal(true) })),
   },
   turns: {
     /** Read one turn of the signed-in person. */
-    get: assistantBase.route({ method: 'GET', path: '/assistant/turns/{turnId}' })
-      .meta(signedIn)
+    get: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/turns/{turnId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ turnId: uuid }))
       .output(TurnSchema),
     /** Save a message, mark the thread busy and start the answer job. Without threadId, creates one. */
-    send: assistantBase.route({ method: 'POST', path: '/assistant/turns' }).meta(signedIn)
+    send: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/turns' })).meta(accessMeta(signedIn.access))
       .input(z.object({
         threadId: uuid.optional(),
         message: text(MAX_MESSAGE_LENGTH),
@@ -501,70 +501,70 @@ export const AssistantContractV1 = {
       }))
       .output(TurnStartedSchema),
     /** Stop a queued or running turn. A running turn finishes cleanly and keeps the text so far. */
-    stop: assistantBase.route({ method: 'POST', path: '/assistant/turns/{turnId}/stop' })
-      .meta(signedIn)
+    stop: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/turns/{turnId}/stop' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ turnId: uuid }))
       .output(TurnSchema),
     /** Try a turn again as a new turn in the same thread. */
-    retry: assistantBase.route({ method: 'POST', path: '/assistant/turns/{turnId}/retry' })
-      .meta(signedIn)
+    retry: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/turns/{turnId}/retry' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ turnId: uuid, model: text(120).optional() }))
       .output(TurnStartedSchema),
     /** Claim a queued turn once and return its message, history, model and attempt number. */
-    claim: assistantBase.route({ method: 'POST', path: '/assistant/internal/turns/{turnId}/claim' })
-      .meta(internal)
+    claim: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/turns/{turnId}/claim' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({ turnId: uuid }))
       .output(ClaimResultSchema),
     /** Extend the claim of a running turn by 30 seconds and report whether it was stopped. */
-    renew: assistantBase.route({ method: 'POST', path: '/assistant/internal/turns/{turnId}/renew' })
-      .meta(internal)
+    renew: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/turns/{turnId}/renew' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({ turnId: uuid, attempt: positiveInt }))
       .output(z.object({ active: z.boolean(), stopped: z.boolean() })),
     /** Record the terminal state, answer parts and usage of a turn, freeing its thread atomically. */
-    finish: assistantBase.route({
+    finish: assistantBase.meta(routeMeta({
       method: 'POST',
       path: '/assistant/internal/turns/{turnId}/finish',
-    }).meta(internal)
+    })).meta(accessMeta(internal.access))
       .input(FinishTurnInputSchema)
       .output(z.object({ finished: z.boolean() })),
     /** End open turns whose claim has expired as failed (interrupted) and free their threads. */
-    expire: assistantBase.route({ method: 'POST', path: '/assistant/internal/turns/expire' })
-      .meta(internal)
+    expire: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/turns/expire' }))
+      .meta(accessMeta(internal.access))
       .output(z.object({ expired: count })),
   },
   actions: {
     /** List pending, unexpired actions waiting for the person's decision. */
-    list: assistantBase.route({ method: 'GET', path: '/assistant/actions' }).meta(signedIn)
+    list: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/actions' })).meta(accessMeta(signedIn.access))
       .output(z.object({ data: z.array(ActionSchema) })),
     /** Approve (applying the change atomically once) or refuse a pending action. */
-    decide: assistantBase.route({ method: 'POST', path: '/assistant/actions/{actionId}/decide' })
-      .meta(signedIn)
+    decide: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/actions/{actionId}/decide' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ actionId: uuid, decision: ActionDecisionSchema }))
       .output(ActionSchema),
     /** Record a pending action proposed by a changing tool during a claimed turn. */
-    propose: assistantBase.route({ method: 'POST', path: '/assistant/internal/actions' })
-      .meta(internal)
+    propose: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/actions' }))
+      .meta(accessMeta(internal.access))
       .input(ProposeActionInputSchema)
       .output(ActionSchema),
   },
   notes: {
-    list: assistantBase.route({ method: 'GET', path: '/assistant/notes' }).meta(signedIn)
+    list: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/notes' })).meta(accessMeta(signedIn.access))
       .input(NoteListInputSchema)
       .output(NoteListOutputSchema),
-    get: assistantBase.route({ method: 'GET', path: '/assistant/notes/{noteId}' }).meta(signedIn)
+    get: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/notes/{noteId}' })).meta(accessMeta(signedIn.access))
       .input(z.object({ noteId: uuid }))
       .output(NoteSchema),
     /** Create a note or update one based on its version. An older version gets CONFLICT. */
-    save: assistantBase.route({ method: 'POST', path: '/assistant/notes' }).meta(signedIn)
+    save: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/notes' })).meta(accessMeta(signedIn.access))
       .input(SaveNoteInputSchema)
       .output(NoteSchema),
-    remove: assistantBase.route({ method: 'DELETE', path: '/assistant/notes/{noteId}' })
-      .meta(signedIn)
+    remove: assistantBase.meta(routeMeta({ method: 'DELETE', path: '/assistant/notes/{noteId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ noteId: uuid }))
       .output(z.object({ removed: z.literal(true) })),
     /** Search the turn owner's notes from a worker tool. */
-    search: assistantBase.route({ method: 'POST', path: '/assistant/internal/notes/search' })
-      .meta(internal)
+    search: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/notes/search' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({
         turnId: uuid,
         query: text(200),
@@ -572,50 +572,50 @@ export const AssistantContractV1 = {
       }))
       .output(z.object({ data: z.array(NoteSummarySchema) })),
     /** Read one note of the turn owner from a worker tool. */
-    read: assistantBase.route({ method: 'POST', path: '/assistant/internal/notes/read' })
-      .meta(internal)
+    read: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/notes/read' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({ turnId: uuid, noteId: uuid }))
       .output(NoteSchema),
   },
   tasks: {
-    list: assistantBase.route({ method: 'GET', path: '/assistant/tasks' }).meta(signedIn)
+    list: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/tasks' })).meta(accessMeta(signedIn.access))
       .output(z.object({ data: z.array(TaskSchema) })),
-    get: assistantBase.route({ method: 'GET', path: '/assistant/tasks/{taskId}' }).meta(signedIn)
+    get: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/tasks/{taskId}' })).meta(accessMeta(signedIn.access))
       .input(z.object({ taskId: uuid }))
       .output(TaskSchema),
-    create: assistantBase.route({ method: 'POST', path: '/assistant/tasks' }).meta(signedIn)
+    create: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/tasks' })).meta(accessMeta(signedIn.access))
       .input(CreateTaskInputSchema)
       .output(TaskSchema),
-    update: assistantBase.route({ method: 'PUT', path: '/assistant/tasks/{taskId}' }).meta(signedIn)
+    update: assistantBase.meta(routeMeta({ method: 'PUT', path: '/assistant/tasks/{taskId}' })).meta(accessMeta(signedIn.access))
       .input(UpdateTaskInputSchema)
       .output(TaskSchema),
-    remove: assistantBase.route({ method: 'DELETE', path: '/assistant/tasks/{taskId}' })
-      .meta(signedIn)
+    remove: assistantBase.meta(routeMeta({ method: 'DELETE', path: '/assistant/tasks/{taskId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ taskId: uuid }))
       .output(z.object({ removed: z.literal(true) })),
     /** Run a task now by creating a task turn in its thread. */
-    start: assistantBase.route({ method: 'POST', path: '/assistant/tasks/{taskId}/start' })
-      .meta(signedIn)
+    start: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/tasks/{taskId}/start' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ taskId: uuid }))
       .output(TurnStartedSchema),
     /** Find due tasks and start at most one turn for each due time. Busy threads wait. */
-    startDue: assistantBase.route({ method: 'POST', path: '/assistant/internal/tasks/start-due' })
-      .meta(internal)
+    startDue: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/tasks/start-due' }))
+      .meta(accessMeta(internal.access))
       .output(z.object({ started: count, skippedBusy: count })),
     /** List the turn owner's tasks from a worker tool. */
-    listForTurn: assistantBase.route({ method: 'POST', path: '/assistant/internal/tasks/for-turn' })
-      .meta(internal)
+    listForTurn: assistantBase.meta(routeMeta({ method: 'POST', path: '/assistant/internal/tasks/for-turn' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({ turnId: uuid }))
       .output(z.object({ data: z.array(TaskSchema) })),
   },
   models: {
     /** List models whose provider has a key in the environment, or the local test model. */
-    list: assistantBase.route({ method: 'GET', path: '/assistant/models' }).meta(signedIn)
+    list: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/models' })).meta(accessMeta(signedIn.access))
       .output(z.object({ data: z.array(ModelInfoSchema) })),
   },
   usage: {
     /** Token and turn usage for 7, 30 or 90 UTC days, with the period before and today's budget. */
-    get: assistantBase.route({ method: 'GET', path: '/assistant/usage' }).meta(signedIn)
+    get: assistantBase.meta(routeMeta({ method: 'GET', path: '/assistant/usage' })).meta(accessMeta(signedIn.access))
       .input(z.object({ days: ReportDaysSchema.default(30) }))
       .output(UsageReportSchema),
   },

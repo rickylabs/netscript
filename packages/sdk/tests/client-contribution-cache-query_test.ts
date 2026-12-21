@@ -1,5 +1,9 @@
+import { QueryClient } from '@tanstack/query-core';
+import { RPCHandler } from '@orpc/server/fetch';
+import { createInProcessTransport } from '../src/in-process/create-client.ts';
+import { createServiceQueryUtils } from '../src/query-client/create-service-query-utils.ts';
 import { assert, assertEquals, assertFalse } from '@std/assert';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { CacheQuery } from '../src/cache/cache-query.ts';
 import { resetCacheProvider, setCacheProvider } from '../src/cache/cache-provider.ts';
 import {
@@ -17,7 +21,7 @@ import type { SdkClientCachePartitionOptions } from '../src/ports/sdk-client-con
 import { MemoryCacheStore } from './test-helpers.ts';
 
 const contract = {
-  echo: os.handler(({ input }: { input: unknown }) => input),
+  echo: os.input(inputType<unknown>()).handler(({ input }: { input: unknown }) => input),
 };
 
 const tenantContribution = defineSdkClientContribution<{ tenant: string }>()({
@@ -236,10 +240,19 @@ Deno.test('recursive query utils partition every full read key but not mutation 
 
   assertEquals(utils.queryKey(options).slice(-2), expectedSuffix);
   assertEquals(utils.queryOptions(options).queryKey.slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_streamedKey(options).slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_streamedOptions(options).queryKey.slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_liveKey(options).slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_liveOptions(options).queryKey.slice(-2), expectedSuffix);
+  const fnOptions = { refetchMode: 'append', maxChunks: 10 } as const;
+  const stream = { ...options, fnOptions };
+  const key = utils.streamedKey(stream);
+  assertEquals(utils.streamedOptions(stream).queryKey, key);
+  assertEquals(JSON.parse(JSON.stringify(key.at(-3))), {
+    input: options.input,
+    type: 'streamed',
+    fnOptions,
+  });
+  assertEquals(key.slice(-2), expectedSuffix);
+  assertEquals(utils.streamedOptions(options).queryKey.slice(-2), expectedSuffix);
+  assertEquals(utils.liveKey(options).slice(-2), expectedSuffix);
+  assertEquals(utils.liveOptions(options).queryKey.slice(-2), expectedSuffix);
   assertEquals(
     utils.infiniteKey({
       input: () => ({ page: 1 }),
@@ -251,6 +264,7 @@ Deno.test('recursive query utils partition every full read key but not mutation 
   const infiniteOptions = utils.infiniteOptions({
     input: () => ({ page: 1 }),
     initialPageParam: 0,
+    getNextPageParam: () => undefined,
     context: { tenant: 'alpha' },
   });
   assert(infiniteOptions.queryKey !== undefined);
@@ -323,4 +337,38 @@ Deno.test('generated collection wiring keeps each partitioned key paired with it
     JSON.stringify(alphaCollectionSource.queryKey) ===
       JSON.stringify(betaCollectionSource.queryKey),
   );
+});
+
+Deno.test('v2 streamed options append chunks and retain only the requested window', async () => {
+  const contract = {
+    watch: os.handler(async function* () {
+      yield 1;
+      yield 2;
+    }),
+  };
+  const handler = new RPCHandler(contract);
+  const client = createServiceClient({
+    contract,
+    serviceName: 'counter',
+    transport: createInProcessTransport({
+      app: {
+        async fetch(request) {
+          const result = await handler.handle(request, { prefix: '/api/rpc/v1/counter' });
+          assert(result.matched);
+          return result.response;
+        },
+      },
+    }),
+  });
+  const watch = createServiceQueryUtils(client).watch;
+  const settings = { fnOptions: { refetchMode: 'append', maxChunks: 3 } } as const;
+  const options = watch.streamedOptions(settings);
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    assertEquals(options.queryKey, watch.streamedKey(settings));
+    cache.setQueryData(options.queryKey, [1, 2]);
+    assertEquals(await cache.fetchQuery(options), [2, 1, 2]);
+  } finally {
+    cache.clear();
+  }
 });

@@ -94,11 +94,9 @@ export function createServiceCorsMiddleware(
     : undefined;
 
   return async (c, next) => {
-    const activeUpstream = rpcPreflightUpstream &&
-        c.req.method === 'OPTIONS' &&
-        (await isRpcPreflightTarget?.(c.req.path)) === true
-      ? rpcPreflightUpstream
-      : upstream;
+    const rpcPreflight = c.req.method === 'OPTIONS' &&
+      (await isRpcPreflightTarget?.(c.req.path)) === true;
+    const activeUpstream = rpcPreflight && rpcPreflightUpstream ? rpcPreflightUpstream : upstream;
 
     let checkpoint: { headers: Map<string, string | null>; vary: string | null } | undefined;
     const preflight = await activeUpstream(c, async () => {
@@ -110,7 +108,16 @@ export function createServiceCorsMiddleware(
       };
       await next();
     });
-    if (preflight) return preflight;
+    if (preflight) {
+      if (rpcPreflight) {
+        const vary = unionVary(preflight.headers.get('vary'), RPC_PROTOCOL_HEADER);
+        if (vary) {
+          c.header('vary', vary);
+          preflight.headers.set('vary', vary);
+        }
+      }
+      return preflight;
+    }
     if (!checkpoint) return;
 
     const vary = unionVary(checkpoint.vary, c.res.headers.get('vary'));

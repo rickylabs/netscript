@@ -20,11 +20,11 @@ async function compileFixture(name: string) {
 Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and canonical ranges', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot);
   assertEquals(surface.memberCount, 51);
-  assertEquals(Object.keys(surface.catalog).length, 48);
-  assertEquals(surface.imports['@orpc/shared'], 'npm:@orpc/shared@^1.17.3');
+  assertEquals(Object.keys(surface.catalog).length, 50);
+  assertEquals(surface.imports['@orpc/shared'], 'npm:@orpc/shared@2.0.0-beta.55');
   assert(surface.imports['@netscript/sdk/client'].endsWith('/packages/sdk/src/client/mod.ts'));
   assertEquals(surface.imports['@netscript/sdk/src/client/mod.ts'], undefined);
-  assertEquals(surface.imports['@opentelemetry/api'], 'npm:@opentelemetry/api@^1.9.1');
+  assertEquals(surface.imports['@opentelemetry/api'], 'npm:@opentelemetry/api@^1.10.0');
   assertEquals(canonicalizePackageSpecifier('jsr:@std/assert@1'), 'jsr:@std/assert@^1');
   assertEquals(
     canonicalizePackageSpecifier('jsr:@std/assert@^1'),
@@ -92,7 +92,7 @@ Deno.test('copied-lock compiler is green with root catalog and leaves tracked lo
   const lockBefore = await Deno.readTextFile(join(repositoryRoot, 'deno.lock'));
   const result = await compileFixture('dialect-a-positional');
   assertEquals(result.code, 0, result.diagnostics);
-  assertEquals(result.catalogCount, 48);
+  assertEquals(result.catalogCount, 50);
   assertEquals(result.memberCount, 51);
   assert(result.rootLockUnchanged);
   assert(result.temporaryLockRewritten);

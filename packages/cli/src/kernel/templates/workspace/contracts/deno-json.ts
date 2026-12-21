@@ -10,8 +10,8 @@ import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
  * packages regardless of import mode.
  */
 const CONTRACTS_DIRECT_DEPS: Readonly<Record<string, string>> = {
-  '@orpc/contract': 'npm:@orpc/contract@^1.17.3',
-  '@orpc/server': 'npm:@orpc/server@^1.17.3',
+  '@orpc/contract': 'npm:@orpc/contract@2.0.0-beta.55',
+  '@orpc/server': 'npm:@orpc/server@2.0.0-beta.55',
   '@netscript/contracts': netscriptJsrSpecifier('contracts'),
   'zod': 'npm:zod@^4.6.7',
 };

@@ -366,7 +366,7 @@ options: `StreamEndpointContract`, `StreamEndpointProtocol`, `StreamEndpointClie
 `@netscript/service/auth` is provider-agnostic. `.withAuthn()` turns a request into the
 service-owned `Principal`; `.withAuthz()` decides whether that principal may invoke the matched
 procedure. The primary policy source is the procedure's own
-`.meta({ access: { authentication, authorization? } })` declaration:
+`.meta(accessMeta({ authentication, authorization? }))` declaration:
 
 ```ts
 import { createService } from '@netscript/service';
@@ -493,7 +493,7 @@ path falls under an RPC mount or alias or matches a REST procedure path. Binding
 
 ### Internal procedures and the internal service credential
 
-`.meta({ access: { audience: 'internal' } })` restricts a procedure to service-to-service callers
+`.meta(accessMeta({ audience: 'internal' }))` restricts a procedure to service-to-service callers
 of the same installation: workers, sagas and triggers presenting the internal service credential.
 Both contract authorizers enforce it on the RPC projection and on the OpenAPI projection, including
 oRPC's default OpenAPI path (`POST <apiPath>/<router>/<procedure>`) when the contract declares no
