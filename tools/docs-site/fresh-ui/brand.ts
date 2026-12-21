@@ -57,6 +57,14 @@ export interface BrandOutcome {
   /** The colors that buttons use in each mode, in hex. */
   readonly light?: string;
   readonly dark?: string;
+  /** The color of errors in each mode, in hex. */
+  readonly lightError?: string;
+  readonly darkError?: string;
+  /** Another error color, when the brand color is close to the present one. */
+  readonly suggestedErrors?: string;
+  /** A warning remains when no other palette would improve the colors. */
+  readonly errorWarning?: string;
+  readonly similarErrors?: readonly CssTokenScheme[];
 }
 
 /** A color in hex, in whatever way it was written. Text that is not an opaque color throws. */
@@ -80,16 +88,19 @@ function brandParts(
 ): BrandPart[] {
   if (!primary) return [];
   const shades = new Map(
-    adjustments.filter((row) => row.scheme === scheme).map(({ role, applied }) => [role, applied]),
+    adjustments.filter((row) => row.scheme === scheme && !row.area).map((
+      { role, applied },
+    ) => [role, applied]),
   );
+  const results = contrast.results.filter((row) => row.scheme === scheme && !row.area);
   const measured = (pair: string): CssContrastMeasurement =>
-    contrast.results.find((row) => row.scheme === scheme && row.pair === pair)!;
+    results.find((row) => row.pair === pair)!;
   const label = measured('primary-fg/primary');
   const ring = measured('ring/bg');
   const link = shades.get('primary-text') ?? primary;
   const page = measured('fg/bg').background;
-  const linkRatios = contrast.results
-    .filter((row) => row.scheme === scheme && row.foreground === link && row.minimum > 3)
+  const linkRatios = results
+    .filter((row) => row.foreground === link && row.minimum > 3)
     .map((row) => row.ratio);
   const adjusted = (role: string): boolean => shades.has(role);
   const known = ['primary', 'primary-fg', 'primary-text', 'ring'];
@@ -123,7 +134,7 @@ function brandParts(
 export function applyBrand(
   existingCss: string,
   preset: string,
-  { icons: _icons, primary, 'primary-dark': primaryDark, ...rest }: ThemeSettings,
+  { icons: _icons, scheme: _scheme, primary, 'primary-dark': primaryDark, ...rest }: ThemeSettings,
 ): BrandOutcome {
   const unchanged = (): BrandOutcome => ({
     css: '',
@@ -155,6 +166,15 @@ export function applyBrand(
       pairs: contrast.results,
       light: lightPrimary,
       dark: darkPrimary,
+      lightError: result.lightError,
+      darkError: result.darkError,
+      suggestedErrors: result.suggestedErrors,
+      similarErrors: result.similarErrors,
+      errorWarning: result.similarErrors &&
+        `The brand and error colors may look alike in ${result.similarErrors.join(' and ')} mode.` +
+          (result.suggestedErrors
+            ? ''
+            : ' None of the other error colors improves the result across both modes.'),
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),
@@ -175,14 +195,27 @@ const roleName = (role: string): string => {
   return role.replace(/^(studio|component|fluent|cupertino|liquid)-/, '')
     .replace(/-[ld](?=-)/, '').replace(/-bg$/, '').replace(/-fg$/, '-text').replaceAll('-', ' ');
 };
-/** A pair in words, for example "muted text on card" or "text on badge solid info". */
-export const pairName = (pair: string): string => {
+/** The two areas that can have colors of their own. */
+const AREA_NAMES = { sidebar: 'sidebar', topbar: 'top bar' } as const;
+
+/** One pair of roles, on the page or in an area with its own colors. */
+type NamedPair = Pick<CssContrastMeasurement, 'pair' | 'area'>;
+
+/** A pair in words, for example "muted text on card" or "text on card in the sidebar". */
+export const pairName = ({ pair, area }: NamedPair): string => {
   const [foreground, background] = pair.split('/').map(roleName);
+  // The background of an area has the name of the area.
+  if (area && /\/(topbar-)?bg$/.test(pair)) return `${foreground} on ${AREA_NAMES[area]}`;
   // The text of a part on the same part needs no second name.
-  return foreground === `${background} text`
+  const name = foreground === `${background} text`
     ? `text on ${background}`
     : `${foreground} on ${background}`;
+  return area ? `${name} in the ${AREA_NAMES[area]}` : name;
 };
+
+/** The names of the tokens, for a reader who looks one up in the stylesheet. */
+export const pairTokens = ({ pair, area }: NamedPair): string =>
+  pair.replace('/', ' on ') + (area ? ` in the ${AREA_NAMES[area]}` : '');
 
 /** Rounded down, so a contrast below the minimum never reads as the minimum. */
 export const ratioText = (ratio: number): string => `${(Math.floor(ratio * 10) / 10).toFixed(1)}:1`;
@@ -190,7 +223,7 @@ export const ratioText = (ratio: number): string => `${(Math.floor(ratio * 10) /
 /** Pairs of one mode with the same two colors and the same minimum. */
 export interface ColorPair extends CssContrastMeasurement {
   /** The other pairs that look the same. */
-  readonly others: readonly string[];
+  readonly others: readonly CssContrastMeasurement[];
 }
 
 /** The pairs of one mode, each combination of colors once, the one closest to its minimum first. */
@@ -203,7 +236,7 @@ export function colorPairs(
     (pair) => [pair.foreground, pair.background, pair.minimum].join(),
   );
   return [...groups.values()]
-    .map(([first, ...others]) => ({ ...first, others: others.map(({ pair }) => pair) }))
+    .map(([first, ...others]) => ({ ...first, others }))
     .sort((a, b) => a.ratio / a.minimum - b.ratio / b.minimum);
 }
 

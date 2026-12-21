@@ -108,6 +108,9 @@ path	class	owner	disposition
 .llm/tools/validation/fixtures/aspire-surface-manifest.tsv	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/validation/fresh-ui-quality_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
+apps/docs/components/explorer.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/content/explorer-graph.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/content/explorer-paths.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/README.md	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.json	doc:site-infra	S11	xref/plugin wiring; wording check only
@@ -131,9 +134,17 @@ docs/content/_data/coverage.json	doc:public-page	S11	prose sweep + #1000 termino
 docs/content/_data/walks.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/architecture/running-an-application.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/concepts/durability.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/ai/build-a-durable-chat.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/define-a-contract.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/handle-a-missing-record.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/auth/configure-auth-and-directory.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/jobs/run-a-job.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/jobs/run-a-polyglot-task.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/jobs/sagas-streams-and-triggers.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/notifications/send-notifications.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/operations/deploy-and-operate.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/plugins/author-a-plugin.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/cli/service-add.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/sdk/client.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint

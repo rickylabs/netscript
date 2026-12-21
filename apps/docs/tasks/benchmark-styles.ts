@@ -155,7 +155,13 @@ export async function pageSheets(
     }
     return out.replace(
       link(docs.name),
-      link(benchmark ? 'benchmarks.css' : homePage ? 'home.css' : docs.name),
+      link(
+        benchmark
+          ? 'benchmarks.css'
+          : homePage || path === join('explore', 'index.html')
+          ? 'home.css'
+          : docs.name,
+      ),
     );
   };
 }

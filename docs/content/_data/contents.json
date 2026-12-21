@@ -37,7 +37,14 @@
         {
           "title": "Guides",
           "pages": [
-            "guides"
+            "guides",
+            "guides/jobs/run-a-polyglot-task",
+            "guides/ai/build-a-durable-chat",
+            "guides/auth/configure-auth-and-directory",
+            "guides/jobs/sagas-streams-and-triggers",
+            "guides/notifications/send-notifications",
+            "guides/plugins/author-a-plugin",
+            "guides/operations/deploy-and-operate"
           ]
         },
         {

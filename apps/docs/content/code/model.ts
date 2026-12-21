@@ -50,7 +50,11 @@ export type CodeView =
     readonly data?: string;
   }
   & (
-    | { readonly type: 'files'; readonly files: readonly CodeFile[] }
+    | {
+      readonly type: 'files';
+      readonly files: readonly CodeFile[];
+      readonly initialRuntime?: string;
+    }
     | {
       readonly type: 'changes';
       readonly file: CodeFile;

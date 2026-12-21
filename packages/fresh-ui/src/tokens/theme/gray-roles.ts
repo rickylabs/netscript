@@ -20,7 +20,7 @@ const COLORED_ROLE = new RegExp(
 
 /** Whether a role is a step of a color ramp. Ramps are the material of a theme and never change. */
 export function isRampStep(role: string): boolean {
-  return /^(?!chart-|kpi-)[a-z]+(?:-[a-z]+)?-\d+$/.test(role);
+  return /^(?!chart-|kpi-|aurora-)[a-z]+(?:-[a-z]+)?-\d+$/.test(role);
 }
 
 /** The tiles of the key figures have a numbered role each. */

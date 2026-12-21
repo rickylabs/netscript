@@ -1,5 +1,5 @@
 /**
- * What the theme builder remembers: the chosen look, undo and redo, locks and shuffle.
+ * What the theme builder remembers: the chosen look, locks, undo and redo.
  *
  * Pure functions without the page, so another page can use them as they are.
  *
@@ -25,7 +25,11 @@ export type PartName = 'theme' | ThemeSettingName;
 export type ShownValue = (name: ThemeSettingName) => string | undefined;
 
 /** Values that every theme starts with. The theme code leaves them out too. */
-export const INITIAL_VALUES: ThemeSettings = { tint: 'medium', icons: DEFAULT_ICON_LIBRARY };
+export const INITIAL_VALUES: ThemeSettings = {
+  tint: 'medium',
+  scheme: 'device',
+  icons: DEFAULT_ICON_LIBRARY,
+};
 
 /** Change one setting. An empty value gives it back to the theme. */
 export function withSetting(look: Look, name: ThemeSettingName, value: string | undefined): Look {
@@ -118,70 +122,4 @@ export function changeSetting(
     ? withSetting(look, 'primary-dark', shown('primary-dark'))
     : look;
   return withSetting(kept, name, value);
-}
-
-/** What shuffle chooses from. */
-export interface ShuffleChoices {
-  readonly themes: readonly string[];
-  readonly colors: readonly string[];
-  readonly grays: readonly string[];
-  readonly tints: readonly string[];
-  readonly grounds: readonly string[];
-  readonly fonts: readonly FontSettings[];
-  readonly icons: readonly string[];
-  readonly charts?: readonly { name: ThemeSettingName; values: readonly string[] }[];
-}
-
-/** Another theme with other colors, fonts, icons and charts. Locked parts stay as they are. */
-export function shuffle(
-  look: Look,
-  locks: ReadonlySet<PartName>,
-  choices: ShuffleChoices,
-  shown: ShownValue,
-  random: () => number = Math.random,
-): Look {
-  const pick = (values: readonly string[], current?: string): string => {
-    const others = values.filter((value) => value !== current);
-    return others[Math.floor(random() * others.length)];
-  };
-  let next = locks.has('theme')
-    ? look
-    : switchTheme(look, pick(choices.themes, look.theme), locks, shown);
-  if (!locks.has('primary')) {
-    // Half of the results show the color that the theme was designed with. A locked theme always
-    // gets another color, so that each shuffle changes the look.
-    const own = locks.has('theme') || random() < 0.5;
-    const color = own ? pick(choices.colors, look.settings.primary) : '';
-    next = changeSetting(next, 'primary', color, locks, shown);
-  }
-  if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
-  /** Some results have an own value, the others the one of the theme. */
-  const sometimes = (
-    name: ThemeSettingName,
-    values: readonly string[],
-    share: number,
-  ) => {
-    if (locks.has(name)) return;
-    next = withSetting(next, name, random() < share ? pick(values, look.settings[name]) : '');
-  };
-  for (const { name, values } of choices.charts ?? []) sometimes(name, values, 0.25);
-  sometimes('gray', choices.grays, 0.4);
-  sometimes('ground', choices.grounds, 0.3);
-  // A tint shows only in a gray that has a color. A gray that came along keeps its strength.
-  const { gray } = next.settings;
-  if (!locks.has('gray') || look.settings.gray) {
-    sometimes('tint', choices.tints, gray && gray !== 'neutral' ? 0.5 : 0);
-  }
-  // Single fonts rarely fit, so shuffle takes a pair or the fonts of the theme.
-  const fonts = random() < 0.35
-    ? choices.fonts[Math.floor(random() * choices.fonts.length)]
-    : undefined;
-  for (const name of FONT_SETTINGS) {
-    if (!locks.has(name)) next = withSetting(next, name, fonts?.[name]);
-  }
-  if (!locks.has('icons')) {
-    const icons = look.settings.icons ?? INITIAL_VALUES.icons;
-    next = withSetting(next, 'icons', pick(choices.icons, icons));
-  }
-  return next;
 }

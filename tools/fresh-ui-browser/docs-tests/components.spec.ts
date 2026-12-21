@@ -288,7 +288,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
       return [r, g, b].map((channel) => Math.round(channel * 255));
     });
   const original = await primary();
-  const started = await page.locator('input[name="scheme"]:checked').getAttribute('value');
+  const started = await page.locator('input[name="mode"]:checked').getAttribute('value');
   const code = page.locator('[data-preset-code]');
   const field = page.getByLabel('Brand color: value');
   // The picker next to a field shows the color of the buttons, also before a color is entered.
@@ -344,11 +344,11 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
     /[?&]preset=ns2_studio-utility\.primary-ffff00\.primary-dark-7c3aed$/,
   );
   await expect(parts('dark').first()).toContainText(/#7c3aed\s+your color/);
-  await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="dark"]') })
+  await page.locator('label').filter({ has: page.locator('input[name="mode"][value="dark"]') })
     .click();
   await expect.poll(primary).toEqual([124, 58, 237]);
   await page.locator('label').filter({
-    has: page.locator(`input[name="scheme"][value="${started}"]`),
+    has: page.locator(`input[name="mode"][value="${started}"]`),
   }).click();
   // Each row goes back on its own, and the focus stays on the row.
   for (const name of ['Dark mode color', 'Brand color']) {
@@ -599,7 +599,7 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await expect(page.locator('[data-full-page]')).toHaveAttribute('href', /component=order&/);
   // The preview scheme is independent of the docs scheme once chosen.
   const other = info.project.use.colorScheme === 'dark' ? 'light' : 'dark';
-  await page.locator(`[data-builder] label:has(> input[name="scheme"][value="${other}"])`).click();
+  await page.locator(`[data-builder] label:has(> input[name="mode"][value="${other}"])`).click();
   await expect(root).toHaveAttribute('data-scheme', other);
   await expect(page.locator('[data-builder]')).toHaveAttribute('data-scheme', other);
   // Radio groups are keyboard operable.
@@ -680,7 +680,7 @@ test('every registered preset renders in the builder in light and dark', async (
     await pick(page, 'theme', preset.id);
     const backgrounds: string[] = [];
     for (const scheme of ['light', 'dark']) {
-      await page.locator(`[data-builder] label:has(> input[name="scheme"][value="${scheme}"])`)
+      await page.locator(`[data-builder] label:has(> input[name="mode"][value="${scheme}"])`)
         .click();
       await expect(root).toHaveAttribute('data-preset', preset.id);
       await expect(root).toHaveAttribute('data-scheme', scheme);
@@ -1128,7 +1128,8 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   );
   expect(
     requests.some((url) =>
-      /\/(?:brand|preset|builder-search|code-block|markdown|message)-[^/]+\.js$/.test(url)
+      /\/(?:brand|preset|builder-search|builder-shuffle|code-block|markdown|message)-[^/]+\.js$/
+        .test(url)
     ),
   )
     .toBe(false);

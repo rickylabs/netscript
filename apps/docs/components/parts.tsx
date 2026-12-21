@@ -7,13 +7,13 @@ import type { VNode } from 'preact';
 import type { Callout, Fact, Recovery, RelatedPage } from '../content/parts.ts';
 import { Inline, Markdown } from './markdown.tsx';
 
-export function CalloutBox({ callout }: { callout: Callout }): VNode {
+export function CalloutBox({ callout, info }: { callout: Callout; info?: boolean }): VNode {
   return (
     <Alert
       class='docs-callout'
       role='note'
-      variant='warning'
-      icon={<Icon name='warning' size={20} />}
+      variant={info ? 'info' : 'warning'}
+      icon={<Icon name={info ? 'info' : 'warning'} size={20} />}
       title={<Inline nodes={callout.title} />}
       description={<Markdown nodes={callout.text} />}
     />
@@ -62,13 +62,15 @@ function Field({ name, text }: { name: string; text: readonly PhrasingContent[] 
 }
 
 /** Cards to the pages that a reader needs next. */
-export function RelatedPages({ pages }: { pages: readonly RelatedPage[] }): VNode {
+export function RelatedPages(
+  { pages, guide }: { pages: readonly RelatedPage[]; guide?: boolean },
+): VNode {
   return (
     <nav class='docs-related' aria-label='Related pages'>
       {pages.map(({ kind, title, url }) => (
         <Card key={url} interactive>
           <a href={url}>
-            <span>{kind}</span> {title}
+            <span>{guide && pages.length === 1 ? 'Next' : kind}</span> {title}
           </a>
           <Icon name='arrow-right' size={20} />
         </Card>

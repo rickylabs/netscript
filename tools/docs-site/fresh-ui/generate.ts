@@ -210,6 +210,7 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
     primary: token('primary'),
     primaryFg: token('primary-fg'),
     accent: token('accent'),
+    error: token('destructive'),
     chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
   };
 }
@@ -283,11 +284,13 @@ const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
  */
 export async function presetChoices(
   closestSurfaces?: typeof import('./surface-samples.ts').closestSurfaces,
+  paletteSamples?: typeof import('./surface-samples.ts').paletteSamples,
 ): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
   return TOKEN_PRESETS.map((preset) => {
     const schemes = manifest.presets[preset.id].schemes;
     const token = tokenResolver(schemes.light);
+    const dark = tokenResolver(schemes.dark);
     return {
       id: preset.id,
       style: preset.style,
@@ -301,7 +304,7 @@ export async function presetChoices(
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
-      surfaces: closestSurfaces?.({ light: token, dark: tokenResolver(schemes.dark) }),
+      surfaces: closestSurfaces?.({ light: token, dark }),
       radius: token('radius-control'),
       fonts: {
         body: fontId(token('font-sans')),
@@ -309,7 +312,10 @@ export async function presetChoices(
         'label-font': fontId(token('font-label')),
         'number-font': fontId(token('font-number')),
       },
-      swatch: { light: presetSwatch(schemes.light), dark: presetSwatch(schemes.dark) },
+      swatch: {
+        light: { ...presetSwatch(schemes.light), ...paletteSamples?.(token, 'light') },
+        dark: { ...presetSwatch(schemes.dark), ...paletteSamples?.(dark, 'dark') },
+      },
       shape: presetShape(schemes.light),
     };
   });
@@ -423,13 +429,13 @@ export async function generate(): Promise<ComponentCatalog> {
       .map((file) => file.path)
   ));
   // The check of a finished build imports this file without the rights that Color.js asks for.
-  const { closestSurfaces, surfaceSamples } = await import('./surface-samples.ts');
+  const { closestSurfaces, paletteSamples, surfaceSamples } = await import('./surface-samples.ts');
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
     styleCssSources,
     components,
-    presets: await presetChoices(closestSurfaces),
+    presets: await presetChoices(closestSurfaces, paletteSamples),
     icons: iconSamples(),
     surfaces: surfaceSamples(),
   };
