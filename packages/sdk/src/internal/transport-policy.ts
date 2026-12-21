@@ -19,6 +19,8 @@ export type SdkClientPolicyCache = 'no-store' | 'default' | 'force-cache';
 
 /** One immutable transport decision for a logical SDK call epoch. */
 export interface ResolvedCallTransportPolicy {
+  /** Opaque identity for this request's cookie store. */
+  readonly cookieScope?: object;
   /** Normalized contract procedure shared with contribution preparation. */
   readonly procedure: SdkClientProcedureDescriptor;
   /** Final contract-derived or explicitly overridden HTTP method. */
@@ -44,6 +46,8 @@ export interface ResolvedTransportCacheGroup<
 export interface ResolvedTransportPolicy {
   readonly timeout?: number;
   readonly streamingTimeout?: number;
+  readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
+  readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
   /** Resolve one immutable decision for a logical call epoch. */
   readonly resolveCall: (
     path: readonly string[],
@@ -84,6 +88,8 @@ function isSdkClientHttpMethod(value: unknown): value is SdkClientHttpMethod {
 interface ValidatedTransportPolicy {
   readonly timeout?: number;
   readonly streamingTimeout?: number;
+  readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
+  readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
   readonly method?: (
     options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0],
   ) => unknown;
@@ -93,9 +99,13 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
   if (value === undefined) return Object.freeze({});
   if (
     !isRecord(value) ||
-    Object.keys(value).some((key) => !['method', 'timeout', 'streamingTimeout'].includes(key))
+    Object.keys(value).some((key) =>
+      !['method', 'timeout', 'streamingTimeout', 'retryAfter', 'cookieJar'].includes(key)
+    )
   ) {
-    throw new TypeError('SDK transportPolicy accepts only method, timeout and streamingTimeout');
+    throw new TypeError(
+      'SDK transportPolicy accepts only method, timeout, streamingTimeout, retryAfter and cookieJar',
+    );
   }
   function duration(name: string, ms: unknown): number | undefined {
     if (ms === undefined) return;
@@ -106,6 +116,31 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
     }
     return ms;
   }
+  const retry = value.retryAfter;
+  let retryAfter: SdkClientTransportPolicy['retryAfter'];
+  if (retry !== undefined) {
+    if (
+      !isRecord(retry) || typeof retry.maxAttempts !== 'number' ||
+      !Number.isSafeInteger(retry.maxAttempts) || retry.maxAttempts < 1 ||
+      Object.keys(retry).some((k) => k !== 'maxAttempts' && k !== 'maxWaitMs')
+    ) {
+      throw new TypeError('retryAfter requires a positive integer maxAttempts and maxWaitMs');
+    }
+    const maxWaitMs = duration('retryAfter.maxWaitMs', retry.maxWaitMs);
+    if (maxWaitMs === undefined) throw new TypeError('retryAfter requires maxWaitMs');
+    retryAfter = Object.freeze({ maxAttempts: retry.maxAttempts, maxWaitMs });
+  }
+  const select = value.cookieJar;
+  if (select !== undefined && typeof select !== 'function') {
+    throw new TypeError('cookieJar must be a function returning the current Request');
+  }
+  const cookieJar = select === undefined ? undefined : (): Request => {
+    const request = Reflect.apply(select, value, []);
+    if (!(request instanceof Request)) {
+      throw new TypeError('cookieJar must return the current Request');
+    }
+    return request;
+  };
   const candidate = value.method;
   if (candidate !== undefined && typeof candidate !== 'function') {
     throw new TypeError('SDK transportPolicy.method must be a function');
@@ -115,6 +150,8 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
       Reflect.apply(candidate, value, [options])
     : undefined;
   return Object.freeze({
+    retryAfter,
+    cookieJar,
     timeout: duration('timeout', value.timeout),
     streamingTimeout: duration('streamingTimeout', value.streamingTimeout),
     ...(method === undefined ? {} : { method }),
@@ -165,6 +202,7 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
   }
   const configuredPolicy = validateTransportPolicy(options.transportPolicy);
   const describeProcedure = createOrpcProcedureMetadataPort();
+  const scopes = new WeakMap<Request, object>();
 
   const resolveCall = (
     path: readonly string[],
@@ -187,10 +225,15 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
     if (!isSdkClientHttpMethod(method)) {
       throw new TypeError(`SDK transportPolicy.method returned an invalid HTTP method: ${method}`);
     }
+    // Never place the incoming Request or its credentials on the prepared call.
+    const request = configuredPolicy.cookieJar?.();
+    const cookieScope = request && (scopes.get(request) ?? {});
+    if (request && cookieScope) scopes.set(request, cookieScope);
     return Object.freeze({
+      ...(cookieScope && { cookieScope }),
       procedure,
       method,
-      cache: resolveCache(context, procedure),
+      cache: cookieScope ? 'no-store' : resolveCache(context, procedure),
     });
   };
 
@@ -211,6 +254,8 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
 
   return Object.freeze({
     resolveCall,
+    cookieJar: configuredPolicy.cookieJar,
+    retryAfter: configuredPolicy.retryAfter,
     timeout: configuredPolicy.timeout,
     streamingTimeout: configuredPolicy.streamingTimeout,
     method: (call: ResolvedCallTransportPolicy): SdkClientHttpMethod => call.method,
