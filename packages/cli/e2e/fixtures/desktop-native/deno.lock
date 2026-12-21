@@ -10,6 +10,7 @@
     "npm:@orpc/client@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/contract@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/server@2.0.0-beta.55": "2.0.0-beta.55",
+    "npm:@orpc/shared@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:zod@^4.6.7": "4.6.7"
   },
   "jsr": {
@@ -149,6 +150,7 @@
       "npm:@orpc/client@2.0.0-beta.55",
       "npm:@orpc/contract@2.0.0-beta.55",
       "npm:@orpc/server@2.0.0-beta.55",
+      "npm:@orpc/shared@2.0.0-beta.55",
       "npm:zod@^4.6.7"
     ],
     "links": {

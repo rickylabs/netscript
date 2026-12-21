@@ -86,6 +86,16 @@ const postResponse = await app.fetch(
 
 ## RPC, OpenAPI, and docs handlers
 
+### Procedure cancellation and timeouts
+
+The RPC and REST handlers synchronize the procedure signal with streaming responses. A client
+disconnect closes the stream. Cancelling a stream aborts its signal. Use `signalSync: false` to
+disable that behavior when another component owns cancellation.
+
+Set `timeout` on `withRPC()`, `createRPCHandler()` or `createOpenAPIHandler()` to bound the time
+until the procedure returns a result. Set `streamingTimeout` to limit the total lifetime of an open
+stream. Each option accepts whole milliseconds from 1 to 2147483647 and defaults to no deadline.
+
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
 | `createRPCHandler` | function | `function createRPCHandler<T extends ServiceRouter>(router: T, config?: RPCHandlerConfig): FetchHandler` | Creates an oRPC RPC handler for type-safe client communication. |

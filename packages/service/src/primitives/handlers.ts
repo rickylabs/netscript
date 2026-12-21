@@ -30,6 +30,8 @@ import {
   type CORSHandlerPluginOptions,
   GetMethodCsrfProtectionHandlerPlugin,
   ResponseHeadersHandlerPlugin,
+  SignalSyncHandlerPlugin,
+  TimeoutHandlerPlugin,
 } from '@orpc/server/plugins';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { SmartCoercionHandlerPlugin } from '@orpc/json-schema';
@@ -96,6 +98,12 @@ export interface RPCHandlerConfig {
   cors?: boolean | CORSHandlerPluginOptions<object>;
   /** Allow GET for declared GET and HEAD queries. Disable for SameSite=None cookies. */
   allowGetRpc?: boolean;
+  /** Abort a streaming procedure when the consumer disconnects. Defaults to true. */
+  signalSync?: boolean;
+  /** Milliseconds until the call returns a result or a stream. Disabled by default. */
+  timeout?: number;
+  /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */
+  streamingTimeout?: number;
   /**
    * Enable oRPC `SmartCoercionHandlerPlugin` in `createOpenAPIHandler` (default: `true`).
    * Pass `false` to bypass recursive smart coercion when request payloads already
@@ -120,6 +128,22 @@ export interface RPCHandlerConfig {
  */
 export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin[] {
   const plugins: ServiceHandlerPlugin[] = [];
+
+  if (
+    config.signalSync !== false &&
+    !config.plugins?.some((p) => p instanceof SignalSyncHandlerPlugin)
+  ) {
+    plugins.push(new SignalSyncHandlerPlugin<object>());
+  }
+  const { timeout, streamingTimeout } = config;
+  if (timeout !== undefined || streamingTimeout !== undefined) {
+    for (const [key, value] of Object.entries({ timeout, streamingTimeout })) {
+      if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > 2_147_483_647)) {
+        throw new RangeError(`${key} must be an integer between 1 and 2147483647 milliseconds`);
+      }
+    }
+    plugins.push(new TimeoutHandlerPlugin<object>({ timeout, streamingTimeout }));
+  }
 
   // Tracing plugin
   if (config.tracing !== false && config.serviceName) {

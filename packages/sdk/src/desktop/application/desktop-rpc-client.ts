@@ -5,6 +5,7 @@ import { createDesktopBindClientPort } from '../adapters/bind-channel.ts';
 import { DESKTOP_RPC_JSON_SERIALIZERS } from '../adapters/orpc-serialization.ts';
 import { clientErrorWithStatus, SdkClientContributionError } from '../../client/errors.ts';
 import { getSdkClientContributionDiagnosticId } from '../../internal/client-contributions/contribution-diagnostic-id.ts';
+import { withClientTimeouts } from '../../internal/client-timeouts.ts';
 import { resolveTransportPolicy } from '../../internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../ports/client-link-factory.ts';
 import type {
@@ -60,5 +61,7 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
       }
     },
   };
-  return createORPCClient<DesktopServiceClient<TContract>>(link);
+  return createORPCClient<DesktopServiceClient<TContract>>(
+    withClientTimeouts(link, transportPolicy),
+  );
 }

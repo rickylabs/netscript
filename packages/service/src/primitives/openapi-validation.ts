@@ -1,3 +1,4 @@
+import { TimeoutError } from '@orpc/client';
 import type { StandardHandlerPlugin } from '@orpc/server/standard';
 import { ORPCError, ValidationError } from '@orpc/server';
 import type { OpenAPIHandlerOptions } from '@orpc/openapi/fetch';
@@ -56,6 +57,9 @@ export function procedureErrors(invalid?: () => Error): StandardHandlerPlugin<ob
         try {
           return await next();
         } catch (error) {
+          if (error instanceof TimeoutError) {
+            throw new ORPCError('GATEWAY_TIMEOUT', { message: 'Request timed out', cause: error });
+          }
           if (signal?.aborted) throw error;
           if (
             invalid && (error instanceof InvalidCommandKey ||

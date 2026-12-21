@@ -241,6 +241,15 @@ contribution. Procedures declaring `authentication: 'none'` receive no credentia
 `direct-only`, so credentialed responses never enter a shared query cache. Non-loopback cleartext
 HTTP is refused unless `allowInsecureTransport` is set.
 
+### Request and stream deadlines
+
+Set `transportPolicy.timeout` on `createServiceClient()` to limit the time until a result or stream
+arrives, including retries. Set `transportPolicy.streamingTimeout` to limit the lifetime of the open
+stream. Both options accept whole milliseconds from 1 to 2147483647 and default to no deadline.
+
+A client deadline rejects with `TimeoutError` from `@orpc/client`. A caller who aborts first keeps
+the original abort reason. The deprecated top-level `timeout` option remains inactive.
+
 ## In-process service link (`@netscript/sdk/in-process`)
 
 Server/host-runtime subpath for dispatching typed oRPC calls directly to a mounted `ServiceApp` via

@@ -15,7 +15,7 @@
  */
 
 import { readRuntimeEnv } from '../config/runtime-env.ts';
-import { ORPCError } from '@orpc/client';
+import { ORPCError, TimeoutError } from '@orpc/client';
 import type { ValidationError } from '@orpc/contract';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
@@ -179,6 +179,7 @@ function classifyErrorWithStatus(
 ): ErrorClassification {
   const err = error as Error & { code?: string; status?: number };
 
+  if (error instanceof TimeoutError) return 'transient';
   const provider = prismaFailure(err);
   if (provider) return provider.status < 500 ? 'client' : 'server';
 
@@ -252,6 +253,9 @@ function resolveFailure(
   error: Error & { code?: string; status?: number },
   errorStatusMap?: Readonly<Record<string, number>>,
 ) {
+  if (error instanceof TimeoutError) {
+    return { code: 'GATEWAY_TIMEOUT', status: 504, message: 'Request timed out' };
+  }
   return prismaFailure(error) ?? {
     code: error.code || 'INTERNAL_SERVER_ERROR',
     status: resolveErrorHttpStatus(error, errorStatusMap) ?? 500,
@@ -268,7 +272,7 @@ function toORPCError(
   return new ORPCError(code, {
     message: !exposeInternal && status >= 500 ? 'Internal server error' : message ?? error.message,
     data: error.data,
-    cause: error.cause,
+    cause: error instanceof TimeoutError ? error : error.cause,
   });
 }
 

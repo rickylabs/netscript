@@ -5,6 +5,7 @@
  */
 
 import { AsyncIteratorClass, getEventMeta } from '@orpc/client';
+import { anyAbortSignal } from '@orpc/shared';
 import { ProcedureContract } from '@orpc/contract';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import type { SdkClientTransportDescriptor } from '../../ports/sdk-client-contribution.ts';
@@ -238,7 +239,7 @@ export function createOrpcClientLink<TContext extends object = object>(
 
   return {
     async call(path, input, callOptions): Promise<unknown> {
-      const signal = callOptions.signal ?? callOptions.context.signal;
+      const signal = anyAbortSignal([callOptions.signal, callOptions.context.signal]);
       if (signal?.aborted) throw abortReason(signal);
       const state: RetryState = {
         maxAttempts: manageEpochRetries ? await resolveRetryCount(callOptions.context.retry) : 0,
