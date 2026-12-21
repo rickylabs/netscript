@@ -8,12 +8,6 @@ import { type BrandThemeInput, generateBrandTheme } from '../../tokens.ts';
 const read = (path: string): Promise<string> =>
   Deno.readTextFile(new URL(`../../registry/${path}`, import.meta.url));
 
-/** The role that a chart block paints its bars or columns with. */
-function markRole(css: string, selector: string): string {
-  const body = css.slice(css.indexOf(`${selector} {`));
-  return body.slice(0, body.indexOf('}')).match(/background: var\(--ns-([\w-]+)\);/)![1];
-}
-
 /** Settings that move the page, or that bring a color with little contrast to the button. */
 const SETTINGS: readonly Omit<BrandThemeInput, 'existingCss'>[] = [
   {},
@@ -23,11 +17,7 @@ const SETTINGS: readonly Omit<BrandThemeInput, 'existingCss'>[] = [
 ];
 
 Deno.test('the marks of a chart show on a card in every theme and mode', async () => {
-  const component = await read('components/ui/chart-block.css');
-  // A chart can also paint its marks with the eight chart colors.
-  const marks = ['.ns-chart__bar', '.ns-colchart__bar']
-    .map((selector) => markRole(component, selector))
-    .concat([1, 2, 3, 4, 5, 6, 7, 8].map((color) => `chart-${color}`));
+  const marks = [1, 2, 3, 4, 5, 6, 7, 8].map((color) => `chart-${color}`);
   const weak: string[] = [];
   for (const { id } of TOKEN_PRESETS) {
     const existingCss = await read(`theme/presets/${id}.css`);

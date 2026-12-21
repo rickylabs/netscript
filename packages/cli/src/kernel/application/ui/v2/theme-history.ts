@@ -1,3 +1,4 @@
+import { retiredChart } from '../retired-charts.ts';
 import { uiContentHash, type UiLock } from '../../../domain/ui/ui-lock.ts';
 import type { PathContainment } from '../../paths/path-containment.ts';
 import type { UiResolvedItem } from './registry-client.ts';
@@ -25,7 +26,9 @@ export function installedUiTheme(lock: UiLock | undefined): string | undefined {
 /** The recorded items without the themes that the app no longer has. */
 export function currentUiItems(lock: UiLock): readonly string[] {
   const theme = installedUiTheme(lock);
-  return Object.keys(lock.items).filter((ref) => !isTheme(lock.items[ref]) || ref === theme);
+  return Object.keys(lock.items).filter((ref) =>
+    !retiredChart(ref) && (!isTheme(lock.items[ref]) || ref === theme)
+  );
 }
 
 /**

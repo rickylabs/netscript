@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
+import { adaptRenderUiPayloadToA2ui } from '@netscript/fresh-ui/ai/render-ui';
 import { render as renderToString } from 'preact-render-to-string';
 import {
   A2uiSurface,
@@ -286,4 +287,27 @@ Deno.test('renderer defaults missing arrays and drops non-wire props and invalid
     }[]).map((row) => row.value),
     [null, null],
   );
+});
+
+Deno.test('a legacy chart uses the composed chart catalog only when the app opts in', () => {
+  for (const chartCatalogId of [undefined, CHARTS_CATALOG_ID]) {
+    const message = adaptRenderUiPayloadToA2ui({
+      component: 'chart',
+      title: 'City orders',
+      props: { data },
+    }, { surfaceId: 'sales', chartCatalogId });
+    const html = renderToString(
+      <A2uiSurface
+        catalogs={catalogs}
+        registry={registry}
+        surfaceId='sales'
+        messages={[message]}
+      />,
+    );
+    assertStringIncludes(html, 'City orders');
+    assertStringIncludes(html, 'Basel');
+    assertStringIncludes(html, '42');
+    assertEquals(html.includes('data-chart="ranking"'), Boolean(chartCatalogId));
+    if (!chartCatalogId) assertStringIncludes(html, 'Basel: 42');
+  }
 });

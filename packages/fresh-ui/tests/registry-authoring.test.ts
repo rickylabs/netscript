@@ -15,6 +15,8 @@ import { FRESH_UI_PACKAGE_VERSION } from '../src/package-metadata.generated.ts';
 
 /** Preserve every historical field, with only named runtime dependency repairs. */
 function assertLegacyCompatibility(actual: Readonly<Record<string, unknown>>): void {
+  // RFC 0027 retires these two v1 copies. Keep the historical snapshot intact.
+  const retired = new Set(['chart-block', 'donut']);
   const baselineNames = new Set(Object.keys(legacyBaseline));
   const existing = Object.fromEntries(
     Object.entries(actual).filter(([name]) => baselineNames.has(name)),
@@ -24,8 +26,15 @@ function assertLegacyCompatibility(actual: Readonly<Record<string, unknown>>): v
   const repairs = new Set<string>(LEGACY_RUNTIME_DEPENDENCY_REPAIRS);
   const syntaxBaseline = {
     ...Object.fromEntries(
-      Object.entries(legacyBaseline).map(([name, item]) => [name, {
+      Object.entries(legacyBaseline).filter(([name]) => !retired.has(name)).map((
+        [name, item],
+      ) => [name, {
         ...item,
+        ...('registryDependencies' in item
+          ? {
+            registryDependencies: item.registryDependencies.filter((dep) => !retired.has(dep)),
+          }
+          : {}),
         ...('dependencies' in item
           ? {
             dependencies: item.dependencies.map((dependency) => {
@@ -76,7 +85,7 @@ function assertLegacyCompatibility(actual: Readonly<Record<string, unknown>>): v
   assertEquals(additions, [...themes, ...POST_V1_COMPONENTS, ...POST_V1_SUPPORT].sort());
 }
 
-Deno.test('JSON authoring preserves every legacy file target, dependency, CSS contribution and tag', () => {
+Deno.test('JSON authoring preserves the legacy inventory except for the chart retirement and declared repairs', () => {
   const previewSources = new Set(legacyBaseline['theme-previews'].files.map((file) => file.source));
   const actual = Object.fromEntries(freshUiRegistryManifest.items.map((item) => [item.name, {
     name: item.name,

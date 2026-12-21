@@ -33,8 +33,6 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   'item': '<C title="Order SO–10480">Ready for fulfillment</C>',
   'kbd': '<C>Ctrl+K</C>',
   'collapsible': '<C label="Order details">Ready for fulfillment</C>',
-  'chart':
-    '<C title="Orders by week" series={[{label:"Orders"}]} data={[{label:"Week 1",values:[32]},{label:"Week 2",values:[48]}]} />',
   'carousel':
     '<C label="Order attachments" slides={[{label:"Invoice",content:<p>Invoice</p>},{label:"Packing slip",content:<p>Packing slip</p>}]} />',
   'toggle': '<C aria-label="Pin order">Pin order</C>',
@@ -68,9 +66,6 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
     '<C value={value} models={[{id:"standard",label:"Standard"},{id:"fast",label:"Fast"}]} onChange={setValue} />',
   'tool-call-card':
     '<C name="orders.lookup" status="done" args={JSON.stringify({id:"SO–10480"})} result="Order shipped" />',
-  'chart-block':
-    '<C title="Orders by channel" data={[{label:"Online",value:72},{label:"Wholesale",value:28}]} />',
-  donut: '<C data={[{label:"Fulfilled",value:88},{label:"Pending",value:12}]} />',
   'prompt-input': '<C placeholder="Ask about an order…" onSubmit={(text) => report(text)} />',
   message:
     '<C message={{role:"assistant",author:{name:"Order assistant"},body:"Your order **SO–10480** has shipped."}} />',

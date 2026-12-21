@@ -102,6 +102,7 @@ export async function writeNormalizedAppFiles(
     appMainTemplate,
     appNavigationTemplate,
     appRouterTemplate,
+    appMessageTemplate,
     appUiModTemplate,
     appUtilsTemplate,
   } = appAssets;
@@ -228,8 +229,7 @@ export async function writeNormalizedAppFiles(
     names: [
       ...DEFAULT_UI_INIT_ITEMS,
       'command-palette',
-      'chart-block',
-      'donut',
+      'message',
       'secret-field',
       'key-value-editor',
       'chips-input',
@@ -258,6 +258,7 @@ export async function writeNormalizedAppFiles(
     await context.templateAdapter.render(appRouterTemplate, appTemplateVars),
   );
   await write(join(appDir, 'navigation.ts'), appNavigationTemplate);
+  await write(join(componentsDir, 'message.tsx'), appMessageTemplate);
   await write(join(uiComponentsDir, 'mod.ts'), appUiModTemplate);
   await write(join(designSharedDir, 'registry.ts'), appDesignRegistryTemplate);
   await write(join(designSharedDir, 'tokens.ts'), appDesignTokensLibTemplate);

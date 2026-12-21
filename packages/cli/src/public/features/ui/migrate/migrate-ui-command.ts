@@ -107,6 +107,18 @@ export class MigrateUiCommand extends CliCommand<CliffyCommand> {
         ),
       )
       .command(
+        'charts',
+        subcommand(
+          'Move copied charts to @netscript/charts and list data choices to review',
+          (appRoot, dryRun) =>
+            new MigrateUiAppUseCase(this.deps.fs, this.deps.formatter).execute({
+              appRoot,
+              codemod: createBuiltInAppCodemod('charts'),
+              dryRun,
+            }),
+        ),
+      )
+      .command(
         'preact11',
         subcommand(
           'Migrate app-owned JSX types, sidebar links, and pins to Preact 11',
@@ -133,7 +145,7 @@ export class MigrateUiCommand extends CliCommand<CliffyCommand> {
   }
 }
 
-/** Create `ui:migrate` (`variants`, `preact11`, `fresh3`) without changing registry commands. */
+/** Create `ui:migrate` (`variants`, `charts`, `preact11`, `fresh3`) without changing registry commands. */
 export function createUiMigrateCommand(deps: MigrateUiCommandDependencies): CliffyCommand {
   return new MigrateUiCommand(deps).define();
 }

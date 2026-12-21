@@ -191,20 +191,30 @@ This island re-materializes each turn once it <strong>settles</strong>. That kee
 
 Assistant replies are markdown and can embed fenced data blocks (`chart`, `donut`, `table`,
 `stats`, `line`). `parseBlocks` from the copied `chat-render` parser turns that markdown into typed
-**presentation** parts you render with the copied primitives:
+parts. Use the chart package for the numbers and the copied Markdown component for text.
 
 ```tsx
 import { parseBlocks, type RenderPart } from '@app/lib/chat/parse-blocks.ts';
 import { Markdown } from '@app/components/ui/markdown.tsx';
-import { ChartBlock } from '@app/components/ui/chart-block.tsx';
+import { Ranking } from '@netscript/charts/ranking';
+import { OverTime } from '@netscript/charts/over-time';
+import { Share } from '@netscript/charts/share';
 
 const renderPart = (part: RenderPart) => {
   switch (part.kind) {
     case 'text':
       return <Markdown>{part.text}</Markdown>;
     case 'chart':
-      return <ChartBlock title={part.title} data={part.data} unit={part.unit} />;
-    // donut / table / stats / line follow the same shape → their primitive.
+      return part.variant === 'column'
+        ? <OverTime title={part.title ?? 'Chart'} data={part.data} x='label' y='value'
+            label={part.unit ?? 'Value'} form='bars' />
+        : <Ranking title={part.title ?? 'Chart'} data={part.data} name='label' value='value' />;
+    case 'donut':
+      return <Share title='Share' data={part.data} name='label' value='value'
+        total={part.total?.toString()} form='ring' />;
+    case 'line':
+      return <OverTime title={part.title ?? 'Trend'} data={part.points} x='x' y='y'
+        label={part.unit ?? 'Value'} form='line' />;
     default:
       return null;
   }

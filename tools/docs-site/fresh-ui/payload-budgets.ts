@@ -6,11 +6,8 @@
  * - `componentCss` is the single global ceiling for every shipped non-theme registry stylesheet,
  *   measured as one joined stylesheet. Theme preset CSS ships in `@netscript/fresh-ui-themes` and
  *   is not part of it.
- * - `chartsCss` and `blocksCss` are modular subsets of `componentCss`: the stylesheets of
- *   {@linkcode CHART_CSS_ITEMS} and of every {@linkcode BLOCK_CSS_ITEM_TYPE} item. A chart or block
- *   change counts against its modular budget and the global one. They seed the CSS of the planned
- *   `@netscript/charts` and `@netscript/blocks` packs; when a pack ships as its own package, its
- *   budget moves with it and its bytes leave `componentCss`.
+ * - `blocksCss` counts the stylesheets of every {@linkcode BLOCK_CSS_ITEM_TYPE} item.
+ *   These stylesheets also count toward the global budget.
  * - Budgets never rise silently. Raise one only in the change that adds the components needing
  *   it: measure the new raw and gzip totals, round them up to at least the next 1,000 raw and
  *   100 gzip bytes, and name the added items in a comment at the constant.
@@ -56,9 +53,8 @@ export const PAYLOAD_BUDGETS = {
   //   states of a row, lines between columns and forced colors (card, data-table,
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
-  componentCss: { raw: 442_000, gzip: 64_200 },
-  // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
-  chartsCss: { raw: 15_000, gzip: 2_700 },
+  // #3088 moves charts out of the registry. The remaining CSS measures 425,026 raw / 61,767 gzip.
+  componentCss: { raw: 426_000, gzip: 61_800 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
@@ -108,9 +104,6 @@ export const PAYLOAD_BUDGETS = {
   finishedScreen: { raw: 64_000, gzip: 6_900 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
-
-/** Registry items whose stylesheets count toward the `chartsCss` budget. */
-export const CHART_CSS_ITEMS: readonly string[] = ['chart', 'chart-block', 'donut'];
 
 /** Registry item type whose stylesheets count toward the `blocksCss` budget. */
 export const BLOCK_CSS_ITEM_TYPE = 'registry:block';

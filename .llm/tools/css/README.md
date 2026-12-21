@@ -8,7 +8,7 @@ css:parity` runs the third.
 `packages/fresh-ui/tests/publish-size.test.ts` enforces the component CSS limits. The limits and
 their growth policy live in one place, `tools/docs-site/fresh-ui/payload-budgets.ts`:
 `componentCss` is the global ceiling for every shipped non-theme registry stylesheet, and
-`chartsCss` / `blocksCss` are modular subsets. A raise must follow the policy recorded there. Do
+`blocksCss` measures the block stylesheets within it. A raise must follow the policy recorded there. Do
 not quietly raise a limit to make CI pass.
 
 The inventory excludes `registry/theme/` after paths are made relative to the package, so a

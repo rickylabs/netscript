@@ -10,7 +10,6 @@ import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import { Avatar } from './avatar.tsx';
 import { CitationChip } from './citation-chip.tsx';
-import { ChartBlock, type ChartDatum } from './chart-block.tsx';
 import { CodeBlock } from './code-block.tsx';
 import { ToolCallCard, type ToolCallStatus } from './tool-call-card.tsx';
 
@@ -22,15 +21,21 @@ export interface MessageAuthor {
   agent?: boolean;
 }
 
+export interface MessageChart {
+  type: 'chart';
+  title?: string;
+  sub?: string;
+  data: {
+    label: string;
+    value: number;
+    tone?: 'primary' | 'success' | 'warning' | 'destructive' | 'secondary';
+  }[];
+  unit?: string;
+  variant?: 'bar' | 'column';
+}
+
 export type MessageBlock =
-  | {
-    type: 'chart';
-    title?: string;
-    sub?: string;
-    data: ChartDatum[];
-    unit?: string;
-    variant?: 'bar' | 'column';
-  }
+  | MessageChart
   | { type: 'code'; code: string; filename?: string; lang?: string };
 
 export interface MessageTool {
@@ -115,16 +120,22 @@ export function TypingIndicator(): VNode {
   );
 }
 
-function renderBlock(block: MessageBlock): VNode {
+function renderBlock(block: MessageBlock, Chart?: MessageProps['chart']): VNode {
   if (block.type === 'chart') {
+    if (Chart) return <Chart {...block} />;
     return (
-      <ChartBlock
-        title={block.title}
-        sub={block.sub}
-        data={block.data}
-        unit={block.unit}
-        variant={block.variant}
-      />
+      <div>
+        {block.title && <strong>{block.title}</strong>}
+        {block.sub && <p>{block.sub}</p>}
+        <dl>
+          {block.data.map(({ label, value }, index) => (
+            <div key={index}>
+              <dt>{label}</dt>
+              <dd>{value}{block.unit}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     );
   }
   return <CodeBlock code={block.code} filename={block.filename} lang={block.lang} />;
@@ -132,6 +143,8 @@ function renderBlock(block: MessageBlock): VNode {
 
 interface MessageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   message: MessageData;
+  /** Draw chart blocks with this component. By default, show the values as a list. */
+  chart?: (block: MessageChart) => VNode;
   ctx?: MessageCtx;
   /** Content below the text, such as rendered Markdown or an approval. */
   children?: ComponentChildren;
@@ -144,7 +157,7 @@ interface MessageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'c
  * Renders a single chat message.
  */
 export function Message(
-  { message, ctx, children, actions, class: className, ...props }: MessageProps,
+  { message, ctx, chart, children, actions, class: className, ...props }: MessageProps,
 ): VNode {
   const { role, author, time, model, body, blocks, tools, followups, pending } = message;
 
@@ -191,7 +204,8 @@ export function Message(
                 </p>
               )
               : null}
-            {blocks?.map((block, index) => <div key={`b${index}`}>{renderBlock(block)}</div>)}
+            {blocks?.map((block, index) => <div key={`b${index}`}>{renderBlock(block, chart)}
+            </div>)}
             {tools?.map((tool, index) => (
               <ToolCallCard
                 key={`t${index}`}
