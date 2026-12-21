@@ -52,6 +52,7 @@
     "@netscript/ai/mcp-apps": "jsr:@netscript/ai@0.0.12/mcp-apps",
     "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
     "@netscript/plugin-streams-core": "jsr:@netscript/plugin-streams-core@0.0.12",
+    "@netscript/plugin-streams-core/config": "jsr:@netscript/plugin-streams-core@0.0.12/config",
     "@netscript/plugin-streams-core/sse": "jsr:@netscript/plugin-streams-core@0.0.12/sse",
     "@netscript/sdk/desktop": "jsr:@netscript/sdk@0.0.12/desktop",
     "@preact/signals": "catalog:",

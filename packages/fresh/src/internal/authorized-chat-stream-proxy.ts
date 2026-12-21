@@ -8,7 +8,7 @@
  * Origin/Fetch-Metadata checks, bounded admission `authorize`, and fail-closed MIME/status fencing.
  */
 
-import { getStreamsAuth } from '@netscript/plugin-streams-core';
+import { getStreamsAuth } from '@netscript/plugin-streams-core/config';
 import {
   createNetScriptStreamProxy,
   DEFAULT_STREAM_PROXY_POLICY_TIMEOUT_MS,
