@@ -12,11 +12,11 @@ export default function SettingsForm({ projectName, appName, theme, auth, capabi
   const [saved, setSaved] = useState('system');
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
-  useEffect(() => { try { const value = localStorage.getItem(APPEARANCE_KEY); const next = value === 'light' || value === 'dark' ? value : 'system'; setAppearance(next); setSaved(next); } catch { setError(true); setMessage('Browser storage is unavailable. Your preferences cannot be saved.'); } }, []);
+  useEffect(() => { try { const value = localStorage.getItem(APPEARANCE_KEY); const initial = document.documentElement.dataset.defaultScheme; const next = value === 'light' || value === 'dark' || value === 'system' ? value : initial === 'light' || initial === 'dark' ? initial : 'system'; setAppearance(next); setSaved(next); } catch { setError(true); setMessage('Browser storage is unavailable. Your preferences cannot be saved.'); } }, []);
   function save(event: SubmitEvent) {
     event.preventDefault();
     try {
-      if (appearance === 'system') localStorage.removeItem(APPEARANCE_KEY); else localStorage.setItem(APPEARANCE_KEY, appearance);
+      localStorage.setItem(APPEARANCE_KEY, appearance);
       document.documentElement.setAttribute('data-scheme', appearance === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : appearance);
       setSaved(appearance); setError(false); setMessage('Appearance saved for this browser.');
     } catch { setError(true); setMessage('Browser storage is unavailable. Your preferences were not saved.'); }

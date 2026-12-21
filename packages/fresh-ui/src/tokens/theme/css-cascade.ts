@@ -12,6 +12,7 @@ import type {
   GeneratedCssRule,
   GeneratedCssViolation,
   GeneratedSupportsLayer,
+  ThemeAreaName,
 } from './theme-contract.ts';
 
 /** Resolved effective `--ns-*` tokens and declaration provenance for one matrix cell. */
@@ -29,6 +30,12 @@ export interface EvaluatedMatrixCell {
   readonly activeSupports: readonly GeneratedSupportsLayer[];
   readonly label: string;
   readonly map: ResolvedSchemeMap;
+}
+
+/** One evaluated area cell pairing the resolved root map with matching area overrides. */
+export interface EvaluatedAreaMatrixCell extends EvaluatedMatrixCell {
+  readonly area: ThemeAreaName;
+  readonly areaMap: ResolvedSchemeMap;
 }
 
 function collectCellWinners(
@@ -99,7 +106,16 @@ function matchRuleSpecificities(
  * generated rules). Roles outside this set cannot affect any contrast check or resolution outcome.
  */
 function collectContrastRelevantRoles(rules: readonly GeneratedCssRule[]): Set<string> {
-  const seeds = new Set<string>(['bg', 'fg', 'surface', 'card', 'muted', 'muted-fg', 'ring']);
+  const seeds = new Set<string>([
+    'bg',
+    'fg',
+    'surface',
+    'card',
+    'muted',
+    'muted-fg',
+    'ring',
+    'topbar-bg',
+  ]);
   const refsByRole = new Map<string, string[]>();
   for (const rule of rules) {
     for (const [role, value] of Object.entries(rule.nsDeclarations)) {
@@ -165,7 +181,8 @@ export function evaluateGeneratedMatrix(
   rules: readonly GeneratedCssRule[],
   context: ActiveCssPresetContext,
 ): readonly EvaluatedMatrixCell[] {
-  const relevantRoles = collectContrastRelevantRoles(rules);
+  const rootRules = rules.filter((rule) => !rule.area);
+  const relevantRoles = collectContrastRelevantRoles(rootRules);
   const presentLayers: GeneratedSupportsLayer[] = [];
   const layerOrder: readonly GeneratedSupportsLayer[] = [
     'oklch',
@@ -173,7 +190,7 @@ export function evaluateGeneratedMatrix(
     'linear-easing',
   ];
   for (const layer of layerOrder) {
-    const touchesRelevant = rules.some((rule) =>
+    const touchesRelevant = rootRules.some((rule) =>
       rule.supportsLayer === layer &&
       Object.keys(rule.nsDeclarations).some((role) => relevantRoles.has(role))
     );
@@ -205,7 +222,7 @@ export function evaluateGeneratedMatrix(
       const attrsKey = `${attrs.theme ?? ''}|${attrs.flavor ?? ''}|${attrs.scheme ?? ''}`;
       let matchSpecs = specCache.get(attrsKey);
       if (!matchSpecs) {
-        matchSpecs = matchRuleSpecificities(rules, attrs);
+        matchSpecs = matchRuleSpecificities(rootRules, attrs);
         specCache.set(attrsKey, matchSpecs);
       }
       const matchSig = matchSpecs.join(',');
@@ -223,7 +240,94 @@ export function evaluateGeneratedMatrix(
           effectiveScheme,
           activeSupports: subset,
           label,
-          map: collectCellWinners(rules, matchSpecs, supportSet, relevantRoles),
+          map: collectCellWinners(rootRules, matchSpecs, supportSet, relevantRoles),
+        });
+      }
+    }
+  }
+
+  return cells;
+}
+
+/**
+ * Evaluate area override rules (`sidebar` or `topbar`) alongside their matching root maps across
+ * the `(data-scheme × prefers-color-scheme × @supports)` matrix.
+ */
+export function evaluateAreaMatrix(
+  rules: readonly GeneratedCssRule[],
+  context: ActiveCssPresetContext,
+  area: ThemeAreaName,
+): readonly EvaluatedAreaMatrixCell[] {
+  const rootRules = rules.filter((rule) => !rule.area);
+  const areaRules = rules.filter((rule) => rule.area === area);
+  if (areaRules.length === 0) return [];
+  const relevantRoles = collectContrastRelevantRoles([...rootRules, ...areaRules]);
+  const presentLayers: GeneratedSupportsLayer[] = [];
+  const layerOrder: readonly GeneratedSupportsLayer[] = [
+    'oklch',
+    'oklch-and-mix',
+    'linear-easing',
+  ];
+  for (const layer of layerOrder) {
+    const touchesRelevant = [...rootRules, ...areaRules].some((rule) =>
+      rule.supportsLayer === layer &&
+      Object.keys(rule.nsDeclarations).some((role) => relevantRoles.has(role))
+    );
+    if (touchesRelevant) presentLayers.push(layer);
+  }
+  const supportSubsets = powerSet(presentLayers);
+  const dataSchemes: readonly ('light' | 'dark' | 'unpinned')[] = ['light', 'dark', 'unpinned'];
+  const osSchemes: readonly CssTokenScheme[] = ['light', 'dark'];
+  const cells: EvaluatedAreaMatrixCell[] = [];
+  const rootSpecCache = new Map<string, readonly number[]>();
+  const areaSpecCache = new Map<string, readonly number[]>();
+  const seenCellKeys = new Set<string>();
+
+  for (const dataScheme of dataSchemes) {
+    for (const osScheme of osSchemes) {
+      const effectiveScheme: CssTokenScheme = dataScheme === 'unpinned'
+        ? (context.language ? 'light' : osScheme)
+        : dataScheme;
+      const attrs = context.language
+        ? {
+          theme: context.language,
+          flavor: context.flavor,
+          scheme: dataScheme === 'unpinned' ? undefined : dataScheme,
+        }
+        : {
+          theme: effectiveScheme === 'dark' ? 'dark' : 'light',
+          flavor: undefined,
+          scheme: dataScheme === 'unpinned' ? undefined : dataScheme,
+        };
+      const attrsKey = `${attrs.theme ?? ''}|${attrs.flavor ?? ''}|${attrs.scheme ?? ''}`;
+      let rootSpecs = rootSpecCache.get(attrsKey);
+      if (!rootSpecs) {
+        rootSpecs = matchRuleSpecificities(rootRules, attrs);
+        rootSpecCache.set(attrsKey, rootSpecs);
+      }
+      let areaSpecs = areaSpecCache.get(attrsKey);
+      if (!areaSpecs) {
+        areaSpecs = matchRuleSpecificities(areaRules, attrs);
+        areaSpecCache.set(attrsKey, areaSpecs);
+      }
+      const matchSig = `${rootSpecs.join(',')}|${areaSpecs.join(',')}`;
+
+      for (const subset of supportSubsets) {
+        const supportsLabel = subset.length > 0 ? subset.join('+') : 'no-supports';
+        const cellKey = `${effectiveScheme}|${matchSig}|${supportsLabel}`;
+        if (seenCellKeys.has(cellKey)) continue;
+        seenCellKeys.add(cellKey);
+        const supportSet = new Set(subset);
+        const label = `data-scheme=${dataScheme}, os=${osScheme}, supports=${supportsLabel}`;
+        cells.push({
+          area,
+          dataScheme,
+          osScheme,
+          effectiveScheme,
+          activeSupports: subset,
+          label,
+          map: collectCellWinners(rootRules, rootSpecs, supportSet, relevantRoles),
+          areaMap: collectCellWinners(areaRules, areaSpecs, supportSet, relevantRoles),
         });
       }
     }
@@ -254,16 +358,17 @@ export function resolveSegmentedSchemeTokens(
     ? { theme: context.language, flavor: context.flavor, scheme: 'dark' as const }
     : { theme: 'dark', flavor: undefined, scheme: 'dark' as const };
 
+  const rootRules = segmented.generatedRules.filter((rule) => !rule.area);
   return {
     context,
     light: collectCellWinners(
-      segmented.generatedRules,
-      matchRuleSpecificities(segmented.generatedRules, lightAttrs),
+      rootRules,
+      matchRuleSpecificities(rootRules, lightAttrs),
       allSupports,
     ),
     dark: collectCellWinners(
-      segmented.generatedRules,
-      matchRuleSpecificities(segmented.generatedRules, darkAttrs),
+      rootRules,
+      matchRuleSpecificities(rootRules, darkAttrs),
       allSupports,
     ),
     ...(violation ? { violation } : {}),
@@ -301,13 +406,14 @@ export function resolveUpstreamTargetValues(upstreamCss: string): {
   const allSupports = new Set<GeneratedSupportsLayer>(['oklch', 'oklch-and-mix', 'linear-easing']);
   const noSupports = new Set<GeneratedSupportsLayer>();
 
+  const rootRules = parsed.rules.filter((rule) => !rule.area);
   const collectSet = (scheme: CssTokenScheme): Map<string, Set<string>> => {
     const attrs = context.language
       ? { theme: context.language, flavor: context.flavor, scheme }
       : { theme: scheme === 'dark' ? 'dark' : 'light', flavor: undefined, scheme };
-    const matchSpecs = matchRuleSpecificities(parsed.rules, attrs);
-    const base = collectCellWinners(parsed.rules, matchSpecs, noSupports);
-    const full = collectCellWinners(parsed.rules, matchSpecs, allSupports);
+    const matchSpecs = matchRuleSpecificities(rootRules, attrs);
+    const base = collectCellWinners(rootRules, matchSpecs, noSupports);
+    const full = collectCellWinners(rootRules, matchSpecs, allSupports);
     const map = new Map<string, Set<string>>();
     for (const source of [base.customProps, full.customProps]) {
       for (const [prop, value] of Object.entries(source)) {

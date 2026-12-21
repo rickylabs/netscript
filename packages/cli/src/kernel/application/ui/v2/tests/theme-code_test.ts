@@ -4,6 +4,7 @@ import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs
 import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { applyBrandTheme } from '../../../tokens/apply-brand-theme.ts';
+import { buildAppTokens } from '../../../tokens/build-app-tokens.ts';
 import { applyInitPreset } from '../presets/apply-init-preset.ts';
 import { applyUiPreset } from '../presets/apply-preset.ts';
 import { readAppThemeCode } from '../presets/read-preset.ts';
@@ -73,7 +74,7 @@ async function app(theme = 'studio-utility') {
 
 Deno.test('a code gives an app the look, and the app gives the same code back', async () => {
   const looks = new Set<string>();
-  const { apply, read, css, config } = await app();
+  const { deps, apply, read, css, config } = await app();
   for (
     const code of [
       'ns2_studio-utility',
@@ -87,6 +88,12 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
       'ns2_ns-one.primary-000000.ground-white',
       'ns2_pixel.primary-ffd400.tint-high.icons-geometric',
       'ns2_studio-ledger.primary-3550c8',
+      'ns2_studio-cloud.primary-0f7a5a.sidebar-dark.topbar-brand.scheme-dark.errors-magenta',
+      'ns2_studio-cloud.sidebar-page.topbar-light.scheme-light.errors-orange',
+      'ns2_studio-cloud.sidebar-dark',
+      'ns2_studio-cloud.topbar-page',
+      'ns2_studio-cloud.sidebar-brand.topbar-brand',
+      'ns2_studio-cloud.scheme-dark',
       'ns2_liquid.gray-mist.ground-tinted',
       'ns2_studio-cloud.body-figtree.heading-newsreader',
       'ns2_studio-cloud.primary-0f7a5a.gray-sand.body-inter.heading-instrument-serif.label-font-space-mono.number-font-geist-mono.icons-sharp',
@@ -94,9 +101,15 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
   ) {
     await apply(code);
     assertEquals(await read(), { code, notes: [] });
-    looks.add(await css() + (await config()).iconLibrary);
+    const metadata = async () =>
+      JSON.parse(await deps.fs.readFile('/app/assets/theme-preset.json'));
+    const before = [await css(), await metadata(), (await config()).iconLibrary];
+    looks.add(JSON.stringify(before));
+    await buildAppTokens({ root: '/app' }, deps);
+    const after = [await css(), await metadata(), (await config()).iconLibrary];
+    assertEquals(after, before, `A token build keeps ${code}`);
   }
-  assertEquals(looks.size, 14, 'Every code is an own look');
+  assertEquals(looks.size, 20, 'Every code is an own look');
 });
 
 Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
@@ -105,7 +118,7 @@ Deno.test('ui:theme and a code write the same stylesheet, also for surface setti
     {
       root: '/app',
       primary: 'oklch(55% 0.19 260)',
-      primaryDark: 'rebeccapurple',
+      'primary-dark': 'rebeccapurple',
       gray: 'sand',
       tint: 'high',
       ground: 'tinted',
@@ -120,16 +133,39 @@ Deno.test('ui:theme and a code write the same stylesheet, also for surface setti
   assertEquals(await second.read(), { code, notes: [] });
 });
 
-Deno.test('init --preset applies a code with surface settings and ui:preset read returns the same code', async () => {
+Deno.test('init --preset applies a code with all frame settings and leaves plain apps unchanged', async () => {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/workspace/apps/demo/deno.json', '{}');
   await fs.createDir('/workspace/apps/demo/routes');
-  const code = 'ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted.icons-sharp';
+  const code =
+    'ns2_studio-cloud.primary-0f7a5a.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp';
   await applyInitPreset(
     { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset: code },
     { fs, tokenEngine },
   );
   assertEquals(await readAppThemeCode('/workspace/apps/demo', fs), { code, notes: [] });
+  assertEquals(
+    JSON.parse(await fs.readFile('/workspace/apps/demo/assets/theme-preset.json')).scheme,
+    'dark',
+  );
+
+  // Without the four settings, init --preset writes no scheme field and no brand block.
+  const plainFs = new MemoryFileSystemAdapter();
+  await plainFs.writeFile('/workspace/apps/plain/deno.json', '{}');
+  await plainFs.createDir('/workspace/apps/plain/routes');
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'plain', appName: 'plain', preset: 'ns2_studio-cloud' },
+    { fs: plainFs, tokenEngine },
+  );
+  assertEquals(
+    await plainFs.readFile('/workspace/apps/plain/assets/theme-preset.json'),
+    JSON.stringify({ id: 'studio-cloud' }),
+  );
+  assert(
+    !(await plainFs.readFile('/workspace/apps/plain/assets/tokens.css')).includes(
+      'netscript:brand-theme',
+    ),
+  );
 });
 
 Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () => {
@@ -139,7 +175,7 @@ Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () 
     applyBrandTheme({ root: '/app', ...input }, deps);
 
   await theme({ primary: '#2563eb', gray: 'sand', tint: 'high', radius: 'soft' });
-  const second = await theme({ primaryDark: '#93c5fd', ground: 'tinted' });
+  const second = await theme({ 'primary-dark': '#93c5fd', ground: 'tinted' });
   assertEquals(second.kept, ['primary', 'gray', 'tint', 'radius']);
   assertEquals((await config()).settings, {
     primary: '#2563eb',
@@ -257,9 +293,33 @@ Deno.test('a block of an earlier ui:theme without a record is reported and not l
     ...await applyBrandTheme({ root: '/app', radius: 'soft', dryRun: true }, deps),
     dryRun: false,
     changed: true,
+    cssChanged: true,
     kept: ['font'],
     replacedUnrecorded: false,
   });
+});
+
+Deno.test('a saved mode never masks an unrecorded block or drops it on a plain preset', async () => {
+  const { deps, apply, read, css, config } = await app();
+  await apply('ns2_studio-cloud.sidebar-dark.scheme-dark');
+  const before = await css();
+  const { settings: _settings, ...old } = await config();
+  await deps.fs.writeFile('/app/components.json', JSON.stringify(old));
+  assertEquals((await read()).code, 'ns2_studio-cloud.scheme-dark');
+  assertStringIncludes((await read()).notes[0], 'not recorded');
+  await apply('studio-cloud');
+  assertEquals(await css(), before);
+  const changed = await applyBrandTheme({ root: '/app', scheme: 'light' }, deps);
+  assert(changed.warnings.some((warning) => warning.includes('not recorded in components.json')));
+  assertEquals(await css(), before);
+  assertEquals((await read()).code, 'ns2_studio-cloud.scheme-light');
+  assertStringIncludes((await read()).notes[0], 'not recorded');
+  await assertRejects(() => apply('studio-utility'), Error, '--force');
+  assertEquals(await css(), before);
+  const replaced = await apply('ns2_studio-cloud');
+  assert('warnings' in replaced);
+  assert(replaced.warnings?.some((w) => w.includes('no record')));
+  assertEquals(await read(), { code: 'ns2_studio-cloud', notes: [] });
 });
 
 Deno.test('a record without a block in the stylesheet does not count and goes away', async () => {

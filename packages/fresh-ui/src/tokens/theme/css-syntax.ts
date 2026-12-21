@@ -4,10 +4,33 @@ import type {
   CssTokenScheme,
   GeneratedCssViolation,
   ParsedGeneratedSelector,
+  ThemeAreaName,
   TopLevelCssBlock,
 } from './theme-contract.ts';
 
 export type { ParsedGeneratedSelector };
+
+/** Exact area selector suffixes permitted inside NetScript-generated brand blocks. */
+export const AREA_SELECTOR_SUFFIXES: Readonly<Record<ThemeAreaName, readonly string[]>> = {
+  sidebar: [
+    ".ns-dashboard:not([data-sidebar-presentation='top']) > .ns-dashboard__sidebar",
+    // SidebarToggle opens only the mobile drawer and closes it on a desktop resize.
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar[data-state='open']",
+    // A closing drawer is already inert while it slides out. Desktop navigation is never inert.
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar[inert]",
+  ],
+  topbar: [
+    '.ns-dashboard__topbar',
+    ".ns-dashboard[data-sidebar-presentation='top']::before",
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open']):not([inert])",
+  ],
+};
+
+const AREA_BY_SUFFIX: ReadonlyMap<string, ThemeAreaName> = new Map(
+  (Object.entries(AREA_SELECTOR_SUFFIXES) as [ThemeAreaName, readonly string[]][]).flatMap(
+    ([area, suffixes]) => suffixes.map((suffix) => [suffix, area] as const),
+  ),
+);
 
 const KNOWN_LANGUAGES = new Set<string>(TOKEN_PRESETS.map((preset) => preset.language));
 const KNOWN_FLAVORS = new Set<string>(
@@ -25,8 +48,7 @@ export function parseGeneratedSelector(selector: string): ParsedGeneratedSelecto
   return parsed;
 }
 
-function parseGeneratedSelectorUncached(selector: string): ParsedGeneratedSelector | undefined {
-  const s = selector.trim();
+function parseRootGeneratedSelector(s: string): ParsedGeneratedSelector | undefined {
   if (!s || /[\s\\]|\/\*/.test(s)) return undefined;
   if (s === ':root') return { raw: s, isRoot: true, specificity: 100 };
 
@@ -61,6 +83,20 @@ function parseGeneratedSelectorUncached(selector: string): ParsedGeneratedSelect
     ...(isDark ? { scheme: 'dark' as const } : { notSchemeDark: true }),
     specificity,
   };
+}
+
+function parseGeneratedSelectorUncached(selector: string): ParsedGeneratedSelector | undefined {
+  const s = selector.trim();
+  if (!s || /[\\]|\/\*/.test(s)) return undefined;
+  const space = s.indexOf(' ');
+  if (space === -1) return parseRootGeneratedSelector(s);
+  const rootPart = s.slice(0, space);
+  const suffix = s.slice(space + 1);
+  const area = AREA_BY_SUFFIX.get(suffix);
+  if (!area) return undefined;
+  const rootParsed = parseRootGeneratedSelector(rootPart);
+  if (!rootParsed) return undefined;
+  return { ...rootParsed, raw: s, area };
 }
 
 /** Match an already-parsed NetScript generated selector against concrete `<html>` attributes. */

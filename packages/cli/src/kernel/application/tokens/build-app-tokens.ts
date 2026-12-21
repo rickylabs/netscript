@@ -32,6 +32,21 @@ export async function isHeadlessProject(
   return false;
 }
 
+/** The mode for a visitor who has not chosen one, as the theme metadata of an app records it. */
+export async function readStartMode(
+  presetPath: string,
+  fs: AppTokenDependencies['fs'],
+): Promise<'light' | 'dark' | undefined> {
+  if (!await fs.exists(presetPath)) return undefined;
+  try {
+    const { scheme } = JSON.parse(await fs.readFile(presetPath));
+    return scheme === 'light' || scheme === 'dark' ? scheme : undefined;
+  } catch {
+    // The token build replaces a file that cannot be read.
+    return undefined;
+  }
+}
+
 /** Validate the entire build and prove every path before replacing generated application assets. */
 export async function buildAppTokens(
   input: {
@@ -122,9 +137,13 @@ export async function buildAppTokens(
     }
   }
   const presetIndex = outputFiles.indexOf(TOKEN_PRESET_FILE);
-  if (fontImports && presetIndex !== -1) {
-    const rebuilt = JSON.parse(contents[presetIndex]);
-    contents[presetIndex] = `${JSON.stringify({ ...rebuilt, fontImports }, null, 2)}\n`;
+  if (presetIndex !== -1) {
+    // The start mode belongs to the app. No token holds it, so a build would drop it.
+    const scheme = await readStartMode(resolvedOutputs[presetIndex].path, fs);
+    if (fontImports || scheme) {
+      const rebuilt = { ...JSON.parse(contents[presetIndex]), scheme, fontImports };
+      contents[presetIndex] = `${JSON.stringify(rebuilt, null, 2)}\n`;
+    }
   }
   for (let index = 0; index < files.length; index++) {
     await fs.writeFile(

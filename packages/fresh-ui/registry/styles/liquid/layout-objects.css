@@ -10,7 +10,7 @@
     background: var(--ns-surface);
   }
   & > .ns-dashboard__topbar {
-    background: var(--ns-liquid-toolbar-scroll-edge, var(--ns-card));
+    background: var(--ns-area-bg, var(--ns-liquid-toolbar-scroll-edge, var(--ns-card)));
     border-block-end: 1px solid var(--ns-liquid-toolbar-hairline, var(--ns-border));
     backdrop-filter: blur(var(--ns-space-5));
   }
@@ -40,7 +40,7 @@
   @media (min-width: 1025px) {
     & > .ns-dashboard__sidebar {
       border-color: var(--ns-liquid-hairline-subtle, var(--ns-border));
-      background: var(--ns-liquid-material-glass-sidebar, var(--ns-card));
+      background: var(--ns-area-bg, var(--ns-liquid-material-glass-sidebar, var(--ns-card)));
       backdrop-filter: blur(var(--ns-space-16));
     }
     & :is(.ns-dashboard__sidebar-header, .ns-dashboard__sidebar-footer) {
@@ -54,7 +54,7 @@
 
   @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
     & > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
-      background: var(--ns-card);
+      background: var(--ns-area-bg, var(--ns-card));
       backdrop-filter: none;
     }
   }
