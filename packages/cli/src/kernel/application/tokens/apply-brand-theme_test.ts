@@ -93,9 +93,11 @@ Deno.test('ui:theme accepts any brand color, takes a separate dark color and lis
   const surfacePayload = JSON.parse(
     await run('--gray', 'sand', '--tint', 'high', '--ground', 'tinted', '--json'),
   );
-  assertEquals(surfacePayload.gray, 'sand');
-  assertEquals(surfacePayload.tint, 'high');
-  assertEquals(surfacePayload.ground, 'tinted');
+  assertEquals([surfacePayload.gray, surfacePayload.tint, surfacePayload.ground], [
+    'sand',
+    'high',
+    'tinted',
+  ]);
   assertEquals(surfacePayload.settings, {
     primary: '#ffd400',
     'primary-dark': '#7c3aed',
@@ -425,7 +427,7 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   };
 
   // Without own fonts, assets/theme-preset.json stays byte-for-byte unchanged.
-  await run('--primary', '#0f7a5a');
+  await run('--primary', '#2563eb');
   assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
 
   // Applying catalog fonts writes exact resolved fontImports into theme-preset.json.
@@ -442,10 +444,19 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
       '--json',
     ),
   );
-  assertEquals(payload.body, 'inter');
-  assertEquals(payload.heading, 'newsreader');
-  assertEquals(payload.labelFont, 'space-mono');
-  assertEquals(payload.numberFont, 'geist-mono');
+  assertEquals(payload.settings, {
+    primary: '#2563eb',
+    body: 'inter',
+    heading: 'newsreader',
+    'label-font': 'space-mono',
+    'number-font': 'geist-mono',
+  });
+  assertEquals([payload.body, payload.heading, payload.labelFont, payload.numberFont], [
+    'inter',
+    'newsreader',
+    'space-mono',
+    'geist-mono',
+  ]);
   assertEquals(payload.fontImports, [
     'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
     'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap',
@@ -477,7 +488,7 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   assertStringIncludes(stack, "font: 'Plus Jakarta Sans'");
   assert(!stack.includes('body: inter'));
   const again = JSON.parse(await run('--body', 'inter', '--json'));
-  assertEquals([again.body, again.settings.font], ['inter', undefined]);
+  assertEquals([again.settings.body, again.settings.font], ['inter', undefined]);
 
   // An app from before this setting keeps its own loader, so the command says what to write there.
   assertStringIncludes(again.warnings.join(), 'Add a stylesheet link for each address');
@@ -519,4 +530,156 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   await run('--reset');
   assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
   assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+});
+
+Deno.test('ui:theme supports sidebar, topbar, scheme, and errors, prints hints, and keeps app files unchanged without scheme', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const baseCss = await loadPresetCss('studio-cloud');
+  const basePresetJson = JSON.stringify(
+    {
+      version: 2,
+      id: 'studio-cloud',
+      language: 'studio',
+      flavor: 'cloud',
+      density: 'comfortable',
+    },
+    null,
+    2,
+  ) + '\n';
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', baseCss);
+  await fs.writeFile('/app/assets/theme-preset.json', basePresetJson);
+  const oldAppShell =
+    "const THEME_INIT_SCRIPT = `(function(){var t;try{t=localStorage.getItem('ns-theme')}catch(e){}if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}document.documentElement.setAttribute('data-scheme',t)})()`;\n";
+  const oldThemeLib =
+    'export function appTheme() { return { id: configured.id, preset: configured }; }\n';
+  await fs.writeFile('/app/routes/_app.tsx', oldAppShell);
+  await fs.writeFile('/app/lib/theme.ts', oldThemeLib);
+
+  const tokenEngine = new FreshUiTokenEngine();
+  const run = async (...args: string[]): Promise<string> => {
+    const lines: string[] = [];
+    await createUiThemeCommand({
+      installDependencies: { fs, tokenEngine },
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (line) => lines.push(line),
+    }).parse(args);
+    return lines.join('\n');
+  };
+
+  // Without --scheme, assets/theme-preset.json stays byte-for-byte identical.
+  await run('--primary', '#0f7a5a', '--sidebar', 'dark', '--topbar', 'brand');
+  assertEquals(await fs.readFile('/app/assets/theme-preset.json'), basePresetJson);
+  assertEquals((await checkAppTokens({ root: '/app' }, { fs, tokenEngine })).pass, true);
+
+  // Brand color close to error color prints a hint with the command to change it.
+  const closeOut = await run('--primary', '#dc2626');
+  assertStringIncludes(closeOut, 'may look alike');
+  assertStringIncludes(closeOut, 'netscript ui:theme --errors magenta');
+
+  // Switching errors to magenta resolves the closeness hint.
+  const resolvedOut = await run('--errors', 'magenta');
+  assert(
+    !resolvedOut.includes('may look alike'),
+    'hint clears once error color separates',
+  );
+  assertStringIncludes(resolvedOut, 'errors: magenta');
+
+  // Setting --scheme writes theme-preset.json and prints a note for older _app.tsx without editing it.
+  const schemeOut = await run('--scheme', 'dark');
+  assertStringIncludes(schemeOut, 'start mode in assets/theme-preset.json to dark');
+  assert(!schemeOut.includes('0 brand tokens'));
+  assertStringIncludes(schemeOut, 'scheme: dark');
+  assertStringIncludes(schemeOut, 'routes/_app.tsx does not read the start mode yet.');
+  assertEquals(
+    await fs.readFile('/app/routes/_app.tsx'),
+    oldAppShell,
+    '_app.tsx must not be edited',
+  );
+  assertEquals(
+    await fs.readFile('/app/lib/theme.ts'),
+    oldThemeLib,
+    'lib/theme.ts must not be edited',
+  );
+  assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).scheme, 'dark');
+
+  // Once the app uses the updated templates, the note disappears.
+  const newAppTemplate = await Deno.readTextFile(
+    new URL('../../assets/app/routes/_app.tsx.template', import.meta.url),
+  );
+  const newThemeTemplate = await Deno.readTextFile(
+    new URL('../../assets/app/lib/theme.ts.template', import.meta.url),
+  );
+  await fs.writeFile('/app/routes/_app.tsx', newAppTemplate);
+  await fs.writeFile('/app/lib/theme.ts', newThemeTemplate);
+  const updatedSchemeJson = JSON.parse(await run('--scheme', 'light', '--json'));
+  assertEquals(updatedSchemeJson.settings.scheme, 'light');
+  assertEquals(updatedSchemeJson.warnings, []);
+  assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).scheme, 'light');
+
+  // Setting --scheme device removes the optional scheme field.
+  await run('--scheme', 'device');
+  assertEquals('scheme' in JSON.parse(await fs.readFile('/app/assets/theme-preset.json')), false);
+
+  // Invalid values fail with expected lists.
+  await assertRejects(() => run('--sidebar', 'glass'), Error, 'Invalid --sidebar');
+  await assertRejects(() => run('--topbar', 'glass'), Error, 'Invalid --topbar');
+  await assertRejects(() => run('--scheme', 'auto'), Error, 'Invalid --scheme');
+  await assertRejects(() => run('--errors', 'purple'), Error, 'Invalid --errors');
+});
+
+Deno.test('_app.tsx template THEME_INIT_SCRIPT respects visitor choice over scheme and scheme over OS', async () => {
+  const template = await Deno.readTextFile(
+    new URL('../../assets/app/routes/_app.tsx.template', import.meta.url),
+  );
+  const match = template.match(/const THEME_INIT_SCRIPT =\s*`([^`]+)`;/);
+  assert(match, 'THEME_INIT_SCRIPT constant must exist');
+  const script = match[1];
+
+  const evalInit = (options: {
+    saved?: string | null;
+    defaultScheme?: string | null;
+    osLight: boolean;
+  }): string | undefined => {
+    let applied: string | undefined;
+    const fn = new Function(
+      'document',
+      'localStorage',
+      'matchMedia',
+      script,
+    );
+    fn(
+      {
+        documentElement: {
+          getAttribute: (name: string) =>
+            name === 'data-default-scheme' ? (options.defaultScheme ?? null) : null,
+          setAttribute: (name: string, value: string) => {
+            if (name === 'data-scheme') applied = value;
+          },
+        },
+      },
+      { getItem: () => options.saved ?? null },
+      () => ({ matches: options.osLight }),
+    );
+    return applied;
+  };
+
+  // Visitor choice always wins.
+  assertEquals(evalInit({ saved: 'light', defaultScheme: 'dark', osLight: false }), 'light');
+  assertEquals(evalInit({ saved: 'dark', defaultScheme: 'light', osLight: true }), 'dark');
+  const settings = await Deno.readTextFile(
+    new URL('../../assets/app/islands/SettingsForm.tsx.template', import.meta.url),
+  );
+  assertStringIncludes(settings, 'localStorage.setItem(APPEARANCE_KEY, appearance)');
+  assert(!settings.includes('removeItem(APPEARANCE_KEY)'));
+  assertEquals(evalInit({ saved: 'system', defaultScheme: 'dark', osLight: true }), 'light');
+  assertEquals(evalInit({ saved: 'system', defaultScheme: 'light', osLight: false }), 'dark');
+  assertEquals(evalInit({ saved: 'invalid', defaultScheme: 'dark', osLight: true }), 'dark');
+  // Configured scheme wins over OS for a new visitor.
+  assertEquals(evalInit({ defaultScheme: 'dark', osLight: true }), 'dark');
+  assertEquals(evalInit({ defaultScheme: 'light', osLight: false }), 'light');
+  // Without configured scheme (`device`), OS decides.
+  assertEquals(evalInit({ osLight: true }), 'light');
+  assertEquals(evalInit({ osLight: false }), 'dark');
 });

@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
+import { AA_TEXT_CONTRAST, contrastRatio } from '../../docs-site/contrast.ts';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { codeInput, openCode, openRow, pick, pointInPreview } from './builder-controls.ts';
 
 const code = (page: Page) => page.locator('[data-preset-code]');
@@ -90,7 +91,7 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
     expect(before).toContain(`.primary-${own.slice(1)}`);
   }
   // With every part locked, shuffle says why nothing changes.
-  const others = ['primary-dark', 'gray', 'tint', 'ground'];
+  const others = ['primary-dark', 'errors', 'gray', 'tint', 'ground', 'sidebar', 'topbar'];
   const fonts = ['body', 'heading', 'label-font', 'number-font'];
   for (const name of ['theme', ...others, ...fonts, 'icons']) {
     await openRow(page, name);
@@ -105,7 +106,7 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   // A closed group says what is locked in it.
   await expect(page.locator('[data-group-count="theme"]')).toHaveText('1 locked');
   await expect(page.locator('[data-group-count="color"]')).toHaveText(
-    /^\d changed, 5 locked$/,
+    /^\d changed, 8 locked$/,
   );
 });
 
@@ -384,7 +385,7 @@ test('every pair of colors can be listed without an own color', async ({ page })
   await expect(list.locator('tbody')).not.toHaveText(text!);
   const scheme = await page.locator('[data-builder]').getAttribute('data-scheme');
   const other = scheme === 'dark' ? 'light' : 'dark';
-  await page.locator(`label:has(> input[name="scheme"][value="${other}"])`).click();
+  await page.locator(`label:has(> input[name="mode"][value="${other}"])`).click();
   await expect(list).toContainText(new RegExp(`The list shows the \\d+ pairs of ${other} mode\\.`));
 });
 
@@ -649,6 +650,275 @@ test('gray, tint and page change the preview, the code and the page of its own',
   await expect.poll(() => ground(preview(page))).toBe(after);
   await page.goto(full!);
   await expect.poll(() => ground(page.locator('html'))).toBe(after);
+});
+
+// Composite translucent CSS fills over their ancestors before comparing the visible colors.
+async function painted(control: Locator, ring = false) {
+  const [ink, ground] = await control.evaluate((element, outline) => {
+    const style = getComputedStyle(element);
+    if (
+      outline &&
+      (style.outlineStyle === 'none' || !parseFloat(style.outlineWidth))
+    ) {
+      throw new Error('The focused control has no outline');
+    }
+    const canvas = document.createElement('canvas').getContext('2d')!;
+    const colors: string[] = [];
+    for (
+      let node = outline ? element.parentElement : element;
+      node;
+      node = node.parentElement
+    ) {
+      colors.unshift(getComputedStyle(node).backgroundColor);
+    }
+    const paint = (color: string) => {
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+    };
+    const rgb = () => {
+      const [red, green, blue, alpha] = canvas.getImageData(0, 0, 1, 1).data;
+      if (alpha !== 255) {
+        throw new Error('The background did not resolve to an opaque color');
+      }
+      return `rgb(${red}, ${green}, ${blue})`;
+    };
+    colors.forEach(paint);
+    const ground = rgb();
+    paint(outline ? style.outlineColor : style.color);
+    return [rgb(), ground];
+  }, ring);
+  return { ink, ground, ratio: contrastRatio(ink, ground) };
+}
+
+test(
+  'the sidebar, the top bar and the errors take their own colors',
+  async ({ page }, info) => {
+    const background = (part: string) =>
+      preview(page).locator(part).first().evaluate((node) =>
+        getComputedStyle(node).backgroundColor
+      );
+    const [sidebar, topbar] = [
+      '.ns-dashboard__sidebar',
+      '.ns-dashboard__topbar',
+    ];
+    await pick(page, 'theme', 'studio-ledger');
+    await expect(preview(page)).toHaveAttribute('data-preset', 'studio-ledger');
+    const before = await background(topbar);
+    await pick(page, 'topbar', 'brand');
+    await expect(code(page)).toHaveValue('ns2_studio-ledger.topbar-brand');
+    await expect.poll(() => background(topbar)).not.toBe(before);
+    const sample = (name: string) =>
+      page.locator(`[data-area-chip][data-area="${name}"] i`).evaluate((node) =>
+        getComputedStyle(node).backgroundColor
+      );
+    await expect.poll(() => background(topbar)).toBe(await sample('topbar'));
+    await pick(page, 'sidebar', 'dark');
+    await expect.poll(() => background(sidebar)).toBe(await sample('sidebar'));
+    await pick(page, 'errors', 'magenta');
+    const all = 'ns2_studio-ledger.sidebar-dark.topbar-brand.errors-magenta';
+    await expect(code(page)).toHaveValue(all);
+    await expect(header(page)).toHaveText(
+      'Dark sidebar, Brand top bar, Magenta errors',
+    );
+    await expect(page.locator('[data-pairs-title]')).toContainText(
+      'have enough contrast',
+    );
+    // The shared link opens the same look.
+    const after = await background(topbar);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-builder-ready',
+      'true',
+    );
+    await expect(code(page)).toHaveValue(all);
+    await expect.poll(() => background(topbar)).toBe(after);
+    const drawer = await sample('sidebar');
+    const error = await page.locator('[data-error-chip]').evaluate((node) =>
+      getComputedStyle(node).backgroundColor
+    );
+    await page.goto(
+      (await page.locator('[data-full-page]').getAttribute('href'))!,
+    );
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-preview-ready',
+      'overview',
+    );
+    const navigation = page.locator(sidebar).first();
+    if (info.project.name.endsWith('390')) {
+      // The same navigation normally sits in the top bar at desktop width.
+      await page.locator('.ns-dashboard').first().evaluate((node) =>
+        node.setAttribute('data-sidebar-presentation', 'top')
+      );
+      await page.getByRole('button', { name: 'Open navigation' }).click();
+      await expect(navigation).toHaveAttribute('data-state', 'open');
+    }
+    await expect(navigation).toBeVisible();
+    await expect(navigation).toHaveCSS('background-color', drawer);
+    const item = navigation.locator('.ns-dashboard__nav-item').first();
+    await page.keyboard.press('Tab');
+    await item.focus();
+    await expect(item).toBeFocused();
+    expect((await painted(item)).ratio).toBeGreaterThanOrEqual(
+      AA_TEXT_CONTRAST,
+    );
+    expect((await painted(item, true)).ratio).toBeGreaterThanOrEqual(3);
+
+    if (info.project.name.endsWith('390')) {
+      await page.keyboard.press('Escape');
+      await expect(navigation).toHaveAttribute('inert', '');
+      await expect(navigation).toHaveCSS('background-color', drawer);
+    }
+
+    const url = new URL(page.url());
+    url.searchParams.set('component', 'components');
+    await page.goto(url.href);
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-preview-ready',
+      'components',
+    );
+    const remove = page.locator('.shop-states').getByRole('button', {
+      name: 'Delete',
+    }).first();
+    await expect.poll(async () => (await painted(remove)).ground).toBe(error);
+    expect((await painted(remove)).ratio).toBeGreaterThanOrEqual(
+      AA_TEXT_CONTRAST,
+    );
+    await remove.hover();
+    await expect.poll(async () => (await painted(remove)).ground).not.toBe(error);
+    expect((await painted(remove)).ratio).toBeGreaterThanOrEqual(
+      AA_TEXT_CONTRAST,
+    );
+  },
+);
+
+test('brand areas replace translucent backgrounds with the selected colors', async ({ page }) => {
+  for (const theme of ['bloom', 'cupertino', 'liquid', 'fluent']) {
+    const preset = `ns2_${theme}.sidebar-brand.topbar-brand`;
+    await openCode(page, preset);
+    await expect(code(page)).toHaveValue(preset);
+    await expect(preview(page)).toHaveAttribute('data-preset', theme);
+    for (const area of ['sidebar', 'topbar']) {
+      const surface = preview(page).locator(`.ns-dashboard__${area}`).first();
+      const swatch = page.locator(`[data-area-chip][data-area="${area}"] i`);
+      await expect.poll(async () => {
+        const color = (node: Element) => getComputedStyle(node).backgroundColor;
+        return await surface.evaluate(color) === await swatch.evaluate(color);
+      }, { message: `${theme} ${area} should match its swatch` }).toBe(true);
+    }
+  }
+});
+
+test('Tactile top bar buttons use the brand colors on hover and press', async ({ page }) => {
+  await openCode(page, 'ns2_tactile.topbar-brand');
+  await expect(code(page)).toHaveValue('ns2_tactile.topbar-brand');
+  await page.goto((await page.locator('[data-full-page]').getAttribute('href'))!);
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  const button = page.locator('.ns-dashboard__topbar').getByRole('button', {
+    name: 'Notifications',
+  });
+  const fill = (state: string) =>
+    button.evaluate((node, state) => {
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = getComputedStyle(node).getPropertyValue(
+        `--ns-button-quiet-${state}`,
+      );
+      return sample.style.backgroundColor;
+    }, state);
+  await expect(button).toHaveCSS('background-image', /linear-gradient/);
+  await button.hover();
+  await expect(button).toHaveCSS('background-image', 'none');
+  await expect(button).toHaveCSS('background-color', await fill('hover'));
+  await page.mouse.down();
+  try {
+    await expect(button).toHaveCSS('background-image', 'none');
+    await expect(button).toHaveCSS('background-color', await fill('active'));
+  } finally {
+    await page.mouse.up();
+  }
+});
+
+test('the area picker keeps the top bar and its matching swatch in view', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'topbar');
+  const row = page.locator('[data-pick="topbar"]');
+  await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const top = (await page.locator('.docs-topbar').boundingBox())!.height;
+  const bar = preview(page).locator('.ns-dashboard__topbar').first();
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThanOrEqual(top - 1);
+  // In one mode the fill can match a fixed choice. Only Page follows both modes.
+  const modeCue = (value: string) =>
+    row.locator(`.ns-area[data-value="${value}"]`).evaluate((node) =>
+      getComputedStyle(node, '::after').backgroundImage
+    );
+  expect(await modeCue('page')).toContain('linear-gradient');
+  expect(await modeCue('light')).toBe('none');
+  expect(await modeCue('dark')).toBe('none');
+  const sample = row.locator('.ns-area[data-value="brand"] i');
+  const before = (await painted(sample)).ground;
+  await pick(page, 'topbar', 'brand');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.topbar-brand');
+  await expect.poll(async () => (await painted(bar)).ground).toBe(before);
+  await openRow(page, 'errors');
+  const error = page.locator('[data-pick="errors"] input[value="magenta"] + .ns-sample-color');
+  const magenta = (await painted(error)).ground;
+  await pick(page, 'errors', 'magenta');
+  await expect(code(page)).toHaveValue(/errors-magenta/);
+  expect((await painted(error)).ground).toBe(magenta);
+});
+
+test('the start mode turns the preview until the reader chooses a mode', async ({ page }) => {
+  const other = await page.evaluate(() =>
+    matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark'
+  );
+  await pick(page, 'theme', 'studio-cloud');
+  await pick(page, 'scheme', other);
+  await expect(code(page)).toHaveValue(`ns2_studio-cloud.scheme-${other}`);
+  await expect(preview(page)).toHaveAttribute('data-scheme', other);
+  await expect(header(page)).toHaveText(`Start mode: ${other === 'dark' ? 'Dark' : 'Light'}`);
+  const own = other === 'dark' ? 'light' : 'dark';
+  await page.locator(`input[name="mode"][value="${own}"]`).check({ force: true });
+  await expect(preview(page)).toHaveAttribute('data-scheme', own);
+  await expect(code(page)).toHaveValue(`ns2_studio-cloud.scheme-${other}`);
+});
+
+test('a brand color that looks like an error gets another error color with one press', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'primary');
+  const field = page.locator('[data-color-field="primary"]');
+  const note = page.locator('[data-errors-close="primary"]');
+  await field.fill('#0369a1');
+  await field.press('Enter');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0369a1');
+  await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
+  await expect(note).toBeHidden();
+  await field.fill('#dc2626');
+  await field.press('Enter');
+  await expect(note).toBeVisible();
+  await note.getByRole('button').click();
+  await expect(code(page)).toHaveValue(
+    /^ns2_studio-cloud\.primary-dc2626\.errors-(orange|crimson|magenta)$/,
+  );
+  await expect(note).toBeHidden();
+  await expect(field).toBeFocused();
+});
+
+test('a dark-only warning describes the right field and returns focus there', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'primary-dark');
+  const field = page.locator('[data-color-field="primary-dark"]');
+  await field.fill('#dc2626');
+  await field.press('Enter');
+  const warning = page.locator('[data-errors-close="primary-dark"]');
+  await expect(warning).toBeVisible();
+  await expect(field).toHaveAccessibleDescription(/may look alike in dark mode/);
+  await expect(page.locator('[data-builder-result]')).toContainText('may look alike in dark mode');
+  const action = warning.getByRole('button');
+  const target = (await action.boundingBox())!;
+  expect(target.x).toBeCloseTo((await warning.boundingBox())!.x, 0);
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  await action.click();
+  await expect(field).toBeFocused();
+  await expect(warning.getByRole('button')).toBeHidden();
 });
 
 test('every move of one press on the hue slider is one step', async ({ page }) => {
@@ -975,16 +1245,26 @@ test('JSON preview, paste, edit, download and file import keep the document loca
   const doc = {
     version: 2,
     theme: 'studio-cloud',
-    settings: { primary: '#0f7a5a', icons: 'sharp' },
+    settings: {
+      primary: '#0f7a5a',
+      sidebar: 'brand',
+      topbar: 'dark',
+      scheme: 'light',
+      errors: 'orange',
+      icons: 'sharp',
+    },
   };
   const hash = '#theme=' + encodeURIComponent(JSON.stringify(doc));
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.method() + ' ' + request.url()));
   await page.goto('create/' + hash);
-  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0f7a5a.icons-sharp');
+  const base =
+    'ns2_studio-cloud.primary-0f7a5a.sidebar-brand.topbar-dark.scheme-light.errors-orange';
+  await expect(code(page)).toHaveValue(base + '.icons-sharp');
+  await expect(preview(page)).toHaveAttribute('data-scheme', 'light');
   await expect(preview(page)).toHaveAttribute('data-icons', 'sharp');
   await pick(page, 'icons', 'minimal');
-  const edited = 'ns2_studio-cloud.primary-0f7a5a.icons-minimal';
+  const edited = base + '.icons-minimal';
   await expect(code(page)).toHaveValue(edited);
   const link = new URL(page.url());
   expect(link.searchParams.has('preset')).toBe(false);

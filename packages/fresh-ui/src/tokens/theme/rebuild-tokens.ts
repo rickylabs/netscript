@@ -26,20 +26,36 @@ function stripBrandMarkers(brandSection: string): string {
     .trim();
 }
 
-function brandBlockMatchesRebuiltPreset(brandSection: string, rebuiltCss: string): boolean {
+/**
+ * The rules of a brand block and the preset that they belong to. Rules for the sidebar or the top bar
+ * alone can start at `:root` and name no preset. Those belong to the preset of their stylesheet.
+ */
+function brandBlockTarget(brandSection: string, existingCss: string) {
+  const rules = parseGeneratedBlock(stripBrandMarkers(brandSection), 1, 'strict').rules
+    .filter((rule) => !rule.supportsLayer);
+  const areasOnly = rules.length > 0 && rules.every((rule) => rule.area);
+  const { context } = resolveActivePresetContext(
+    areasOnly ? segmentTokensCss(existingCss).generatedRules : rules,
+  );
+  return { rules, areasOnly, context };
+}
+
+function brandBlockMatchesRebuiltPreset(
+  brandSection: string,
+  existingCss: string,
+  rebuiltCss: string,
+): boolean {
   const rebuiltRules = parseGeneratedBlock(rebuiltCss, 1, 'prefix').rules;
   const rebuiltContext = resolveActivePresetContext(rebuiltRules).context;
-  const brandRules = parseGeneratedBlock(stripBrandMarkers(brandSection), 1, 'strict').rules
-    .filter((rule) => !rule.supportsLayer);
-  if (brandRules.length === 0) return false;
-
-  const brandContext = resolveActivePresetContext(brandRules).context;
+  const { rules, areasOnly, context } = brandBlockTarget(brandSection, existingCss);
   if (
-    brandContext.language !== rebuiltContext.language ||
-    brandContext.flavor !== rebuiltContext.flavor
+    rules.length === 0 ||
+    context.language !== rebuiltContext.language ||
+    context.flavor !== rebuiltContext.flavor
   ) {
     return false;
   }
+  if (areasOnly) return true;
 
   const darkAttrs = rebuiltContext.language
     ? {
@@ -49,19 +65,17 @@ function brandBlockMatchesRebuiltPreset(brandSection: string, rebuiltCss: string
     }
     : { theme: 'dark', flavor: undefined, scheme: 'dark' as const };
 
-  return brandRules.some((rule) =>
+  return rules.some((rule) =>
     rule.selectors.some((selector) =>
       selector !== ':root' && matchesGeneratedSelector(selector, darkAttrs)
     )
   );
 }
 
-function describeBrandPresetTarget(brandSection: string): string {
-  const ctx = resolveActivePresetContext(
-    parseGeneratedBlock(stripBrandMarkers(brandSection), 1, 'strict').rules,
-  ).context;
-  if (!ctx.language) return 'legacy';
-  return ctx.flavor ? `${ctx.language}-${ctx.flavor}` : ctx.language;
+function describeBrandPresetTarget(brandSection: string, existingCss: string): string {
+  const { context } = brandBlockTarget(brandSection, existingCss);
+  if (!context.language) return 'legacy';
+  return context.flavor ? `${context.language}-${context.flavor}` : context.language;
 }
 
 function describePresetTarget(css: string): string {
@@ -120,8 +134,11 @@ export function preserveRebuiltTokensCss(
         reason: error instanceof Error ? error.message : String(error),
       };
     }
-    if (brandSection && !brandBlockMatchesRebuiltPreset(brandSection, rebuiltInner)) {
-      const fromPreset = describeBrandPresetTarget(brandSection);
+    if (
+      brandSection &&
+      !brandBlockMatchesRebuiltPreset(brandSection, normalizedExisting, rebuiltInner)
+    ) {
+      const fromPreset = describeBrandPresetTarget(brandSection, normalizedExisting);
       const toPreset = describePresetTarget(rebuiltInner);
       return {
         ok: false,

@@ -10,11 +10,17 @@
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { TEXT_FONT_IDS, THEME_FONT_IDS } from './font-catalog.ts';
 import {
+  THEME_AREA_SURFACES,
+  THEME_ERROR_PALETTES,
   THEME_GRAY_HUE,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_INITIAL_SCHEMES,
   THEME_TINT_LEVELS,
+  type ThemeAreaSurface,
+  type ThemeErrorPalette,
   type ThemeGroundPreset,
+  type ThemeInitialScheme,
   type ThemeTintLevel,
 } from './theme-contract.ts';
 
@@ -36,6 +42,14 @@ export interface ThemeSettings {
   readonly tint?: ThemeTintLevel;
   /** How light the page and the cards are (`white`, `soft`, `tinted`, `paper`, or `deep`). */
   readonly ground?: ThemeGroundPreset;
+  /** Sidebar surface (`page`, `light`, `dark`, or `brand`). */
+  readonly sidebar?: ThemeAreaSurface;
+  /** Top bar surface (`page`, `light`, `dark`, or `brand`). */
+  readonly topbar?: ThemeAreaSurface;
+  /** Mode shown to a new visitor (`device`, `light`, or `dark`). `device` is omitted from codes. */
+  readonly scheme?: ThemeInitialScheme;
+  /** Hue for error and destructive roles (`orange`, `crimson`, or `magenta`). */
+  readonly errors?: ThemeErrorPalette;
   /** Catalog font id for body copy. */
   readonly body?: string;
   /** Catalog font id for headings. */
@@ -83,6 +97,10 @@ const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> 
   },
   tint: { values: THEME_TINT_LEVELS, initial: 'medium' },
   ground: { values: THEME_GROUND_PRESETS },
+  sidebar: { values: THEME_AREA_SURFACES },
+  topbar: { values: THEME_AREA_SURFACES },
+  scheme: { values: THEME_INITIAL_SCHEMES, initial: 'device' },
+  errors: { values: THEME_ERROR_PALETTES },
   body: { values: TEXT_FONT_IDS },
   heading: { values: THEME_FONT_IDS },
   'label-font': { values: THEME_FONT_IDS },

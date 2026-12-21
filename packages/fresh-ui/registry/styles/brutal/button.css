@@ -37,6 +37,12 @@
       color: var(--ns-block-fg);
     }
     &:not(:disabled, [aria-disabled='true']) {
+      &[data-variant='outline']:hover {
+        background: var(--ns-button-quiet-hover, var(--ns-card));
+      }
+      &[data-variant='outline']:active {
+        background: var(--ns-button-quiet-active, var(--ns-card));
+      }
       &:hover {
         box-shadow: var(--ns-shadow-xs);
         &:where([data-size='sm'], [data-size='xs']) {

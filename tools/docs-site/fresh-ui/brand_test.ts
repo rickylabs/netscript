@@ -2,7 +2,7 @@ import { assert, assertEquals, assertThrows } from '@std/assert';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import { applyBrand, colorPairs, pairName, ratioText, readColor } from './brand.ts';
+import { applyBrand, colorPairs, pairName, pairTokens, ratioText, readColor } from './brand.ts';
 
 const source = (id: string): Promise<string> =>
   Deno.readTextFile(
@@ -98,7 +98,7 @@ Deno.test('the list of pairs has each combination of colors once, the weakest fi
   for (const scheme of ['light', 'dark'] as const) {
     const listed = colorPairs(pairs, scheme);
     assertEquals(
-      listed.flatMap(({ pair, others }) => [pair, ...others]).sort(),
+      listed.flatMap((row) => [row, ...row.others]).map(({ pair }) => pair).sort(),
       pairs.filter((pair) => pair.scheme === scheme).map(({ pair }) => pair).sort(),
     );
     const colorsOf = listed.map((row) => `${row.foreground} ${row.background} ${row.minimum}`);
@@ -111,7 +111,7 @@ Deno.test('the list of pairs has each combination of colors once, the weakest fi
 Deno.test('the names of two roles read as words', () => {
   assertEquals(
     ['fg/bg', 'ring/bg', 'muted-fg/card', 'studio-badge-solid-info-fg/studio-badge-solid-info-bg']
-      .map(pairName),
+      .map((pair) => pairName({ pair })),
     [
       'text on page',
       'focus ring on page',
@@ -119,6 +119,58 @@ Deno.test('the names of two roles read as words', () => {
       'text on badge solid info',
     ],
   );
+  // The same roles have other colors in the sidebar and in the top bar.
+  assertEquals(
+    [
+      pairName({ pair: 'fg/bg', area: 'sidebar' }),
+      pairName({ pair: 'muted-fg/topbar-bg', area: 'topbar' }),
+      pairName({ pair: 'fg/card', area: 'topbar' }),
+      pairName({ pair: 'primary-fg/primary', area: 'sidebar' }),
+      pairTokens({ pair: 'fg/card', area: 'topbar' }),
+    ],
+    [
+      'text on sidebar',
+      'muted text on top bar',
+      'text on card in the top bar',
+      'text on primary in the sidebar',
+      'fg on card in the top bar',
+    ],
+  );
+});
+
+Deno.test('the sidebar, the top bar and the errors give the block that ui:theme writes', async () => {
+  const areas = { sidebar: 'dark', topbar: 'brand', errors: 'crimson' } as const;
+  for (const id of ['studio-utility', 'studio-cloud', 'cupertino']) {
+    const existingCss = await source(id);
+    const primary = '#0f7a5a';
+    const outcome = applyBrand(existingCss, id, { primary, ...areas, scheme: 'dark' });
+    const cli = generateBrandTheme({ existingCss, preset: id, primary, ...areas });
+    assertEquals(`${existingCss.trimEnd()}\n\n${outcome.css}`, cli.css, id);
+    assertEquals(outcome.settings, { primary, ...areas });
+    assertEquals(outcome.pairs.filter((pair) => !pair.passed), [], id);
+    // The list of parts shows the colors of the page, also when an area has others.
+    const plain = applyBrand(existingCss, id, { primary });
+    assertEquals(
+      outcome.parts.light.map(({ label }) => label),
+      plain.parts.light.map(({ label }) => label),
+    );
+    assert(outcome.lightError && outcome.lightError !== plain.lightError, id);
+  }
+});
+
+Deno.test('a brand color close to the color of errors gets another error color as a proposal', async () => {
+  const css = await source('studio-cloud');
+  const red = applyBrand(css, 'studio-cloud', colors('#dc2626'));
+  assert(red.suggestedErrors);
+  const changed = applyBrand(css, 'studio-cloud', {
+    ...colors('#dc2626'),
+    errors: red.suggestedErrors as 'crimson',
+  });
+  assertEquals([changed.message, changed.suggestedErrors], ['', undefined]);
+  const close = applyBrand(css, 'studio-cloud', { ...colors('#be123c'), errors: 'magenta' });
+  assert(close.errorWarning?.includes('None of the other error colors'));
+  assertEquals(close.suggestedErrors, undefined);
+  assertEquals(applyBrand(css, 'studio-cloud', colors('#2563eb')).suggestedErrors, undefined);
 });
 
 Deno.test('a contrast below the minimum never reads as the minimum', () => {

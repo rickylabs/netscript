@@ -13,7 +13,7 @@
     max-width: 88rem;
   }
   & > .ns-dashboard__topbar {
-    background: var(--ns-bg);
+    background: var(--ns-area-bg, var(--ns-bg));
     border: 0;
     box-shadow: none;
   }
@@ -30,7 +30,7 @@
 
     & > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
       position: static;
-      background: transparent;
+      background: var(--ns-area-bg, transparent);
     }
     & > .ns-dashboard__sidebar {
       height: auto;
@@ -65,10 +65,9 @@
       min-block-size: var(--ns-space-11);
       padding-inline: var(--ns-space-3);
       white-space: nowrap;
-    }
-    & .ns-dashboard__nav-item[aria-current='page'] {
-      background: var(--ns-bloom-lavender, var(--ns-selected));
-      color: var(--ns-fg);
+      &[aria-current='page'] {
+        background: var(--ns-bloom-lavender, var(--ns-selected));
+      }
     }
     & .ns-dashboard__nav-item:not([aria-current='page']) .ns-dashboard__nav-label,
     & .ns-dashboard__sidebar-footer:not(:has(:is(button, a, input, select, textarea, [tabindex]))) {
