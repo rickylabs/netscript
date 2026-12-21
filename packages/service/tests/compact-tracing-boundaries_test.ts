@@ -7,15 +7,15 @@ import {
   SpanKind,
   SpanStatusCode,
   trace,
-} from 'npm:@opentelemetry/api@^1.9.1';
+} from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { createService, type ServiceApp } from '../mod.ts';
 
 async function record(run: (finished: () => ReadableSpan[], starts: string[]) => Promise<void>) {
@@ -24,8 +24,8 @@ async function record(run: (finished: () => ReadableSpan[], starts: string[]) =>
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
   const exporter = new InMemorySpanExporter();
   const starts: string[] = [];
-  const processor = new SimpleSpanProcessor(exporter);
-  const provider = new BasicTracerProvider({
+  const processor = new SimpleSpanProcessor({ exporter });
+  const provider = new TracerProvider({
     spanProcessors: [{
       onStart(s) {
         starts.push(s.name);

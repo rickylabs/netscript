@@ -2,10 +2,10 @@ import { assert, assertEquals, assertStrictEquals, assertThrows } from '@std/ass
 import { type Attributes, context, ROOT_CONTEXT, SpanStatusCode, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { getGlobalTracingHelper } from '@prisma/instrumentation-contract';
 import {
   attachPrismaTracing,
@@ -150,7 +150,7 @@ Deno.test('attachment drains enqueue and execution and never splits a transactio
 
 Deno.test('compact Prisma creates SQL only, redacts literals and preserves failure and sampling', async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
   trace.setGlobalTracerProvider(provider);
   const manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
@@ -202,7 +202,7 @@ Deno.test('compact Prisma creates SQL only, redacts literals and preserves failu
 
 Deno.test('compact SQL uses only a proven PostgreSQL system and bounded leading keyword', async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
   const pg = { 'db.system.name': 'postgresql' };
   const systemAnd = (keyword: string) => ({ ...pg, 'db.operation.name': keyword });
   try {

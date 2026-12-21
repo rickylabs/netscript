@@ -14,10 +14,10 @@ import {
 } from '../../orpc.ts';
 import { context, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import type {
   Attributes,
   Exception,
@@ -418,8 +418,8 @@ Deno.test('TracingPlugin stays dormant at init when telemetry is disabled and ac
   new ORPCInstrumentation().disable();
   const instrumentation = new FakeInstrumentation();
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
 
   try {

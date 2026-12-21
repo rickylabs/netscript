@@ -52,11 +52,14 @@ call, the tool calls and the durable write it produced, step by step, on one tre
 connection stats) and logs, all over the same OTLP export. Application and runtime code program
 against the port contracts in `@netscript/telemetry/otel`: `TracerProviderPort`, `MeterPort`,
 `PropagatorPort`, `SpanLinkPort` and `TelemetryQueryPort`. The zero-dependency default adapter,
-`OtelDenoTracerProvider`, binds to Deno's built-in OTLP exporter through `OTEL_DENO=true`. The opt-in
-`OtelSdkTracerProvider` serves apps that bring the OpenTelemetry JS SDK and also enables
-attribute-preserving span links.
+`OtelDenoTracerProvider`, binds to Deno's built-in OTLP exporter through `OTEL_DENO=true`. The opt-in `OtelSdkTracerProvider` loads OpenTelemetry JS SDK 3.x packages
+(`@opentelemetry/sdk-trace`, `@opentelemetry/sdk-metrics`, `@opentelemetry/resources`,
+`@opentelemetry/core`, `@opentelemetry/context-async-hooks`, and
+`@opentelemetry/exporter-*-otlp-http`) dynamically and enables attribute-preserving span links.
+Node consumers running the OpenTelemetry JS SDK 3.x and `@opentelemetry/instrumentation` line
+require Node 22.15 or newer.
 
-The opt-in `OtelSdkTracerProvider` observes SIGTERM to start bounded SDK shutdown and removes its
+`OtelSdkTracerProvider` observes SIGTERM to start bounded SDK shutdown and removes its
 signal listeners before awaiting exporters. It does not terminate the process or select an exit
 code. NetScript service and child runtimes own termination after their work and resource drains.
 Standalone SDK embedders must compose a runtime or install their own signal/exit policy; explicit

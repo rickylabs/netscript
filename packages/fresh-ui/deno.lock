@@ -29,13 +29,13 @@
     "npm:@durable-streams/server@0.3.9": "0.3.9_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/state@0.3.2": "0.3.2_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/tanstack-ai-transport@0.0.10": "0.0.10",
-    "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7",
+    "npm:@modelcontextprotocol/ext-apps@2.2.0": "2.2.0_@modelcontextprotocol+client@2.6.0_@modelcontextprotocol+core@2.6.0_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7",
     "npm:@modelcontextprotocol/server@2.6.0": "2.6.0",
     "npm:@multiformats/base-x@^4.0.1": "4.0.1",
     "npm:@openapi-spec/router@0.11.0": "0.11.0",
     "npm:@opentelemetry/api@^1.10.0": "1.10.0",
     "npm:@opentelemetry/core@^2.7.1": "2.9.0_@opentelemetry+api@1.9.1",
-    "npm:@opentelemetry/instrumentation@0.302.0": "0.302.0_@opentelemetry+api@1.10.0",
+    "npm:@opentelemetry/instrumentation@0.303.0": "0.303.0_@opentelemetry+api@1.10.0",
     "npm:@opentelemetry/sdk-metrics@2.7.1": "2.7.1_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/sdk-trace-base@^2.7.1": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/semantic-conventions@1.41.1": "1.41.1",
@@ -45,7 +45,7 @@
     "npm:@orpc/json-schema@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/mcp@2.0.0-beta.55": "2.0.0-beta.55_@modelcontextprotocol+server@2.6.0",
     "npm:@orpc/openapi@2.0.0-beta.55": "2.0.0-beta.55",
-    "npm:@orpc/opentelemetry@2.0.0-beta.55": "2.0.0-beta.55_@opentelemetry+api@1.10.0_@opentelemetry+instrumentation@0.302.0",
+    "npm:@orpc/opentelemetry@2.0.0-beta.55": "2.0.0-beta.55_@opentelemetry+api@1.10.0_@opentelemetry+instrumentation@0.303.0",
     "npm:@orpc/server@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/shared@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/tanstack-query@2.0.0-beta.55": "2.0.0-beta.55_@tanstack+query-core@5.108.4",
@@ -962,21 +962,16 @@
     "@microsoft/fetch-event-source@2.0.1": {
       "integrity": "sha512-W6CLUJ2eBMw3Rec70qrsEW0jOm/3twwJv21mrmj2yORiaVmVYGS4sSS5yUwvQc1ZlDLYGPnClVWmUUMagKNsfA=="
     },
-    "@modelcontextprotocol/client@2.4.0": {
-      "integrity": "sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==",
+    "@modelcontextprotocol/client@2.6.0": {
+      "integrity": "sha512-I7lOxh0EitQQ8NkzuA7uQ5iF2adnJerxi0TVoLm5ARl7SnlrzpxeO6oH5QjedITWgndGT/j1gJJeUDLbqPOY3A==",
       "dependencies": [
-        "@modelcontextprotocol/core@2.4.0",
+        "@modelcontextprotocol/core",
+        "@opentelemetry/api@1.9.1",
         "cross-spawn",
         "eventsource",
         "eventsource-parser",
         "jose",
         "pkce-challenge",
-        "zod"
-      ]
-    },
-    "@modelcontextprotocol/core@2.4.0": {
-      "integrity": "sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==",
-      "dependencies": [
         "zod"
       ]
     },
@@ -986,10 +981,11 @@
         "zod"
       ]
     },
-    "@modelcontextprotocol/ext-apps@2.0.4_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7": {
-      "integrity": "sha512-B+PcbuGiaf0e5I3uy4iO5tS3Abo+5w8JvZFzHMzQdq9yVwP836zJkw2+KCGOQ0r4TM1fuQi4JdnbuWjkS4aBvg==",
+    "@modelcontextprotocol/ext-apps@2.2.0_@modelcontextprotocol+client@2.6.0_@modelcontextprotocol+core@2.6.0_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7": {
+      "integrity": "sha512-7xYXgH9Zwk0pvHevUeeR6d7lOp4Ni3zE5HkyGLEA4dIQU9rVsscKlQQ3+qWSPx9rt2kH+xNJ64KllRUMf0epjQ==",
       "dependencies": [
         "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core",
         "@modelcontextprotocol/server",
         "@standard-schema/spec",
         "react",
@@ -1025,7 +1021,7 @@
     "@modelcontextprotocol/server@2.6.0": {
       "integrity": "sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==",
       "dependencies": [
-        "@modelcontextprotocol/core@2.6.0",
+        "@modelcontextprotocol/core",
         "@opentelemetry/api@1.9.1",
         "zod"
       ]
@@ -1087,8 +1083,8 @@
     "@openapi-spec/types@0.11.0": {
       "integrity": "sha512-/NoOU7DqPO/SlzCdBQCgEKTEWdzsQ7X+5jpmLokfemTtB2qhg8GeiWj7iHSsrYGgtgc0HjkIzzLJkvM7MKqHtA=="
     },
-    "@opentelemetry/api-config@0.302.0": {
-      "integrity": "sha512-IJboc3K8crc3KMNmDA4Q3G1KYsVwWU9qma+RjEORA8o0KQ17DnC6ARilFBEFEY+ur4IG6cFqJ5YgTkDRWgw85Q=="
+    "@opentelemetry/api-config@0.303.0": {
+      "integrity": "sha512-tpMc1X29W4e7YH8BzHxXPZJUXVQ8QwEngXUVq0QgzlgB8IhBIh7MvZ8EO8t1HWAo1Jo3ZX0FEqEMYpHwn2DBzw=="
     },
     "@opentelemetry/api@1.10.0": {
       "integrity": "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="
@@ -1110,8 +1106,8 @@
         "@opentelemetry/semantic-conventions@1.45.0"
       ]
     },
-    "@opentelemetry/instrumentation@0.302.0_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-O0pLYfhVeFakXHMOmaoATv1y6DYAh/mblWbhlJVx4F2rqmBgYJp/cmzi7jaWp3i+2WSLfEJmY4cN0OL9lmSCBw==",
+    "@opentelemetry/instrumentation@0.303.0_@opentelemetry+api@1.10.0": {
+      "integrity": "sha512-BTCCgUDsRu9qwlnHUci2sqgfijGenAMbWCH0lbekfHZWj22Gor2ijXy2IJhBf7Bb0M11XCRoGbfOuVAEwVuMHA==",
       "dependencies": [
         "@opentelemetry/api@1.10.0",
         "@opentelemetry/api-config",
@@ -1225,7 +1221,7 @@
         "@standard-server/fetch"
       ]
     },
-    "@orpc/opentelemetry@2.0.0-beta.55_@opentelemetry+api@1.10.0_@opentelemetry+instrumentation@0.302.0": {
+    "@orpc/opentelemetry@2.0.0-beta.55_@opentelemetry+api@1.10.0_@opentelemetry+instrumentation@0.303.0": {
       "integrity": "sha512-MBbXezn+UcjWqDZ32GyVLAShRZiaCPqQYbmCY/LmrdK/8m4MO9ZLiavYFJwyWzJjk9pFfWjjawZOTBoqRZeOrA==",
       "dependencies": [
         "@opentelemetry/api@1.10.0",
@@ -5189,7 +5185,7 @@
           "jsr:@netscript/fresh-ui-themes@0.0.12",
           "jsr:@netscript/sdk@0.0.12",
           "jsr:@std/assert@1",
-          "npm:@modelcontextprotocol/ext-apps@2.0.4",
+          "npm:@modelcontextprotocol/ext-apps@2.2.0",
           "npm:@preact/signals@2.11.4",
           "npm:highlight.js@11",
           "npm:preact@^11.2.0",
@@ -5412,10 +5408,10 @@
       },
       "packages/queue": {
         "dependencies": [
-          "jsr:@fedify/amqp@^2.4.6",
-          "jsr:@fedify/denokv@^2.4.6",
-          "jsr:@fedify/fedify@^2.4.6",
-          "jsr:@fedify/redis@^2.4.6",
+          "jsr:@fedify/amqp@^2.4.7",
+          "jsr:@fedify/denokv@^2.4.7",
+          "jsr:@fedify/fedify@^2.4.7",
+          "jsr:@fedify/redis@^2.4.7",
           "jsr:@std/assert@1",
           "jsr:@std/async@1",
           "npm:zod@^4.6.7"
@@ -5500,7 +5496,7 @@
         "packageJson": {
           "dependencies": [
             "npm:@opentelemetry/api@^1.10.0",
-            "npm:@opentelemetry/instrumentation@0.302.0",
+            "npm:@opentelemetry/instrumentation@0.303.0",
             "npm:@orpc/client@2.0.0-beta.55",
             "npm:@orpc/contract@2.0.0-beta.55",
             "npm:@orpc/opentelemetry@2.0.0-beta.55",

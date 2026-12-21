@@ -4,9 +4,9 @@ import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-asyn
 import {
   AlwaysOffSampler,
   AlwaysOnSampler,
-  BasicTracerProvider,
   ParentBasedSampler,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { createPostgresOutboxNotifier } from '../commands-postgres.ts';
 
 function parent(traceId: string, spanId: string, traceFlags: number) {
@@ -33,7 +33,7 @@ async function checkQueue(
 ) {
   const manager = new AsyncLocalStorageContextManager();
   if (!options.disabled) assert(context.setGlobalContextManager(manager.enable()));
-  const provider = new BasicTracerProvider({
+  const provider = new TracerProvider({
     sampler: new ParentBasedSampler({
       root: options.rootsOff ? new AlwaysOffSampler() : new AlwaysOnSampler(),
     }),

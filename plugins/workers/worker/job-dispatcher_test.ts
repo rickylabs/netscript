@@ -29,14 +29,14 @@ import type {
   WorkerTaskResult,
 } from './worker-options.ts';
 import { createWorkerPool, type WorkerPool } from './job-runner-pool.ts';
-import { context as otelContext, propagation, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context as otelContext, propagation, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import { createDefaultTaskExecutor } from '@netscript/plugin-workers-core/executor';
 import { getParentContextFromHeaders } from '@netscript/telemetry/context';
 
@@ -690,8 +690,8 @@ Deno.test({
 Deno.test('direct job dispatch isolates untraced runs and honors message parents under an active worker', async () => {
   const restore = installTracePropagation();
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   trace.setGlobalTracerProvider(provider);
   try {

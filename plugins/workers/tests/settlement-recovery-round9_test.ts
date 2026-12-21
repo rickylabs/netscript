@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { metrics } from 'npm:@opentelemetry/api@^1.9.1';
+import { metrics } from 'npm:@opentelemetry/api@^1.10.0';
 import {
   type AtomicCheck,
   type AtomicMutation,

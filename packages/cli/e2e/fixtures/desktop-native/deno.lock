@@ -559,10 +559,10 @@
       },
       "jsr:@netscript/queue@0.0.12": {
         "dependencies": [
-          "jsr:@fedify/amqp@^2.4.6",
-          "jsr:@fedify/denokv@^2.4.6",
-          "jsr:@fedify/fedify@^2.4.6",
-          "jsr:@fedify/redis@^2.4.6",
+          "jsr:@fedify/amqp@^2.4.7",
+          "jsr:@fedify/denokv@^2.4.7",
+          "jsr:@fedify/fedify@^2.4.7",
+          "jsr:@fedify/redis@^2.4.7",
           "jsr:@std/assert@1",
           "jsr:@std/async@1"
         ]

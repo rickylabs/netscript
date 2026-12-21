@@ -35,7 +35,7 @@
     "@babel/parser": "7.29.9",
     "@durable-streams/client": "0.2.7",
     "@durable-streams/state": "0.3.2",
-    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
     "@opentelemetry/api": "^1.10.0",
     "@orpc/client": "2.0.0-beta.55",
     "@orpc/tanstack-query": "2.0.0-beta.55",

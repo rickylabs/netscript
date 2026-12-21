@@ -73,8 +73,10 @@ const telemetryImports = (JSON.parse(
 const sharedNpmImports = {
   'hono': telemetryImports.hono,
   'hono/route': telemetryImports['hono/route'],
-  '@opentelemetry/api': 'npm:@opentelemetry/api@^1.10.0',
-  '@opentelemetry/instrumentation': 'npm:@opentelemetry/instrumentation@0.302.0',
+  '@opentelemetry/api': `npm:@opentelemetry/api@${rootCatalog['@opentelemetry/api']}`,
+  '@opentelemetry/instrumentation': `npm:@opentelemetry/instrumentation@${
+    rootCatalog['@opentelemetry/instrumentation']
+  }`,
   '@opentelemetry/semantic-conventions': 'npm:@opentelemetry/semantic-conventions@1.45.0',
   '@orpc/client': `npm:@orpc/client@${rootCatalog['@orpc/client']}`,
   '@orpc/contract': `npm:@orpc/contract@${rootCatalog['@orpc/contract']}`,
