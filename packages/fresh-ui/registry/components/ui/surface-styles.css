@@ -1,7 +1,8 @@
-.ns-card,
+/* The theme's card frame wins even when the shared sheet loads last. */
+:where(.ns-card),
 .ns-panel {
   border-radius: var(--ns-radius-xl);
-  border: 1px solid var(--ns-border-hover);
+  border: var(--ns-border-width) solid var(--ns-border-hover);
   overflow: hidden;
 }
 
@@ -31,7 +32,7 @@
   & [data-scope='card'][data-part='root'],
   & [data-scope='panel'][data-part='root'] {
     border-radius: var(--ns-radius-card);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='card'][data-part='description'] {

@@ -57,14 +57,14 @@
   flex-direction: column;
   gap: var(--ns-space-3);
   padding: var(--ns-space-4);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-lg);
   background: var(--ns-card);
 }
 
 /* Table: bordered container with a raised header band and hairline row dividers. */
 :where(.ns-skeleton)[data-variant='table'] {
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-lg);
   background: var(--ns-card);
   overflow: hidden;
@@ -79,7 +79,7 @@
 }
 
 .ns-skeleton__table-row + .ns-skeleton__table-row {
-  border-top: 1px solid var(--ns-border);
+  border-top: var(--ns-border-width) solid var(--ns-border);
 }
 
 :where(.ns-skeleton__table-row)[data-type='header'] {

@@ -226,11 +226,11 @@
   }
 
   & [data-scope='stats-grid'][data-part='card'][data-variant='default'] {
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='stats-grid'][data-part='body'] {
-    padding: var(--ns-card-padding) 0;
+    padding: var(--ns-card-padding) var(--ns-kpi-pad-x, 0);
     gap: var(--ns-space-2);
   }
 

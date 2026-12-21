@@ -11,6 +11,7 @@ import type {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { DEFAULT_ICON_LIBRARY } from './catalog.ts';
 import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
+import { CORNER_SETTINGS } from './shape-choices.ts';
 
 /** A theme and the settings that differ from it. Colors are in hex. */
 export interface Look {
@@ -108,8 +109,7 @@ export function switchTheme(
 }
 
 /**
- * Change one setting. An own brand color also decides the color for dark mode, so a lock on that one
- * writes its present value down.
+ * Keep the displayed value of a locked setting when its source changes.
  */
 export function changeSetting(
   look: Look,
@@ -118,8 +118,13 @@ export function changeSetting(
   locks: ReadonlySet<PartName>,
   shown: ShownValue,
 ): Look {
-  const kept = name === 'primary' && locks.has('primary-dark') && !look.settings['primary-dark']
-    ? withSetting(look, 'primary-dark', shown('primary-dark'))
-    : look;
-  return withSetting(kept, name, value);
+  let next = look;
+  const keep = (part: ThemeSettingName): void => {
+    if (locks.has(part) && !look.settings[part]) next = withSetting(next, part, shown(part));
+  };
+  if (name === 'primary') keep('primary-dark');
+  if (name === 'corners' && value !== (look.settings.corners ?? '')) {
+    CORNER_SETTINGS.slice(1).forEach(keep);
+  }
+  return withSetting(next, name, value);
 }

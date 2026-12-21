@@ -240,6 +240,14 @@
   `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types.
   `BrandThemeResult.similarErrors` lists the modes where brand and error colors may look alike.
   `suggestedErrors` names a candidate palette when one improves the result across both modes.
+- Add `corners`, `card-corners`, `button-corners`, `field-corners`, `density`, `shadows`, `borders` and
+  `lines` to `ThemeSettings`, `THEME_SETTINGS` and `ui:theme`. `corners` (`sharp`, `small`, `medium`,
+  `large`, `round`) counts for every part, and the next three change one of them. `density` (`dense`,
+  `compact`, `comfortable`, `chunky`, `airy`) sets heights and spaces. `shadows` (`none`, `menus`,
+  `soft`, `float`, `deep`, `offset`, `block`), `borders` (`thin`, `medium`, `thick`) and `lines`
+  (`quiet`, `clear`, `ink`) set the edges. The input `radius` is the earlier name of `corners`.
+- Components draw their borders with `--ns-border-width` instead of `1px`, so a theme can set the
+  width for all of them.
 - Add the font settings `body`, `heading`, `label-font` and `number-font` to `ThemeSettings`,
   `THEME_SETTINGS` and `ui:theme` (`--body`, `--heading`, `--label-font`, `--number-font`), for
   example `ns2_studio-cloud.body-figtree.heading-newsreader`. The options of `generateBrandTheme` are

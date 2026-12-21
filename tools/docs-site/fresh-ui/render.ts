@@ -23,8 +23,8 @@ const fence = (value: string, language: string): string =>
 const heading = (title: string): string =>
   `<h2 id="${title.toLowerCase().replaceAll(' ', '-')}">${title}</h2>`;
 /** Stylesheet and script of every page with a live preview. */
-export const PREVIEW_ASSETS: string =
-  `<link rel="stylesheet" href="${PREVIEW_ROOT}docs.css"><script type="module" src="${PREVIEW_ROOT}js/builder.js"></script>`;
+export const previewAssets = (script: 'builder' | 'reference'): string =>
+  `<link rel="stylesheet" href="${PREVIEW_ROOT}docs.css"><script type="module" src="${PREVIEW_ROOT}js/${script}.js"></script>`;
 
 function preview(name: string): string {
   return `<p><a href="${PREVIEW_ROOT}preview/?component=${
@@ -67,7 +67,7 @@ export function componentUsage(page: ComponentPage, catalog: ComponentCatalog): 
 function componentContent(page: ComponentPage, catalog: ComponentCatalog): string {
   const contract = page.contract;
   const usage = componentUsage(page, catalog);
-  return PREVIEW_ASSETS + `<h1>${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
+  return previewAssets('reference') + `<h1>${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
     `<p><a href="${COMPONENT_ROOT}">All components</a> · <a href="/create/">Theme builder</a> · <a href="https://github.com/rickylabs/netscript/blob/main/${page.source}">Implementation source</a></p>` +
     heading('Live preview') + preview(page.name) +
     (page.name.startsWith('desktop-')

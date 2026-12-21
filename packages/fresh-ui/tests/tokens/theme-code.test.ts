@@ -24,7 +24,7 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
   }
   assertEquals(
     parseThemeCode(
-      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.body-figtree.heading-newsreader.label-font-space-mono.number-font-geist-mono.icons-sharp',
+      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.body-figtree.heading-newsreader.label-font-space-mono.number-font-geist-mono.corners-sharp.card-corners-large.button-corners-round.field-corners-small.density-airy.shadows-offset.borders-thick.lines-ink.icons-sharp',
     ),
     {
       theme: 'studio-cloud',
@@ -42,6 +42,14 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
         heading: 'newsreader',
         'label-font': 'space-mono',
         'number-font': 'geist-mono',
+        corners: 'sharp',
+        'card-corners': 'large',
+        'button-corners': 'round',
+        'field-corners': 'small',
+        density: 'airy',
+        shadows: 'offset',
+        borders: 'thick',
+        lines: 'ink',
         icons: 'sharp',
       },
     },
@@ -67,11 +75,11 @@ Deno.test('equal choices give equal codes', () => {
   assertEquals(parseThemeCode('ns2_tonal.scheme-device'), { theme: 'tonal', settings: {} });
 
   const full =
-    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.body-figtree.heading-newsreader.label-font-space-mono.number-font-geist-mono.icons-sharp';
+    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.body-figtree.heading-newsreader.label-font-space-mono.number-font-geist-mono.corners-sharp.card-corners-large.button-corners-round.field-corners-small.density-dense.shadows-block.borders-thick.lines-ink.icons-sharp';
   assertEquals(
     formatThemeCode(
       parseThemeCode(
-        'ns2_studio-utility.icons-sharp.number-font-geist-mono.label-font-space-mono.heading-newsreader.body-figtree.errors-magenta.scheme-dark.topbar-brand.sidebar-dark.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
+        'ns2_studio-utility.icons-sharp.lines-ink.borders-thick.shadows-block.density-dense.field-corners-small.button-corners-round.card-corners-large.corners-sharp.number-font-geist-mono.label-font-space-mono.heading-newsreader.body-figtree.errors-magenta.scheme-dark.topbar-brand.sidebar-dark.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
       ),
     ),
     full,
@@ -92,6 +100,14 @@ Deno.test('equal choices give equal codes', () => {
       'heading',
       'label-font',
       'number-font',
+      'corners',
+      'card-corners',
+      'button-corners',
+      'field-corners',
+      'density',
+      'shadows',
+      'borders',
+      'lines',
       'icons',
     ],
   );
@@ -107,7 +123,42 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
       ['ns2_studio-cloud.primary-"; echo', 'small letters'],
       ['ns2_studio-cloud\n', 'small letters'],
       ['ns2_studio-sky', 'no theme "studio-sky". Themes: ns-one, '],
-      ['ns2_studio-cloud.corners-large', 'no setting "corners-large". Settings: primary, '],
+      ['ns2_studio-cloud.unknown-large', 'no setting "unknown-large". Settings: primary, '],
+      [
+        'ns2_studio-cloud.corners-pill',
+        '"pill" is not a value of "corners". It takes one of sharp, small, medium, large, round.',
+      ],
+      [
+        'ns2_studio-cloud.card-corners-pill',
+        '"pill" is not a value of "card-corners". It takes one of sharp, small, medium, large, round.',
+      ],
+      [
+        'ns2_studio-cloud.button-corners-pill',
+        '"pill" is not a value of "button-corners". It takes one of sharp, small, medium, large, round.',
+      ],
+      [
+        'ns2_studio-cloud.field-corners-pill',
+        '"pill" is not a value of "field-corners". It takes one of sharp, small, medium, large, round.',
+      ],
+      [
+        'ns2_studio-cloud.density-tight',
+        '"tight" is not a value of "density". It takes one of dense, compact, comfortable, chunky, airy.',
+      ],
+      [
+        'ns2_studio-cloud.shadows-hard',
+        '"hard" is not a value of "shadows". It takes one of none, menus, soft, float, deep, offset, block.',
+      ],
+      [
+        'ns2_studio-cloud.borders-heavy',
+        '"heavy" is not a value of "borders". It takes one of thin, medium, thick.',
+      ],
+      [
+        'ns2_studio-cloud.lines-bold',
+        '"bold" is not a value of "lines". It takes one of quiet, clear, ink.',
+      ],
+      ['ns2_studio-cloud.corners', '"corners" has no value. It takes one of sharp, '],
+      ['ns2_studio-cloud.card-corners', '"card-corners" has no value. It takes one of sharp, '],
+      ['ns2_studio-cloud.corners-small.corners-large', '"corners" is in the code twice'],
       ['ns2_studio-cloud.primary', '"primary" has no value. It takes a color with six hex digits'],
       ['ns2_studio-cloud.primary-red', '"red" is not a value of "primary". It takes a color'],
       ['ns2_studio-cloud.primary-dark-fff', '"fff" is not a value of "primary-dark"'],

@@ -35,8 +35,7 @@ export async function readAppThemeCode(root: string, fs: FileSystemPort): Promis
       `${aliases.assets}/tokens.css has brand settings that are not recorded, so the code does not hold them. Run \`netscript ui:theme\` with these settings again.`,
     );
   }
-  const { radius, font, ...brand } = settings ?? {};
-  if (radius) notes.push(`A code cannot hold the corner radius yet: ${radius}.`);
+  const { font, ...brand } = settings ?? {};
   if (font) notes.push(`A code cannot hold a custom font stack: ${font}.`);
   const icons = THEME_SETTINGS.find(({ name }) => name === 'icons')?.values?.includes(iconLibrary);
   if (!icons) notes.push(`A code cannot hold the icon set "${iconLibrary}".`);

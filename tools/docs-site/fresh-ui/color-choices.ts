@@ -1,10 +1,15 @@
 /** Labels for the static color controls and the choices loaded on shuffle. */
 import {
   THEME_AREA_SURFACES,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_INITIAL_SCHEMES,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
   type ThemeGroundPreset,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
@@ -43,6 +48,13 @@ export const AREA_CHOICES: readonly SurfaceChoice[] = THEME_AREA_SURFACES.map(na
 export const SCHEME_CHOICES: readonly SurfaceChoice[] = THEME_INITIAL_SCHEMES.map(named);
 /** Colors of errors and delete buttons. */
 export const ERROR_CHOICES: readonly SurfaceChoice[] = THEME_ERROR_PALETTES.map(named);
+
+/** Values of each shape setting. */
+export const CORNER_CHOICES: readonly SurfaceChoice[] = THEME_CORNER_PRESETS.map(named);
+export const DENSITY_CHOICES: readonly SurfaceChoice[] = THEME_DENSITY_PRESETS.map(named);
+export const SHADOW_CHOICES: readonly SurfaceChoice[] = THEME_SHADOW_PRESETS.map(named);
+export const BORDER_CHOICES: readonly SurfaceChoice[] = THEME_BORDER_PRESETS.map(named);
+export const LINE_CHOICES: readonly SurfaceChoice[] = THEME_LINE_PRESETS.map(named);
 
 /** Brand colors to choose from in the builder. A color picker and a field take every other color. */
 export const BRAND_CHOICES = [

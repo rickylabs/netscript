@@ -107,7 +107,8 @@ export async function buildAppTokens(
   const contents = outputFiles.map((name) => result.files[name]);
   const warnings: string[] = [];
   const tokensIndex = outputFiles.indexOf('tokens.css');
-  let fontImports: readonly string[] | undefined;
+  // What the brand block of the app says about its fonts and its density.
+  let own: { readonly fontImports?: readonly string[]; readonly density?: string } = {};
   if (
     input.preserveExistingTokensCss !== false &&
     tokensIndex !== -1 &&
@@ -133,15 +134,16 @@ export async function buildAppTokens(
       );
     } else if (preserved.css !== undefined) {
       contents[tokensIndex] = preserved.css;
-      fontImports = preserved.fontImports;
+      const { fontImports, density } = preserved;
+      own = { ...(fontImports ? { fontImports } : {}), ...(density ? { density } : {}) };
     }
   }
   const presetIndex = outputFiles.indexOf(TOKEN_PRESET_FILE);
   if (presetIndex !== -1) {
     // The start mode belongs to the app. No token holds it, so a build would drop it.
     const scheme = await readStartMode(resolvedOutputs[presetIndex].path, fs);
-    if (fontImports || scheme) {
-      const rebuilt = { ...JSON.parse(contents[presetIndex]), scheme, fontImports };
+    if (scheme || Object.keys(own).length > 0) {
+      const rebuilt = { ...JSON.parse(contents[presetIndex]), scheme, ...own };
       contents[presetIndex] = `${JSON.stringify(rebuilt, null, 2)}\n`;
     }
   }

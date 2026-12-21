@@ -14,7 +14,7 @@ async function run(...args: string[]): Promise<{ lines: string[]; warnings: stri
       ['tokens.config.json', { version: 1, preset: 'studio-cloud' }],
       ['components.json', {
         iconLibrary: 'sharp',
-        settings: { primary: '#0f7a5a', radius: 'soft' },
+        settings: { primary: '#0f7a5a', radius: 'soft', font: 'Inter' },
       }],
       ['assets/theme-preset.json', { id: 'studio-cloud' }],
     ] as const
@@ -37,8 +37,8 @@ async function run(...args: string[]): Promise<{ lines: string[]; warnings: stri
 }
 
 Deno.test('ui:preset read prints the code alone and reports what a code cannot hold', async () => {
-  const code = 'ns2_studio-cloud.primary-0f7a5a.icons-sharp';
-  const notes = ['A code cannot hold the corner radius yet: soft.'];
+  const code = 'ns2_studio-cloud.primary-0f7a5a.corners-large.icons-sharp';
+  const notes = ['A code cannot hold a custom font stack: Inter.'];
   assertEquals(await run('read'), { lines: [code], warnings: notes });
   const { lines, warnings } = await run('read', '--json');
   assertEquals(JSON.parse(lines[0]), { code, notes });

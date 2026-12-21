@@ -1,6 +1,6 @@
 .ns-stats-grid[data-joined='false'] {
   & > .ns-card[data-variant='default'] {
-    border: 0;
+    border: var(--ns-frame, 0);
     border-radius: var(--ns-bloom-radius-widget, var(--ns-radius-card));
     box-shadow: none;
     position: relative;
@@ -80,7 +80,6 @@
   }
 }
 
-/* Keep actions unclipped. */
 @container (width >= 58rem) {
   .ns-stats-grid[data-columns='4'][data-joined='false']:has(> :nth-child(4):last-child .ns-stats-grid__badge button) {
     grid-template-columns: minmax(0, 348fr) minmax(0, 280fr) minmax(14rem, 248fr);

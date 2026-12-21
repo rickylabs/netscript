@@ -65,7 +65,7 @@
     max-width: 100vw;
     max-height: 100dvh;
     padding: 0;
-    border: 1px solid var(--ns-border-subtle);
+    border: var(--ns-border-width) solid var(--ns-border-subtle);
     background: var(--ns-card);
     color: inherit;
     box-shadow: var(--ns-shadow-lg);
@@ -281,7 +281,7 @@
   & > :is([role='menu'],[data-part='custom-panel']) {
     display: grid;
     background: var(--ns-card);
-    border: 1px solid var(--ns-border);
+    border: var(--ns-border-width) solid var(--ns-border);
     border-radius: var(--ns-radius-card);
     box-shadow: var(--ns-shadow-sm);
     & > button {
@@ -333,7 +333,7 @@
     min-height: 44px;
     color: var(--ns-fg);
     background: var(--ns-card);
-    border: 1px solid var(--ns-border-control);
+    border: var(--ns-border-width) solid var(--ns-border-control);
     padding-inline: var(--ns-space-2);
     border-radius: var(--ns-radius-input);
     font: inherit;
