@@ -74,3 +74,8 @@ The draft remains at `c3049b259` until independent slice review.
 The supervisor passed `2ec455f4b`. The subsequent [type and lifecycle
 corrections](worklog.md#slice-3-review-and-follow-up) require a new
 independent recheck. The original decision covers the earlier head only.
+
+[Revised reconciliation](worklog.md#slice-3-revised-reconciliation) covers
+`6a0f07df5` and `b51e88df2`. All 46 package tests passed. The [local Utility
+suite](worklog.md#full-utility-browser-result) passed separately on the map repair.
+Require supervisor approval on the revised slice before updating the draft.

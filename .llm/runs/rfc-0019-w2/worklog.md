@@ -337,3 +337,18 @@ the measured head and `2ec455f4b`. Local `docs-map-browser/SHA256SUMS` covers
 the command output, gate receipt and full child report. Its SHA-256 is
 `44e0f61b5c1fc4cdf6840091a03ffa739eee3ec1fb3f5cedfe411e19871461cb`.
 This local check is separate from hosted CI.
+
+### Slice 3 revised reconciliation
+
+The shared sync at `6a0f07df5` found no later `next` than `cf50db540`.
+The complete regeneration in `b51e88df2` changed only the hooks and telemetry
+rows in MCP's export corpus. Package tree `89af18606b1f9f01f68d00a3c7d1bb376f08f4a1`
+is identical at both revisions. All four entry points and 46 tests passed
+again. The dry run matched all 24 expected files exactly. MCP's 434 paths
+and 12,316 symbols, publish assets and Aspire parity passed. The separate
+review-thread check saw zero threads on the existing draft.
+
+Local `slice3-recheck/SHA256SUMS` covers 39 files including the failing
+example, native assignment and phase tests, the workspace control and the
+direct probe. SHA-256 `ef5664f14bb897181b41f3cf5f0831ce7b8b1a7c2376188a744634c5799cd3ce`.
+The new review covers this repair on top of the initial slice decision.
