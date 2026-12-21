@@ -23,7 +23,8 @@ per-task runtime config, or in an environment variable that the worker entrypoin
 
 ## Prerequisites
 
-- The workers plugin, installed with `netscript plugin install @netscript/plugin-workers`. For local
+- Install streams with `netscript plugin install streams`, then install workers with
+  `netscript plugin install @netscript/plugin-workers`. For local
   contributor samples, use
   `deno run -A packages/cli/bin/netscript-dev.ts plugin install worker --name workers --samples`.
   The workers API service, on its assigned port, enqueues; a separate background process executes.

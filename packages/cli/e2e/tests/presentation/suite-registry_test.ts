@@ -75,10 +75,10 @@ Deno.test('plugin suite includes all official plugin and generated-check gates',
   assertEquals(plugins.gates.map((gate) => gate.id), [
     GATE.PREFLIGHT_DENO,
     GATE.SCAFFOLD_INIT,
+    'scaffold.plugin.stream',
     'scaffold.plugin.worker',
     'scaffold.plugin.saga',
     'scaffold.plugin.trigger',
-    'scaffold.plugin.stream',
     'scaffold.plugin.auth',
     'scaffold.plugin.ai',
     GATE.SCAFFOLD_PLUGIN_AI_MCP,
@@ -99,10 +99,10 @@ Deno.test('true userland suite runs init, four no-samples plugin installs, asser
   assertEquals(userland.gates.map((gate) => gate.id), [
     GATE.PREFLIGHT_DENO,
     GATE.SCAFFOLD_INIT,
+    'scaffold.plugin.stream',
     'scaffold.plugin.worker',
     'scaffold.plugin.saga',
     'scaffold.plugin.trigger',
-    'scaffold.plugin.stream',
     GATE.USERLAND_INSTALL_ASSERTIONS,
     GATE.CLEANUP_USERLAND_SMOKE_ROOT,
   ]);
@@ -183,10 +183,10 @@ Deno.test('runtime suite includes full scaffold, database, runtime, and behavior
     gate.id === GATE.SCAFFOLD_DESIGN_PRODUCTION_EXCLUSION
   );
   const sixKindInstalls = [
+    'scaffold.plugin.stream',
     'scaffold.plugin.worker',
     'scaffold.plugin.saga',
     'scaffold.plugin.trigger',
-    'scaffold.plugin.stream',
     'scaffold.plugin.auth',
     'scaffold.plugin.ai',
   ];

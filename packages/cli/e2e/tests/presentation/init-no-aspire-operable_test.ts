@@ -197,6 +197,14 @@ Deno.test({
       assertStringIncludes(migrate, 'Applied migrations');
       assertStringIncludes(seed, 'Seeded 40 representative ProbeReceipt records');
       assertStringIncludes(status, 'Database schema is up to date!');
+
+      const rerun = await cli(project, ['db', 'seed']);
+      assertEquals(rerun.code, 0, rerun.output);
+      assertStringIncludes(
+        rerun.output,
+        'Kept existing ProbeReceipt records. No sample rows added.',
+      );
+      assertEquals(rerun.output.includes('Seeded 40'), false, rerun.output);
     } finally {
       await Deno.remove(targetPath, { recursive: true }).catch(() => {});
     }

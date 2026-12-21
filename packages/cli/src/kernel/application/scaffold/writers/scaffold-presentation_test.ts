@@ -7,13 +7,13 @@ const presentation = await import(`data:application/typescript,${encodeURICompon
 
 Deno.test('record controls retain real search and sorting when paging', () => {
   const request = new Request(
-    'https://app.test/records?search=%20Maya%20&status=paid&sortBy=amount&sortOrder=asc&page=2',
+    'https://app.test/records?search=%20Maya%20&status=active&sortBy=name&sortOrder=asc&page=2',
   );
   const query = presentation.scaffoldRecordQuery(request);
   assertEquals(query, {
     search: 'Maya',
-    status: 'paid',
-    sortBy: 'amount',
+    status: 'active',
+    sortBy: 'name',
     sortOrder: 'asc',
     page: 2,
   });
@@ -27,8 +27,8 @@ Deno.test('record controls retain real search and sorting when paging', () => {
   }, 3);
   const params = new URL(href, 'https://app.test').searchParams;
   assertEquals(params.get('search'), 'Maya');
-  assertEquals(params.get('status'), 'paid');
-  assertEquals(params.get('sortBy'), 'amount');
+  assertEquals(params.get('status'), 'active');
+  assertEquals(params.get('sortBy'), 'name');
   assertEquals(params.get('page'), '3');
   assertEquals(
     presentation.scaffoldRecordQuery(
@@ -38,10 +38,7 @@ Deno.test('record controls retain real search and sorting when paging', () => {
   );
 });
 
-Deno.test('presentation formats minor units, singular counts and locale dates without inventing data', () => {
-  assertEquals(presentation.scaffoldAmount(8990, 'USD', 'en-US'), '$89.90');
-  assertEquals(presentation.scaffoldAmount(8990, 'JPY', 'en-US'), '¥8,990');
-  assertEquals(presentation.scaffoldAmount(-8990, 'USD', 'en-US'), '-$89.90');
+Deno.test('presentation formats singular counts and locale dates without inventing data', () => {
   assertEquals(presentation.scaffoldRecordCount(1, 'en-US'), '1 record');
   assertEquals(presentation.scaffoldRecordCount(0, 'en-US'), '0 records');
   assertEquals(presentation.scaffoldInitials('  Maya  Rossi '), 'MR');
@@ -70,21 +67,18 @@ Deno.test('record page composes registry controls and canonical service route', 
   assertEquals(page.includes('appRoutes.examples.href() +'), false);
   const detail = readTemplateAssetSync(TEMPLATE_KEYS.appRecordRoute);
   assertStringIncludes(detail, 'DetailLayout');
-  assertStringIncludes(detail, 'scaffoldDate(record.updatedAt, locale, true)');
+  assertStringIncludes(detail, 'scaffoldDate(record.createdAt, locale, true)');
   assertEquals(detail.includes('Date.toString'), false);
 });
 
-Deno.test('CSV preserves negative numeric amounts while neutralizing formula-like text', () => {
+Deno.test('CSV protects neutral record fields from spreadsheet formulas', () => {
   const csv = presentation.scaffoldRecordsCsv([{
-    reference: '=SUM(A1:A2)',
-    ownerName: '\n+danger',
-    ownerEmail: '  @example',
-    status: 'refunded',
-    amount: -8990,
-    currency: 'USD',
+    id: '=SUM(A1:A2)',
+    name: '\n+danger',
+    createdAt: '  @example',
+    status: 'archived',
   }]);
-  assertStringIncludes(csv, '"-8990"');
-  assertEquals(csv.includes("'-8990"), false);
+  assertStringIncludes(csv, '"ID","Name","Status","Created"');
   assertStringIncludes(csv, '"\'=SUM(A1:A2)"');
   assertStringIncludes(csv, '"\'\n+danger"');
   assertStringIncludes(csv, '"\'  @example"');

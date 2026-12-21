@@ -54,6 +54,8 @@ export type WorkerCreateExecutionOptions = Readonly<{
   concept?: 'job' | 'task';
   /** Job or task identifier. */
   jobId: string;
+  /** Total attempts, including the initial execution. */
+  maxAttempts?: number;
   /** Topic associated with the execution. */
   topic: string;
   /** Trigger source (canonical {@link TriggerType} enum, not bare `string`). */

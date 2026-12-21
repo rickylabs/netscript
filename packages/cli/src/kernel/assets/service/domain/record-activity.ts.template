@@ -7,8 +7,7 @@ export interface RecordActor {
 /** Committed record fields needed by the optional activity publisher. */
 export interface ActivityRecord {
   readonly id: string | number;
-  readonly reference: string;
-  readonly updatedAt: string | Date;
+  readonly name: string;
 }
 
 /** The example feed is best effort; publisher failures must not undo committed writes. */

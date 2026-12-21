@@ -9,7 +9,7 @@ import type {
 } from './resource-slice-contract.ts';
 import {
   QUERY_RESULT_COMPONENTS,
-  QUERY_RESULT_TEMPLATE,
+  queryResultTemplate,
   querySuccessReturn,
   uiBarrelImport,
 } from '../ui/page/query-result-template.ts';
@@ -176,7 +176,7 @@ function renderVariables(
   const partialRoute = `/partials/${input.routeSegments.join('/')}/summary`;
   return {
     queryResultReturn: querySuccessReturn(presentation.amountUnit),
-    queryResultTemplate: QUERY_RESULT_TEMPLATE.trim(),
+    queryResultTemplate: queryResultTemplate(presentation.amountUnit).trim(),
     queryResultImports: uiBarrelImport(QUERY_RESULT_COMPONENTS),
     resource: input.resource,
     resourceCamelCase: input.resourceCamelCase,

@@ -1,5 +1,5 @@
 import { DenoGeneratedSourceFormatter } from '../../../../kernel/adapters/runtime/process/deno-generated-source-formatter.ts';
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { writeInstalledAuthFixture } from '../../../../../tests/installed-auth-fixture.ts';
 import { dirname, fromFileUrl, join, resolve } from '@std/path';
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
@@ -30,7 +30,15 @@ Deno.test('plugin install completion prints an explicitly pinned host port', asy
   assertEquals(installed, 'Installed stream plugin "streams" on port 61234.');
 });
 
-async function runStreamsInstall(hostPort?: number, browserTopology?: string): Promise<string[]> {
+Deno.test('the worker alias stops before writing a workspace without streams', async () => {
+  await runStreamsInstall(undefined, undefined, true);
+});
+
+async function runStreamsInstall(
+  hostPort?: number,
+  browserTopology?: string,
+  missingStreams = false,
+): Promise<string[]> {
   const projectRoot = await Deno.makeTempDir();
   const fs = new DenoFileSystem();
   const templateAdapter = new StringTemplateAdapter(fs);
@@ -71,20 +79,18 @@ async function runStreamsInstall(hostPort?: number, browserTopology?: string): P
     }
 
     const args = [
-      'stream',
-      '--name',
-      'streams',
+      missingStreams ? 'worker' : 'stream',
       '--no-db',
       '--no-samples',
       '--skip-confirmation',
       '--local-path',
-      join(REPOSITORY_ROOT, 'plugins', 'streams'),
+      join(REPOSITORY_ROOT, 'plugins', missingStreams ? 'workers' : 'streams'),
       '--project-root',
       projectRoot,
     ];
     if (hostPort !== undefined) args.push('--port', String(hostPort));
 
-    await createPluginInstallCommand({
+    const command = createPluginInstallCommand({
       resolveProjectRoot: () => Promise.resolve(projectRoot),
       print: (message) => messages.push(message),
       installPluginDependencies: {
@@ -99,7 +105,16 @@ async function runStreamsInstall(hostPort?: number, browserTopology?: string): P
         regenerateHelpers: () => Promise.resolve([]),
         generateRegistries: () => Promise.resolve([]),
       },
-    }).parse(args);
+    });
+    if (missingStreams) {
+      const settings = join(projectRoot, 'appsettings.json');
+      const before = await fs.readFile(settings);
+      await assertRejects(() => command.parse(args), Error, 'netscript plugin install streams');
+      assertEquals(await fs.readFile(settings), before);
+      assertEquals(await fs.exists(join(projectRoot, 'workers')), false);
+      return messages;
+    }
+    await command.parse(args);
 
     if (browserTopology) {
       assertEquals(
