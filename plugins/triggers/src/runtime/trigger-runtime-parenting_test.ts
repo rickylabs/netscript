@@ -1,11 +1,11 @@
 import { assertEquals, assertExists, assertNotEquals } from '@std/assert';
-import { context, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { defineWebhook, enqueueJob } from '@netscript/plugin-triggers-core/builders';
 import { defineJob } from '@netscript/plugin-workers-core';
 import type { JobMessage } from '@netscript/plugin-workers-core/runtime';
@@ -88,8 +88,8 @@ Deno.test('shared trigger processor follows each delivery instead of the worker 
   const manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   trace.setGlobalTracerProvider(provider);
   const tracer = provider.getTracer('trigger-parenting-test');

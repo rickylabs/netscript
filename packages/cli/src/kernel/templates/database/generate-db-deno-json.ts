@@ -126,7 +126,7 @@ export function generateDatabaseDenoJson(
       prisma: 'npm:prisma@^7.10.1',
       '@prisma/client': 'npm:@prisma/client@^7.10.1',
       '@prisma/instrumentation-contract': 'npm:@prisma/instrumentation-contract@^7.10.1',
-      '@opentelemetry/api': 'npm:@opentelemetry/api@^1.9.0',
+      '@opentelemetry/api': 'npm:@opentelemetry/api@^1.10.0',
       dotenv: 'npm:dotenv@^16.4.7',
       zod: 'npm:zod@^4.6.7',
       ...databaseImports,

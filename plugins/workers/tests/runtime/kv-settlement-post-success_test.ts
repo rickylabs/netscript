@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects } from '@std/assert';
 import { stub } from '@std/testing/mock';
-import { trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { BasicTracerProvider } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+import { trace } from 'npm:@opentelemetry/api@^1.10.0';
+import { TracerProvider } from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { DenoKvAdapter } from '@netscript/kv';
 import type { MessageContext } from '@netscript/queue';
 import { KvDeadLetterStore } from '@netscript/queue/adapters/kv-dead-letter-store';
@@ -143,7 +143,7 @@ Deno.test('unexpected post-success telemetry or logging error never marks execut
 });
 
 Deno.test('throwing OpenTelemetry state_update span event after job success never marks failed, dead-letters, releases claim, or nacks', async () => {
-  const provider = new BasicTracerProvider();
+  const provider = new TracerProvider();
   const activeSpan = provider.getTracer('post-success-test').startSpan('job.execute');
   const originalAddEvent = activeSpan.addEvent.bind(activeSpan);
   activeSpan.addEvent = ((name: string, attributesOrStartTime?: unknown, startTime?: unknown) => {

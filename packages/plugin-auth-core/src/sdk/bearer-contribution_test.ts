@@ -217,19 +217,19 @@ Deno.test('public SDK retry and server authentication keep credentials undisclos
     import.meta.url,
   );
   const authConfig = new URL('../../deno.json', import.meta.url);
-  const otelApiSpecifier = ['npm:', '@opentelemetry/api@^1.9.1'].join('');
+  const otelApiSpecifier = ['npm:', '@opentelemetry/api@^1.10.0'].join('');
   const otelContextSpecifier = [
     'npm:',
-    '@opentelemetry/context-async-hooks@^2.9.0',
+    '@opentelemetry/context-async-hooks@^3.2.0',
   ].join('');
   const otelTraceSpecifier = [
     'npm:',
-    '@opentelemetry/sdk-trace-base@^2.5.0',
+    '@opentelemetry/sdk-trace@^3.2.0',
   ].join('');
   const source = `
     import { context, trace } from ${JSON.stringify(otelApiSpecifier)};
     import { AsyncLocalStorageContextManager } from ${JSON.stringify(otelContextSpecifier)};
-    import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from ${
+    import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from ${
     JSON.stringify(otelTraceSpecifier)
   };
     import { oc } from '@orpc/contract';
@@ -244,7 +244,7 @@ Deno.test('public SDK retry and server authentication keep credentials undisclos
     const contextManager = new AsyncLocalStorageContextManager().enable();
     context.setGlobalContextManager(contextManager);
     const exporter = new InMemorySpanExporter();
-    const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+    const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
     trace.setGlobalTracerProvider(provider);
 
     const credential = Deno.env.get('S5_TEST_CREDENTIAL');

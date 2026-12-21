@@ -308,7 +308,13 @@ executor. The attribute builders and closed vocabularies live in `@netscript/tel
 
 ## SDK process ownership
 
-The opt-in `OtelSdkTracerProvider` observes SIGTERM to start bounded SDK shutdown and removes its
+The opt-in `OtelSdkTracerProvider` loads OpenTelemetry JS SDK 3.x packages dynamically
+(`@opentelemetry/sdk-trace`, `@opentelemetry/sdk-metrics`, `@opentelemetry/resources`,
+`@opentelemetry/core`, `@opentelemetry/context-async-hooks`, and
+`@opentelemetry/exporter-*-otlp-http`). Node consumers running the OpenTelemetry JS SDK 3.x and
+`@opentelemetry/instrumentation` line require Node 22.15 or newer.
+
+`OtelSdkTracerProvider` observes SIGTERM to start bounded SDK shutdown and removes its
 signal listeners before awaiting exporters. It does not terminate the process or select an exit
 code. NetScript service and child runtimes own termination after their work and resource drains.
 Standalone SDK embedders must compose a runtime or install their own signal/exit policy; explicit

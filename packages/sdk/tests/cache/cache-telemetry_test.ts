@@ -12,13 +12,13 @@ import {
   withSpan as withTelemetrySpan,
 } from '@netscript/telemetry/tracer';
 import { withContextAsync } from '@netscript/telemetry/context';
-import { context, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { CacheQuery } from '../../src/cache/cache-query.ts';
 import {
   type CacheProvider,
@@ -720,8 +720,8 @@ Deno.test('page/defer topology and the cache lookup chain share one trace', asyn
   const contextManager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(contextManager);
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   const tracer = provider.getTracer('cache-topology-test');
   const cache = new CacheQuery(

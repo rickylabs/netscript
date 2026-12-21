@@ -11,11 +11,11 @@ import {
 import type { StartedService } from '@netscript/service';
 import {
   AsyncLocalStorageContextManager,
-  BasicTracerProvider,
   context,
   propagation,
   SimpleSpanProcessor,
   trace,
+  TracerProvider,
   W3CTraceContextPropagator,
 } from './deps.ts';
 import { contract, ordersServiceBuilder } from './orders.ts';
@@ -24,23 +24,25 @@ import { caller, record, type State } from './utils.ts';
 context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 trace.setGlobalTracerProvider(
-  new BasicTracerProvider({
+  new TracerProvider({
     spanProcessors: [
       new SimpleSpanProcessor({
-        export(spans, done) {
-          for (const span of spans) {
-            record('span', {
-              name: span.name,
-              kind: span.kind,
-              trace: span.spanContext().traceId,
-              id: span.spanContext().spanId,
-              parent: span.parentSpanContext?.spanId,
-            });
-          }
-          done({ code: 0 });
-        },
-        shutdown() {
-          return Promise.resolve();
+        exporter: {
+          export(spans, done) {
+            for (const span of spans) {
+              record('span', {
+                name: span.name,
+                kind: span.kind,
+                trace: span.spanContext().traceId,
+                id: span.spanContext().spanId,
+                parent: span.parentSpanContext?.spanId,
+              });
+            }
+            done({ code: 0 });
+          },
+          shutdown() {
+            return Promise.resolve();
+          },
         },
       }),
     ],
