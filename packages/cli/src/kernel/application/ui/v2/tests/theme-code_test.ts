@@ -479,6 +479,40 @@ Deno.test('apply accepts local JSON and fragment links, and rejects invalid edit
   assertEquals(deps.fs.getFiles(), before);
 });
 
+for (const command of ['init', 'ui:apply']) {
+  Deno.test(`${command} keeps the theme base on a first install with component forms`, async () => {
+    const fs = new MemoryFileSystemAdapter();
+    const root = '/workspace/apps/demo';
+    await fs.writeFile(`${root}/deno.json`, '{}');
+    await fs.createDir(`${root}/routes`);
+    const deps = { fs, tokenEngine };
+    const preset = 'ns2_studio-cloud.buttons-keys';
+    if (command === 'init') {
+      await applyInitPreset(
+        { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset },
+        deps,
+      );
+    } else {
+      await applyUiPreset({ root, preset }, deps);
+    }
+    const styles = () => fs.readFile(`${root}/assets/styles.css`);
+    const plain = await app('ns2_studio-cloud');
+    const base = await plain.deps.fs.readFile('/app/assets/styles.css');
+    for (
+      const rule of ["@import 'tailwindcss'", './tokens.css', './theme-bridge.css', '@layer base']
+    ) {
+      assertStringIncludes(base, rule);
+    }
+    const first = await styles();
+    assert(first.startsWith(base + '/* netscript:component-forms */'));
+    assertStringIncludes(first, "[data-form-buttons='keys']");
+    await applyUiPreset({ root, preset }, deps);
+    assertEquals(await styles(), first);
+    await applyUiPreset({ root, preset: 'ns2_studio-cloud' }, deps);
+    assertEquals(await styles(), base);
+  });
+}
+
 Deno.test('component forms round trip through the app without a brand block, and only selected sheets ship', async () => {
   const { deps, apply, read, css, config } = await app();
   const { fs } = deps;

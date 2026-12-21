@@ -234,7 +234,6 @@ export async function writeBrandTheme(
     | 'target'
     | 'changed'
     | 'cssChanged'
-    | 'formsChanged'
     | 'presetTarget'
     | 'settings'
     | 'warnings'
@@ -307,7 +306,6 @@ export async function writeBrandTheme(
       );
     }
   }
-  const formsChanged = await syncFormStyles(project, fs, config.aliases.assets, forms);
   if (hasForms) {
     const shell = (await project.resolve('routes/_app.tsx')).path;
     if (!await fs.exists(shell) || !(await fs.readFile(shell)).includes('data-form-')) {
@@ -342,8 +340,7 @@ export async function writeBrandTheme(
 
   return {
     target,
-    changed: cssChanged || presetChanged || formsChanged,
-    formsChanged,
+    changed: cssChanged || presetChanged,
     cssChanged,
     presetTarget,
     warnings,
@@ -399,11 +396,25 @@ export async function applyBrandTheme(
     ...dependencies,
     fs: plan.fs,
   }, preserveCss);
+  const project = await createPathContainment(root, { fs: plan.fs });
+  const formsChanged = await syncFormStyles(
+    project,
+    plan.fs,
+    config.aliases.assets,
+    componentForms(result.settings),
+  );
   if (!dryRun) {
     await writeUiConfig(root, { ...config, settings: result.settings }, plan.fs);
     await plan.commit(dependencies.paths);
   }
   const kept = Object.keys(earlier).filter((name) => !(name in given));
   const replacedUnrecorded = !!state.unrecordedCss && result.cssChanged;
-  return { ...result, dryRun, kept, replacedUnrecorded };
+  return {
+    ...result,
+    changed: result.changed || formsChanged,
+    formsChanged,
+    dryRun,
+    kept,
+    replacedUnrecorded,
+  };
 }
