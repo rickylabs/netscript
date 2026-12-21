@@ -64,6 +64,16 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const errors = [];
+  const downloads = [];
+  // Pagefind also fetches shards from its worker. The window's resource timeline omits them.
+  context.on('response', (response) => {
+    const address = new URL(response.url());
+    if (
+      address.origin === new URL(url).origin && /\/pagefind\/|\/search[.-]/.test(address.pathname)
+    ) {
+      downloads.push(response.body().then((bytes) => ({ url: address.href, bytes: bytes.length })));
+    }
+  });
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (r) => {
     if (!r.ok()) errors.push(r.url());
@@ -103,6 +113,11 @@ try {
     console.log('Browser', cases.length - misses.length, 'of', cases.length, 'missed', misses);
     assert.deepEqual(misses, []);
   }
+  // A body-only result forces the worker to finish. A title or symbol hit alone cannot prove it.
+  await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'Start' });
+  await input.fill('workspace changes that affect');
+  await page.locator('a.ns-cmdk__item[href="' + base + 'upgrade/"]').waitFor();
+  await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'All' });
   await input.fill('definePage');
   await items.first().waitFor();
   await page.getByLabel('Lane', { exact: true }).selectOption({ label: 'Reference' });
@@ -118,12 +133,8 @@ try {
   assert.match(await page.locator('.ns-cmdk__sr-only[aria-live=polite]').innerText(), /result/);
   const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').analyze();
   assert.deepEqual(violations.map((v) => [v.id, v.nodes.map((n) => n.failureSummary)]), []);
-  const deferred = await page.evaluate(() =>
-    performance.getEntriesByType('resource').filter((r) => /pagefind|search[.-]/.test(r.name)).map(
-      (r) => ({ url: r.name, bytes: r.decodedBodySize }),
-    )
-  );
-  assert(deferred.some((r) => r.url.includes('/pagefind/')));
+  const deferred = await Promise.all(downloads);
+  assert(deferred.some((r) => r.url.includes('/pagefind/fragment/')));
   if (process.env.DOCS_SEARCH_REPORT) {
     await writeFile(process.env.DOCS_SEARCH_REPORT, JSON.stringify({ queries, deferred }));
   }
