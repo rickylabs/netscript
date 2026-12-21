@@ -4,10 +4,13 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-Use `@netscript/database/contracts` to handle database errors in a browser. On the server,
-accept only the port each operation needs. A repository can take a transaction handle without
-depending on the connection or driver. Existing Prisma applications can keep their adapters,
-generated clients and command stores.
+Handle database errors in the browser, scope transactions on the server and parse connection
+strings without loading a driver. Existing Prisma applications can keep their adapters and
+command stores.
+
+Use `@netscript/database/contracts` in the browser. On the server, accept only the port each
+operation needs. A repository can take a transaction handle without depending on the connection
+or driver.
 
 ```ts
 import { requireRow } from '@netscript/database/contracts';

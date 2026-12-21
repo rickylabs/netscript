@@ -94,3 +94,19 @@ to W3 and its concurrent SQL attribution proof belongs to W5.
 
 The full CLI runtime suite started on `94907f72f`. Its verdict, independent implementation
 review, hosted CI and thread checks belong on the PR before merge.
+
+## Hosted checks and reference repair
+
+The [independent implementation review](https://github.com/rickylabs/netscript/pull/3194)
+passed on `d3685f1d8`. The full local CLI run exited zero on `94907f72f` with 125 passes,
+zero failures and zero skips including `cleanup.aspire-stop`. The PR checklist stayed open
+until the run finished. The thread, migration and close gates then passed locally.
+
+Hosted CI caught two omissions in the local gate list. The README introduction was 313 bytes
+against a 250-byte JSR limit. The database reference omitted the five new subpaths. Shortened
+the introduction and documented browser errors, narrow ports, transaction lifetime and both
+new parsers. Regenerated the shipped docs bundle and its publish manifest. Only the database
+page and its listing changed inside the bundle. The tagline check passed on all 49 packages
+and plugins. Both edited documents had zero copy findings. Export drift, snippets, accuracy,
+site build, 54,083 links across 405 pages, caveats, source format tests, the package dry run
+and generated asset checks passed. Any updated PR head requires independent verification.

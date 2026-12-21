@@ -5,9 +5,9 @@ title: '@netscript/database'
 
 # `@netscript/database`
 
-Database adapter contracts, Prisma driver adapters, JSON extensions, tracing and schema tooling for
-NetScript. Use it to connect Prisma to PostgreSQL, SQL Server or MySQL, generate Zod schemas, run
-migrations, and persist command receipts and outbox rows.
+Use database ports to separate application code from the driver. Handle a missing record in the
+browser, bind a transaction to one server request or parse connection settings. Existing Prisma
+adapters support PostgreSQL, SQL Server and MySQL.
 
 ## Sub-path exports
 
@@ -15,11 +15,16 @@ migrations, and persist command receipts and outbox rows.
 | --- | --- | --- |
 | `@netscript/database` | `./mod.ts` | Root surface: [ports](#ports), PostgreSQL adapter, JSON helpers, instrumentation toggle ([root extras](#root-extras)). |
 | `@netscript/database/ports` | `./ports/mod.ts` | [Adapter contracts and shared types](#ports). |
+| `@netscript/database/contracts` | `./src/contracts/mod.ts` | [Browser-safe errors and row selection](#database-errors). |
+| `@netscript/database/ports/operations` | `./src/ports/operations.ts` | [Port inputs and results](#ports). |
+| `@netscript/database/runtime` | `./src/runtime/mod.ts` | [Server identity and transaction scopes](#transaction-scopes). |
 | `@netscript/database/adapters` | `./adapters/mod.ts` | [PostgreSQL adapter](#adapters) (default driver surface). |
 | `@netscript/database/adapters/postgres` | `./adapters/postgres.adapter.ts` | [PostgreSQL driver adapter and connection budgets](#postgresql-adapter). |
 | `@netscript/database/adapters/mssql` | `./adapters/mssql.adapter.ts` | [SQL Server driver adapter](#sql-server-adapter). |
 | `@netscript/database/adapters/mysql` | `./adapters/mysql.adapter.ts` | [MySQL driver adapter](#mysql-adapter). |
 | `@netscript/database/connection-strings/postgres` | `./connection-strings/postgres.ts` | [Dependency-free PostgreSQL connection-string normalization](#postgresql-connection-strings). |
+| `@netscript/database/connection-strings/mysql` | `./connection-strings/mysql.ts` | [MySQL connection settings](#mysql-and-sql-server-connection-strings). |
+| `@netscript/database/connection-strings/mssql` | `./connection-strings/mssql.ts` | [SQL Server connection settings](#mysql-and-sql-server-connection-strings). |
 | `@netscript/database/extensions` | `./extensions/mod.ts` | [Prisma JSON serialization extensions](#extensions). |
 | `@netscript/database/scripts` | `./scripts/mod.ts` | [Prisma/Zod codegen and migration runners](#scripts). |
 | `@netscript/database/tracing` | `./prisma-tracing.ts` | [Prisma OpenTelemetry tracing helpers](#tracing). |
@@ -29,7 +34,39 @@ migrations, and persist command receipts and outbox rows.
 | `@netscript/database/pg-fast` | `./pg-fast.ts` | [Opt-in high-throughput `postgres` client (`createPgFastClient`, PgBouncer-safe config)](#opt-in-pg-fast-client). |
 | `@netscript/database/testing` | `./testing/mod.ts` | [Mock adapter and shared port contract tests](#testing). |
 
+## Database errors
+
+Import `DbError` and `requireRow` from `@netscript/database/contracts` in the browser or on the
+server. The module loads no drivers. `requireRow(rows)` returns the first row. An empty array
+raises a `DbError` with code `db.query.not_found`, HTTP status 404 and RPC code `NOT_FOUND`.
+Use `nextAction` for guidance. If the commit outcome is unknown, check whether the change
+committed before retrying.
+
 ## Ports
+
+Import the smallest interface your operation needs from `@netscript/database/ports`.
+The `DbOperations` namespace groups the input and result types. You can also import those
+types individually from `@netscript/database/ports/operations`.
+
+| Port | Responsibility |
+| --- | --- |
+| `DbConnectionPort` | Read target capabilities and close the connection. |
+| `TransactionPort` | Run a callback with a `DbTransactionHandle`. |
+| `DbHealthPort` | Check readiness within a deadline. |
+| `MigrationPort` | Plan and apply migrations and check for drift. |
+| `SeedPort` | Run seed jobs for selected spaces. |
+| `DbCdcPort` | Deliver committed changes to a subscriber. |
+| `DbTelemetryPort` | Read aggregate query measurements. |
+
+### Transaction scopes
+
+At the server boundary, pass the verified tenant and actor to `withDbExecutionContext` from
+`@netscript/database/runtime`. The adapter creates one authority with `createTransactionScope`
+per transaction port. It checks the handle, connection and space before each operation.
+Only the current callback can use its handle. A copied or expired handle raises
+`db.tx.context_mismatch`. Await nested callbacks before using the parent handle again.
+
+### Existing adapter contracts
 
 Provider-agnostic adapter contracts, exported from the root and from `@netscript/database/ports`.
 
@@ -106,6 +143,18 @@ spellings, case-insensitively. Decimal ports are canonicalized (`Port=05432` bec
 Quoted delimiters and doubled quote escapes are preserved. Certificate settings and `SSL Mode=Allow`
 are refused. Generated Postgres modules and Prisma config inline this maintained implementation;
 their environment wrapper trims whitespace before conversion.
+
+### MySQL and SQL Server connection strings
+
+Both parsers accept ADO.NET key-value pairs. Supply the host, database, login and password.
+Quote values containing semicolons. The parsers reject unknown and duplicate keys, including
+aliases. Keep the returned settings private because they include the password.
+
+- `normalizeMysqlConnectionString` returns `MysqlConnectionSettings` with a default port of 3306.
+  If you supply `SslMode=VerifyFull`, the result includes `sslMode: 'verify-full'`.
+- `normalizeMssqlConnectionString` returns `MssqlConnectionSettings` with a default port of 1433.
+  It accepts `Server=tcp:db,1433` or a separate `Port` setting. Supplying both ports fails.
+  Encryption and certificate validation are on by default.
 
 ### SQL Server adapter
 
