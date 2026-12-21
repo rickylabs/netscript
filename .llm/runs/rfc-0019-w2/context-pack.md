@@ -55,3 +55,7 @@ map inventory and exercise both gates before updating the draft.
 The [System map repair](worklog.md#docs-explorer-repair) follows the approved
 slice without modifying the reviewed package. The local Pages preview and Utility
 browser results must be reconciled separately from hosted CI.
+
+The [integrated Explorer tests](worklog.md#docs-explorer-reconciliation) passed on
+`e2d56a770`. Record the full Utility receipt separately once it exits. After pushing
+the signed DTO slice and docs repair, continue with slice 3. Keep the draft open.

@@ -212,3 +212,26 @@ The browser check, lint and format wrappers passed. The docs app's 185 unit test
 the 31 database package tests, both database entry points, exports drift, snippets,
 utility tokens, caveats and 54,092 site links passed locally. Verify the end-to-end
 preview and browser results on this repair before pushing.
+
+### Docs explorer reconciliation
+
+The repaired preview at `099295244` completed `DOCS_PREVIEW=1 deno task --cwd apps/docs verify`.
+Its 768 HTML files and aliases passed all 257,014 internal links across 775 pages.
+Browser search found 15 of 15 symbols and 25 of 27 tasks, above the task minimum of 24.
+The two misses were `upgrade` and `migraton`.
+
+The shared helper integrated `cf50db540` (#3196) in `e2d56a770`. Both explorer
+files are identical to the repair. The database package and locks are identical to
+the slice 2 review. The integrated production DTO build again selected the emitted
+variant with zero forbidden imports. All 31 tests, doc lint, package check, quality,
+browser TypeScript wrappers, primary site links, exports drift, copy, tagline,
+MCP corpus, publish assets and Aspire parity passed. A supplemental Deno SQL check
+exercised smallint and safe bigint bounds with a varchar key.
+
+The Utility gate started at `e2d56a770`. Its preview now starts. The complete
+Explorer spec passed 20 cases against the gate's live servers on phone and
+desktop in light and dark themes, including selecting the new package. The full
+Utility suite is still running. Do not count the focused run as its result.
+The local `docs-map/SHA256SUMS` covers 32 files, SHA-256
+`bc9ffb2961235004bb6acdfdc2c7f2e8126b7e6e6a2ae82c1b905bd7f5e5f693`.
+The next draft update carries both the slice 2 signoff and the docs repair.
