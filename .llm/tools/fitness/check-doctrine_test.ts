@@ -25,9 +25,10 @@ Deno.test('doctrine root discovery equals the independently enumerated publishab
   const expected = await expectedDoctrineRoots(repoRoot);
   const actual = await discoverDoctrineRoots(repoRoot);
 
-  assertEquals(expected.length, 50);
+  assertEquals(expected.length, 51);
   assertEquals(actual, expected);
   assertEquals(actual.includes('packages/database-drizzle'), true);
+  assertEquals(actual.includes('packages/database-drizzle-postgres'), true);
   assertEquals(actual.includes('packages/fresh-runtime'), true);
   assertEquals(actual.includes('packages/plugin-streams-core'), true);
   assertEquals(actual.includes('packages/cli/e2e'), false);

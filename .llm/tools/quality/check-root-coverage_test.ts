@@ -143,11 +143,12 @@ Deno.test('live repository census and configured task coverage stay explicit', a
   const report = await checkRootCoverage();
 
   assertEquals(report.census, {
-    workspaceMembers: 52,
-    membersInsideBoundary: 51,
-    publishableMembersInsideBoundary: 49,
+    workspaceMembers: 53,
+    membersInsideBoundary: 52,
+    publishableMembersInsideBoundary: 50,
   });
   assert(report.publishableMembers.includes('packages/database-drizzle'));
+  assert(report.publishableMembers.includes('packages/database-drizzle-postgres'));
   assertEquals(report.excludedNonPublishableMembers, [
     { path: 'packages/bench', reason: 'publish:false' },
     { path: 'packages/cli/e2e', reason: 'publish:false' },

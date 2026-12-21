@@ -397,6 +397,7 @@ Measured 2026-12-21. This table uses the same 50 top-level paths as the verdict 
 | `packages/cron` | 2 — Integration |
 | `packages/database` | 2 — Integration |
 | `packages/database-drizzle` | 2 — Integration |
+| `packages/database-drizzle-postgres` | 2 — Integration |
 | `packages/devtools-core` | 1 — Small Contract |
 | `packages/directory-ldap` | 2 — Integration |
 | `packages/email` | 2 — Integration |

@@ -276,6 +276,7 @@ docs/site/reference/ai/skills.md	doc:public-page	S11	prose sweep + #1000 termino
 docs/site/reference/aspire/index.md	doc:aspire-dedicated	S11	version snippets must equal a fresh netscript init; parity phase 2 enforce
 docs/site/reference/cli/commands.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/config/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/database-drizzle-postgres/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/mcp/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin-ai/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin-notifications/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -913,6 +914,11 @@ packages/config/src/paths/mod.ts	config-schema	S4	AspireConfigSchema default →
 packages/config/src/public/mod.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/config/tests/schema/deploy_schema_test.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/config/tests/schema/netscript_config_test.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
+packages/database-drizzle-postgres/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-postgres/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-postgres/src/application/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-postgres/src/domain/capabilities.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database-drizzle-postgres/tests/postgres_unit_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/adapters/mssql.adapter.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
 packages/database/connection-strings/mssql.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected

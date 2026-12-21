@@ -7,7 +7,8 @@ title: '@netscript/database-drizzle'
 
 Use Drizzle on the server to describe the tables your application owns. Generate
 a Zod schema for the browser and review SQL changes before applying them. The
-[database ports](../database/index.md) define how an adapter reaches the database.
+[database ports](../database/index.md) define how an adapter reaches the database, and the
+[PostgreSQL Drizzle adapter](../database-drizzle-postgres/index.md) executes them against PostgreSQL 18.
 
 ## Sub-path exports
 

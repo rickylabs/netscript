@@ -19,13 +19,35 @@ interface Graph {
     dependencies?: Edge[];
   }[];
   redirects: Record<string, string>;
-  npmPackages: Record<string, { name: string; dependencies?: string[] }>;
+  npmPackages: Record<
+    string,
+    { name: string; localPath?: string; dependencies?: string[] }
+  >;
 }
 
 const pkg = new URL('../', import.meta.url);
 const src = new URL('src/', pkg).href;
 const root = fileURLToPath(new URL('../../', pkg));
 const manifest = JSON.parse(await Deno.readTextFile(new URL('deno.json', pkg)));
+const optionalPeersCache = new Map<string, Set<string>>();
+
+function optionalPeers(localPath?: string): Set<string> {
+  if (!localPath) return new Set();
+  const cached = optionalPeersCache.get(localPath);
+  if (cached) return cached;
+  const set = new Set<string>();
+  try {
+    const meta = JSON.parse(Deno.readTextFileSync(join(localPath, 'package.json')))
+      .peerDependenciesMeta as Record<string, { optional?: boolean }> | undefined;
+    for (const [name, info] of Object.entries(meta ?? {})) {
+      if (info?.optional) set.add(name);
+    }
+  } catch {
+    // Ignore packages without a readable local package.json
+  }
+  optionalPeersCache.set(localPath, set);
+  return set;
+}
 
 async function graph(entry: URL) {
   const command = await new Deno.Command(Deno.execPath(), {
@@ -43,7 +65,12 @@ async function graph(entry: URL) {
     assert(record, id);
     assertFalse(record.name === 'effect' || record.name.startsWith('@effect/'), id);
     if (record.name === 'drizzle-kit') assertEquals(entry.href, src + 'control-plane/mod.ts');
-    for (const sub of record.dependencies ?? []) visitNpm(sub);
+    const opt = optionalPeers(record.localPath);
+    for (const sub of record.dependencies ?? []) {
+      const subRec = data.npmPackages[sub];
+      if (subRec && opt.has(subRec.name)) continue;
+      visitNpm(sub);
+    }
   }
   function visit(id: string) {
     const resolved = data.redirects[id] ?? id;

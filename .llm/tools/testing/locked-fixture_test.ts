@@ -143,3 +143,29 @@ Deno.test('a dotenv 16 consumer remains on a compatible recorded version', async
     await Deno.remove(directory, { recursive: true });
   }
 });
+
+Deno.test('merging locks preserves source-local bare npm edges across conflicting major versions', async () => {
+  const reference = new URL(
+    '../../../packages/cli/tests/fixtures/postgres-normalizer/deno.lock',
+    import.meta.url,
+  );
+  const original = await Deno.readTextFile(reference);
+  const directory = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(
+      `${directory}/deno.json`,
+      JSON.stringify({
+        imports: { '@prisma/config': 'npm:@prisma/config@^7.10.1' },
+      }),
+    );
+    await prepareLockedFixture(directory, [], reference);
+    const lock = JSON.parse(await Deno.readTextFile(`${directory}/deno.lock`));
+    const prismaConfigDeps: string[] = lock.npm['@prisma/config@7.10.1']?.dependencies ?? [];
+    assert(prismaConfigDeps.includes('effect@3.20.0'));
+    assert(!prismaConfigDeps.includes('effect@4.2.0'));
+    assert(lock.npm['effect@3.20.0'] !== undefined);
+  } finally {
+    assertEquals(await Deno.readTextFile(reference), original);
+    await Deno.remove(directory, { recursive: true });
+  }
+});

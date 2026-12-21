@@ -1,0 +1,137 @@
+---
+layout: layouts/base.vto
+title: '@netscript/database-drizzle-postgres'
+---
+
+# `@netscript/database-drizzle-postgres`
+
+Connect NetScript spaces to PostgreSQL 18 over a pure TypeScript wire transport.
+Bind targets and spaces explicitly, enforce three-principal row-level security,
+run advisory-locked migrations, and isolate optional Effect bindings in a dedicated subpath.
+See [database ports](../database/index.md) for the kernel contracts and
+[Drizzle core](../database-drizzle/index.md) for space definitions, DTO schemas, hooks and telemetry.
+
+## Sub-path exports
+
+| Export | Entrypoint | Purpose |
+| --- | --- | --- |
+| `@netscript/database-drizzle-postgres` | `./mod.ts` | [Targets, databases, transactions and audited system access](#targets-and-transactions). |
+| `@netscript/database-drizzle-postgres/migrations` | `./src/migrations/mod.ts` | [Advisory-locked PostgreSQL migration store and port](#migrations). |
+| `@netscript/database-drizzle-postgres/extensions` | `./src/extensions/mod.ts` | [Vector, PostGIS and citext extension helpers](#extensions). |
+| `@netscript/database-drizzle-postgres/rls` | `./src/rls/mod.ts` | [Three-principal row-level security and catalog checks](#row-level-security). |
+| `@netscript/database-drizzle-postgres/effect` | `./src/effect/mod.ts` | [Optional Effect 4 runtime layer and fiber-scoped RLS](#effect-runtime). |
+| `@netscript/database-drizzle-postgres/testing` | `./src/testing/mod.ts` | [Template databases, rollbacks and test principals](#testing-kit). |
+
+## Targets and transactions
+
+Declare targets with `postgres` and bind spaces with `defineDatabase` or `defineAppDatabase`.
+Use `fromAspire` to read `ConnectionStrings__<target>` lazily and normalize ADO.NET key/value
+syntax without echoing credentials on failure.
+
+```ts
+import {
+  defineAppDatabase,
+  defineDbSpace,
+  fromAspire,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
+
+const orders = defineDbSpace('orders', { schema: {}, rls: { enabled: true } });
+const database = defineAppDatabase({
+  target: postgres({ connection: fromAspire('main'), max: 10 }),
+  space: orders,
+});
+```
+
+Each transaction checks out one physical connection, opens `BEGIN` (or a `SAVEPOINT` when nested),
+and checks `DbTransactionHandle` liveness before every query. On an RLS space, the adapter requires
+a non-empty `tenantId` in `DbExecutionContext` before checking out a connection, then runs
+`SET LOCAL ROLE netscript_app_tenant` and `SELECT pg_catalog.set_config('netscript.tenant_id', $1, true)`.
+On signal abort, timeout, lost socket or uncertain commit, the adapter closes the physical backend
+before releasing the slot back to the pool.
+
+`pipeline()` and `parallel()` refuse calls inside an active transaction with `db.tx.context_mismatch`
+and on RLS spaces with `db.capability.unsupported`.
+
+| Symbol | Purpose |
+| --- | --- |
+| `postgres`, `PostgresTargetOptions`, `PostgresTargetConfig` | Configure a PostgreSQL 18 target with connection source, pool limits, hooks, telemetry and tenant role. |
+| `fromAspire` | Read `ConnectionStrings__<target>` lazily and normalize URI or ADO.NET strings without leaking secrets. |
+| `defineDbSpace` | Re-exported helper that declares a validated space with schema, dependencies, views, extensions and migrations. |
+| `defineDatabase`, `PostgresDatabaseDefinition`, `PostgresDatabaseHandle` | Bind explicit targets and spaces at the composition root and open pooled connections on `connect()`. |
+| `defineAppDatabase`, `PostgresAppDatabaseConfig` | Single-space composition helper wrapping `defineDatabase` on a target defaulting to `main`. |
+| `PostgresSpaceHandle` | Per-space execution handle (`execute`, `pipeline`, `parallel`) exposed on `db.spaces`. |
+| `unwrapDrizzle` | Unwrap a lifetime-fenced Drizzle `PostgresDatabase` for one authorized space inside an active transaction. |
+| `postgresCapabilities` | Static verified `DbCapabilities` record for the PostgreSQL 18 pure TypeScript transport. |
+| `mapPostgresError` | Map driver errors, SQLSTATE codes, timeouts and lost commits into sanitized `DbError` instances without raw SQL or details. |
+| `createSystemDbCapability`, `SystemDbCapability`, `SystemDbRunOptions` | Run allowlisted cross-tenant operations with mandatory non-empty actor and fail-closed durable auditing. |
+| `createPostgresAuditSink`, `SystemDbAuditSink`, `SystemDbAuditEntry` | Commit durable audit records out-of-band via `outsideTransaction` so entries survive callback rollbacks. |
+
+## Migrations
+
+Use `createPostgresMigrationStore` or `createPostgresMigrationPort` with `migration_owner`
+credentials. `withLock` acquires a deterministic PostgreSQL session advisory lock from SHA-256 of
+the target name and terminates the backend if aborted or faulted so locks never linger on pooled
+connections. `inspect` reads `pg_catalog` without creating schemas or tables. `commit` runs DDL and
+writes `<space>.__ns_migrations` atomically, classifying a lost connection during `COMMIT` as
+`db.tx.unknown_commit_outcome` without retrying.
+
+| Symbol | Purpose |
+| --- | --- |
+| `createPostgresMigrationStore`, `PostgresMigrationStoreOptions` | Build a live PostgreSQL 18 `MigrationStore` with session advisory locking, extension checks and atomic commits. |
+| `createPostgresMigrationPort` | Combine `@netscript/database-drizzle/migrations` planning with `createPostgresMigrationStore`. |
+
+## Extensions
+
+Extension descriptors set `generatesCreateExtension: false`. Operators approve installation
+separately through the migration port.
+
+| Symbol | Purpose |
+| --- | --- |
+| `pgVectorExtension`, `PgExtensionConfig` | Bundle `vector`, `halfvec`, `sparsevec`, `bit`, Drizzle's six distance operators, custom similarity helpers and Zod DTO validators. |
+| `cosineSimilarity`, `l2Similarity` | Parameterized similarity helpers accepting arrays, literals or Drizzle `SQLWrapper` subqueries. |
+| `postgisExtension`, `GeoPoint`, `GeoEnvelope` | Bundle Drizzle's `geometry` column builder, spatial operators, Zod point validator and Kit exclusions for PostGIS system relations. |
+| `stSrid`, `stX`, `stY`, `stIntersects`, `stDWithin`, `stMakeEnvelope` | Parameterized PostGIS geometry expressions defaulting `ST_MakeEnvelope` to SRID 4326. |
+| `citextExtension`, `citext` | Bundle the case-insensitive `citext` column builder, `eqIgnoreCase` helper and Zod text validator. |
+
+## Row-level security
+
+NetScript separates PostgreSQL traffic into three principals: `migration_owner`, `tenant_runtime`
+(`NOSUPERUSER NOBYPASSRLS` with `SET` membership in `netscript_app_tenant`), and `replication_reader`.
+Run `verifyRlsPrincipals` at startup or after migrations to verify `pg_catalog` state fail-closed.
+
+| Symbol | Purpose |
+| --- | --- |
+| `TENANT_ROLE_NAME`, `TENANT_SETTING_KEY` | Canonical NOLOGIN role (`netscript_app_tenant`) and transaction-local setting (`netscript.tenant_id`). |
+| `tenantColumn`, `TenantColumnOptions` | Declare a non-null `tenant_id` column (`uuid` or `text`) defaulting to `current_setting('netscript.tenant_id', true)`. |
+| `tenantIsolation`, `TenantIsolationOptions` | Emit a permissive Drizzle `pgPolicy` enforcing both `USING` and `WITH CHECK` for `netscript_app_tenant`. |
+| `buildPrincipalProvisioningSql`, `PrincipalProvisioningOptions` | Generate idempotent, identifier-quoted DDL for roles, schema grants, table grants and `FORCE ROW LEVEL SECURITY`. |
+| `verifyRlsPrincipals`, `RlsVerificationOptions`, `RlsVerificationReport` | Audit runtime role flags, `SET` membership, `FORCE` RLS tables, `security_invoker=true` regular views and revoked cross-tenant materialized views. |
+
+## Effect runtime
+
+Import `@netscript/database-drizzle-postgres/effect` only in services that use Effect 4. Default
+entrypoints never load `effect` or `@effect/sql-pg`. Tenant identity flows through
+`DbExecutionContextService` in Effect fiber context rather than ambient `AsyncLocalStorage`.
+Because the Effect driver owns a separate `@effect/sql-pg` pool, mixing native Promise and Effect
+transactions fails closed with `db.tx.context_mismatch` in both directions.
+
+| Symbol | Purpose |
+| --- | --- |
+| `makeNetScriptEffectDbLayer`, `EffectDbConfig` | Build a scoped Effect `Layer` providing `NetScriptEffectDb` with typed `DbError` mapping. |
+| `NetScriptEffectDb`, `EffectDbClient`, `EffectDbTransaction` | Run queries, fenced transactions (`EffectDbTransaction.run`) and read `@effect/sql-pg` `poolStats()`. |
+| `DbExecutionContextService`, `withEffectDbExecutionContext` | Bind verified tenant and actor identity per Effect fiber for fail-closed RLS enforcement. |
+| `EffectDbQueryOptions`, `EffectDbSpaceSelection` | Per-operation RLS and space metadata options. |
+| `EFFECT_TX_PROBE_NAME` | Global active-store probe name used to refuse mixed Promise and Effect ambient transactions. |
+| `EffectProgram`, `EffectLayer`, `EffectService` | Typed Effect computation, layer and service key aliases preserving full inference under isolated declarations. |
+
+## Testing kit
+
+Use `@netscript/database-drizzle-postgres/testing` against a real PostgreSQL 18 server.
+
+| Symbol | Purpose |
+| --- | --- |
+| `createTestDatabase`, `TestDatabaseOptions`, `TestDatabaseHandle` | Create a disposable PostgreSQL database (optionally cloning a `TEMPLATE`) and terminate/drop it on `drop()` or `await using`. |
+| `withRollback` | Run a test inside a real transaction, return its resolved value and unconditionally roll back. |
+| `withDbExecutionContext` | Re-exported helper binding verified tenant and actor identity for one test operation. |
+| `provisionTestPrincipals`, `TestPrincipalsOptions`, `TestPrincipalsHandle` | Provision isolated per-run `tenant_runtime` and `replication_reader` login roles with random passwords and deterministic cleanup. |

@@ -1,0 +1,55 @@
+/** Row result returned by a physical PostgreSQL query. */
+export interface PostgresQueryResult<Row = Record<string, unknown>> {
+  readonly rows: readonly Row[];
+  readonly rowCount: number | null;
+  readonly command?: string | null;
+}
+
+/** Query dispatch options accepted by a physical PostgreSQL client. */
+export interface PostgresQueryOptions {
+  readonly mode?: 'object' | 'array';
+  readonly signal?: AbortSignal;
+  readonly timeout?: number;
+}
+
+/** Narrow physical PostgreSQL connection port. */
+export interface PostgresClientPort {
+  /** Underlying driver connection token used for identity binding and Drizzle construction. */
+  readonly rawConnection: object;
+  /** Backend process identifier when reported by the server. */
+  readonly backendPid: number | undefined;
+  /** True when the physical connection is currently closed. */
+  readonly closed: boolean;
+  /** True when the physical connection is currently inside or failed in a transaction. */
+  readonly inTransaction: boolean;
+  /** Execute a parameterized SQL statement on this physical connection. */
+  query<Row = Record<string, unknown>>(
+    sql: string,
+    params?: readonly unknown[],
+    options?: PostgresQueryOptions,
+  ): Promise<PostgresQueryResult<Row>>;
+  /** Execute a parameterized query with Drizzle's per-connection instrumentation, when enabled. */
+  runInstrumented<T>(
+    operationName: string,
+    scope: { readonly rlsActive: boolean; readonly txDepth: number },
+    work: () => PromiseLike<T>,
+  ): Promise<T>;
+  /** Physically destroy this connection so the pool never reuses its backend. */
+  destroy(): Promise<void>;
+}
+
+/** Narrow physical PostgreSQL connection pool port. */
+export interface PostgresPoolPort {
+  /** Logical target identifier. */
+  readonly target: string;
+  /** Current pool size metrics snapshot. */
+  poolCounts(): { readonly connections: number; readonly pendingRequests: number };
+  /** Check out one dedicated physical connection. */
+  acquire(signal?: AbortSignal): Promise<PostgresClientPort>;
+  /** Return a clean connection (or reclaim a destroyed connection) to the pool. */
+  release(client: PostgresClientPort): void;
+  /** Execute work on an independent connection outside any active transaction. */
+  outsideTransaction<T>(work: (client: PostgresClientPort) => Promise<T>): Promise<T>;
+  /** Close all connections in the pool cleanly. */
+  end(): Promise<void>;
+}
