@@ -6,8 +6,11 @@
 
 **The generated chat route is unauthenticated.** Protect it with the
 [session guard](../../docs/site/reference/plugin-ai/index.md#protect-the-chat-route) before
-deployment. The starter sends a single turn, keeps no session history and limits each request
-to 64 KiB. It uses the default model for any model outside `AI_MODELS`. Run
+deployment.
+
+The starter sends a single turn, keeps no session history and limits each request to 64 KiB.
+It uses the default model if a requested model is missing from `AI_MODELS` or belongs to
+another provider. Run
 `netscript plugin ai sync` to restore the generated tool and agent registries without replacing
 your files under `ai/`.
 
