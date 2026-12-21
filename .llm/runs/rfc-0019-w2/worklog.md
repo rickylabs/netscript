@@ -183,3 +183,16 @@ fixture and disposes the cluster. The local archive is
 `/home/agent/projects/netscript/artifacts/2026-12-21-drizzle-w2/slice2`.
 All 24 checksums verified. The SHA-256 of `SHA256SUMS` is
 `59380078786e381bb4bca27a6e8c96f09f7f55f85ee2a59b7cae7a32d8f63139`.
+
+### Slice 2 signoff
+
+The [independent supervisor](slice-2-review.md) passed the slice at `cf9ab7737`
+and verified all 24 checksums. This commit archives that read-only decision verbatim.
+One scope correction to the report matters. The cursor tests exercise integer, UUID,
+text and timestamp columns. The implementation also accepts varchar, smallint and
+number-backed bigint. The slice's tests did not independently exercise all three
+additional paths. Keep those checks in the remaining consumer verification.
+
+The draft at `156c2fe23` had zero unanswered threads. Its three required jobs were
+skipped. Two additional jobs failed, both at the docs explorer's missing package
+position. This needs a separate docs repair before the next push.

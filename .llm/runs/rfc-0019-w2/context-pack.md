@@ -47,3 +47,7 @@ signoff on the integrated slice before continuing with hooks and telemetry.
 The [slice 2 reconciliation](worklog.md#slice-2-reconciliation) covers `6aff4b045`
 and `c9fae0146`. The only changes since regeneration are these run notes. Require
 independent signoff before the slice 2 push. The draft still carries slice 1.
+
+The [slice 2 supervisor verdict](slice-2-review.md) is PASS on `cf9ab7737`.
+Both docs jobs on `156c2fe23` failed on a missing System map node. Correct the
+map inventory and exercise both gates before updating the draft.
