@@ -43,3 +43,22 @@ W2 archive named in [research](research.md). Its SHA-256 is
    failure conditions.
 
 The second review must independently pass the revised plan. No implementation has begun.
+
+## Slice 1, space descriptors
+
+The independent [Plan-Gate](plan-eval.md) passed on `f652d0343`. Slice 1 adds
+`defineDbSpace`, `orderSpaces`, `pgExtension` and `defineView`. Direct dependencies
+and physical table references are checked separately. Views retain typed bindings,
+projection and source metadata. An existing view still requires live verification
+in W3. W2 provides no credentials, driver or extension installation authority.
+
+The package check and all six tests passed on the `c419fdbef` baseline. The tests
+exercise forward and missing dependencies, cycles, PostgreSQL ownership, public
+adoption, index and trigger prefixes, security invoker views, materialized and
+existing projections, and custom typed extension helpers. The check, lint and format
+wrappers covered 12 TypeScript files. Doc lint and targeted copy checks passed.
+`deno task quality:gate` passed including all four maintained reference locks,
+private lock alignment and `arch:check`. The new root has zero failures, warnings
+or informational findings. The frozen Deno entry graph contains 14 modules, including
+five Drizzle ORM entry points and no Kit or Effect imports. This observation covers
+the new root only. The remaining graphs and full consumer and runtime gates are pending.

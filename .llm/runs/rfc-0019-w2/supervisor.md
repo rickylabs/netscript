@@ -21,3 +21,22 @@ The reference needs its own complete symbol inventory. Include
 `docs/site/reference/database-drizzle/index.md`, linked from the existing database
 reference. The old page already passes targeted copy checks. The new page keeps
 the two packages' export lists independent.
+
+Slice 1 reference resolution also needs `resources/examples/expo-streams/deno.json`.
+The standalone frozen command resolves workspace `catalog:` imports against that
+reference's catalog. Keep it aligned with the four new member keys just as the
+existing entries mirror the SDK and Fresh imports. Check the maintained reference
+lock unchanged first. No consumer code changes.
+The frozen check then reported a missing W2 member with the two JSR siblings at
+line 358 of `resources/examples/expo-streams/deno.lock`. Regenerate that metadata with
+the documented stream-react fixture command.
+Desktop resolution reported the same missing W2 sibling record at line 266.
+Include `packages/cli/e2e/fixtures/desktop-native/deno.lock` and, only on reported
+drift, `packages/cli/e2e/fixtures/clean-clone-readme/deno.lock` via the maintained
+reference refresh tasks.
+The unmodified private-lock gate requires `packages/fresh-ui/deno.lock` to mirror the
+workspace member list. Use the package's `lock:update` task for its W2 metadata.
+The clean-clone README lock passed unchanged.
+The doctrine scan requires `packages/database-drizzle/docs/architecture.md` once
+the package exceeds 25 public symbols. Include that architecture guide in the
+package, outside its publication allowlist.

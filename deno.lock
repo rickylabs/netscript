@@ -151,12 +151,14 @@
     "npm:amqplib@^2.4.1": "2.4.1",
     "npm:amqplib@~0.10.3": "0.10.9",
     "npm:asn1js@^3.0.10": "3.1.0",
-    "npm:better-auth@^1.7.28": "1.7.28_@prisma+client@7.10.1_mysql2@3.26.1_pg@8.23.1_prisma@7.10.1_react@19.3.1_@opentelemetry+api@1.10.0",
+    "npm:better-auth@^1.7.28": "1.7.28_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.26.1_pg@8.23.1_prisma@7.10.1_react@19.3.1",
     "npm:byte-encodings@^1.0.11": "1.0.11",
     "npm:clsx@^2.1.1": "2.1.1",
     "npm:colorjs.io@0.5.2": "0.5.2",
     "npm:devalue@^5.8.1": "5.9.4",
     "npm:dotenv@^16.4.7": "16.6.1",
+    "npm:drizzle-kit@1.0.0-rc.6": "1.0.0-rc.6_drizzle-orm@1.0.0-rc.6",
+    "npm:drizzle-orm@1.0.0-rc.6": "1.0.0-rc.6_@opentelemetry+api@1.10.0_mysql2@3.26.1_pg@8.23.1_postgres@4.2.0_typebox@1.4.7_zod@4.6.7",
     "npm:elkjs@0.12.2": "0.12.2",
     "npm:es-toolkit@^1.46.1": "1.53.2",
     "npm:highlight.js@11": "11.11.1",
@@ -867,11 +869,15 @@
         "@opentelemetry/api@1.10.0"
       ]
     },
-    "@better-auth/drizzle-adapter@1.7.28_@better-auth+core@1.7.28_@better-auth+utils@0.5.1_@opentelemetry+api@1.10.0": {
+    "@better-auth/drizzle-adapter@1.7.28_@better-auth+core@1.7.28_@better-auth+utils@0.5.1_drizzle-orm@1.0.0-rc.6_@opentelemetry+api@1.10.0_mysql2@3.26.1_pg@8.23.1_postgres@4.2.0_typebox@1.4.7_zod@4.6.7": {
       "integrity": "sha512-L8Xw/3hDpXvEZwlPAOogpgFSQ8sPunGQM3BG6dFXWZkXRIXjp3ZJOITu2oS2oWkIRn7L/8V1FGJJY6pbqYmraQ==",
       "dependencies": [
         "@better-auth/core",
-        "@better-auth/utils"
+        "@better-auth/utils",
+        "drizzle-orm"
+      ],
+      "optionalPeers": [
+        "drizzle-orm"
       ]
     },
     "@better-auth/kysely-adapter@1.7.28_@better-auth+core@1.7.28_@better-auth+utils@0.5.1_kysely@0.29.9_@opentelemetry+api@1.10.0": {
@@ -2757,7 +2763,7 @@
       "integrity": "sha512-br0LOmjJqr6Rt4AEkadbcNf67Zpo7EPwKsWbjnRrJIa1QYFHQBqM4C7F2WTbV8ahTEcg1Eo+Y0aWjjORInYFyA==",
       "bin": true
     },
-    "better-auth@1.7.28_@prisma+client@7.10.1_mysql2@3.26.1_pg@8.23.1_prisma@7.10.1_react@19.3.1_@opentelemetry+api@1.10.0": {
+    "better-auth@1.7.28_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.26.1_pg@8.23.1_prisma@7.10.1_react@19.3.1": {
       "integrity": "sha512-Ux3LBegiy6O8txablum7sGB4+6SXefOeEoiiHbs8Aj0bOmW6uPNgzLj8BTNZV1Ov10UmH7CFf0fvgqX9TUeIjQ==",
       "dependencies": [
         "@better-auth/core",
@@ -2774,6 +2780,8 @@
         "@prisma/client",
         "better-call",
         "defu",
+        "drizzle-kit",
+        "drizzle-orm",
         "jose",
         "kysely",
         "mysql2@3.26.1_@types+node@26.6.10",
@@ -2786,6 +2794,8 @@
       ],
       "optionalPeers": [
         "@prisma/client",
+        "drizzle-kit",
+        "drizzle-orm",
         "mysql2@3.26.1_@types+node@26.6.10",
         "pg",
         "prisma",
@@ -3172,6 +3182,35 @@
     },
     "dotenv@17.4.2": {
       "integrity": "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="
+    },
+    "drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6": {
+      "integrity": "sha512-UNwJcuwG8Iw/5M/aKmmzaX61OQgX+gj87MIEZE4J/2pSDCnQJHjhFhmPq8YNHAHnY81bbGsqiWxlyiybDD1E/g==",
+      "dependencies": [
+        "drizzle-orm"
+      ],
+      "optionalPeers": [
+        "drizzle-orm"
+      ],
+      "bin": true
+    },
+    "drizzle-orm@1.0.0-rc.6_@opentelemetry+api@1.10.0_mysql2@3.26.1_pg@8.23.1_postgres@4.2.0_typebox@1.4.7_zod@4.6.7": {
+      "integrity": "sha512-z/2UDIuD/IbA862MbficiLc0BZodaWoXqSrv3Opdi1k0lx5oK4iX+rayJ1RwHbwFvvDGJpVP2mTYwxefar1xEg==",
+      "dependencies": [
+        "@opentelemetry/api@1.10.0",
+        "mysql2@3.26.1_@types+node@26.6.10",
+        "pg",
+        "postgres@4.2.0",
+        "typebox",
+        "zod@4.6.7"
+      ],
+      "optionalPeers": [
+        "@opentelemetry/api@1.10.0",
+        "mysql2@3.26.1_@types+node@26.6.10",
+        "pg",
+        "postgres@4.2.0",
+        "typebox",
+        "zod@4.6.7"
+      ]
     },
     "dunder-proto@1.0.1": {
       "integrity": "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==",
@@ -5612,6 +5651,17 @@
             "npm:prisma@7.10.1"
           ]
         }
+      },
+      "packages/database-drizzle": {
+        "dependencies": [
+          "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/telemetry@0.0.12",
+          "npm:@babel/parser@7.29.9",
+          "npm:@opentelemetry/api@^1.10.0",
+          "npm:drizzle-kit@1.0.0-rc.6",
+          "npm:drizzle-orm@1.0.0-rc.6",
+          "npm:zod@^4.6.7"
+        ]
       },
       "packages/devtools-core": {
         "dependencies": [

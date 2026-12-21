@@ -17,3 +17,7 @@ evaluation fails, record the decision and escalate to the owner before another r
 
 The [second independent evaluation](plan-eval.md) passed at `f652d0343`. Implementation
 can proceed in the approved order. The implementation gate remains open.
+
+Slice 1 introduces the root descriptor API. [Evidence](worklog.md#slice-1-space-descriptors)
+covers only this slice. The next slice after supervisor review is DTO validation,
+bounded cursor paging and a production browser build using the W2 emitter.

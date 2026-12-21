@@ -1,0 +1,38 @@
+{
+  "name": "@netscript/database-drizzle",
+  "version": "0.0.12",
+  "description": "Compose Drizzle database spaces, typed views and extensions, validated DTOs, query telemetry and reviewed migrations for NetScript.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts"
+  },
+  "imports": {
+    "@netscript/database": "jsr:@netscript/database@0.0.12",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
+    "@babel/parser": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "drizzle-kit": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv ./mod.ts",
+    "test": "deno test --allow-all --unstable-kv ./tests/",
+    "lint": "deno lint",
+    "fmt": "deno fmt --check"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "src/testing/**",
+      "tests/**",
+      "**/*_test.ts",
+      "**/*.test.ts"
+    ]
+  }
+}
