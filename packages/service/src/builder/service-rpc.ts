@@ -42,6 +42,9 @@ export interface RpcWiringOptions {
   responseHeaders?: boolean;
   /** Opt into oRPC CORS handling when the HTTP service does not manage CORS. */
   cors?: RPCHandlerConfig['cors'];
+  requestCompression?: RPCHandlerConfig['requestCompression'];
+  responseCompression?: RPCHandlerConfig['responseCompression'];
+  propagation?: RPCHandlerConfig['propagation'];
   /** Set false when callers must send queries by POST. */
   allowGetRpc?: boolean;
   /** Abort a streaming procedure when the consumer disconnects. Defaults to true. */
@@ -91,6 +94,9 @@ export function wireRpc(
     serviceName,
     validationStatus: options?.validationStatus,
     allowGetRpc: options?.allowGetRpc,
+    requestCompression: options?.requestCompression,
+    responseCompression: options?.responseCompression,
+    propagation: options?.propagation,
     signalSync: options?.signalSync,
     timeout: options?.timeout,
     streamingTimeout: options?.streamingTimeout,

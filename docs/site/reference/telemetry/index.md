@@ -229,6 +229,15 @@ Instrumentation lifecycle registry, also re-exported from the root entrypoint.
 
 ## oRPC (`@netscript/telemetry/orpc`)
 
+In verbose mode, set `propagation: { extract: false, inject: true }` on `TracingPlugin` or
+`withRPC()` to ignore incoming trace context in oRPC and keep outgoing propagation. Both
+directions default to enabled. oRPC shares instrumentation across the process. Configure all
+services in the same process consistently. The last explicit setting applies to the shared
+tracer. Configure Hono and the SDK's own trace headers separately.
+
+Verbose exception events preserve the thrown `ORPCError` and its cause. Compact mode keeps
+the HTTP span and procedure span without recording exception details.
+
 Tracing and error-handling plugins for the NetScript oRPC handler.
 
 | Symbol | Kind | Signature | Description |

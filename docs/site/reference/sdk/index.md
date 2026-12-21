@@ -241,6 +241,14 @@ contribution. Procedures declaring `authentication: 'none'` receive no credentia
 `direct-only`, so credentialed responses never enter a shared query cache. Non-loopback cleartext
 HTTP is refused unless `allowInsecureTransport` is set.
 
+### Compress HTTP requests
+
+After the service enables request decompression, set
+`transportPolicy.requestCompression` to `{ threshold: 1024, encoding: 'gzip' }` on the SDK
+client. The SDK compresses eligible bodies from 1024 bytes. You can also use `deflate` or
+`deflate-raw`. Compression defaults to off. If you restrict CORS request headers, allow
+`Content-Encoding` too.
+
 ### Request and stream deadlines
 
 Set `transportPolicy.timeout` on `createServiceClient()` to limit the time until a result or stream

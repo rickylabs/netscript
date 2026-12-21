@@ -124,6 +124,9 @@ export interface ServiceBuilder<
       }[];
       rpcRouter?: ServiceRouter;
       cors?: RPCHandlerConfig['cors'];
+      requestCompression?: RPCHandlerConfig['requestCompression'];
+      responseCompression?: RPCHandlerConfig['responseCompression'];
+      propagation?: RPCHandlerConfig['propagation'];
       /** Set false when callers must send queries by POST. */
       allowGetRpc?: boolean;
       /** Abort a streaming procedure when the consumer disconnects. Defaults to true. */
