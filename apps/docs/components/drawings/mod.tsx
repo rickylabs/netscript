@@ -1,6 +1,7 @@
 /** The drawing that `content/drawings.ts` read for a figure. */
 import type { VNode } from 'preact';
 import type { Drawing } from '../../content/drawings.ts';
+import { ArchitectureDiagram } from './architecture.tsx';
 import { Answers } from './answers.tsx';
 import { BenchmarkDrawing } from './benchmark.tsx';
 import { CrashDrawing } from './crash.tsx';
@@ -11,6 +12,8 @@ import { ThemePicker } from './themes.tsx';
 /** `full` is true where the drawing has the width of the whole page. */
 export function FigureDrawing({ drawing, full }: { drawing: Drawing; full?: boolean }): VNode {
   switch (drawing.name) {
+    case 'architecture':
+      return <ArchitectureDiagram drawing={drawing} />;
     case 'answers':
       return <Answers answers={drawing.answers} />;
     case 'themes':
