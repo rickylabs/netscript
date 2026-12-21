@@ -516,7 +516,7 @@ Deno.test('the order tools find the shop service and call its v1 order procedure
         },
       },
     },
-  });
+  }, { allowMethods: ['GET', 'POST'] });
   const paths: string[] = [];
   const sessions = new Set<string | null>();
   const server = Deno.serve({ port: 0, onListen() {} }, async (req) => {

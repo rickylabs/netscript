@@ -254,12 +254,17 @@ Deno.test('isolated service keeps workspace peers and both same-major Prisma dep
   fixture(async (input) => {
     const source = await workspaceFixture(
       input.root,
-      ['@prisma/client', '@orpc/contract'],
-      'import "@prisma/client"; import "@orpc/contract";',
+      ['@prisma/client', '@orpc/contract', '@orpc/opentelemetry'],
+      'import "@prisma/client"; import "@orpc/contract"; import "@orpc/opentelemetry";',
     );
     const staged = await stagedLock(input, source);
     const ids = Object.keys(staged.npm);
-    assert(ids.some((id) => id.startsWith('@orpc/client@') && id.includes('_@opentelemetry+api@')));
+    assert(ids.some((id) => id.startsWith('@orpc/client@')));
+    assert(
+      ids.some((id) =>
+        id.startsWith('@orpc/opentelemetry@') && id.includes('_@opentelemetry+api@')
+      ),
+    );
     assert(ids.some((id) => id.startsWith('@prisma/client@') && id.includes('_prisma@')));
     assert(ids.filter((id) => id.startsWith('@prisma/get-platform@7.')).length >= 2);
     assert(!ids.some((id) => id.startsWith('@prisma/adapter-pg@')));
