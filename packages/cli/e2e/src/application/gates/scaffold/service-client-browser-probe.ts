@@ -688,30 +688,27 @@ export async function withMutationRestore<T>(
   shouldRestore: () => boolean,
   restore: () => Promise<void>,
 ): Promise<T> {
-  let operationCompleted = false;
-  let operationError: unknown;
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
   try {
-    const operationResult = await operation();
-    operationCompleted = true;
-    return operationResult;
+    outcome = { ok: true, value: await operation() };
   } catch (error) {
-    operationError = error;
-    throw error;
-  } finally {
-    if (shouldRestore()) {
-      try {
-        await restore();
-      } catch (restoreError) {
-        if (!operationCompleted) {
-          throw new AggregateError(
-            [operationError, restoreError],
-            'service-client refetch proof and fixture restoration both failed',
-          );
-        }
-        throw restoreError;
+    outcome = { ok: false, error };
+  }
+  if (shouldRestore()) {
+    try {
+      await restore();
+    } catch (restoreError) {
+      if (!outcome.ok) {
+        throw new AggregateError(
+          [outcome.error, restoreError],
+          'service-client refetch proof and fixture restoration both failed',
+        );
       }
+      throw restoreError;
     }
   }
+  if (!outcome.ok) throw outcome.error;
+  return outcome.value;
 }
 
 /** Rewrite only the generated Rename payload's requested name for fixture restoration. */
