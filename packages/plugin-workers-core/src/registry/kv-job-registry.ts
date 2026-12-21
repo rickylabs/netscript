@@ -48,27 +48,42 @@ export class KvJobRegistry extends Registry<string, JobDefinition>
   /** Register or replace a job definition by key. */
   async register(key: string, value: JobDefinition): Promise<void> {
     const { payloadSchema, ...stored } = value;
+    await this.#kv.set(
+      [...JOB_PREFIX, key],
+      payloadSchema ? { ...stored, payloadSchemaRequired: true } : stored,
+    );
     if (payloadSchema) this.#payloadSchemas.set(key, payloadSchema);
     else this.#payloadSchemas.delete(key);
-    await this.#kv.set([...JOB_PREFIX, key], stored);
   }
 
-  /** Normalize and register a new job definition. */
-  async registerJob(input: RegisterJobInput): Promise<JobDefinition> {
+  /** Register a new job. Generated definitions can replace a previous deployment's entry. */
+  async registerJob(
+    input: RegisterJobInput,
+    options?: { readonly replaceGenerated?: boolean },
+  ): Promise<JobDefinition> {
     const job = normalizeJobDefinition(input);
     const existing = await this.get(job.id);
-    if (existing) {
+    if (
+      existing &&
+      (!options?.replaceGenerated || (job.source !== 'local' && job.source !== 'plugin') ||
+        existing.source !== job.source ||
+        existing.pluginId !== job.pluginId)
+    ) {
       throw new Error(`Job with id '${job.id}' already exists`);
     }
-    await this.register(job.id, job);
-    return job;
+    // A restart must not undo an operator's pause.
+    const registered = existing?.enabled === false ? { ...job, enabled: false } : job;
+    await this.register(job.id, registered);
+    return registered;
   }
 
   /** Get a job definition by key. */
   async get(key: string): Promise<JobDefinition | undefined> {
     const entry = await this.#kv.get<JobDefinition>([...JOB_PREFIX, key]);
     if (!entry?.value) return undefined;
-    const payloadSchema = this.#payloadSchemas.get(key);
+    const payloadSchema = entry.value.payloadSchemaRequired
+      ? this.#payloadSchemas.get(key)
+      : undefined;
     return payloadSchema ? { ...entry.value, payloadSchema } : entry.value;
   }
 
@@ -78,7 +93,9 @@ export class KvJobRegistry extends Registry<string, JobDefinition>
     for await (const entry of this.#kv.list<JobDefinition>({ prefix: JOB_PREFIX })) {
       if (entry.value) {
         const key = String(entry.key.at(-1));
-        const payloadSchema = this.#payloadSchemas.get(key);
+        const payloadSchema = entry.value.payloadSchemaRequired
+          ? this.#payloadSchemas.get(key)
+          : undefined;
         result.push(
           [key, payloadSchema ? { ...entry.value, payloadSchema } : entry.value] as const,
         );
@@ -138,9 +155,13 @@ export class KvJobRegistry extends Registry<string, JobDefinition>
     if (!existing) {
       throw new Error(`Job '${jobId}' not found`);
     }
-    const updated = normalizeJobDefinition(
+    const normalized = normalizeJobDefinition(
       { ...existing, ...updates, id: jobId } as RegisterJobInput,
     );
+    const updated = existing.payloadSchemaRequired && !normalized.payloadSchema &&
+        !Object.hasOwn(updates, 'payloadSchema')
+      ? { ...normalized, payloadSchemaRequired: true as const }
+      : normalized;
     await this.register(jobId, updated);
     return updated;
   }

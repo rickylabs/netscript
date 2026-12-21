@@ -110,6 +110,15 @@ export const jobHandlers: WorkersHandlers<
       notFound({ errors, path, resourceId: jobId });
     }
 
+    if (job.payloadSchemaRequired && !job.payloadSchema) {
+      const message =
+        `The payload schema for job "${jobId}" is missing. Compile the job registry and restart the workers API.`;
+      throw errors.SERVICE_UNAVAILABLE({
+        message,
+        data: { reason: 'missing_payload_schema' },
+      });
+    }
+
     if (job.payloadSchema) {
       try {
         await validateJobPayload(job.payloadSchema, input.payload, jobId);

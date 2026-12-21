@@ -60,6 +60,8 @@ export type JobDefinition = Readonly<
     readonly executionType: string;
     readonly pluginId?: string;
     readonly permissions?: TaskPermissionsInput;
+    /** The stored definition requires a validator supplied by the current process. */
+    readonly payloadSchemaRequired?: true;
     readonly payloadSchema?: JobPayloadSchema<unknown>;
   }
 >;
@@ -114,7 +116,7 @@ export type RuntimePermissions = TaskPermissionsInput;
 
 /** Input accepted when registering a job. */
 export type RegisterJobInput = Readonly<
-  & Omit<JobDefinition, 'id' | 'payloadSchema'>
+  & Omit<JobDefinition, 'id' | 'payloadSchema' | 'payloadSchemaRequired'>
   & {
     readonly id?: string;
     readonly payloadSchema?: JobPayloadSchema<unknown>;
