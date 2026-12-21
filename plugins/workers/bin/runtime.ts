@@ -83,7 +83,8 @@ export type StartWorkerProcessOptions = Readonly<{
   abortGracePeriodMs?: number;
   /** Number of jobs the worker may execute concurrently. */
   concurrency?: number;
-  /** Project-generated static job definitions to register before processing. */
+  /** Use the definitions returned by `loadGeneratedJobRegistry()`, including local payload schemas.
+   * The generated `jobDefinitions` metadata map omits validators and is unsuitable for registration. */
   definitions?: StaticJobDefinitionRegistry;
   /** Project-relative directory containing job modules. */
   jobsDir?: string;
@@ -97,7 +98,8 @@ export type StartWorkerProcessOptions = Readonly<{
 
 /** Options for starting only the workers scheduler process. */
 export type StartSchedulerProcessOptions = Readonly<{
-  /** Project-generated static job definitions to register before scheduling. */
+  /** Use the definitions returned by `loadGeneratedJobRegistry()`, including local payload schemas.
+   * The generated `jobDefinitions` metadata map omits validators and is unsuitable for registration. */
   definitions?: StaticJobDefinitionRegistry;
   /** Queue name used for scheduled job dispatch. */
   queueName?: string;

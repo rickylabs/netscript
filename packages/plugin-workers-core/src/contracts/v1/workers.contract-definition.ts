@@ -83,6 +83,20 @@ const baseContract: ReturnType<typeof oc.errors> = oc.errors(
  */
 type BaseErrors = MergedErrorMap<Record<never, never>, ErrorMap>;
 
+const triggerErrors: {
+  SERVICE_UNAVAILABLE: {
+    status: 503;
+    message: string;
+    data: z.ZodObject<{ reason: z.ZodLiteral<'missing_payload_schema'> }>;
+  };
+} = {
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    message: 'The job payload schema is unavailable.',
+    data: z.object({ reason: z.literal('missing_payload_schema') }),
+  },
+};
+
 /**
  * Precise type of a route built via `baseContract.route(...).input(...).output(...)`.
  *
@@ -407,7 +421,12 @@ interface WorkersContractDefinition<
     typeof JobDefinitionResponseZodSchema
   >;
   readonly deleteJob: Route<typeof deleteJobInput, typeof deleteJobOutput>;
-  readonly triggerJob: Route<JobTriggerSchema<TPayloads>, typeof triggerJobOutput>;
+  readonly triggerJob: ContractProcedureBuilderWithInputOutput<
+    JobTriggerSchema<TPayloads>,
+    typeof triggerJobOutput,
+    MergedErrorMap<BaseErrors, typeof triggerErrors>,
+    Record<never, never>
+  >;
   readonly listExecutions: Route<typeof listExecutionsInput, typeof listExecutionsOutput>;
   readonly getExecution: Route<typeof getExecutionInput, typeof ExecutionRecordResponseZodSchema>;
   readonly batchQueryExecutions: Route<
@@ -482,6 +501,7 @@ const workersContractDefinition: WorkersContractDefinition = {
     .output(deleteJobOutput),
 
   triggerJob: baseContract
+    .errors(triggerErrors)
     .route({ method: 'POST', path: '/jobs/{id}/trigger' })
     .input(JobTriggerInputZodSchema)
     .output(triggerJobOutput),
