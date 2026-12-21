@@ -1,0 +1,14 @@
+{
+  "revision": "24bf404324ddfd819cbadb086dacc7dd88dea129",
+  "tree": "4355d551314dfcee38b53e9c9c07c2b7b1ce0ea9",
+  "time": "2026-12-16T14:08:35.206Z",
+  "deno": "2.9.8",
+  "argv": [
+    "deno",
+    "task",
+    "docs:links"
+  ],
+  "exit": 0,
+  "stdout": "# Internal-doc link / anchor / orphan check\n  docs=78 broken-links=0 broken-anchors=0 orphans=0 (orphans informational; pass --check-orphans to enforce)\n  OK - no broken links, anchors, or orphans.",
+  "stderr": "Task docs:links deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty"
+}

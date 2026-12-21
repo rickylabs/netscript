@@ -1,0 +1,17 @@
+{
+  "revision": "d0d88c923fdb8704268c5eb4792e409048c98720",
+  "tree": "1126b8e3cd31daf1ff0fc39b440eca4ce7d4cee8",
+  "originMain": "9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a",
+  "dependencyDigest": "bc46c7a18e7768e87ce81a867fe25382f757452ec59df24d4bca6aa35a64a050",
+  "time": "2026-12-20T23:42:27.274Z",
+  "deno": "2.9.8",
+  "argv": [
+    "deno",
+    "run",
+    "--allow-all",
+    ".llm/runs/rfc-0019-w0/verify-transactions.ts"
+  ],
+  "exit": 0,
+  "stdout": "{\"cases\":[{\"mode\":\"raw\",\"sendBursts\":2,\"statements\":[\"SELECT\",\"SELECT\"],\"readyForQuery\":2},{\"mode\":\"qb\",\"sendBursts\":2,\"statements\":[\"SELECT\",\"SELECT\"],\"readyForQuery\":2},{\"mode\":\"guarded\",\"sendBursts\":6,\"statements\":[\"BEGIN\",\"SET\",\"SELECT\",\"SELECT\",\"SELECT\",\"COMMIT\"],\"readyForQuery\":6},{\"mode\":\"pipelined\",\"sendBursts\":1,\"statements\":[\"SELECT\",\"SELECT\"],\"readyForQuery\":2}],\"failures\":[{\"api\":\"pool\",\"code\":\"40001\",\"attempts\":1,\"depth\":0,\"remaining\":0},{\"api\":\"pool\",\"code\":\"40P01\",\"attempts\":1,\"depth\":0,\"remaining\":0},{\"api\":\"pool\",\"code\":\"23505\",\"attempts\":1,\"depth\":0,\"remaining\":0},{\"api\":\"orm\",\"code\":\"40001\",\"attempts\":1,\"depth\":1,\"remaining\":0},{\"api\":\"orm\",\"code\":\"40P01\",\"attempts\":1,\"depth\":1,\"remaining\":0},{\"api\":\"orm\",\"code\":\"23505\",\"attempts\":1,\"depth\":1,\"remaining\":0}]}",
+  "stderr": ""
+}

@@ -1,0 +1,16 @@
+{
+  "revision": "93645b474119be25c182a2906994afaf607552df",
+  "tree": "5f3c436afadbdd76e79f47a8bccb15c0cb198254",
+  "originMain": "e39d5eb60b90d7bbd59422ff5204988584f60179",
+  "dependencyDigest": "99d90a7af7d95fc9d9196b09cea970e689ee8a18531cbc1ae47f59f5ce30fc2c",
+  "time": "2026-12-16T15:28:36.727Z",
+  "deno": "2.9.8",
+  "argv": [
+    "deno",
+    "task",
+    "docs:links"
+  ],
+  "exit": 0,
+  "stdout": "# Internal-doc link / anchor / orphan check\n  docs=78 broken-links=0 broken-anchors=0 orphans=0 (orphans informational; pass --check-orphans to enforce)\n  OK - no broken links, anchors, or orphans.",
+  "stderr": "╭ Warning\n│\n│  Ignored build scripts for packages:\n│  npm:prisma@7.10.1\n│  npm:lmdb@3.5.7\n│  npm:@prisma/engines@7.10.1\n│  npm:msgpackr-extract@3.0.4\n│\n│  Lifecycle scripts are only supported when using a `node_modules` directory.\n│  Enable it in your deno config file:\n│  \"nodeModulesDir\": \"auto\"\n╰─\nTask docs:links deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty"
+}

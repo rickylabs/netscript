@@ -1,0 +1,1 @@
+{"appHost":{"path":"apphost.mts","language":"typescript/nodejs"},"sdk":{"version":"17.0.2"},"packages":{"Aspire.Hosting.PostgreSQL":"17.0.2","Aspire.Hosting.MySql":"17.0.2","Aspire.Hosting.SqlServer":"17.0.2","Aspire.Hosting.JavaScript":"17.0.2"}}
