@@ -343,20 +343,28 @@ export const defaultSdkLoader: SdkLoader = async (options): Promise<SdkBinding> 
     readers: [metricReader],
   });
   assertMeterProviderHandle(meterProvider);
-  metrics.setGlobalMeterProvider(meterProvider);
 
+  let registered = false;
   let contextManagerInstalled = false;
+  let propagatorInstalled = false;
+  let tracerProviderInstalled = false;
+  let meterProviderInstalled = false;
 
   return {
     tracerProvider: {
       register: () => {
+        if (registered) {
+          return;
+        }
+        registered = true;
         contextManager.enable();
         contextManagerInstalled = context.setGlobalContextManager(contextManager);
         if (!contextManagerInstalled) {
           contextManager.disable();
         }
-        propagation.setGlobalPropagator(propagator);
-        trace.setGlobalTracerProvider(tracerProvider);
+        propagatorInstalled = propagation.setGlobalPropagator(propagator);
+        tracerProviderInstalled = trace.setGlobalTracerProvider(tracerProvider);
+        meterProviderInstalled = metrics.setGlobalMeterProvider(meterProvider);
       },
       forceFlush: async () => {
         await tracerProvider.forceFlush();
@@ -365,9 +373,17 @@ export const defaultSdkLoader: SdkLoader = async (options): Promise<SdkBinding> 
         try {
           await tracerProvider.shutdown();
         } finally {
+          registered = false;
+          if (tracerProviderInstalled) {
+            trace.disable();
+            tracerProviderInstalled = false;
+          }
+          if (propagatorInstalled) {
+            propagation.disable();
+            propagatorInstalled = false;
+          }
           if (contextManagerInstalled) {
             context.disable();
-            contextManager.disable();
             contextManagerInstalled = false;
           }
         }
@@ -378,7 +394,14 @@ export const defaultSdkLoader: SdkLoader = async (options): Promise<SdkBinding> 
         await meterProvider.forceFlush();
       },
       shutdown: async () => {
-        await meterProvider.shutdown();
+        try {
+          await meterProvider.shutdown();
+        } finally {
+          if (meterProviderInstalled) {
+            metrics.disable();
+            meterProviderInstalled = false;
+          }
+        }
       },
     },
   };

@@ -406,11 +406,12 @@ export class AsyncLocalStorageContextManager {
     await Deno.writeTextFile(
       `${temp}/verify.ts`,
       `import { assert, assertEquals } from ${JSON.stringify(import.meta.resolve('@std/assert'))};
-import { context, propagation, trace } from '@opentelemetry/api';
-import { createOtelSdkProvider } from ${JSON.stringify(otelModUrl)};
+import { context, metrics, propagation, trace } from '@opentelemetry/api';
+import { createOtelSdkProvider, defaultSdkLoader } from ${JSON.stringify(otelModUrl)};
 import { calls } from './state.ts';
 
 context.disable();
+metrics.disable();
 propagation.disable();
 trace.disable();
 
@@ -423,11 +424,26 @@ const provider = createOtelSdkProvider({
 await provider.register();
 assertEquals(propagation.fields(), ['traceparent', 'tracestate', 'baggage']);
 trace.getTracer('probe');
+metrics.getMeter('probe');
 await provider.forceFlush();
 await provider.shutdown();
+assertEquals(propagation.fields(), []);
+
+// Re-registering after shutdown cleanly installs globals again, and repeated raw register() is idempotent.
+const rawBinding = await defaultSdkLoader({ endpoint: 'http://127.0.0.1:4318' });
+rawBinding.tracerProvider.register();
+rawBinding.tracerProvider.register();
+assertEquals(propagation.fields(), ['traceparent', 'tracestate', 'baggage']);
+assertEquals(calls.filter(([name]) => name === 'ContextManager.disable').length, 1);
+await rawBinding.tracerProvider.shutdown();
+await rawBinding.meterProvider.shutdown();
+assertEquals(propagation.fields(), []);
 
 const byName = new Map(calls);
 assertEquals(byName.get('resourceFromAttributes'), {
+  'service.name': 'unknown-service',
+});
+assertEquals(calls.find(([name]) => name === 'resourceFromAttributes')?.[1], {
   'deployment.environment.name': 'test',
   'service.name': 'orders',
   'service.version': '1.2.3',
@@ -437,12 +453,13 @@ assertEquals(byName.get('OTLPMetricExporter'), { url: 'http://127.0.0.1:4318/v1/
 const bspOptions = byName.get('BatchSpanProcessor') as { exporter?: { config?: { url?: string } } };
 assertEquals(bspOptions.exporter?.config?.url, 'http://127.0.0.1:4318/v1/traces');
 assert(calls.some(([name]) => name === 'TracerProvider.getTracer'));
+assert(calls.some(([name]) => name === 'MeterProvider.getMeter'));
 assert(calls.some(([name]) => name === 'TracerProvider.forceFlush'));
 assert(calls.some(([name]) => name === 'MeterProvider.forceFlush'));
 assert(calls.some(([name]) => name === 'TracerProvider.shutdown'));
 assert(calls.some(([name]) => name === 'MeterProvider.shutdown'));
-assert(calls.some(([name]) => name === 'ContextManager.enable'));
-assert(calls.some(([name]) => name === 'ContextManager.disable'));
+assertEquals(calls.filter(([name]) => name === 'ContextManager.enable').length, 2);
+assertEquals(calls.filter(([name]) => name === 'ContextManager.disable').length, 2);
 `,
     );
 
