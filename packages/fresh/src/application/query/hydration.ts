@@ -81,7 +81,8 @@ export function dehydrateQueryClient(
     getQueryClientHydrationConfig(client)?.serializer;
   const { mutations, queries } = dehydrate(client, {
     ...hydrationOptions(config).dehydrate,
-    shouldDehydrateQuery: (query) => query.state.status === 'success',
+    shouldDehydrateQuery: (query) =>
+      query.state.status === 'success' && query.state.data !== undefined,
     ...(request || options.includeMutations === false
       ? { shouldDehydrateMutation: () => false }
       : {}),

@@ -73,6 +73,22 @@ Deno.test('SSR hydration preserves all built-ins and custom types through props 
   }
 });
 
+Deno.test('successful entries without data cannot invalidate the rest of the snapshot', () => {
+  const source = new QueryClient();
+  source.setQueryData(['empty'], 'previous');
+  source.getQueryCache().find({ queryKey: ['empty'] })!.setState({
+    status: 'success',
+    data: undefined,
+  });
+  source.setQueryData(['present'], null);
+  const snapshot = dehydrateQueryClient(source);
+  assertEquals(snapshot.queries.length, 1);
+  const target = new QueryClient();
+  hydrateFromDehydrated(target, throughScript(snapshot));
+  assertEquals(target.getQueryState(['empty']), undefined);
+  assertEquals(target.getQueryData(['present']), null);
+});
+
 Deno.test('SSR excludes mutations, stored failures and query metadata for the handle and callback client', async () => {
   const request = createSsrQueryClient();
   let raw: QueryClient | undefined;
