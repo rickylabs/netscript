@@ -267,10 +267,12 @@ Deno.test('renderUiPayload compatibility adapter preserves all 8 legacy block ty
   const a2uiHtml = renderToString(h(A2uiSurface, { store, surfaceId: 'legacy-1' }));
   assertFalse(a2uiHtml.includes('data-a2ui-state="empty"'));
   for (
-    const comp of ['Panel', 'Column', 'Row', 'StatsGrid', 'ChartBlock', 'Card', 'List', 'DataTable']
+    const comp of ['Panel', 'Column', 'Row', 'StatsGrid', 'Card', 'List', 'DataTable']
   ) {
     assertStringIncludes(a2uiHtml, `data-a2ui-component="${comp}"`);
   }
+  assertStringIncludes(a2uiHtml, 'Load');
+  assertStringIncludes(a2uiHtml, 'CPU: 65');
   assertStringIncludes(a2uiHtml, '99.99%');
   assertStringIncludes(a2uiHtml, 'One');
   // Verify N1: adapted table preserves caption, column headers, and row cells
@@ -284,4 +286,35 @@ Deno.test('renderUiPayload compatibility adapter preserves all 8 legacy block ty
   // Verify @deprecated marker exists in render-ui.tsx
   const source = await Deno.readTextFile(new URL('../../src/ai/render-ui.tsx', import.meta.url));
   assertStringIncludes(source, '@deprecated');
+});
+
+Deno.test('legacy charts show a description list and opt into the app chart catalog', () => {
+  const data = [{ label: 'Basel', value: 42 }];
+  const payload = { component: 'chart', title: 'Orders', props: { data } };
+  for (
+    const html of [
+      renderToString(<RenderUiSurface payload={payload} />),
+      renderToString(<>{renderUiPayload(payload)}</>),
+    ]
+  ) {
+    assertStringIncludes(html, 'Orders');
+    assertStringIncludes(html, '<dt>Basel</dt><dd>42</dd>');
+    assertFalse(html.includes('ns-chart'));
+  }
+  const chartCatalogId = 'https://example.com/charts';
+  for (const input of [data, null, 'invalid', undefined]) {
+    const adapted = adaptRenderUiPayloadToA2ui({
+      component: 'chart',
+      props: { data: input },
+    }, { chartCatalogId });
+    assertEquals(adapted.createSurface.components, [{
+      id: 'root',
+      '@catalogId': chartCatalogId,
+      component: 'Ranking',
+      title: 'Chart',
+      name: 'label',
+      value: 'value',
+      data: input === data ? data : [],
+    }]);
+  }
 });

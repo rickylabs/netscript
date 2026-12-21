@@ -133,48 +133,6 @@ export interface FreshUiCardProps extends FreshUiBuilderBaseProps {
   readonly children?: A2uiChildrenInput;
 }
 
-/** Props for `freshUiComponents.chart` (`Chart`, spec `D9`). */
-export interface FreshUiChartProps extends FreshUiBuilderBaseProps {
-  /** Chart geometry type. */
-  readonly type?: 'area' | 'line';
-  /** Chart data points array (or dynamic data-model binding). */
-  readonly data: A2uiDynamicValue;
-  /** Series configuration array (or dynamic data-model binding). */
-  readonly series: A2uiDynamicValue;
-  /** Chart heading. */
-  readonly title: A2uiDynamicString;
-  /** Chart subtitle or summary. */
-  readonly description?: A2uiDynamicString;
-  /** Accessible chart label. */
-  readonly label?: A2uiDynamicString;
-  /** Chart orientation. */
-  readonly orientation?: 'horizontal' | 'vertical';
-  /** Hover indicator style. */
-  readonly indicator?: 'dot' | 'line' | 'dashed';
-  /** BCP-47 locale for number/date formatting. */
-  readonly locale?: A2uiDynamicString;
-  /** Visual loading/empty state. */
-  readonly state?: 'rest' | 'hover' | 'loading' | 'empty';
-}
-
-/** Props for `freshUiComponents.chartBlock` (`ChartBlock`, spec `D10`). */
-export interface FreshUiChartBlockProps extends FreshUiBuilderBaseProps {
-  /** Bar orientation variant. */
-  readonly variant?: 'bar' | 'column';
-  /** Semantic tone. */
-  readonly tone?: 'primary' | 'success' | 'warning' | 'destructive' | 'secondary';
-  /** Bar datum rows (or data-model binding). */
-  readonly data?: A2uiDynamicValue;
-  /** Block heading. */
-  readonly title?: A2uiDynamicString;
-  /** Subtitle text. */
-  readonly sub?: A2uiDynamicString;
-  /** Measurement unit suffix. */
-  readonly unit?: A2uiDynamicString;
-  /** Accessible label. */
-  readonly label?: A2uiDynamicString;
-}
-
 /** Props for `freshUiComponents.citationChip` (`CitationChip`, spec `I11`). */
 export interface FreshUiCitationChipProps extends FreshUiBuilderBaseProps {
   /** 1-based citation index. */
@@ -255,20 +213,6 @@ export interface FreshUiDetailLayoutProps extends FreshUiBuilderBaseProps {
   readonly children?: A2uiChildrenInput;
   /** Secondary aside slot child. */
   readonly aside?: A2uiChildInput;
-}
-
-/** Props for `freshUiComponents.donut` (`Donut`, spec `D11`). */
-export interface FreshUiDonutProps extends FreshUiBuilderBaseProps {
-  /** Segment bucket count. */
-  readonly segments?: '2' | '3' | '4' | '5';
-  /** Primary accent tone. */
-  readonly tone?: 'primary' | 'success' | 'warning' | 'destructive' | 'secondary';
-  /** Segment data array (or binding). */
-  readonly data?: A2uiDynamicValue;
-  /** Center total display label. */
-  readonly total?: A2uiDynamicString;
-  /** Accessible chart label. */
-  readonly label?: A2uiDynamicString;
 }
 
 /** Props for `freshUiComponents.emptyState` (`EmptyState`, spec `B7`). */

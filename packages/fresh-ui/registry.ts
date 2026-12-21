@@ -88,8 +88,8 @@ export type FreshUiRegistryManifest = {
  * The registry contains components, blocks, islands, styles and supporting items; enumerate all items via `freshUiRegistryManifest.items`.
  *
  * Collections:
- * - `foundation`: theme-seed, sheet-styles, button, icon-button, input, textarea, checkbox, switch, label, select, form-field, card, panel, badge, separator, alert, inline-notice, spinner, progress, skeleton, breadcrumb, sidebar-shell, page-header, filter-form, stats-grid, detail-layout, data-table, responsive-table, pagination, empty-state, section-divider, sidebar-toggle, theme-toggle, toast-support, toast, avatar, code-block, chart-block, donut, dropzone, desktop-tray-menu, desktop-dialog, desktop-notification, desktop-window-chrome, desktop-update-prompt, desktop-only
- * - `ai`: theme-seed, avatar, citation-chip, code-block, chart-block, model-selector, tool-call-card, prompt-input, message, command-palette, search, markdown, chat-render, mcp-ui-widget, a2ui-surface, mcp-app-frame, tool-approval-card, flow-diagram, render-ui
+ * - `foundation`: theme-seed, sheet-styles, button, icon-button, input, textarea, checkbox, switch, label, select, form-field, card, panel, badge, separator, alert, inline-notice, spinner, progress, skeleton, breadcrumb, sidebar-shell, page-header, filter-form, stats-grid, detail-layout, data-table, responsive-table, pagination, empty-state, section-divider, sidebar-toggle, theme-toggle, toast-support, toast, avatar, code-block, dropzone, desktop-tray-menu, desktop-dialog, desktop-notification, desktop-window-chrome, desktop-update-prompt, desktop-only
+ * - `ai`: theme-seed, avatar, citation-chip, code-block, model-selector, tool-call-card, prompt-input, message, command-palette, search, markdown, chat-render, mcp-ui-widget, a2ui-surface, mcp-app-frame, tool-approval-card, flow-diagram, render-ui
  * - `a2ui`: theme-seed, a2ui-surface, tool-approval-card, flow-diagram
  * - `mcp-apps`: theme-seed, mcp-app-frame, mcp-ui-widget
  * - `forms-core`: theme-seed, button, icon-button, input, textarea, checkbox, switch, label, select, form-field, radio-group, input-group, input-otp, slider, calendar, date-picker, secret-field, key-value-editor, chips-input
@@ -101,6 +101,6 @@ export type FreshUiRegistryManifest = {
  * - `actions`: theme-seed, button, icon-button, button-group, toggle, toggle-group
  * - `navigation`: theme-seed, location-marker, navigation-menu, menubar, stepper
  * - `overlays`: theme-seed, alert-dialog, hover-card, context-menu
- * - `data-display`: theme-seed, item, kbd, collapsible, chart, carousel
+ * - `data-display`: theme-seed, item, kbd, collapsible, carousel
  */
 export const freshUiRegistryManifest: FreshUiRegistryManifest = manifest;

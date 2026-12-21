@@ -386,6 +386,7 @@ export const TEMPLATE_KEYS = {
   generatedAspireEmptyTools: 'generated/aspire/helpers/empty-tools.ts.template',
   appClient: 'app/client.ts.template',
   appAssetsDesignCss: 'app/assets/design.css.template',
+  appMessage: 'app/components/message.tsx.template',
   appComponentsUiMod: 'app/components/ui/mod.ts.template',
   appRoutesDesignIslandsFloatingSurfaceDemo:
     'app/routes/(design)/design/(_islands)/FloatingSurfaceDemo.tsx.template',

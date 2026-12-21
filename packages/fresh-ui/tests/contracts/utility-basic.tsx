@@ -14,8 +14,6 @@ import { Avatar } from '../../registry/components/ui/avatar.tsx';
 import { Badge } from '../../registry/components/ui/badge.tsx';
 import { Card } from '../../registry/components/ui/card.tsx';
 import { CodeBlock } from '../../registry/components/ui/code-block.tsx';
-import { ChartBlock } from '../../registry/components/ui/chart-block.tsx';
-import { Donut } from '../../registry/components/ui/donut.tsx';
 import { Alert } from '../../registry/components/ui/alert.tsx';
 import { InlineNotice } from '../../registry/components/ui/inline-notice.tsx';
 import { Progress } from '../../registry/components/ui/progress.tsx';
@@ -299,32 +297,6 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     scenario: 'code',
     render: () => <CodeBlock code='const answer = 42;' filename='example.ts' lang='ts' />,
     parts: ['content', 'code'],
-  },
-  {
-    component: 'chart-block',
-    props: [],
-    scenario: 'bar',
-    render: () => <ChartBlock title='Chart' data={[{ label: 'One', value: 42 }]} />,
-  },
-  {
-    component: 'donut',
-    props: ['data'],
-    scenario: 'palette-and-error',
-    render: () => (
-      <Donut
-        data={[...[1, 2, 3, 4, 5].map((n) => ({ label: `Series ${n}`, value: n })), {
-          label: 'Error',
-          value: 2,
-          tone: 'destructive',
-        }]}
-      />
-    ),
-  },
-  {
-    component: 'donut',
-    props: [],
-    scenario: 'segments',
-    render: () => <Donut data={[{ label: 'One', value: 42 }, { label: 'Two', value: 58 }]} />,
   },
   {
     component: 'alert',

@@ -34,7 +34,7 @@ Deno.test('compileFreshUiA2uiCatalog preserves the shipped wire catalog vocabula
   assertEquals(catalog.catalogId, FRESH_UI_A2UI_CATALOG_ID);
   assertEquals(JSON.stringify(FRESH_UI_A2UI_CATALOG), JSON.stringify(catalog));
 
-  assertEquals(Object.keys(catalog.components).length, 104);
+  assertEquals(Object.keys(catalog.components).length, 101);
 
   for (const [name, schema] of Object.entries(catalog.components)) {
     assertEquals(UAX31_RE.test(name), true, `invalid component name ${name}`);
@@ -247,18 +247,6 @@ Deno.test('all colocated freshUiComponents builders produce nodes validated by A
             copy: true,
             lineNumbers: true,
           }),
-          freshUiComponents.chart({
-            type: 'area',
-            data: dataPath('/points'),
-            series: dataPath('/series'),
-            title: 'Throughput',
-          }),
-          freshUiComponents.chartBlock({
-            variant: 'bar',
-            tone: 'primary',
-            data: dataPath('/bars'),
-            title: 'Regions',
-          }),
           freshUiComponents.citationChip({
             index: 1,
             href: 'https://docs.acme.example/runbook',
@@ -277,12 +265,6 @@ Deno.test('all colocated freshUiComponents builders produce nodes validated by A
               children: [basicComponents.text({ text: 'Aside' })],
             }),
             children: [
-              freshUiComponents.donut({
-                segments: '3',
-                tone: 'success',
-                data: dataPath('/donut'),
-                total: '99%',
-              }),
               freshUiComponents.emptyState({
                 media: 'icon',
                 size: 'sm',
@@ -325,12 +307,8 @@ Deno.test('all colocated freshUiComponents builders produce nodes validated by A
         severity: 'SEV-1',
         latency: '42ms',
         snippet: 'export const ok = true;',
-        points: [],
-        series: [],
-        bars: [],
         columns: [],
         rows: [],
-        donut: [],
       },
     },
   });

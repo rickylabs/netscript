@@ -1,0 +1,15 @@
+{
+  "revision": "24bf404324ddfd819cbadb086dacc7dd88dea129",
+  "tree": "4355d551314dfcee38b53e9c9c07c2b7b1ce0ea9",
+  "time": "2026-12-16T14:08:50.093Z",
+  "deno": "2.9.8",
+  "argv": [
+    "deno",
+    "run",
+    "--allow-all",
+    ".llm/runs/rfc-0019-w0/verify-transactions.ts"
+  ],
+  "exit": 0,
+  "stdout": "{\"cases\":[{\"mode\":\"raw\",\"sendBursts\":2,\"statements\":[\"SELECT\",\"SELECT\"],\"readyForQuery\":2},{\"mode\":\"qb\",\"sendBursts\":2,\"statements\":[\"SELECT\",\"SELECT\"],\"readyForQuery\":2},{\"mode\":\"guarded\",\"sendBursts\":6,\"statements\":[\"BEGIN\",\"SET\",\"SELECT\",\"SELECT\",\"SELECT\",\"COMMIT\"],\"readyForQuery\":6},{\"mode\":\"pipelined\",\"sendBursts\":1,\"statements\":[\"SELECT\",\"SELECT\"],\"readyForQuery\":2}],\"failures\":[{\"code\":\"40001\",\"attempts\":1},{\"code\":\"40P01\",\"attempts\":1},{\"code\":\"23505\",\"attempts\":1}]}",
+  "stderr": "Warning: config file file:///home/agent/.t3/worktrees/repo/t3-f07275f0-cb6ab1bb26c38230/.llm/runs/rfc-0019-w0/fixtures/deno.json is not a member of the workspace at file:///home/agent/.t3/worktrees/repo/t3-f07275f0-cb6ab1bb26c38230/. Ignoring the parent workspace config."
+}

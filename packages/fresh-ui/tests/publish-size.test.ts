@@ -3,7 +3,6 @@ import { walk } from 'jsr:@std/fs@1';
 import { fromFileUrl, join, relative, toFileUrl } from '@std/path';
 import {
   BLOCK_CSS_ITEM_TYPE,
-  CHART_CSS_ITEMS,
   PAYLOAD_BUDGETS,
 } from '../../../tools/docs-site/fresh-ui/payload-budgets.ts';
 import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../registry.generated.ts';
@@ -176,21 +175,12 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
   await assertCssBudget(t, 'componentCss', [...shared], PAYLOAD_BUDGETS.componentCss);
 });
 
-Deno.test('modular chart and block CSS stay within their budgets', async (t) => {
-  const names = new Set(freshUiRegistryJson.items.map((item) => item.name));
-  for (const name of CHART_CSS_ITEMS) {
-    assert(names.has(name), `Chart CSS budget names unknown registry item: ${name}`);
-  }
+Deno.test('block CSS stays within its budget', async (t) => {
   const shipped = new Set(Object.keys(FRESH_UI_CORE_REGISTRY_CONTENT));
-  const groups = {
-    chartsCss: registryItemCss((item) => CHART_CSS_ITEMS.includes(item.name)),
-    blocksCss: registryItemCss((item) => item.type === BLOCK_CSS_ITEM_TYPE),
-  } as const;
-  for (const [label, paths] of Object.entries(groups) as [keyof typeof groups, string[]][]) {
-    assert(paths.length > 0, `${label} must cover at least one stylesheet`);
-    for (const path of paths) assert(shipped.has(path), `${label} names unshipped CSS: ${path}`);
-    await assertCssBudget(t, label, paths, PAYLOAD_BUDGETS[label]);
-  }
+  const paths = registryItemCss((item) => item.type === BLOCK_CSS_ITEM_TYPE);
+  assert(paths.length > 0, 'The block budget must cover at least one stylesheet');
+  for (const path of paths) assert(shipped.has(path), `Unshipped block CSS: ${path}`);
+  await assertCssBudget(t, 'blocksCss', paths, PAYLOAD_BUDGETS.blocksCss);
 });
 
 Deno.test('fresh-ui native publish file set stays below five MB', async () => {

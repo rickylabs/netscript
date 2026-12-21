@@ -205,11 +205,25 @@ block directly:
 | `stack`                  | `Column` / `Row`                                    | Basic Catalog v1.0       | Map vertical stacks to `Column` and horizontal stacks to `Row`                  |
 | `grid`                   | `StatsGrid` or `Row` / `Column`                     | Fresh UI / Basic Catalog | Preserves responsive `columns` layout                                           |
 | `section`                | `Panel` (Fresh UI) or `Card` / `Column` + `Divider` | Fresh UI / Basic Catalog | `adaptRenderUiPayloadToA2ui` emits Fresh UI `Panel` for titled section grouping |
-| `chart`                  | `ChartBlock`                                        | Fresh UI Catalog         | Maps chart series and labels directly to `ChartBlock` props                     |
+| `chart` | `Ranking` or `List` | Charts or Basic Catalog | Pass `chartCatalogId` for bars. The default list shows the title and each value. |
 | `metric`                 | `StatsGrid`                                         | Fresh UI Catalog         | Maps KPI label, value, delta, and tone into `StatsGrid` items                   |
 | `table`                  | `DataTable`                                         | Fresh UI Catalog         | Preserves columns, rows, and formatting without custom table renderers          |
 | `list`                   | `List`                                              | Basic Catalog v1.0       | Supports static IDs and data-driven template child lists                        |
 | `card`                   | `Card`                                              | Fresh UI / Basic Catalog | Maps title, subtitle, body, and actions cleanly                                 |
+
+To show bars, add the chart catalog and its renderers to the surface. Pass the catalog ID
+when you adapt the payload. A chart with no rows receives an empty array.
+
+```ts
+import { adaptRenderUiPayloadToA2ui } from '@netscript/fresh-ui/ai/render-ui';
+import { CHARTS_CATALOG_ID } from '@netscript/charts/a2ui';
+
+const message = adaptRenderUiPayloadToA2ui({
+  component: 'chart',
+  title: 'Orders',
+  props: { data: [{ label: 'Basel', value: 42 }] },
+}, { chartCatalogId: CHARTS_CATALOG_ID });
+```
 
 ## Next steps
 

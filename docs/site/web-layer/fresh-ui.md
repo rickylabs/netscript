@@ -167,7 +167,7 @@ structured model output onto components in its own design language.
   rows: [
     { name: "Interactive namespaces", type: "@netscript/fresh-ui/interactive", desc: "Stateful, accessible compound primitives: Accordion, Dialog, Drawer, Popover, Sheet, Tabs, Tooltip, and the headless Combobox seam (useCombobox) that powers the command palette and autocompletes." },
     { name: "L0 primitives", type: "@netscript/fresh-ui/primitives", desc: "Small platform-contract helpers: Show (wrapper-free conditional render), VisuallyHidden and its SrOnly alias, and Icon, a stroke-SVG icon primitive also re-exported from the package root." },
-    { name: "AI / workspace primitives", type: "ui:add", desc: "The agent-surface set: avatar, citation-chip, code-block, model-selector, tool-call-card, chart-block, donut, prompt-input (auto-grows to fit its content), message (renderInline + TypingIndicator), and dropzone (drag, clipboard-paste, and multi-file ingest), plus the foundation set (button, card, badge, data-table, forms, feedback, dashboard blocks)." },
+    { name: "AI / workspace primitives", type: "ui:add", desc: "The agent-surface set: avatar, citation-chip, code-block, model-selector, tool-call-card, prompt-input (auto-grows to fit its content), message (renderInline + TypingIndicator), and dropzone (drag, clipboard-paste, and multi-file ingest), plus the foundation set (button, card, badge, data-table, forms, feedback, dashboard blocks)." },
     { name: "Command & search utilities", type: "ui:add", desc: "command-palette (.ns-cmdk, the ⌘K modal that wraps the Combobox) and search (.ns-search, a compact nav affordance with a ⌘K hint that opens it)." }
   ]
 }) }}

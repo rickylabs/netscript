@@ -8,6 +8,7 @@ import { resolveNetScriptImports } from '../../../../kernel/adapters/scaffold/im
 import { generateAppDenoJson } from '../../../../kernel/adapters/templates/app/generate-app-deno-json.ts';
 import { generateDependencyClosureVerifier } from '../../../../kernel/templates/workspace/dependency-closure-verifier.ts';
 import type { AppCodemod, AppSnapshot } from './codemods/app-codemod.ts';
+import { chartsCodemod } from './codemods/charts-codemod.ts';
 import { CLOSURE_VERIFIER, createFresh3Codemod } from './codemods/fresh3-codemod.ts';
 import type { Fresh3Target } from './codemods/fresh3-config.ts';
 import type { JsonObject } from './codemods/json-config.ts';
@@ -22,7 +23,7 @@ export interface MigrateUiVariantsInput {
   readonly dryRun?: boolean;
 }
 
-/** Inputs for an app-wide Preact 11 or Fresh 3 migration. */
+/** Inputs for an app-wide component or runtime migration. */
 export interface MigrateUiAppInput {
   readonly appRoot: string;
   readonly codemod: AppCodemod;
@@ -151,7 +152,8 @@ export function createFresh3Target(): Fresh3Target {
 }
 
 /** Return the built-in codemod for a `ui:migrate` subcommand. */
-export function createBuiltInAppCodemod(kind: 'preact11' | 'fresh3'): AppCodemod {
+export function createBuiltInAppCodemod(kind: 'preact11' | 'fresh3' | 'charts'): AppCodemod {
+  if (kind === 'charts') return chartsCodemod;
   return kind === 'preact11' ? preact11Codemod : createFresh3Codemod(createFresh3Target());
 }
 
@@ -209,7 +211,7 @@ export class MigrateUiVariantsUseCase
   }
 }
 
-/** Preflight and transactionally apply a Preact 11 or Fresh 3 codemod across an app and workspace. */
+/** Preflight and transactionally apply a component or runtime codemod across an app and workspace. */
 export class MigrateUiAppUseCase extends UseCase<MigrateUiAppInput, AppMigrationReport> {
   readonly id = 'public.ui.migrate.app';
   constructor(

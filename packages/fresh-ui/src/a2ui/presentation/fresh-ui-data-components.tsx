@@ -1,6 +1,5 @@
 /**
- * Data visualization & tabular Fresh-UI A2UI v1.0 catalog renderers (`Chart`, `ChartBlock`,
- * `Donut`, `DataTable`, `Table`, `StatsGrid`).
+ * Table and summary renderers (`DataTable`, `Table`, `StatsGrid`).
  *
  * @module
  */
@@ -10,67 +9,9 @@ import type { A2uiComponentRenderer } from '../domain/registry-types.ts';
 import {
   dp,
   extractAccessibilityProps,
-  readNumberValue,
   readTextValue,
   renderStatusBadge,
 } from './render-helpers.ts';
-
-function readStringProp(
-  props: Readonly<Record<string, unknown>>,
-  key: string,
-  readDynamic: (v: unknown) => unknown,
-): string {
-  return readTextValue(readDynamic(props[key]));
-}
-
-/** Semantic Fresh-UI bar/line/donut chart renderer (`Chart`, `ChartBlock`, `Donut`). */
-export const renderFreshChart: A2uiComponentRenderer = (props, ctx) => {
-  const title = readStringProp(props, 'title', ctx.readDynamicValue);
-  const description = readStringProp(props, 'description', ctx.readDynamicValue);
-  const rawData = ctx.readDynamicValue(props.data);
-  const rows = Array.isArray(rawData)
-    ? rawData
-      .filter((entry): entry is Record<string, unknown> =>
-        typeof entry === 'object' && entry !== null && !Array.isArray(entry)
-      )
-      .map((entry) => ({
-        label: readTextValue(entry.label),
-        value: readNumberValue(
-          entry.value ?? (Array.isArray(entry.values) ? entry.values[0] : undefined),
-          0,
-        ),
-      }))
-    : [];
-  const maxVal = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
-  const aria = extractAccessibilityProps(ctx);
-  return h(
-    'div',
-    {
-      class: 'ns-chart',
-      'data-a2ui-component': ctx.node.component,
-      'data-type': typeof props.type === 'string' ? props.type : 'bar',
-      ...aria,
-    },
-    title ? h('div', { class: 'ns-chart__title' }, title) : null,
-    description ? h('p', { class: 'ns-chart__description' }, description) : null,
-    rows.map((row, index) =>
-      h(
-        'div',
-        { key: index, class: 'ns-chart__row' },
-        h('span', { class: 'ns-chart__label' }, row.label),
-        h(
-          'span',
-          { class: 'ns-chart__track' },
-          h('span', {
-            class: 'ns-chart__bar',
-            style: { width: `${Math.min(100, (Math.abs(row.value) / maxVal) * 100)}%` },
-          }),
-        ),
-        h('span', { class: 'ns-chart__value' }, String(row.value)),
-      )
-    ),
-  );
-};
 
 const tc = (part: string, extra?: Record<string, unknown>) => ({
   class: `ns-responsive-table__${part}`,

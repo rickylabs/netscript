@@ -20,14 +20,14 @@ The curated vocabulary lives here in `@netscript/fresh-ui` — apps never hand-r
 | `ChartDatum`, `DonutDatum`, `LinePoint`, `TableColumn`, `TableRow`, `StatsEntry`                               | Payload element shapes.                                                                   |
 | `RenderTone`, `TableAlign`                                                                                     | Supporting unions.                                                                        |
 
-Every block member mirrors a primitive prop shape:
+The parser keeps the same data when an app changes its chart renderer.
 
-- `chart` → chart-block `ChartDatum[]` (`{ label, value, tone? }`) + `title/sub/unit/variant`.
-- `donut` → donut `DonutDatum[]` + `total`.
+- `chart` → `Ranking` for bars or `OverTime` for columns. Each row has `label`, `value` and an optional `tone`.
+- `donut` → `Share` with `name='label'`, `value='value'` and an optional `total`.
 - `table` → responsive-table `columns` (`{ key, label, align? }`) + `rows` (cells keyed by column
   key).
 - `stats` → stats-grid entries (`{ label, value, detail? }`).
-- `line` → a self-contained metric series `LinePoint[]` (`{ x, y }`) + `title/sub/unit`.
+- `line` → `OverTime` with `x="x"`, `y="y"` and `form="line"`.
 - `text` → verbatim prose, and the fallback for any malformed fence.
 
 ## Fenced-block grammar

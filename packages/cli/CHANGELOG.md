@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `netscript ui:migrate charts --dry-run` shows which copied charts can move to
+  `@netscript/charts`. Omit `--dry-run` to update the imports and JSX. Each note names a
+  call that still needs your choice of data columns or presentation.
+
 - Switching component styles now updates stylesheets you installed on their own, such as
   `form-control-styles`. If you edited a stylesheet, the command lists it and stops.
 - Each starter opens with its own theme. Use `init --preset` to choose another one. The shop shows

@@ -102,8 +102,9 @@ and domain packs, plus the surfaces that let agents generate UI.
   names it. Inside a pack, a bare dependency names another item in
   the same pack; `@netscript/fresh-ui/<item>` names a core item. The contract is `RegistryPack` in
   `@netscript/fresh-ui/registry-v2`.
-- **Pack CSS budgets.** `chartsCss` and `blocksCss` budget chart and block stylesheets. They are
-  subsets of `componentCss` today and move with their pack when it ships as its own package.
+- **Stylesheet budgets.** `blocksCss` measures the dashboard blocks inside `componentCss`.
+  Apps import `@netscript/charts` directly. Its L0 to L2 modules bring their own stylesheets.
+  The package measures those bytes with each chart. Dashboard blocks that use charts stay in L4.
 - **Generative catalog.** `./a2ui` compiles the L1 contracts into the A2UI 1.0 catalog with typed
   `freshUiComponents` builders. `./mcp-apps` hosts MCP Apps guests in a two-origin frame. Both are
   package imports.
@@ -148,7 +149,7 @@ layered item only when it declares it directly in `registryDependencies`, and ne
 | No raw color literals in component CSS                            | Code review (no automated gate)                                                                                                                                            |
 | L3 components import other components only through declared seams | `packages/fresh-ui/tests/registry/l2-composition-seams.test.ts`, run by `deno task --cwd packages/fresh-ui test`                                                           |
 | Axe allowances are keyed by stable part and item fingerprints     | `tools/fresh-ui-browser/accessibility.contract.ts` and the axe matrix in `tools/fresh-ui-browser/tests/design.spec.ts`, against `tools/fresh-ui-browser/axe-baseline.json` |
-| CSS budgets (`componentCss`, `chartsCss`, `blocksCss`)            | `packages/fresh-ui/tests/publish-size.test.ts`                                                                                                                             |
+| CSS budgets (`componentCss`, `blocksCss`             )            | `packages/fresh-ui/tests/publish-size.test.ts`                                                                                                                             |
 | Every package under the JSR publish limit                         | `packages/fresh-ui/tests/publish-size.test.ts`, `packages/fresh-ui-themes/tests/`                                                                                          |
 | CSS refactors keep every rule and its cascade order               | `.llm/tools/fitness/compare-css-parity.ts`, `deno task css:parity`                                                                                                         |
 | Carriers match their sources                                      | `deno task check:assets-barrel`                                                                                                                                            |

@@ -1,0 +1,13 @@
+{
+  "name": "rfc0019-offline",
+  "private": true,
+  "dependencies": {
+    "better-sqlite3": "12.4.1",
+    "drizzle-kit": "1.0.0-rc.6",
+    "drizzle-orm": "1.0.0-rc.6",
+    "mssql": "12.8.4",
+    "mysql2": "3.24.6",
+    "pg": "8.23.1",
+    "playwright": "1.63.0"
+  }
+}

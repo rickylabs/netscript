@@ -1,0 +1,9 @@
+{
+  "test": {
+    "exclude": [
+      "containment/",
+      "executor/",
+      "lifetime/"
+    ]
+  }
+}

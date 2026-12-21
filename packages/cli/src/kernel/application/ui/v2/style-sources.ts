@@ -1,3 +1,4 @@
+import { retiredChart } from '../retired-charts.ts';
 import { z } from 'zod';
 import { UI_DEFAULT_STYLE } from '../../../domain/ui/ui-config.ts';
 import type { UiConfig } from '../../../domain/ui/ui-config.ts';
@@ -54,7 +55,8 @@ export async function resolveUiStyleSources(input: {
         // Standalone CSS such as form-control-styles is also a registry:style. Reapply it
         // even when no installed component pulls it in as a dependency.
         ...Object.entries(previous?.items ?? {}).filter(([ref, item]) =>
-          item.type !== 'registry:style' || (!item.componentStyle && ref !== previousStyle)
+          !retiredChart(ref) &&
+          (item.type !== 'registry:style' || (!item.componentStyle && ref !== previousStyle))
         ).map(([ref]) => ref),
         ...names,
       ]),
