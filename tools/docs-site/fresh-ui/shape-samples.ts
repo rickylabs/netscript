@@ -96,6 +96,7 @@ function shadowSample(shadows: ThemeShadowPreset): { card: string; menu: string 
 
 /** The pictures of every choice, for the catalog. */
 export const shapeSamples = (): ShapeSamples => ({
+  surface: { bg: PLAIN.bg, card: PLAIN.card, border: PLAIN.border },
   corners: CORNERS,
   density: each(THEME_DENSITY_PRESETS, (density) => ({
     height: HEIGHTS[density],

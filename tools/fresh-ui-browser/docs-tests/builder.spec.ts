@@ -938,6 +938,30 @@ test('quick settings follow edits, import, individual corner overrides and undo'
   await expect(page.locator('[data-pairs] > summary')).toBeInViewport();
 });
 
+test('shape choices illustrate rounded corners inside square controls', async ({ page }) => {
+  for (const name of ['corners', 'card-corners', 'button-corners', 'field-corners']) {
+    await openRow(page, name);
+    const choices = row(page, name).locator('label[data-option]');
+    const round = choices.filter({ has: page.locator('input[value="round"]') });
+    const sharp = choices.filter({ has: page.locator('input[value="sharp"]') });
+    await expect(round).toHaveCSS('border-radius', '0px');
+    await expect(round.locator('.ns-corner')).toBeVisible();
+    await expect(round.locator('.ns-corner')).not.toHaveCSS('border-top-left-radius', '0px');
+    await expect(sharp.locator('.ns-corner')).toHaveCSS('border-top-left-radius', '0px');
+  }
+  for (const name of ['shadows', 'lines']) {
+    await openRow(page, name);
+    const sample = row(page, name).locator('label .ns-shape').first();
+    const card = sample.locator('i').first();
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS('border-radius', '0px');
+    const ground = await sample.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ground).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(card).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(card).not.toHaveCSS('background-color', ground);
+  }
+});
+
 test('corners, density, shadows, borders and lines change the parts of the preview', async ({ page }) => {
   const styleOf = (selector: string, property: string) =>
     preview(page).locator(selector).first()

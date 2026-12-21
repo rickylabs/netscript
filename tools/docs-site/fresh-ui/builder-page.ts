@@ -680,6 +680,7 @@ function shapePicture(
   const density = samples?.density[id];
   const shadow = samples?.shadows[id];
   const line = samples?.lines[id];
+  const surface = samples?.surface;
   // The pictures are smaller than the parts, and so are their corners.
   const small = (size = 0, share: number): string => `${Math.round(size * share * 10) / 10}px`;
   const vars = {
@@ -695,9 +696,16 @@ function shapePicture(
     borders: [`--v:${small(samples?.borders[id], 2)}`],
     lines: [`--v:${line?.border}`, `--r:${line?.rule}`],
   }[name];
+  if (surface && (name === 'shadows' || name === 'lines')) {
+    vars.push(`--t-pg:${surface.bg}`, `--t-cd:${surface.card}`);
+    if (name === 'shadows') vars.push(`--t-cl:${surface.border}`);
+  }
+  const parts = (CORNER_SETTINGS as readonly string[]).includes(name)
+    ? '<span class="ns-corner"></span>'
+    : '<i></i>'.repeat(name === 'borders' ? 1 : name === 'shadows' ? 2 : 3);
   return `<span class="ns-shape" data-shape="${name}"${
     styled(vars)
-  } aria-hidden="true"><i></i><i></i><i></i></span>`;
+  } aria-hidden="true">${parts}</span>`;
 }
 
 /** Corners, space, shadows and lines: one row for each setting. */

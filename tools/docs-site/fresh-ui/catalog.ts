@@ -114,6 +114,8 @@ export interface ComponentCatalog {
 
 /** Build-time measures and colors of the shape settings, from the theme function. Sizes are in px. */
 export interface ShapeSamples {
+  /** The neutral light surface used to derive and show shadows and lines in either mode. */
+  readonly surface: { readonly bg: string; readonly card: string; readonly border: string };
   readonly corners: Readonly<
     Record<string, { readonly card: number; readonly button: number; readonly field: number }>
   >;
