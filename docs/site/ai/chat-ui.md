@@ -44,7 +44,7 @@ copy-source model.
   ]
 }) }}
 
-In new apps, import `Message` from `@app/components/ui/mod.ts`. It draws bar and column
+In new apps, import `Message` from `@app/components/message.tsx`. It draws bar and column
 charts with `Ranking` and `OverTime`. The registry copy accepts a `chart` component for a
 custom view. Without one, the message lists each label and value.
 

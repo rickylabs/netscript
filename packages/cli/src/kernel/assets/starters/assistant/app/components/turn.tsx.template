@@ -1,5 +1,6 @@
 /** One message of a chat with its answer. */
-import { Button, InlineNotice, Message } from '@app/components/ui/mod.ts';
+import { Message } from '@app/components/message.tsx';
+import { Button, InlineNotice } from '@app/components/ui/mod.ts';
 import CopyAnswer from '@app/islands/CopyAnswer.tsx';
 import LiveAnswer from '@app/islands/LiveAnswer.tsx';
 import { isOpen, modelName, TURN_PROBLEMS } from '@app/lib/chat-texts.ts';

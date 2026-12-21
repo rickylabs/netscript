@@ -346,6 +346,13 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
   }
 });
 
+Deno.test('Assistant imports Message without loading the code highlighter in every dashboard', () => {
+  const barrel = readTemplateAssetSync(TEMPLATE_KEYS.appComponentsUiMod);
+  const turn = readTemplateAssetSync(TEMPLATE_KEYS.assistantTurn);
+  assert(!barrel.includes('message.tsx'));
+  assertStringIncludes(turn, "import { Message } from '@app/components/message.tsx'");
+});
+
 Deno.test('created messages draw chart blocks with the package and accept a custom renderer', async () => {
   const preact = `npm:preact@${workspace.catalog.preact}`;
   const { h } = await import(preact);
