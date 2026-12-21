@@ -370,12 +370,19 @@ waits for cooperative cleanup, and clears the cache.
 
 ## Server prefetch and hydration
 
-For streaming SSR, the server prefetches into a per-request `QueryClient`,
-`dehydrateQueryClient` serializes it to a `DehydratedState`, and the island
-restores it with `HydrationBoundary` or `hydrateFromDehydrated`.
-`QueryHydrationScript` writes the state into the document as a script tag.
-[The query bridge](/web-layer/query-bridge/#dehydrate-or-props) explains when to
-dehydrate and when to pass `initialData` props instead.
+For one query, the CLI resource loader runs the query once and passes the result as
+`initialData` with its timestamp. The island uses `initialDataUpdatedAt` to keep its age.
+
+For several queries, use `withSsrQueryClient` from `@netscript/fresh/query/ssr` in a loader.
+Pass the request signal, prefetch the queries and call `dehydrateQueryClient` before the
+callback returns. The helper then cancels outstanding work and clears the request cache.
+Pass the snapshot to `HydrationBoundary` as a prop or write it with `QueryHydrationScript`.
+The [query bridge](/web-layer/query-bridge/#dehydrate-or-props) shows both paths.
+
+A browser client can reuse a result from an in-process loader when both clients use the
+same query prefix, serializer, input and cache partition. Keep credentials out of query
+keys, partition values and results. All three travel to the browser. Only prefetch data
+the visitor may read. The snapshot omits failed queries and, by default, query metadata.
 
 In the browser, `getIslandQueryClient()` returns the shared tab-lifetime island
 client and `resetIslandQueryClient()` clears the singleton, mainly for tests.
