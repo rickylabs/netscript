@@ -1,0 +1,13 @@
+.ns-page-header {
+  & .ns-page-header__title {
+    color: var(--ns-tactile-text-strong);
+    font-weight: var(--ns-weight-heading);
+  }
+  & .ns-page-header__description {
+    color: var(--ns-tactile-text-body);
+    font-size: var(--ns-text-body);
+  }
+  & .ns-page-header__actions {
+    gap: var(--ns-space-4);
+  }
+}
