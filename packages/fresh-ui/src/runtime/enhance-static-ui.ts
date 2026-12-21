@@ -111,7 +111,7 @@ function enhanceCopy(block: HTMLElement, signal: AbortSignal): void {
       if (signal.aborted || current !== request) return;
       button.dataset.state = block.dataset.state = 'copied';
       button.title = 'Copied';
-      button.textContent = '✓';
+      button.replaceChildren(createCheckIcon(button.ownerDocument));
       status.textContent = 'Copied code.';
     } catch {
       if (!signal.aborted && current === request) {
@@ -119,4 +119,22 @@ function enhanceCopy(block: HTMLElement, signal: AbortSignal): void {
       }
     }
   }, { signal });
+}
+
+function createCheckIcon(doc: Document): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = doc.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', 'var(--ns-icon-stroke-width, 1.75)');
+  svg.setAttribute('stroke-linecap', 'square');
+  svg.setAttribute('stroke-linejoin', 'miter');
+  const path = doc.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M3 8.5l3.2 3.2L13 4.8');
+  svg.appendChild(path);
+  return svg;
 }
