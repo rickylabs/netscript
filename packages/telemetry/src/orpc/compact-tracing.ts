@@ -46,8 +46,9 @@ export function scopeOrpcTracing(): void {
     inject: current.inject?.bind(current),
     // Hono has already extracted the remote context for its server span.
     // Extracting it again here would make the procedure a sibling of HTTP.
-    extract: (headers) =>
-      isCompact() && trace.getActiveSpan() ? undefined : current.extract?.(headers),
+    extract: current.extract
+      ? (headers) => isCompact() && trace.getActiveSpan() ? undefined : current.extract?.(headers)
+      : undefined,
   };
   setTracer(scopedTracer);
 }

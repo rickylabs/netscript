@@ -10,6 +10,7 @@ import { RPCLink } from '@orpc/client/fetch';
 import {
   CookieJar,
   CookieJarLinkPlugin,
+  RequestCompressionLinkPlugin,
   RetryAfterLinkPlugin,
   RetryLinkPlugin,
   type RetryLinkPluginContext,
@@ -292,6 +293,13 @@ export function createFetchRpcClientLink({
                 (response.status === 429 || response.status === 503);
             },
           }),
+        ]
+        : []),
+      ...(transportPolicy.requestCompression
+        ? [
+          new RequestCompressionLinkPlugin<FetchRpcRuntimeClientContext>(
+            transportPolicy.requestCompression,
+          ),
         ]
         : []),
       createPartitionedDedupePlugin({

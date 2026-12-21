@@ -57,6 +57,14 @@ export interface TracingPluginOptions {
    */
   attributePrefix?: string;
 
+  /** Process-wide propagation through oRPC's shared verbose tracer. */
+  propagation?: {
+    /** Read incoming trace context. Defaults to true. */
+    extract?: boolean;
+    /** Write outgoing trace context. Defaults to true. */
+    inject?: boolean;
+  };
+
   /**
    * Optional upstream oRPC instrumentation config.
    */
@@ -134,7 +142,15 @@ function prefixedAttributes(
 function getOrCreateInstrumentation(
   config?: ORPCInstrumentationConfig,
 ): ORPCInstrumentation {
-  sharedInstrumentation ??= new ORPCInstrumentation(config);
+  if (!sharedInstrumentation) {
+    sharedInstrumentation = new ORPCInstrumentation(config);
+  } else if (config?.propagation !== undefined) {
+    // A default handler can enable instrumentation before the host configures it.
+    sharedInstrumentation.setConfig({
+      ...sharedInstrumentation.getConfig(),
+      propagation: config.propagation,
+    });
+  }
   // A service can be built after the host replaces its global tracer provider.
   sharedInstrumentation.setTracerProvider(trace.getTracerProvider());
   return sharedInstrumentation;
@@ -185,7 +201,11 @@ export class TracingPlugin {
   private readonly options: Required<
     Omit<
       TracingPluginOptions,
-      'activeSpanProvider' | 'errorStatusMap' | 'instrumentation' | 'instrumentationConfig'
+      | 'activeSpanProvider'
+      | 'errorStatusMap'
+      | 'instrumentation'
+      | 'instrumentationConfig'
+      | 'propagation'
     >
   >;
   private readonly errorStatusMap?: Readonly<Record<string, number>>;
@@ -209,7 +229,9 @@ export class TracingPlugin {
    */
   constructor(options: TracingPluginOptions = {}) {
     this.explicitInstrumentation = options.instrumentation;
-    this.instrumentationConfig = options.instrumentationConfig;
+    this.instrumentationConfig = options.propagation === undefined
+      ? options.instrumentationConfig
+      : { ...options.instrumentationConfig, propagation: options.propagation };
     this.hasExplicitTelemetryHooks = options.instrumentation !== undefined ||
       options.activeSpanProvider !== undefined;
     this.activeSpanProvider = options.activeSpanProvider ?? (() => trace.getActiveSpan());

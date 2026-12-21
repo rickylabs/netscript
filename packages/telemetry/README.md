@@ -38,6 +38,17 @@ for diagnostics and agent tooling.
 - **Testable by construction** — `./testing` ships `InMemorySpanRecorder`, a `Tracer` that records
   spans in memory for unit assertions.
 
+## oRPC trace propagation
+
+In verbose mode, set `propagation: { extract: false, inject: true }` on `TracingPlugin` or
+`withRPC()` to ignore incoming trace context in oRPC and keep outgoing propagation. Both
+directions default to enabled. oRPC shares instrumentation across the process. Configure all
+services in the same process consistently. The last explicit setting applies to the shared
+tracer. Configure Hono and the SDK's own trace headers separately.
+
+Verbose exception events preserve the thrown `ORPCError` and its cause. Compact mode keeps
+the HTTP span and procedure span without recording exception details.
+
 ## Compact service tracing
 
 Use `traceDetail: 'compact'` with the service builder's `withRPC`. It coordinates

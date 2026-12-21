@@ -97,7 +97,8 @@ export function createRpcPathMatcher(
   };
 }
 
-function appendVaryToken(
+/** Add one negotiated variant without dropping CORS or protocol tokens. */
+export function appendVaryToken(
   headers: Record<string, string | string[] | undefined>,
   token: string,
 ): void {
@@ -184,7 +185,12 @@ export class ProtocolGuardHandlerPlugin implements ServiceHandlerPlugin {
           if (protocol !== RPC_PROTOCOL_V2) {
             const pathname = request.url.split('?', 1)[0];
             if (
-              !isPath(pathname) || !(await this.#matcher.match(request.method, pathname, prefix))
+              !isPath(pathname) ||
+              !(await this.#matcher.match(
+                request.method === 'HEAD' ? 'GET' : request.method,
+                pathname,
+                prefix,
+              ))
             ) return await next();
             const stale = protocol === undefined || protocol === 'orpc-v1';
             // v1 decoders require an embedded status. v2 rejects that field.

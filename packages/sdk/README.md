@@ -481,6 +481,14 @@ POST-only transport. Request contributions receive procedure path, metadata, inp
 projection, signal, and the resolved destination; they never receive the HTTP method or control
 retry, deduplication, tracing, fetch, or link plugins.
 
+### Compress HTTP requests
+
+After the service enables request decompression, set
+`transportPolicy.requestCompression` to `{ threshold: 1024, encoding: 'gzip' }` on the SDK
+client. The SDK compresses eligible bodies from 1024 bytes. You can also use `deflate` or
+`deflate-raw`. Compression defaults to off. If you restrict CORS request headers, allow
+`Content-Encoding` too.
+
 ### Set request and stream deadlines
 
 Pass `transportPolicy: { timeout: 5000, streamingTimeout: 60000 }` to `createServiceClient` to

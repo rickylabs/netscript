@@ -34,8 +34,10 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
   const transportPolicy = resolveTransportPolicy(options.contract, {
     transportPolicy: options.transportPolicy,
   });
-  if (transportPolicy.cookieJar || transportPolicy.retryAfter) {
-    throw new TypeError('cookieJar and retryAfter require the HTTP transport');
+  if (
+    transportPolicy.cookieJar || transportPolicy.retryAfter || transportPolicy.requestCompression
+  ) {
+    throw new TypeError('cookieJar, retryAfter and requestCompression require the HTTP transport');
   }
   if (Object.prototype.hasOwnProperty.call(options, 'contributions')) {
     const property = Object.getOwnPropertyDescriptor(options, 'contributions');
