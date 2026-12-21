@@ -326,6 +326,10 @@ export async function probeAssistant(appHost: string, appName: string): Promise<
   const visitor = await signIn(base, 'owner@example.com', '/chats');
   const stranger = await signIn(base, 'sam@example.com', '/chats');
   await probeAccess(visitor, stranger);
+  assert(
+    (await read(visitor, '/chat')).includes('In demo mode, a test model answers here.'),
+    'The assistant walkthrough requires the local test model. No prompt was sent.',
+  );
   const parts = await probeLiveAnswer(visitor, stranger, base);
   await probeStop(visitor, base);
   await probeApproval(visitor, base);
