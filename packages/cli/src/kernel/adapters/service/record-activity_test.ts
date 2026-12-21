@@ -60,8 +60,8 @@ Deno.test('generated memory update publishes the changed snapshot only when the 
       return Promise.resolve();
     },
   });
-  await application.updateStatus({ id: 42, status: 'paid' });
-  await application.updateStatus({ id: 99, status: 'paid' });
+  await application.updateStatus({ id: 42, status: 'archived' });
+  await application.updateStatus({ id: 99, status: 'archived' });
   assertEquals(events, [['updated', row, undefined]]);
 });
 
@@ -93,7 +93,7 @@ Deno.test('rejecting activity publishers cannot turn committed mutations into re
       const application = createOrdersApplication(repository, {
         record: () => Promise.reject(new Error('stream unavailable')),
       });
-      if (memory) assertEquals(await application.updateStatus({ id: 42, status: 'paid' }), row);
+      if (memory) assertEquals(await application.updateStatus({ id: 42, status: 'archived' }), row);
       else {
         assertEquals(await application.create({}), row);
         assertEquals(await application.update(42, {}), row);
