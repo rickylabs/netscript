@@ -1,0 +1,6 @@
+.ns-label:not([data-form-fields] *) {
+  color: var(--ns-tactile-text-strong);
+  &[data-variant='eyebrow'] {
+    color: var(--ns-tactile-text-muted);
+  }
+}

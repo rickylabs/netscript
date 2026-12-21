@@ -5,6 +5,7 @@ import chartAxis from '../../../packages/charts/src/styles/axis.sheet.ts';
 import chartMarks from '../../../packages/charts/src/styles/marks.sheet.ts';
 import chartOverTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
 import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
+import chartShare from '../../../packages/charts/src/styles/share.sheet.ts';
 import chartRanking from '../../../packages/charts/src/styles/ranking.sheet.ts';
 import chartGoal from '../../../packages/charts/src/styles/goal.sheet.ts';
 import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
@@ -78,6 +79,7 @@ test(
         'packages/charts/src/styles/marks.sheet.ts',
         'packages/charts/src/styles/over-time.sheet.ts',
         'packages/charts/src/styles/ranking.sheet.ts',
+        'packages/charts/src/styles/share.sheet.ts',
       ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
       'preview.css': ['tools/docs-site/fresh-ui/preview.css'],
@@ -113,6 +115,7 @@ test(
           chartMarks,
           chartOverTime,
           chartRanking,
+          chartShare,
         ]
           .map(sheet).join('\n')
         : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(

@@ -21,16 +21,16 @@
   &[data-disabled='true'] {
     opacity: 1;
     & .ns-choice__label {
-      color: var(--ns-tactile-text-disabled);
+      color: var(--ns-tactile-text-muted);
     }
     & input:disabled + :is(.ns-checkbox__indicator,.ns-switch__track) {
       background: var(--ns-tactile-surface-disabled);
       box-shadow: none;
-      border-color: transparent;
+      border-color: var(--ns-tactile-edge-control);
       opacity: 1;
     }
     & input:checked + .ns-checkbox__indicator {
-      color: var(--ns-tactile-text-disabled);
+      color: var(--ns-tactile-text-muted);
     }
   }
   @media (pointer:coarse) {

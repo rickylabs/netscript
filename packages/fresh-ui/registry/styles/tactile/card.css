@@ -18,3 +18,8 @@
     box-shadow: none;
   }
 }
+@media (width < 24rem) {
+  .ns-card[data-scope='card'] > .ns-card__footer:has(.ns-pagination) {
+    padding-inline: var(--ns-space-2);
+  }
+}

@@ -1,0 +1,7 @@
+.ns-separator {
+  background: var(--ns-tactile-groove-dark);
+  box-shadow: 0 1px var(--ns-tactile-groove-light);
+  &[data-orientation='vertical'] {
+    box-shadow: 1px 0 var(--ns-tactile-groove-light);
+  }
+}

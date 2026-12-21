@@ -135,7 +135,7 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   questionnaire:
     '<C title="How should this order ship?" options={[{value:"standard",label:"Standard"},{value:"express",label:"Express"}]} />',
   trace:
-    '<C title="Order lookup" status="done"><C.Line title="Fetch order SO–10480" status="done" /><C.Line title="Check stock" status="done" /></C>',
+    '<C title="Order lookup" status="done" duration="2 steps · 3.8 s"><C.Line title="Fetch order SO–10480" duration="1.3 s" status="done" collapsible>Order found in Basel.</C.Line><C.Line title="Check stock" duration="2.5 s" status="done" /></C>',
   toc:
     '<C label="On this page"><C.Item href="#order-summary">Summary</C.Item><C.Item href="#order-items">Items</C.Item><C.Item href="#order-returns" level="3">Returns</C.Item></C>',
   resizable:

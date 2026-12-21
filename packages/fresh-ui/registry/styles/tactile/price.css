@@ -1,0 +1,4 @@
+.ns-price {
+  color: var(--ns-tactile-text-strong);
+  font-variant-numeric: tabular-nums;
+}

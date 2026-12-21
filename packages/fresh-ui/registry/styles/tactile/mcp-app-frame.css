@@ -1,0 +1,49 @@
+/* The frame belongs to the host. Guest documents keep their own style boundary. */
+.ns-mcp-app-frame {
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-card);
+  box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+    var(--ns-tactile-shadow-shade);
+  & .ns-mcp-app-frame__chrome {
+    background: var(--ns-tactile-surface-base);
+    border-color: var(--ns-tactile-groove-dark);
+    padding: var(--ns-space-3) var(--ns-space-4);
+  }
+  & .ns-mcp-app-frame__trust {
+    color: var(--ns-tactile-text-strong);
+  }
+  & .ns-mcp-app-frame__display-toggle {
+    color: var(--ns-tactile-text-strong);
+    background: linear-gradient(145deg,var(--ns-tactile-convex-start),var(--ns-tactile-convex-end));
+    border: 1px solid var(--ns-tactile-edge-border);
+    box-shadow: inset 1px 1px 1px var(--ns-tactile-inset-highlight),-4px -4px 9px
+      var(--ns-tactile-shadow-highlight),4px 5px 10px var(--ns-tactile-shadow-shade);
+    min-height: 44px;
+    border-radius: var(--ns-radius-full);
+    &:active {
+      background: var(--ns-tactile-surface-well);
+      box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+        var(--ns-tactile-inset-highlight);
+    }
+  }
+  & .ns-mcp-app-frame__viewport {
+    background: var(--ns-tactile-surface-well);
+  }
+  & :is(.ns-mcp-app-frame__error-notice,.ns-mcp-app-frame__loading-skeleton) {
+    background: var(--ns-tactile-surface-well);
+    box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+      var(--ns-tactile-inset-highlight);
+    padding: var(--ns-space-4);
+    color: var(--ns-tactile-text-body);
+  }
+  & .ns-mcp-app-frame__error-code {
+    color: var(--ns-tactile-text-danger);
+    overflow-wrap: anywhere;
+  }
+  &[data-mcp-app-state='blocked'] .ns-mcp-app-frame__notice-icon {
+    color: var(--ns-tactile-text-danger);
+  }
+}

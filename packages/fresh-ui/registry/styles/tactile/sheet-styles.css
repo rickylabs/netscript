@@ -1,0 +1,10 @@
+dialog[data-part='content'][data-side]:not([data-form-dialogs] *) {
+  background: var(--ns-tactile-surface-base);
+  color: var(--ns-tactile-text-body);
+  box-shadow: 0 0 40px var(--ns-tactile-shadow-shade),inset 1px 1px
+    var(--ns-tactile-inset-highlight);
+  & :is(.ns-sheet__header,.ns-sheet__footer) {
+    border-color: var(--ns-tactile-groove-dark);
+    background: none;
+  }
+}

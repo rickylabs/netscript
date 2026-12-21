@@ -1,0 +1,9 @@
+.ns-hover-card__content {
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-card);
+  box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+    var(--ns-tactile-shadow-shade);
+  padding: var(--ns-space-4);
+}

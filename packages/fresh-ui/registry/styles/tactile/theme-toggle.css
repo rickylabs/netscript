@@ -1,0 +1,15 @@
+.ns-theme-toggle {
+  color: var(--ns-tactile-text-strong);
+  background: linear-gradient(145deg,var(--ns-tactile-convex-start),var(--ns-tactile-convex-end));
+  border: 1px solid var(--ns-tactile-edge-border);
+  box-shadow: inset 1px 1px 1px var(--ns-tactile-inset-highlight),-4px -4px 9px
+    var(--ns-tactile-shadow-highlight),4px 5px 10px var(--ns-tactile-shadow-shade);
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--ns-radius-full);
+  &:active {
+    background: var(--ns-tactile-surface-well);
+    box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+      var(--ns-tactile-inset-highlight);
+  }
+}

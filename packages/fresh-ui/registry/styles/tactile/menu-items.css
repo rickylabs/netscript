@@ -19,7 +19,7 @@
       }
     }
     &:disabled {
-      color: var(--ns-tactile-text-disabled);
+      color: var(--ns-tactile-text-muted);
       background: var(--ns-tactile-surface-disabled);
       box-shadow: none;
       border-color: transparent;

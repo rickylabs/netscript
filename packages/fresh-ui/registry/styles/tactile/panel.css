@@ -1,0 +1,16 @@
+.ns-panel {
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-card);
+  box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+    var(--ns-tactile-shadow-shade);
+  &[data-variant='muted'] {
+    background: var(--ns-tactile-surface-well);
+    box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+      var(--ns-tactile-inset-highlight);
+  }
+  & .ns-panel__description {
+    color: var(--ns-tactile-text-muted);
+  }
+}
