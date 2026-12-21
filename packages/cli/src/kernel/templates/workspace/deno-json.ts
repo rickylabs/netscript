@@ -56,6 +56,7 @@ export function generateDenoJson(options: WorkspaceDenoJsonOptions): string {
     : {};
   const jsrImports = options.importMode === 'jsr'
     ? {
+      '@netscript/charts': netscriptJsrSpecifier('charts'),
       '@netscript/config': netscriptJsrSpecifier('config'),
       '@netscript/contracts': netscriptJsrSpecifier('contracts'),
       '@netscript/kv': netscriptJsrSpecifier('kv'),

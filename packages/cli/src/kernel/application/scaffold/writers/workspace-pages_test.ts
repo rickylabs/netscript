@@ -27,8 +27,9 @@ Deno.test('#2566: home uses shared generated overview without fabricated CRUD or
   const navigation = readTemplateAssetSync(TEMPLATE_KEYS.appNavigation);
   assertStringIncludes(home, "from './dashboard-view.tsx'");
   assertStringIncludes(dashboard, 'data.totals.records.current');
-  assertStringIncludes(dashboard, 'ChartBlock');
-  assertStringIncludes(dashboard, "variant='bar' class='workspace-status-chart'");
+  assertStringIncludes(dashboard, 'OverTime');
+  assertStringIncludes(dashboard, 'Ranking');
+  assertStringIncludes(dashboard, "name='label' value='value'");
   assertEquals(dashboard.includes('generatedPageCount()'), false);
   assertEquals(dashboard.includes('appTheme().label'), false);
   assertStringIncludes(navigation, 'walk(routePatterns)');
@@ -208,7 +209,7 @@ Deno.test('scaffold worker reader and official plugin share the release-pinned c
   );
 });
 
-Deno.test('populated overview exposes actual capability readiness to the runtime probe', async () => {
+async function dashboardFixture() {
   const preact = `npm:preact@${workspace.catalog.preact}`;
   const { h } = await import(preact);
   const { renderToString } = await import(
@@ -219,7 +220,13 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
       renderTemplate(readTemplateAssetSync(TEMPLATE_KEYS.appScaffoldContract), variables),
     )
   }`;
-  // Keep the actual panel branches; isolate component styling and route infrastructure.
+  const projections = 'data:application/typescript,' + encodeURIComponent(
+    readTemplateAssetSync(TEMPLATE_KEYS.appScaffoldProjections).replace(
+      "'./scaffold-contract.ts'",
+      JSON.stringify(contract),
+    ),
+  );
+  // Keep the record projection, charts and capability panels. Stub unrelated controls and routes.
   const source = renderTemplate(
     readTemplateAssetSync(TEMPLATE_KEYS.appRoutesComponentsDashboardView),
     variables,
@@ -228,7 +235,7 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
       /^import .* from '@app\/components\/ui\/mod.ts';/m,
       `
       const Box = ({children}: {children?: ComponentChildren}) => <div>{children}</div>;
-      const Badge = Box, Button = Box, ChartBlock = Box, Donut = Box, Progress = Box;
+      const Badge = Box, Button = Box, Progress = Box;
       const PageHeader = Object.assign(Box, {Layout: Box, Main: Box, Intro: Box, Actions: Box});
       const StatsGrid = Object.assign(Box, {Card: Box});
     `,
@@ -238,7 +245,7 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
       "import { appRoutes } from '@app/router.ts';",
       `
       const route = {href: () => '/'};
-      const appRoutes = {records: route, dashboard: route, health: route, serviceExample: route};
+      const appRoutes = {record: route, records: route, dashboard: route, health: route, serviceExample: route};
     `,
     )
     .replace(
@@ -246,10 +253,7 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
       'const CapabilityEmpty = () => null;',
     )
     .replace("import { RecordTable } from './record-table.tsx';", 'const RecordTable = () => null;')
-    .replace(
-      /^import .* from '@app\/lib\/scaffold-projections.ts';/m,
-      'const SCAFFOLD_PERIOD_DAYS = 30;',
-    )
+    .replace("'@app/lib/scaffold-projections.ts'", JSON.stringify(projections))
     .replace(
       "import { developmentReferencesAvailable } from '@app/navigation.ts';",
       'const developmentReferencesAvailable = () => false;',
@@ -262,8 +266,59 @@ import {h, Fragment, type ComponentChildren} from ${JSON.stringify(preact)};
 ${source}`,
     )
   );
+  const { projectScaffoldOverview } = await import(projections);
+  return {
+    projectScaffoldOverview,
+    render: (props: Record<string, unknown>) => renderToString(h(module.default, props)),
+  };
+}
+
+Deno.test('dashboard charts show weekly counts and neutral statuses, including an empty result', async () => {
+  const { projectScaffoldOverview, render } = await dashboardFixture();
+  const now = new Date('2026-11-01T12:00:00Z');
+  const dashboard = (statuses: ('active' | 'archived')[]) => {
+    const records = {
+      state: statuses.length ? 'ready' : 'empty',
+      message: '',
+      rows: statuses.map((status, index) => ({
+        id: String(index),
+        name: 'Record ' + index,
+        createdAt: now.toISOString(),
+        status,
+        fields: [],
+      })),
+    };
+    return render({
+      records,
+      overview: projectScaffoldOverview(records, { now }),
+      capabilities: [],
+      locale: 'en-US',
+    });
+  };
+  const html = dashboard(['active', 'archived', 'active']);
+  assertStringIncludes(html, 'data-chart="axes"');
+  const weekly = html.match(/data-chart="axes".*?<tbody>(.*?)<\/tbody>/s)?.[1] ?? '';
+  const values = Array.from(
+    weekly.matchAll(/<td>(.*?)<\/td>/gs),
+    ([, cell]) => cell.replace(/<[^>]*>/g, ''),
+  );
+  assertEquals(values, ['0', '0', '0', '0', '3']);
+  const ranking = (page: string) => page.match(/data-chart="ranking".*?<\/figure>/s)?.[0] ?? '';
+  const rows = Array.from(
+    ranking(html).matchAll(/<li\b[^>]*>(.*?)<\/li>/gs),
+    ([, row]) => row.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' '),
+  );
+  assertEquals(rows, ['Active 2', 'Archived 1']);
+  assertStringIncludes(ranking(dashboard(['archived'])), 'data-tone="quiet"');
+  const empty = dashboard([]);
+  assertStringIncludes(ranking(empty), 'data-status="empty"');
+  assertEquals(empty.match(/Create your first record to see its status here\./g)?.length, 1);
+});
+
+Deno.test('populated overview exposes actual capability readiness to the runtime probe', async () => {
+  const { render: dashboard } = await dashboardFixture();
   const render = (workers: string, streams: string) =>
-    renderToString(h(module.default, {
+    dashboard({
       records: { state: 'empty', rows: [] },
       overview: { state: 'absent', message: 'No service' },
       capabilities: [
@@ -279,7 +334,7 @@ ${source}`,
           items: [{ label: 'Actual event', detail: 'Job started', state: 'running' }],
         },
       ],
-    }));
+    });
   const html = render('ready', 'ready');
   assertStringIncludes(html, 'Actual job');
   assertStringIncludes(html, 'Actual event');

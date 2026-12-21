@@ -6,6 +6,7 @@ import {
   type FontKind,
   TEXT_FONT_IDS,
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import { CHART_QUESTIONS, CHART_SETTINGS } from '../../../packages/charts/src/domain/questions.ts';
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   type ComponentCatalog,
@@ -196,6 +197,14 @@ function setting(
 const choices = (key: string, legend: string, body: string): string =>
   `<fieldset class="ns-choices"><legend class="ns-sr-only">${legend}</legend><div class="ns-options ns-options--${key}">${body}</div></fieldset>`;
 
+// Lume reads local source files outside the Deno workspace.
+const CHART_RULES = Object.entries({ ...CHART_SETTINGS, ...CHART_QUESTIONS }).map((
+  [key, values],
+) => ({
+  name: `chart-${key}` as ThemeSettingName,
+  values,
+}));
+
 /** Settings of the theme code that a reader can change one by one, by group. */
 export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]>> = {
   color: [
@@ -212,6 +221,7 @@ export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]
   fonts: FONT_SETTINGS,
   shape: SHAPE_SETTINGS,
   icons: ['icons'],
+  charts: CHART_RULES.map(({ name }) => name),
 };
 
 const FROM_THEME = 'Theme default';
@@ -602,6 +612,42 @@ function fontsGroup(preset: PresetChoice): string {
   ) + rows;
 }
 
+function chartsGroup(): string {
+  const labels: Record<string, string> = {
+    marks: 'Mark fill',
+    axis: 'Value axis',
+    grid: 'Grid',
+    readout: 'Readout',
+    curve: 'Line shape',
+    highlight: 'Highlight',
+    time: 'Over time',
+    trend: 'Trend',
+    share: 'Share',
+    goal: 'Goal',
+    hours: 'Hours',
+    days: 'Days',
+    cohort: 'Cohort',
+    funnel: 'Funnel',
+    ranking: 'Ranking',
+    spread: 'Spread',
+    compare: 'Compare',
+    rows: 'Rows',
+  };
+  return CHART_RULES.map(({ name, values }) => {
+    const title = labels[name.slice(6)];
+    const options = ['', ...values].map((value) => {
+      const caption = value ? value[0].toUpperCase() + value.slice(1) : FROM_THEME;
+      return `<label class="ns-option" data-option><input type="radio" name="${name}" value="${value}" data-label="${caption}"${
+        value ? '' : ' checked'
+      }><span class="ns-option__text">${caption}</span></label>`;
+    }).join('');
+    return setting(name, title, FROM_THEME, choices(name, title, options), {
+      own: true,
+      words: 'Charts ' + values.join(' '),
+    });
+  }).join('');
+}
+
 const SHAPE_ROWS: Readonly<
   Record<
     ShapeSettingName,
@@ -752,7 +798,7 @@ function iconsGroup(catalog: ComponentCatalog): string {
     actions('icons', 'Icons')
   }</div>${
     choices('icons', 'Icon set', options)
-  }<p class="ns-hint ns-icon-hint" data-icon-step hidden>The <span data-written-icons></span> icons need one more step in your app. <a href="#ns-command">Show the step</a></p></div>`;
+  }<p class="ns-hint">New apps read the icon set from <code>lib/theme/settings.ts</code>.</p></div>`;
 }
 
 interface Choice {
@@ -834,10 +880,6 @@ function commandSection(cli: string, preset: PresetChoice): string {
     `<details class="ns-files"><summary>${title}<span class="ns-chevron" aria-hidden="true"></span></summary>${body}</details>`;
   const list = (rows: readonly (readonly [string, string])[]): string =>
     `<ul>${rows.map(([term, text]) => `<li>${term}<span>${text}</span></li>`).join('')}</ul>`;
-  const iconStep =
-    '<div class="ns-step" data-icon-step hidden><p>2. Set up the <span data-written-icons></span> icons: wrap the content of <code>routes/_layout.tsx</code> in your web app.</p>' +
-    block('icons', 'routes/_layout.tsx', '') + '</div>';
-  const firstStep = '<p class="ns-step-title" data-icon-step hidden>1. Run the command.</p>';
   const options = (rows: readonly (readonly [string, string])[]): string =>
     more(
       'Command options',
@@ -854,18 +896,22 @@ function commandSection(cli: string, preset: PresetChoice): string {
     `<div class="ns-out-head"><h2 id="ns-command-title" tabindex="-1">Use this theme</h2>${
       segmented('use', 'Use the theme in', USES)
     }</div>` +
-    '<div data-command-for="new">' + firstStep + block('new', 'Terminal', create) + iconStep +
+    '<div data-command-for="new">' + block('new', 'Terminal', create) +
     '<p class="ns-out-note">You need Deno. The command downloads the CLI and creates <code>my-app</code> from the shop starter, with this theme.</p>' +
     options([
       [code('--from shop'), 'Leave it out for an app without the shop.'],
       [code('--yes'), 'Takes the default answer to every question.'],
     ]) + '</div>' +
-    '<div data-command-for="existing">' + firstStep +
-    block('existing', 'Terminal, in the folder of your web app', apply) + iconStep +
+    '<div data-command-for="existing">' +
+    block('existing', 'Terminal, in the folder of your web app', apply) +
     '<p class="ns-out-note">Your components and <code>tokens/semantic.tokens.json</code> stay as they are.</p>' +
     more(
       'Files the command writes',
       list([
+        [
+          code('lib/theme/settings.ts'),
+          'Icon and chart settings. In older apps, connect IconProvider and ChartProvider in routes/_app.tsx.',
+        ],
         [code('assets/tokens.css'), 'Colors, sizes and fonts of the theme.'],
         [
           code('assets/'),
@@ -908,7 +954,6 @@ function commandSection(cli: string, preset: PresetChoice): string {
       `Create a NetScript app with this command:\n\n${create}\n\nBefore you change a page, read:\n- ${
         guide('DESIGN.md')
       }\n- ${guide('SKILL.md')}`,
-      '<span data-agent-icons></span>',
     ) + '</div>' +
     '<div class="ns-code"><label for="ns-preset-code">Theme code</label>' +
     `<textarea id="ns-preset-code" data-preset-code readonly rows="1" spellcheck="false">${
@@ -948,7 +993,7 @@ export function builderPage(
       glyph('redo')
     }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
-    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Import</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts and icons. Locked settings stay." data-builder-lock disabled>${
+    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Import</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts, shapes, icons and charts. Locked settings stay." data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button></div>` +
     '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link, theme ID or JSON</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><button type="button" data-open-file class="ns-button" data-builder-lock disabled>Open JSON file</button><input type="file" data-theme-file accept=".json,application/json" aria-label="Theme JSON file" hidden><p>Files open in your browser.</p><p id="ns-import-message" role="status" data-import-message></p></form>' +
@@ -964,6 +1009,7 @@ export function builderPage(
     group('fonts', 'Fonts', fontsGroup(preset), { values: FROM_THEME }) +
     group('shape', 'Shape', shapeGroup(catalog.shapes), { values: FROM_THEME }) +
     group('icons', 'Icons', iconsGroup(catalog), { values: icons.label }) +
+    group('charts', 'Charts', chartsGroup(), { values: FROM_THEME }) +
     '</fieldset></form>' +
     '<details class="ns-keys"><summary>Keyboard shortcuts<span class="ns-chevron" aria-hidden="true"></span></summary><dl><div><dt><kbd>R</kbd></dt><dd>Shuffle</dd></div><div><dt><kbd>D</kbd></dt><dd>Light or dark preview</dd></div><div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div><div><dt><kbd>Shift</kbd> + <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div></dl><p class="ns-hint">They work when the focus is in the builder, outside a text field.</p></details>' +
     '</section>';
@@ -1003,7 +1049,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: previewAssets('builder') +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, edit its colors, type and shape, then copy the command or download JSON.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose colors, fonts, shapes, icons and charts. Copy the command or download JSON.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${

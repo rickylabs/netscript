@@ -51,9 +51,11 @@ Deno.test('native init/apply presets compile real tokens, install exact docs and
     await run(['ui:add', 'button']);
     const button = join(root, 'components/ui/button.tsx');
     await fs.writeFile(button, (await fs.readFile(button)) + '\n// app customization\n');
-    const components = Object.fromEntries(
-      Object.entries(await snapshot()).filter(([path]) => /\.(tsx?|jsx?)$/.test(path)),
-    );
+    const sources = async () =>
+      Object.fromEntries(
+        Object.entries(await snapshot()).filter(([path]) => /\.(tsx?|jsx?)$/.test(path)),
+      );
+    const beforeApply = await sources();
     const fonts = await fs.readFile(join(root, 'assets/fonts.json'));
     const onlyTheme = encodeUiPreset({
       version: 1,
@@ -63,12 +65,13 @@ Deno.test('native init/apply presets compile real tokens, install exact docs and
     });
     await run(['ui:apply', '--preset', onlyTheme, '--only', 'theme']);
     assertEquals(await fs.readFile(join(root, 'assets/fonts.json')), fonts);
-    assertEquals(
-      Object.fromEntries(
-        Object.entries(await snapshot()).filter(([path]) => /\.(tsx?|jsx?)$/.test(path)),
-      ),
-      components,
-    );
+    // Applying a theme to an existing app adds its runtime settings alongside the copied sources.
+    const settingsPath = join(root, 'lib/theme/settings.ts');
+    const settings = await fs.readFile(settingsPath);
+    assertStringIncludes(settings, "export const icons = 'lucide';");
+    assertStringIncludes(settings, 'export const charts = {} as const;');
+    const themedSources = { ...beforeApply, [settingsPath]: settings };
+    assertEquals(await sources(), themedSources);
     assertEquals(
       JSON.parse(await fs.readFile(join(root, 'assets/theme-preset.json'))).id,
       'ns-one',
@@ -81,6 +84,7 @@ Deno.test('native init/apply presets compile real tokens, install exact docs and
     const tokens = await fs.readFile(join(root, 'assets/tokens.css'));
     const config = await fs.readFile(join(root, 'tokens.config.json'));
     await run(['ui:apply', '--preset', 'studio-utility', '--only', 'font']);
+    assertEquals(await sources(), themedSources);
     assertEquals(await fs.readFile(join(root, 'assets/tokens.css')), tokens);
     assertEquals(await fs.readFile(join(root, 'tokens.config.json')), config);
     await fs.writeFile(

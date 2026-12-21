@@ -1,6 +1,7 @@
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button } from '@app/components/ui/button.tsx';
-import { ChartBlock } from '@app/components/ui/chart-block.tsx';
+import { OverTime } from '@netscript/charts/over-time';
+import { Ranking } from '@netscript/charts/ranking';
 import { Item } from '@app/components/ui/item.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { Figures } from './figures.tsx';
@@ -55,12 +56,13 @@ export function OverviewPage({ data }: { data: OverviewData }) {
       <Figures figures={data.figures} />
       <div class='shop-grid'>
         <Widget title='Revenue per week' icon='chart' wide>
-          <ChartBlock
-            variant='column'
-            valueDisplay='interactive'
-            unit=' USD'
-            aria-label='Revenue per week in USD'
-            data={[...data.weeks]}
+          <OverTime
+            title='Weekly sales in USD'
+            data={data.weeks}
+            x='label'
+            y='value'
+            label='Revenue'
+            format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }}
           />
         </Widget>
         <Widget
@@ -75,13 +77,13 @@ export function OverviewPage({ data }: { data: OverviewData }) {
           </Item.Group>
         </Widget>
         <Widget title='Revenue by category' icon='tag'>
-          <ChartBlock
-            variant='bar'
-            unit='k'
-            aria-label='Revenue by category in thousands of USD'
-            data={data.categories.map((entry) => ({
-              ...entry,
-              value: Math.round(entry.value / 1000),
+          <Ranking
+            title='Thousands of USD'
+            name='label'
+            value='value'
+            data={data.categories.map(({ label, value }) => ({
+              label,
+              value: Math.round(value / 1000),
             }))}
           />
           <h3 class='shop-subtitle'>Best sellers</h3>
