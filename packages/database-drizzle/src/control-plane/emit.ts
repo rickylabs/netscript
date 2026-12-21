@@ -2,8 +2,8 @@ import { migrationDigest, normalizeSql } from '../domain/digest.ts';
 import { distinct, identifier } from '../domain/order.ts';
 import { localId } from '../domain/migration-plan.ts';
 import { adapterCommand, splitPostgresSql } from '../domain/split.ts';
-import { normalizeFields, type WireFields } from '../dto/wire.ts';
-import { dtoDeclaration, dtoHeader, quote, rowType } from './emit-dto.ts';
+import { normalizeFields } from '../dto/wire.ts';
+import { dtoDeclaration, dtoHeader, quote, rowType, type WireFields } from './emit-dto.ts';
 
 /** Build-time PostgreSQL space registration. Bindings stay in the author's schema module. */
 export interface SpaceEmission {

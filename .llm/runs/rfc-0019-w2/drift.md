@@ -141,3 +141,14 @@ It does not parse function bodies or establish trust in arbitrary SQL.
 The unknown-commit latch lives on the port instance and a fresh plan
 must cover the affected selection. W3 owns real storage and recovery
 across process boundaries.
+
+### Shared DTO documentation
+
+Re-exporting `WireField` and `WireFields` directly from both entries
+passed doc lint, but the combined Deno documentation replaced their DTO
+declarations with references without descriptions. The control plane
+now derives its field map from the documented `wireCodec` parameter
+on the same Zod-only leaf. `WireField` stays on `/dto`. This preserves
+a single definition of the field grammar and avoids importing the
+server DTO barrel in the emitter. Check both entry points individually
+and compare the decoded MCP rows against the preceding slice.

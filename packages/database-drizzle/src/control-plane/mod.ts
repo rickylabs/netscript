@@ -13,6 +13,5 @@
 export { runKit } from './run-kit.ts';
 export type { KitDecision, KitRequest, KitResult, StagedFiles } from '../ports/kit-runner.ts';
 export { normalizePull } from './pull.ts';
-export { emitDto } from './emit-dto.ts';
-export type { WireField, WireFields } from '../dto/wire.ts';
+export { emitDto, type WireFields } from './emit-dto.ts';
 export { emitSpace, type GeneratedSpace, type SpaceEmission, verifyEmission } from './emit.ts';

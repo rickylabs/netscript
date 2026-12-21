@@ -395,3 +395,12 @@ loaded emitted SQL and digests without read permissions or SQL files.
 Node 22.24.0 and 24.20.0 exported a real table, generated two artifacts
 and checked the staged journal. Full six-entry consumption remains in
 slice 5.
+
+### Slice 4 inventory check
+
+`778caf7b9` added the two subpaths and passed 71 tests, 14 documentation
+examples, the 55-file compiler, lint and format checks, package checks,
+doc lint, copy, browser, Node and quality gates. The first inventory
+refresh in `f5ce434a4` decoded to two added rows and a loss of two
+type descriptions on `/dto`. [Adjusted the type export](drift.md#shared-dto-documentation)
+and repeated the combined documentation check before regenerating.

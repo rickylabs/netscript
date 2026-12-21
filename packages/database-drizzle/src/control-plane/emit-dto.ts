@@ -1,4 +1,7 @@
-import { decimalPattern, normalizeFields, type WireField, type WireFields } from '../dto/wire.ts';
+import { decimalPattern, normalizeFields, type WireField } from '../dto/wire.ts';
+
+/** Use the same field descriptions as the server wire codec when emitting DTOs. */
+export type WireFields = Parameters<(typeof import('../dto/wire.ts'))['wireCodec']>[0];
 
 type Form = { expression: string; type: string };
 

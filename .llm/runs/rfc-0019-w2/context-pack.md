@@ -88,3 +88,7 @@ Slice 4 adds [the migration and Kit implementation](worklog.md#slice-4-migration
 Read [the RC.6 push limitation](drift.md#kit-sdk-decisions-and-filter-scope)
 before using the SDK. Require supervisor review of the complete slice
 and its refreshed inventories. Keep #3197 in draft.
+
+The [slice 4 inventory check](worklog.md#slice-4-inventory-check) found
+a documentation regression invisible to the ordinary freshness check.
+Preserve the earlier DTO declarations while adding the two rows.
