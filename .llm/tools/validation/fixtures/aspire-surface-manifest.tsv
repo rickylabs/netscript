@@ -138,9 +138,17 @@ docs/content/architecture/ai-agents-and-interfaces.md	doc:public-page	S11	prose 
 docs/content/architecture/running-an-application.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/architecture/services-and-contracts.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/concepts/durability.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/ai/build-a-durable-chat.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/define-a-contract.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/handle-a-missing-record.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/auth/configure-auth-and-directory.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/jobs/run-a-job.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/jobs/run-a-polyglot-task.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/jobs/sagas-streams-and-triggers.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/notifications/send-notifications.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/operations/deploy-and-operate.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/plugins/author-a-plugin.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/cli/service-add.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/sdk/client.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint

@@ -22,7 +22,10 @@ export type GeneratedWorkersJobRegistry = Readonly<{
 /** Minimal runtime job-registry surface the generated-registry loaders write through. */
 export type StaticJobDefinitionRegistrar = Readonly<{
   get(id: string): Promise<unknown>;
-  registerJob(input: RegisterJobInput): Promise<unknown>;
+  registerJob(
+    input: RegisterJobInput,
+    options?: { readonly replaceGenerated?: boolean },
+  ): Promise<unknown>;
 }>;
 
 /**
@@ -110,26 +113,11 @@ export async function registerStaticJobDefinitions(
 ): Promise<number> {
   if (!definitions?.size) return 0;
 
-  let present = 0;
+  // Definitions persist in KV, but executable schemas belong to each process.
   for (const [id, definition] of definitions) {
-    const existing = await registry.get(id);
-    if (existing) {
-      present++;
-      continue;
-    }
-
-    try {
-      await registry.registerJob({ ...definition, id });
-      present++;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.includes(`Job with id '${id}' already exists`)) {
-        throw error;
-      }
-      present++;
-    }
+    await registry.registerJob({ ...definition, id }, { replaceGenerated: true });
   }
-  return present;
+  return definitions.size;
 }
 
 /**

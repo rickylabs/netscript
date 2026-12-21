@@ -76,7 +76,7 @@ function BlockContent({ block, choices }: Pick<CodeViewProps, 'block' | 'choices
   switch (block.type) {
     case 'files':
       return block.files.length > 1
-        ? <FileTabs id={block.id} files={block.files} />
+        ? <FileTabs id={block.id} files={block.files} initialRuntime={block.initialRuntime} />
         : <SingleFile file={block.files[0]} choices={choices} />;
     case 'changes':
       return <Changes file={block.file} versions={block.versions} />;
@@ -107,8 +107,15 @@ function SingleFile({ file, choices }: { file: CodeFile; choices?: Choices }): V
 }
 
 /** Without a script, the files stand below one another, each with its name. */
-function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VNode {
+function FileTabs(
+  { id, files, initialRuntime }: {
+    id: string;
+    files: readonly CodeFile[];
+    initialRuntime?: string;
+  },
+): VNode {
   const names = files.map(({ name = '' }) => name);
+  const active = Math.max(0, names.indexOf(initialRuntime ?? ''));
   const labelOf = (name: string) => {
     const label = baseName(name);
     return names.filter((other) => baseName(other) === label).length > 1 ? name : label;
@@ -116,7 +123,7 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
   return (
     <>
       <div class='code-block__tabs'>
-        <div role='tablist' aria-label='Files'>
+        <div role='tablist' aria-label={initialRuntime ? 'Runtime' : 'Files'}>
           {names.map((name, index) => (
             <button
               key={name}
@@ -124,12 +131,12 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
               role='tab'
               id={`${id}-tab-${index}`}
               aria-controls={`${id}-file-${index}`}
-              aria-selected={index === 0}
-              tabIndex={index === 0 ? undefined : -1}
+              aria-selected={index === active}
+              tabIndex={index === active ? undefined : -1}
               title={name}
               data-file={name}
             >
-              {labelOf(name)}
+              {initialRuntime ? <span class='docs-raised'>{labelOf(name)}</span> : labelOf(name)}
             </button>
           ))}
         </div>
@@ -143,7 +150,7 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
           role='tabpanel'
           id={`${id}-file-${index}`}
           aria-labelledby={`${id}-tab-${index}`}
-          data-selected={index === 0 || undefined}
+          data-selected={index === active || undefined}
         >
           <Head name={file.name!} kind={file.kind} />
           <Lines name={file.name} lines={file.lines} />

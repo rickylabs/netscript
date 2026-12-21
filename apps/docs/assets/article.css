@@ -241,11 +241,12 @@ h3 {
   padding: var(--ns-space-4) var(--ns-space-5) 18px var(--ns-space-4);
   border: 0;
   border-left: 3px solid var(--ns-alert-text);
+  border-radius: 0;
 }
 
 .docs-callout.ns-alert[data-scope='alert'] .ns-alert__title {
   margin-bottom: 2px;
-  color: inherit;
+  color: var(--ns-alert-text);
   font-size: var(--ns-text-heading);
   line-height: var(--ns-leading-heading);
 }

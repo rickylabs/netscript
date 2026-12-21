@@ -28,6 +28,7 @@ export function createSpan(
 
 /**
  * Execute an async or sync callback inside a span and close it on completion.
+ * A normal return preserves the callback status, which defaults to UNSET.
  */
 export async function withSpan<T>(
   tracer: Tracer,
@@ -43,12 +44,10 @@ export async function withSpan<T>(
   }, parentContext);
 
   try {
-    const result = await context.with(
+    return await context.with(
       trace.setSpan(parentContext, span as OtelSpan),
       async () => await fn(span),
     );
-    span.setStatus({ code: SpanStatusCode.OK });
-    return result;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     span.setStatus({ code: SpanStatusCode.ERROR, message });
@@ -63,6 +62,7 @@ export async function withSpan<T>(
 
 /**
  * Execute a synchronous callback inside a span and close it on completion.
+ * A normal return preserves the callback status, which defaults to UNSET.
  */
 export function withSpanSync<T>(
   tracer: Tracer,
@@ -78,9 +78,7 @@ export function withSpanSync<T>(
   }, parentContext);
 
   try {
-    const result = context.with(trace.setSpan(parentContext, span as OtelSpan), () => fn(span));
-    span.setStatus({ code: SpanStatusCode.OK });
-    return result;
+    return context.with(trace.setSpan(parentContext, span as OtelSpan), () => fn(span));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     span.setStatus({ code: SpanStatusCode.ERROR, message });

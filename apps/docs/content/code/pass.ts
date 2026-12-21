@@ -156,7 +156,12 @@ async function preparePage(
     if (first.notes.case) {
       return { ...common, type: 'cases', name: first.name, cases: group.map(buildCase) };
     }
-    return { ...common, type: 'files', files: group.map(file) };
+    return {
+      ...common,
+      type: 'files',
+      files: group.map(file),
+      initialRuntime: first.notes.runtime,
+    };
   };
   const buildCase = (sample: Sample): ExampleCase => {
     const { checked, notes } = sample;
