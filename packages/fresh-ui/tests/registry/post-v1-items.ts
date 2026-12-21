@@ -21,7 +21,6 @@ export const POST_V1_COMPONENTS: readonly string[] = [
   'item',
   'kbd',
   'collapsible',
-  'chart',
   'carousel',
   'secret-field',
   'key-value-editor',

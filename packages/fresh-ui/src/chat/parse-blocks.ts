@@ -6,9 +6,7 @@
  * Assistant responses embed data-visualisation blocks as fenced code with a
  * curated info-string (` ```chart `, ` ```donut `, ` ```table `, ` ```stats `,
  * ` ```line `). {@linkcode parseBlocks} projects that markdown into a typed
- * {@linkcode RenderPart} tree whose block members carry the exact prop shapes
- * of the corresponding Fresh UI design-system primitives (chart-block, donut,
- * data-table/responsive-table, stats-grid, and a self-contained line series),
+ * {@linkcode RenderPart} tree. Apps can plot the rows with `@netscript/charts`,
  * while non-fenced prose and any malformed fence fall back to a `text` part.
  *
  * The union is owned here and defined self-contained — it intentionally does
@@ -29,8 +27,7 @@
  */
 
 /**
- * Semantic tone shared by chart, donut, and series data points. Mirrors the
- * `ChartTone` / `DonutTone` unions on the chart-block and donut primitives.
+ * Semantic tone shared by chart, donut and series data points.
  */
 export type RenderTone =
   | 'primary'
@@ -51,8 +48,7 @@ const RENDER_TONES: ReadonlySet<string> = new Set<RenderTone>([
 export type TableAlign = 'start' | 'center' | 'end';
 
 /**
- * A single chart/donut data point. Structurally matches the `ChartDatum` and
- * `DonutDatum` prop shapes of the chart-block and donut primitives.
+ * A category and its value in a chart or donut block.
  */
 export interface ChartDatum {
   /** Category label for the bar/segment. */
@@ -97,7 +93,7 @@ export interface StatsEntry {
   detail?: string;
 }
 
-/** Inline metric chart part — feeds the chart-block primitive's `data`. */
+/** Rows for Ranking or OverTime with vertical bars. */
 export interface ChartRenderPart {
   /** Discriminant. */
   kind: 'chart';
@@ -113,7 +109,7 @@ export interface ChartRenderPart {
   variant?: 'bar' | 'column';
 }
 
-/** Donut/pie chart part — feeds the donut primitive's `data`/`total`. */
+/** Rows and optional total for Share. */
 export interface DonutRenderPart {
   /** Discriminant. */
   kind: 'donut';

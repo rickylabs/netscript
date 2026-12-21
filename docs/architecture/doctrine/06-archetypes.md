@@ -45,6 +45,14 @@ provide one or more adapters. Examples: `@netscript/database`,
 `@netscript/queue`, `@netscript/kv`, `@netscript/aspire`,
 `@netscript/cron`.
 
+RFC 0019 assigns **Archetype 2** to the whole database family.
+`@netscript/database` owns the narrow ports and opaque transaction
+contract, like the port-only `@netscript/plugin-auth-core`.
+`@netscript/database-drizzle` and its engine packages implement the
+technology and dialect adapters, following the `@netscript/auth-*`
+split. Keep the kernel free of driver types and compose adapters
+explicitly at the application boundary.
+
 Minimum shape:
 
 ```
@@ -185,7 +193,7 @@ deno.json
 verify-plugin.ts                    ← package-owned validation gate
 contracts/                          ← public schemas re-exported from the sibling -core package
 services/                           ← service entrypoints
-database/                           ← Prisma schema contributions (optional)
+database/                           ← compiled Drizzle space subpaths (optional)
 jobs/ | sagas/ | triggers/          ← per-runtime declarations (optional)
 streams/                            ← event-bus declarations (optional)
 src/                                ← internal wiring / composition
@@ -206,8 +214,11 @@ Doctrine for this archetype:
 - Convention-bearing logic — loading/registration/schema/runtime
   conventions and event/kind vocabularies — is imported from the
   sibling `-core` package, never re-implemented in the plugin.
-- Schema contributions are plain `*.prisma` files referenced from
-  `database/`. They do not contain a private workspace.
+- Plugins expose compiled Drizzle spaces through `database/` subpaths.
+  A plain-data `DatabaseSpaceContribution` references exported modules
+  for the space descriptor and migration journal. Keep runtime clients,
+  private workspaces and Prisma fragments out of these contributions.
+  The host resolves references at its composition root.
 - Service/background entrypoints are explicit named exports.
 - A `verify-plugin.ts` runs the plugin-owned validation gate.
 - The plugin's `mod.ts` is small. Most code lives in services and

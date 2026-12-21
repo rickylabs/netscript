@@ -1,0 +1,15 @@
+import { OverTime } from '@netscript/charts/over-time';
+import { Ranking } from '@netscript/charts/ranking';
+import { Message as ChatMessage, type MessageChart } from './ui/message.tsx';
+
+function Chart({ data, title = 'Chart', variant, sub, unit }: MessageChart) {
+  const description = [sub, unit].filter(Boolean).join(' · ');
+  return variant === 'column'
+    ? <OverTime title={title} description={description} data={data} x='label' y='value' label={unit || title} form='bars' />
+    : <Ranking title={title} description={description} data={data} name='label' value='value' form='bars' />;
+}
+
+/** A chat message with the app's renderer for chart blocks. */
+export function Message({ chart = Chart, ...props }: Parameters<typeof ChatMessage>[0]) {
+  return <ChatMessage {...props} chart={chart} />;
+}

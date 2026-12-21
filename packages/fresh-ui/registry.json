@@ -2481,84 +2481,6 @@
       }
     },
     {
-      "name": "chart-block",
-      "description": "Small bar chart with horizontal or vertical bars.",
-      "author": "NetScript",
-      "registryDependencies": [
-        "theme-seed"
-      ],
-      "type": "registry:component",
-      "files": [
-        {
-          "path": "packages/fresh-ui/registry/components/ui/chart-block.tsx",
-          "type": "registry:component",
-          "target": "@ui/chart-block.tsx"
-        },
-        {
-          "path": "packages/fresh-ui/registry/components/ui/chart-block.css",
-          "type": "registry:file",
-          "target": "@assets/ui/chart-block.css"
-        }
-      ],
-      "meta": {
-        "netscript": {
-          "kind": "component",
-          "layer": 2,
-          "copyOwnership": "app-owned-after-copy",
-          "tags": [
-            "chart",
-            "analytics",
-            "primitive"
-          ],
-          "css": [
-            {
-              "layer": "components",
-              "content": "@import './ui/chart-block.css';"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "donut",
-      "description": "Ring chart with the total in its center and a legend.",
-      "author": "NetScript",
-      "registryDependencies": [
-        "theme-seed"
-      ],
-      "type": "registry:component",
-      "files": [
-        {
-          "path": "packages/fresh-ui/registry/components/ui/donut.tsx",
-          "type": "registry:component",
-          "target": "@ui/donut.tsx"
-        },
-        {
-          "path": "packages/fresh-ui/registry/components/ui/donut.css",
-          "type": "registry:file",
-          "target": "@assets/ui/donut.css"
-        }
-      ],
-      "meta": {
-        "netscript": {
-          "kind": "component",
-          "layer": 2,
-          "copyOwnership": "app-owned-after-copy",
-          "tags": [
-            "chart",
-            "analytics",
-            "primitive"
-          ],
-          "css": [
-            {
-              "layer": "components",
-              "content": "@import './ui/donut.css';"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "prompt-input",
       "description": "Chat field that grows with the text. It supports attachments, tools and a model choice. The browser sends the form unless the app handles submission.",
       "author": "NetScript",
@@ -2606,7 +2528,6 @@
         "theme-seed",
         "avatar",
         "citation-chip",
-        "chart-block",
         "code-block",
         "tool-call-card"
       ],
@@ -3656,8 +3577,6 @@
       "description": "Splits the answer of a model into text, charts, tables and figures, and back into Markdown.",
       "author": "NetScript",
       "registryDependencies": [
-        "chart-block",
-        "donut",
         "data-table",
         "stats-grid"
       ],
@@ -3970,7 +3889,6 @@
       "registryDependencies": [
         "theme-seed",
         "layout-objects",
-        "chart-block",
         "stats-grid",
         "data-table",
         "card"
@@ -4024,10 +3942,6 @@
           "type": "registry:style"
         },
         {
-          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
-          "type": "registry:style"
-        },
-        {
           "path": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "type": "registry:style"
         },
@@ -4063,7 +3977,6 @@
           "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
           "card": "packages/fresh-ui/registry/styles/grouped/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
           "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
@@ -4179,10 +4092,6 @@
           "type": "registry:style"
         },
         {
-          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
-          "type": "registry:style"
-        },
-        {
           "path": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
           "type": "registry:style"
         },
@@ -4239,7 +4148,6 @@
           "badge": "packages/fresh-ui/registry/styles/fluent/badge.css",
           "button": "packages/fresh-ui/registry/styles/fluent/button.css",
           "card": "packages/fresh-ui/registry/styles/fluent/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "checkbox": "packages/fresh-ui/registry/styles/fluent/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/fluent/choice-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/fluent/form-control-styles.css",
@@ -4283,10 +4191,6 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/liquid/card.css",
-          "type": "registry:style"
-        },
-        {
-          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "type": "registry:style"
         },
         {
@@ -4343,7 +4247,6 @@
           "badge": "packages/fresh-ui/registry/styles/liquid/badge.css",
           "button": "packages/fresh-ui/registry/styles/liquid/button.css",
           "card": "packages/fresh-ui/registry/styles/liquid/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "checkbox": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/liquid/choice-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
@@ -4386,10 +4289,6 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/bloom/card.css",
-          "type": "registry:style"
-        },
-        {
-          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "type": "registry:style"
         },
         {
@@ -4438,7 +4337,6 @@
           "badge": "packages/fresh-ui/registry/styles/bloom/badge.css",
           "button": "packages/fresh-ui/registry/styles/bloom/button.css",
           "card": "packages/fresh-ui/registry/styles/bloom/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "choice-styles": "packages/fresh-ui/registry/styles/bloom/choice-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/bloom/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/bloom/form-field.css",
@@ -4483,10 +4381,6 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/brutal/card.css",
-          "type": "registry:style"
-        },
-        {
-          "path": "packages/fresh-ui/registry/styles/brutal/chart-block.css",
           "type": "registry:style"
         },
         {
@@ -4576,7 +4470,6 @@
           "button": "packages/fresh-ui/registry/styles/brutal/button.css",
           "calendar": "packages/fresh-ui/registry/styles/brutal/calendar.css",
           "card": "packages/fresh-ui/registry/styles/brutal/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/brutal/chart-block.css",
           "checkbox": "packages/fresh-ui/registry/styles/brutal/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/brutal/choice-styles.css",
           "empty-state": "packages/fresh-ui/registry/styles/brutal/empty-state.css",
@@ -4631,10 +4524,6 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/tactile/card.css",
-          "type": "registry:style"
-        },
-        {
-          "path": "packages/fresh-ui/registry/styles/tactile/chart-block.css",
           "type": "registry:style"
         },
         {
@@ -4728,7 +4617,6 @@
           "button": "packages/fresh-ui/registry/styles/tactile/button.css",
           "calendar": "packages/fresh-ui/registry/styles/tactile/calendar.css",
           "card": "packages/fresh-ui/registry/styles/tactile/card.css",
-          "chart-block": "packages/fresh-ui/registry/styles/tactile/chart-block.css",
           "checkbox": "packages/fresh-ui/registry/styles/tactile/checkbox.css",
           "choice-styles": "packages/fresh-ui/registry/styles/tactile/choice-styles.css",
           "empty-state": "packages/fresh-ui/registry/styles/tactile/empty-state.css",
@@ -4787,8 +4675,6 @@
           "code-block": "code-block",
           "model-selector": "model-selector",
           "tool-call-card": "tool-call-card",
-          "chart-block": "chart-block",
-          "donut": "donut",
           "prompt-input": "prompt-input",
           "message": "message",
           "markdown": "markdown",
@@ -4846,7 +4732,6 @@
           "item": "item",
           "kbd": "kbd",
           "collapsible": "collapsible",
-          "chart": "chart",
           "carousel": "carousel",
           "secret-field": "secret-field",
           "key-value-editor": "key-value-editor",
@@ -6193,48 +6078,6 @@
       }
     },
     {
-      "name": "chart",
-      "type": "registry:component",
-      "description": "Line or area chart with several series. Its data is also available as a table.",
-      "author": "NetScript",
-      "files": [
-        {
-          "path": "packages/fresh-ui/registry/components/ui/chart.tsx",
-          "type": "registry:component",
-          "target": "@ui/chart.tsx"
-        },
-        {
-          "path": "packages/fresh-ui/registry/components/ui/chart.css",
-          "type": "registry:file",
-          "target": "@assets/ui/chart.css"
-        }
-      ],
-      "registryDependencies": [
-        "theme-seed",
-        "cn",
-        "empty-state",
-        "skeleton"
-      ],
-      "meta": {
-        "netscript": {
-          "kind": "component",
-          "layer": 3,
-          "copyOwnership": "app-owned-after-copy",
-          "tags": [
-            "data-display",
-            "keyboard",
-            "contract"
-          ],
-          "css": [
-            {
-              "layer": "components",
-              "content": "@import './ui/chart.css';"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "carousel",
       "type": "registry:component",
       "description": "Slides in a row or a column, moved by buttons, dots or scrolling. They never move on their own.",
@@ -7379,7 +7222,6 @@
         "badge",
         "button",
         "card",
-        "chart-block",
         "checkbox",
         "citation-chip",
         "code-block",
@@ -8118,8 +7960,6 @@
           "toast",
           "avatar",
           "code-block",
-          "chart-block",
-          "donut",
           "dropzone",
           "desktop-tray-menu",
           "desktop-dialog",
@@ -8137,7 +7977,6 @@
           "avatar",
           "citation-chip",
           "code-block",
-          "chart-block",
           "model-selector",
           "tool-call-card",
           "prompt-input",
@@ -8321,7 +8160,6 @@
           "item",
           "kbd",
           "collapsible",
-          "chart",
           "carousel"
         ]
       }

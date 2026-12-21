@@ -345,3 +345,51 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
     assertThrows(() => assertReadyCapabilities(render('ready', state), ['workers', 'streams']));
   }
 });
+
+Deno.test('Assistant imports Message without loading the code highlighter in every dashboard', () => {
+  const barrel = readTemplateAssetSync(TEMPLATE_KEYS.appComponentsUiMod);
+  const turn = readTemplateAssetSync(TEMPLATE_KEYS.assistantTurn);
+  assert(!barrel.includes('message.tsx'));
+  assertStringIncludes(turn, "import { Message } from '@app/components/message.tsx'");
+});
+
+Deno.test('created messages draw chart blocks with the package and accept a custom renderer', async () => {
+  const preact = `npm:preact@${workspace.catalog.preact}`;
+  const { h } = await import(preact);
+  const { renderToString } = await import(
+    `npm:preact-render-to-string@${workspace.catalog['preact-render-to-string']}`
+  );
+  const message = new URL(
+    '../../../../../../fresh-ui/registry/components/ui/message.tsx',
+    import.meta.url,
+  );
+  const source = readTemplateAssetSync(TEMPLATE_KEYS.appMessage)
+    .replace("'./ui/message.tsx'", JSON.stringify(message.href));
+  const { Message } = await import(
+    'data:text/tsx,' + encodeURIComponent(
+      `/** @jsx h */\nimport { h } from ${JSON.stringify(preact)};\n${source}`,
+    )
+  );
+  const row = { label: 'Basel', value: 42 };
+  const props = {
+    message: {
+      author: { name: 'Assistant' },
+      role: 'assistant',
+      blocks: [
+        { type: 'chart', title: 'Orders', data: [row] },
+        { type: 'chart', title: 'Deliveries', variant: 'column', data: [row] },
+      ],
+    },
+  };
+  const html = renderToString(h(Message, props));
+  assertStringIncludes(html, 'data-chart="ranking"');
+  assertStringIncludes(html, 'data-chart="axes"');
+  assertStringIncludes(html, 'data-form="bars"');
+  assertStringIncludes(html, 'Basel');
+  assertStringIncludes(
+    renderToString(h(Message, { ...props, chart: undefined })),
+    'data-chart="ranking"',
+  );
+  const custom = renderToString(h(Message, { ...props, chart: () => h('strong', {}, 'Custom') }));
+  assertEquals(custom.match(/<strong>Custom<\/strong>/g)?.length, 2);
+});
