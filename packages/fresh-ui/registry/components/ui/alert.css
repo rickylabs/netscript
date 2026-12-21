@@ -44,8 +44,9 @@
   --ns-alert-text: var(--ns-important-text);
   --ns-alert-rule: var(--ns-important-text);
 }
-.ns-alert[data-emphasis='strong'] {
+.ns-alert[data-scope='alert'][data-part='root'][data-emphasis='strong'] {
   border: 0;
+  border-radius: 0;
   background: var(--ns-surface);
 }
 .ns-alert[data-emphasis='strong']::before {
@@ -95,7 +96,6 @@
   border: 0;
 }
 
-/* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='alert'][data-part='root'] {
   padding: var(--ns-card-padding);
 }

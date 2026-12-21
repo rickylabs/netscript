@@ -15,7 +15,7 @@ export interface SidebarNavItem {
   /** Optional app-owned predicate; cannot be serialized across a Fresh island boundary. */
   isActive?: (pathname: string) => boolean;
   /** Indent a secondary navigation lane. */
-  level?: 1 | 2;
+  level?: number;
   /** Keep this destination out of navigation and keyboard order. */
   disabled?: boolean;
   /** Optional informational count; never a second interactive control. */
@@ -26,12 +26,22 @@ export interface SidebarNavItem {
   chevron?: boolean;
 }
 
+/** A folder has a native disclosure. Links remain separate destinations. */
+export interface SidebarNavFolder {
+  label: string;
+  children: readonly SidebarNavEntry[];
+  defaultOpen?: boolean;
+}
+
+/** Recursive sidebar contents, in reading order. */
+export type SidebarNavEntry = SidebarNavItem | SidebarNavFolder;
+
 /** Native navigation section, optionally disclosed with details/summary. */
 export interface SidebarNavSection {
   /** Group heading; required and nonblank when collapsible. */
   label?: string;
   /** Ordered destinations. */
-  items: readonly SidebarNavItem[];
+  items: readonly SidebarNavEntry[];
   /** Render a native disclosure instead of an always-visible group. */
   collapsible?: boolean;
   /** Initial native disclosure state; defaults to true. */
@@ -55,16 +65,23 @@ export interface SidebarNavigationProps {
 function activeItem(pathname: string, item: SidebarNavItem): boolean {
   return !item.disabled && (item.isActive?.(pathname) ??
     (item.matchPrefix
-      ? pathname === item.href || pathname.startsWith(`${item.href}/`)
+      ? pathname === item.href || pathname.startsWith(`${item.href.replace(/\/$/, '')}/`)
       : pathname === item.href));
 }
 
+function hasCurrent(items: readonly SidebarNavEntry[], pathname: string): boolean {
+  return items.some((item) =>
+    'children' in item ? hasCurrent(item.children, pathname) : activeItem(pathname, item)
+  );
+}
+
 function NavItems(
-  { items, pathname, collapsed, labelId }:
+  { items, pathname, collapsed, labelId, depth = 1 }:
     & Pick<SidebarNavigationProps, 'pathname' | 'collapsed'>
     & {
-      items: readonly SidebarNavItem[];
+      items: readonly SidebarNavEntry[];
       labelId?: string;
+      depth?: number;
     },
 ): VNode {
   // Native list markup keeps each anchor's link role. The explicit list role survives WebKit
@@ -72,6 +89,35 @@ function NavItems(
   return (
     <ul class='ns-dashboard__nav-list' role='list' aria-labelledby={labelId}>
       {items.map((item) => {
+        if ('children' in item) {
+          if (!item.label.trim()) throw new Error('Sidebar folders require a label.');
+          return (
+            <li key={item.label}>
+              <details
+                class='ns-dashboard__nav-group'
+                data-scope='sidebar'
+                data-part='nav-group'
+                open={item.defaultOpen || hasCurrent(item.children, pathname)}
+              >
+                <summary
+                  class='ns-dashboard__nav-group-label'
+                  data-scope='sidebar'
+                  data-part='nav-group-label'
+                  data-level={depth}
+                  aria-label={item.label}
+                >
+                  {item.label}
+                </summary>
+                <NavItems
+                  items={item.children}
+                  pathname={pathname}
+                  collapsed={collapsed}
+                  depth={depth + 1}
+                />
+              </details>
+            </li>
+          );
+        }
         const active = activeItem(pathname, item);
         return (
           <li key={item.href}>
@@ -85,7 +131,7 @@ function NavItems(
               data-scope='sidebar'
               data-part='nav-item'
               data-state={item.disabled ? 'disabled' : active ? 'selected' : 'rest'}
-              data-level={String(item.level ?? 1)}
+              data-level={String(item.level ?? depth)}
               data-collapsed={collapsed ? 'true' : 'false'}
             >
               {active && item.marker !== false && (
@@ -204,7 +250,7 @@ export function SidebarNavigation(
                     class='ns-dashboard__nav-group'
                     data-scope='sidebar'
                     data-part='nav-group'
-                    open={section.defaultOpen ?? true}
+                    open={section.defaultOpen !== false || hasCurrent(section.items, pathname)}
                   >
                     <summary
                       class='ns-dashboard__nav-group-label'

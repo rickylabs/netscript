@@ -43,7 +43,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/fresh-runtime": [".","./errors","./events","./internal/client","./internal/server","./nitro","./runtime","./serializable","./signals","./types","./vite"],
 
-  "@netscript/fresh-ui": [".","./a2ui","./ai/render-ui","./contracts","./contracts.json","./desktop","./interactive","./mcp-apps","./primitives","./registry","./registry-v2","./theme","./token-config","./tokens"],
+  "@netscript/fresh-ui": [".","./a2ui","./ai/render-ui","./contracts","./contracts.json","./css","./desktop","./interactive","./mcp-apps","./primitives","./registry","./registry-v2","./theme","./token-config","./tokens"],
 
   "@netscript/fresh-ui-themes": ["."],
 

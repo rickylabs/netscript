@@ -254,3 +254,10 @@ export {
   useWebOtpAutofill,
   type UseWebOtpAutofillOptions,
 } from './src/runtime/otp/use-web-otp-autofill.ts';
+
+export { enhanceStaticUi, type StaticUiOptions } from './src/runtime/enhance-static-ui.ts';
+export {
+  DialogDisclosure,
+  type DisclosureProps,
+  SheetDisclosure,
+} from './src/runtime/dialog/Disclosure.tsx';

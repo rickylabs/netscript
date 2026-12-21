@@ -34,7 +34,6 @@
   pointer-events: none;
 }
 
-/* Raised edge; 0 is flat. */
 :where(.ns-btn):is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
   --ns-btn-press: 0px;
   box-shadow: max(0px, var(--ns-shadow-control-x, 3px) - var(--ns-btn-press))
@@ -53,16 +52,14 @@
   --ns-btn-press: var(--ns-btn-active, 2px);
 }
 
-/* Inert buttons never move. */
 .ns-btn:disabled,
 .ns-btn[aria-disabled='true'] {
-  opacity: 0.5;
+  opacity: 1;
   cursor: not-allowed;
   box-shadow: none;
   transform: none;
 }
 
-/* Loading: the button is inert but visibly working, not half-dead. */
 :where(.ns-btn)[data-state='loading']:disabled,
 :where(.ns-btn)[data-state='loading'][aria-disabled='true'] {
   opacity: 0.85;
@@ -98,7 +95,6 @@
   color: inherit;
 }
 
-/* Primary */
 :where(.ns-btn)[data-variant='primary'] {
   background: var(--ns-primary);
   color: var(--ns-primary-fg);
@@ -110,7 +106,6 @@
   background: var(--ns-primary-hover);
 }
 
-/* Secondary */
 :where(.ns-btn)[data-variant='secondary'] {
   background: var(--ns-secondary-subtle);
   color: var(--ns-fg);
@@ -128,7 +123,6 @@
   border-color: var(--ns-secondary-border);
 }
 
-/* Ghost — minimal, surface-only hover */
 :where(.ns-btn)[data-variant='ghost'] {
   background: transparent;
   color: var(--ns-muted-fg);
@@ -138,7 +132,6 @@
   color: var(--ns-fg);
 }
 
-/* Outline */
 :where(.ns-btn)[data-variant='outline'] {
   background: transparent;
   color: var(--ns-fg);
@@ -162,7 +155,6 @@
     transparent));
 }
 
-/* Destructive */
 :where(.ns-btn)[data-variant='destructive'] {
   background: var(--ns-destructive);
   color: var(--ns-destructive-fg);
@@ -174,7 +166,6 @@
   background: var(--ns-destructive-hover);
 }
 
-/* Link: text with an underline, as tall as the other buttons so it lines up with them. */
 .ns-btn[data-variant='link'] {
   background: transparent;
   color: var(--ns-fg);
@@ -187,14 +178,12 @@
   text-decoration-color: currentColor;
 }
 
-/* Sizes */
 /* Preset defaults precede size variants and contribute no qualifier specificity. */
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-btn {
   padding-inline: var(--ns-control-padding-x);
   gap: var(--ns-control-gap);
 }
 
-/* Each size has the corners of the theme, and pressing collapses the edge. */
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-btn[data-variant] {
   border-radius: var(--ns-component-button-radius);
   --ns-btn-edge: var(--ns-control-shadow-color);
@@ -231,7 +220,6 @@
   gap: 0;
 }
 
-/* A small icon button reacts on the size of a finger. */
 @media (pointer: coarse) {
   :where(.ns-btn[data-scope='icon-button']) {
     position: relative;
@@ -248,7 +236,6 @@
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & .ns-btn[data-size] {
     font-family: var(--ns-font-sans);
     font-size: var(--ns-text-strong);
@@ -373,11 +360,6 @@
     outline-offset: var(--ns-focus-ring-offset);
   }
 
-  & .ns-btn[data-size]:disabled,
-  & .ns-btn[data-size][aria-disabled='true'] {
-    opacity: calc(var(--ns-state-disabled-opacity) / 100);
-  }
-
   & .ns-btn[data-size][data-state='loading'] {
     opacity: 1;
   }
@@ -386,5 +368,14 @@
     & .ns-btn[data-size] {
       transition: none;
     }
+  }
+}
+
+@media (forced-colors: none) {
+  .ns-btn[data-size][data-variant][data-state='disabled'] {
+    color: var(--ns-fg);
+    background: var(--ns-muted);
+    border: var(--ns-border-width) dashed var(--ns-border-control);
+    box-shadow: none;
   }
 }

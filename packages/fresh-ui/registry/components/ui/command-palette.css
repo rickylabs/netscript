@@ -266,7 +266,6 @@
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='command-palette'][data-part='root'] {
     border-radius: var(--ns-radius-card);
     box-shadow: var(--ns-shadow-md);
@@ -359,4 +358,7 @@
 /* The standalone Spinner accent can be dark ink; loading needs the visible marker role. */
 .ns-cmdk__empty .ns-spinner {
   color: var(--ns-marker);
+}
+a.ns-cmdk__item {
+  text-decoration: none;
 }
