@@ -44,21 +44,61 @@ slow types, especially for unique symbols, mapping tables and factories. Keep is
 enabled. Check shipped source paths and exclude tests and private files. No new dependencies.
 OIDC provenance and cold published imports require the later release workflow.
 
+## Export map and compiler coverage
+
+The package keeps its existing 15 entry points, including `./ports` at `./ports/mod.ts`.
+Add these five mappings to `packages/database/deno.json` as their slices land.
+
+| Slice | Export | Source and literal argument to tasks.check |
+| --- | --- | --- |
+| 1 | `./contracts` | `./src/contracts/mod.ts` |
+| 1 | `./ports/operations` | `./src/ports/operations.ts` |
+| 2 | `./runtime` | `./src/runtime/mod.ts` |
+| 3 | `./connection-strings/mysql` | `./connection-strings/mysql.ts` |
+| 3 | `./connection-strings/mssql` | `./connection-strings/mssql.ts` |
+
+Append each source to the existing explicit `tasks.check` command in the same commit as its export.
+Keep all 15 existing arguments and `--unstable-kv`. The final check covers 20 entry points.
+The existing publish globs include each location. Verify the actual dry-run file list.
+Only exported paths may use a new `mod.ts`. Declare the seven ports in `src/ports/kernel.ts`
+and re-export them by name through `ports/mod.ts`. No internal `src/ports/mod.ts` or new
+sub-barrel. Preserve the eight existing names on `/ports` and add only the seven ports,
+TX_BRAND, DbTransactionHandle, DbDialect and DbCapabilities, for 19 total. Keep physical driver
+types out of the entire new graph.
+
 ## Ordered commits and proof
 
-All paths below are relative to packages/database except where noted.
+Paths in each file list are relative to `packages/database` unless otherwise specified. Run
+the commands from the repository root. In slices 1 through 3 run both
+`deno task --cwd packages/database check` and
+`deno test --allow-all --unstable-kv packages/database/tests/check-task-coverage_test.ts`
+before committing. The latter compares every mapped source with the actual compiler arguments.
 
-1. Contracts. Edit deno.json, README.md, src/contracts/{mod,error}.ts, ports/mod.ts,
-   src/ports/{mod,operations}.ts and tests/{contracts-browser,ports}_test.ts. Prove transport
-   mapping, type separation, retained commands and browser closure with package check and tests.
-2. Server context. Edit deno.json, src/runtime/{mod,context,transaction}.ts and
-   tests/transaction-scope_test.ts. Prove both probes, copied and stale refusal, nesting,
-   cancellation and request isolation with the transaction suite.
-3. Normalizers. Edit deno.json, connection-strings/{mysql,mssql,ado-net}.ts and
-   tests/ado-net_test.ts. Prove canonical input and refusals across all three engines.
-4. Consumer and generated evidence. Update README.md, any generator-owned MCP export corpus and
-   publish-asset files only through their tasks. Record checks and drift in the repository's
-   .llm/runs/rfc-0019-w1/worklog.md. Run all gates below before promotion.
+1. **Contracts and ports.** Edit `deno.json`, `README.md`, `src/contracts/{mod,error}.ts`,
+   `ports/mod.ts`, `src/ports/{kernel,operations}.ts` and `tests/{contracts-browser,ports}_test.ts`.
+   Verify fixed transport mapping, type separation, retained commands and browser closure with
+   `deno test --allow-all --unstable-kv packages/database/tests/contracts-browser_test.ts packages/database/tests/ports_test.ts`.
+   Clear all 14 existing README findings in this slice and check F-21 below.
+2. **Server context.** Edit `deno.json`, `src/runtime/{mod,context,transaction}.ts` and
+   `tests/transaction-scope_test.ts`. Prove both probes, copied and stale refusal, nesting,
+   cancellation and request isolation with
+   `deno test --allow-all --unstable-kv packages/database/tests/transaction-scope_test.ts`.
+3. **Connection settings.** Edit `deno.json`, `connection-strings/{mysql,mssql,ado-net}.ts`
+   and `tests/ado-net_test.ts`. The new shared parser imports `tokenizeAdoNetConnectionString`
+   directly from `../adapters/connection-strings/tokenize-ado-net.ts`. Keep that tokenizer, both
+   PostgreSQL implementation files and the CLI generator unchanged. The generator embeds the
+   tokenizer in the PostgreSQL template. Never import a Prisma adapter into the parser.
+   Prove canonical input, aliases, malformed input, TLS policy, credential redaction and the
+   existing PostgreSQL and CLI behavior with
+   `deno test --allow-all --unstable-kv packages/database/tests/ado-net_test.ts packages/database/tests/postgres-connection-string_test.ts packages/cli/src/kernel/templates/database/postgres-normalizer_test.ts`.
+   Require `deno task check:assets-barrel` to leave the generated CLI template unchanged.
+4. **Consumers and generated evidence.** Finalize `README.md`. From the repository root, use
+   `deno task gen:mcp-export-corpus` for
+   `packages/mcp/src/infrastructure/export-surfaces/export-surface-corpus.generated.ts` and
+   `deno task gen:publish-assets` for linked generated assets if needed. Verify with
+   `deno task check:mcp-export-corpus` and `deno task check:publish-assets`. Review generated
+   diffs and exclude unrelated drift. Do not touch the frozen MCP question set.
+   Record checks in `.llm/runs/rfc-0019-w1/worklog.md`. Run all gates below before promotion.
 
 ## Risks and mitigation
 
@@ -78,11 +118,14 @@ All paths below are relative to packages/database except where noted.
   F-13 and CLI-specific shape checks do not apply to these integrations.
 - F-5 through F-7. Audit symbols and shipped files, run `deno task doc:lint --root packages/database`
   and `deno task publish:dry-run --member packages/database`. Require zero slow types and diagnostics.
-- F-9 and F-21. Document permissions in README.md and run `deno task docs:copy packages/database/README.md`.
+- F-9 and F-21. Document permissions for each new surface in README.md. Rewrite the 13 dash
+  findings and the one hardcoded version in the existing copy. Require zero findings from
+  `deno task docs:copy packages/database/README.md` and a passing `deno task docs:copy`.
+  The targeted command ignores the baseline. Do not increase or bypass any allowance.
 - F-19. Run `deno task --cwd packages/database check`, `deno test --allow-all --unstable-kv packages/database/tests/`,
   and `deno test --allow-all packages/database/tests/contracts-browser_test.ts` using `deno info --json`
   to inspect the actual browser graph. Run both `deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root packages/database --ext ts,tsx`
-  and the equivalent run-deno-lint.ts wrapper.
+  and `deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root packages/database --ext ts,tsx`.
 - Consumer and runtime. Exercise mapped imports with `deno eval --frozen` and local source entries
   via `node --experimental-strip-types --input-type=module`. Run
   `deno task e2e:cli run scaffold.runtime --cleanup --format pretty`, independent review, threads

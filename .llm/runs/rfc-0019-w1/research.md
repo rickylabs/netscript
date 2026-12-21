@@ -21,3 +21,17 @@ The service clean-root snapshot and SDK read a Set of named probes keyed by
 `Symbol.for('@netscript/async-context/active-store-probes')`. Register both independent stores
 with that Set to avoid a service dependency cycle. Test a detached root and active stores using
 the real symbol. The service owns verified principal extraction and root capture in W5.
+
+## Pre-change checks and second review
+
+The existing package suite passed 299 tests with six opt-in provider tests ignored. The package
+dry run and architecture task exited zero. The architecture report contains existing warnings.
+The root has 21 public symbols. Its count must stay unchanged. The existing eight names on
+`/ports` leave room for the eleven kernel exports without crossing the 20-name limit.
+
+A targeted README scan returned 13 dash findings and one version finding, matching the database
+entry in `.llm/tools/docs/copy-baseline.json`. The targeted scan ignores that baseline.
+`tests/check-task-coverage_test.ts` checks the manifest's literal compiler arguments.
+`.llm/tools/generate-postgres-connection-template.ts` reads the shared tokenizer and both
+PostgreSQL modules by path. Reusing the tokenizer unchanged keeps the CLI and database parsers
+consistent without adding a dependency to the generated PostgreSQL template.
