@@ -42,6 +42,9 @@ export function partsOf(page: Page): readonly string[] {
     ['drawing', ['crash', 'placement', 'benchmark'].some((name) => drawings.has(name))],
     ['home', isHome],
     ['../explorer', page.key === 'explore'],
+    ['guides', page.key === 'guides' || page.blocks.some((b) => Boolean(b.notes['system-path']))],
+    ['guide-runtime', page.blocks.some((b) => Boolean(b.notes.runtime))],
+    ['guide-index', page.key === 'guides'],
     ['reference-hub', page.key === 'reference'],
   ];
   return needed.flatMap(([file, needed]) => needed ? [file] : []);

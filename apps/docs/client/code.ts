@@ -447,6 +447,20 @@ async function copy(button: HTMLElement): Promise<void> {
   }, ANSWER_MS);
 }
 
+function toggleWrap(block: HTMLElement, control: HTMLElement): void {
+  const wrapped = block.toggleAttribute('data-wrap');
+  control.ariaPressed = String(wrapped);
+  control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
+}
+
+// Keep long imports inside the guide column. The same button restores horizontal scrolling.
+if (document.querySelector('.guide-path')) {
+  for (const block of select<HTMLElement>(document, '.code-block')) {
+    const control = block.querySelector<HTMLElement>('.code-block__wrap');
+    if (control) toggleWrap(block, control);
+  }
+}
+
 document.addEventListener('click', (event) => {
   const name = nameOf(event);
   if (name) {
@@ -464,9 +478,7 @@ document.addEventListener('click', (event) => {
   const { file, show, case: shown, definition, more, close: cancel } = control.dataset;
   if (control.matches('.code-block__copy, [data-copy]')) copy(control);
   else if (control.matches('.code-block__wrap')) {
-    const wrapped = block.toggleAttribute('data-wrap');
-    control.ariaPressed = String(wrapped);
-    control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
+    toggleWrap(block, control);
     if (open && block.contains(open.name)) close();
   } else if (file) {
     chooseFile(file);
