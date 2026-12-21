@@ -246,7 +246,7 @@ export default flowBCompensationSaga;
 );
 const flowBJob = await Deno.readTextFile(flowBJobPath);
 const callbackImports = [
-  "import { UsersV1 } from '../../contracts/versions/v1/users.contract.ts';",
+  "import { UsersContractV1 } from '../../contracts/versions/v1/users.contract.ts';",
   "import { createServiceClient } from '@netscript/sdk/client';",
   "import { createSagaPublisher } from '@netscript/plugin-sagas/runtime';",
   "import type { SagaCorrelationKey } from '@netscript/plugin-sagas-core/domain';",
@@ -257,7 +257,7 @@ const callbackBody = [
   '  const flowBCorrelationId = context.correlationId ?? context.id;',
   "  await Deno.writeTextFile('.netscript/e2e/flow-b-correlation-id', flowBCorrelationId);",
   '  const channelClient = createServiceClient({',
-  '    contract: UsersV1,',
+  '    contract: UsersContractV1,',
   "    serviceName: 'users',",
   "    routerName: 'users',",
   '  });',
