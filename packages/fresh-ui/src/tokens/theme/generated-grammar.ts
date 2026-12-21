@@ -71,6 +71,7 @@ function validateGeneratedValue(value: string): string | undefined {
 function parseGeneratedRuleBody(
   body: string,
   bodyBaseLine: number,
+  isAreaRule: boolean,
 ): { readonly nsDeclarations: Record<string, string>; readonly error?: GeneratedCssViolation } {
   const nsDeclarations: Record<string, string> = {};
   const fail = (line: number, msg: string, token?: string) => ({
@@ -168,6 +169,16 @@ function parseGeneratedRuleBody(
         return fail(
           declLine,
           `cannot verify: unsupported color-scheme "${value}" at line ${declLine}`,
+        );
+      }
+      continue;
+    }
+    if (property === 'color' && isAreaRule) {
+      if (value !== 'var(--ns-fg)') {
+        return fail(
+          declLine,
+          `cannot verify: unsupported color "${value}" in area rule at line ${declLine}`,
+          property,
         );
       }
       continue;
@@ -332,7 +343,16 @@ function parseSingleGeneratedRule(
     selectors.push(trimmed);
     parsedSelectors.push(parsed);
   }
-  const parsedBody = parseGeneratedRuleBody(body, bodyBaseLine);
+  const area = parsedSelectors[0]?.area;
+  if (parsedSelectors.some((parsed) => parsed.area !== area)) {
+    return {
+      error: makeViolation(
+        ruleLine,
+        `cannot verify: mixed area selectors in rule "${headerRaw}" at line ${ruleLine}`,
+      ),
+    };
+  }
+  const parsedBody = parseGeneratedRuleBody(body, bodyBaseLine, area !== undefined);
   if (parsedBody.error) return { error: parsedBody.error };
   const normalizedHeader = selectors.join(', ');
   return {
@@ -340,6 +360,7 @@ function parseSingleGeneratedRule(
       selectors,
       parsedSelectors,
       nsDeclarations: parsedBody.nsDeclarations,
+      ...(area ? { area } : {}),
       supportsLayer,
       sourceHeader: supportsHeader ? `${supportsHeader} { ${normalizedHeader} }` : normalizedHeader,
       line: ruleLine,

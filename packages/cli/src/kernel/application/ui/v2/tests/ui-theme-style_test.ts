@@ -101,9 +101,15 @@ function testTokens(): TokenEnginePort {
         ],
         sources: {},
       }),
-    outputFiles: () => Promise.resolve(['tokens.css']),
+    outputFiles: () => Promise.resolve(['tokens.css', 'theme-preset.json']),
     build: ({ preset }) =>
-      Promise.resolve({ preset: preset!, files: { 'tokens.css': `${preset}:tokens.css` } }),
+      Promise.resolve({
+        preset: preset!,
+        files: {
+          'tokens.css': `${preset}:tokens.css`,
+          'theme-preset.json': JSON.stringify({ id: preset }),
+        },
+      }),
   };
 }
 
@@ -278,7 +284,9 @@ Deno.test('the built-in styles add their rules to the installed files and switch
       'style-tonal',
     ]
   ) {
-    assertEquals((await apply('ns2_' + style.slice(6))).style, style);
+    const preset = style.slice(6);
+    assertEquals((await apply('ns2_' + preset)).style, style);
+    assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).id, preset);
     assertEquals((await readUiConfig('/app', fs)).style, style);
     assertEquals((await readUiLock('/app', fs))!.items[style].files, []);
     const installed = await fs.readFile(path);
