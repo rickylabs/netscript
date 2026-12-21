@@ -509,8 +509,9 @@ new `Request` for each test session.
 
 The SDK uses the request object as an identity. It never copies its headers. Each HTTP origin
 has a separate cookie jar, even for cookies with a shared parent domain. These calls bypass
-GET deduplication and use `cache: 'no-store'`. Keep query caches request-scoped too. The
-adapter does not forward cookies to the browser. Both HTTP features are off by default.
+GET deduplication and use `cache: 'no-store'`. Call the client directly. Both
+`createQueryFactory` and `createServiceQueryUtils` reject cookie-scoped clients to prevent
+sharing cached responses across requests. The adapter does not forward cookies to the browser. Both HTTP features are off by default.
 
 ## Service URL resolution
 

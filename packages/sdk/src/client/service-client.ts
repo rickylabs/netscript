@@ -241,7 +241,8 @@ export function createServiceClient<
   contributionRuntimeByClient.set(
     client,
     Object.freeze({
-      directOnly: hasDirectOnlySdkClientContribution(contributionTuple),
+      directOnly: transportPolicy.cookieJar !== undefined ||
+        hasDirectOnlySdkClientContribution(contributionTuple),
       partition: (
         procedurePath: readonly string[],
         context: Readonly<Record<string, unknown>>,

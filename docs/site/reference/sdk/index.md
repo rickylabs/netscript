@@ -260,8 +260,9 @@ attempt counts toward the limit. The wait window controls when a retry can start
 In a Fresh loader, pass `transportPolicy: { cookieJar: () => request }` to `createServiceClient`.
 Return the same Fetch `Request` for all calls in that loader. The SDK keeps response cookies
 separate by client, request identity and destination origin. It does not copy incoming headers
-or set browser cookies. Calls with a jar use `no-store` and skip GET deduplication. Use a new
-request and query cache for each visitor. Both options default to off and require HTTP.
+or set browser cookies. Calls with a jar use `no-store` and skip GET deduplication. Call the client
+directly. To protect each visitor’s data, `createQueryFactory` and `createServiceQueryUtils`
+reject clients with a cookie jar. Both options default to off and require HTTP.
 
 ## In-process service link (`@netscript/sdk/in-process`)
 

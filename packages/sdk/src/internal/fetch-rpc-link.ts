@@ -4,6 +4,7 @@
  * @module
  */
 
+import { listenAbort, runWithSignal } from '@orpc/shared';
 import type { ClientOptions } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import {
@@ -206,7 +207,11 @@ export function createFetchRpcClientLink({
   const jars = new WeakMap<object, Map<string, CookieJar>>();
   // beta.55 retries before decoding a lazy response. Only discard the body
   // once the next attempt starts, since the last response belongs to the codec.
-  const pending = new WeakMap<PreparedSdkClientCall<object>, ReadableStream>();
+  interface RetryAttempt {
+    started?: number;
+    pending?: ReadableStream;
+  }
+  const active = new WeakMap<PreparedSdkClientCall<object>, RetryAttempt>();
   const link: unknown = new RPCLink<FetchRpcRuntimeClientContext>({
     // Resolve lazily from the logical epoch descriptor rather than touching env at import time.
     origin: (options) => preparedCallFromOptions(options).call.transport.origin.origin,
@@ -271,7 +276,15 @@ export function createFetchRpcClientLink({
         ? [
           new RetryAfterLinkPlugin<FetchRpcRuntimeClientContext>({
             maxAttempts: retry.maxAttempts,
-            timeout: Math.min(retry.maxWaitMs, transportPolicy.timeout ?? Infinity),
+            timeout(_response, options) {
+              const prepared = preparedCallFromOptions(options);
+              const deadline = prepared.call.deadline;
+              const started = active.get(prepared)?.started;
+              // The plugin compares its own elapsed transport time plus the proposed wait.
+              return deadline === undefined || started === undefined
+                ? retry.maxWaitMs
+                : Math.min(retry.maxWaitMs, deadline - started);
+            },
             shouldRetry(response, options) {
               // An explicit per-call retry policy owns the attempt count.
               return options.request.method === 'GET' &&
@@ -289,21 +302,50 @@ export function createFetchRpcClientLink({
     async fetch(request, init, meta) {
       if (!retry) return await tracedFetch(request, init, meta);
       const prepared = preparedCallFromOptions(meta);
-      const previous = pending.get(prepared);
-      pending.delete(prepared);
+      const attempt = active.get(prepared);
+      if (!attempt) return await tracedFetch(request, init, meta);
+      attempt.started ??= Date.now();
+      const previous = attempt.pending;
+      attempt.pending = undefined;
       if (previous && !previous.locked) {
         previous.cancel().catch(() => {});
       }
       const response = await tracedFetch(request, init, meta);
       if ((response.status === 429 || response.status === 503) && response.body) {
-        pending.set(prepared, response.body);
+        if (prepared.call.signal?.aborted) {
+          response.body.cancel(prepared.call.signal.reason).catch(() => {});
+          throw prepared.call.signal.reason;
+        }
+        attempt.pending = response.body;
       }
       return response;
     },
   });
 
-  return link as ClientLinkPort<
+  const raw = link as ClientLinkPort<
     OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   >;
+  if (!retry) return raw;
+  return {
+    async call(path, input, options) {
+      const prepared = preparedCallFromOptions({ preparedCall: options.preparedCall });
+      const { signal } = prepared.call;
+      const attempt: RetryAttempt = {};
+      active.set(prepared, attempt);
+      // beta.55 returns the last 429/503 if its sleep is aborted. Preserve
+      // the caller's reason and release the unread body before decoding.
+      const unlisten = listenAbort(signal, (reason) => {
+        if (attempt.pending && !attempt.pending.locked) {
+          attempt.pending.cancel(reason).catch(() => {});
+        }
+      });
+      try {
+        return await runWithSignal(signal, () => raw.call(path, input, options));
+      } finally {
+        unlisten();
+        active.delete(prepared);
+      }
+    },
+  };
 }
