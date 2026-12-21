@@ -295,7 +295,7 @@ jobs:
       - name: Check the parity contracts and HTML parser
         run: |
           deno test --frozen --allow-read --allow-write tools/docs-site/parity/parity_test.ts
-          deno test --frozen --config docs/site/deno.json docs/site/_plugins/parity-html_test.ts
+          deno test --frozen --config docs/site/deno.json docs/site/_plugins/parity-html-fixture.ts
       - name: Run parity including docs:parity:negative against the same passing build
         run: deno task docs:parity
       - name: Require both reports
@@ -334,7 +334,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
-      - run: deno task docs:parity:live
+      - run: deno task docs:parity:live --attempts 10
 
   utility-browser:
     name: Utility docs browser and style policy

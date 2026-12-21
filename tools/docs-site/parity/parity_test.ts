@@ -4,7 +4,7 @@ import { inventory } from './compare.ts';
 import { NEXT, PREVIEW, provenance } from './files.ts';
 import { crawl, logical, normalizeAgent } from './links.ts';
 import { requireDiagnostic } from './negative.ts';
-import { verifyIdentity } from './verify-live.ts';
+import { parseLiveArgs, verifyIdentity } from './verify-live.ts';
 
 Deno.test('permitted additions cannot pay for missing files, including generated pages', () => {
   assertEquals(
@@ -95,4 +95,31 @@ Deno.test('provenance is sorted and detects changed bytes or stale commits', asy
     await Deno.remove(dir, { recursive: true });
   }
   await assertRejects(() => provenance(dir, 'a'.repeat(40), 'next', PREVIEW), Deno.errors.NotFound);
+});
+
+Deno.test('live verification argument parser defaults strict and validates retry flags', () => {
+  assertEquals(parseLiveArgs([]), {
+    url: 'https://rickylabs.github.io/netscript/next/preview/',
+    report: '.llm/tmp/docs-parity/parity-report.json',
+    attempts: 1,
+    delayMs: 15_000,
+  });
+  assertEquals(
+    parseLiveArgs([
+      '--',
+      '--attempts',
+      '10',
+      '--delay-ms',
+      '0',
+      'http://127.0.0.1/netscript/next/preview/',
+    ]),
+    {
+      url: 'http://127.0.0.1/netscript/next/preview/',
+      report: '.llm/tmp/docs-parity/parity-report.json',
+      attempts: 10,
+      delayMs: 0,
+    },
+  );
+  assertThrows(() => parseLiveArgs(['--attempts', '0']));
+  assertThrows(() => parseLiveArgs(['--delay-ms', '-1']));
 });
