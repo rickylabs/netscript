@@ -27,8 +27,9 @@ sagas, sessions — into durable topics.
   and graceful `flush`/`close`.
 - **One versioned SSE authority** — `./sse` validates the named `data`/`control` wire frames and
   exposes typed heartbeat/error outcomes plus replay state for durable consumers.
-- **Endpoint resolution across contexts** — `getStreamsUrl`, `getStreamsAuth`, and `buildStreamUrl`
-  resolve the durable-streams base URL and auth headers in both Deno and browser contexts.
+- **Endpoint resolution** — Import `getStreamsUrl`, `getStreamsAuth` and `buildStreamUrl` from
+  `@netscript/plugin-streams-core/config` in browser code. This entry point keeps the server
+  producer out of the bundle. In the browser, `getStreamsAuth()` returns an empty header object.
 - **Diagnostics without a socket** — `inspectStreamTopic` produces a JSON-stable inspection report
   for a schema and optional producer metadata.
 - **Test without a server** — `./testing` ships `MemoryStreamProducer` and
@@ -146,6 +147,7 @@ console.log(report.summary); // e.g. ".../workers/executions: 1 stream collectio
 | Entry         | What it gives you                                                                                                         |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `.`           | `defineStreamSchema`, `createDurableStream`, per-write correlation context, endpoint resolution, and `inspectStreamTopic` |
+| `./config`    | `getStreamsUrl`, `getStreamsAuth` and `buildStreamUrl` for browser and server code                                         |
 | `./proxy`     | Revocable authorizing SSE stream proxy runtime (`createNetScriptStreamProxy`) for bearer and cookie clients               |
 | `./sse`       | Versioned wire schemas, named-frame parser, replay reducer, and native `EventSource` binding                              |
 | `./telemetry` | Span names, attribute keys, and instrumentation registration                                                              |

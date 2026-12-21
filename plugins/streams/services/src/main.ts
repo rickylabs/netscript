@@ -22,11 +22,10 @@
 
 import { startStreamsService } from './service.ts';
 
-// The legacy plural entrypoint retains its authored public and wildcard-origin posture.
-const LEGACY_PUBLIC_REASON =
-  'Guarded adoption awaits caller credentials, runtime session seeding, per-service access policy and auth discovery references (#1383).';
+import { resolvePluginApiAuth } from '@netscript/plugin/service';
 
+const auth = await resolvePluginApiAuth('streams');
 await startStreamsService({
-  auth: { public: true, reason: LEGACY_PUBLIC_REASON },
-  cors: { origin: '*' },
+  auth,
+  cors: auth.public ? { origin: '*' } : undefined,
 });

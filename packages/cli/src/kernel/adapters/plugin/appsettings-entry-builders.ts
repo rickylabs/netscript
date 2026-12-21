@@ -55,6 +55,10 @@ export function carryHostPortPin(
   next: PluginEntry,
   previous: PluginEntry | undefined,
 ): PluginEntry {
+  // The public exception is operator-owned just like the port pin.
+  if (previous?.ApiPublicReason !== undefined && next.ApiPublicReason === undefined) {
+    next = { ...next, ApiPublicReason: previous.ApiPublicReason };
+  }
   if (previous === undefined || resolveHostPort(next) !== undefined) {
     return next;
   }

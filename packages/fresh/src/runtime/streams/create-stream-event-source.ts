@@ -1,7 +1,7 @@
 /** Fresh/browser construction for the versioned NetScript stream SSE consumer. */
 
 import { isValidStreamOffset } from '@netscript/contracts/streams';
-import { buildStreamUrl, getStreamsUrl } from '@netscript/plugin-streams-core';
+import { buildStreamUrl, getStreamsUrl } from '@netscript/plugin-streams-core/config';
 import {
   bindStreamEventSourceV1,
   createStreamSseReplayStateV1,

@@ -1,3 +1,5 @@
+import { pluginApiHeaders } from '@netscript/service/internal-credential';
+import { STREAMS_RESOURCE_NAME } from '../domain/constants.ts';
 import {
   DurableStream,
   FetchError,
@@ -33,7 +35,7 @@ export class DurableStreamProducerTransport implements StreamProducerTransportPo
     try {
       const stream = new DurableStream({
         url: input.url,
-        headers: { ...input.headers },
+        headers: await pluginApiHeaders(STREAMS_RESOURCE_NAME, input.url, input.headers),
         contentType: 'application/json',
         fetch: this.#fetch,
         signal: requestSignal(input.signal, input.requestTimeoutMs),
@@ -96,7 +98,7 @@ export class DurableStreamProducerTransport implements StreamProducerTransportPo
     try {
       const response = await this.#fetch(input.url, {
         method: 'POST',
-        headers,
+        headers: await pluginApiHeaders(STREAMS_RESOURCE_NAME, input.url, headers),
         body: 'body' in input ? `[${input.body}]` : undefined,
         signal: requestSignal(input.signal, input.requestTimeoutMs),
       });

@@ -179,7 +179,7 @@ Deno.test('installation file carrier extends scoped permissions without narrowin
     [
       '--allow-net',
       '--allow-read=./config,/owner/secret',
-      '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE',
+      '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE,NETSCRIPT_PLUGIN_API_AUTH',
     ],
   );
   assertEquals(
