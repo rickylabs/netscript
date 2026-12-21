@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright';
 import { COMPONENT_FORMS } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
 import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
@@ -1231,4 +1232,27 @@ test('each component form stops at a closer wrapper and fits the phone card', as
     return { overflow, missed, count: scopes.length };
   }, COMPONENT_FORMS);
   expect(results).toEqual({ overflow: [], missed: [], count: 120 });
+});
+
+test('dark notices and selected tab counts retain readable text', async ({ page }) => {
+  for (const theme of ['studio-utility', 'studio-cloud', 'liquid', 'brutal']) {
+    const form = theme === 'brutal' ? 'card' : 'dark';
+    await page.goto(
+      `assets/fresh-ui/screens/?component=components&messages=${form}&tabs=pills&theme=${theme}`,
+    );
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-preview-ready', 'components');
+    await expect(root).toHaveAttribute('data-form-messages', form);
+    const notices = page.locator('.shop-grid .ns-inline-notice');
+    await expect(notices.first()).toBeVisible();
+    const count = page.locator('.shop-tools [data-selected="true"] .ns-toggle-group__count');
+    await expect(count).toBeVisible();
+    await expect(count).toHaveCSS('opacity', '1');
+    const { violations } = await new AxeBuilder({ page })
+      .include('.shop-grid .ns-inline-notice')
+      .include('.shop-tools .ns-toggle-group')
+      .withRules(['color-contrast'])
+      .analyze();
+    expect(violations, theme).toEqual([]);
+  }
 });

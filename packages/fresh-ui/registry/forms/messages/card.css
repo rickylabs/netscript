@@ -1,5 +1,7 @@
 @scope ([data-form-messages='card']) to ([data-form-messages]) {
-  :scope :is(.ns-alert[data-scope], .ns-inline-notice[data-scope], .ns-toast, .ns-notification-item) {
+  :scope :is(:is(.ns-alert, .ns-inline-notice)[data-scope][data-part='root'], .ns-toast, .ns-notification-item) {
+    --ns-alert-text: var(--ns-fg);
+    color: var(--ns-fg);
     background: var(--ns-card);
     border: var(--ns-border-width) solid var(--ns-border);
     box-shadow: var(--ns-shadow-md);

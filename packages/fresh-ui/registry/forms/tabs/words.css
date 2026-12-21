@@ -47,6 +47,8 @@
   }
 
   :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']) .ns-toggle-group__count {
+    color: inherit;
+    opacity: 1;
     display: inline-block;
     margin-inline-start: var(--ns-space-0-5);
     font-size: 0.6em;

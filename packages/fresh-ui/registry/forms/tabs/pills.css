@@ -39,4 +39,9 @@
     background: var(--ns-primary);
     color: var(--ns-primary-fg);
   }
+
+  :scope .ns-toggle[data-selected] .ns-toggle-group__count {
+    color: inherit;
+    opacity: 1;
+  }
 }

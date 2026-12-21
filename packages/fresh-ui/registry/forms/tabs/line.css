@@ -51,4 +51,9 @@
     background: transparent;
     color: var(--ns-fg);
   }
+
+  :scope .ns-toggle[data-selected] .ns-toggle-group__count {
+    color: inherit;
+    opacity: 1;
+  }
 }

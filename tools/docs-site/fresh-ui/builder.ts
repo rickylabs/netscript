@@ -166,7 +166,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const shown: ShownValue = (name) => {
     const { look } = history;
     if (name === 'icons' || name === 'scheme' || name === 'errors') return undefined;
-    if (name === 'sidebar' || name === 'topbar') return look.settings[name];
+    if (name === 'sidebar' || name === 'topbar' || forms.includes(name)) {
+      return look.settings[name];
+    }
     if (name === 'tint' && look.settings.gray) return look.settings.tint ?? INITIAL_VALUES.tint;
     if (FONT_SETTINGS.includes(name as FontSettingName)) {
       return fontInUse(

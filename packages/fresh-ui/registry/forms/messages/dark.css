@@ -1,13 +1,17 @@
 @scope ([data-form-messages='dark']) to ([data-form-messages]) {
-  :scope :is(.ns-alert[data-scope], .ns-inline-notice[data-scope], .ns-toast, .ns-notification-item) {
+  :scope :is(:is(.ns-alert, .ns-inline-notice)[data-scope][data-part='root'], .ns-toast, .ns-notification-item) {
     background: var(--ns-fg);
     color: var(--ns-bg);
     border-color: transparent;
-  }
-  :scope :is(.ns-alert[data-scope], .ns-inline-notice[data-scope], .ns-toast, .ns-notification-item) :is(.ns-alert__title, .ns-alert__icon, .ns-alert__description, .ns-alert__close, .ns-toast__title, .ns-toast__description, .ns-inline-notice__title, .ns-inline-notice__description, .ns-inline-notice__close, [data-part='title'], [data-part='description'], [data-part='message'], time, .ns-btn[data-variant='link']) {
-    color: var(--ns-bg);
-  }
-  :scope :is(.ns-alert[data-scope], .ns-inline-notice[data-scope], .ns-toast, .ns-notification-item) :focus-visible {
-    outline-color: var(--ns-bg);
+    & :is([data-part='title'], [data-part='description'], [data-part='message'], [data-part='close'], .ns-toast__title, .ns-toast__description, time, .ns-btn[data-variant='link']) {
+      color: var(--ns-bg);
+    }
+    & :is(.ns-alert__icon, .ns-inline-notice__icon, .ns-btn[data-variant='ghost'], [data-part='close']:hover) {
+      color: var(--ns-bg);
+      background: transparent;
+    }
+    & :focus-visible {
+      outline-color: var(--ns-bg);
+    }
   }
 }

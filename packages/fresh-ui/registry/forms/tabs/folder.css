@@ -48,4 +48,9 @@
     color: var(--ns-fg);
     box-shadow: inset 0 3px 0 var(--ns-primary-text);
   }
+
+  :scope .ns-toggle[data-selected] .ns-toggle-group__count {
+    color: inherit;
+    opacity: 1;
+  }
 }

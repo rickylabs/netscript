@@ -74,6 +74,11 @@ async function picture(
   if (input.name === 'fields' || input.name === 'menus') stage.style.width = '214px';
   if (input.name === 'meters') stage.style.width = '86px';
   const fit = () => {
+    // The row may have closed while its styles or fonts were loading.
+    if (
+      frame.clientWidth <= 12 || frame.clientHeight <= 12 || !stage.scrollWidth ||
+      !stage.scrollHeight
+    ) return;
     stage.style.scale = String(Math.min(
       1,
       (frame.clientWidth - 12) / stage.scrollWidth,
