@@ -156,8 +156,25 @@ export function createSsrQueryClient(
     revert,
   };
 
+  // A query function can mount its client repeatedly. Release TanStack's
+  // process-wide focus and connectivity subscriptions before notifying abort listeners.
+  const origMount = qc.mount.bind(qc);
+  const origUnmount = qc.unmount.bind(qc);
+  let mounts = 0;
+  qc.mount = () => {
+    if (isClosed()) throw abortReason();
+    mounts++;
+    origMount();
+  };
+  qc.unmount = () => {
+    if (mounts === 0) return;
+    mounts--;
+    origUnmount();
+  };
+
   const dispatchAbort = (reason: unknown): void => {
     if (controller.signal.aborted) return;
+    while (mounts > 0) qc.unmount();
     revert.inAbortDispatch += 1;
     try {
       controller.abort(reason);
@@ -232,7 +249,6 @@ export function createSsrQueryClient(
           await Promise.allSettled([...inFlight]);
           drainPausedMutations();
         }
-        qc.unmount();
         qc.clear();
         resolveDispose();
       } catch (err) {
@@ -256,7 +272,6 @@ export function createSsrQueryClient(
   const origSetQueryData = qc.setQueryData.bind(qc) as (...args: unknown[]) => unknown;
   const origSetQueriesData = qc.setQueriesData.bind(qc) as (...args: unknown[]) => unknown;
   const origResumePausedMutations = qc.resumePausedMutations.bind(qc);
-  const origMount = qc.mount.bind(qc);
   const origSetDefaultOptions = qc.setDefaultOptions.bind(qc);
   const origSetQueryDefaults = qc.setQueryDefaults.bind(qc);
   const origSetMutationDefaults = qc.setMutationDefaults.bind(qc);
@@ -350,10 +365,6 @@ export function createSsrQueryClient(
     if (isClosed()) return Promise.reject(abortReason());
     return origResumePausedMutations();
   }) as QueryClient['resumePausedMutations'];
-  qc.mount = (() => {
-    if (isClosed()) throw abortReason();
-    origMount();
-  }) as QueryClient['mount'];
   qc.setDefaultOptions = ((
     ...args: Parameters<QueryClient['setDefaultOptions']>
   ) => {

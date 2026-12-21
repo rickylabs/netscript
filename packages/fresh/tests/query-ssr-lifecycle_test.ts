@@ -1,3 +1,4 @@
+import { focusManager, onlineManager } from '@tanstack/query-core';
 import {
   assert,
   assertEquals,
@@ -194,3 +195,33 @@ Deno.test('SSR supports infinite queries and rejects callback contexts the clien
   }
   void assertContextTypes;
 });
+
+for (const mode of ['dispose', 'abort', 'timeout'] as const) {
+  Deno.test('SSR drains nested client mounts on ' + mode, async () => {
+    const parent = new AbortController();
+    await using qc = createSsrQueryClient({
+      signal: parent.signal,
+      deadlineMs: mode === 'timeout' ? 70 : undefined,
+    });
+    const focused = focusManager.hasListeners();
+    const online = onlineManager.hasListeners();
+    const client = await qc.fetchQuery({ queryKey: ['client'], queryFn: ({ client }) => client });
+    client.unmount();
+    client.mount();
+    client.mount();
+    client.unmount();
+    client.mount();
+    assert(focusManager.hasListeners());
+    assert(onlineManager.hasListeners());
+    const closed = new Promise<void>((resolve) =>
+      qc.signal.addEventListener('abort', () => resolve(), { once: true })
+    );
+    if (mode === 'abort') parent.abort();
+    if (mode === 'dispose') await qc.dispose();
+    await closed;
+    assertEquals(focusManager.hasListeners(), focused);
+    assertEquals(onlineManager.hasListeners(), online);
+    assertThrows(() => client.mount(), DOMException);
+    client.unmount();
+  });
+}
