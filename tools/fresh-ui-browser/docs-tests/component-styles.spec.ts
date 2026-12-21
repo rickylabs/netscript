@@ -20,6 +20,20 @@ test('Terminal leaves room between each figure icon and the next label', async (
   }
 });
 
+for (const theme of ['liquid', 'tonal']) {
+  test(`${theme} keeps the revenue headline and three figures on Orders`, async ({ page }) => {
+    await page.goto(`assets/fresh-ui/preview/?component=orders&theme=${theme}`);
+    await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+    const grid = page.locator('.shop-page > .ns-stats-grid');
+    await expect(grid.locator('.shop-daily, .shop-due').filter({ visible: true })).toHaveCount(0);
+    const [revenue, orders, average, refund] = await grid.locator('.ns-stats-grid__card')
+      .evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().toJSON()));
+    expect(revenue.width).toBeGreaterThan(orders.width);
+    expect(orders.top).toBe(average.top);
+    expect(orders.top).toBe(refund.top);
+  });
+}
+
 test('Studio Cloud keeps the endpoint on each Trend', async ({ page }) => {
   await page.goto('assets/fresh-ui/preview/?component=overview&theme=studio-cloud');
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
