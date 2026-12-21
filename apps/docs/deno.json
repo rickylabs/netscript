@@ -1,7 +1,9 @@
 {
   "publish": false,
   "test": {
-    "exclude": [".generated/"]
+    "exclude": [
+      ".generated/"
+    ]
   },
   "tasks": {
     "dev": "deno run -A tasks/dev.ts",
@@ -11,10 +13,9 @@
     "lint": "deno lint",
     "fmt:check": "deno fmt --check",
     "test": "deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 --allow-run=deno tests",
-    "compile:manifest": "deno task --cwd ../../docs/site build:fresh-ui && DOCS_SITE_MANIFEST_OUT=../../.llm/tmp/docs-manifest.json deno task --cwd ../../docs/site lume",
-    "test:manifest": "export DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/next/preview/ && export DOCS_CHANNEL=next && deno task compile:manifest && export DOCS_SITE_MANIFEST=../../.llm/tmp/docs-manifest.json && deno task build && deno test --frozen --allow-read --allow-write --allow-env --allow-run=deno tests/manifest_vertical_slice_test.ts && deno run --frozen --allow-read --allow-env=DOCS_SITE_BASE_URL ../../.llm/tools/docs/check-internal-links.ts .generated/manifest-preview",
+    "test:manifest": "DOCS_VERIFY_MANIFEST=1 deno task build && deno task check:links",
     "check:links": "DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/next/preview/ deno run --allow-read --allow-env=DOCS_SITE_BASE_URL ../../.llm/tools/docs/check-internal-links.ts dist",
-    "verify": "deno task check && deno task lint && deno task fmt:check && deno task test && deno task build && deno task check:links && node ../../tools/fresh-ui-browser/docs-tests/search.mjs"
+    "verify": "deno task check && deno task lint && deno task fmt:check && deno task test && DOCS_VERIFY_MANIFEST=1 deno task build && deno task check:links && node ../../tools/fresh-ui-browser/docs-tests/search.mjs"
   },
   "imports": {
     "@registry/": "../../packages/fresh-ui/registry/",
@@ -35,7 +36,13 @@
     "yaml": "jsr:@eemeli/yaml@^2.9.0"
   },
   "compilerOptions": {
-    "lib": ["dom", "dom.asynciterable", "dom.iterable", "deno.ns", "deno.unstable"],
+    "lib": [
+      "dom",
+      "dom.asynciterable",
+      "dom.iterable",
+      "deno.ns",
+      "deno.unstable"
+    ],
     "jsx": "precompile",
     "jsxImportSource": "preact"
   }

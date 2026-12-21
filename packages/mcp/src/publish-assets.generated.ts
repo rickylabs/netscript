@@ -346,6 +346,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/tutorials/workspace/05-route-authz/index.md',
       'pages/tutorials/workspace/06-deploy/index.md',
       'pages/tutorials/workspace/index.md',
+      'pages/upgrade/index.md',
       'pages/web-layer/builders/index.md',
       'pages/web-layer/defer-streaming-ui/index.md',
       'pages/web-layer/error/index.md',
@@ -373,7 +374,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3930036,
-    documentCount: 352,
-    sha256: '997e9c8eb94cd7b700994b61c5132d34941b2d39e4eb5edd4ae1e40bc8a4c414',
+    sourceBytes: 3933404,
+    documentCount: 353,
+    sha256: '2195de59377b9f524c983a76a8947a33fe29293b840c5e38b18a0b5431d5196c',
   };

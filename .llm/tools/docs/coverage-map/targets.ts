@@ -24,14 +24,16 @@ async function walkContentAddresses(
 ): Promise<void> {
   try {
     for await (const entry of Deno.readDir(directory)) {
-      if (entry.name.startsWith('_')) continue;
+      if (
+        entry.name.startsWith('_') || entry.name.startsWith('.') || entry.name === 'node_modules'
+      ) continue;
       const path = join(directory, entry.name);
       if (entry.isDirectory) {
         await walkContentAddresses(root, path, addresses);
-      } else if (entry.isFile && entry.name.endsWith('.md')) {
+      } else if (entry.isFile && /\.(md|vto)$/.test(entry.name)) {
         const key = relative(root, path)
           .replaceAll('\\', '/')
-          .replace(/\.md$/, '')
+          .replace(/\.(md|vto)$/, '')
           .replace(/(^|\/)index$/, '');
         addresses.add(key ? `/${key}/` : '/');
       }
@@ -42,8 +44,7 @@ async function walkContentAddresses(
 }
 
 /**
- * Collect every valid target in the repository: written pages, `planned-pages.json`,
- * `planned-routes.json`, starters, Fresh UI registry items, exported package/plugin modules,
+ * Collect every valid target in the repository: written pages, starters, Fresh UI registry items, exported package/plugin modules,
  * and registered public CLI commands.
  */
 export async function readKnownTargets(repoRoot: string): Promise<KnownTargets> {
@@ -53,33 +54,11 @@ export async function readKnownTargets(repoRoot: string): Promise<KnownTargets> 
   const modules = new Map<string, Set<string>>();
   const cliCommands = await readRegisteredCliCommands(repoRoot);
 
-  const contentDir = join(repoRoot, 'docs/content');
-
-  // 1. Plan manifest: docs/content/_data/planned-routes.json
-  try {
-    const raw = JSON.parse(
-      await Deno.readTextFile(join(contentDir, '_data/planned-routes.json')),
-    ) as { routes?: string[]; starters?: string[] };
-    for (const route of raw.routes ?? []) pages.add(route);
-    for (const starter of raw.starters ?? []) starters.add(starter);
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  // The archive still owns coverage rows. Live targets belong to the compiled site.
+  for (const source of ['docs/content', 'docs/site']) {
+    const root = join(repoRoot, source);
+    await walkContentAddresses(root, root, pages);
   }
-
-  // 2. Planned fallback pages: docs/content/_data/planned-pages.json
-  try {
-    const planned = JSON.parse(
-      await Deno.readTextFile(join(contentDir, '_data/planned-pages.json')),
-    ) as Record<string, string>;
-    for (const key of Object.keys(planned)) {
-      pages.add(key ? `/${key.replace(/^\/|\/$/g, '')}/` : '/');
-    }
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
-  }
-
-  // 3. Written Markdown pages under docs/content/
-  await walkContentAddresses(contentDir, contentDir, pages);
 
   // 4. Fresh UI registry items (packages/fresh-ui/registry.json)
   try {

@@ -7,7 +7,6 @@ export interface Hit {
   summary: string;
   scope: string;
   keywords?: string;
-  current?: true;
 }
 
 const VARIABLE_PART =
@@ -134,6 +133,10 @@ export function rank(index: Hit[], query: string): Hit[] {
     ) score = hit.scope === 'Guides' ? 4.5 : 5;
     else if (name.startsWith(q)) score = 6;
     else if (name.includes(q)) score = 7;
+    else if (
+      q.length >= 6 && !q.includes(' ') && hit.kind === 'Title' &&
+      (name + ' ' + hit.url).split(/[^a-z]+/).some((word) => missingLetter(q, word))
+    ) score = 8;
     else continue;
     scored.push([score, hit]);
   }
@@ -143,4 +146,12 @@ export function rank(index: Hit[], query: string): Hit[] {
     seen.add(hit.url);
     return [hit];
   });
+}
+
+// A missing letter in a task word must never outrank a literal name.
+function missingLetter(query: string, word: string): boolean {
+  if (word.length !== query.length + 1) return false;
+  let i = 0;
+  while (i < query.length && query[i] === word[i]) i++;
+  return query.slice(i) === word.slice(i + 1);
 }

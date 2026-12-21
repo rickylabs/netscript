@@ -209,6 +209,7 @@ jobs:
         timeout-minutes: 10
         env:
           DOCS_PREVIEW: '1'
+          DOCS_CHANNEL: next
         run: deno task verify
       # docs-checks.yml reads these files in a separate run. Nothing in them is executed.
       - name: Keep the built pages for the private checks

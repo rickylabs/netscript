@@ -32,3 +32,11 @@ export async function expectAccessible(page: Page): Promise<void> {
     violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })),
   ).toEqual([]);
 }
+
+const port = Number(process.env.DOCS_BROWSER_PORT || 4179) + 1;
+export const preview = process.env.DOCUMENTATION_BASE_URL ||
+  `http://127.0.0.1:${port}/netscript/next/preview/`;
+export async function setPreviewSize({ page }: { page: Page }) {
+  const mobile = page.viewportSize()!.width < 768;
+  await page.setViewportSize({ width: mobile ? 390 : 1440, height: mobile ? 844 : 900 });
+}

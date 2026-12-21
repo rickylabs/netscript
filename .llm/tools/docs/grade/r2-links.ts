@@ -45,12 +45,14 @@ async function listContentPages(
   const pages = new Map<string, string>();
   try {
     for await (const entry of Deno.readDir(directory)) {
-      if (entry.name.startsWith('_')) continue;
+      if (/^[._]/.test(entry.name) || entry.name === 'node_modules') continue;
       const full = join(directory, entry.name);
       if (entry.isDirectory) {
         for (const [k, v] of await listContentPages(contentDir, full)) pages.set(k, v);
-      } else if (entry.isFile && entry.name.endsWith('.md')) {
-        const key = pageKey(relative(contentDir, full).replaceAll('\\', '/'));
+      } else if (entry.isFile && /\.(md|vto)$/.test(entry.name)) {
+        const key = pageKey(
+          relative(contentDir, full).replaceAll('\\', '/').replace(/\.vto$/, '.md'),
+        );
         pages.set(key, full);
       }
     }
@@ -110,26 +112,6 @@ async function loadCoverageAnchors(
   return byKey;
 }
 
-async function resolveFallbackMarkdownPath(
-  repoRoot: string,
-  plannedTarget: string,
-): Promise<string | undefined> {
-  const clean = plannedTarget.replace(/^\/|\/$/g, '');
-  if (!clean) return undefined;
-  const candidates = [
-    join(repoRoot, 'docs/site', `${clean}.md`),
-    join(repoRoot, 'docs/site', clean, 'index.md'),
-  ];
-  for (const candidate of candidates) {
-    try {
-      if ((await Deno.stat(candidate)).isFile) return candidate;
-    } catch {
-      // Try next candidate.
-    }
-  }
-  return undefined;
-}
-
 /** Grade one Markdown page against R2 (Links) using the shared build parser and link resolver. */
 export async function checkR2Links(options: R2Options): Promise<GradeRuleResult> {
   const { file, source, contentDir, repoRoot } = options;
@@ -140,19 +122,10 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
     ? pageKey(file.slice(contentDir.length + 1))
     : pageKey(file);
 
-  const plannedPath = join(absContentDir, '_data/planned-pages.json');
-  const plannedRel = `${contentDir}/_data/planned-pages.json`;
-  let planned: Record<string, string> = {};
-  let plannedRaw = '';
-  try {
-    plannedRaw = await Deno.readTextFile(plannedPath);
-    planned = JSON.parse(plannedRaw) as Record<string, string>;
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
-  }
   const coverageAnchors = await loadCoverageAnchors(absContentDir);
 
-  const pagesMap = await listContentPages(absContentDir);
+  const sitePages = await listContentPages(join(repoRoot, 'docs/site'));
+  const pagesMap = new Map([...sitePages, ...await listContentPages(absContentDir)]);
   pagesMap.set(currentKey, absFile);
 
   const root = parseBody(source);
@@ -214,16 +187,11 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
     generatedKeys: GENERATED_KEYS,
     baseUrl: 'https://rickylabs.github.io/netscript/next/preview/',
     contentDir,
-    currentSiteUrl: 'https://rickylabs.github.io/netscript/next/',
-    planned,
-    plannedFile: plannedRel,
-    plannedLine: (key) => plannedRaw.split('\n').findIndex((l) => l.includes(`"${key}":`)) + 1 || 1,
     problems: linkProblems,
   });
 
   for (const problem of linkProblems.all()) {
-    // Only surface planned-page collision if it concerns the current page, plus all link errors on this page.
-    if (problem.file === file || problem.message.includes(`"${currentKey}"`)) {
+    if (problem.file === file) {
       findings.push({ file: problem.file, line: problem.line, message: problem.message });
     }
   }
@@ -235,11 +203,14 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
     if (!targetPath) return new Set();
     const text = await Deno.readTextFile(targetPath);
     const anchors = headingAnchorsOf(text);
+    if (sitePages.get(key) === targetPath) {
+      for (const rendered of coverageAnchors.get(key) ?? []) anchors.add(rendered);
+    }
     anchorCache.set(key, anchors);
     return anchors;
   }
 
-  // Verify #anchor fragments on same-file, target written pages, and available planned fallbacks.
+  // Verify #anchor fragments on the same page, written pages and rendered template headings.
   for (const { url, line } of rawLinks) {
     const hashIdx = url.indexOf('#');
     if (hashIdx < 0) continue;
@@ -274,35 +245,6 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
         });
       }
       continue;
-    }
-
-    if (Object.hasOwn(planned, key)) {
-      const fallbackUrl = planned[key]!;
-      const fallbackKey = pageKey(fallbackUrl);
-      const fromCoverage = coverageAnchors.get(fallbackKey);
-      const fallbackPath = await resolveFallbackMarkdownPath(repoRoot, fallbackUrl);
-      const validAnchors = new Set<string>(fromCoverage ?? []);
-      if (fallbackPath) {
-        for (const id of headingAnchorsOf(await Deno.readTextFile(fallbackPath))) {
-          validAnchors.add(id);
-        }
-      }
-      if (!fromCoverage && !fallbackPath) {
-        findings.push({
-          file,
-          line,
-          message: `The anchor "#${anchor}" in "${url}" cannot be verified on the planned ` +
-            `fallback "${fallbackUrl}" (no anchors in coverage.json or docs/site/). ` +
-            `Record renderedAnchors in coverage.json or correct the fragment.`,
-        });
-      } else if (!validAnchors.has(anchor)) {
-        findings.push({
-          file,
-          line,
-          message: `The anchor "#${anchor}" in "${url}" does not match any rendered anchor on ` +
-            `the planned fallback "${fallbackUrl}". Correct the fragment or update ${plannedRel}.`,
-        });
-      }
     }
   }
 
