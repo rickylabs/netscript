@@ -33,6 +33,8 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./telemetry"],
 
+  "@netscript/database-drizzle-postgres": [".","./effect","./extensions","./migrations","./rls","./testing"],
+
   "@netscript/devtools-core": [".","./contracts/v1"],
 
   "@netscript/directory-ldap": ["."],

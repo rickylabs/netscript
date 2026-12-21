@@ -27,7 +27,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: (['light', 'dark'] as const).flatMap((colorScheme) =>
-    [390, 1280].map((width) => ({
+    [390, process.env.DOCUMENTATION_BASE_URL ? 1440 : 1280].map((width) => ({
       name: `${colorScheme}-${width}`,
       use: { colorScheme, viewport: { width, height: 900 } },
     }))
