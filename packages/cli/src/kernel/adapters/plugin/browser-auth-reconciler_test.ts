@@ -556,3 +556,35 @@ Deno.test('browser ownership ignores unrelated invalid app fields', async () => 
     assertEquals((await reconcileBrowserAuth(root, fs)).written, []);
   }
 });
+
+Deno.test('authored apps only need a verifier for an enabled guarded API', async () => {
+  for (
+    const [name, entry, expected] of [
+      ['ai', {}, false],
+      ['workers-api', { Enabled: false }, false],
+      ['streams', { ApiPublicReason: 'Private gateway' }, false],
+      ['triggers-api', {}, true],
+    ] as const
+  ) {
+    const fs = new MemoryFileSystemAdapter();
+    const root = '/workspace';
+    await fs.writeFile(
+      join(root, 'appsettings.json'),
+      JSON.stringify({
+        NetScript: {
+          ...settings.NetScript,
+          Services: {},
+          Apps: { web: { ...settings.NetScript.Apps.web, Auth: { BrowserTopology: 'authored' } } },
+        },
+      }),
+    );
+    await fs.writeFile(join(root, 'apps/web/utils.ts'), '');
+    await writeInstalledAuthFixture(fs, root);
+    const path = join(root, 'appsettings.json');
+    const config = JSON.parse(await fs.readFile(path));
+    config.NetScript.Plugins[name] = entry;
+    await fs.writeFile(path, JSON.stringify(config));
+    await reconcileBrowserAuth(root, fs);
+    assertEquals(await fs.exists(join(root, 'auth/service.ts')), expected, name);
+  }
+});

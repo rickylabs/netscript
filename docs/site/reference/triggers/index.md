@@ -11,6 +11,8 @@ manifest with `inspectPlugin` from `@netscript/plugin`. The handler-first author
 (`defineWebhook`, `defineScheduledTrigger`, `defineFileWatch`, `enqueueJob`) and the runtime ports
 live in [`@netscript/plugin-triggers-core`](/reference/plugin-triggers-core/).
 
+See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-authentication) for session checks and public access.
+
 ## Sub-path exports
 
 | Export | Entrypoint | Purpose |
@@ -23,6 +25,7 @@ live in [`@netscript/plugin-triggers-core`](/reference/plugin-triggers-core/).
 | `@netscript/plugin-triggers/scaffold` | `./scaffold.ts` | Plugin scaffold entrypoint types, logger, context, and result contracts. |
 | `@netscript/plugin-triggers/aspire` | `./src/aspire/mod.ts` | [Aspire contribution](#aspire-aspire) for trigger services and background workers. |
 | `@netscript/plugin-triggers/cli` | `./src/cli/composition/main.ts` | Trigger CLI composition root. |
+| `@netscript/plugin-triggers/service` | `./services/mod.ts` | Host the API with an explicit authentication policy. |
 | `@netscript/plugin-triggers/services` | `./services/src/main.ts` | Trigger ingress/management HTTP service entrypoint. |
 | `@netscript/plugin-triggers/streams` | `./streams/mod.ts` | Stream integration surface. |
 | `@netscript/plugin-triggers/streams/server` | `./streams/server.ts` | Stream server entrypoint. |

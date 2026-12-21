@@ -8,7 +8,7 @@ Deno.test('triggers defaults HTTP records to debug and forwards each configured 
 import { createTriggersService, createTriggersServiceContext } from '@netscript/plugin-triggers/services';`,
     `const kv = new MemoryKvAdapter();
 const context = await createTriggersServiceContext({ definitions: [], kv });`,
-    `createTriggersService(context, { port: 0, ...options }).serve({ hostname: '127.0.0.1', port: 0, handleSignals: false })`,
+    `createTriggersService(context, { auth: { public: true, reason: 'Test fixture' }, port: 0, ...options }).serve({ hostname: '127.0.0.1', port: 0, handleSignals: false })`,
     `await kv.close();`,
   );
 });

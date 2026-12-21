@@ -30,7 +30,7 @@ const MAX_DIAGNOSTIC_CHARS = 24_000;
 const MAX_DIAGNOSTIC_LINES = 300;
 
 export interface ProbeAppHomeOptions {
-  /** Capabilities that the actual overview must report ready. */
+  /** Expected panel states. A bare capability requires readiness. */
   readonly readyCapabilities?: readonly string[];
   readonly attempts?: number;
   readonly retryDelayMs?: number;
@@ -203,14 +203,15 @@ export async function probeAppHome(
 /** Match readiness on one rendered element, preventing unrelated panel text from passing. */
 export function assertReadyCapabilities(body: string, capabilities: readonly string[]): void {
   const elements = body.match(/<[a-z][^>]*>/gi) ?? [];
-  for (const capability of capabilities) {
+  for (const expected of capabilities) {
+    const [capability, state = 'ready'] = expected.split(':');
     if (
       !elements.some((element) =>
         element.includes(`data-capability="${capability}"`) &&
-        element.includes('data-capability-state="ready"')
+        element.includes('data-capability-state="' + state + '"')
       )
     ) {
-      throw new Error(`Overview capability ${capability} is not ready.`);
+      throw new Error(`Overview capability ${capability} is not ${state}.`);
     }
   }
 }

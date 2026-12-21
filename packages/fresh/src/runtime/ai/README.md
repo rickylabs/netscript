@@ -13,10 +13,10 @@ headers, and the projection law below:
 - `@tanstack/ai-preact` — the `useChat` island hook + MCP app bridge.
 - `@tanstack/ai` — server-side chat activity, tool definitions, MCP sources.
 
-URL/auth resolution is **not** reimplemented here: it reuses the exact
-`@netscript/plugin-streams-core` seam (`getStreamsUrl`, `getStreamsAuth`, `buildStreamUrl`) that
-`@netscript/fresh/streams` uses. Every chat session is one durable stream under
-`/ai/chat/{sessionId}`.
+Both `@netscript/fresh/ai` and `@netscript/fresh/streams` import `getStreamsUrl`, `getStreamsAuth`
+and `buildStreamUrl` from `@netscript/plugin-streams-core/config`. This keeps the server producer
+and its installation credentials out of browser bundles. Each chat session uses one durable
+stream under `/ai/chat/{sessionId}`.
 
 Apps with their own durable stream convention can override that subpath without forking the runtime.
 Pass `streamPath` as either a static prefix (the `sessionId` is appended) or as a per-session

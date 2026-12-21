@@ -72,6 +72,26 @@ export async function createNetScriptAppHost(
   // 7. Register background processors
   const backgroundProcessors = await registerBackgroundProcessors(builder, config, infrastructure, services, plugins, appHostDir, installationSecretFile);
 
+  // Only backend processes receive the list of APIs that accept this installation's identity.
+  const auth = config.Plugins.auth;
+  if (auth && auth.Enabled !== false) {
+    const endpoint = await plugins.get('auth')?.getEndpoint('http');
+    if (!endpoint) throw new Error('The auth plugin needs an HTTP endpoint. Check NetScript.Plugins.auth.');
+    const protectedApis: string[] = [];
+    for (const name of ['workers-api', 'sagas-api', 'triggers-api', 'streams']) {
+      const entry = config.Plugins[name];
+      const api = plugins.get(name);
+      if (!api || !entry || entry.Enabled === false || entry.ApiPublicReason) continue;
+      await api.withEnvironment('services__auth__http__0', endpoint);
+      protectedApis.push(name);
+    }
+    if (protectedApis.length) {
+      for (const backend of [...services.values(), ...plugins.values(), ...backgroundProcessors.values()]) {
+        await backend.withEnvironment('NETSCRIPT_PLUGIN_API_AUTH', protectedApis.join(','));
+      }
+    }
+  }
+
   // 8. Register applications
   await registerApps(builder, config, infrastructure, services, plugins, appHostDir, backgroundProcessors);
 

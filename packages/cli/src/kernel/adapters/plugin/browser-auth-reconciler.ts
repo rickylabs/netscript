@@ -8,6 +8,8 @@ import { renderTemplateAssetSync } from '../templates/template-asset.ts';
 import { readAuthServiceName, SERVICE_PUBLIC_REASON } from '../service/auth-policy.ts';
 
 interface BrowserAuthEntry {
+  readonly Enabled?: boolean;
+  readonly ApiPublicReason?: string;
   readonly Type?: string;
   readonly Workdir?: string;
   readonly Entrypoint?: string;
@@ -16,6 +18,7 @@ interface BrowserAuthEntry {
 }
 interface BrowserAuthSettings {
   NetScript?: {
+    Plugins?: Record<string, BrowserAuthEntry>;
     Apps?: Record<string, BrowserAuthEntry>;
     Services?: Record<string, BrowserAuthEntry>;
   };
@@ -247,7 +250,14 @@ export async function reconcileBrowserAuth(
       ...new Set([...(entry.PluginReferences ?? []), auth]),
     ];
   }
-  if (!scaffoldBrowser && files.some((file) => file.overwrite)) {
+  if (
+    !scaffoldBrowser &&
+    (files.some((file) => file.overwrite) ||
+      ['workers-api', 'sagas-api', 'triggers-api', 'streams'].some((name) => {
+        const entry = config.Plugins?.[name];
+        return entry && entry.Enabled !== false && !entry.ApiPublicReason?.trim();
+      }))
+  ) {
     files.push({
       path: join(projectRoot, 'auth/service.ts'),
       content: renderTemplateAssetSync(TEMPLATE_KEYS.authService, { authServiceName }),

@@ -20,6 +20,7 @@ into durable topics.
 | ----------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@netscript/plugin-streams-core`                      | `./mod.ts`                    | Schema definition, the durable producer, endpoint resolution, diagnostics, and the v1 producer port vocabulary. See [details](#root-surface-netscriptplugin-streams-core).                                                                         |
 | `@netscript/plugin-streams-core/admin`                | `./admin.ts`                  | Upstream whole-stream administrative adapter and signature types; helpers live in the root. See [details](#bounded-streams-retention-and-trim).                                                                                                    |
+| `@netscript/plugin-streams-core/config`               | `./src/public/config.ts`      | Resolve stream URLs and headers in browsers and servers. See [endpoint resolution](#endpoint-resolution-and-diagnostics). |
 | `@netscript/plugin-streams-core/proxy`                | `./proxy.ts`                  | Revocable authorizing SSE stream proxy runtime with fail-closed admission, credential/CSRF guards, bounded SSE framing, monotonic invalidation fencing, and reader caps. See [details](#revocable-stream-proxy-netscriptplugin-streams-coreproxy). |
 | `@netscript/plugin-streams-core/sse`                  | `./src/sse/mod.ts`            | The single versioned authority for the stream SSE wire contract: named-frame parsing, validated consumer outcomes, and replay state. See [details](#the-sse-contract-netscriptplugin-streams-coresse).                                             |
 | `@netscript/plugin-streams-core/tcp-sse`              | `./src/sse/tcp-sse.ts`        | Opt-in plain HTTP/1.1 `Deno.TcpConn` chunked SSE fan-out hub and TLS/HTTP/2/runtime fallback guards for Deno listeners. See [details](#opt-in-tcp-sse-hub-netscriptplugin-streams-coretcp-sse).                                                    |
@@ -68,6 +69,10 @@ options return the same producer rather than opening a second writer.
 | `Operation`    | type alias | State Protocol operation names supported by durable streams.               |
 
 ### Endpoint resolution and diagnostics
+
+In browser code, import `getStreamsUrl`, `getStreamsAuth` and `buildStreamUrl` from
+`@netscript/plugin-streams-core/config`. This keeps the producer and its server credential code
+out of the browser bundle. `getStreamsAuth()` returns an empty object in browsers.
 
 | Symbol                        | Kind      | Description                                                    |
 | ----------------------------- | --------- | -------------------------------------------------------------- |
