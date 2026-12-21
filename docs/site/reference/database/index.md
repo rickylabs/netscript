@@ -9,6 +9,9 @@ Use database ports to separate application code from the driver. Handle a missin
 browser, bind a transaction to one server request or parse connection settings. Existing Prisma
 adapters support PostgreSQL, SQL Server and MySQL.
 
+To declare a Drizzle space, generate a browser schema or review a PostgreSQL migration,
+see the [Drizzle integration](../database-drizzle/index.md).
+
 ## Sub-path exports
 
 | Export | Entrypoint | Purpose |

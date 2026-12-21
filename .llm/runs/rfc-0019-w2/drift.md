@@ -152,3 +152,26 @@ on the same Zod-only leaf. `WireField` stays on `/dto`. This preserves
 a single definition of the field grammar and avoids importing the
 server DTO barrel in the emitter. Check both entry points individually
 and compare the decoded MCP rows against the preceding slice.
+
+## Slice 5
+
+The README points to the repository Deno pin. A literal `2.9` tripped
+R-COPY-VERSION. The current toolchain is Deno 2.9.8. The standalone
+consumer also verifies Node 22.24.0 and 24.20.0. It uses a disposable
+module tree with the reachable npm records from the workspace lock and
+explicit ESM mappings for the local packages. Each runtime gets a separate
+directory for generated files. These checks do not exercise a registry install.
+
+The site reference lives outside the member import map. Importing
+`drizzle-orm/pg-core` there failed a direct Markdown example check.
+The reference now accepts the application's schema modules. The member
+README keeps both real Drizzle examples. All four blocks run in Deno.
+
+The additional repository README structure check flags only
+`packages/bench/README.md` for a missing install section on this tree.
+It matches the integrated base and falls outside W2. The Drizzle README
+passes the same checker. The repository fence ratchet passes with five
+type diagnostics in four other READMEs (Prisma MySQL, SDK, service and
+auth plugin). All three Drizzle README examples pass separately.
+Formatting the updated export checker wrapped the existing charts
+reason without changing its text or policy.

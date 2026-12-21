@@ -448,3 +448,26 @@ The [fresh Helium High supervisor verdict](slice-4-review.md) is PASS on
 push and the next slice. I verified the reviewed package tree and all
 37 archived checksums again. This archive changes only the run notes.
 The review's physical adapter caveats remain with W3.
+
+## Slice 5 consumers and reference
+
+Integrated #3198 at `4a15ae26d` in `707a9c2c2`. The shared sync script
+committed the merge, then refused to regenerate the corpus while the
+five new tests were untracked. Regenerate from the committed source.
+The frozen CLI and MCP interfaces and the database package stay intact.
+
+The new tests exercise all six entries in an external consumer, check
+reachable dependency graphs and declaration output, and exercise the
+actual catalog materializer against the npm and JSR imports. Both the
+inferred table and an indirect `typeof` export reproduced TS9010 under
+isolated declarations. An explicitly typed table and its generated
+row, DTO, schema binding and journal compiled successfully. Both wire
+declarations retain descriptions in the combined API inventory.
+
+Deno 2.9.8 and Node 22.24.0 and 24.20.0 agreed on the same ESM consumer
+with 35 locked npm records. All 77 package tests, six entry checks,
+60-file source checks, documentation lint, four runnable Markdown examples,
+15 reference checker tests and the quality gate passed. The targeted copy
+check reported zero findings. The new page requires complete export coverage
+without exceptions. See [drift](drift.md#slice-5) for supplemental check results.
+Recheck the full gates and generated inventories before supervisor review.

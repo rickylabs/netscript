@@ -100,3 +100,8 @@ review precedes push and the final documentation and consumer slice.
 [Slice 4 supervisor signoff](slice-4-review.md) passed at `c0c5d384a`.
 Proceed with slice 5 consumer checks, docs and inventories after the push.
 Final implementation and hosted gates remain open.
+
+[Slice 5](worklog.md#slice-5-consumers-and-reference) now includes the six-entry
+consumer, isolation and declaration tests and complete reference. Integrated #3198.
+Run `take-next.sh "$PWD" again` on clean committed sources, reconcile the
+generated changes, verify both dry runs, and seek independent review before push.

@@ -4,7 +4,9 @@ Define database spaces, typed views and extensions for Drizzle. Validate ownersh
 
 ## Install
 
-In a NetScript workspace, import `@netscript/database-drizzle` from a server module.
+In this workspace, import `@netscript/database-drizzle` from a server module.
+For a separate project, wait for the package to appear on JSR, then run
+`deno add jsr:@netscript/database-drizzle`.
 
 ## Quick start
 
@@ -42,6 +44,53 @@ const billing = defineDbSpace('billing', { schema: { invoices }, dependsOn: ['ac
 const ordered = orderSpaces([billing, accounts]);
 ```
 
+## Choose an import
+
+Use [the workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
+or Node 22 or 24 with ESM and TypeScript support. The examples use
+the workspace import map. For Node, resolve the same package exports and enable
+TypeScript stripping when running source files.
+
+| To | Import from | Call |
+| --- | --- | --- |
+| Declare tables, views and extensions | `@netscript/database-drizzle` | `defineDbSpace`, `defineView`, `pgExtension` |
+| Validate requests and page through PostgreSQL rows | `@netscript/database-drizzle/dto` | `crudSchemas`, `wireCodec`, `cursorPage` |
+| Check a query before it runs | `@netscript/database-drizzle/hooks` | `createDbHooks` |
+| Measure a reserved connection | `@netscript/database-drizzle/telemetry` | `instrument` |
+| Review changes for one target | `@netscript/database-drizzle/migrations` | `createMigrationPort` |
+| Generate browser schemas and migration files | `@netscript/database-drizzle/control-plane` | `emitSpace`, `runKit` |
+
+Keep Drizzle and Kit on the server. Import the generated `dto.ts` in the browser.
+It uses only Zod. Use `wireCodec` on the server to convert wire values to native
+types and back. For example, keep a decimal amount as text to preserve its scale.
+
+```ts
+import { wireCodec } from '@netscript/database-drizzle/dto';
+
+const price = wireCodec({ amount: { kind: 'decimal', precision: 9, scale: 2 } });
+const row = price.parse({ amount: '12.50' });
+const payload = price.encode(row);
+```
+
 ## Permissions
 
-Space metadata checks run in memory. They need no file, network or environment permissions.
+The root, `/dto` and `/hooks` run in memory. The telemetry exporter and migration
+store need permissions for their configured destinations. Only the adapter needs
+database access to apply a reviewed plan. It must lock the target and commit each
+migration and journal entry together.
+
+In `/control-plane`, the emitters return text in memory. Kit executes trusted
+schema code and needs environment access and read and write access to temporary
+files. For live `pull` or `push`, grant network access to the database host and
+set `live: true`. A push can change the database. Restrict the database role to
+one owned schema. Resolve rename decisions during generation.
+
+## Docs
+
+This integration follows Archetype 2. See the
+[Drizzle API reference](https://github.com/rickylabs/netscript/blob/next/docs/site/reference/database-drizzle/index.md)
+for planning and recovery, and the
+[database ports](https://github.com/rickylabs/netscript/blob/next/packages/database/README.md)
+for adapter contracts. See also the
+[integration architecture](https://github.com/rickylabs/netscript/blob/next/packages/database-drizzle/docs/architecture.md)
+for ownership and view policy.
