@@ -5,3 +5,8 @@ The [W1 evidence](../rfc-0019-w1/worklog.md) covers the ports used by this wave.
 The [W0 decisions](../rfc-0019-w0/research.md) require emitted browser DTOs, scoped
 transactions, explicit tracing and isolated PostgreSQL schema filters. This draft starts
 with research. Implementation requires a passing independent plan evaluation.
+
+[PR #3197](https://github.com/rickylabs/netscript/pull/3197) starts from
+`39681179c`. Read the [research](research.md), [plan](plan.md), [design checkpoint](worklog.md)
+and [scope](supervisor.md). The preflight uses W0 fixture versions. Repeat it under
+the W2 workspace graph. Coordinate catalog and generated inventories with #3190.

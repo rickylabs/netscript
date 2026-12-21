@@ -16,3 +16,8 @@ the two doctrine inventories (06 and 10), the database reference under
 MCP, release and Aspire generators. Record any additional paths and the reason before use.
 Coordinate through the external lane log. Keep prior runs, the frozen MCP questions,
 workflows, existing database consumers and the release version intact. Do not publish.
+
+The reference needs its own complete symbol inventory. Include
+`docs/site/reference/database-drizzle/index.md`, linked from the existing database
+reference. The old page already passes targeted copy checks. The new page keeps
+the two packages' export lists independent.
