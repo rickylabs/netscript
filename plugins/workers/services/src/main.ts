@@ -18,7 +18,8 @@ import '@netscript/kv/redis';
 
 import type { PluginServiceContext } from '@netscript/plugin/sdk';
 import type { RunningService } from '@netscript/service';
-import { LEGACY_WORKERS_PUBLIC_REASON, startWorkersService } from './service.ts';
+import { resolvePluginApiAuth } from '@netscript/plugin/service';
+import { startWorkersService } from './service.ts';
 
 export type { PluginServiceContext } from '@netscript/plugin/sdk';
 
@@ -46,7 +47,7 @@ export default async function createWorkersService(
   }> = {},
 ): Promise<RunningService> {
   return await startWorkersService(ctx, {
-    auth: { public: true, reason: LEGACY_WORKERS_PUBLIC_REASON },
+    auth: await resolvePluginApiAuth('workers-api', ctx),
     serve: { onCleanup: ctx.dispose ? [ctx.dispose] : [], disposeDatabaseOnSignal: !ctx.dispose },
     requestLevel: options.requestLevel,
     responseLevel: options.responseLevel,

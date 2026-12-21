@@ -130,6 +130,10 @@ Deno.test('streams storage fixture preserves ephemeral defaults and never precre
     await prepareStreamsStorageFixture(root);
     const settings = JSON.parse(await Deno.readTextFile(join(root, 'appsettings.json')));
     assertEquals(settings.NetScript.Services.users.PluginReferences, ['auth', 'streams']);
+    assertEquals(
+      settings.NetScript.Plugins.streams.ApiPublicReason,
+      'Local E2E fixture for anonymous EventSource replay and activity.',
+    );
     assertEquals(settings.NetScript.Plugins.streams.DataDirectories, {
       STREAMS_DATA_DIR: '.netscript/data/streams',
     });

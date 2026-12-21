@@ -128,8 +128,11 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
         renderDenoScriptPathArg('workdir', entrypoint)
       });`,
     );
+    const policyRoot = ['workers-api', 'sagas-api', 'triggers-api', 'streams'].includes(name)
+      ? ", resolveWorkspacePath(appHostDir, '.')"
+      : '';
     lines.push(
-      `    await applyDenoPermissions(resource, [...installationSecretPermissions(perms, installationSecretFile), '${DENO_NO_LEGACY_ABORT_FLAG}']);`,
+      `    await applyDenoPermissions(resource, [...installationSecretPermissions(perms, installationSecretFile${policyRoot}), '${DENO_NO_LEGACY_ABORT_FLAG}']);`,
     );
     lines.push(`    await resource.withDenoConfig('deno.json');`);
     lines.push(

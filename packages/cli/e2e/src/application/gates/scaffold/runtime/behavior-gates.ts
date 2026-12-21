@@ -51,16 +51,20 @@ function pluginProbeCommand(
   action: string,
   path?: string,
 ): readonly string[] {
+  const guarded = action !== EXCHANGE_ACTION && action !== 'trigger-webhook' &&
+    !path?.startsWith('/health');
+  const file = context.project.projectRoot + '/.data/aspire-secrets/installation.secret';
   return [
     'deno',
     'run',
+    ...(guarded ? ['--allow-read=' + file] : []),
     '--allow-run=aspire',
     '--allow-net=localhost,127.0.0.1',
     `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/runtime/probe-plugin-resource.ts`,
     context.project.appHost,
     resourceName,
     action,
-    ...(path === undefined ? [] : [path]),
+    ...(guarded ? [path ?? '', file] : path === undefined ? [] : [path]),
   ];
 }
 
@@ -331,7 +335,7 @@ export function createRuntimeBehaviorGates(
         'run',
         '--allow-net=localhost,127.0.0.1',
         '--allow-run=aspire',
-        '--allow-env=WORKERS_API_URL,SAGAS_API_URL',
+        '--allow-env=services__workers-api__http__0,services__workers-api__https__0,services__sagas-api__http__0,services__sagas-api__https__0,NETSCRIPT_PLUGIN_API_AUTH,NETSCRIPT_INSTALLATION_SECRET_FILE',
         '--allow-read',
         `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/durable-cli-parity.ts`,
         context.project.appHost,
@@ -442,7 +446,7 @@ export function createRuntimeBehaviorGates(
     ),
     commandGate(
       GATE.BEHAVIOR_APP_HOME,
-      'Generated overview reports workers and streams ready',
+      'Anonymous overview hides workers and shows the public replay fixture',
       GATE_PHASE.BEHAVIOR,
       (context) => [
         'deno',
@@ -460,7 +464,7 @@ export function createRuntimeBehaviorGates(
         context.project.projectRoot,
         generatedAppName(context),
         context.project.appHost,
-        'workers',
+        'workers:unauthorized',
         'streams',
       ],
       undefined,

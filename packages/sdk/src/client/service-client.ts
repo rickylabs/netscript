@@ -8,6 +8,8 @@ import { createORPCClient } from '@orpc/client';
 import { clientErrorWithStatus } from './errors.ts';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
 import { getTraceContext } from '@netscript/telemetry/context';
+import { createInternalCredentialSdkClientContribution } from './internal-credential-contribution.ts';
+import { isGuardedPluginApi } from '@netscript/service/internal-credential';
 import { createHttpClientLink } from './http-client-link.ts';
 import {
   hasDirectOnlySdkClientContribution,
@@ -183,7 +185,13 @@ export function createServiceClient<
   const transportPolicy = resolveTransportPolicy(contract, {
     transportPolicy: transportPolicyOverride,
   });
-  const contributionTuple = validateSdkClientContributions(contributions ?? []);
+  // Only default discovery can select an installation credential. A custom transport, URL
+  // resolver or explicit contribution tuple (including an empty one) owns its authentication.
+  const selected =
+    !transport && !resolveServiceUrl && !contributions && isGuardedPluginApi(serviceName)
+      ? [createInternalCredentialSdkClientContribution({ service: serviceName })] as const
+      : contributions;
+  const contributionTuple = validateSdkClientContributions(selected ?? []);
   const procedureMetadata = createOrpcProcedureMetadataPort();
   const pathSegment = routerName ?? serviceName;
   const rpcPath = buildServiceRpcPath({
@@ -200,7 +208,7 @@ export function createServiceClient<
       propagateTraceContext,
       getTraceHeaders,
       resolveServiceUrl,
-      contributions,
+      contributions: selected,
     })
     : resolvedTransport.factory({
       transportPolicy,

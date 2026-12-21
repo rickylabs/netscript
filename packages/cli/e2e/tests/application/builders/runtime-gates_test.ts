@@ -335,7 +335,7 @@ Deno.test('app home gate hands the probe a project and an AppHost to resolve the
     '/workspace/app',
     'generated-web',
     '/workspace/app/aspire/apphost.mts',
-    'workers',
+    'workers:unauthorized',
     'streams',
   ]);
   assertEquals(command.some((argument) => argument.includes(String(PORT_RANGES.APP.start))), false);
@@ -496,7 +496,7 @@ Deno.test('runtime gates include durable workers and sagas CLI parity', () => {
     'run',
     '--allow-net=localhost,127.0.0.1',
     '--allow-run=aspire',
-    '--allow-env=WORKERS_API_URL,SAGAS_API_URL',
+    '--allow-env=services__workers-api__http__0,services__workers-api__https__0,services__sagas-api__http__0,services__sagas-api__https__0,NETSCRIPT_PLUGIN_API_AUTH,NETSCRIPT_INSTALLATION_SECRET_FILE',
     '--allow-read',
     '/repo/packages/cli/e2e/src/application/gates/scaffold/durable-cli-parity.ts',
     '/workspace/app/aspire/apphost.mts',
@@ -529,6 +529,13 @@ Deno.test('plugin behavior gates resolve live resource URLs through Aspire descr
     'get',
     '/health/live',
   ]);
+  const jobs = createRuntimeBehaviorGates().find((entry) =>
+    entry.id === GATE.BEHAVIOR_WORKERS_JOBS
+  );
+  if (jobs?.kind !== 'command') throw new Error('Expected guarded jobs gate.');
+  const file = '/workspace/app/.data/aspire-secrets/installation.secret';
+  assertEquals(jobs.command(context).includes('--allow-read=' + file), true);
+  assertEquals(jobs.command(context).at(-1), file);
 });
 
 Deno.test('auth gates assert exact exchanges and name only the coverage they provide', () => {

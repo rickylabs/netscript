@@ -86,3 +86,56 @@ Deno.test('duplicate publish through the HTTP publisher and sagas-api applies on
     await runtime.stop('HTTP duplicate-publish test complete');
   }
 });
+
+Deno.test('guarded saga publish accepts the discovered backend and denies anonymous calls', async () => {
+  const { resolvePluginApiAuth } = await import('@netscript/plugin/service');
+  const file = await Deno.makeTempFile();
+  const keys = [
+    'NETSCRIPT_INSTALLATION_SECRET_FILE',
+    'NETSCRIPT_PLUGIN_API_AUTH',
+    'services__sagas-api__http__0',
+    'services__sagas-api__https__0',
+  ];
+  const previous = keys.map((key) => Deno.env.get(key));
+  const runtime = createSagaRuntime({ native: { store: new MemorySagaStore() } });
+  await runtime.register([defineSaga('guarded').state({}).on('Invite', () => []).build()]);
+  await runtime.start();
+  try {
+    await Deno.writeTextFile(file, crypto.randomUUID());
+    Deno.env.set(keys[0], file);
+    Deno.env.set(keys[1], 'sagas-api');
+    Deno.env.delete(keys[3]);
+    const auth = await resolvePluginApiAuth('sagas-api', {
+      appsettings: { NetScript: { Plugins: { auth: {} } } },
+      session: { authenticate: () => Promise.resolve({ ok: false, reason: 'missing-credential' }) },
+    });
+    const server = await createPluginService(router, {
+      auth,
+      name: 'sagas',
+      context: () => ({ db: emptyDatabase, sagaRuntime: runtime }),
+    }).serve({ hostname: '127.0.0.1', port: 0, handleSignals: false });
+    try {
+      const url = 'http://127.0.0.1:' + server.addr.port;
+      Deno.env.set(keys[2], url);
+      const response = await fetch(url + '/api/v1/sagas/publish', { method: 'POST' });
+      await response.body?.cancel();
+      assertEquals(response.status, 401);
+      const result = await createSagaPublisher().publish({
+        type: 'Invite',
+        payload: {},
+        correlationKey: 'a' as SagaCorrelationKey,
+      });
+      assertEquals(result.published, true);
+    } finally {
+      await server.stop();
+    }
+  } finally {
+    await runtime.stop('test complete');
+    await Deno.remove(file);
+    keys.forEach((key, i) => {
+      const value = previous[i];
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    });
+  }
+});
