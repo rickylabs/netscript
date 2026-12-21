@@ -303,13 +303,15 @@ Deno.test('dashboard charts show weekly counts and neutral statuses, including a
     ([, cell]) => cell.replace(/<[^>]*>/g, ''),
   );
   assertEquals(values, ['0', '0', '0', '0', '3']);
-  const ranking = html.match(/data-chart="ranking".*?<\/figure>/s)?.[0] ?? '';
+  const ranking = (page: string) => page.match(/data-chart="ranking".*?<\/figure>/s)?.[0] ?? '';
   const rows = Array.from(
-    ranking.matchAll(/<li\b[^>]*>(.*?)<\/li>/gs),
-    ([, row]) => row.replace(/<[^>]*>/g, ' ').trim().split(/\s+/),
+    ranking(html).matchAll(/<li\b[^>]*>(.*?)<\/li>/gs),
+    ([, row]) => row.replace(/<[^>]*>/g, ' ').trim().replace(/\s+/g, ' '),
   );
-  assertEquals(rows, [['Active', '2'], ['Archived', '1']]);
+  assertEquals(rows, ['Active 2', 'Archived 1']);
+  assertStringIncludes(ranking(dashboard(['archived'])), 'data-tone="quiet"');
   const empty = dashboard([]);
+  assertStringIncludes(ranking(empty), 'data-status="empty"');
   assertEquals(empty.match(/Create your first record to see its status here\./g)?.length, 1);
 });
 
