@@ -297,3 +297,43 @@ Local `slice3/SHA256SUMS` covers 38 records including the pre-fix failures,
 probe sources, final outputs and reconciliation hashes. The manifest SHA-256
 is `3cbbec80523cbe54fae9d28ba71f0f82e818422f1da83882f9bebd7da8bae852`.
 Full documentation, graph and workspace gates remain with slice 5.
+
+### Slice 3 review and follow-up
+
+The first independent review approved `2ec455f4b`. The local review archive
+`reviews/slice3-2ec455f4b.md` has SHA-256
+`712fc718fad9bda6a05020b554054c2f8722df33eb921689700abf7abbedd499`.
+Two optional findings reproduced in focused tests. An empty registry skipped
+phase validation and a throwing then getter escaped the synchronous contract
+error. Validate phases once before iteration. Assimilate rejected results only
+on a contract violation, without reading the getter manually. A log callback
+that returns a foreign thenable also has its rejection drained.
+
+A separate workspace probe required an async wrapper around native pool queries.
+[The direct query correction](drift.md#direct-pool-queries) removes that need
+and corrects the hook example. The closed-pool regression asserts the inferred
+result type, rejection and absence of wire metrics. The workspace integration
+uses a private W0 cluster with the caller on the actual NetScript workspace
+graph, `getTracer` and `createOtelDenoMeter`. It verifies the veto, one insert,
+one duplicate and an exact read. The Deno provider delegates export to the
+runtime. The W0 SDK recording run separately checks exported spans.
+
+Require a fresh supervisor verdict before pushing these changes.
+
+The revised package passed 46 tests, all nine documentation examples compiled
+with `--doc --no-run` and the strict native query assignment now passes.
+The live workspace probe executed the lazy queries directly. Both Node probes
+passed again. The separate SDK run again measured 120 spans and 40 duplicate
+failures with zero misattributions and zero leaks. Check, format, lint, doc
+lint, copy and quality passed on the revised sources.
+
+### Full Utility browser result
+
+The local gate on `e2d56a770` finished after 26.8 minutes with PASS and
+exit zero. Across four projects it reported 1,001 expected, 47 skipped,
+zero unexpected and zero flaky results. All 20 Explorer cases passed.
+`apps/docs`, `docs/site` and `tools/fresh-ui-browser` were unchanged between
+the measured head and `2ec455f4b`. Local `docs-map-browser/SHA256SUMS` covers
+the command output, gate receipt and full child report. Its SHA-256 is
+`44e0f61b5c1fc4cdf6840091a03ffa739eee3ec1fb3f5cedfe411e19871461cb`.
+This local check is separate from hosted CI.

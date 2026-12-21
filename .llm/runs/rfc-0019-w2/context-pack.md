@@ -70,3 +70,7 @@ suite is separate from these checks.
 [Slice 3 reconciliation](worklog.md#slice-3-reconciliation) covers
 implementation `9d3965e8e`, CLI `747f5a19b` and MCP `117c04b0f`.
 The draft remains at `c3049b259` until independent slice review.
+
+The supervisor passed `2ec455f4b`. The subsequent [type and lifecycle
+corrections](worklog.md#slice-3-review-and-follow-up) require a new
+independent recheck. The original decision covers the earlier head only.

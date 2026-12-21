@@ -81,3 +81,16 @@ dependencies and grants, including a tenant filter over a shared materialized vi
   privilege refusal. Record db.policy.denied for that class. Only use a
   specific RLS classification when the adapter has additional evidence.
   Report unknown failures as unknown. Do not copy unrecognized codes.
+
+### Direct pool queries
+
+A workspace integration check on `2ec455f4b` exposed TS2741 for a callback
+returning RC.6 `PoolQuery`. That lazy query implements `PromiseLike` and
+lacks `Promise`'s `Symbol.toStringTag`. The adapter awaits its work and
+requires only `PromiseLike<T>`. Preserve the resolved `Promise<T>` and
+inferred row type. This applies to physical queries only. A query interceptor
+still must return synchronously.
+
+Checking documentation examples with `deno test --doc --no-run` separately
+caught TS7030 in a veto example. Return undefined on the allowed branch.
+The example now follows the same strict compiler options as the consumer.

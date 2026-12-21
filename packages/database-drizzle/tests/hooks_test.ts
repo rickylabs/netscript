@@ -173,3 +173,26 @@ Deno.test('async observers run in order and terminal failure never causes rollba
     assertEquals(input, { target: 'app', space: 'sales' });
   }
 });
+
+Deno.test('an empty hook registry still rejects unknown phases', async () => {
+  for (const hooks of [createDbHooks([]), createDbHooks([{ name: 'guard' }])]) {
+    for (const phase of ['bogus', 'constructor', '__proto__']) {
+      assertThrows(() => Reflect.apply(hooks.query, hooks, [phase, query]), TypeError);
+      await assertRejects(() => Reflect.apply(hooks.observe, hooks, [phase, request]), TypeError);
+    }
+  }
+});
+
+Deno.test('a throwing then getter cannot replace a query contract failure', () => {
+  const hooks = createDbHooks([{
+    name: 'guard',
+    query: {
+      onError: () => ({
+        get then() {
+          throw new Error('untrusted');
+        },
+      }),
+    },
+  }]);
+  assertThrows(() => hooks.query('onError', query), TypeError, 'synchronously');
+});

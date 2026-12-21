@@ -62,7 +62,7 @@ export interface InstrumentedConnection {
   /** Install in the driver's plugins array before opening the connection. */
   readonly plugin: ReturnType<(typeof import('drizzle-orm/postgres/client/telemetry'))['otel']>;
   /** Capture a registered operation and parent until the awaited work settles. */
-  run<T>(name: string, scope: DbQueryScope, work: () => Promise<T>): Promise<T>;
+  run<T>(name: string, scope: DbQueryScope, work: () => PromiseLike<T>): Promise<T>;
 }
 
 /** Target-wide instrumentation and aggregate query counters. */
@@ -150,8 +150,10 @@ export function instrument(options: DbTelemetryOptions): DbInstrumentation {
               durationMs,
               errorType,
             });
-            const result: unknown = safely(() => log(record));
-            if (result instanceof Promise) void result.catch(() => {});
+            safely(() => {
+              const result: unknown = log(record);
+              if (result !== undefined) void Promise.resolve(result).catch(() => {});
+            });
           }
         },
       };

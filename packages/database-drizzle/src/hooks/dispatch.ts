@@ -117,6 +117,14 @@ function location({ target, space }: DbHookContext): DbHookContext {
 }
 
 const operations = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'OTHER']);
+const queryPhases = new Set(['beforeQuery', 'afterQuery', 'onError']);
+const observerPhases = new Set([
+  'onConnect',
+  'afterCommit',
+  'afterRollback',
+  'beforeMigrate',
+  'afterMigrate',
+]);
 
 function facts(input: DbQueryContext): DbQueryContext {
   const { operation, collection, hasWhere, limit, durationMs } = input;
@@ -145,7 +153,7 @@ function facts(input: DbQueryContext): DbQueryContext {
  * ```ts
  * import { createDbHooks } from '@netscript/database-drizzle/hooks';
  * const hooks = createDbHooks([{ name: 'guard', query: {
- *   beforeQuery(ctx) { if (ctx.operation === 'DELETE' && !ctx.hasWhere) return false; },
+ *   beforeQuery(ctx) { return ctx.operation === 'DELETE' && !ctx.hasWhere ? false : undefined; },
  * } }]);
  * await hooks.observe('onConnect', { target: 'orders', space: 'store' });
  * ```
@@ -158,18 +166,14 @@ export function createDbHooks(registrations: readonly DbHookRegistration[]): DbH
   );
   return {
     query(phase, input) {
+      if (!queryPhases.has(phase)) throw new TypeError('Invalid query phase.');
       const ctx = facts(input);
       for (const hook of hooks) {
-        if (!Object.hasOwn(hook.query, phase)) throw new TypeError('Invalid query phase.');
         const result: unknown = hook.query[phase]?.(ctx);
         if (phase === 'beforeQuery' && result === false) throw new DbError('db.policy.denied');
         if (result !== undefined) {
           // Drain accidental async failures only on the contract violation path.
-          if ((typeof result === 'object' && result !== null) || typeof result === 'function') {
-            if (typeof Reflect.get(result, 'then') === 'function') {
-              void Promise.resolve(result).catch(() => {});
-            }
-          }
+          void Promise.resolve(result).catch(() => {});
           throw new TypeError(
             'Query hooks must complete synchronously and return no value or veto.',
           );
@@ -177,10 +181,10 @@ export function createDbHooks(registrations: readonly DbHookRegistration[]): DbH
       }
     },
     async observe(phase, input) {
+      if (!observerPhases.has(phase)) throw new TypeError('Invalid observer phase.');
       const ctx = location(input);
       const failed: string[] = [];
       for (const hook of hooks) {
-        if (!Object.hasOwn(hook.observe, phase)) throw new TypeError('Invalid observer phase.');
         const callback = hook.observe[phase];
         if (!callback) continue;
         try {

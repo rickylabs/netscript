@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import { createPool } from 'drizzle-orm/postgres';
 import {
   ROOT_CONTEXT,
   SpanKind,
@@ -120,26 +121,13 @@ function recording(flush = () => Promise.resolve()) {
     startSpan(name, options, parent) {
       const events: unknown[] = [];
       spans.push({ name, options, parent: parent?.getValue(key), events });
-      const span = trace.getTracer('recording').startSpan(name);
-      span.setAttributes = (attrs) => {
-        events.push(attrs);
-        return span;
+      return {
+        setAttributes: (attrs: Attributes) => events.push(attrs),
+        setAttribute: (name, value) => events.push([name, value]),
+        recordException: (exception) => events.push(exception),
+        setStatus: (status) => events.push(status),
+        end: () => events.push('end'),
       };
-      span.setAttribute = (name, value) => {
-        events.push([name, value]);
-        return span;
-      };
-      span.recordException = (exception) => {
-        events.push(exception);
-      };
-      span.setStatus = (status) => {
-        events.push(status);
-        return span;
-      };
-      span.end = () => {
-        events.push('end');
-      };
-      return span;
     },
   };
   const options: DbTelemetryOptions = {
@@ -456,12 +444,22 @@ Deno.test('telemetry failures preserve execution results and flush rejection sti
 Deno.test('NetScript and upstream tracers both accept sanitized exceptions', async () => {
   for (const tracer of [getTracer('database'), trace.getTracer('database')]) {
     const out = recording();
-    const db = instrument({ ...out.options, tracer });
+    let drained = false;
+    const log = (record: DbQueryRecord) => ({
+      then(_resolve: unknown, reject: (error: Error) => void) {
+        drained = true;
+        out.logs.push(record);
+        reject(fault);
+      },
+    });
+    const db = instrument({ ...out.options, tracer, log });
     const c = db.connection();
     await c.run(read.name, scope, () => {
       c.plugin.onQueryError!(start(c), info, fault, measurement);
       return Promise.resolve();
     });
+    assertEquals(db.snapshotMetrics().failures, 1);
+    assert(drained);
     assertEquals(out.logs[0].errorType, 'db.constraint.unique');
     await db.shutdown();
   }
@@ -481,4 +479,16 @@ Deno.test('partial gauge setup detaches earlier callbacks if a later instrument 
     'gauge setup',
   );
   assertEquals(out.gauges.size, 0);
+});
+
+Deno.test('a lazy native PoolQuery keeps its inferred result and propagates rejection', async () => {
+  const pool = createPool({ max: 1 });
+  const query = pool.query('select 1');
+  await pool.end();
+  const db = instrument(recording().options);
+  const c = db.connection();
+  const result: Promise<Awaited<typeof query>> = c.run(read.name, scope, () => query);
+  await assertRejects(() => result, Error, 'pool is closed');
+  assertEquals(db.snapshotMetrics().queries, 0);
+  await db.shutdown();
 });
