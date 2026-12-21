@@ -10,6 +10,7 @@ import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../registry.generated.ts';
 import { freshUiRegistryJson } from '../src/registry/fresh-ui-registry.ts';
 import type { RegistryItem } from '../src/registry/registry-contract.ts';
 import { getStyleSheets } from '../src/registry/style-sheets.ts';
+import { FORM_RULES } from '../src/tokens/theme/component-forms.ts';
 
 // Budget the actual uncompressed publish file set, not a directory approximation or tar size.
 const PUBLISH_BUDGET_BYTES = 5_000_000;
@@ -151,7 +152,10 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
     'style-liquid': { raw: 22_000, gzip: 5_000 },
   };
   const forms = shipped.filter((path) => path.startsWith('registry/forms/'));
-  assertEquals(forms.length, 120);
+  const expected = FORM_RULES.flatMap(({ name, values }) =>
+    values.map((value) => `registry/forms/${name}/${value}.css`)
+  );
+  assertEquals(forms, expected.sort());
   await assertCssBudget(t, 'formsCss', forms, PAYLOAD_BUDGETS.formsCss);
   const shared = new Set(shipped.filter((path) => !path.startsWith('registry/forms/')));
   for (const item of freshUiRegistryJson.items) {
