@@ -1,5 +1,5 @@
 .ns-card[data-variant='default'] {
-  border: 0;
+  border: var(--ns-frame, 0);
   box-shadow: none;
   border-radius: var(--ns-bloom-radius-widget, var(--ns-radius-card));
 

@@ -504,12 +504,19 @@ export function deriveFrameDeclarations(input: {
   const needsCard = (cardCorners !== undefined && cardCorners !== 'sharp') ||
     (shadows !== undefined && shadows !== 'none' && shadows !== 'menus');
   const needsBorder = lines === 'clear' || lines === 'ink';
+  // Bloom and Liquid hide some frames even when installed over a theme with borders.
+  // Only an explicit request for visible lines should override those style defaults.
+  if (needsBorder) out['--ns-frame'] = 'var(--ns-border-width) solid var(--ns-border)';
   const otherWidth = borders !== undefined &&
     pxOf(BORDER_WIDTH_VALUES[borders]) !== size('border-width');
 
   const cards = CARD_BORDERS.map(size);
-  if (needsCard && isOpen(cards)) frame(CARD_BORDERS);
-  else if (otherWidth) frame(CARD_BORDERS.filter((_, index) => cards[index] > 0));
+  if ((needsCard && isOpen(cards)) || (needsBorder && cards.every((width) => width === 0))) {
+    frame(CARD_BORDERS);
+    if (Number(currentColor('card-border')?.alpha ?? 1) === 0) {
+      set('card-border', 'var(--ns-border)');
+    }
+  } else if (otherWidth) frame(CARD_BORDERS.filter((_, index) => cards[index] > 0));
 
   const figures = FIGURE_BORDERS.map(size);
   const padding = size('kpi-pad-x');

@@ -107,8 +107,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         app: options.app,
       });
       const names = Object.keys(SETTING_OPTIONS) as (keyof UiThemeSettings)[];
+      // Cliffy omits empty string arguments. Preserve an explicitly empty scale so the
+      // generator can reject it, including when both names for corners were passed.
+      const args = command.getRawArgs();
       const settings: UiThemeSettings = Object.fromEntries(
-        names.map((name) => [name, options[settingProperty(name)]]),
+        names.map((name) => {
+          const scale = name === 'corners' || name === 'radius';
+          const supplied = scale && (args.includes(`--${name}`) || args.includes(`--${name}=`));
+          return [name, options[settingProperty(name)] ?? (supplied ? '' : undefined)];
+        }),
       );
       const result = await applyBrandTheme(
         { root, ...settings, reset: options.reset, dryRun: options.dryRun },

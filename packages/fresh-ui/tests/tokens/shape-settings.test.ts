@@ -124,6 +124,7 @@ function isAllowedRoleForSetting(setting: string, prop: string): boolean {
     case 'borders':
       return prop === '--ns-border-width';
     case 'lines':
+      if (prop === '--ns-frame') return true;
       return /(?:border|line|rule|divider|outline|edge|stroke|hairline)/.test(prop) &&
         !/(?:input|control|field|ring|key|tooltip|underline|bevel|button)/.test(prop);
     default:
@@ -621,11 +622,41 @@ Deno.test('round corners and shadows give a closed frame to cards that have only
   // Figures without a gap between them stand apart.
   const ledger = roles('studio-ledger', { corners: 'large' });
   assertEquals([ledger('kpi-gap'), ledger('kpi-border-left')], ['12px', '1px']);
-  // A theme without borders gets one when its lines have to show.
-  const cloud = roles('studio-cloud', { lines: 'ink' });
-  assertEquals(cloud('kpi-border-left'), '1px');
-  assertEquals(cloud('kpi-border'), cloud('border'));
-  assertEquals(roles('studio-cloud', { lines: 'quiet' })('kpi-border-left'), '0px');
   const thick = roles('studio-utility', { borders: 'thick' });
   assertEquals([thick('card-border-top'), thick('card-border-side')], ['2px', '0px']);
+});
+
+Deno.test('clear and ink lines give borderless cards and figures a visible frame in both modes', async () => {
+  const css = await loadAllPresetCss();
+  for (const preset of ['studio-cloud', 'bloom', 'liquid']) {
+    for (const lines of THEME_LINE_PRESETS) {
+      const result = generateBrandTheme({
+        existingCss: css.get(preset)!,
+        preset,
+        lines,
+        shadows: 'none',
+      });
+      const tokens = resolveCssSchemeTokens(result.css, preset);
+      for (const scheme of ['light', 'dark'] as const) {
+        const role = (name: string) =>
+          resolveCustomProperty(`--ns-${name}`, tokens[scheme].customProps);
+        const label = `${preset} ${lines} ${scheme}`;
+        for (
+          const side of [
+            'card-border-top',
+            'card-border-side',
+            'card-border-bottom',
+            'kpi-border-left',
+          ]
+        ) {
+          assertEquals(role(side), lines === 'quiet' ? '0px' : '1px', `${label} ${side}`);
+        }
+        if (lines === 'quiet') continue;
+        for (const name of ['card-border', 'kpi-border']) {
+          assertEquals(Number(resolveColor(tokens, scheme, name)?.alpha), 1, `${label} ${name}`);
+          if (preset === 'studio-cloud') assertEquals(role(name), role('border'), label);
+        }
+      }
+    }
+  }
 });

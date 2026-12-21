@@ -3,7 +3,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 
   & > .ns-stats-grid__card {
-    border: 0;
+    border: var(--ns-frame, 0);
     box-shadow: none;
     & > .ns-stats-grid__body {
       gap: var(--ns-space-1);

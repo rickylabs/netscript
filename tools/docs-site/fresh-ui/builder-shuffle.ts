@@ -73,7 +73,8 @@ export function shuffle(
     share: number,
   ) => {
     if (locks.has(name)) return;
-    next = withSetting(next, name, random() < share ? pick(values, look.settings[name]) : '');
+    const value = random() < share ? pick(values, look.settings[name]) : '';
+    next = changeSetting(next, name, value, locks, shown);
   };
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);

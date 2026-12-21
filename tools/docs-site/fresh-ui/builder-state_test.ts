@@ -54,10 +54,9 @@ const OF_THEME: Readonly<Record<string, string>> = {
   lines: 'quiet',
 };
 const shown = (look: Look) => (name: string): string | undefined =>
-  name === 'icons'
-    ? undefined
-    : name in OF_THEME
-    ? look.settings[name as 'gray'] ?? OF_THEME[name]
+  name === 'icons' ? undefined : name in OF_THEME
+    ? look.settings[name as keyof Look['settings']] ??
+      (name.endsWith('-corners') ? look.settings.corners : undefined) ?? OF_THEME[name]
     : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
 const CHOICES = {
   themes: Object.keys(COLORS),
@@ -213,6 +212,24 @@ Deno.test('another brand color leaves a locked color for dark mode alone', () =>
   });
   const both = { ...cloud, settings: { primary: '#111111', 'primary-dark': '#eeeeee' } };
   assertEquals(change(both, '', 'primary-dark'), { 'primary-dark': '#eeeeee' });
+});
+
+Deno.test('each corner lock survives changing, resetting and shuffling Corners with the theme locked', () => {
+  const parts = ['card-corners', 'button-corners', 'field-corners'] as const;
+  for (const part of parts) {
+    const locks = new Set<PartName>(['theme', part]);
+    const edit = (look: Look, value: string) =>
+      changeSetting(look, 'corners', value, locks, shown(look));
+    const sharp = edit(cloud, 'sharp');
+    assertEquals(sharp.settings, { corners: 'sharp', [part]: OF_THEME[part] });
+    assertEquals(edit(sharp, 'small').settings[part], OF_THEME[part]);
+    const small = withSetting(cloud, 'corners', 'small');
+    assertEquals(edit(small, '').settings, { [part]: 'small' });
+    assertEquals(edit(cloud, ''), cloud);
+    const next = shuffle(cloud, locks, CHOICES, shown(cloud), () => 0);
+    assertEquals(next.settings.corners, 'sharp');
+    assertEquals(next.settings[part], OF_THEME[part]);
+  }
 });
 
 const SAME_RULE = ['topbar', 'errors', ...SHAPE_SETTINGS] as const;

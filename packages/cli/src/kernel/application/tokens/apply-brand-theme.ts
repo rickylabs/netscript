@@ -327,7 +327,7 @@ export async function applyBrandTheme(
   dependencies: ApplyBrandThemeDependencies,
 ): Promise<ApplyBrandThemeResult> {
   const { root, reset, dryRun = false, ...options } = input;
-  if (options.corners && options.radius) {
+  if (options.corners !== undefined && options.radius !== undefined) {
     throw new Error('Choose either --corners or --radius, not both.');
   }
   const given = withCorners(Object.fromEntries(

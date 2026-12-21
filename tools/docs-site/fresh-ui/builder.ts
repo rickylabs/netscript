@@ -716,12 +716,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     apply(change(name, color));
   };
-  quickColor.addEventListener('change', () => {
+  const enterQuickColor = (): void => {
     colorField('primary').value = quickColor.value;
     enterColor('primary').catch(fail);
-  });
+  };
+  quickColor.addEventListener('change', enterQuickColor);
   quickColor.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') quickColor.blur();
+    if (event.key === 'Enter') enterQuickColor();
   });
   for (const name of COLORS) {
     for (const picker of pickers(name)) {

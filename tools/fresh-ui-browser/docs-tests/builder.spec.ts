@@ -891,11 +891,13 @@ test('quick settings follow edits, import, individual corner overrides and undo'
   await color.fill('bad color');
   await color.press('Enter');
   await expect(color).toHaveAttribute('aria-invalid', 'true');
+  await expect(color).toBeFocused();
   await expect(code(page)).toHaveValue('ns2_studio-utility');
   await color.fill('#0f7a5a');
   await color.press('Enter');
   await expect(page.locator('[data-color-field="primary"]')).toHaveValue('#0f7a5a');
   await expect(page.locator('[data-quick-contrast]')).toContainText('pairs pass');
+  await expect(color).toBeFocused();
   await corners.selectOption('sharp');
   await icons.selectOption('sharp');
   await expect(code(page)).toHaveValue(
@@ -955,7 +957,11 @@ test('corners, density, shadows, borders and lines change the parts of the previ
   await expect(preview(page)).toHaveAttribute('data-density', 'dense');
   await expect.poll(() => styleOf(button, 'block-size')).not.toBe(height);
   await pick(page, 'shadows', 'none');
+  const card = '.ns-card:not(.ns-stats-grid__card)';
+  await expect.poll(() => styleOf(card, 'border-top-width')).toBe('0px');
   await pick(page, 'lines', 'ink');
+  await expect.poll(() => styleOf(card, 'border-top-width')).toBe('1px');
+  await expect.poll(() => styleOf(card, 'border-top-color')).not.toBe('rgba(0, 0, 0, 0)');
   const all =
     'ns2_studio-cloud.corners-sharp.button-corners-round.density-dense.shadows-none.lines-ink';
   await expect(code(page)).toHaveValue(all);
@@ -972,6 +978,32 @@ test('corners, density, shadows, borders and lines change the parts of the previ
   await expect(shape).toHaveText(
     'Sharp corners, Round buttons, Dense spacing, No shadows, Ink lines',
   );
+});
+
+test('Bloom and Liquid show clear lines around both figures and panels', async ({ page }) => {
+  const root = preview(page);
+  const figure = root.locator('.ns-stats-grid__card').first();
+  const panel = root.locator('.ns-card:not(.ns-stats-grid__card)').first();
+  for (const theme of ['bloom', 'liquid']) {
+    await openCode(page, `ns2_${theme}`);
+    await expect(root).toHaveAttribute('data-preset', theme);
+    for (const card of [figure, panel]) await expect(card).toHaveCSS('border-top-width', '0px');
+    await pick(page, 'lines', 'clear');
+    for (const card of [figure, panel]) {
+      await expect(card).toHaveCSS('border-top-width', '1px');
+      await expect(card).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    }
+  }
+});
+
+test('locked card corners stay sharp when the quick setting rounds the other parts', async ({ page }) => {
+  await openRow(page, 'card-corners');
+  await row(page, 'card-corners').hover();
+  await page.locator('[data-lock="card-corners"]').click();
+  await page.locator('[data-choices="corners"]').selectOption('round');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.corners-round.card-corners-sharp');
+  await expect(row(page, 'card-corners').locator('[data-current="card-corners"]'))
+    .toHaveText('Sharp');
 });
 
 test('a locked shape goes along to another theme', async ({ page }) => {

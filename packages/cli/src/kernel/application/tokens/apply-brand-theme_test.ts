@@ -763,11 +763,15 @@ Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned
   assertStringIncludes(textOut, 'lines: ink');
 
   // --corners + --radius together is an error; invalid values list accepted values.
-  await assertRejects(
-    () => run('--corners', 'large', '--radius', 'soft'),
-    Error,
-    'Choose either --corners or --radius, not both.',
-  );
+  for (const corners of ['large', '']) {
+    await assertRejects(
+      () => run('--corners', corners, '--radius', 'soft'),
+      Error,
+      'Choose either --corners or --radius, not both.',
+    );
+  }
+  await assertRejects(() => run('--corners='), Error, 'Invalid --corners');
+  await assertRejects(() => run('--radius', ''), Error, 'Invalid --radius');
   await assertRejects(() => run('--corners', 'pill'), Error, 'sharp, small, medium, large, round');
   await assertRejects(
     () => run('--density', 'tight'),
