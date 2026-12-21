@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
+import { FORM_NAMES } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { findSettings } from './builder-search.ts';
 import { shuffle } from './builder-shuffle.ts';
@@ -54,7 +55,9 @@ const OF_THEME: Readonly<Record<string, string>> = {
   lines: 'quiet',
 };
 const shown = (look: Look) => (name: string): string | undefined =>
-  name === 'icons' ? undefined : name in OF_THEME
+  name === 'icons' || FORM_NAMES.some((key) => key === name)
+    ? undefined
+    : name in OF_THEME
     ? look.settings[name as keyof Look['settings']] ??
       (name.endsWith('-corners') ? look.settings.corners : undefined) ?? OF_THEME[name]
     : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
@@ -232,7 +235,7 @@ Deno.test('each corner lock survives changing, resetting and shuffling Corners w
   }
 });
 
-const SAME_RULE = ['topbar', 'errors', ...SHAPE_SETTINGS] as const;
+const SAME_RULE = ['topbar', 'errors', ...SHAPE_SETTINGS, ...FORM_NAMES] as const;
 
 Deno.test('shuffle changes the look each time and leaves locked parts alone', () => {
   const start = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
@@ -294,6 +297,7 @@ Deno.test('shuffle can change the strength of a locked gray, if that is not lock
     'topbar',
     ...FONT_SETTINGS,
     ...SHAPE_SETTINGS,
+    ...FORM_NAMES,
     'icons',
   ]);
   const random = numbers(3);

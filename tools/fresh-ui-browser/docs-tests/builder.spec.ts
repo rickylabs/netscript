@@ -1605,3 +1605,58 @@ test('JSON links give way to regular codes and reset, and file errors keep the p
   expect(new URL(page.url()).hash).toBe('');
   expect(new URL(page.url()).searchParams.get('preset')).toBe('ns2_studio-utility');
 });
+
+test('component forms load on demand, follow the nearest wrapper and round trip', async ({ page }) => {
+  const root = preview(page);
+  const view = page.frameLocator('[data-component-preview]');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(view.locator('link[href$="forms.css"]')).toHaveCount(0);
+  await pick(page, 'meters', 'fat');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-form-meters', 'fat');
+  const track = view.locator('.ns-progress__track').first();
+  const height = await track.evaluate((node) => node.getBoundingClientRect().height);
+  expect(height).toBeGreaterThan(14);
+  await track.evaluate((node) => node.parentElement!.setAttribute('data-form-meters', 'thin'));
+  await expect(track).toHaveCSS('height', '3px');
+  await track.evaluate((node) => node.parentElement!.removeAttribute('data-form-meters'));
+  await pick(page, 'buttons', 'lip');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.buttons-lip.meters-fat');
+  await expect(root).toHaveAttribute('data-form-buttons', 'lip');
+  await row(page, 'buttons').locator('[data-lock]').click();
+  await page.getByRole('button', { name: 'Shuffle', exact: true }).filter({ visible: true }).first()
+    .click();
+  await expect(code(page)).not.toHaveValue('ns2_studio-utility.buttons-lip.meters-fat');
+  await expect(root).toHaveAttribute('data-form-buttons', 'lip');
+  await page.getByRole('button', { name: 'Undo', exact: true }).filter({ visible: true }).first()
+    .click();
+  await expect(code(page)).toHaveValue('ns2_studio-utility.buttons-lip.meters-fat');
+  const link = await page.locator('[data-full-page]').first().getAttribute('href');
+  expect(new URL(link!).searchParams.get('meters')).toBe('fat');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-form-buttons', 'lip');
+  await expect(root).toHaveAttribute('data-form-meters', 'fat');
+  await openRow(page, 'meters');
+  await row(page, 'meters').locator('[data-back]').click();
+  await expect(root).not.toHaveAttribute('data-form-meters', /.+/);
+  await expect(code(page)).toHaveValue('ns2_studio-utility.buttons-lip');
+  await page.getByRole('button', { name: 'Reset', exact: true }).filter({ visible: true }).first()
+    .click();
+  await expect(root).not.toHaveAttribute('data-form-buttons', /.+/);
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+});
+test('component forms use native radio keys and keep focus visible in forced colors', async ({ page }) => {
+  await openRow(page, 'focus');
+  const radios = row(page, 'focus').getByRole('radio');
+  await radios.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(radios.nth(1)).toBeChecked();
+  await expect(preview(page)).toHaveAttribute('data-form-focus', 'ring');
+  const sample = page.frameLocator('[data-component-preview]').locator('.shop-states .ns-btn')
+    .first();
+  await expect(sample).toHaveCSS('outline-width', '3px');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(sample).toHaveCSS('outline-width', '2px');
+  await expect(sample).toHaveCSS('outline-style', 'solid');
+  await expect(radios.nth(1)).toBeFocused();
+});

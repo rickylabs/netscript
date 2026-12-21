@@ -17,6 +17,7 @@ interface PreviewState {
   scheme: string;
   icons: string;
   component: string;
+  form?: string;
   /** The reader's own colors, gray, page and fonts. */
   settings: ThemeSettings;
   /** The stylesheet of these settings, from the builder. A page opened on its own computes it. */
@@ -60,6 +61,7 @@ export async function start(
     scheme: query.get('scheme') ?? initialScheme(embedded),
     icons: query.get('icons') ?? DEFAULT_ICON_LIBRARY,
     component: initial,
+    form: query.get('form') ?? undefined,
     settings: Object.fromEntries(
       STYLE_SETTINGS.flatMap((name) => {
         // Links from before the theme codes have another name for the second color.
@@ -80,27 +82,7 @@ export async function start(
     reportError(error);
     if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
   };
-  const ownFonts = new Map<string, { link: HTMLLinkElement; loaded: Promise<void> }>();
-  /** Load the stylesheet of a chosen font once. The browser requests the weights in use. */
-  const loadFont = (id: string): Promise<void> => {
-    const existing = ownFonts.get(id);
-    if (existing) return existing.loaded;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = new URL(`../catalog/${id}.css`, fonts.href).href;
-    const loaded = new Promise<void>((resolve) => {
-      link.onload = () => resolve();
-      // Without its font, the text has the next one of its stack.
-      link.onerror = () => {
-        ownFonts.delete(id);
-        link.remove();
-        resolve();
-      };
-    });
-    ownFonts.set(id, { link, loaded });
-    fonts.after(link);
-    return loaded;
-  };
+  let overrides: typeof import('./preview-overrides.ts') | undefined;
   const load = async (component: string, icons: string): Promise<() => void> => {
     const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
     const view = module?.examples[component];
@@ -108,7 +90,10 @@ export async function start(
     return () => live.show(mount, view, icons, component === finished);
   };
   const paint = async (): Promise<void> => {
-    const { theme, scheme, icons, component, settings, brandCss, fontIds: localFonts } = state;
+    const { theme, scheme, icons, component, settings, form } = state;
+    if (form || Object.keys(settings).length || (!embedded && query.size)) {
+      overrides ??= await import('./preview-overrides.ts');
+    }
     const catalog = await presets;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
@@ -119,18 +104,9 @@ export async function start(
     const show = changed || used
       ? await load(component, icons).catch((error) => void (failure = error))
       : undefined;
-    const { css: override, fontIds = [] } = brandCss !== undefined
-      ? { css: brandCss, fontIds: localFonts }
-      : Object.keys(settings).length
-      ? await (await import('./brand.ts')).brandTheme(preset.id, settings)
-      : { css: '' };
-    await Promise.all(fontIds.map(loadFont));
-    // A reset must restore the preset's original weights, even after visiting other themes.
-    for (const [id, { link }] of ownFonts) {
-      if (fontIds.includes(id)) continue;
-      link.remove();
-      ownFonts.delete(id);
-    }
+    const override = overrides
+      ? await overrides.applyOverrides(root, fonts, preset.id, query, state)
+      : '';
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
@@ -178,6 +154,7 @@ export async function start(
     }
     resize();
     if (failure) throw failure;
+    if (form && component === 'components') overrides?.showForm(form);
     root.dataset.previewReady = component;
   };
   // Updates apply in order; a burst of changes paints only the latest state.
@@ -206,7 +183,7 @@ export async function start(
       event.data?.type !== 'ns-builder-state'
     ) return;
     informed = true;
-    update(event.data.state).catch(fail);
+    update({ form: undefined, ...event.data.state }).catch(fail);
   });
   if (finished) {
     // Themes do not wait for the components: these load beside the updates.

@@ -23,18 +23,18 @@ import {
 } from './builder-state.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN, DEFAULT_STYLE } from './catalog.ts';
 import {
-  FONT_PAIRS,
   FONT_SETTINGS,
   fontInUse,
   type FontSettingName,
+  type FontSettings,
   sameFonts,
 } from './font-choices.ts';
-import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
+import { CORNER_SETTINGS, SHAPE_SETTINGS } from './shape-choices.ts';
 
 const SURFACES = ['gray', 'tint', 'ground'] as const;
 const AREAS = ['sidebar', 'topbar'] as const;
 /** Settings with one radio button for each value. */
-const OWN_VALUES = [
+const BASE_VALUES = [
   ...SURFACES,
   ...AREAS,
   'errors',
@@ -43,27 +43,6 @@ const OWN_VALUES = [
   ...SHAPE_SETTINGS,
 ] as const;
 const CORNERS: ReadonlySet<string> = new Set(CORNER_SETTINGS);
-/** The word that follows a value in the header of its group, for example "Warm gray". */
-const VALUE_WORDS = {
-  color: {
-    gray: 'gray',
-    tint: 'tint',
-    ground: 'page',
-    sidebar: 'sidebar',
-    topbar: 'top bar',
-    errors: 'errors',
-  },
-  shape: {
-    corners: 'corners',
-    'card-corners': 'cards',
-    'button-corners': 'buttons',
-    'field-corners': 'fields',
-    density: 'spacing',
-    shadows: 'shadows',
-    borders: 'borders',
-    lines: 'lines',
-  },
-} as const;
 const FROM_THEME = 'Theme default';
 /**
  * The theme builder. Every theme, its code and its values live in the static page, so a visit and
@@ -79,6 +58,14 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const text = (selector: string, value: string): void => {
     for (const node of all(selector)) node.textContent = value;
   };
+  const VALUE_WORDS: Record<string, Record<string, string>> = JSON.parse(root.dataset.words!);
+  const FONT_PAIRS = all<HTMLInputElement>('input[name="pair"]').map(
+    (input) => JSON.parse(input.dataset.fonts!) as FontSettings,
+  );
+  const forms = all('[data-group="components"] [data-setting]').map(
+    (row) => row.dataset.setting as ThemeSettingName,
+  );
+  const OWN_VALUES = [...BASE_VALUES, ...forms];
   const themes = all<HTMLInputElement>('input[name="theme"]');
   const card = (id: string): HTMLInputElement => themes.find((input) => input.value === id)!;
   const code = q<HTMLTextAreaElement>('[data-preset-code]');
@@ -93,6 +80,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let history = startHistory(start);
   const locks = new Set<PartName>();
   let screen = DEFAULT_SCREEN;
+  let part: string | undefined;
   /** The page still starts, or a code is being opened. */
   let waiting = true;
   let use = 'new';
@@ -172,7 +160,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   /** The value of a theme for a setting without its own one. */
   const ofTheme = (
     theme: string,
-    name: typeof SURFACES[number] | FontSettingName | ShapeSettingName,
+    name: ThemeSettingName,
   ): string => card(theme).getAttribute(`data-${name}`)!;
   /** What a setting shows now. Without an own value, some have none that another theme could take. */
   const shown: ShownValue = (name) => {
@@ -315,6 +303,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     scheme: scheme(),
     icons: iconsOf(look),
     component: screen,
+    ...(screen === 'components' && part ? { form: part } : {}),
   });
   /** The last complete state. A preview that gets ready during a check receives this one. */
   let settled:
@@ -524,6 +513,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (checked) colorPanel!.showSamples(root, checked.outcome, scheme());
     showFonts(look);
     showShape(look);
+    for (const name of forms) showOwn(look, name);
     q<HTMLSelectElement>('[data-choices="corners"]').value = look.settings.corners ?? '';
     showChoice('icons', icons);
     showChoice('screen', screen);
@@ -531,7 +521,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     root.dataset.scheme = scheme();
     showChanges(look);
     const state = stateOf(look);
-    const settings = color.css ? color.settings : {};
+    const settings = color.settings;
     settled = { ...state, settings, brandCss: color.css, fontIds: checked?.outcome.fontIds };
     post();
     const url = new URL(previewUrl);
@@ -665,6 +655,15 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       .catch((error) => reject(query, error));
   }
 
+  // Take the preview to the relevant example without taking focus from the choices.
+  q('[data-group="components"]').addEventListener('toggle', (event) => {
+    const row = event.target as HTMLDetailsElement;
+    if (row.open && row.dataset.pick && !root.hasAttribute('data-finding')) {
+      part = row.dataset.pick;
+      screen = 'components';
+      update();
+    }
+  }, true);
   root.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement;
     if (input.type !== 'radio') return;
@@ -675,8 +674,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     else if (['primary', ...OWN_VALUES, 'icons'].includes(name)) {
       // The preview shows the mode that a new visitor sees.
       if (name === 'scheme') explicitScheme = undefined;
+      if (forms.includes(name as ThemeSettingName)) {
+        part = name;
+        screen = 'components';
+      }
       apply(change(name as ThemeSettingName, value));
     } else if (name === 'screen') {
+      part = undefined;
       screen = value;
       update();
     } else if (name === 'mode') takeScheme(value as 'light' | 'dark');

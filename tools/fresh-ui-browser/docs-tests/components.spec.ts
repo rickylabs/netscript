@@ -59,6 +59,10 @@ test(
     ].sort();
     const expected: Record<string, string[]> = {
       'components.css': componentSources,
+      'forms.css':
+        (await readdir(resolve(REPO, 'packages/fresh-ui/registry/forms'), { recursive: true }))
+          .filter((path) => path.endsWith('.css'))
+          .map((path) => 'packages/fresh-ui/registry/forms/' + path.replaceAll('\\', '/')).sort(),
       'charts.css': [
         'packages/charts/src/styles/base.sheet.ts',
         'packages/charts/src/styles/figure.sheet.ts',
