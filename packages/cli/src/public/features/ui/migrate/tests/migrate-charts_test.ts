@@ -38,16 +38,26 @@ const view = <>
     const old =
       "import { ChartBlock } from './chart-block.tsx';\nexport const chart = <ChartBlock data={rows} />;";
     const copy = join(app, 'components/ui/message.tsx');
-    await Deno.writeTextFile(manifest, '{\n// keep\n"workspace":["./apps/web"]\n}');
-    await Deno.writeTextFile(join(app, 'deno.json'), '{}');
+    const appConfig = join(app, 'deno.json');
+    await Deno.writeTextFile(
+      manifest,
+      `{
+      // keep
+      "workspace":["./apps/web"],
+      "minimumDependencyAge":{"age":"P1D","exclude":["jsr:@netscript/fresh-ui"]}
+    }`,
+    );
+    await Deno.writeTextFile(appConfig, '{}');
     await Deno.writeTextFile(file, before);
     await Deno.writeTextFile(copy, old);
     const dry = await run('--dry-run');
     assertStringIncludes(dry, 'would migrate\t../../deno.jsonc');
+    assertStringIncludes(dry, 'would migrate\tdeno.json');
     assertStringIncludes(dry, 'routes/index.tsx:7:');
     assertEquals(await Deno.readTextFile(file), before);
     assert(!(await Deno.readTextFile(manifest)).includes('charts'));
-    assertStringIncludes(await run(), 'Migrated 2 files.');
+    assertEquals(await Deno.readTextFile(appConfig), '{}');
+    assertStringIncludes(await run(), 'Migrated 3 files.');
     const after = await Deno.readTextFile(file);
     assertStringIncludes(after, 'import { ChartBlock as Bars, Button }');
     assertStringIncludes(after, "<Ranking title='Orders' data={rows} description='Daily'");
@@ -65,11 +75,66 @@ const view = <>
     assertEquals(after.match(/import \{ OverTime \}/g)?.length, 1);
     assert(!after.includes('ui/donut.tsx'));
     assertEquals(await Deno.readTextFile(copy), old);
-    assertStringIncludes(await Deno.readTextFile(manifest), '// keep');
-    assertStringIncludes(await Deno.readTextFile(manifest), netscriptJsrSpecifier('charts'));
+    const workspace = await Deno.readTextFile(manifest);
+    assertStringIncludes(workspace, '// keep');
+    assertStringIncludes(workspace, '"jsr:@netscript/charts"');
+    assert(!workspace.includes('"imports"'));
+    assertStringIncludes(await Deno.readTextFile(appConfig), netscriptJsrSpecifier('charts'));
     assertStringIncludes(await run(), 'Migrated 0 files.');
   } finally {
     await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('chart migration keeps paired tags on the original binding while migrating siblings', () => {
+  const files = new Map([
+    ['deno.json', '{}'],
+    [
+      'report.tsx',
+      `import { ChartBlock as Bars } from '@ui/chart-block.tsx';
+const view = <>
+  <Bars data={a}></Bars>
+  <Bars data={b} />
+</>;`,
+    ],
+  ]);
+  const workspace = new Map([['deno.json', '{"importMap":"./common.json"}']]);
+  const result = chartsCodemod.migrate({ files, workspace });
+  assertEquals(result.diagnostics, []);
+  assertEquals(result.workspace.size, 0);
+  assertStringIncludes(result.files.get('deno.json')!, netscriptJsrSpecifier('charts'));
+  assertEquals(result.notes.length, 1);
+  assertStringIncludes(result.notes[0], 'report.tsx:3: Check the children');
+  const after = result.files.get('report.tsx')!;
+  assertStringIncludes(after, "import { ChartBlock as Bars } from '@ui/chart-block.tsx'");
+  assertStringIncludes(after, '<Bars data={a}></Bars>');
+  assertStringIncludes(after, '<Ranking data={b}');
+});
+
+Deno.test('chart migration changes only a Fresh release exclusion and respects a workspace pin', () => {
+  for (
+    const [pin, exclude, add] of [
+      [netscriptJsrSpecifier('charts'), ['jsr:@netscript/fresh'], true],
+      [netscriptJsrSpecifier('charts'), ['jsr:@netscript/fresh', 'jsr:@netscript/charts'], false],
+      [netscriptJsrSpecifier('charts'), ['npm:preact'], false],
+      ['./packages/charts/mod.ts', ['jsr:@netscript/fresh'], false],
+    ] as const
+  ) {
+    const manifest = JSON.stringify({
+      imports: { '@netscript/charts': pin },
+      minimumDependencyAge: { age: 'P1D', exclude },
+    });
+    const result = chartsCodemod.migrate({
+      files: new Map([['deno.json', '{}']]),
+      workspace: new Map([['deno.json', manifest]]),
+    });
+    assertEquals(result.diagnostics, []);
+    assertEquals(result.files.size, 0);
+    assertEquals(result.workspace.size, add ? 1 : 0);
+    if (add) {
+      const config = JSON.parse(result.workspace.get('deno.json')!);
+      assertEquals(config.minimumDependencyAge.exclude, [...exclude, 'jsr:@netscript/charts']);
+    }
   }
 });
 
@@ -84,6 +149,7 @@ const view = <>
   <ChartBlock title={title} /* monthly */ data={[]}/>
   <Chart data={[] as const} series={[{ label: 'Sales' }]} title='Sales' />
   <Donut total={readTotal()} data={readRows()} />
+  <Donut data={rows} total={undefined} />
 </>;`,
     ],
     [
@@ -100,6 +166,7 @@ const view = <Donut data={[]}/>;`,
   assertEquals(result.match(/data=\{\[\] as \{ label: string; value: number \}\[\]\}/g)?.length, 2);
   assert(!result.includes('.map('));
   assertStringIncludes(result, 'total={(readTotal())?.toString()} data={readRows()}');
+  assertStringIncludes(result, "<Share data={rows} title='Chart'");
   assertStringIncludes(migrated.files.get('other.jsx')!, "<Share data={[]} title='Chart'");
 });
 

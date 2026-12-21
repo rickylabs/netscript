@@ -379,6 +379,10 @@ Deno.test('created messages draw chart blocks with the package and accept a cust
   assertStringIncludes(html, 'data-chart="axes"');
   assertStringIncludes(html, 'data-form="bars"');
   assertStringIncludes(html, 'Basel');
+  assertStringIncludes(
+    renderToString(h(Message, { ...props, chart: undefined })),
+    'data-chart="ranking"',
+  );
   const custom = renderToString(h(Message, { ...props, chart: () => h('strong', {}, 'Custom') }));
   assertEquals(custom.match(/<strong>Custom<\/strong>/g)?.length, 2);
 });

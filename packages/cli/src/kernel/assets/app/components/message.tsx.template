@@ -10,6 +10,6 @@ function Chart({ data, title = 'Chart', variant, sub, unit }: MessageChart) {
 }
 
 /** A chat message with the app's renderer for chart blocks. */
-export function Message(props: Parameters<typeof ChatMessage>[0]) {
-  return <ChatMessage chart={Chart} {...props} />;
+export function Message({ chart = Chart, ...props }: Parameters<typeof ChatMessage>[0]) {
+  return <ChatMessage {...props} chart={chart} />;
 }

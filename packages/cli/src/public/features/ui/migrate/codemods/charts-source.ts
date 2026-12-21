@@ -82,7 +82,8 @@ function replacement(
     extra.push("name='label' value='value' form='ring'");
     const total = props.get('total');
     if (total?.kind === 'expression') {
-      changed.set('total', `total={(${total.value})?.toString()}`);
+      const omitted = /^(undefined|null)$/.test(total.value.trim());
+      changed.set('total', omitted ? '' : `total={(${total.value})?.toString()}`);
     } else if (total?.kind === 'string') {
       changed.set('total', source.slice(total.start, total.end));
     } else if (total) return 'Choose a total for Share.';
@@ -163,8 +164,16 @@ export function rewriteCharts(path: string, edits: ModuleEdits, ui: string, note
       const name = binding.name as Legacy;
       if (item !== 'mod' && item !== charts[name]) continue;
       const calls = elements.filter((el) => el.name === binding.local);
+      const tags = new Set<number>();
+      for (const el of calls) {
+        tags.add(el.start + 1);
+        // The scanner leaves the name in a paired closing tag visible in code.
+        if (!source.startsWith('/>', el.end - 2)) {
+          tags.add(source.lastIndexOf(binding.local, el.end - 1));
+        }
+      }
       const other = bindingOffsets(code, binding.local).filter((index) =>
-        (index < origin.start || index >= origin.end) && !calls.some((el) => index === el.start + 1)
+        (index < origin.start || index >= origin.end) && !tags.has(index)
       );
       if (other.length || !calls.length) {
         for (const offset of other) {
