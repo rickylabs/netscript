@@ -177,3 +177,28 @@ async function exists(path: string): Promise<boolean> {
     return false;
   }
 }
+
+Deno.test('AI sync recreates generated registries without editing user files', async () => {
+  await withProject(async (root, cli) => {
+    const flags = { workspaceRoot: root };
+    assertEquals((await cli({ command: 'install', flags })).code, 0);
+    assertEquals((await cli({ command: 'sync', flags })).code, 0);
+    const files = ['ai.ts', 'models.ts', 'agents/assistant.ts', 'tools/echo.ts'];
+    for (const file of files) {
+      await Deno.writeTextFile(root + '/ai/' + file, '\n// custom code\n', { append: true });
+    }
+    for (const kind of ['agents', 'tools']) {
+      await Deno.remove(root + '/.netscript/generated/plugin-ai/' + kind + '.registry.ts');
+    }
+    assertEquals((await cli({ command: 'sync', flags })).code, 0);
+    for (const file of files) {
+      assertStringIncludes(await Deno.readTextFile(root + '/ai/' + file), '// custom code');
+    }
+    for (const kind of ['agents', 'tools']) {
+      assertStringIncludes(
+        await Deno.readTextFile(root + '/.netscript/generated/plugin-ai/' + kind + '.registry.ts'),
+        'export const registry',
+      );
+    }
+  });
+});

@@ -2,7 +2,7 @@
  * Active Directory and Samba AD adapter implementing NetScript's `DirectoryPort`.
  *
  * Connects over strict TLS (`ldaps://` or StartTLS with `rejectUnauthorized: true` and optional
- * `tls.caFile`), loads service-account bind passwords strictly from a `*_FILE` path at startup,
+ * `tls.caFile` or `tls.ca`), reads the service-account password from its file before each bind,
  * builds every LDAP filter from `ldapts` filter AST classes with zero string concatenation,
  * bounds paged searches on the wire via `searchPaginated`, and evaluates bounded transitive
  * membership including Active Directory `primaryGroupID` resolution.
