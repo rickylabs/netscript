@@ -331,18 +331,53 @@ Deno.test('editing charts keeps the recorded colors and start mode, and vice ver
   await apply(code);
   const before = await css();
   const update = await applyBrandTheme({ root: '/app', chart: ['time=bars'] }, deps);
-  assertEquals([update.cssChanged, update.presetChanged, update.warnings], [false, false, []]);
+  assertEquals([update.cssChanged, update.presetChanges, update.warnings], [false, [], []]);
   assertEquals(await css(), before);
   assertEquals((await read()).code, code + '.chart-time-bars');
   const path = '/app/lib/theme/settings.ts';
   const runtime = await deps.fs.readFile(path);
   const change = await applyBrandTheme({ root: '/app', scheme: 'light', sidebar: 'brand' }, deps);
   assertEquals(change.runtimeFile, undefined);
+  assertEquals(change.presetChanges, ['scheme']);
   assertEquals(await deps.fs.readFile(path), runtime);
   assertEquals(
     (await read()).code,
     'ns2_studio-cloud.sidebar-brand.topbar-brand.scheme-light.errors-magenta.icons-sharp.chart-time-bars',
   );
+});
+
+Deno.test('ui:theme reports font repairs, start mode and runtime edits independently', async () => {
+  const { deps } = await app();
+  const messages: string[] = [];
+  const run = (...args: string[]) =>
+    createUiThemeCommand({
+      installDependencies: deps,
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (message) => messages.push(message),
+    }).parse(args);
+  await run('--scheme', 'dark', '--body', 'inter', '--chart', 'time=bars');
+  assert(messages.some((line) => line.includes('start mode in assets/theme-preset.json to dark')));
+  assert(
+    messages.some((line) => line.includes('font stylesheet URLs in assets/theme-preset.json')),
+  );
+  assert(messages.some((line) => line.includes('lib/theme/settings.ts')));
+
+  const path = '/app/assets/theme-preset.json';
+  const { fontImports: _fonts, ...preset } = JSON.parse(await deps.fs.readFile(path));
+  await deps.fs.writeFile(path, JSON.stringify(preset));
+  await run('--body', 'inter', '--dry-run', '--json');
+  const json = JSON.parse(messages.at(-1)!);
+  assertEquals([json.cssChanged, json.presetChanged, json.presetChanges, json.runtimeFile], [
+    false,
+    true,
+    ['fontImports'],
+    undefined,
+  ]);
+  messages.length = 0;
+  await run('--body', 'inter');
+  assert(messages.some((line) => line.includes('font stylesheet URLs')));
+  assert(!messages.some((line) => line.includes('start mode')));
+  assertEquals(JSON.parse(await deps.fs.readFile(path)).scheme, 'dark');
 });
 
 Deno.test('a saved mode never masks an unrecorded block or drops it on a plain preset', async () => {

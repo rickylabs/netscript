@@ -123,6 +123,8 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               runtimeFile: result.runtimeFile,
               icons: result.icons,
               cssChanged: result.cssChanged,
+              presetChanged: result.presetChanges.length > 0,
+              presetChanges: result.presetChanges,
               dryRun: result.dryRun,
               changed: result.changed,
               settings: result.settings,
@@ -165,12 +167,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
             : `${mode} ${result.target} to the values of the theme.`,
         );
       }
-      if (result.presetChanged && !result.cssChanged) {
+      if (result.presetChanges.includes('scheme')) {
         print(
           `${mode} the start mode in ${result.presetTarget} to ${
             result.settings.scheme ?? 'device'
           }.`,
         );
+      }
+      if (result.presetChanges.includes('fontImports')) {
+        print(`${mode} font stylesheet URLs in ${result.presetTarget}.`);
       }
       if (result.runtimeFile) print(`${mode} icon and chart settings in ${result.runtimeFile}.`);
       if (options.icons || options.chart || result.runtimeFile) print(`  icons: ${result.icons}`);

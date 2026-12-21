@@ -45,7 +45,7 @@ export interface ApplyBrandThemeResult {
   readonly changed: boolean;
   /** Metadata can change even when the stylesheet stays the same. */
   readonly cssChanged: boolean;
-  readonly presetChanged: boolean;
+  readonly presetChanges: readonly ('scheme' | 'fontImports')[];
   readonly runtimeFile?: string;
   readonly icons: string;
   readonly presetTarget: string;
@@ -99,8 +99,8 @@ async function syncAppPreset(
     readonly preserveCss?: boolean;
   },
   fs: FileSystemPort,
-): Promise<boolean> {
-  if (!await fs.exists(path)) return false;
+): Promise<ApplyBrandThemeResult['presetChanges']> {
+  if (!await fs.exists(path)) return [];
   const earlier = JSON.parse(await fs.readFile(path));
   const { fontImports: _fonts, scheme: _scheme, ...others } = earlier;
   const fontImports = wanted.preserveCss ? earlier.fontImports : wanted.fontImports;
@@ -109,10 +109,11 @@ async function syncAppPreset(
     ...(wanted.scheme ? { scheme: wanted.scheme } : {}),
     ...(fontImports ? { fontImports } : {}),
   };
-  const same = JSON.stringify([earlier.scheme, earlier.fontImports]) ===
-    JSON.stringify([next.scheme, next.fontImports]);
-  if (!same) await fs.writeFile(path, `${JSON.stringify(next, null, 2)}\n`);
-  return !same;
+  const changes = (['scheme', 'fontImports'] as const).filter((field) =>
+    JSON.stringify(earlier[field]) !== JSON.stringify(next[field])
+  );
+  if (changes.length) await fs.writeFile(path, `${JSON.stringify(next, null, 2)}\n`);
+  return changes;
 }
 
 /** What to write into an app from before the start mode, whose files a command never changes. */
@@ -217,7 +218,7 @@ export async function writeBrandTheme(
     | 'target'
     | 'changed'
     | 'cssChanged'
-    | 'presetChanged'
+    | 'presetChanges'
     | 'presetTarget'
     | 'settings'
     | 'warnings'
@@ -291,7 +292,7 @@ export async function writeBrandTheme(
   const cssChanged = brand.css !== existingCss;
   if (cssChanged) await fs.writeFile(path, brand.css);
 
-  const presetChanged = await syncAppPreset(
+  const presetChanges = await syncAppPreset(
     presetPath,
     { fontImports: brand.fontImports, scheme, preserveCss },
     fs,
@@ -306,9 +307,9 @@ export async function writeBrandTheme(
 
   return {
     target,
-    changed: cssChanged || presetChanged,
+    changed: cssChanged || presetChanges.length > 0,
     cssChanged,
-    presetChanged,
+    presetChanges,
     presetTarget,
     warnings,
     settings: {
