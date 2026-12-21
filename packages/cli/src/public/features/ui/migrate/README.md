@@ -1,5 +1,8 @@
 # Fresh UI & runtime migrations (`ui:migrate`)
 
+- `netscript ui:migrate charts --project-root <workspace> [--app <name>] [--dry-run]`
+  adds `@netscript/charts`, rewrites direct JSX calls and lists the rows that need a choice of
+  columns. Copied components, their stylesheets and their lock records stay in place.
 - `netscript ui:migrate variants --project-root <workspace> [--app <name>] [--dry-run]`
   converts app-owned 0.0.8 Fresh UI copies to data-attribute variants.
 - `netscript ui:migrate preact11 --project-root <workspace> [--app <name>] [--dry-run]`

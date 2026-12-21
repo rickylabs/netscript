@@ -17,13 +17,10 @@ import type {
   FreshUiBadgeProps,
   FreshUiButtonProps,
   FreshUiCardProps,
-  FreshUiChartBlockProps,
-  FreshUiChartProps,
   FreshUiCitationChipProps,
   FreshUiCodeBlockProps,
   FreshUiDataTableProps,
   FreshUiDetailLayoutProps,
-  FreshUiDonutProps,
   FreshUiEmptyStateProps,
   FreshUiInlineNoticeProps,
   FreshUiItemProps,
@@ -45,13 +42,10 @@ export type {
   FreshUiBuilderBaseProps,
   FreshUiButtonProps,
   FreshUiCardProps,
-  FreshUiChartBlockProps,
-  FreshUiChartProps,
   FreshUiCitationChipProps,
   FreshUiCodeBlockProps,
   FreshUiDataTableProps,
   FreshUiDetailLayoutProps,
-  FreshUiDonutProps,
   FreshUiEmptyStateProps,
   FreshUiInlineNoticeProps,
   FreshUiItemProps,
@@ -78,10 +72,6 @@ export interface FreshUiComponentsNamespace {
   readonly button: (props: FreshUiButtonProps) => A2uiBuilderNode;
   /** Build a Fresh-UI `Card` (`D3`) component node. */
   readonly card: (props: FreshUiCardProps) => A2uiBuilderNode;
-  /** Build a Fresh-UI `Chart` (`D9`) component node. */
-  readonly chart: (props: FreshUiChartProps) => A2uiBuilderNode;
-  /** Build a Fresh-UI `ChartBlock` (`D10`) component node. */
-  readonly chartBlock: (props: FreshUiChartBlockProps) => A2uiBuilderNode;
   /** Build a Fresh-UI `CitationChip` (`I11`) component node. */
   readonly citationChip: (props: FreshUiCitationChipProps) => A2uiBuilderNode;
   /** Build a Fresh-UI `CodeBlock` (`D8`) component node. */
@@ -90,8 +80,6 @@ export interface FreshUiComponentsNamespace {
   readonly dataTable: (props: FreshUiDataTableProps) => A2uiBuilderNode;
   /** Build a Fresh-UI `DetailLayout` (`L4`) component node. */
   readonly detailLayout: (props: FreshUiDetailLayoutProps) => A2uiBuilderNode;
-  /** Build a Fresh-UI `Donut` (`D11`) component node. */
-  readonly donut: (props: FreshUiDonutProps) => A2uiBuilderNode;
   /** Build a Fresh-UI `EmptyState` (`B7`) component node. */
   readonly emptyState: (props: FreshUiEmptyStateProps) => A2uiBuilderNode;
   /** Build a Fresh-UI `InlineNotice` (`B2`) component node. */
@@ -158,13 +146,10 @@ export const freshUiComponents: FreshUiComponentsNamespace = Object.freeze({
   badge: buildFreshUiComponent<FreshUiBadgeProps>('Badge'),
   button: buildFreshUiComponent<FreshUiButtonProps>('Button'),
   card: buildFreshUiComponent<FreshUiCardProps>('Card'),
-  chart: buildFreshUiComponent<FreshUiChartProps>('Chart'),
-  chartBlock: buildFreshUiComponent<FreshUiChartBlockProps>('ChartBlock'),
   citationChip: buildFreshUiComponent<FreshUiCitationChipProps>('CitationChip'),
   codeBlock: buildFreshUiComponent<FreshUiCodeBlockProps>('CodeBlock'),
   dataTable: buildFreshUiComponent<FreshUiDataTableProps>('DataTable'),
   detailLayout: buildFreshUiComponent<FreshUiDetailLayoutProps>('DetailLayout'),
-  donut: buildFreshUiComponent<FreshUiDonutProps>('Donut'),
   emptyState: buildFreshUiComponent<FreshUiEmptyStateProps>('EmptyState'),
   inlineNotice: buildFreshUiComponent<FreshUiInlineNoticeProps>('InlineNotice'),
   item: buildFreshUiComponent<FreshUiItemProps>('Item'),

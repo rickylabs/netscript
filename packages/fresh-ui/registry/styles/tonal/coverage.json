@@ -1,5 +1,5 @@
 {
-  "a2ui-surface": "b9a34eb721a8",
+  "a2ui-surface": "e29e890ef6fd",
   "accordion": "6fc8f4085326",
   "action-bar": "ed90666ff1d9",
   "alert": "1e46bf59b947",
@@ -19,8 +19,6 @@
   "calendar": "3bc1ba0e44ec",
   "card": "def874b7a8c3",
   "carousel": "7381dd01e94e",
-  "chart": "d138a9c4e3f1",
-  "chart-block": "c3cb483fc133",
   "checkbox": "b7a71caee5a3",
   "chips-input": "1f829570f5f4",
   "choice-styles": "b194ce078d8b",
@@ -41,7 +39,6 @@
   "detail-layout": "21453886ee04",
   "dialog": "bfd0a183ea30",
   "direction": "a2d1eab1b9c0",
-  "donut": "3b3f18ec2648",
   "drawer": "1491cf3799eb",
   "dropdown-menu": "8d8b34578d43",
   "dropzone": "39eed6929371",

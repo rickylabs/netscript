@@ -15,14 +15,18 @@ const CATEGORY_IDS: Readonly<Record<string, number>> = {
   X: 9,
 };
 
-Deno.test('catalog preserves all owner-approved Figma identities and uses registry provenance for additions', () => {
+Deno.test('catalog preserves the remaining Figma identities and uses registry provenance for additions', () => {
   const ids = componentContracts.components.map((component) => component.specId);
   assertEquals(new Set(ids).size, ids.length);
   assertEquals(new Set(componentContracts.components.map((c) => c.name)).size, ids.length);
   for (const [prefix, count] of Object.entries(CATEGORY_IDS)) {
-    for (let index = 1; index <= count; index++) assert(ids.includes(`${prefix}${index}`));
+    for (let index = 1; index <= count; index++) {
+      const id = `${prefix}${index}`;
+      // RFC 0027 retired the chart contracts. Other design IDs stay stable.
+      assertEquals(ids.includes(id), !['D9', 'D10', 'D11'].includes(id), id);
+    }
   }
-  assertEquals(ids.filter((id) => !id.startsWith('registry:')).length, 104);
+  assertEquals(ids.filter((id) => !id.startsWith('registry:')).length, 101);
   const additions = componentContracts.components.filter((c) => c.specId.startsWith('registry:'));
   for (const contract of additions) {
     assertEquals(contract.specId, `registry:${contract.name}`);

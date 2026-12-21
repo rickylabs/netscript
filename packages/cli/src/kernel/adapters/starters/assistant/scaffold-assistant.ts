@@ -29,7 +29,6 @@ const UI_COMPONENTS = [
   ['item', 'Item'],
   ['facts'],
   ['markdown'],
-  ['message'],
   ['prompt-input'],
   ['tool-approval-card'],
   ['tool-call-card'],

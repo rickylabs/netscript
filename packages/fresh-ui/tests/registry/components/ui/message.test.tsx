@@ -75,3 +75,28 @@ Deno.test('TypingIndicator renders the typing seam with a status role', () => {
   assert(json.includes('ns-typing'), 'typing class');
   assert(json.includes('status'), 'status role');
 });
+
+Deno.test('Message keeps chart values readable with and without an app renderer', () => {
+  const message = {
+    role: 'assistant' as const,
+    author: { name: 'Assistant' },
+    blocks: [{
+      type: 'chart' as const,
+      title: 'Share',
+      sub: 'By city',
+      unit: '%',
+      variant: 'column' as const,
+      data: [{ label: 'Basel', value: 42 }],
+    }],
+  };
+  const list = render(<Message message={message} />);
+  assertMatch(list, /Share.*By city.*<dl>.*<dt>Basel<\/dt><dd>42%<\/dd>/);
+  const custom = render(
+    <Message
+      message={message}
+      chart={({ variant, data }) => <strong>{variant} {data[0].label}</strong>}
+    />,
+  );
+  assertMatch(custom, /<strong>column Basel<\/strong>/);
+  assert(!custom.includes('<dl>'));
+});
