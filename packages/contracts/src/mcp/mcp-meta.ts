@@ -238,7 +238,23 @@ function cloneMcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMeta {
  */
 export function mcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMetaPlugin {
   const mcp = cloneMcpMeta(incoming);
-  return { name: 'mcp', init: (meta) => ({ ...meta, mcp }) };
+  return {
+    name: 'mcp',
+    init(meta) {
+      const next: Record<string, unknown> = { ...meta, mcp };
+      delete next['~mcp/tool'];
+      if (mcp.enabled) {
+        const tool: Record<string, unknown> = {};
+        for (
+          const field of ['name', 'title', 'description', 'annotations', 'icons', '_meta'] as const
+        ) {
+          if (mcp[field] !== undefined) tool[field] = mcp[field];
+        }
+        next['~mcp/tool'] = tool;
+      }
+      return next;
+    },
+  };
 }
 
 /**

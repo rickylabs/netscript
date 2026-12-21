@@ -475,7 +475,30 @@ Deno.test('NetScriptMcpMetaPlugin: structural replace contract aligns with mcpMe
   assertEquals(applied, {
     access: { authentication: 'required' },
     mcp: { enabled: true, name: 'orders_list' },
+    '~mcp/tool': { name: 'orders_list' },
   });
+  const cleared = mcpMeta({ enabled: false }).init(applied);
+  assertEquals(Object.hasOwn(cleared, '~mcp/tool'), false);
+  assertEquals(cleared.access, applied.access);
+});
+
+Deno.test('mcpMeta exposes only tool fields in the upstream projection', () => {
+  const publicFields = {
+    name: 'search',
+    title: 'Search',
+    description: 'Find a record',
+    annotations: { readOnlyHint: true },
+    icons: [{ src: 'https://example.org/icon.png' }],
+    _meta: { category: 'catalog' },
+  };
+  const plugin = mcpMeta({
+    ...publicFields,
+    enabled: true,
+    maxResultBytes: 99,
+    maxProgressEvents: 2,
+    allowDeprecated: true,
+  });
+  assertEquals(plugin.init({ '~mcp/tool': { stale: true } })['~mcp/tool'], publicFields);
 });
 
 Deno.test('contracts/mcp: deno info graph stays strictly inside packages/contracts/src/ and rejects external or server imports', async () => {
