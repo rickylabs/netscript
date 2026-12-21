@@ -7,10 +7,12 @@ export async function pick(page: Page, name: string, value: string): Promise<voi
   const choice = page.locator(
     `[data-builder] label:has(> input[name="${name}"][value="${value}"])`,
   );
-  // On a phone, a list stands for the choice of the screen.
+  // The quick controls and the phone's screen picker mirror the radio groups.
   const list = page.locator(`[data-builder] select[data-choices="${name}"]`)
     .filter({ visible: true }).first();
   if (!(await choice.isVisible()) && await list.count()) {
+    // selectOption can act offscreen, leaving the sticky settings over the preview.
+    await list.scrollIntoViewIfNeeded();
     await list.selectOption(value);
     return await expect(input).toBeChecked();
   }

@@ -559,7 +559,12 @@ test('builder icons, screens and scheme drive the live preview', async ({ page }
   await expect(
     page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
   ).toHaveAttribute('stroke-linecap', 'square');
-  await expect(page.locator('[data-icon-step]').first()).toBeVisible();
+  // Choosing icons next to the preview leaves the settings panel closed.
+  const setup = page.locator('[data-command-for="new"] .ns-step');
+  await expect(setup).toBeVisible();
+  await expect(setup).toContainText('Set up the Sharp icons');
+  await openRow(page, 'icons');
+  await expect(page.locator('[data-group="icons"] [data-icon-step]')).toBeVisible();
   const code = await page.locator('[data-preset-code]').inputValue();
   expect(code).toBe('ns2_studio-playful.icons-sharp');
   await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));
