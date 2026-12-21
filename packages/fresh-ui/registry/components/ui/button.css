@@ -371,9 +371,11 @@
   }
 }
 
-.ns-btn[data-size][data-variant][data-state='disabled'] {
-  color: var(--ns-fg);
-  background: var(--ns-muted);
-  border: var(--ns-border-width) dashed var(--ns-border-control);
-  box-shadow: none;
+@media (forced-colors: none) {
+  .ns-btn[data-size][data-variant][data-state='disabled'] {
+    color: var(--ns-fg);
+    background: var(--ns-muted);
+    border: var(--ns-border-width) dashed var(--ns-border-control);
+    box-shadow: none;
+  }
 }
