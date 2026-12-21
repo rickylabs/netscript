@@ -1,0 +1,13 @@
+@scope ([data-form-steps='bars']) to ([data-form-steps]) {
+  :scope .ns-stepper[data-scope] > [data-part='step'] > [data-part='indicator'] {
+    border-radius: 0;
+    border-width: 0 0 3px;
+  }
+  :scope .ns-stepper[data-scope] > [data-part='step'] {
+    border-block-start: 3px solid var(--ns-border);
+    padding: var(--ns-space-2);
+  }
+  :scope .ns-stepper[data-scope] > [data-part='step'][aria-current] {
+    border-color: var(--ns-primary-text);
+  }
+}

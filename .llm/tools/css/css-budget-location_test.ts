@@ -1,5 +1,6 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
+import { FORM_RULES } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 
 const SOURCE = new URL('../../../packages/fresh-ui/tests/publish-size.test.ts', import.meta.url);
 const BUDGETS = new URL(
@@ -46,6 +47,14 @@ async function runBudgetFixture(
       'registry/components/ui/sample.css': options.stale ? '.old{}' : source,
       'registry/theme/presets/ignored.css': theme,
     };
+    for (const { name, values } of FORM_RULES) {
+      await Deno.mkdir(join(root, 'registry/forms', name), { recursive: true });
+      for (const value of values) {
+        const path = `registry/forms/${name}/${value}.css`;
+        embedded[path] = `.sample{--${name}:${value}}\n`;
+        await Deno.writeTextFile(join(root, path), embedded[path]);
+      }
+    }
     const styles = [];
     for (const style of ['bloom', 'brutal', 'tactile', 'cupertino', 'tonal', 'fluent', 'liquid']) {
       const path = `registry/styles/${style}/sample.css`;
@@ -66,9 +75,11 @@ async function runBudgetFixture(
         JSON.stringify(embedded) + ';\n',
     );
     await Deno.mkdir(join(root, 'src/registry'), { recursive: true });
+    await Deno.mkdir(join(root, 'src/tokens/theme'), { recursive: true });
     await Deno.mkdir(join(root, 'src/contracts'), { recursive: true });
     for (
       const file of [
+        'tokens/theme/component-forms.ts',
         'registry/style-sheets.ts',
         'registry/style-extensions.ts',
         'contracts/style-extension.ts',
@@ -130,6 +141,7 @@ Deno.test('CSS inventory is independent of a checkout ancestor named theme', asy
     assertStringIncludes(result.output, '"style-bloom":{"files":1');
     assertStringIncludes(result.output, '"style-brutal":{"files":1');
     assertStringIncludes(result.output, '"style-tactile":{"files":1');
+    assertStringIncludes(result.output, '"formsCss":{"files":120');
     assertStringIncludes(result.output, '"componentCss":{"files":1');
   }
 });

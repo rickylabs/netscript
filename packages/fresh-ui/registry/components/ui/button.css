@@ -9,7 +9,9 @@
   line-height: 1;
   border: var(--ns-border-width) solid transparent;
   border-radius: var(--ns-component-button-radius);
-  padding: var(--ns-space-2) var(--ns-space-4);
+  /* Let the control height provide the space above and below a label, icon or spinner. */
+  min-height: var(--ns-btn-height);
+  padding: 0 var(--ns-space-4);
   cursor: pointer;
   transition:
     background var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
@@ -69,16 +71,17 @@
 /* A default-size Icon and the spinner share one icon slot per size. */
 .ns-btn {
   --ns-btn-icon: var(--ns-size-icon-md, 16px);
+  --ns-btn-height: var(--ns-component-button-height);
 }
 
 .ns-btn[data-size='sm'] {
   --ns-btn-icon: var(--ns-size-icon-sm, 14px);
-  --ns-btn-square: var(--ns-control-height-sm);
+  --ns-btn-height: var(--ns-control-height-sm);
 }
 
 .ns-btn[data-size='lg'] {
   --ns-btn-icon: var(--ns-size-icon-lg, 20px);
-  --ns-btn-square: var(--ns-control-height-lg);
+  --ns-btn-height: var(--ns-control-height-lg);
 }
 
 .ns-btn[data-icon='true'][data-size='lg'] {
@@ -187,7 +190,6 @@
 /* Sizes */
 /* Preset defaults precede size variants and contribute no qualifier specificity. */
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-btn {
-  min-height: var(--ns-component-button-height);
   padding-inline: var(--ns-control-padding-x);
   gap: var(--ns-control-gap);
 }
@@ -202,40 +204,30 @@
 
 :where(.ns-btn):is([data-size='xs'], [data-size='sm']) {
   font-size: var(--ns-text-xs);
-  padding: var(--ns-space-1-5) var(--ns-space-3);
+  padding-inline: var(--ns-space-3);
   border-radius: var(--ns-radius-sm);
 }
 
 .ns-btn[data-size='xs'] {
   --ns-btn-icon: var(--ns-size-icon-sm, 14px);
-  --ns-btn-square: var(--ns-control-height-xs);
-  min-height: var(--ns-control-height-xs);
-  padding: 0 var(--ns-space-2);
+  --ns-btn-height: var(--ns-control-height-xs);
+  padding-inline: var(--ns-space-2);
   gap: var(--ns-space-1);
 }
 
 :where(.ns-btn)[data-size='lg'] {
   font-size: var(--ns-text-base);
-  padding: var(--ns-space-3) var(--ns-space-6);
+  padding-inline: var(--ns-space-6);
   border-radius: var(--ns-radius-lg);
 }
 
-:where(.ns-btn):is([data-size='icon'], [data-icon='true']) {
-  padding: var(--ns-space-2);
+/* Keep icon controls square, including the small mobile sidebar trigger. */
+:where(.ns-btn):is([data-size='icon'], [data-icon='true'])[data-size] {
+  width: var(--ns-btn-square, var(--ns-btn-height));
+  height: var(--ns-btn-square, var(--ns-btn-height));
+  padding: 0;
   aspect-ratio: 1;
   /* The hidden label is a flex item; a gap would move the icon. */
-  gap: 0;
-}
-
-/* Keep icon controls square, including the small mobile sidebar trigger. */
-:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :where(.ns-btn)[data-size='sm'] {
-  min-height: var(--ns-control-height-sm);
-}
-
-:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :where(.ns-btn):is([data-size='icon'], [data-icon='true'])[data-size] {
-  width: var(--ns-btn-square, var(--ns-component-button-height));
-  height: var(--ns-btn-square, var(--ns-component-button-height));
-  padding: 0;
   gap: 0;
 }
 

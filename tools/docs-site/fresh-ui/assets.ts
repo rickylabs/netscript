@@ -1,3 +1,4 @@
+import { FORM_RULES } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import base from '../../../packages/charts/src/styles/base.sheet.ts';
 import axis from '../../../packages/charts/src/styles/axis.sheet.ts';
 import marks from '../../../packages/charts/src/styles/marks.sheet.ts';
@@ -103,6 +104,17 @@ export async function* previewAssets(
     'components.css',
     await Deno.readTextFile(new URL('components.css', output)),
     catalog.componentCssSources,
+  );
+  // The separate bundle is requested only when the preview needs a component form.
+  const sources = FORM_RULES.flatMap(({ name, values }) =>
+    values.map((value) => `packages/fresh-ui/registry/forms/${name}/${value}.css`)
+  ).sort();
+  yield await css(
+    'forms.css',
+    (await Promise.all(
+      sources.map((source) => Deno.readTextFile(new URL('../../../' + source, import.meta.url))),
+    )).join('\n'),
+    sources,
   );
   for (const [file, source] of [['docs.css', 'styles.css'], ['preview.css', 'preview.css']]) {
     yield await css(

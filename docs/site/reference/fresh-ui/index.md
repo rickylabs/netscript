@@ -745,6 +745,7 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `themePreviewFragment` / `readThemeFragment` | functions | Write and read the local `#theme=` part of a preview link. |
 | `THEME_BUILDER_URL` / `THEME_JSON_LIMIT` | constants | The public builder address and maximum number of characters in a JSON document. |
 | `parseThemeCode` / `formatThemeCode` | functions | Read and write a theme code such as `ns2_studio-cloud.primary-0f7a5a`: a preset id and the settings that differ from it. Equal choices give equal codes. Exported from `token-config`. |
+| `COMPONENT_FORMS` / `FORM_NAMES` / `FormName` / `ComponentForms` / `componentForms` | constants / types / function | The [forms of each component group](/web-layer/how-to/theme-your-app/#choose-component-forms), their names in theme code order and a function that selects and validates them. Exported from `token-config`. |
 | `THEME_SETTINGS` / `ThemeSettingRule` / `ThemeSettingName` | const array / interface / type | Every setting of a theme code in its order, with the values to choose from and the value that a code leaves out. Exported from `token-config`. |
 | `CHART_RULES` / `ChartChoices` | const array / type | The chart fields of a theme code and their allowed values, such as `chart-time` with `bars`. Exported from `token-config`. |
 | `chartSettings` | function | Converts those fields to settings for `ChartProvider`. For example, `chart-time-bars` sets `forms.time` to `bars`. Exported from `token-config`. |

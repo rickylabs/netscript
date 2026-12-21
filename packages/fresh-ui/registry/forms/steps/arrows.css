@@ -1,0 +1,18 @@
+@scope ([data-form-steps='arrows']) to ([data-form-steps]) {
+  :scope .ns-stepper[data-scope] > [data-part='step'] > [data-part='indicator'] {
+    border-radius: 0;
+    border-inline-end-width: 3px;
+  }
+  :scope .ns-stepper[data-scope] > [data-part='step'] > [data-part='connector'] {
+    border: solid var(--ns-border-control);
+    border-width: 2px 2px 0 0;
+    min-inline-size: 0;
+    inline-size: .5rem;
+    block-size: .5rem;
+    rotate: 45deg;
+    flex: none;
+  }
+  :scope .ns-stepper[data-scope] > [data-part='step'] > [data-part='connector']:dir(rtl) {
+    rotate: -135deg;
+  }
+}

@@ -142,9 +142,10 @@
 .ns-option:has(input:checked)::before { position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 4px; inline-size: 9px; block-size: 5px; border: solid var(--ns-bg); border-width: 0 0 2px 2px; content: ''; transform: rotate(-45deg); }
 .ns-options--area, .ns-options--shadows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ns-options--pair, .ns-options--font, [data-group="charts"] .ns-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ns-options--density, .ns-options--borders, .ns-options--lines, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ns-options--forms, .ns-options--density, .ns-options--borders, .ns-options--lines, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ns-options--ground, .ns-options--corners { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ns-option { display: grid; justify-items: center; align-content: start; gap: var(--ns-space-2); padding: var(--ns-space-2) var(--ns-space-1); font-size: var(--ns-text-caption); line-height: var(--ns-leading-label); text-align: center; }
+.ns-options--forms .ns-option { min-block-size: 44px; align-content: center; grid-template-columns: minmax(0, 1fr); }
 .ns-options--corners .ns-option { padding-block-start: var(--ns-space-4); }
 .ns-option__text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .ns-option--icons { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--ns-space-3); padding: var(--ns-space-2) var(--ns-space-3); text-align: start; }

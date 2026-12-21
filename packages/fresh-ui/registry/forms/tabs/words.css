@@ -1,0 +1,58 @@
+/* Large words in the heading font. The color marks the chosen one. */
+@scope ([data-form-tabs='words']) to ([data-form-tabs]) {
+  :scope :is([data-scope='tabs'][data-part='list'], .ns-toggle-group[data-scope='toggle-group']:not([data-variant='segmented']), .ns-toggle-group[data-variant='segmented'] > [data-part='track']) {
+    display: flex;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    gap: var(--ns-space-5);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ns-space-1-5);
+    margin: 0;
+    border: var(--ns-border-width) solid transparent;
+    box-shadow: none;
+    background: transparent;
+    color: var(--ns-muted-fg);
+    font-family: var(--ns-font-sans);
+    font-size: var(--ns-text-body, var(--ns-text-sm));
+    cursor: pointer;
+    padding-inline: 0;
+    border-radius: 0;
+    font-family: var(--ns-font-heading);
+    font-size: calc(var(--ns-text-body, var(--ns-text-sm)) * 1.35);
+    font-weight: var(--ns-weight-body, 400);
+    line-height: 1.2;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true'])::before {
+    content: none;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):hover:not(:disabled, [data-state='active'], [data-selected='true']) {
+    background: transparent;
+    color: var(--ns-fg);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true']) {
+    background: transparent;
+    color: var(--ns-primary-text);
+    text-decoration: underline 1px;
+    text-underline-offset: 0.35em;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']) .ns-toggle-group__count {
+    color: inherit;
+    opacity: 1;
+    display: inline-block;
+    margin-inline-start: var(--ns-space-0-5);
+    font-size: 0.6em;
+    vertical-align: super;
+    text-decoration: none;
+  }
+}

@@ -1,3 +1,5 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { COMPONENT_FORMS } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
 import chartAxis from '../../../packages/charts/src/styles/axis.sheet.ts';
 import chartMarks from '../../../packages/charts/src/styles/marks.sheet.ts';
@@ -63,6 +65,10 @@ test(
     ].sort();
     const expected: Record<string, string[]> = {
       'components.css': componentSources,
+      'forms.css':
+        (await readdir(resolve(REPO, 'packages/fresh-ui/registry/forms'), { recursive: true }))
+          .filter((path) => path.endsWith('.css'))
+          .map((path) => 'packages/fresh-ui/registry/forms/' + path.replaceAll('\\', '/')).sort(),
       'charts.css': [
         'packages/charts/src/styles/base.sheet.ts',
         'packages/charts/src/styles/figure.sheet.ts',
@@ -1182,4 +1188,153 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   expect(requests.some((url) => /\/catalog\.json(?:$|\?)/.test(url))).toBe(
     false,
   );
+});
+
+test('each component form stops at a closer wrapper and fits the phone card', async ({ page }) => {
+  await page.goto(
+    'assets/fresh-ui/screens/?component=components&theme=tactile&tabs=keys&dialogs=page',
+  );
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-form-tabs', 'keys');
+  const results = await page.evaluate((forms) => {
+    const root = document.documentElement;
+    const dialog = document.querySelector('.shop-stage')!;
+    const tools = document.querySelector('.shop-widget .shop-tools')!;
+    const overflow = [];
+    for (const dir of ['ltr', 'rtl']) {
+      root.dir = dir;
+      for (const tabs of forms.tabs) {
+        root.setAttribute('data-form-tabs', tabs);
+        for (const node of [dialog, tools]) {
+          if (node.scrollWidth > node.clientWidth + 1) overflow.push([dir, tabs, node.className]);
+        }
+      }
+    }
+    root.removeAttribute('data-form-tabs');
+    root.removeAttribute('data-form-dialogs');
+    // Use a probe in each compiled scope. Both a local choice and a return to the default
+    // must cut off the surrounding form without changing the element outside the wrapper.
+    const sheet = document.querySelector<HTMLLinkElement>('link[href$="forms.css"]')!.sheet!;
+    const scopes = Array.from(sheet.cssRules) as CSSScopeRule[];
+    const missed = [];
+    const outer = document.createElement('div');
+    const inner = document.createElement('div');
+    const outside = document.createElement('i');
+    const inside = document.createElement('i');
+    outside.className = inside.className = 'probe';
+    inner.append(inside);
+    outer.append(outside, inner);
+    document.body.append(outer);
+    const probe = (element: Element) => getComputedStyle(element).getPropertyValue('--probe');
+    for (const [key, values] of Object.entries(forms)) {
+      const attr = 'data-form-' + key;
+      for (const value of values) {
+        const scope = scopes.find((s) => s.start === '[' + attr + '="' + value + '"]');
+        if (!scope) {
+          missed.push([key, value, 'scope']);
+          continue;
+        }
+        scope.insertRule('.probe { --probe: ' + value + ' }');
+      }
+      for (const [i, value] of values.entries()) {
+        const other = values[(i + 1) % values.length];
+        outer.setAttribute(attr, value);
+        inner.setAttribute(attr, other);
+        if (probe(outside) !== value || probe(inside) !== other) missed.push([key, value, other]);
+        inner.setAttribute(attr, '');
+        if (probe(inside)) missed.push([key, value, 'reset']);
+      }
+      outer.removeAttribute(attr);
+      inner.removeAttribute(attr);
+    }
+    return { overflow, missed, count: scopes.length };
+  }, COMPONENT_FORMS);
+  expect(results).toEqual({ overflow: [], missed: [], count: 120 });
+});
+
+test('component forms follow the theme fonts and control shadow', async ({ page }) => {
+  await page.goto(
+    'assets/fresh-ui/screens/?component=components&theme=studio-utility&paging=keys&dates=type&messages=log&empty=prompt',
+  );
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-form-paging', 'keys');
+  await root.evaluate(({ style }) => {
+    style.setProperty('--ns-font-number', 'serif');
+    style.setProperty('--ns-font-label', 'cursive');
+    style.setProperty('--ns-shadow-control-x', '3px');
+    style.setProperty('--ns-shadow-control-y', '4px');
+    style.setProperty('--ns-control-shadow-color', 'navy');
+  });
+  const keys = page.locator('.shop-grid .ns-pagination__key');
+  const other = keys.and(page.locator('[data-type="page"]:not([aria-current])')).first();
+  await expect(other).toHaveCSS('font-family', 'serif');
+  await expect(other).toHaveCSS('box-shadow', 'rgb(0, 0, 128) 3px 4px 0px 0px');
+  await expect(keys.and(page.locator('[aria-current="page"]')).first()).toHaveCSS(
+    'box-shadow',
+    'none',
+  );
+  await expect(keys.and(page.locator('[data-type="next"]')).first()).toHaveCSS(
+    'font-family',
+    'cursive',
+  );
+  await expect(page.locator('.ns-calendar button[data-part="day"]').first()).toHaveCSS(
+    'font-family',
+    'serif',
+  );
+  await expect(page.locator('.shop-grid .ns-inline-notice').first()).toHaveCSS(
+    'font-family',
+    'cursive',
+  );
+  await expect(page.locator('.shop-grid .ns-empty-state__heading').first()).toHaveCSS(
+    'font-family',
+    'cursive',
+  );
+});
+
+test('dark notices and selected tab counts retain readable text', async ({ page }) => {
+  for (const theme of ['studio-utility', 'studio-cloud', 'liquid', 'brutal']) {
+    const form = theme === 'brutal' ? 'card' : 'dark';
+    await page.goto(
+      `assets/fresh-ui/screens/?component=components&messages=${form}&tabs=pills&theme=${theme}`,
+    );
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-preview-ready', 'components');
+    await expect(root).toHaveAttribute('data-form-messages', form);
+    const notices = page.locator('.shop-grid .ns-inline-notice');
+    await expect(notices.first()).toBeVisible();
+    const count = page.locator('.shop-tools [data-selected="true"] .ns-toggle-group__count');
+    await expect(count).toBeVisible();
+    await expect(count).toHaveCSS('opacity', '1');
+    const { violations } = await new AxeBuilder({ page })
+      .include('.shop-grid .ns-inline-notice')
+      .include('.shop-tools .ns-toggle-group')
+      .withRules(['color-contrast'])
+      .analyze();
+    expect(violations, theme).toEqual([]);
+  }
+});
+
+test('tinted labels and pressed actions stay readable on NS One', async ({ page }) => {
+  await page.goto(
+    'assets/fresh-ui/screens/?component=components&theme=ns-one&buttons=soft&badges=icon&tabs=keys',
+  );
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-preset', 'ns-one');
+  await expect(root).toHaveAttribute('data-form-buttons', 'soft');
+  const action = page.locator('.shop-grid .ns-btn[data-variant="destructive"]:enabled').first();
+  await expect(action).toBeVisible();
+  const check = () =>
+    new AxeBuilder({ page }).include('.shop-grid').withRules(['color-contrast']).analyze();
+  expect((await check()).violations).toEqual([]);
+  await action.hover();
+  await page.mouse.down();
+  try {
+    expect((await check()).violations).toEqual([]);
+  } finally {
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
 });

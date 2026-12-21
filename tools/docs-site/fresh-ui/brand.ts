@@ -11,6 +11,10 @@ import {
   FONT_CATALOG,
   loadedFontWeights,
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import {
+  COMPONENT_FORMS,
+  componentForms,
+} from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import { parseBrandColor } from '../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
 import { hexOf } from '../../../packages/fresh-ui/src/tokens/theme/color-math.ts';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
@@ -141,13 +145,13 @@ export function applyBrand(
     message: '',
     parts: { light: [], dark: [] },
     pairs: checkTokensCssContrast(existingCss, { preset }).results,
-    settings: {},
+    settings: componentForms(others),
   });
   const others = Object.fromEntries(
     Object.entries(rest).filter(([name, value]) => !name.startsWith('chart-') && value),
   );
   const given = Object.entries({ primary, 'primary-dark': primaryDark, ...others })
-    .filter(([, value]) => value)
+    .filter(([name, value]) => value && !Object.hasOwn(COMPONENT_FORMS, name))
     // The function has other names for settings of two words: "label-font" is "labelFont" there.
     .map(([name, value]) => [name.replace(/-./g, (end) => end[1].toUpperCase()), value]);
   if (!given.length) return unchanged();

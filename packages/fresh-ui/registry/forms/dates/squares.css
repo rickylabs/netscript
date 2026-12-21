@@ -1,0 +1,9 @@
+@scope ([data-form-dates='squares']) to ([data-form-dates]) {
+  :scope .ns-calendar button[data-part='day'][data-state] {
+    border-radius: 0;
+  }
+  :scope .ns-calendar button[data-part='day'][data-state='selected']:not(:focus-visible) {
+    outline: 1px solid var(--ns-card);
+    outline-offset: -3px;
+  }
+}

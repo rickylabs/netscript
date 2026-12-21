@@ -1,0 +1,40 @@
+@scope ([data-form-switches='lamp']) to ([data-form-switches]) {
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track {
+    inline-size: auto;
+    min-inline-size: 3.75rem;
+    gap: var(--ns-space-1);
+    padding-inline: var(--ns-space-1-5);
+    color: var(--ns-fg);
+    border-radius: var(--ns-radius-full);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track {
+    color: var(--ns-primary-fg);
+    background: var(--ns-primary);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track::after {
+    content: attr(data-off);
+    margin-inline: auto;
+    font: var(--ns-weight-label) var(--ns-text-xs)/1 var(--ns-font-label);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track::after {
+    content: attr(data-on);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track .ns-switch__thumb,
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
+    flex: none;
+    transform: none;
+    margin: 0;
+    box-shadow: none;
+    background: currentColor;
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track .ns-switch__thumb {
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    opacity: .5;
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
+    opacity: 1;
+    box-shadow: 0 0 .35rem currentColor;
+  }
+}

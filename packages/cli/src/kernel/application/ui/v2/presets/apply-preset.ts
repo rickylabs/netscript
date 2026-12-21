@@ -1,5 +1,5 @@
+import { componentForms, type ThemeSettings } from '@netscript/fresh-ui/token-config';
 import { stageRuntimeSettings } from '../../../tokens/runtime-settings.ts';
-import type { ThemeSettings } from '@netscript/fresh-ui/token-config';
 import { resolve } from '@std/path';
 import { type ResolvedUiPreset, resolveUiPreset } from './resolve-preset.ts';
 import { applyRemoteUiPreset } from './apply-remote-preset.ts';
@@ -9,6 +9,7 @@ import { uiContentHash } from '../../../../domain/ui/ui-lock.ts';
 import { readUiConfig, readUiLock, recordManagedFiles, writeUiMetadata } from '../config-lock.ts';
 import { prepareUiRegistryInstall, UiRegistryConflictError } from '../install-registry.ts';
 import { createUiRegistryClient, type UiRegistryDependencies } from '../registry-client.ts';
+import { syncFormStyles } from '../../../tokens/form-styles.ts';
 import { stageUiPresetTokens } from './preset-tokens.ts';
 import { findThemeItem, themeStyleChange } from './theme-style.ts';
 import { planUiWrites } from '../ui-write-plan.ts';
@@ -185,6 +186,15 @@ export async function applyUiPreset(
   // Lock baselines re-read app files, so each one is located through the shared resolver first.
   const project = await createPathContainment(root, { fs: plan.fs });
   if (tokenOwner) {
+    // A first install needs the theme's base imports before the app-owned form sheets.
+    if (config.settings) {
+      await syncFormStyles(
+        project,
+        plan.fs,
+        config.aliases.assets,
+        componentForms(config.settings),
+      );
+    }
     for (const target of files) {
       for (const [ref, item] of Object.entries(lock.items)) {
         if (ref !== tokenOwner) item.files = item.files.filter((file) => file.target !== target);

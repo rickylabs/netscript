@@ -1,0 +1,12 @@
+@scope ([data-form-paging='joined']) to ([data-form-paging]) {
+  :scope .ns-pagination .ns-pagination__key[data-type] {
+    border: var(--ns-border-width) solid var(--ns-border);
+    border-radius: 0;
+  }
+  :scope .ns-pagination .ns-pagination__key[data-type][aria-current='page'] {
+    box-shadow: inset 0 -3px 0 currentColor;
+  }
+  :scope .ns-pagination [data-part='actions'] {
+    gap: 0;
+  }
+}

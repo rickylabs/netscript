@@ -1,0 +1,12 @@
+@scope ([data-form-paging='plain']) to ([data-form-paging]) {
+  :scope .ns-pagination .ns-pagination__key[data-type] {
+    border-color: transparent;
+    box-shadow: none;
+  }
+  :scope .ns-pagination .ns-pagination__key[data-type][aria-current='page'] {
+    background: transparent;
+    color: var(--ns-fg);
+    text-decoration: underline 2px;
+    text-underline-offset: .25em;
+  }
+}

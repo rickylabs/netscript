@@ -1,3 +1,4 @@
+import { FORM_RULES } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 /** The shuffle button and its choices load on first use. */
 import {
@@ -111,6 +112,7 @@ export function shuffle(
     const icons = look.settings.icons ?? INITIAL_VALUES.icons;
     next = withSetting(next, 'icons', pick(choices.icons, icons));
   }
+  for (const { name, values } of FORM_RULES) sometimes(name, values, 0.15);
   return next;
 }
 

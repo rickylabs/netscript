@@ -1,0 +1,6 @@
+@scope ([data-form-meters='thick']) to ([data-form-meters]) {
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    height: .75rem;
+    border-radius: 2px;
+  }
+}

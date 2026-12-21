@@ -1,0 +1,48 @@
+@scope ([data-form-checks='cross']) to ([data-form-checks]) {
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox + .ns-checkbox__indicator {
+    border-radius: 0;
+  }
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator {
+    background: var(--ns-card);
+    color: var(--ns-primary-text);
+    border-color: currentColor;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input {
+    border-radius: 0;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked {
+    background: var(--ns-card);
+    color: var(--ns-primary-text);
+    border-color: currentColor;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked + [data-part='indicator'] {
+    background: currentColor;
+    border-radius: 0;
+    rotate: 45deg;
+  }
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator > svg {
+    display: none;
+  }
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator::before {
+    content: '';
+    inline-size: 75%;
+    aspect-ratio: 1;
+    background: linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%);
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked {
+    background: var(--ns-card);
+    border-color: var(--ns-fg);
+  }
+  :scope .ns-choice[data-invalid='true'] .ns-checkbox + .ns-checkbox__indicator,
+  :scope .ns-radio-group[data-state='invalid'] .ns-radio-group__control > input {
+    border-color: var(--ns-destructive);
+  }
+  @media (forced-colors: active) {
+    :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator > svg {
+      display: block;
+    }
+    :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator::before {
+      content: none;
+    }
+  }
+}

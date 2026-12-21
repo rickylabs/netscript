@@ -1,0 +1,10 @@
+@scope ([data-form-menus='band']) to ([data-form-menus]) {
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']) {
+    border-radius: 0;
+    border-inline-start: 3px solid transparent;
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    background: var(--ns-muted);
+    border-inline-start-color: var(--ns-primary-text);
+  }
+}

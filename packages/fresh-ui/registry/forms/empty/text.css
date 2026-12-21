@@ -1,0 +1,7 @@
+@scope ([data-form-empty='text']) to ([data-form-empty]) {
+  :scope .ns-empty-state[data-scope][data-part='root'] {
+    text-align: start;
+    border: 0;
+    padding-inline: 0;
+  }
+}

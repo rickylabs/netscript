@@ -1,0 +1,18 @@
+@scope ([data-form-dates='range']) to ([data-form-dates]) {
+  :scope .ns-calendar button[data-part='day'][data-state] {
+    border-radius: var(--ns-radius-sm);
+  }
+  :scope .ns-calendar button[data-part='day'][data-state][data-range='middle'] {
+    border-radius: 0;
+    background: var(--ns-muted);
+    color: var(--ns-fg);
+  }
+  :scope .ns-calendar button[data-part='day'][data-state][data-range='start'] {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  :scope .ns-calendar button[data-part='day'][data-state][data-range='end'] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+}

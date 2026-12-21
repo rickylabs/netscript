@@ -1,0 +1,39 @@
+/* A badge label between brackets. */
+@scope ([data-form-badges='bracket']) to ([data-form-badges]) {
+  :scope .ns-badge[data-scope='badge'][data-variant] {
+    gap: 0;
+    font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
+    letter-spacing: 0;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) {
+    padding-inline: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ns-tone-text);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong'])::before {
+    content: '[' / '';
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong'])::after {
+    content: ']' / '';
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant][data-emphasis='outline'] {
+    color: var(--ns-muted-fg);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant][data-emphasis='strong'] {
+    border-radius: 0;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant] > .ns-badge__icon {
+    margin-inline: 0.25em 0.5em;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant] > .ns-badge__dot {
+    display: none;
+  }
+}
