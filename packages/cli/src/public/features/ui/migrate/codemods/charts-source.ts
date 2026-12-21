@@ -46,9 +46,12 @@ function replacement(
   }
   // Keep expression evaluation order and comments between attributes.
   const changed = new Map<string, string>();
-  const empty = /^\s*\[\s*\]\s*(?:as\s+const\s*)?$/.test(data.value);
+  // Attribute ranges include the braces. Match syntax with comments blanked out.
+  const expression = (attr: JsxAttribute) =>
+    edits.scan.code.slice(attr.end - 1 - attr.value.length, attr.end - 1).trim();
+  const empty = /^\[\s*\](?:\s*as\s+const)?$/.test(expression(data));
   if (empty && typescript) {
-    changed.set('data', 'data={[] as { label: string; value: number }[]}');
+    changed.set('data', `data={${data.value} as readonly { label: string; value: number }[]}`);
   }
   const extra: string[] = [];
   const title = props.get('title');
@@ -82,7 +85,7 @@ function replacement(
     extra.push("name='label' value='value' form='ring'");
     const total = props.get('total');
     if (total?.kind === 'expression') {
-      const omitted = /^(undefined|null)$/.test(total.value.trim());
+      const omitted = /^(undefined|null|void\s+0)$/.test(expression(total));
       changed.set('total', omitted ? '' : `total={(${total.value})?.toString()}`);
     } else if (total?.kind === 'string') {
       changed.set('total', source.slice(total.start, total.end));

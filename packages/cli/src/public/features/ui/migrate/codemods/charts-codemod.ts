@@ -57,7 +57,9 @@ export const chartsCodemod: AppCodemod = {
           : netscriptJsrSpecifier('charts');
         if (!pinned) target.json.set(['imports', key], specifier);
         for (const { name, changes, before, json } of configs) {
-          if (typeof specifier === 'string' && specifier.startsWith('jsr:' + key)) {
+          if (
+            typeof specifier === 'string' && /^jsr:\/?@netscript\/charts(?:@|\/|$)/.test(specifier)
+          ) {
             includeChartsRelease(json);
           }
           if (json.text !== before) changes.set(name, json.text);

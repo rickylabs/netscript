@@ -115,6 +115,8 @@ Deno.test('chart migration changes only a Fresh release exclusion and respects a
   for (
     const [pin, exclude, add] of [
       [netscriptJsrSpecifier('charts'), ['jsr:@netscript/fresh'], true],
+      ['jsr:/@netscript/charts@1.0.0', ['jsr:@netscript/fresh-ui'], true],
+      ['jsr:@netscript/charts-custom@1.0.0', ['jsr:@netscript/fresh-ui'], false],
       [netscriptJsrSpecifier('charts'), ['jsr:@netscript/fresh', 'jsr:@netscript/charts'], false],
       [netscriptJsrSpecifier('charts'), ['npm:preact'], false],
       ['./packages/charts/mod.ts', ['jsr:@netscript/fresh'], false],
@@ -150,6 +152,10 @@ const view = <>
   <Chart data={[] as const} series={[{ label: 'Sales' }]} title='Sales' />
   <Donut total={readTotal()} data={readRows()} />
   <Donut data={rows} total={undefined} />
+  <Donut data={zero} total={0} />
+  <Donut data={missing} total={/* absent */ null} />
+  <Donut data={pending} total={void 0} />
+  <Donut data={[/* pending */]} />
 </>;`,
     ],
     [
@@ -163,10 +169,14 @@ const view = <Donut data={[]}/>;`,
   assertEquals(migrated.notes, []);
   const result = migrated.files.get('overview.tsx')!;
   assertStringIncludes(result, "title={(title) || 'Chart'} /* monthly */ data=");
-  assertEquals(result.match(/data=\{\[\] as \{ label: string; value: number \}\[\]\}/g)?.length, 2);
+  assertEquals(result.match(/as readonly \{ label: string; value: number \}\[\]/g)?.length, 3);
+  assertStringIncludes(result, 'data={[/* pending */] as readonly');
   assert(!result.includes('.map('));
   assertStringIncludes(result, 'total={(readTotal())?.toString()} data={readRows()}');
   assertStringIncludes(result, "<Share data={rows} title='Chart'");
+  assertStringIncludes(result, '<Share data={zero} total={(0)?.toString()}');
+  assertStringIncludes(result, "<Share data={missing} title='Chart'");
+  assertStringIncludes(result, "<Share data={pending} title='Chart'");
   assertStringIncludes(migrated.files.get('other.jsx')!, "<Share data={[]} title='Chart'");
 });
 
