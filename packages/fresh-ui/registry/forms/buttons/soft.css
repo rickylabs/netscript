@@ -1,0 +1,57 @@
+/* A quiet fill without a line. */
+@scope ([data-form-buttons='soft']) to ([data-form-buttons]) {
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    border-color: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline'] {
+    --ns-btn-fill: var(--ns-muted);
+    background: var(--ns-btn-fill);
+    color: var(--ns-fg);
+  }
+
+  :scope .ns-btn[data-size][data-variant='secondary'] {
+    --ns-btn-fill: var(--ns-primary-subtle);
+    background: var(--ns-btn-fill);
+    color: var(--ns-primary-text);
+  }
+
+  :scope .ns-btn[data-size][data-variant='destructive'] {
+    --ns-btn-fill: var(--ns-destructive-subtle);
+    background: var(--ns-btn-fill);
+    color: var(--ns-destructive-text);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']):hover:not(:disabled):not([aria-disabled='true']) {
+    border-color: transparent;
+    background: color-mix(in oklab, var(--ns-btn-fill), currentColor 7%);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']):active:not(:disabled):not([aria-disabled='true']) {
+    border-color: transparent;
+    background: color-mix(in oklab, var(--ns-btn-fill), currentColor 13%);
+  }
+
+  :scope .ns-button-group:not([data-orientation='vertical']) {
+    gap: 2px;
+  }
+
+  :scope .ns-button-group > .ns-btn[data-size]:not(:first-child) {
+    margin-inline-start: 0;
+  }
+
+  :scope .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+    background: var(--ns-primary);
+    color: var(--ns-primary-fg);
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-hover, var(--ns-hover));
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-active, var(--ns-selected));
+  }
+}

@@ -1,0 +1,6 @@
+@scope ([data-form-empty='dashed']) to ([data-form-empty]) {
+  :scope .ns-empty-state[data-scope][data-part='root'] {
+    border: 2px dashed var(--ns-border-strong);
+    text-align: center;
+  }
+}

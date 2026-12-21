@@ -1,0 +1,60 @@
+/* Numbered tabs with a separate key for each label. */
+@scope ([data-form-tabs='keys']) to ([data-form-tabs]) {
+  :scope :is([data-scope='tabs'][data-part='list'], .ns-toggle-group[data-scope='toggle-group']:not([data-variant='segmented']), .ns-toggle-group[data-variant='segmented'] > [data-part='track']) {
+    display: flex;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    gap: var(--ns-space-1);
+    counter-reset: ns-tab;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ns-space-1-5);
+    margin: 0;
+    border: var(--ns-border-width) solid transparent;
+    box-shadow: none;
+    background: transparent;
+    color: var(--ns-muted-fg);
+    font-family: var(--ns-font-label, var(--ns-font-sans));
+    font-size: var(--ns-text-body, var(--ns-text-sm));
+    cursor: pointer;
+    padding-inline: var(--ns-space-1) var(--ns-space-2);
+    border-radius: 0;
+    font-weight: 400;
+    letter-spacing: 0;
+    counter-increment: ns-tab;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root'])::before {
+    inline-size: 1.7em;
+    block-size: auto;
+    margin: 0;
+    background: var(--ns-muted);
+    color: var(--ns-muted-fg);
+    font-size: 0.86em;
+    line-height: 1.7;
+    text-align: center;
+    content: counter(ns-tab) / '';
+    font-family: var(--ns-font-number, var(--ns-font-mono));
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):hover:not(:disabled, [data-state='active'], [data-selected='true']) {
+    background: var(--ns-hover);
+    color: var(--ns-fg);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true']) {
+    background: var(--ns-primary-subtle);
+    color: var(--ns-primary-text);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true'])::before {
+    background: var(--ns-primary);
+    color: var(--ns-primary-fg);
+  }
+}

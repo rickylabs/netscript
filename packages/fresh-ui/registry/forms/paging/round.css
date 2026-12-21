@@ -1,0 +1,10 @@
+@scope ([data-form-paging='round']) to ([data-form-paging]) {
+  :scope .ns-pagination .ns-pagination__key[data-type] {
+    border-radius: var(--ns-radius-full);
+    border: var(--ns-border-width) solid var(--ns-border);
+  }
+  :scope .ns-pagination .ns-pagination__key[data-type][aria-current='page'] {
+    background: var(--ns-primary);
+    color: var(--ns-primary-fg);
+  }
+}

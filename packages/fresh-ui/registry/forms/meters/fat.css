@@ -1,0 +1,6 @@
+@scope ([data-form-meters='fat']) to ([data-form-meters]) {
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    height: 1.125rem;
+    border-radius: var(--ns-radius-full);
+  }
+}

@@ -1,0 +1,25 @@
+/* Words in the italic of the heading font. */
+@scope ([data-form-badges='italic']) to ([data-form-badges]) {
+  :scope .ns-badge[data-scope='badge'][data-variant] {
+    font: italic var(--ns-weight-body, 400) calc(var(--ns-text-body, var(--ns-text-sm)) * 1.12) / 1.3 var(--ns-font-heading);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) {
+    padding-inline: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ns-tone-text);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant][data-emphasis='outline'] {
+    text-decoration: underline 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 0.3em;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant] > .ns-badge__dot {
+    display: none;
+  }
+}

@@ -1,0 +1,36 @@
+@scope ([data-form-checks='bracket']) to ([data-form-checks]) {
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox + .ns-checkbox__indicator {
+    border-radius: 0;
+    border-block-color: transparent;
+    border-inline-width: 2px;
+  }
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator {
+    background: transparent;
+    color: var(--ns-fg);
+    border-block-color: transparent;
+    border-inline-color: currentColor;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input {
+    border-radius: 0;
+    border-block-color: transparent;
+    border-inline-width: 2px;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked {
+    background: transparent;
+    color: var(--ns-fg);
+    border-block-color: transparent;
+    border-inline-color: currentColor;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked + [data-part='indicator'] {
+    background: var(--ns-fg);
+    border-radius: 0;
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked {
+    background: var(--ns-card);
+    border-color: var(--ns-fg);
+  }
+  :scope .ns-choice[data-invalid='true'] .ns-checkbox + .ns-checkbox__indicator,
+  :scope .ns-radio-group[data-state='invalid'] .ns-radio-group__control > input {
+    border-color: var(--ns-destructive);
+  }
+}

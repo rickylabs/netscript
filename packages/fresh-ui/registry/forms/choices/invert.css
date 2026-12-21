@@ -1,0 +1,29 @@
+@scope ([data-form-choices='invert']) to ([data-form-choices]) {
+  :scope .ns-radio-group .ns-radio-group__option {
+    padding: var(--ns-space-2);
+    box-sizing: border-box;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  :scope .ns-radio-group .ns-radio-group__option {
+    border: var(--ns-border-width) solid var(--ns-border);
+    border-radius: var(--ns-radius-control);
+    background: var(--ns-card);
+  }
+  :scope .ns-radio-group .ns-radio-group__option:has(input:checked) {
+    border-color: var(--ns-primary-text);
+    box-shadow: inset 0 0 0 1px var(--ns-primary-text);
+  }
+  :scope .ns-radio-group .ns-radio-group__option:has(input:checked) {
+    background: var(--ns-fg);
+    color: var(--ns-bg);
+    border-color: var(--ns-fg);
+    box-shadow: none;
+  }
+  :scope .ns-radio-group .ns-radio-group__option:has(input:checked) [data-part='description'] {
+    color: inherit;
+  }
+  :scope .ns-radio-group .ns-radio-group__option:has(input:checked) input:focus-visible {
+    outline-color: var(--ns-bg);
+  }
+}

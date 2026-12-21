@@ -1,0 +1,7 @@
+@scope ([data-form-messages='tint']) to ([data-form-messages]) {
+  :scope :is(.ns-alert[data-scope], .ns-inline-notice[data-scope], .ns-toast, .ns-notification-item) {
+    background: color-mix(in srgb, var(--ns-alert-rule, var(--ns-tone-text, var(--ns-notice-fg, var(--ns-primary-text)))) 7%, var(--ns-card));
+    border-color: transparent;
+    box-shadow: none;
+  }
+}

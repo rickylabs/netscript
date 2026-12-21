@@ -1,0 +1,8 @@
+@scope ([data-form-avatars='serif']) to ([data-form-avatars]) {
+  :scope .ns-avatar[data-scope='avatar'][data-part='root'] {
+    font-family: ui-serif, Georgia, serif;
+    font-weight: bold;
+    font-style: italic;
+    border-radius: 50%;
+  }
+}

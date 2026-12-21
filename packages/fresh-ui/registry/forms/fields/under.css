@@ -1,0 +1,71 @@
+/* Only a line under the value. */
+@scope ([data-form-fields='under']) to ([data-form-fields], .ns-input-group > *) {
+  :scope :is(.ns-input, .ns-select, .ns-textarea, .ns-search, .ns-input-group)[data-scope][data-part='root'] {
+    --ns-input-pad-start: 0px;
+    --ns-input-pad-end: 0px;
+    border-color: transparent;
+    border-block-end-color: var(--ns-input-border);
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  :scope .ns-search[data-scope][data-part='root'],
+  :scope .ns-input-group[data-scope][data-part='root'] {
+    padding-inline: 0;
+  }
+
+  :scope :is(.ns-input, .ns-select, .ns-textarea, .ns-search, .ns-input-group)[data-scope][data-part='root']:where(:hover):where(:not(:focus, :focus-within)):not(:disabled) {
+    border-color: transparent;
+    border-block-end-color: color-mix(in oklab, var(--ns-input-border), var(--ns-fg) 35%);
+  }
+
+  /* The line is the sign of the focus. Forced colors show the outline. */
+  :scope :is(.ns-input, .ns-select, .ns-textarea, .ns-search, .ns-input-group)[data-scope][data-part='root']:is(:focus, :focus-visible, :focus-within) {
+    border-color: transparent;
+    border-block-end-color: var(--ns-ring);
+    outline: 2px solid transparent;
+    outline-offset: 0;
+    box-shadow: 0 1px 0 var(--ns-ring);
+  }
+
+  :scope :is(.ns-input, .ns-select, .ns-textarea)[data-scope][data-part='root'][data-invalid='true'],
+  :scope .ns-input-group[data-scope][data-part='root'][data-state='invalid'] {
+    border-color: transparent;
+    border-block-end-color: var(--ns-destructive);
+  }
+
+  :scope :is(.ns-input, .ns-select, .ns-textarea)[data-scope][data-part='root']:disabled {
+    border-block-end: var(--ns-border-width) dotted var(--ns-border-strong);
+    background-color: transparent;
+  }
+
+  :scope .ns-input-frame {
+    --ns-input-pad-icon: calc(var(--ns-size-icon-md, 16px) + var(--ns-control-gap));
+  }
+
+  :scope .ns-input-frame:has(> [data-part='icon-start']) > .ns-input[data-scope][data-part='root'] {
+    --ns-input-pad-start: var(--ns-input-pad-icon);
+  }
+
+  :scope .ns-input-frame:has(> [data-part='icon-end']) > .ns-input[data-scope][data-part='root'] {
+    --ns-input-pad-end: var(--ns-input-pad-icon);
+  }
+
+  :scope .ns-input-frame > .ns-input-frame__icon[data-part='icon-start'] {
+    inset-inline-start: 0;
+  }
+
+  :scope .ns-input-frame > .ns-input-frame__icon[data-part='icon-end'] {
+    inset-inline-end: 0;
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-label {
+    margin-block-end: 0;
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control > :is(.ns-input, .ns-select)[data-scope],
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control > .ns-input-frame > .ns-input[data-scope] {
+    font-size: calc(var(--ns-text-body) * 1.15);
+  }
+}

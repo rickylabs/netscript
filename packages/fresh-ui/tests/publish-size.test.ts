@@ -150,7 +150,10 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
     'style-bloom': { raw: 24_000, gzip: 5_400 },
     'style-liquid': { raw: 22_000, gzip: 5_000 },
   };
-  const shared = new Set(shipped);
+  const forms = shipped.filter((path) => path.startsWith('registry/forms/'));
+  assertEquals(forms.length, 120);
+  await assertCssBudget(t, 'formsCss', forms, PAYLOAD_BUDGETS.formsCss);
+  const shared = new Set(shipped.filter((path) => !path.startsWith('registry/forms/')));
   for (const item of freshUiRegistryJson.items) {
     const sheets = Object.values(getStyleSheets(item)).map((path) =>
       path.replace(/^packages\/fresh-ui\//, '')

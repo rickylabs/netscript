@@ -1,0 +1,10 @@
+@scope ([data-form-messages='log']) to ([data-form-messages]) {
+  :scope :is(.ns-alert[data-scope], .ns-inline-notice[data-scope], .ns-toast, .ns-notification-item) {
+    border: 0;
+    border-block-end: var(--ns-border-width) solid var(--ns-border);
+    padding-block: var(--ns-space-2);
+    font-family: var(--ns-font-mono);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

@@ -1,0 +1,20 @@
+@scope ([data-form-switches='hair']) to ([data-form-switches]) {
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track {
+    border-radius: var(--ns-radius-full);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track .ns-switch__thumb {
+    border-radius: var(--ns-radius-full);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track {
+    border: 0;
+    background: linear-gradient(var(--ns-border-control), var(--ns-border-control)) center / 100% 3px no-repeat;
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track .ns-switch__thumb {
+    box-shadow: 0 0 0 1px var(--ns-border-control);
+    background: var(--ns-card);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
+    background: var(--ns-primary);
+    box-shadow: 0 0 0 1px var(--ns-primary-text);
+  }
+}

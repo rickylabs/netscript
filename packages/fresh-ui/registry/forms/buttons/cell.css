@@ -1,0 +1,75 @@
+/* The icon stands in a cell of its own. */
+@scope ([data-form-buttons='cell']) to ([data-form-buttons]) {
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    --ns-btn-cell: var(--ns-control-height);
+    --ns-btn-rule: var(--ns-border-strong);
+    --ns-btn-cell-bg: var(--ns-muted);
+    padding-block: 0;
+    overflow: clip;
+    box-shadow: none;
+    transform: none;
+  }
+
+  :scope .ns-btn[data-size]:is([data-size='xs'], [data-size='sm']):is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    --ns-btn-cell: var(--ns-control-height-sm);
+  }
+
+  :scope .ns-btn[data-size][data-size='lg']:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    --ns-btn-cell: var(--ns-control-height-lg);
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline'] {
+    background: var(--ns-card);
+    color: var(--ns-fg);
+    border-color: var(--ns-border-strong);
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    --ns-btn-cell-bg: var(--ns-selected);
+    background: var(--ns-hover);
+    border-color: var(--ns-border-control);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='destructive']) {
+    --ns-btn-rule: color-mix(in srgb, currentColor 36%, transparent);
+    --ns-btn-cell-bg: transparent;
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):not([data-icon='true'], [data-size='icon']):has(> [data-part='icon-start'], > [data-part='spinner']) {
+    padding-inline-start: 0;
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):not([data-icon='true'], [data-size='icon']):has(> [data-part='icon-end']) {
+    padding-inline-end: 0;
+  }
+
+  /* The span around the icon has `display: contents`, so the icon itself is the cell. */
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):not([data-icon='true'], [data-size='icon']) > :is([data-part='icon-start'], [data-part='icon-end']) > * {
+    box-sizing: content-box;
+    align-self: stretch;
+    width: var(--ns-btn-icon);
+    height: auto;
+    padding-inline: calc((var(--ns-btn-cell) - var(--ns-btn-icon)) / 2 - var(--ns-border-width));
+    background: var(--ns-btn-cell-bg);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):not([data-icon='true'], [data-size='icon']) > [data-part='icon-start'] > * {
+    border-inline-end: var(--ns-border-width) solid var(--ns-btn-rule);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):not([data-icon='true'], [data-size='icon']) > [data-part='icon-end'] > * {
+    border-inline-start: var(--ns-border-width) solid var(--ns-btn-rule);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):not([data-icon='true'], [data-size='icon']) > [data-part='spinner'] > * {
+    margin-inline: calc((var(--ns-btn-cell) - var(--ns-btn-icon)) / 2 - var(--ns-border-width));
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-hover, var(--ns-hover));
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-active, var(--ns-selected));
+  }
+}

@@ -1,0 +1,30 @@
+/* A thin line and a flat fill. */
+@scope ([data-form-buttons='line']) to ([data-form-buttons]) {
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    box-shadow: none;
+    transform: none;
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline'] {
+    background: var(--ns-card);
+    color: var(--ns-fg);
+    border-color: var(--ns-border-strong);
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-hover);
+    border-color: var(--ns-border-control);
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-selected);
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-hover, var(--ns-hover));
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-active, var(--ns-selected));
+  }
+}

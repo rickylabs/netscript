@@ -1,0 +1,9 @@
+@scope ([data-form-meters='blocks']) to ([data-form-meters]) {
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    height: .75rem;
+    border-radius: 2px;
+  }
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    mask: repeating-linear-gradient(90deg, black 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+  }
+}

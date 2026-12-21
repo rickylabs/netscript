@@ -1,0 +1,60 @@
+/* Plain buttons for work with the keyboard. `data-shortcut` shows the key of a button. */
+@scope ([data-form-buttons='keys']) to ([data-form-buttons]) {
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    font-family: var(--ns-font-label, var(--ns-font-mono));
+    letter-spacing: 0;
+    box-shadow: none;
+    transform: none;
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']) {
+    background: transparent;
+    color: var(--ns-fg);
+    border-color: var(--ns-border-strong);
+  }
+
+  :scope .ns-btn[data-size][data-variant='secondary'] {
+    color: var(--ns-primary-text);
+  }
+
+  :scope .ns-btn[data-size][data-variant='destructive'] {
+    color: var(--ns-destructive-text);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']):hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-hover);
+    border-color: currentColor;
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']):active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-selected);
+    border-color: currentColor;
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive'])[data-shortcut]::after {
+    content: attr(data-shortcut) / '';
+    font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
+    min-width: 1.6em;
+    margin-inline-end: calc(var(--ns-space-1-5) * -1);
+    padding: 0.2em 0.35em;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-size: 0.86em;
+    font-weight: 400;
+    text-align: center;
+  }
+
+  /* A phone has no keyboard for the keys. */
+  @media (hover: none) and (pointer: coarse) {
+    :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive'])[data-shortcut]::after {
+      content: none;
+    }
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-hover, var(--ns-hover));
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-active, var(--ns-selected));
+  }
+}

@@ -1,0 +1,9 @@
+@scope ([data-form-dialogs='split']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    border-inline-start: var(--ns-space-3) solid var(--ns-muted);
+  }
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) :is([data-part='summary'], .ns-desktop-dialog__copy, [data-part='description']) {
+    border-inline-start: 2px solid var(--ns-border-control);
+    padding-inline-start: var(--ns-space-3);
+  }
+}

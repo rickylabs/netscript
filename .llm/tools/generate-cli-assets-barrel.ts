@@ -15,6 +15,7 @@
 import { TEMPLATE_MANIFEST } from '../../packages/cli/src/kernel/assets/manifest.ts';
 import { freshUiRegistryManifest } from '../../packages/fresh-ui/registry.manifest.ts';
 import { freshUiRegistryJson } from '../../packages/fresh-ui/src/registry/fresh-ui-registry.ts';
+import { FORM_RULES } from '../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import { getStyleSheets } from '../../packages/fresh-ui/src/registry/style-sheets.ts';
 import { PLUGIN_SKELETON_TEMPLATES } from '../../packages/plugin/src/kernel/assets/template-registry.ts';
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './docs/agent-docs-page-carrier.ts';
@@ -210,6 +211,9 @@ export async function readFreshUiRegistryCarriers(): Promise<FreshUiRegistryCarr
     ...new Set(
       [
         ...freshUiRegistryManifest.items.flatMap((item) => item.files.map((file) => file.source)),
+        ...FORM_RULES.flatMap(({ name, values }) =>
+          values.map((value) => `registry/forms/${name}/${value}.css`)
+        ),
         // A style adds its CSS to the component. It has no separate legacy copy target.
         ...freshUiRegistryJson.items.flatMap((item) =>
           Object.values(getStyleSheets(item)).map((path) =>

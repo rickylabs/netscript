@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
+import { fileURLToPath } from 'node:url';
 
 // Issues #2612 (sidebar drawer keyboard/AT), #2629 (busy Button, Spinner box, forced colors) and
 // #2621 (Icon non-scaling stroke and pluggable icon sets), on the real registry owners.
@@ -402,6 +403,39 @@ test('sidebar/desktop-is-never-inert-and-resize-resyncs', async ({ page }, info)
 
   await page.setViewportSize({ width: 390, height: 900 });
   await expectClosedDrawer(page);
+});
+
+test('button/text-icon-and-loading-use-the-same-control-height', async ({ page }, info) => {
+  await openFixture(page, info);
+  // Signal has compact controls. Utility has its own size rules that can mask a base style error.
+  const preset = new URL(
+    '../../../packages/fresh-ui/registry/theme/presets/studio-signal.css',
+    import.meta.url,
+  );
+  await page.addStyleTag({ path: fileURLToPath(preset) });
+  await page.locator('html').evaluate((root) => root.dataset.flavor = 'signal');
+  for (const [size, label] of [['sm', 'Apply'], ['md', 'Save'], ['lg', 'Create']]) {
+    const button = page.getByRole('button', { name: label, exact: true });
+    const height = await page.evaluate((size) => {
+      const measure = document.createElement('div');
+      measure.style.height = size === 'md'
+        ? 'var(--ns-component-button-height)'
+        : `var(--ns-control-height-${size})`;
+      document.body.append(measure);
+      const height = measure.getBoundingClientRect().height;
+      measure.remove();
+      return height;
+    }, size);
+    expect(height).toBeGreaterThan(0);
+    const icon = button.locator('[data-part="icon-start"] > svg');
+    await expect(icon).toBeVisible();
+    await expect(button).toHaveCSS('height', `${height}px`);
+    await icon.evaluate((svg) => svg.style.display = 'none');
+    await expect(button).toHaveCSS('height', `${height}px`);
+    await button.click();
+    await expect(button.locator('.ns-btn__spinner')).toBeVisible();
+    await expect(button).toHaveCSS('height', `${height}px`);
+  }
 });
 
 test('button/loading-keeps-focus-blocks-reactivation-and-keeps-the-icon-slot', async ({

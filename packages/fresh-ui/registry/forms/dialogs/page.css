@@ -1,0 +1,7 @@
+@scope ([data-form-dialogs='page']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    inline-size: min(42rem, 92vw);
+    border-radius: 0;
+    padding: clamp(1rem, 4vw, 3rem);
+  }
+}

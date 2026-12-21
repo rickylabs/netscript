@@ -1,0 +1,5 @@
+@scope ([data-form-dates='rounds']) to ([data-form-dates]) {
+  :scope .ns-calendar button[data-part='day'][data-state] {
+    border-radius: var(--ns-radius-full);
+  }
+}

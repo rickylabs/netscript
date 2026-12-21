@@ -1,0 +1,21 @@
+@scope ([data-form-switches='check']) to ([data-form-switches]) {
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track {
+    border-radius: var(--ns-radius-full);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track .ns-switch__thumb {
+    border-radius: var(--ns-radius-full);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
+    display: grid;
+    place-items: center;
+    background: var(--ns-primary-fg);
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch:checked + .ns-switch__track .ns-switch__thumb::after {
+    content: '';
+    width: 25%;
+    height: 45%;
+    border: solid var(--ns-primary);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-10%) rotate(45deg);
+  }
+}

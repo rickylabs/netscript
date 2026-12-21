@@ -3,7 +3,7 @@
  *
  * CSS growth policy:
  *
- * - `componentCss` is the single global ceiling for every shipped non-theme registry stylesheet,
+ * - `componentCss` is the single global ceiling for the shared component stylesheets,
  *   measured as one joined stylesheet. Theme preset CSS ships in `@netscript/fresh-ui-themes` and
  *   is not part of it.
  * - `chartsCss` and `blocksCss` are modular subsets of `componentCss`: the stylesheets of
@@ -57,6 +57,8 @@ export const PAYLOAD_BUDGETS = {
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
   componentCss: { raw: 442_000, gzip: 64_200 },
+  // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
+  formsCss: { raw: 130_000, gzip: 17_300 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.

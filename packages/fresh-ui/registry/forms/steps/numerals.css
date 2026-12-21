@@ -1,0 +1,15 @@
+@scope ([data-form-steps='numerals']) to ([data-form-steps]) {
+  :scope .ns-stepper[data-scope] > [data-part='step'] > [data-part='indicator'] {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: var(--ns-weight-strong) var(--ns-text-heading)/1 var(--ns-font-heading);
+  }
+  :scope .ns-stepper[data-scope] > [data-part='step'][aria-current] > [data-part='indicator'] {
+    color: var(--ns-primary-text);
+    text-decoration: underline;
+  }
+  :scope .ns-stepper[data-scope] > [data-part='step'][data-status='error'] > [data-part='indicator'] {
+    color: var(--ns-destructive-text);
+  }
+}

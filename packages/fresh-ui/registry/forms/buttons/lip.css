@@ -1,0 +1,59 @@
+/* A thick lower edge. A press takes it away. */
+@scope ([data-form-buttons='lip']) to ([data-form-buttons]) {
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    --ns-btn-lip: var(--ns-border-strong);
+    --ns-btn-lip-depth: max(var(--ns-space-0-5), var(--ns-shadow-control-y, 0px));
+    border-color: var(--ns-btn-lip);
+    box-shadow: 0 var(--ns-btn-lip-depth) 0 var(--ns-btn-lip);
+    transform: none;
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline'] {
+    background: var(--ns-card);
+    color: var(--ns-fg);
+  }
+
+  :scope .ns-btn[data-size][data-variant='secondary'] {
+    --ns-btn-lip: var(--ns-primary-text);
+    background: var(--ns-primary-subtle);
+    color: var(--ns-primary-text);
+  }
+
+  :scope .ns-btn[data-size][data-variant='primary'] {
+    --ns-btn-lip: color-mix(in oklab, var(--ns-primary) 62%, black);
+    border-color: var(--ns-primary);
+  }
+
+  :scope .ns-btn[data-size][data-variant='destructive'] {
+    --ns-btn-lip: color-mix(in oklab, var(--ns-destructive) 62%, black);
+    border-color: var(--ns-destructive);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary']):hover:not(:disabled):not([aria-disabled='true']) {
+    --ns-btn-lip: var(--ns-border-control);
+    border-color: var(--ns-btn-lip);
+  }
+
+  :scope .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-hover);
+  }
+
+  :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):active:not(:disabled):not([aria-disabled='true']) {
+    box-shadow: none;
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(var(--ns-btn-lip-depth));
+    }
+  }
+
+  :scope .ns-btn[data-size]:is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+    box-shadow: none;
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-hover, var(--ns-hover));
+  }
+
+  :scope :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled='true']) {
+    background: var(--ns-button-quiet-active, var(--ns-selected));
+  }
+}
