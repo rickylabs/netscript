@@ -3,11 +3,12 @@
 **Blocked on 2026-12-21.** Issue #2790 belongs to #2789. W1 requires authenticated Lane 8
 evidence, five guarded PG18 runs, the offline Studio matrix with any required fallback,
 transaction handle containment and independent PLAN-EVAL. The [current selector](current.sha256)
-identifies the receipt. A reference to a private measurement still requires verification.
+identifies the receipt. Private verification now resolves the four regenerated Lane 8 artifacts
+and all five guarded baseline runs. The Studio matrix and independent PLAN-EVAL remain open.
 
 ## Scope and provenance
 
-- The integration input is `next` at `1eee3437ef9ea940e085027d0599d00a9808061d`.
+- The integration input is `next` at `71d77082c9379c315034bc2c562f88dc8312835a`.
   The observed `origin/main` was `9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a`. Keep
   `e39d5eb60b90d7bbd59422ff5204988584f60179` as the original proposal's ancestry anchor.
   RFC 0019 pins NetScript 0.0.10 at `56e359733eb824bedc07c656d09ed11fee1586e4`.
@@ -131,6 +132,12 @@ W0 side of the comparison. W10 uses the same workload and policy for five matche
 median throughput at least baseline, steady p99 at most 1.25 times baseline and peak RSS at most
 baseline. CDC reconnect and refresh still require separate delivery and isolation proofs.
 
+All five blocks in the final series met the unchanged drift limit with zero errors, drops or
+cross-tenant responses. An independent trace replay reconciled the client schedule, sample counts,
+hook and cache counters, high-water marks, throughput, nearest-rank latency and medians.
+The manifest identifies every block by digest. The application workload, raw traces and timings
+stay private. This establishes the baseline only. W10 must supply the corresponding Drizzle runs.
+
 ## Measured boundaries and fallbacks
 
 - Deno 2.9.8, Drizzle ORM and Kit **1.0.0-rc.6**, Pulse 0.5.0, minipg 0.4.4. Both exact 1.0.0
@@ -224,7 +231,7 @@ conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/
 proposes the shared rules. There is no release authorization in this record.
 
 The original graph had 46 members and 385 paths. The integration check pins packages, plugins, apps,
-examples, toolchain pins, root manifest and lock to `next` at `1eee3437ef9ea940e085027d0599d00a9808061d`.
+examples, toolchain pins, root manifest and lock to `next` at `71d77082c9379c315034bc2c562f88dc8312835a`.
 This revision has 48 publishable members and 419 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
