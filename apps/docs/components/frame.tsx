@@ -116,6 +116,19 @@ export function ContentsList({ site, page }: FrameProps): VNode | null {
               : <PageLinks site={site} page={page} group={group} />}
           </section>
         ))}
+        {place.section.title === 'Architecture' && (
+          <div class='chapter-links'>
+            <a href={pageAddress(site.baseUrl, 'guides')}>
+              Guide index →
+            </a>
+            <a
+              href={pageAddress(site.baseUrl, 'explore') +
+                '?view=system&scenario=service-placement&scale=map&path=service-placement'}
+            >
+              System explorer ↗
+            </a>
+          </div>
+        )}
       </div>
     </nav>
   );
@@ -223,7 +236,28 @@ export function PageSections({ page }: { page: Page }): VNode {
 }
 
 /** The bar with "On this page" below the header of a phone. */
-export function PageBar({ page }: { page: Page }): VNode {
+export function PageBar({ site, page }: { site: Site; page: Page }): VNode {
+  const place = findGroup(site.contents, page.key);
+  if (place?.section.title === 'Architecture') {
+    return (
+      <nav class='docs-page-bar' aria-label='Architecture'>
+        <BottomSheet
+          name='sections'
+          href='#site-links'
+          title='Architecture'
+          link={
+            <>
+              Architecture / All chapters<Icon name='chevron-down' size={18} />
+            </>
+          }
+        >
+          <div class='docs-menu__groups'>
+            <PageLinks site={site} page={page} group={place.group} />
+          </div>
+        </BottomSheet>
+      </nav>
+    );
+  }
   return (
     <nav class='docs-page-bar' aria-label='On this page'>
       <BottomSheet
