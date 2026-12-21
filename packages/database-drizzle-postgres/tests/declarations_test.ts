@@ -58,7 +58,21 @@ Deno.test('isolated declarations reject unannotated Drizzle/Effect exports and a
     assertEquals(negEffect.code, 1, negEffect.errors);
     assertMatch(negEffect.errors, /TS9010.*isolatedDeclarations/);
 
-    // Positive control: explicitly annotated consumer across ., ./extensions, ./rls, ./effect
+    // Negative control 3: unannotated inferred CDC projection fails TS9010
+    await Deno.writeTextFile(
+      join(cwd, 'negative-realtime.ts'),
+      [
+        `import { defineCdcStreamProjection } from ${
+          JSON.stringify(join(pkg, 'src/realtime/mod.ts'))
+        };`,
+        "export const proj = defineCdcStreamProjection({ space: 'orders', name: 'live', tables: [{ table: 'orders', pkColumns: ['tenant_id', 'id'], tenantColumn: 'tenant_id' }], fields: ['id', 'tenant_id'], routingKey: (r) => `tenant:${String(r.tenant_id ?? '')}` });",
+      ].join('\n'),
+    );
+    const negRealtime = await check('negative-realtime.ts');
+    assertEquals(negRealtime.code, 1, negRealtime.errors);
+    assertMatch(negRealtime.errors, /TS9010.*isolatedDeclarations/);
+
+    // Positive control: explicitly annotated consumer across ., ./extensions, ./rls, ./effect, ./realtime
     await Deno.writeTextFile(
       join(cwd, 'positive.ts'),
       [
@@ -72,9 +86,13 @@ Deno.test('isolated declarations reject unannotated Drizzle/Effect exports and a
         `import { makeNetScriptEffectDbLayer, type EffectDbClient, type EffectLayer } from ${
           JSON.stringify(join(pkg, 'src/effect/mod.ts'))
         };`,
+        `import { defineCdcStreamProjection, type CdcStreamProjection } from ${
+          JSON.stringify(join(pkg, 'src/realtime/mod.ts'))
+        };`,
         `import type { DbError } from '@netscript/database/contracts';`,
         "export const db: PostgresDatabaseDefinition = defineAppDatabase({ target: postgres({ connection: 'postgres://u:p@127.0.0.1:5432/d' }), space: defineDbSpace('s', { schema: {}, extensions: [pgVectorExtension()] }) });",
         "export const layer: EffectLayer<EffectDbClient, DbError> = makeNetScriptEffectDbLayer({ target: 'main', connection: 'postgres://u:p@127.0.0.1:5432/d' });",
+        "export const proj: CdcStreamProjection = defineCdcStreamProjection({ space: 'orders', name: 'live', tables: [{ table: 'orders', pkColumns: ['tenant_id', 'id'], tenantColumn: 'tenant_id' }], fields: ['id', 'tenant_id'], routingKey: (r) => `tenant:${String(r.tenant_id ?? '')}` });",
         'export const role: string = TENANT_ROLE_NAME;',
         'export const setting: string = TENANT_SETTING_KEY;',
       ].join('\n'),
@@ -86,7 +104,7 @@ Deno.test('isolated declarations reject unannotated Drizzle/Effect exports and a
   }
 });
 
-Deno.test('combined Deno doc retains all six entrypoints with @module, zero defaults, and <= 20 exports each', async () => {
+Deno.test('combined Deno doc retains all seven entrypoints with @module, zero defaults, and <= 20 exports each', async () => {
   const manifest = JSON.parse(await Deno.readTextFile(join(pkg, 'deno.json')));
   const entries = Object.values<string>(manifest.exports).sort();
   const result = await new Deno.Command(Deno.execPath(), {
@@ -108,6 +126,7 @@ Deno.test('combined Deno doc retains all six entrypoints with @module, zero defa
     './src/extensions/mod.ts': 15,
     './src/rls/mod.ts': 11,
     './src/effect/mod.ts': 13,
+    './src/realtime/mod.ts': 20,
     './src/testing/mod.ts': 8,
   };
 

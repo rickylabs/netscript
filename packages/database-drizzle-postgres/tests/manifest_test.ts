@@ -5,13 +5,14 @@ import { taglineBytes } from '../../../.llm/tools/validation/check-jsr-tagline-l
 const manifest = JSON.parse(await Deno.readTextFile(new URL('../deno.json', import.meta.url)));
 const root = JSON.parse(await Deno.readTextFile(new URL('../../../deno.json', import.meta.url)));
 
-Deno.test('the check task and publish allowlist cover all six public paths including ./testing', async () => {
+Deno.test('the check task and publish allowlist cover all seven public paths including ./realtime and ./testing', async () => {
   const exports = {
     '.': './mod.ts',
     './migrations': './src/migrations/mod.ts',
     './extensions': './src/extensions/mod.ts',
     './rls': './src/rls/mod.ts',
     './effect': './src/effect/mod.ts',
+    './realtime': './src/realtime/mod.ts',
     './testing': './src/testing/mod.ts',
   };
   assertEquals(manifest.exports, exports);
@@ -41,9 +42,17 @@ Deno.test('the check task and publish allowlist cover all six public paths inclu
 });
 
 Deno.test('workspace publication materializes exact npm catalog pins and preserves exact JSR siblings', () => {
-  const names = ['@effect/sql-pg', '@opentelemetry/api', 'drizzle-orm', 'effect', 'zod'];
+  const names = [
+    '@drizzle-team/minipg',
+    '@effect/sql-pg',
+    '@opentelemetry/api',
+    'drizzle-orm',
+    'drizzle-pulse',
+    'effect',
+    'zod',
+  ];
   const siblings = Object.fromEntries(
-    ['database', 'database-drizzle', 'telemetry'].map(
+    ['database', 'database-drizzle', 'kv', 'telemetry'].map(
       (name) => ['@netscript/' + name, 'jsr:@netscript/' + name + '@' + root.version],
     ),
   );

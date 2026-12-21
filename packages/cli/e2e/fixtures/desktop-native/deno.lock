@@ -267,6 +267,7 @@
         "dependencies": [
           "jsr:@netscript/database-drizzle@0.0.12",
           "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/telemetry@0.0.12"
         ]
       },

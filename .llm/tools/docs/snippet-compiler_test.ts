@@ -9,7 +9,7 @@ import type { SnippetProcessResult } from './snippet-process.ts';
 
 const repositoryRoot = dirname(dirname(dirname(dirname(fromFileUrl(import.meta.url)))));
 const fixtureRoot = join(repositoryRoot, '.llm/tools/docs/fixtures');
-const expectedCatalogCount = 57;
+const expectedCatalogCount = 59;
 
 async function compileFixture(name: string) {
   const analysis = await analyzeSnippetSite(join(fixtureRoot, name, 'docs/site'), {
