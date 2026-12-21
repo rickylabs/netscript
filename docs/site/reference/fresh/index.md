@@ -28,6 +28,7 @@ sub-path.
 | `@netscript/fresh/ai`           | `./src/runtime/ai/mod.ts`           | [Durable-chat connections, One-Projection Law A2UI/MCP-App folding, history redaction, and proxies](#netscriptfreshai).          |
 | `@netscript/fresh/ai/sandbox`   | `./src/runtime/ai/sandbox.ts`       | [Two-origin MCP Apps sandbox proxy, server-held invocation grants, and A2UI action/approval handlers](#netscriptfreshaisandbox). |
 | `@netscript/fresh/query`        | `./src/application/query/mod.ts`    | [Island TanStack Query hooks](#netscriptfreshquery).                                                                             |
+| `@netscript/fresh/query/ssr` | `./src/application/query-ssr/mod.ts` | [Request-scoped loader queries](#netscriptfreshqueryssr). |
 | `@netscript/fresh/interactive`  | `./src/runtime/interactive/mod.ts`  | [Suspense promise helpers](#netscriptfreshinteractive).                                                                          |
 | `@netscript/fresh/vite`         | `./src/application/vite/vite.ts`    | [NetScript Fresh Vite plugin](#netscriptfreshvite).                                                                              |
 | `@netscript/fresh/testing`      | `./src/testing/mod.ts`              | [Test fixtures](#netscriptfreshtesting).                                                                                         |
@@ -631,6 +632,28 @@ TanStack Query hooks and hydration helpers scoped to Fresh islands.
 | `QueryIslandProps`           | interface  | Props for the `QueryIsland` wrapper.                               |
 | `QueryJsonValue`             | type alias | JSON-compatible value accepted by island query hydration helpers.  |
 | `QueryKey`                   | type alias | Stable query key shape used by NetScript Fresh query wrappers.     |
+
+## `@netscript/fresh/query/ssr`
+
+Each loader owns a query cache. See [loader cancellation](/web-layer/query/#limit-the-lifetime-of-loader-queries).
+
+### Functions and components
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `createSsrQueryClient` | function | `createSsrQueryClient(options?): SsrQueryClient` | Create a request client and dispose it with `await using` or `dispose()`. |
+| `withSsrQueryClient` | function | `withSsrQueryClient(options?, run): Promise<TResult>` | Run a loader and dispose its client even when it throws. |
+
+### Types
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `SsrQueryClient` | type | Request client with a cancellation signal and asynchronous disposal. |
+| `SsrQueryClientOptions` | interface | Parent signal, deadline, freshness, cache retention, and serializer settings. |
+| `SsrQueryFnClient` | type | TanStack client passed to a query function. |
+| `DehydrateQueryClientOptions` | interface | Serializer settings and optional metadata and mutation inclusion. |
+| `DehydratedStateCodec` | type | Wire format identifier for serialized query data. |
+| `HydrateFromDehydratedOptions` | interface | Serializer settings for restoring query data. |
 
 ## `@netscript/fresh/interactive`
 
