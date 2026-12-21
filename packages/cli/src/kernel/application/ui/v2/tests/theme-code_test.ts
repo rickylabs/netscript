@@ -1,5 +1,11 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { TEXT_FONT_IDS, THEME_FONT_IDS, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
+import {
+  COMPONENT_FORMS,
+  FORM_NAMES,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
+  TOKEN_PRESETS,
+} from '@netscript/fresh-ui/token-config';
 import { createUiThemeCommand } from '../../../../../public/features/ui/apply/theme-ui-command.ts';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
@@ -560,6 +566,114 @@ Deno.test('apply accepts local JSON and fragment links, and rejects invalid edit
   assertEquals(deps.fs.getFiles(), before);
 });
 
+for (const command of ['init', 'ui:apply']) {
+  Deno.test(`${command} keeps the theme base on a first install with component forms`, async () => {
+    const fs = new MemoryFileSystemAdapter();
+    const root = '/workspace/apps/demo';
+    await fs.writeFile(`${root}/deno.json`, '{}');
+    await fs.createDir(`${root}/routes`);
+    const deps = { fs, tokenEngine };
+    const preset = 'ns2_studio-cloud.buttons-keys';
+    if (command === 'init') {
+      await applyInitPreset(
+        { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset },
+        deps,
+      );
+    } else {
+      await applyUiPreset({ root, preset }, deps);
+    }
+    const styles = () => fs.readFile(`${root}/assets/styles.css`);
+    const plain = await app('ns2_studio-cloud');
+    const base = await plain.deps.fs.readFile('/app/assets/styles.css');
+    for (
+      const rule of ["@import 'tailwindcss'", './tokens.css', './theme-bridge.css', '@layer base']
+    ) {
+      assertStringIncludes(base, rule);
+    }
+    const first = await styles();
+    assert(first.startsWith(base + '/* netscript:component-forms */'));
+    assertStringIncludes(first, "[data-form-buttons='keys']");
+    await applyUiPreset({ root, preset }, deps);
+    assertEquals(await styles(), first);
+    await applyUiPreset({ root, preset: 'ns2_studio-cloud' }, deps);
+    assertEquals(await styles(), base);
+  });
+}
+
+Deno.test('component forms round trip through the app without a brand block, and only selected sheets ship', async () => {
+  const { deps, apply, read, css, config } = await app();
+  const { fs } = deps;
+  const styles = '/app/assets/styles.css';
+  const preset = '/app/assets/theme-preset.json';
+  const original = await css();
+  const tail = '.my-button { color: inherit; }\n';
+  const initial = await fs.readFile(styles) + tail;
+  await fs.writeFile(styles, initial);
+  for (let i = 0; i < 8; i++) {
+    const forms = Object.fromEntries(
+      FORM_NAMES.map((name) => [name, COMPONENT_FORMS[name][i % COMPONENT_FORMS[name].length]]),
+    );
+    const code = 'ns2_studio-utility.' +
+      Object.entries(forms).map(([name, value]) => name + '-' + value).join('.');
+    await apply(code);
+    assertEquals((await read()).code, code);
+    assertEquals((await config()).settings, forms);
+    assertEquals(JSON.parse(await fs.readFile(preset)).forms, forms);
+    assertEquals(await css(), original);
+    const sheet = await fs.readFile(styles);
+    assert(sheet.endsWith(tail));
+    assertEquals(sheet.match(/@scope /g)?.length, FORM_NAMES.length);
+    for (const [name, value] of Object.entries(forms)) {
+      assertStringIncludes(sheet, `@scope ([data-form-${name}='${value}'])`);
+    }
+  }
+  const current = (await read()).code;
+  await buildAppTokens({ root: '/app' }, deps);
+  assertEquals((await read()).code, current);
+  await apply('ns2_studio-utility');
+  assertEquals(await fs.readFile(styles), initial);
+  assertEquals(JSON.parse(await fs.readFile(preset)).forms, undefined);
+});
+Deno.test('ui:theme merges, previews and clears forms without overwriting local CSS', async () => {
+  const { deps, read, apply } = await app();
+  const { fs } = deps;
+  const styles = '/app/assets/styles.css';
+  const original = await fs.readFile(styles);
+  const root = '/app';
+  const first = await applyBrandTheme({ root, buttons: 'keys', scheme: 'light' }, deps);
+  assert(first.formsChanged);
+  assert(first.warnings.some((warning) => warning.includes('data-form-')));
+  const after = await fs.readFile(styles);
+  assertStringIncludes(after, "[data-form-buttons='keys']");
+  assertEquals((await applyBrandTheme({ root, buttons: 'keys' }, deps)).changed, false);
+  await applyBrandTheme({ root, buttons: 'lip', dryRun: true }, deps);
+  assertEquals(await fs.readFile(styles), after);
+  assertEquals((await read()).code, 'ns2_studio-utility.scheme-light.buttons-keys');
+  await applyBrandTheme({ root, buttons: 'lip', meters: 'ruler', density: 'dense' }, deps);
+  assertEquals(
+    (await read()).code,
+    'ns2_studio-utility.scheme-light.density-dense.buttons-lip.meters-ruler',
+  );
+  assert(!(await fs.readFile(styles)).includes("[data-form-buttons='keys']"));
+  await apply('studio-cloud');
+  assertEquals(
+    (await read()).code,
+    'ns2_studio-cloud.scheme-light.density-dense.buttons-lip.meters-ruler',
+  );
+  await applyBrandTheme({ root, reset: true }, deps);
+  assertEquals((await read()).code, 'ns2_studio-cloud');
+  assertEquals(await fs.readFile(styles), original);
+  const malformed = original + '/* netscript:component-forms */\n.app {}';
+  await fs.writeFile(styles, malformed);
+  await assertRejects(
+    () => applyBrandTheme({ root, buttons: 'lip', primary: '#aabbcc' }, deps),
+    Error,
+    'Malformed component form markers',
+  );
+  assertEquals(await fs.readFile(styles), malformed);
+  assertEquals((await read()).code, 'ns2_studio-cloud');
+});
+
 Deno.test('a theme code, ui:theme and ui:apply share one runtime module and one record', async () => {
   const { deps, apply, read, config, css } = await app();
   const { fs } = deps;
@@ -662,4 +776,37 @@ Deno.test('invalid chart choices and a collision in the lib alias leave the app 
   );
   await assertRejects(() => apply('ns2_tonal.chart-readout-note'), Error, 'code/theme/settings.ts');
   assertEquals(fs.getFiles(), before);
+});
+
+Deno.test('chart and component forms keep independent files through edits and reset', async () => {
+  const { deps, apply, read, css } = await app();
+  const root = '/app';
+  const runtime = () => deps.fs.readFile('/app/lib/theme/settings.ts');
+  const styles = () => deps.fs.readFile('/app/assets/styles.css');
+  const original = [await css(), await runtime(), await styles()];
+  const code = 'ns2_studio-utility.icons-sharp.chart-time-bars.buttons-lip';
+  await apply(code);
+  assertEquals(await read(), { code, notes: [] });
+  assertEquals(await css(), original[0]);
+  assertStringIncludes(await runtime(), "time: 'bars'");
+  const lip = await styles();
+  assertStringIncludes(lip, "[data-form-buttons='lip']");
+
+  const chart = await applyBrandTheme({ root, chart: ['time=line'] }, deps);
+  assertEquals([chart.cssChanged, chart.presetChanges, chart.formsChanged], [false, [], false]);
+  assertEquals(await styles(), lip);
+  const line = await runtime();
+  assertStringIncludes(line, "time: 'line'");
+
+  const buttons = await applyBrandTheme({ root, buttons: 'keys' }, deps);
+  assertEquals(buttons.runtimeFile, undefined);
+  assertEquals(buttons.presetChanges, ['forms']);
+  assertEquals(await runtime(), line);
+  assertStringIncludes(await styles(), "[data-form-buttons='keys']");
+  assertEquals((await read()).code, 'ns2_studio-utility.icons-sharp.chart-time-line.buttons-keys');
+  assertEquals(await css(), original[0]);
+
+  await applyBrandTheme({ root, reset: true }, deps);
+  assertEquals((await read()).code, 'ns2_studio-utility');
+  assertEquals([await css(), await runtime(), await styles()], original);
 });

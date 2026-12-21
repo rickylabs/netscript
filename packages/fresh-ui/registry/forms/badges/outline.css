@@ -1,0 +1,34 @@
+/* A fine line and a point in the color of the state. */
+@scope ([data-form-badges='outline']) to ([data-form-badges]) {
+  :scope .ns-badge[data-scope='badge'][data-variant] {
+    --ns-badge-mark: var(--ns-tone);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='muted']) {
+    --ns-badge-mark: var(--ns-tone-text);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) {
+    border-color: var(--ns-border-strong);
+    background: transparent;
+    color: var(--ns-fg);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant][data-emphasis='outline'] {
+    border-color: currentColor;
+    color: var(--ns-tone-text);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) > .ns-badge__dot:not(.ns-badge__icon + *) {
+    display: block;
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: min(var(--ns-radius-control), 3px);
+    background: var(--ns-badge-mark);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) > .ns-badge__icon {
+    color: var(--ns-tone-text);
+  }
+}

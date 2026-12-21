@@ -10,6 +10,7 @@ export interface AppTheme {
     readonly flavor: string | null;
     /** Mode for a visitor who has not chosen one. Without it, the device decides. */
     readonly scheme?: string;
+    readonly forms?: Readonly<Record<string, string>>;
   };
   readonly label: string;
   readonly fontImports: readonly string[];
@@ -38,6 +39,7 @@ interface ConfiguredPreset {
   readonly flavor: string | null;
   readonly fontImports?: readonly string[];
   readonly scheme?: string;
+  readonly forms?: Readonly<Record<string, string>>;
 }
 
 /** Production routes depend only on the configured preset and font requests. */

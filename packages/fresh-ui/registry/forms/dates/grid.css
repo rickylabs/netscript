@@ -1,0 +1,6 @@
+@scope ([data-form-dates='grid']) to ([data-form-dates]) {
+  :scope .ns-calendar button[data-part='day'][data-state] {
+    border-radius: 0;
+    box-shadow: inset 0 0 0 1px var(--ns-border);
+  }
+}

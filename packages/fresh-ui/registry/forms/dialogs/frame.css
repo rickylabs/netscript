@@ -1,0 +1,7 @@
+@scope ([data-form-dialogs='frame']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    outline: 2px solid var(--ns-border-control);
+    outline-offset: -6px;
+    border-radius: 0;
+  }
+}

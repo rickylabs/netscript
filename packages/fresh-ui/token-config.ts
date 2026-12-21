@@ -91,3 +91,10 @@ export {
   type ThemeSettingRule,
   type ThemeSettings,
 } from './src/tokens/theme/theme-code.ts';
+export {
+  COMPONENT_FORMS,
+  type ComponentForms,
+  componentForms,
+  FORM_NAMES,
+  type FormName,
+} from './src/tokens/theme/component-forms.ts';

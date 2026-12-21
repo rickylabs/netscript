@@ -55,6 +55,8 @@ export const PAYLOAD_BUDGETS = {
   //   426,544 -> 441,256 raw and 60,096 -> 63,999 gzip.
   // #3088 moves charts out of the registry. The remaining CSS measures 425,026 raw / 61,767 gzip.
   componentCss: { raw: 426_000, gzip: 61_800 },
+  // #2412. The 120 optional forms load on demand. An app copies only the selected sheets.
+  formsCss: { raw: 114_000, gzip: 10_000 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw

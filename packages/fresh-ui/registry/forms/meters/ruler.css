@@ -1,0 +1,12 @@
+@scope ([data-form-meters='ruler']) to ([data-form-meters]) {
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    height: .75rem;
+    border-radius: 0;
+  }
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--ns-card) calc(10% - 1px) 10%) left bottom / 100% 55% no-repeat;
+  }
+}

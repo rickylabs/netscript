@@ -1,0 +1,6 @@
+@scope ([data-form-dialogs='plain']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    border: var(--ns-border-width) solid var(--ns-border);
+    box-shadow: none;
+  }
+}

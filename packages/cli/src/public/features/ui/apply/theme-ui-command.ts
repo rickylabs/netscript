@@ -1,4 +1,9 @@
-import type { ChartChoices } from '@netscript/fresh-ui/token-config';
+import {
+  type ChartChoices,
+  COMPONENT_FORMS,
+  FORM_NAMES,
+  type FormName,
+} from '@netscript/fresh-ui/token-config';
 import type { BrandThemeInput } from '@netscript/fresh-ui/tokens';
 import { Command } from '@cliffy/command';
 import {
@@ -20,6 +25,11 @@ export interface UiThemeCommandDependencies {
 /** The settings of `ui:theme`, with the names of a theme code. The generator checks the values. */
 type SingleSetting = Exclude<keyof UiThemeSettings, keyof ChartChoices>;
 const SETTING_OPTIONS: Readonly<Record<SingleSetting, readonly [string, string]>> = {
+  ...Object.fromEntries(
+    FORM_NAMES.map(
+      (name) => [name, ['form', `Form of ${name} (${COMPONENT_FORMS[name].join(', ')})`]],
+    ),
+  ) as Record<FormName, [string, string]>,
   primary: ['color', 'Brand color (opaque hex, CSS name, rgb(), hsl() or oklch())'],
   'primary-dark': [
     'color',
@@ -71,7 +81,7 @@ const SETTING_OPTIONS: Readonly<Record<SingleSetting, readonly [string, string]>
 
 // The parser supplies a string for each flag except the repeatable chart choice.
 type ThemeFlags = Partial<
-  Record<Exclude<keyof BrandThemeInput, 'existingCss' | 'preset'> | 'scheme', string>
+  Record<Exclude<keyof BrandThemeInput, 'existingCss' | 'preset'> | 'scheme' | FormName, string>
 >;
 
 interface UiThemeCommandOptions extends ThemeFlags {
@@ -90,7 +100,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const command = new Command()
     .name('ui:theme')
     .description(
-      'Set colors, start mode, fonts, shape, density, icons and charts. Check contrast against WCAG AA',
+      'Set colors, start mode, fonts, shape, density, component forms, icons and charts. Check contrast against WCAG AA',
     );
   for (const [name, [value, description]] of Object.entries(SETTING_OPTIONS)) {
     command.option(`--${name} <${value}:string>`, description);
@@ -117,13 +127,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         app: options.app,
       });
       const names = Object.keys(SETTING_OPTIONS) as SingleSetting[];
-      // Cliffy omits empty string arguments. Preserve an explicitly empty scale so the
+      // Cliffy omits empty string arguments. Preserve an explicitly empty scale or form so the
       // generator can reject it, including when both names for corners were passed.
       const args = command.getRawArgs();
       const settings: UiThemeSettings = Object.fromEntries(
         names.map((name) => {
           const scale = name === 'corners' || name.endsWith('-corners') || name === 'radius';
-          const supplied = scale && (args.includes(`--${name}`) || args.includes(`--${name}=`));
+          const supplied = (scale || Object.hasOwn(COMPONENT_FORMS, name)) &&
+            (args.includes(`--${name}`) || args.includes(`--${name}=`));
           return [name, options[settingProperty(name)] ?? (supplied ? '' : undefined)];
         }),
       );
@@ -150,6 +161,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               runtimeFile: result.runtimeFile,
               icons: result.icons,
               cssChanged: result.cssChanged,
+              formsChanged: result.formsChanged,
               presetChanged: result.presetChanges.length > 0,
               presetChanges: result.presetChanges,
               dryRun: result.dryRun,
@@ -206,6 +218,10 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.presetChanges.includes('fontImports')) {
         print(`${mode} font stylesheet URLs in ${result.presetTarget}.`);
       }
+      if (result.presetChanges.includes('forms')) {
+        print(`${mode} the component forms in ${result.presetTarget}.`);
+      }
+      if (result.formsChanged) print(`${mode} the component forms in styles.css.`);
       if (result.runtimeFile) print(`${mode} icon and chart settings in ${result.runtimeFile}.`);
       if (options.icons || options.chart || result.runtimeFile) print(`  icons: ${result.icons}`);
       if (!result.changed) print('No theme changes needed.');

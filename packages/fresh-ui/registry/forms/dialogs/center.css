@@ -1,0 +1,13 @@
+@scope ([data-form-dialogs='center']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    text-align: center;
+  }
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) :is([data-part='footer'], .ns-desktop-dialog__actions) {
+    justify-content: center;
+  }
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) > [data-part='header'] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+}

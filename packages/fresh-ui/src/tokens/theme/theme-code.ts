@@ -8,6 +8,7 @@
  * @module
  */
 import { CHART_RULES, type ChartChoices } from './chart-settings.ts';
+import { type ComponentForms, FORM_RULES } from './component-forms.ts';
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { TEXT_FONT_IDS, THEME_FONT_IDS } from './font-catalog.ts';
 import {
@@ -42,7 +43,7 @@ export const THEME_CODE_PREFIX = 'ns2_';
 export const THEME_CODE_MAX_LENGTH = 1_200;
 
 /** Settings of an application that differ from its theme. Each name is the same in the code. */
-export interface ThemeSettings extends ChartChoices {
+export interface ThemeSettings extends ChartChoices, ComponentForms {
   /** Brand color, as a hex code with six digits. */
   readonly primary?: string;
   /** Brand color in dark mode, as a hex code with six digits. */
@@ -115,7 +116,10 @@ export interface ThemeSettingRule {
 }
 
 const RULES: Readonly<
-  Record<Exclude<ThemeSettingName, keyof ChartChoices>, Omit<ThemeSettingRule, 'name'>>
+  Record<
+    Exclude<ThemeSettingName, keyof ChartChoices | keyof ComponentForms>,
+    Omit<ThemeSettingRule, 'name'>
+  >
 > = {
   primary: {},
   'primary-dark': {},
@@ -149,6 +153,7 @@ const RULES: Readonly<
 export const THEME_SETTINGS: readonly ThemeSettingRule[] = [
   ...(Object.keys(RULES) as (keyof typeof RULES)[]).map((name) => ({ name, ...RULES[name] })),
   ...CHART_RULES,
+  ...FORM_RULES,
 ];
 
 /** A theme code that cannot be read. The message names the part and what it can be. */

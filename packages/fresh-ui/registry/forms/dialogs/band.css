@@ -1,0 +1,5 @@
+@scope ([data-form-dialogs='band']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    border-block-start: var(--ns-space-1-5) solid var(--ns-primary-text);
+  }
+}

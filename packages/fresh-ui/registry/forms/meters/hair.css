@@ -1,0 +1,9 @@
+@scope ([data-form-meters='hair']) to ([data-form-meters]) {
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    height: 2px;
+    border-radius: 0;
+  }
+  :scope .ns-progress[data-scope] .ns-progress__track[data-part] {
+    box-shadow: 0 0 0 2px var(--ns-card);
+  }
+}

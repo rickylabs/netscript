@@ -1,0 +1,8 @@
+@scope ([data-form-steps='pips']) to ([data-form-steps]) {
+  :scope .ns-stepper[data-scope] > [data-part='step'] > [data-part='indicator'] {
+    border-radius: 50%;
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+    font-size: var(--ns-text-xs);
+  }
+}

@@ -1,0 +1,18 @@
+@scope ([data-form-menus='index']) to ([data-form-menus]) {
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']) {
+    counter-increment: ns-item;
+    border-radius: 0;
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    text-decoration: underline;
+    text-underline-offset: .25em;
+  }
+  :scope .ns-menu-items__content {
+    counter-reset: ns-item;
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item'])::before {
+    content: counter(ns-item, decimal-leading-zero) / '';
+    font-family: var(--ns-font-number, var(--ns-font-mono));
+    font-size: var(--ns-text-xs);
+  }
+}

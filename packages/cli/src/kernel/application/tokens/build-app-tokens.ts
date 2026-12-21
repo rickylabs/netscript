@@ -1,3 +1,4 @@
+import { type ComponentForms, componentForms } from '@netscript/fresh-ui/token-config';
 import { TOKEN_OVERRIDE_FILE, TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
 import {
   type AppTokenDependencies,
@@ -32,19 +33,25 @@ export async function isHeadlessProject(
   return false;
 }
 
-/** The mode for a visitor who has not chosen one, as the theme metadata of an app records it. */
-export async function readStartMode(
+/** Start mode and component forms survive a token rebuild without a brand block. */
+export async function readAppPreferences(
   presetPath: string,
   fs: AppTokenDependencies['fs'],
-): Promise<'light' | 'dark' | undefined> {
-  if (!await fs.exists(presetPath)) return undefined;
+): Promise<{ scheme?: 'light' | 'dark'; forms?: ComponentForms }> {
+  if (!await fs.exists(presetPath)) return {};
+  let record;
   try {
-    const { scheme } = JSON.parse(await fs.readFile(presetPath));
-    return scheme === 'light' || scheme === 'dark' ? scheme : undefined;
+    record = JSON.parse(await fs.readFile(presetPath));
   } catch {
     // The token build replaces a file that cannot be read.
-    return undefined;
+    return {};
   }
+  const scheme = record?.scheme;
+  const forms = componentForms(record?.forms ?? {});
+  return {
+    ...(scheme === 'light' || scheme === 'dark' ? { scheme } : {}),
+    ...(Object.keys(forms).length ? { forms } : {}),
+  };
 }
 
 /** Validate the entire build and prove every path before replacing generated application assets. */
@@ -140,10 +147,9 @@ export async function buildAppTokens(
   }
   const presetIndex = outputFiles.indexOf(TOKEN_PRESET_FILE);
   if (presetIndex !== -1) {
-    // The start mode belongs to the app. No token holds it, so a build would drop it.
-    const scheme = await readStartMode(resolvedOutputs[presetIndex].path, fs);
-    if (scheme || Object.keys(own).length > 0) {
-      const rebuilt = { ...JSON.parse(contents[presetIndex]), scheme, ...own };
+    const preferences = await readAppPreferences(resolvedOutputs[presetIndex].path, fs);
+    if (Object.keys(preferences).length || Object.keys(own).length) {
+      const rebuilt = { ...JSON.parse(contents[presetIndex]), ...preferences, ...own };
       contents[presetIndex] = `${JSON.stringify(rebuilt, null, 2)}\n`;
     }
   }

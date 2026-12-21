@@ -1,0 +1,8 @@
+@scope ([data-form-switches='square']) to ([data-form-switches]) {
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track {
+    border-radius: 2px;
+  }
+  :scope .ns-choice[data-scope='switch'] .ns-switch + .ns-switch__track .ns-switch__thumb {
+    border-radius: 2px;
+  }
+}

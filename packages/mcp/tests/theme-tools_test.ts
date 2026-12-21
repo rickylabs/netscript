@@ -24,9 +24,9 @@ Deno.test('theme tools return every document and an intact preview even under sm
   const themes = listThemeDocuments();
   assertEquals(response?.result?.structuredContent, { themes });
   for (const doc of themes) {
-    const settings = { primary: '#0f7a5a', icons: 'sharp' };
+    const settings = { primary: '#0f7a5a', icons: 'sharp', buttons: 'lip', meters: 'ruler' };
     const document = buildTheme(doc, settings);
-    const code = 'ns2_' + doc.theme + '.primary-0f7a5a.icons-sharp';
+    const code = 'ns2_' + doc.theme + '.primary-0f7a5a.icons-sharp.buttons-lip.meters-ruler';
     for (const base of [doc, doc.theme, code]) {
       const reply = await call('build_theme', { base, settings });
       assertEquals(reply?.result?.structuredContent, {
@@ -48,6 +48,7 @@ Deno.test('MCP rejects invalid versions, settings, unknown themes and arbitrary 
       { base: 'pixel', settings: { gray: 'hue-360' } },
       { base: 'bloom', settings: { primary: 123 } },
       { base: 'glass', settings: { other: 'value' } },
+      { base: 'bloom', settings: { buttons: 'ruler' } },
       { base: { version: 1, theme: 'bloom', settings: {} } },
       {
         base: { version: 2, theme: 'bloom', settings: { primary: '123' } },

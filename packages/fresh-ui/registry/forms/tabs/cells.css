@@ -1,0 +1,67 @@
+/* Joined cells. The chosen one has a line at its upper edge. */
+@scope ([data-form-tabs='cells']) to ([data-form-tabs]) {
+  :scope :is([data-scope='tabs'][data-part='list'], .ns-toggle-group[data-scope='toggle-group']:not([data-variant='segmented']), .ns-toggle-group[data-variant='segmented'] > [data-part='track']) {
+    display: flex;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    gap: 0;
+    inline-size: fit-content;
+    border: var(--ns-border-width) solid var(--ns-border-strong);
+    border-radius: var(--ns-radius-control);
+    background: var(--ns-card);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ns-space-1-5);
+    margin: 0;
+    border: var(--ns-border-width) solid transparent;
+    box-shadow: none;
+    background: transparent;
+    color: var(--ns-muted-fg);
+    font-family: var(--ns-font-sans);
+    font-size: var(--ns-text-body, var(--ns-text-sm));
+    cursor: pointer;
+    padding-inline: var(--ns-space-3);
+    border-width: 0;
+    border-radius: 0;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true'])::before {
+    content: none;
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):not(:first-child) {
+    border-inline-start: var(--ns-border-width) solid var(--ns-border-strong);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):first-child {
+    border-start-start-radius: calc(var(--ns-radius-control) - var(--ns-border-width));
+    border-end-start-radius: calc(var(--ns-radius-control) - var(--ns-border-width));
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):last-child {
+    border-start-end-radius: calc(var(--ns-radius-control) - var(--ns-border-width));
+    border-end-end-radius: calc(var(--ns-radius-control) - var(--ns-border-width));
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):hover:not(:disabled, [data-state='active'], [data-selected='true']) {
+    background: var(--ns-hover);
+    color: var(--ns-fg);
+  }
+
+  :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true']) {
+    background: var(--ns-selected);
+    color: var(--ns-fg);
+    box-shadow: inset 0 2px 0 var(--ns-primary-text);
+  }
+
+  :scope .ns-toggle[data-selected] .ns-toggle-group__count {
+    color: inherit;
+    opacity: 1;
+  }
+}

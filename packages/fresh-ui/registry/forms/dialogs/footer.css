@@ -1,0 +1,10 @@
+@scope ([data-form-dialogs='footer']) to ([data-form-dialogs]) {
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) {
+    box-shadow: var(--ns-shadow-lg);
+  }
+  :scope :is(.ns-alert-dialog, .ns-desktop-dialog__surface, [data-scope='dialog'][data-part='content']:not([data-side])) :is([data-part='footer'], .ns-desktop-dialog__actions) {
+    border-block-start: var(--ns-border-width) solid var(--ns-border);
+    background: var(--ns-muted);
+    padding: var(--ns-space-3);
+  }
+}

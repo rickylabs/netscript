@@ -1,0 +1,9 @@
+@scope ([data-form-avatars='none']) to ([data-form-avatars]) {
+  :scope .ns-avatar[data-scope='avatar'][data-part='root'] {
+    border: 0;
+    background: transparent;
+    color: var(--ns-fg);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
