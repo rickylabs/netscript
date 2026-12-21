@@ -202,7 +202,7 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   const effective = (id: string) => {
     const preset = catalog.presets.find((p) => p.id === id)!;
     return {
-      radius: preset.values['radius-control'],
+      radius: preset.radius!,
       font: preset.values['font-sans'].replace(/["']/g, '').replace(/\s*,\s*/g, ','),
     };
   };

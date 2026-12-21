@@ -5,7 +5,7 @@
  *
  * @module
  */
-import Color from 'npm:colorjs.io@0.5.2';
+import { leastContrast } from '../../../packages/fresh-ui/src/tokens/theme/contrast-shades.ts';
 import {
   resolveCssColorExpression,
   sourceOver,
@@ -42,7 +42,7 @@ const PLAIN: Readonly<Record<string, string>> = {
   border: 'oklch(0.75 0 0)',
   'border-subtle': 'oklch(0.9 0 0)',
 };
-const color = (value: string): Color => resolveCssColorExpression(value, {})!;
+const color = (value: string) => resolveCssColorExpression(value, {})!;
 /** The parts that every derived picture starts with: a light theme without a color. */
 const plain = {
   scheme: 'light',
@@ -135,8 +135,8 @@ function closestShadows(role: RoleReader): ThemeShadowPreset {
 
 function closestLines(role: RoleReader): ThemeLinePreset {
   const card = sourceOver(color(role('card')), color(role('bg')));
-  const contrast = (line: string, ground: Color): number =>
-    Color.contrast(sourceOver(color(line), ground), ground, 'WCAG21');
+  const contrast = (line: string, ground: typeof card): number =>
+    leastContrast(sourceOver(color(line), ground), [ground]);
   const strength = contrast(role('border'), card);
   // Between a line that shows clearly and one in the color of the text lies a wide gap.
   if (strength > 3) return 'ink';

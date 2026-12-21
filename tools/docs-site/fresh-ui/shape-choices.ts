@@ -14,7 +14,10 @@ export const CORNER_SETTINGS = [
 ] as const;
 /** Settings that change the shape of the parts of an app. */
 export const SHAPE_SETTINGS = [
-  ...CORNER_SETTINGS,
+  'corners',
+  'card-corners',
+  'button-corners',
+  'field-corners',
   'density',
   'shadows',
   'borders',

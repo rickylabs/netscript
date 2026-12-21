@@ -952,6 +952,7 @@ test('corners, density, shadows, borders and lines change the parts of the previ
   await expect.poll(() => styleOf(button, 'border-top-left-radius')).not.toBe('0px');
   const height = await styleOf(button, 'block-size');
   await pick(page, 'density', 'dense');
+  await expect(preview(page)).toHaveAttribute('data-density', 'dense');
   await expect.poll(() => styleOf(button, 'block-size')).not.toBe(height);
   await pick(page, 'shadows', 'none');
   await pick(page, 'lines', 'ink');
@@ -966,6 +967,7 @@ test('corners, density, shadows, borders and lines change the parts of the previ
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await expect(code(page)).toHaveValue(all);
+  await expect(preview(page)).toHaveAttribute('data-density', 'dense');
   await expect.poll(() => styleOf(button, 'border-top-left-radius')).not.toBe('0px');
   await expect(shape).toHaveText(
     'Sharp corners, Round buttons, Dense spacing, No shadows, Ink lines',

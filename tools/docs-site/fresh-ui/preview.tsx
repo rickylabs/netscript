@@ -155,7 +155,7 @@ export async function start(
       componentStyle: preset.style ?? DEFAULT_STYLE,
       theme: preset.language,
       flavor: preset.flavor ?? '',
-      density: preset.density.toLowerCase(),
+      density: (override && settings.density) || preset.density.toLowerCase(),
       scheme: scheme === 'dark' ? 'dark' : 'light',
     });
     if (show) {

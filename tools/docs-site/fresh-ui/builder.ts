@@ -1,4 +1,4 @@
-import { fromPreview } from './component-frame.ts';
+import { fromPreview } from './preview-message.ts';
 import type {
   ThemeSettingName,
   ThemeSettings,
