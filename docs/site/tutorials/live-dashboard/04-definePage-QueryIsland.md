@@ -93,11 +93,10 @@ hand.
 
 ## Step 2 — Define the page and cache-first resource pipeline
 
-The page reads data through request-scoped **resource factories**: `.withResource(name, factory)`
-computes a value once per render, however many layers ask for it. The server-rendered `list` table
-and the `ordersQuery` island seed need the same cached orders slice, so the KV read happens once and
-both share it. [Request-scoped resources](/web-layer/resources/) covers resolution order, the shared
-store and dedup spans:
+A request-scoped resource factory computes a value once per render for all layers that ask for it.
+The `list` table reads a cached entry from `ordersData`. The island uses a separate
+`dehydratedQuery` resource to prefetch orders into a query client for this request.
+[Request-scoped resources](/web-layer/resources/) covers resolution order and deduplication.
 
 ```tsx
 // apps/dashboard/routes/(dashboard)/dashboard/orders/index.tsx
@@ -114,7 +113,7 @@ export const ordersListPage = definePage()
   .withRoute(routes.dashboard.orders.$route)
   .withPolicy('balanced')
   .withTelemetry({ enabled: true, spanName: 'dashboard.orders.list' })
-  // Read once per request; the list and island layers share it.
+  // Read the cached entry for the server-rendered list.
   .withResource('ordersData', async (ctx) => {
     return await ordersQueries.list.getCachedEntry({
       limit: ctx.search.limit,
@@ -175,8 +174,6 @@ slot placement. The `partial` and `partialName` entries turn a layer into a refr
   })
   .withLayer('ordersQuery', OrdersQueryIsland, {
     loader: async (ctx) => {
-      // Same resource the list layer read — resolved once, shared here.
-      const entry = await ctx.resource('ordersData');
       const dehydratedState = await ctx.resource('dehydratedQuery');
       return {
         dehydratedState,
@@ -185,8 +182,6 @@ slot placement. The `partial` and `partialName` entries turn a layer into a refr
           offset: ctx.search.offset,
           status: ctx.search.status,
         },
-        initialOrders: entry?.data,
-        cachedAt: entry?.cachedAt,
       };
     },
     staleTime: 15_000,
@@ -258,14 +253,14 @@ streaming the resolved block into the response.
 
 ## Step 4 — Hydrate the QueryIsland client-side
 
-The island receives the server-prefetched query state as props. Call `hydrateFromDehydrated` during
-mount to warm the client cache, so `useQuery` resolves without a network call:
+Pass the prefetched state to `HydrationBoundary` inside `QueryIsland`. The boundary adds missing
+queries before the table renders. The island needs only the snapshot and the input that selects
+the orders page.
 
 ```tsx
 // apps/dashboard/routes/(dashboard)/dashboard/orders/(_islands)/OrdersQueryIsland.tsx
-import { useRef } from 'preact/hooks';
 import {
-  hydrateFromDehydrated,
+  HydrationBoundary,
   invalidateServerQueryCache,
   QueryIsland,
   useMutation,
@@ -278,19 +273,8 @@ function OrdersQueryInner(props) {
   const queryClient = useQueryClient();
   const listOptions = ordersQueries.list.queryOptions(props.input);
   const currentKey = listOptions.queryKey;
-  const hydratedRef = useRef(false);
-
-  // Warm the active island QueryClient from the server-dehydrated state, once, before first render.
-  if (!hydratedRef.current && props.dehydratedState) {
-    hydrateFromDehydrated(queryClient, props.dehydratedState);
-    hydratedRef.current = true;
-  }
-
-  // Resolves instantly from the hydrated cache (no spinner, no flash)
   const { data: orders, isRefetching } = useQuery({
     ...listOptions,
-    initialData: props.initialOrders,
-    initialDataUpdatedAt: props.cachedAt,
     staleTime: 15_000,
   });
 
@@ -320,17 +304,18 @@ function OrdersQueryInner(props) {
 export default function OrdersQueryIsland(props) {
   return (
     <QueryIsland>
-      <OrdersQueryInner {...props} />
+      <HydrationBoundary state={props.dehydratedState}>
+        <OrdersQueryInner input={props.input} />
+      </HydrationBoundary>
     </QueryIsland>
   );
 }
 ```
 
-The hydrated entries land in the island's shared QueryClient under the exact query keys the server
-used, so `useQuery` benefits only if `queryOptions(props.input)` produces the key the server
-prefetched. `initialData` comes from the explicit `initialOrders` prop and wins the mount-time
-handoff even if the shared client already holds an older entry; `initialDataUpdatedAt` keeps the KV
-entry's real age. Later optimistic writes and refetches take precedence over that seed.
+Use the same input on the server and in the island so `queryOptions(props.input)` selects the
+prefetched key. The snapshot carries each result and its update time. Sending `initialData` too
+would serialize the same orders twice. If the browser already has this key, the boundary applies
+a newer snapshot after the render commits and keeps newer browser data intact.
 
 The mutation clears two cache tiers in order:
 

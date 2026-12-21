@@ -70,6 +70,9 @@ Deno.test('resource use case resolves, stages, preflights, then applies determin
   assertEquals(result.status, 'applied');
   assertEquals(result.exitCode, 0);
   assertEquals(result.written.length, 9);
+  const loader = await fs.readFile(`${APP_ROOT}/routes/orders/history/(_shared)/orders-loaders.ts`);
+  assertStringIncludes(loader, 'await queryOptions.queryFn()');
+  assertEquals(loader.includes('dehydratedState'), false);
   assertEquals(result.conflicts, []);
   assertStringIncludes(
     await fs.readFile(`${APP_ROOT}/router.ts`),
