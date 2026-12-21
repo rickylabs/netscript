@@ -253,7 +253,6 @@
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='code-block'][data-part='root'] {
     background: var(--ns-code-bg);
@@ -385,5 +384,20 @@
   /* Automatic syntax keeps the same contextual ink as explicit CodeBlock.Token content. */
   & [data-scope='code-block'][data-part='root'] [data-line-variant]:not([data-line-variant='default']) :is(.hljs-comment,.hljs-quote,.hljs-meta,.hljs-keyword,.hljs-selector-tag,.hljs-doctag,.hljs-tag,.hljs-name,.hljs-string,.hljs-regexp,.hljs-addition,.hljs-number,.hljs-literal,.hljs-symbol,.hljs-bullet,.hljs-title,.hljs-section,.hljs-attr,.hljs-attribute,.hljs-selector-id,.hljs-selector-class,.hljs-built_in,.hljs-type,.hljs-class,.hljs-punctuation,.hljs-operator) {
     color: color-mix(in srgb, var(--ns-code-syntax-ink, var(--ns-fg)) 80%, var(--ns-fg));
+  }
+}
+.ns-code [data-type-card] {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+.ns-code [data-type-card]:focus-visible {
+  outline: 2px solid var(--ns-ring);
+}
+@media (scripting: none) {
+  .ns-code [role='tabpanel'][hidden] {
+    display: block;
+  }
+  .ns-code__copy {
+    display: none;
   }
 }

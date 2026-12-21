@@ -37,6 +37,8 @@ export interface CommandItem {
   disabled?: boolean;
   /** Display-only URL; onSelect owns actual navigation. */
   url?: string;
+  /** Native destination. Enter activates the same link as a pointer click. */
+  href?: string;
   /** Plain text, never injected HTML. */
   excerpt?: string;
   /** Native key notation, independent of the legacy hash hint. */
@@ -70,6 +72,9 @@ interface CommandPaletteProps {
   /** False renders an inline surface without modal focus capture. */
   scrim?: boolean;
   filters?: Renderable;
+  /** Restrict results to the lanes selected by the app. */
+  filter?: (item: CommandItem, group: CommandGroup) => boolean;
+  resultLabel?: (count: number) => string;
   footer?: Renderable;
 }
 
@@ -107,6 +112,8 @@ export function CommandPalette({
   onQueryChange,
   scrim = true,
   filters,
+  filter,
+  resultLabel = (count) => count === 1 ? '1 result' : `${count} results`,
   footer,
 }: CommandPaletteProps): VNode {
   const [query, setQuery] = useState('');
@@ -133,7 +140,8 @@ export function CommandPalette({
   const visibleGroups = loading ? [] : groups.map((group) => ({
     ...group,
     items: group.items.filter((item) =>
-      [item.label, item.url, item.excerpt, item.hash, item.kind].some((text) =>
+      (filter?.(item, group) ?? true) &&
+      [item.label, item.url, item.href, item.excerpt, item.hash, item.kind].some((text) =>
         text?.toLowerCase().includes(normalizedQuery)
       )
     ),
@@ -143,6 +151,7 @@ export function CommandPalette({
       group.items.filter((item) => !item.disabled).map((item) => encodeURIComponent(item.id))
     ),
   );
+  const resultCount = visibleGroups.reduce((count, group) => count + group.items.length, 0);
   const content = loading ? 'loading' : visibleGroups.length ? 'results' : 'empty';
 
   // Preserve the scaffold's keyboard help while allowing caller-owned footer content.
@@ -227,6 +236,9 @@ export function CommandPalette({
               {filters}
             </div>
           )}
+          <span class='ns-cmdk__sr-only' role='status' aria-live='polite' aria-atomic='true'>
+            {content === 'results' ? resultLabel(resultCount) : ''}
+          </span>
           <Combobox.Content
             class='ns-cmdk__list'
             data-part='list'
@@ -363,6 +375,7 @@ export function CommandPalette({
                         <Combobox.Item
                           {...attributes}
                           key={item.id}
+                          href={item.href}
                           value={encodeURIComponent(item.id)}
                         >
                           {parts}

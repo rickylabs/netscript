@@ -80,7 +80,6 @@
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='card'][data-part='root'][data-variant='default'] {
     box-shadow: var(--ns-shadow-xs);
   }
@@ -109,6 +108,7 @@
 }
 .ns-card :is(.ns-card__title, .ns-card__description) {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .ns-card[data-state='hover'] {
   border-color: var(--ns-border-strong);

@@ -1172,6 +1172,7 @@ rfcs/0018-multi-runtime-architecture.md	archival:rfc	archival	exempt — RFC bod
 rfcs/0019-drizzle-v1-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0020-notifications-push-inbox.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0026-presentation-docs-grading-and-landing-revamp.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0028-fresh3-docs-platform-and-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 skills/aspire/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/help.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/manifest.json	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
@@ -1179,6 +1180,7 @@ skills/netscript-build/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embe
 skills/netscript-operate/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/netscript/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 tools/bench/fresh3-s1-regression.ts	tooling-doc	web-runtime-S7	standalone benchmark harness; --no-aspire scaffold references only, no version pins
+tools/docs-site/fresh-ui/docs-theme_test.ts	tooling-doc	design-system-S0	docs theme parity test uses --no-aspire for its disposable CLI scaffold
 tools/docs-site/tour/catalog.mjs	tooling-doc	S11	offline tour tooling and CLI examples, enforce Aspire version parity
 tools/docs-site/tour/language-service.js	tooling-doc	S11	offline tour tooling and CLI examples, enforce Aspire version parity
 tools/fresh-ui-browser/README.md	tooling-doc	design-system-S0	browser evidence guide; orchestration references only, no version pins

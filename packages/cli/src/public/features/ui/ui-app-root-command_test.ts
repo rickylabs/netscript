@@ -30,6 +30,21 @@ Deno.test('ui commands resolve the sole Fresh app and never write the workspace 
   });
 });
 
+Deno.test('ui commands discover apps/* members once and skip non-workspace directories', async () => {
+  await withWorkspace(['docs', 'scratch'], async (root) => {
+    await Deno.writeTextFile(join(root, 'deno.json'), JSON.stringify({ workspace: ['./apps/*'] }));
+    await Deno.writeTextFile(join(root, 'apps/docs/deno.json'), '{}');
+    await parseUiAdd(root, root, ['page', 'guide']);
+    await assertPathExists(join(root, 'apps/docs/routes/guide/index.tsx'));
+    await Deno.writeTextFile(
+      join(root, 'deno.json'),
+      JSON.stringify({ workspace: ['apps/*', 'apps/docs'] }),
+    );
+    await parseUiAdd(root, root, ['page', 'reference']);
+    await assertPathExists(join(root, 'apps/docs/routes/reference/index.tsx'));
+  });
+});
+
 Deno.test('ui commands accept --app and select the named Fresh app', async () => {
   await withWorkspace(['admin', 'dashboard'], async (root) => {
     await parseUiAdd(root, root, ['page', 'incidents', '--app', 'dashboard']);
