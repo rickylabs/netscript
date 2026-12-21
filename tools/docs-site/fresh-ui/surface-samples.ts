@@ -5,6 +5,8 @@
  * @module
  */
 import { oklchOf } from '../../../packages/fresh-ui/src/tokens/theme/contrast-shades.ts';
+import { brandAreaBackground } from '../../../packages/fresh-ui/src/tokens/theme/area-colors.ts';
+import { deriveErrorColors } from '../../../packages/fresh-ui/src/tokens/theme/error-colors.ts';
 import {
   grayFamilyOf,
   hueDistance,
@@ -21,6 +23,7 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/surface-colors.ts';
 import {
   type CssTokenScheme,
+  THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -70,6 +73,27 @@ const graySample = (gray: ThemeGrayName): string[] =>
 /** Page, card and line of one page setting. */
 const groundSample = (ground: ThemeGroundPreset, scheme: CssTokenScheme): string[] =>
   sample({ ground }, scheme, ['bg', 'card', 'border']);
+
+// Swatches for choices that depend on both the theme and the current mode.
+export function paletteSamples(
+  token: (role: string) => string,
+  scheme: CssTokenScheme,
+): { areaBrand: string; errors: string[] } {
+  const themeColor = (role: string) => color(token(role));
+  return {
+    areaBrand: hexOf(brandAreaBackground(themeColor('primary'), scheme)),
+    errors: THEME_ERROR_PALETTES.map((palette) => {
+      const { base } = deriveErrorColors({
+        scheme,
+        palette,
+        roles: ['destructive'],
+        themeColor,
+        referenceOf: () => undefined,
+      });
+      return base['--ns-destructive'] ?? token('destructive');
+    }),
+  };
+}
 
 /** The pictures of every choice, for the catalog. */
 export const surfaceSamples = (): SurfaceSamples => ({

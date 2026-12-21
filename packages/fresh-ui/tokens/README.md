@@ -34,9 +34,10 @@ To extend the system, start here:
    exact preset, scheme, pair, ratio and value source; stale exceptions fail.
 
 These rules cover the built-in themes. A developer's own brand color, surface
-settings (`gray`, `tint`, `ground`), and catalog font settings (`body`, `heading`,
-`label-font`, `number-font`) have no Figma source, so `generateBrandTheme` derives
-and checks them in code:
+settings (`gray`, `tint`, `ground`), areas (`sidebar`, `topbar`), the error color
+(`errors`), and catalog font settings (`body`, `heading`, `label-font`,
+`number-font`) have no Figma source, so `generateBrandTheme` derives and checks
+them in code:
 
 1. `deriveSurfaceColors` sets every gray role of the theme: surfaces, lines, text and
    shadows. A role counts as gray by its name and its color, so a new role needs no
@@ -44,16 +45,25 @@ and checks them in code:
    own, such as `primary`, `success` or `chart`.
 2. `deriveBrandColors` sets the roles with the brand color, on the new surfaces. The
    brand color itself stays on the buttons.
-3. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
+3. `deriveErrorColors` moves the error and delete roles to the chosen color (`orange`,
+   `crimson`, or `magenta`). Chart and code colors stay.
+4. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
    color that is now too weak moves to the nearest OKLCH lightness that passes.
-4. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
+5. `deriveAreaRules` writes rules for `sidebar` and `topbar`. Each sets every color
+   role again that differs in this area, and the roles that refer to it. The top bar
+   stays opaque, and the contrast pairs are corrected inside each area. When navigation
+   moves from the top bar into an open phone drawer, it uses the sidebar colors.
+6. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
    chosen font does not have becomes the closest one it has, and
    `--ns-font-synthesis-weight: none` keeps the browser from drawing a bold itself.
 
-`BrandThemeResult.adjustments` lists each correction. `tests/tokens/brand-mixes.test.ts`
-applies random combinations of brand colors and surface settings to every built-in
-theme and measures all registered pairs. `NETSCRIPT_THEME_MIXES` sets how many mixes
-it tries, and `NETSCRIPT_THEME_SEED` repeats a run.
+`BrandThemeResult.adjustments` lists each correction (with `area` when it applies to
+the sidebar or top bar). `checkTokensCssContrast` evaluates each area rule as a
+CSS-inheritance overlay on the root and reports measurements with the area name.
+`tests/tokens/brand-mixes.test.ts` applies random combinations of brand colors and
+surface settings to every built-in theme and measures all registered pairs.
+`NETSCRIPT_THEME_MIXES` sets how many mixes it tries, and `NETSCRIPT_THEME_SEED`
+repeats a run.
 
 The resolver expands sources before Style Dictionary resolves aliases and runs
 the registered formats. This wrapper follows upstream issue 1590 and can be

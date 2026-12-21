@@ -1,12 +1,15 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import { roleRegistry } from '../assets/quality.generated.ts';
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
+import { type AreaCssRule, deriveAreaRules, formatAreaCssRule } from './area-colors.ts';
 import { deriveBrandColors } from './brand-colors.ts';
 import {
   BRAND_RADIUS_KNOBS,
   normalizeBrandFontStack,
+  parseAreaSurface,
   parseBrandColor,
   parseCatalogFontOption,
+  parseErrorPalette,
   parseSurfaceGray,
   parseSurfaceGround,
   parseSurfaceTint,
@@ -21,6 +24,7 @@ import { closestShade } from './contrast-shades.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
 import { belongsToTheme, checkSegmentedTokensCssContrast } from './css-contrast.ts';
 import { lineAtOffset } from './css-syntax.ts';
+import { deriveErrorColors, errorColorIsClose, suggestedErrorPalette } from './error-colors.ts';
 import { deriveFontRoleDeclarations, resolveThemeFontImports } from './font-roles.ts';
 import {
   parseGeneratedBlock,
@@ -39,6 +43,7 @@ import {
   type CssContrastFailure,
   type CssTokenContrastReport,
   type CssTokenScheme,
+  type ThemeErrorPalette,
 } from './theme-contract.ts';
 
 const SCHEMES = ['light', 'dark'] as const;
@@ -117,17 +122,19 @@ function formatBlock(selector: string, declarations: Readonly<Record<string, str
   return `${selector} {\n${lines.join('\n')}\n}`;
 }
 
-/** Render the delimited brand block, one section per feature layer. */
+/** Render the delimited brand block, one section per feature layer, followed by area rules. */
 function brandSections(
   selectors: Readonly<Record<CssTokenScheme, string>>,
   layers: BrandLayers,
+  areaRules: readonly AreaCssRule[] = [],
 ): readonly string[] {
   const rules = (layer: keyof SchemeLayers): string =>
     SCHEMES.filter((scheme) => Object.keys(layers[scheme][layer]).length > 0)
       .map((scheme) => formatBlock(selectors[scheme], layers[scheme][layer]))
       .join('\n\n')
       .replace(/^(?=.)/gm, '  ');
-  const sections = SCHEMES.map((scheme) => formatBlock(selectors[scheme], layers[scheme].base));
+  const sections = SCHEMES.filter((scheme) => Object.keys(layers[scheme].base).length > 0)
+    .map((scheme) => formatBlock(selectors[scheme], layers[scheme].base));
   const oklch = rules('oklch');
   const mix = rules('mix');
   if (oklch) sections.push(`@supports (color: oklch(50% 0.1 120)) {\n${oklch}\n}`);
@@ -135,6 +142,9 @@ function brandSections(
     sections.push(
       `@supports (color: oklch(50% 0.1 120)) and (color: color-mix(in oklab, red, blue)) {\n${mix}\n}`,
     );
+  }
+  for (const areaRule of areaRules) {
+    sections.push(formatAreaCssRule(areaRule));
   }
   return sections;
 }
@@ -169,7 +179,7 @@ function failureKey(failure: CssContrastFailure): string {
   const detail = failure.reason
     ? failure.reason.replace(/at line \d+/g, 'at line ?')
     : `${failure.foreground}/${failure.background}`;
-  return `${failure.scheme}/${failure.pair}/${detail}`;
+  return `${failure.area ?? 'root'}/${failure.scheme}/${failure.pair}/${detail}`;
 }
 
 /** Give a role another shade, and note the color that was asked for first. */
@@ -204,19 +214,56 @@ function repairForegrounds(
   failures: readonly CssContrastFailure[],
   report: CssTokenContrastReport,
   layers: BrandLayers,
+  areaRules: readonly AreaCssRule[],
   expression: (scheme: CssTokenScheme, role: string) => string | undefined,
   adjustments: BrandColorAdjustment[],
 ): boolean {
-  const failing = new Set(failures.map((row) => `${row.scheme}/${row.foregroundRole}`));
+  const failing = new Set(
+    failures.map((row) => `${row.area ?? 'root'}/${row.scheme}/${row.foregroundRole}`),
+  );
   let changed = false;
   for (const id of failing) {
-    const [scheme, role] = id.split('/') as [CssTokenScheme, string];
-    const value = layers[scheme].base[`--ns-${role}`] ?? expression(scheme, role) ?? '';
-    // A reference to another failing role is correct as soon as that role is.
+    const [scope, scheme, role] = id.split('/') as [string, CssTokenScheme, string];
+    if (scope === 'root') {
+      const value = layers[scheme].base[`--ns-${role}`] ?? expression(scheme, role) ?? '';
+      // A reference to another failing role is correct as soon as that role is.
+      const alias = value.match(REFERENCE)?.[1];
+      if (alias && failing.has(`root/${scheme}/${alias}`)) continue;
+      const rows = report.results.filter((row) =>
+        row.area === undefined && row.scheme === scheme && row.foregroundRole === role &&
+        !row.reason
+      );
+      const failed = rows.find((row) => !row.passed);
+      if (!failed) continue;
+      const minimum = Math.max(...rows.map((row) => row.minimum));
+      const shade = closestShade(
+        new Color(failed.foreground),
+        rows.map((row) => new Color(row.background)),
+        minimum,
+      );
+      if (!shade) continue;
+      correctRole(layers, adjustments, {
+        scheme,
+        role,
+        requested: failed.foreground,
+        applied: hexOf(shade),
+        minimum,
+      });
+      changed = true;
+      continue;
+    }
+
+    const area = scope as AreaCssRule['area'];
+    const rule = areaRules.find((entry) =>
+      entry.area === area && (entry.scheme === scheme || entry.scheme === undefined)
+    );
+    if (!rule) continue;
+    const value = rule.declarations[`--ns-${role}`] ?? expression(scheme, role) ?? '';
     const alias = value.match(REFERENCE)?.[1];
-    if (alias && failing.has(`${scheme}/${alias}`)) continue;
+    if (alias && failing.has(`${area}/${scheme}/${alias}`)) continue;
     const rows = report.results.filter((row) =>
-      row.scheme === scheme && row.foregroundRole === role && !row.reason
+      row.area === area && (rule.scheme === undefined || row.scheme === scheme) &&
+      row.foregroundRole === role && !row.reason
     );
     const failed = rows.find((row) => !row.passed);
     if (!failed) continue;
@@ -227,11 +274,17 @@ function repairForegrounds(
       minimum,
     );
     if (!shade) continue;
-    correctRole(layers, adjustments, {
+    const appliedHex = hexOf(shade);
+    rule.declarations[`--ns-${role}`] = appliedHex;
+    const index = adjustments.findIndex((entry) =>
+      entry.area === area && entry.scheme === scheme && entry.role === role
+    );
+    adjustments.splice(index < 0 ? adjustments.length : index, 1, {
       scheme,
+      area,
       role,
-      requested: failed.foreground,
-      applied: hexOf(shade),
+      requested: adjustments[index]?.requested ?? failed.foreground,
+      applied: appliedHex,
       minimum,
     });
     changed = true;
@@ -306,6 +359,13 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const gray = input.gray !== undefined ? parseSurfaceGray(input.gray) : undefined;
   const tint = input.tint !== undefined ? parseSurfaceTint(input.tint) : undefined;
   const ground = input.ground !== undefined ? parseSurfaceGround(input.ground) : undefined;
+  const sidebar = input.sidebar !== undefined
+    ? parseAreaSurface(input.sidebar, '--sidebar')
+    : undefined;
+  const topbar = input.topbar !== undefined
+    ? parseAreaSurface(input.topbar, '--topbar')
+    : undefined;
+  const errors = input.errors !== undefined ? parseErrorPalette(input.errors) : undefined;
   const hasSurfaceChange = gray !== undefined || ground !== undefined ||
     (tint !== undefined && tint !== 'medium');
 
@@ -341,6 +401,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     dark: { base: {}, oklch: {}, mix: {} },
   };
   const adjustments: BrandColorAdjustment[] = [];
+  const candidates: Partial<Record<CssTokenScheme, (palette: ThemeErrorPalette) => string>> = {};
   const solved: Partial<Record<CssTokenScheme, { primary: string; foreground: string }>> = {};
   for (const scheme of SCHEMES) {
     const color = scheme === 'dark' ? ownDark ?? primary : primary;
@@ -384,7 +445,38 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       adjustments.push(...brand.adjustments);
       solved[scheme] = { primary: hexOf(brand.primary), foreground: hexOf(brand.foreground) };
     }
-    for (let pass = 0; (color || hasSurfaceChange) && pass < MAX_REPAIR_PASSES; pass++) {
+    if (errors || color) {
+      const neutral = current();
+      const errorColorsFor = (palette: ThemeErrorPalette) =>
+        deriveErrorColors({
+          scheme,
+          palette,
+          roles: Object.keys(resolved[scheme].nsTokens).filter((role) =>
+            Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
+            belongsToTheme(role, scheme, language)
+          ),
+          themeColor: hasSurfaceChange ? colorReader(neutral, scheme) : themeColor,
+          referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
+        });
+      // Derive alternatives from the original palette so clipping a shade cannot cause a cycle.
+      candidates[scheme] = (palette) => {
+        const alternate = errorColorsFor(palette);
+        const fill = colorReader({ ...neutral, ...alternate.base, ...alternate.oklch }, scheme)(
+          'destructive',
+        );
+        return hexOf(fill!);
+      };
+      if (errors) {
+        const errorColors = errorColorsFor(errors);
+        Object.assign(layer.base, errorColors.base);
+        Object.assign(layer.oklch, errorColors.oklch);
+      }
+    }
+    for (
+      let pass = 0;
+      (color || hasSurfaceChange || errors !== undefined) && pass < MAX_REPAIR_PASSES;
+      pass++
+    ) {
       const properties = current();
       const corrections = correctRegisteredPairs({
         scheme,
@@ -431,11 +523,42 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     }
   }
 
+  const rootSchemes = {
+    light: {
+      ...resolved.light.customProps,
+      ...layers.light.base,
+      ...layers.light.oklch,
+      ...layers.light.mix,
+    },
+    dark: {
+      ...resolved.dark.customProps,
+      ...layers.dark.base,
+      ...layers.dark.oklch,
+      ...layers.dark.mix,
+    },
+  };
+  const areas = (sidebar || topbar)
+    ? deriveAreaRules({
+      sidebar,
+      topbar,
+      language,
+      presets,
+      darkSelectors: resolved.context.darkSelectors,
+      rootSchemes,
+      themeSchemes: {
+        light: resolved.light.customProps,
+        dark: resolved.dark.customProps,
+      },
+    })
+    : { rules: [], adjustments: [] };
+  const areaRules = areas.rules;
+  adjustments.push(...areas.adjustments);
+
   const selectors = {
     light: resolved.context.lightSelectors.join(',\n'),
     dark: resolved.context.darkSelectors.join(',\n'),
   };
-  let sections = brandSections(selectors, layers);
+  let sections = brandSections(selectors, layers, areaRules);
   let contrast = checkWithBrand(baseCss, segmented, sections, input.preset);
   let caused: readonly CssContrastFailure[] = [];
   if (contrast.failures.length > 0) {
@@ -447,17 +570,23 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     const isNew = (failure: CssContrastFailure): boolean => !before.has(failureKey(failure));
     caused = contrast.failures.filter(isNew);
     for (let pass = 0; caused.length > 0 && pass < MAX_REPAIR_PASSES; pass++) {
-      if (!repairForegrounds(caused, contrast, layers, expression, adjustments)) break;
-      sections = brandSections(selectors, layers);
+      if (!repairForegrounds(caused, contrast, layers, areaRules, expression, adjustments)) break;
+      sections = brandSections(selectors, layers, areaRules);
       contrast = checkWithBrand(baseCss, segmented, sections, input.preset);
       caused = contrast.failures.filter(isNew);
     }
   }
   if (caused.length > 0) {
+    const label = (failure: CssContrastFailure): string =>
+      failure.area
+        ? `${failure.scheme} ${failure.area === 'topbar' ? 'top bar' : failure.area}`
+        : failure.scheme;
     const details = caused.map((failure) =>
       failure.reason
-        ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
-        : `  - [${failure.scheme}] --ns-${failure.foregroundRole} (${failure.foreground}) on --ns-${failure.backgroundRole} (${failure.background}): ${
+        ? `  - [${label(failure)}] ${failure.pair}: ${failure.reason}`
+        : `  - [${
+          label(failure)
+        }] --ns-${failure.foregroundRole} (${failure.foreground}) on --ns-${failure.backgroundRole} (${failure.background}): ${
           failure.ratio.toFixed(2)
         }:1 < ${failure.minimum}:1`
     );
@@ -468,16 +597,43 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
 
+  const resolvedError = (scheme: CssTokenScheme): string | undefined => {
+    const props = {
+      ...resolved[scheme].customProps,
+      ...layers[scheme].base,
+      ...layers[scheme].oklch,
+      ...layers[scheme].mix,
+    };
+    const c = colorReader(props, scheme)('destructive');
+    return c ? hexOf(c) : undefined;
+  };
+  const lightError = resolvedError('light');
+  const darkError = resolvedError('dark');
+  const modes = SCHEMES.flatMap((scheme) => {
+    const primary = solved[scheme]?.primary;
+    const error = scheme === 'dark' ? darkError : lightError;
+    const candidate = candidates[scheme];
+    return primary && error && candidate ? [{ scheme, primary, error, candidate }] : [];
+  });
+  const similarErrors = modes.filter(({ primary, error }) => errorColorIsClose(primary, error)).map(
+    ({ scheme }) => scheme,
+  );
+  const suggestedErrors = similarErrors.length ? suggestedErrorPalette(modes, errors) : undefined;
   const fontImports = resolveThemeFontImports(language, {
     light: { ...resolved.light.customProps, ...layers.light.base },
     dark: { ...resolved.dark.customProps, ...layers.dark.base },
   });
 
   const changedTokens = [
-    ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
+    ...new Set([
+      ...SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base)),
+      ...areaRules.flatMap((rule) => Object.keys(rule.declarations)),
+    ]),
   ];
   const block = [BRAND_THEME_START_MARKER, ...sections, BRAND_THEME_END_MARKER].join('\n\n');
-  const css = changedTokens.length > 0 ? `${baseCss.trimEnd()}\n\n${block}\n` : baseCss;
+  const css = (changedTokens.length > 0 || areaRules.length > 0)
+    ? `${baseCss.trimEnd()}\n\n${block}\n`
+    : baseCss;
   return {
     css: eol === '\r\n' ? css.replaceAll('\n', '\r\n') : css,
     changedTokens,
@@ -492,6 +648,13 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(gray ? { gray } : {}),
     ...(tint ? { tint } : {}),
     ...(ground ? { ground } : {}),
+    ...(sidebar ? { sidebar } : {}),
+    ...(topbar ? { topbar } : {}),
+    ...(errors ? { errors } : {}),
+    ...(lightError ? { lightError } : {}),
+    ...(darkError ? { darkError } : {}),
+    ...(similarErrors.length ? { similarErrors } : {}),
+    ...(suggestedErrors ? { suggestedErrors } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
     ...(bodyFont ? { body: bodyFont.id } : {}),

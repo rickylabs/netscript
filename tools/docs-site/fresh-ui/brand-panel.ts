@@ -3,6 +3,9 @@
  * every pair. This module loads with the first own color or with the list of pairs, together with
  * the theme function, so a visit without them does not pay for it.
  */
+import { brandAreaBackground } from '../../../packages/fresh-ui/src/tokens/theme/area-colors.ts';
+import { parseBrandColor } from '../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
+import { hexOf } from '../../../packages/fresh-ui/src/tokens/theme/color-math.ts';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
   type BrandOutcome,
@@ -10,6 +13,7 @@ import {
   brandTheme,
   colorPairs,
   pairName,
+  pairTokens,
   ratioText,
 } from './brand.ts';
 export { readColor } from './brand.ts';
@@ -20,6 +24,30 @@ const create = <K extends keyof HTMLElementTagNameMap>(
   className = '',
 ): HTMLElementTagNameMap[K] =>
   Object.assign(document.createElement(tag), { textContent: text, className });
+
+// Read the same opaque colors as the contrast check, including a darkened brand background.
+export function showSamples(
+  root: HTMLElement,
+  { pairs, light, dark, settings }: BrandOutcome,
+  scheme: 'light' | 'dark',
+): void {
+  const page = (mode: 'light' | 'dark') =>
+    pairs.find((pair) => !pair.area && pair.scheme === mode && pair.backgroundRole === 'bg')
+      ?.background;
+  const primary = scheme === 'dark' ? dark : light;
+  const brand =
+    pairs.find((pair) =>
+      pair.area && pair.scheme === scheme && pair.backgroundRole === 'bg' &&
+      settings[pair.area] === 'brand'
+    )?.background ?? (primary && hexOf(brandAreaBackground(parseBrandColor(primary), scheme)));
+  const lightPage = page('light');
+  const darkPage = page('dark');
+  for (const part of root.querySelectorAll<HTMLElement>('[data-area-colors], [data-area-chip]')) {
+    if (lightPage) part.style.setProperty('--sw-l-bg', lightPage);
+    if (darkPage) part.style.setProperty('--sw-d-bg', darkPage);
+    if (brand) part.style.setProperty('--area-brand', brand);
+  }
+}
 
 const NAMES: Readonly<Record<string, string>> = { '#ffffff': 'white', '#000000': 'black' };
 
@@ -57,6 +85,16 @@ export async function showColors(
       q(`[data-color-parts="${scheme}"]`).replaceChildren(
         ...(outcome?.parts[scheme] ?? []).map(partRow),
       );
+    }
+    for (const field of ['primary', 'primary-dark'] as const) {
+      const mode = field === 'primary' ? 'light' : 'dark';
+      const affected = outcome?.similarErrors?.includes(mode) ||
+        (field === 'primary' && !settings['primary-dark'] &&
+          outcome?.similarErrors?.includes('dark'));
+      const note = q<HTMLElement>(`[data-errors-close="${field}"]`);
+      note.hidden = !affected;
+      note.querySelector('span')!.textContent = affected ? outcome?.errorWarning ?? '' : '';
+      note.querySelector('button')!.hidden = !outcome?.suggestedErrors;
     }
     if (outcome?.message) {
       const name = settings.primary && !outcome.message.includes('--primary-dark')
@@ -98,10 +136,10 @@ export function showPairs(
     const roles = row.insertCell();
     // A row opens the names of the tokens, for a reader who looks one up in the stylesheet.
     const more = roles.appendChild(create('details'));
-    const name = pairName(pair.pair);
+    const name = pairName(pair);
     more.append(
       create('summary', pair.others.length ? `${name} and ${pair.others.length} more` : name),
-      ...[pair.pair, ...pair.others].map((tokens) => create('code', tokens.replace('/', ' on '))),
+      ...[pair, ...pair.others].map((one) => create('code', pairTokens(one))),
     );
     if (pair.reason) more.append(create('p', pair.reason));
     const measured = row.insertCell();
