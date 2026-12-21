@@ -2847,6 +2847,7 @@
           "npm:@orpc/contract@2.0.0-beta.55",
           "npm:@orpc/openapi@2.0.0-beta.55",
           "npm:@orpc/server@2.0.0-beta.55",
+          "npm:@orpc/shared@2.0.0-beta.55",
           "npm:@orpc/tanstack-query@2.0.0-beta.55",
           "npm:@orpc/zod@2.0.0-beta.55",
           "npm:@preact/signals@2.11.4",
