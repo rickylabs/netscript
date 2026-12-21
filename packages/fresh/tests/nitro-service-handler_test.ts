@@ -3,13 +3,13 @@ import { createService } from '@netscript/service';
 import { defineFreshApp } from '@netscript/fresh/server';
 import {
   AsyncLocalStorageContextManager,
-  BasicTracerProvider,
   context,
   InMemorySpanExporter,
   propagation,
   SimpleSpanProcessor,
   SpanKind,
   trace,
+  TracerProvider,
   W3CTraceContextPropagator,
 } from './fixtures/unified-runtime-composition/deps.ts';
 import { ordersServiceBuilder } from './fixtures/unified-runtime-composition/orders.ts';
@@ -51,7 +51,7 @@ Deno.test('REST mount rejects reserved RPC segments and malformed paths before d
 
 Deno.test('direct RPC and REST retain standalone service context and server span ancestry', async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
   const manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());

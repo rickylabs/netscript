@@ -193,7 +193,7 @@ void (() => subscribeInvoicesStream(proxyOpts));
                 new URL('packages/telemetry/context.ts', repoRoot).href,
               '@netscript/telemetry/otel':
                 new URL('packages/telemetry/src/adapters/otel/mod.ts', repoRoot).href,
-              '@opentelemetry/api': 'npm:@opentelemetry/api@^1.9.1',
+              '@opentelemetry/api': 'npm:@opentelemetry/api@^1.10.0',
               '@tanstack/react-db': 'npm:@tanstack/react-db@0.5.12',
               '@netscript/fresh-runtime': new URL('packages/fresh-runtime/mod.ts', repoRoot).href,
               preact: 'npm:preact@^11.2.0',

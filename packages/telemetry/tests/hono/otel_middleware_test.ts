@@ -17,14 +17,14 @@ import {
   trace,
   type UpDownCounter,
 } from '@opentelemetry/api';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import {
   clearProviderRegistration,
   isTelemetryEnabled,
@@ -312,7 +312,7 @@ Deno.test('createHonoTracingMiddleware preserves HTTP metrics with disableTracin
 
 interface RecordingProviderFixture {
   readonly exporter: InMemorySpanExporter;
-  readonly provider: BasicTracerProvider;
+  readonly provider: TracerProvider;
 }
 
 async function withRecordingProvider(
@@ -325,8 +325,8 @@ async function withRecordingProvider(
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
 
   try {

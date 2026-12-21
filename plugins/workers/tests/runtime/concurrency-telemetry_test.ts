@@ -8,12 +8,12 @@ import type {
 } from '@netscript/plugin-workers-core/runtime';
 import type { ListenOptions, MessageContext } from '@netscript/queue';
 import { MemoryQueueAdapter } from '@netscript/queue/testing';
-import { trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { trace } from 'npm:@opentelemetry/api@^1.10.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import scaffoldMetadata from '../../scaffold.plugin.json' with { type: 'json' };
 import { resolveWorkersConcurrency } from '../../src/runtime/concurrency.ts';
 import { Worker } from '../../worker/worker.ts';
@@ -24,7 +24,7 @@ Deno.test('running worker forwards metadata concurrency to queue and completed j
   Deno.env.set('NETSCRIPT_TELEMETRY_ENABLED', 'true');
   trace.disable();
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
   trace.setGlobalTracerProvider(provider);
   await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
   const { concurrencyEnvVar, defaultConcurrency } = scaffoldMetadata.provider;

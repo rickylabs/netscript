@@ -1,13 +1,13 @@
 import { assertEquals, assertExists } from '@std/assert';
-import { context, propagation, SpanKind, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
+import { context, propagation, SpanKind, trace } from 'npm:@opentelemetry/api@^1.10.0';
+import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^3.2.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
-  BasicTracerProvider,
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+  TracerProvider,
+} from 'npm:@opentelemetry/sdk-trace@^3.2.0';
 import { createService } from '../mod.ts';
 
 const INBOUND_TRACE_ID = 'cccccccccccccccccccccccccccccccc';
@@ -50,7 +50,7 @@ Deno.test('service builder installs Hono tracing before downstream routes', asyn
 
 interface RecordingProviderFixture {
   readonly exporter: InMemorySpanExporter;
-  readonly provider: BasicTracerProvider;
+  readonly provider: TracerProvider;
 }
 
 async function withRecordingProvider(
@@ -63,8 +63,8 @@ async function withRecordingProvider(
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  const provider = new TracerProvider({
+    spanProcessors: [new SimpleSpanProcessor({ exporter })],
   });
   trace.setGlobalTracerProvider(provider);
 

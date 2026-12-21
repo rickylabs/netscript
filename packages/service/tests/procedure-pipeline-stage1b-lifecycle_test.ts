@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, assertEquals, assertExists, assertRejects, assertThrows } from '@std/assert';
 import { getRootContext, withContext } from '@netscript/telemetry/context';
-import { context as otelContext, ROOT_CONTEXT, trace } from 'npm:@opentelemetry/api@^1.9.1';
+import { context as otelContext, ROOT_CONTEXT, trace } from 'npm:@opentelemetry/api@^1.10.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
   createRouterClient,

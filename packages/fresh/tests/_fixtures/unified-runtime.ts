@@ -54,7 +54,7 @@ export async function withUnifiedRuntime(exercise: (dir: string) => Promise<void
     // A locally installed ESM entry must not split the OpenTelemetry context
     // from the CJS copy selected through the Deno graph.
     const manifest = findPackageJSON(
-      import.meta.resolve('npm:@opentelemetry/api@^1.9.1'),
+      import.meta.resolve('npm:@opentelemetry/api@^1.10.0'),
       import.meta.url,
     );
     assert(manifest);

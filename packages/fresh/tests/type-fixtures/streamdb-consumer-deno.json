@@ -4,7 +4,7 @@
     "@babel/parser": "7.29.9",
     "@durable-streams/client": "0.2.7",
     "@durable-streams/state": "0.3.2",
-    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
     "@opentelemetry/api": "^1.10.0",
     "@orpc/client": "2.0.0-beta.55",
     "@orpc/tanstack-query": "2.0.0-beta.55",
@@ -31,7 +31,7 @@
     "@netscript/contracts/streams": "../../../contracts/streams.ts",
     "@netscript/fresh/streams": "../../src/runtime/streams/mod.ts",
     "@netscript/plugin-streams-core": "jsr:@netscript/plugin-streams-core@0.0.4",
-    "@opentelemetry/api": "npm:@opentelemetry/api@1.9.1",
+    "@opentelemetry/api": "npm:@opentelemetry/api@^1.10.0",
     "@tanstack/db": "npm:@tanstack/db@0.15.2",
     "@tanstack/react-db": "npm:@tanstack/react-db@0.5.12",
     "zod": "catalog:"

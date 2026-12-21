@@ -244,11 +244,15 @@ The always-current symbol list is
 
 ## Compatibility
 
-Requires Deno 2+. The default provider binds to Deno's built-in OTLP exporter — set `OTEL_DENO=true`
+Requires Deno 2+. The default provider binds to Deno's built-in OTLP exporter. Set `OTEL_DENO=true`
 and point `OTEL_EXPORTER_OTLP_ENDPOINT` at a collector (the NetScript scaffold wires the Aspire
 dashboard for you); no OpenTelemetry SDK dependency is needed. Apps that bring the OpenTelemetry JS
-SDK can opt into the SDK-backed provider for attribute-preserving span links. Reading
-environment-driven configuration needs `--allow-env`.
+SDK 3.x (`@opentelemetry/sdk-trace`, `@opentelemetry/sdk-metrics`, `@opentelemetry/resources`,
+`@opentelemetry/core`, `@opentelemetry/context-async-hooks`, and
+`@opentelemetry/exporter-*-otlp-http`) can opt into `OtelSdkTracerProvider` for
+attribute-preserving span links. Node consumers running the OpenTelemetry JS SDK 3.x and
+`@opentelemetry/instrumentation` line require Node 22.15 or newer. Reading environment-driven
+configuration needs `--allow-env`.
 
 ## License
 

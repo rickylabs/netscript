@@ -40,7 +40,7 @@ Deno.test({
             '@opentelemetry/api': 'npm:@opentelemetry/api@' +
               workspace.catalog['@opentelemetry/api'],
             '@opentelemetry/context-async-hooks': 'npm:@opentelemetry/context-async-hooks@^3.2.0',
-            '@opentelemetry/sdk-trace-base': 'npm:@opentelemetry/sdk-trace-base@^2.5.0',
+            '@opentelemetry/sdk-trace': 'npm:@opentelemetry/sdk-trace@^3.2.0',
             '@prisma/instrumentation-contract': scaffold['@prisma/instrumentation-contract'],
             '@prisma/client': scaffold['@prisma/client'],
             '@prisma/adapter-pg': scaffold['@prisma/adapter-pg'],
