@@ -90,6 +90,19 @@ async function renderPreviousCanonicalContents(
   templateRenderer: TemplatePort,
   presentation: ResourceResultPresentation = {},
 ): Promise<readonly string[]> {
+  if (leaf.role === 'loaders') {
+    // Prove ownership with the old body and the same query input before migrating.
+    return [
+      await renderOwnedLeaf(
+        plan,
+        leaf,
+        leaf.options,
+        { ...templates, loadersTemplate: PREVIOUS_LOADERS },
+        templateRenderer,
+        presentation,
+      ),
+    ];
+  }
   if (leaf.role === 'island') {
     // Islands written by v0.0.9 through v0.0.10 (and main before Fresh UI states) reconcile as an
     // owned migration: same template, without the UI barrel import and with the earlier view.
@@ -154,6 +167,32 @@ const PREVIOUS_ISLAND: IslandGeneration = {
   template: (shipped) => shipped.replace('{{queryResultImports}}\n', ''),
   variables: { queryResultTemplate: RESULT_TEMPLATE_V009.trim() },
 };
+
+// Exact template from v0.0.9 through v0.0.12. Only used to recognize unmodified loaders.
+const PREVIOUS_LOADERS = `// @netscript/directory-role shared: loaders and shared route types only
+import { dehydrateQueryClient } from '@netscript/fresh/query';
+import { createNetScriptQueryClient } from '@netscript/sdk/query-client';
+import { {{queryFactoryName}} } from '{{clientModuleSpecifier}}';
+
+export const {{resourceCamelCase}}Input = {{procedureInput}};
+
+export async function load{{resourcePascalCase}}Resource() {
+  const queryClient = createNetScriptQueryClient();
+  const queryOptions = {{queryFactory}}.queryOptions({{resourceCamelCase}}Input);
+  const cachedAt = Date.now();
+  const initialData = await queryClient.fetchQuery({
+    ...queryOptions,
+    queryKey: {{queryFactory}}.clientKey({{resourceCamelCase}}Input),
+  });
+
+  return {
+    input: {{resourceCamelCase}}Input,
+    initialData,
+    cachedAt,
+    dehydratedState: dehydrateQueryClient(queryClient),
+  };
+}
+`;
 
 function templateFor(templates: ResourceSliceTemplateAssets, name: string): string {
   if (!isResourceSliceTemplateName(name)) {

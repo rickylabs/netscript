@@ -34,7 +34,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
-      '934266a5a8af4950a5b0ffd59a265fd88bf03fce8b99a143662b4155ac4d338c',
+      'ad2bbc7f2815f0f38c1045021fb10e5f57b8fb50a213958388d9305366952692',
     ],
     [
       'routes/orders/index.layout.tsx',
@@ -68,7 +68,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
-      '934266a5a8af4950a5b0ffd59a265fd88bf03fce8b99a143662b4155ac4d338c',
+      'ad2bbc7f2815f0f38c1045021fb10e5f57b8fb50a213958388d9305366952692',
     ],
     [
       'routes/orders/index.layout.tsx',
@@ -98,7 +98,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
-      '934266a5a8af4950a5b0ffd59a265fd88bf03fce8b99a143662b4155ac4d338c',
+      'ad2bbc7f2815f0f38c1045021fb10e5f57b8fb50a213958388d9305366952692',
     ],
     [
       'routes/orders/index.layout.tsx',
@@ -132,7 +132,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
-      '934266a5a8af4950a5b0ffd59a265fd88bf03fce8b99a143662b4155ac4d338c',
+      'ad2bbc7f2815f0f38c1045021fb10e5f57b8fb50a213958388d9305366952692',
     ],
     [
       'routes/orders/index.layout.tsx',
@@ -197,12 +197,9 @@ Deno.test('core render is neutral, cache-first, and canonically marked', async (
       'defineRouteContract({})',
       '.withRoute(appRoutes.orders)',
       ".withResource('orders', () => loadOrdersResource())",
-      'createNetScriptQueryClient()',
       'ordersQueries.list.queryOptions(ordersInput)',
-      'ordersQueries.list.clientKey(ordersInput)',
-      'fetchQuery',
-      'dehydrateQueryClient(queryClient)',
-      'cachedAt',
+      'const initialData = await queryOptions.queryFn()',
+      'cachedAt: Date.now()',
       'QueryIsland',
       'useIslandQuery',
       'initialData: props.initialData',
@@ -212,6 +209,7 @@ Deno.test('core render is neutral, cache-first, and canonically marked', async (
   ) assertStringIncludes(source, expected);
   for (
     const forbidden of [
+      /dehydratedState|dehydrateQueryClient|createNetScriptQueryClient/,
       /\bviewer\b/i,
       /withPolicy/,
       /withTelemetry/,
@@ -223,6 +221,24 @@ Deno.test('core render is neutral, cache-first, and canonically marked', async (
       /JSON\.parse\s*\(/,
     ]
   ) assertFalse(forbidden.test(source), `Unexpected generated pattern: ${forbidden}`);
+});
+
+Deno.test('generated resource loader returns one snapshot from one query call', async () => {
+  const candidate = (await render()).find((item) => item.role === 'loaders')!;
+  const source = candidate.content.replace(
+    "import { ordersQueries } from '@app/lib/orders.ts';",
+    `export let calls = 0;
+    const ordersQueries = { list: { queryOptions: input => ({
+      queryFn: async () => [{ id: ++calls, input }],
+    }) } };`,
+  );
+  const module = await import('data:application/typescript,' + encodeURIComponent(source));
+  const start = Date.now();
+  const result = await module.loadOrdersResource();
+  assertEquals(module.calls, 1);
+  assertEquals(Object.keys(result).sort(), ['cachedAt', 'initialData', 'input']);
+  assertEquals(result.initialData, [{ id: 1, input: result.input }]);
+  assert(result.cachedAt >= start && result.cachedAt <= Date.now());
 });
 
 Deno.test('resource islands share the page QueryResult body and success surface without duplication', async () => {

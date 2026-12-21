@@ -70,6 +70,9 @@ Deno.test('resource use case resolves, stages, preflights, then applies determin
   assertEquals(result.status, 'applied');
   assertEquals(result.exitCode, 0);
   assertEquals(result.written.length, 9);
+  const loader = await fs.readFile(`${APP_ROOT}/routes/orders/history/(_shared)/orders-loaders.ts`);
+  assertStringIncludes(loader, 'await queryOptions.queryFn()');
+  assertEquals(loader.includes('dehydratedState'), false);
   assertEquals(result.conflicts, []);
   assertStringIncludes(
     await fs.readFile(`${APP_ROOT}/router.ts`),
@@ -362,5 +365,60 @@ Deno.test('an untouched island written by v0.0.10 reconciles ready and migrates 
     const edited = await generateResource(request, dependencies);
     assertEquals(edited.exitCode, 1);
     assertEquals(edited.conflicts.includes(path), true);
+  }
+});
+
+Deno.test('released resource loaders migrate once and preserve only proven inputs', async () => {
+  // The loader template was identical in releases v0.0.9 through v0.0.12.
+  const released: Record<'empty' | 'paged', string> = JSON.parse(
+    await Deno.readTextFile(
+      new URL(
+        '../../../../../tests/fixtures/released-output/resource-loaders.json',
+        import.meta.url,
+      ),
+    ),
+  );
+  const path = 'routes/orders/(_shared)/orders-loaders.ts';
+  for (const kind of ['empty', 'paged'] as const) {
+    const fs = new MemoryFileSystemAdapter();
+    await fs.writeFile(`${APP_ROOT}/router.ts`, ROUTER);
+    const dependencies = await createDependencies(fs);
+    const request = {
+      resource: 'orders',
+      procedure: 'list',
+      variants: [] as const,
+      dryRun: false,
+      force: false,
+    };
+    await generateResource(request, dependencies);
+    const file = `${APP_ROOT}/${path}`;
+    const original = released[kind];
+    for (const force of [false, true]) {
+      await fs.writeFile(file, original);
+      for (const dryRun of [true, false]) {
+        const result = await generateResource({
+          ...request,
+          variants: ['partial'],
+          force,
+          dryRun,
+        }, dependencies);
+        assertEquals(result.exitCode, 0, kind);
+        assertEquals(result.report.find((entry) => entry.path === path)?.action, 'write');
+        if (dryRun) assertEquals(await fs.readFile(file), original);
+      }
+      const migrated = await fs.readFile(file);
+      const input = kind === 'paged' ? { limit: 25, offset: 0 } : undefined;
+      assertEquals(parseOwnedResourceSliceLeaf(migrated)?.queryInput, input);
+      assertStringIncludes(migrated, `ordersInput = ${JSON.stringify(input ?? {})};`);
+      assertEquals(migrated.includes('dehydratedState'), false);
+      const rerun = await generateResource(request, dependencies);
+      assertEquals(rerun.report.find((entry) => entry.path === path)?.action, 'skip');
+    }
+    const edited = original + '// authored edit\n';
+    await fs.writeFile(file, edited);
+    const conflict = await generateResource(request, dependencies);
+    assertEquals(conflict.exitCode, 1);
+    assertEquals(conflict.conflicts.includes(path), true);
+    assertEquals(await fs.readFile(file), edited);
   }
 });

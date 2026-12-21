@@ -267,7 +267,8 @@ handler or malformed query rejects the entire snapshot before the cache changes.
 existing queries and restores paused mutations after the render commits. It can wrap
 `QueryIsland` or sit inside it. An explicit client takes precedence over the enclosing
 provider. The [live dashboard tutorial](/tutorials/live-dashboard/04-definePage-QueryIsland/)
-uses `hydrateFromDehydrated(useQueryClient(), state)` to seed a client directly.
+passes one snapshot to `HydrationBoundary` inside `QueryIsland`. The generated resource loader
+instead passes `initialData` and `cachedAt` for its single query. Each path sends the rows once.
 
 `QueryHydrationScript` writes escaped JSON into a non-executable script element.
 Use the same `id` on the script and the boundary, or keep the default
