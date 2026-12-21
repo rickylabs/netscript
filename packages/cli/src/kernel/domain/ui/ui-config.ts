@@ -1,11 +1,8 @@
 import {
   BRAND_RADIUS_PRESETS,
-  isThemeGray,
-  TEXT_FONT_IDS,
-  THEME_FONT_IDS,
-  THEME_GRAY_NAMES,
-  THEME_GROUND_PRESETS,
-  THEME_TINT_LEVELS,
+  type BrandRadiusPreset,
+  THEME_SETTINGS,
+  type ThemeSettings,
 } from '@netscript/fresh-ui/token-config';
 import { z } from 'zod';
 
@@ -60,33 +57,27 @@ export const UiRegistrySourceSchema = z.union([
     headers: z.record(z.string(), z.string()).default({}),
   }).strict(),
 ]);
-const catalogFontId = z.string().refine(
-  (value) => THEME_FONT_IDS.includes(value),
-  `Expected one of ${THEME_FONT_IDS.join(', ')}`,
-);
+/** Settings of an app that differ from its theme. Colors are hex codes. */
+export interface UiThemeSettings extends Omit<ThemeSettings, 'icons'> {
+  readonly radius?: BrandRadiusPreset;
+  readonly font?: string;
+}
 
-/** Settings of an app that differ from its theme, as `ui:theme` and theme codes set them. */
-export const UiThemeSettingsSchema = z.object({
-  primary: z.string().min(1).optional(),
-  'primary-dark': z.string().min(1).optional(),
-  gray: z.string().refine(
-    isThemeGray,
-    `Expected one of ${THEME_GRAY_NAMES.join(', ')}, or hue-0 to hue-359`,
-  ).optional(),
-  tint: z.enum(THEME_TINT_LEVELS).optional(),
-  ground: z.enum(THEME_GROUND_PRESETS).optional(),
-  body: z.string().refine(
-    (value) => TEXT_FONT_IDS.includes(value),
-    `Expected one of ${TEXT_FONT_IDS.join(', ')}`,
-  ).optional(),
-  heading: catalogFontId.optional(),
-  'label-font': catalogFontId.optional(),
-  'number-font': catalogFontId.optional(),
+/** The settings as `components.json` records them. `iconLibrary` holds the icon set. */
+export const UiThemeSettingsSchema: z.ZodType<UiThemeSettings> = z.object({
+  ...Object.fromEntries(
+    THEME_SETTINGS.filter(({ name }) => name !== 'icons')
+      .map(({ name, values, pattern, patternHint }) => [
+        name,
+        z.string().min(1).refine(
+          (value) => !values || values.includes(value) || Boolean(pattern?.test(value)),
+          `Expected one of ${[...values ?? [], ...patternHint ? [patternHint] : []].join(', ')}`,
+        ).optional(),
+      ]),
+  ),
   radius: z.enum(BRAND_RADIUS_PRESETS).optional(),
   font: z.string().min(1).optional(),
 }).strict();
-/** Settings of an app that differ from its theme. Colors are hex codes. */
-export type UiThemeSettings = z.infer<typeof UiThemeSettingsSchema>;
 /** Validate config before resolving any network requests or install destinations. */
 export const UiConfigSchema = z.object({
   version: z.literal(1).default(1),
