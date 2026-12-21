@@ -96,3 +96,7 @@ Preserve the earlier DTO declarations while adding the two rows.
 [Reconciliation](worklog.md#slice-4-reconciliation) binds the slice 4
 evidence to `915544bc6`. All previous MCP rows now match. Supervisor
 review precedes push and the final documentation and consumer slice.
+
+[Slice 4 supervisor signoff](slice-4-review.md) passed at `c0c5d384a`.
+Proceed with slice 5 consumer checks, docs and inventories after the push.
+Final implementation and hosted gates remain open.

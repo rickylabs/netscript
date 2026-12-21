@@ -440,3 +440,11 @@ historical regression evidence.
 
 Pending supervisor decision before push. This slice does not establish
 the real W3 lock and journal adapter or overall W2 readiness.
+
+### Slice 4 signoff
+
+The [fresh Helium High supervisor verdict](slice-4-review.md) is PASS on
+`c0c5d384ad9e9b8e3f6e460c8e1b3432c5068fc8`. It authorizes the slice 4
+push and the next slice. I verified the reviewed package tree and all
+37 archived checksums again. This archive changes only the run notes.
+The review's physical adapter caveats remain with W3.
