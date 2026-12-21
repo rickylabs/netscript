@@ -41,8 +41,12 @@ export interface RpcWiringOptions {
   /** Enable oRPC response-header emission for procedure middleware (for example `Retry-After`). */
   responseHeaders?: boolean;
   /** Enable oRPC `CORSPlugin` (default: `true`). Pass `false` to opt out. */
-  cors?: boolean;
-  /** Enable oRPC `ZodSmartCoercionPlugin` on the OpenAPI handler (default: `true`). Pass `false` to opt out. */
+  cors?: RPCHandlerConfig['cors'];
+  /** Set false when callers must send queries by POST. */
+  allowGetRpc?: boolean;
+  /** HTTP statuses for custom procedure errors. */
+  errorStatusMap?: Readonly<Record<string, number>>;
+  /** Enable oRPC `SmartCoercionHandlerPlugin` on the OpenAPI handler (default: `true`). Pass `false` to opt out. */
   smartCoercion?: boolean;
   /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
   validationStatus?: 400 | 422;
@@ -80,6 +84,8 @@ export function wireRpc(
   const handlerConfig: RPCHandlerConfig = {
     serviceName,
     validationStatus: options?.validationStatus,
+    allowGetRpc: options?.allowGetRpc,
+    errorStatusMap: options?.errorStatusMap,
     debug: options?.debug,
     traceDetail: options?.traceDetail,
     redactFields: options?.redactFields,

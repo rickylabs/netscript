@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { implement } from '@orpc/server';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { createContractAuthorizer, createService, type ServiceApp } from '../../mod.ts';
 import {
   type AuthenticatorPort,
@@ -23,13 +23,13 @@ const USER_TOKEN = 'user-session-token';
  */
 const contract = {
   catalog: {
-    list: baseContract.route({ method: 'GET', path: '/catalog' }).output(SuccessSchema),
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/catalog' })).output(SuccessSchema),
   },
   internal: {
-    sync: baseContract.output(SuccessSchema).meta({ access: { audience: 'internal' } }),
-    reindex: baseContract.route({ method: 'POST', path: '/internal/reindex' })
+    sync: baseContract.output(SuccessSchema).meta(accessMeta({ audience: 'internal' })),
+    reindex: baseContract.meta(routeMeta({ method: 'POST', path: '/internal/reindex' }))
       .output(SuccessSchema)
-      .meta({ access: { audience: 'internal' } }),
+      .meta(accessMeta({ audience: 'internal' })),
   },
 };
 
@@ -70,6 +70,7 @@ function call(app: ServiceApp, path: string, bearer?: string, method = 'POST') {
   return app.request(path, {
     method,
     headers: {
+      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
     },

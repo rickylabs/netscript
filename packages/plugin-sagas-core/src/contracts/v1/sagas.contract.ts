@@ -1,7 +1,8 @@
+import { defineContractErrors, routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnySchema,
-  ContractProcedureBuilderWithInputOutput,
+  ContractBuilderWithInputOutput,
   ErrorMap,
   MergedErrorMap,
 } from '@orpc/contract';
@@ -115,11 +116,10 @@ type BaseErrors = MergedErrorMap<Record<never, never>, ErrorMap>;
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through
  * to {@link implement}, keeping every handler's input/output precisely typed.
  */
-type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractProcedureBuilderWithInputOutput<
+type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractBuilderWithInputOutput<
   TIn,
   TOut,
-  BaseErrors,
-  Record<never, never>
+  BaseErrors
 >;
 
 // --- Public response types ---------------------------------------------------
@@ -564,7 +564,26 @@ const subscribeInput: z.ZodOptional<
   streaming: z.coerce.boolean().optional(),
 }).optional();
 
-// --- subscribe route (built via `oc.route`, not `baseContract`) --------------
+// The streaming procedure reports failures after the initial HTTP response.
+const feedFailure: z.ZodType<{
+  reason: 'invalid-cursor' | 'history-lost' | 'unavailable';
+  oldestId?: string;
+  latestId?: string;
+}> = z.object({
+  reason: z.enum(['invalid-cursor', 'history-lost', 'unavailable']),
+  oldestId: z.string().optional(),
+  latestId: z.string().optional(),
+});
+type FeedErrorMap = Record<'BAD_REQUEST' | 'CONFLICT' | 'SERVICE_UNAVAILABLE', {
+  status: number;
+  message?: string;
+  data: typeof feedFailure;
+}>;
+const feedErrors = defineContractErrors<FeedErrorMap>({
+  BAD_REQUEST: { status: 400, data: feedFailure },
+  CONFLICT: { status: 409, data: feedFailure },
+  SERVICE_UNAVAILABLE: { status: 503, data: feedFailure },
+});
 
 /** Output type produced by `eventIterator(SagaSSEEventZodSchema)`. */
 type SubscribeOutput = ReturnType<
@@ -575,11 +594,10 @@ type SubscribeOutput = ReturnType<
 >;
 
 /** Precise type of the `subscribe` streaming route. */
-type SubscribeRoute = ContractProcedureBuilderWithInputOutput<
+type SubscribeRoute = ContractBuilderWithInputOutput<
   typeof subscribeInput,
   SubscribeOutput,
-  Record<never, never>,
-  Record<never, never>
+  FeedErrorMap
 >;
 
 /**
@@ -629,37 +647,37 @@ const sagasContractDefinition: SagasContractDefinitionShape = {
   ...BASE_PLUGIN_CONTRACT_ROUTES,
 
   listSagas: baseContract
-    .route({ method: 'GET', path: '/sagas' })
+    .meta(routeMeta({ method: 'GET', path: '/sagas' }))
     .input(listSagasInput)
     .output(listSagasOutput),
 
   getSaga: baseContract
-    .route({ method: 'GET', path: '/sagas/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/sagas/{id}' }))
     .input(getSagaInput)
     .output(SagaDefinitionResponseZodSchema),
 
   listInstances: baseContract
-    .route({ method: 'GET', path: '/instances' })
+    .meta(routeMeta({ method: 'GET', path: '/instances' }))
     .input(listInstancesInput)
     .output(listInstancesOutput),
 
   getInstance: baseContract
-    .route({ method: 'GET', path: '/instances/{sagaName}/{correlationId}' })
+    .meta(routeMeta({ method: 'GET', path: '/instances/{sagaName}/{correlationId}' }))
     .input(getInstanceInput)
     .output(SagaInstanceResponseZodSchema),
 
   getInstanceHistory: baseContract
-    .route({ method: 'GET', path: '/instances/{sagaName}/{correlationId}/history' })
+    .meta(routeMeta({ method: 'GET', path: '/instances/{sagaName}/{correlationId}/history' }))
     .input(getInstanceHistoryInput)
     .output(getInstanceHistoryOutput),
 
   publish: baseContract
-    .route({ method: 'POST', path: '/publish' })
+    .meta(routeMeta({ method: 'POST', path: '/publish' }))
     .input(PublishMessageInputZodSchema)
     .output(PublishMessageResponseZodSchema),
 
-  subscribe: oc
-    .route({ method: 'GET', path: '/subscribe' })
+  subscribe: oc.errors(feedErrors.definitions)
+    .meta(routeMeta({ method: 'GET', path: '/subscribe' }))
     .input(subscribeInput)
     .output(eventIterator(SagaSSEEventZodSchema)),
 };

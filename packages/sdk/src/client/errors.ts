@@ -102,138 +102,75 @@ export interface DefinedError<TCode extends string = string, TData = unknown> ex
 /**
  * Success branch returned by {@link safe}.
  */
-export type SafeSuccess<TOutput> = [null, TOutput, false, true] & {
+export type SafeSuccess<TOutput> = [null, TOutput, null, true] & {
   error: null;
   data: TOutput;
+  definedError: null;
   isDefined: false;
   isSuccess: true;
 };
 
-type DefinedErrorLike = Error & {
-  readonly defined: boolean;
-  readonly code: string;
-  readonly status?: number;
-  readonly data: unknown;
-};
-
-type NarrowDefined<TError> = Extract<TError, DefinedErrorLike> & DefinedError;
-
-type NonDefinedSafeFailure<TError> = [
-  Exclude<TError, DefinedErrorLike>,
-  undefined,
-  false,
-  false,
-] & {
-  error: Exclude<TError, DefinedErrorLike>;
-  data: undefined;
-  isDefined: false;
-  isSuccess: false;
-};
-
-type DefinedSafeFailure<TError> = [NarrowDefined<TError>, undefined, true, false] & {
-  error: NarrowDefined<TError>;
-  data: undefined;
-  isDefined: true;
-  isSuccess: false;
-};
-
 /**
- * Failure branch returned by {@link safe}; after checking `isSuccess`, use `isDefined` to narrow the error.
- *
- * Tuple destructuring remains supported: `[error, undefined, isDefined, false]`.
+ * Failure returned by {@link safe} when `isSuccess` is false. Use `isDefined` or
+ * the third tuple item to identify a declared failure and read its payload.
  */
 export type SafeFailure<TError = Error> =
   | ([
-    Exclude<
-      TError,
-      Error & {
-        readonly defined: boolean;
-        readonly code: string;
-        readonly status?: number;
-        readonly data: unknown;
-      }
-    >,
+    Exclude<TError, Error & { defined: boolean; code: string; data: unknown }>,
     undefined,
-    false,
+    null,
     false,
   ] & {
-    error: Exclude<
-      TError,
-      Error & {
-        readonly defined: boolean;
-        readonly code: string;
-        readonly status?: number;
-        readonly data: unknown;
-      }
-    >;
+    error: Exclude<TError, Error & { defined: boolean; code: string; data: unknown }>;
     data: undefined;
+    definedError: null;
     isDefined: false;
     isSuccess: false;
   })
   | ([
-    Extract<
-      TError,
-      Error & {
-        readonly defined: boolean;
-        readonly code: string;
-        readonly status?: number;
-        readonly data: unknown;
-      }
-    > & DefinedError,
+    Extract<TError, Error & { defined: boolean; code: string; data: unknown }> & DefinedError,
     undefined,
-    true,
+    Extract<TError, Error & { defined: boolean; code: string; data: unknown }> & DefinedError,
     false,
   ] & {
     error:
-      & Extract<
-        TError,
-        Error & {
-          readonly defined: boolean;
-          readonly code: string;
-          readonly status?: number;
-          readonly data: unknown;
-        }
-      >
+      & Extract<TError, Error & { defined: boolean; code: string; data: unknown }>
       & DefinedError;
     data: undefined;
+    definedError:
+      & Extract<TError, Error & { defined: boolean; code: string; data: unknown }>
+      & DefinedError;
     isDefined: true;
     isSuccess: false;
   });
 
 /**
- * Result returned by {@link safe}; narrow with `isSuccess` first, then `isDefined` on failure.
- *
- * Tuple destructuring remains supported: `[error, data, isDefined, isSuccess]`.
+ * Result returned by {@link safe}. Narrow with `isSuccess` first, then `isDefined` on failure.
+ * The tuple is `[error, data, definedError, isSuccess]`.
  */
 export type SafeResult<TOutput, TError = Error> =
   | SafeSuccess<TOutput>
   | SafeFailure<TError>;
 
 function createSafeSuccess<TOutput>(data: TOutput): SafeSuccess<TOutput> {
-  const tuple = [null, data, false, true] as SafeSuccess<TOutput>;
+  const tuple = [null, data, null, true] as SafeSuccess<TOutput>;
   tuple.error = null;
   tuple.data = data;
+  tuple.definedError = null;
   tuple.isDefined = false;
   tuple.isSuccess = true;
   return tuple;
 }
 
 function createSafeFailure<TError>(error: TError): SafeFailure<TError> {
-  if (isDefinedError(error)) {
-    const tuple = [error, undefined, true, false] as DefinedSafeFailure<TError>;
-    tuple.error = error;
-    tuple.data = undefined;
-    tuple.isDefined = true;
-    tuple.isSuccess = false;
-    return tuple;
-  }
-
-  const tuple = [error, undefined, false, false] as NonDefinedSafeFailure<TError>;
-  tuple.error = error as Exclude<TError, DefinedErrorLike>;
-  tuple.data = undefined;
-  tuple.isDefined = false;
-  tuple.isSuccess = false;
-  return tuple;
+  const definedError = isDefinedError(error) ? error : null;
+  return Object.assign([error, undefined, definedError, false], {
+    error,
+    data: undefined,
+    definedError,
+    isDefined: definedError !== null,
+    isSuccess: false,
+  }) as SafeFailure<TError>;
 }
 
 /**
@@ -328,7 +265,7 @@ export function getErrorHttpStatus(error: unknown): number | undefined {
 /**
  * Resolve a promise into a result narrowed with `isSuccess` first, then `isDefined` on failure.
  *
- * Tuple destructuring remains supported: `[error, data, isDefined, isSuccess]`.
+ * Tuple destructuring remains supported: `[error, data, definedError, isSuccess]`.
  * The named discriminants distinguish success, contract-defined errors and other
  * failures. A service-client promise preserves the contract error codes and data;
  * a bare promise without error typing has no statically reachable defined arm.

@@ -1,10 +1,11 @@
+import { routeMeta } from '@netscript/contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { oc } from '@orpc/contract';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
 import { context as otelContext, propagation, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
@@ -40,7 +41,7 @@ import { MemoryCacheStore } from '../test-helpers.ts';
 
 const vaultContract = {
   readSecret: oc
-    .route({ method: 'GET' })
+    .meta(routeMeta({ method: 'GET' }))
     .input(z.object({ id: z.string() }))
     .output(
       z.object({

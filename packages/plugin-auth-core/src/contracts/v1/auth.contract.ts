@@ -1,11 +1,11 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnySchema,
-  ContractProcedureBuilderWithInputOutput,
-  ContractProcedureBuilderWithOutput,
+  ContractBuilderWithInputOutput,
+  ContractBuilderWithOutput,
   ErrorMap,
   MergedErrorMap,
-  Schema,
 } from '@orpc/contract';
 import { implement } from '@orpc/server';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
@@ -55,7 +55,10 @@ export {
 // final VALIDATION_ERROR retains the 422 spelling. Shared `unknown` data crosses
 // the boundary only through the Standard Schema adapter below.
 
-const CONTRACT_BASE_ERRORS = {
+const CONTRACT_BASE_ERRORS: Record<
+  'NOT_FOUND' | 'VALIDATION_ERROR' | 'INTERNAL',
+  ReturnType<typeof toContractErrorDefinition>
+> = {
   NOT_FOUND: toContractErrorDefinition(BASE_PLUGIN_ERRORS.NOT_FOUND),
   VALIDATION_ERROR: toContractErrorDefinition(BASE_PLUGIN_ERRORS.VALIDATION_ERROR),
   INTERNAL: toContractErrorDefinition(BASE_PLUGIN_ERRORS.INTERNAL),
@@ -135,9 +138,8 @@ const AUTH_SPECIFIC_ERRORS: Readonly<{
   },
 };
 
-const baseContract = oc.$meta<NetScriptProcedureMeta>({}).errors(
-  { ...CONTRACT_BASE_ERRORS, ...AUTH_SPECIFIC_ERRORS } satisfies ErrorMap,
-);
+const authErrors: BaseErrors = { ...CONTRACT_BASE_ERRORS, ...AUTH_SPECIFIC_ERRORS };
+const baseContract = oc.errors(authErrors);
 
 /**
  * Error map carried by every route built from {@link baseContract}.
@@ -145,7 +147,7 @@ const baseContract = oc.$meta<NetScriptProcedureMeta>({}).errors(
  * `baseContract` applies `.errors(...)`, so each route's error map is the merged
  * vocabulary onto an empty map.
  */
-type BaseErrors = MergedErrorMap<Record<never, never>, ErrorMap>;
+type BaseErrors = MergedErrorMap<typeof CONTRACT_BASE_ERRORS, typeof AUTH_SPECIFIC_ERRORS>;
 
 /**
  * Precise type of a route built via `baseContract.route(...).input(...).output(...)`.
@@ -154,12 +156,16 @@ type BaseErrors = MergedErrorMap<Record<never, never>, ErrorMap>;
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through
  * to {@link implement}, keeping every handler's input/output precisely typed.
  */
-type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractProcedureBuilderWithInputOutput<
+type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractBuilderWithInputOutput<
   TIn,
   TOut,
-  BaseErrors,
-  NetScriptProcedureMeta
+  BaseErrors
 >;
+
+// A signed-in caller may sign out the current session without a request body.
+const signoutRouteInput: z.ZodDefault<typeof SignoutInputZodSchema> = SignoutInputZodSchema.default(
+  {},
+);
 
 const AUTHENTICATION_NONE_META = {
   access: { authentication: 'none' },
@@ -176,15 +182,13 @@ const SESSIONS_REVOKE_META = {
   },
 } as const satisfies NetScriptProcedureMeta;
 
-type AuthDescribeRoute = ContractProcedureBuilderWithOutput<
-  Schema<unknown, unknown>,
-  NonNullable<BasePluginDescribeRoute['~orpc']['outputSchema']>,
-  BasePluginDescribeRoute['~orpc']['errorMap'],
-  NetScriptProcedureMeta
+type AuthDescribeRoute = ContractBuilderWithOutput<
+  NonNullable<BasePluginDescribeRoute['~orpc']['__TOutputSchema']>['type'],
+  BasePluginDescribeRoute['~orpc']['errorMap']
 >;
 
 const authDescribeRoute: AuthDescribeRoute = BASE_PLUGIN_CONTRACT_ROUTES.describe.meta(
-  AUTHENTICATION_NONE_META,
+  accessMeta(AUTHENTICATION_NONE_META.access),
 );
 
 /**
@@ -203,7 +207,7 @@ interface AuthContractDefinitionShape extends Omit<BasePluginContract, 'describe
   readonly describe: typeof authDescribeRoute;
   readonly signin: Route<typeof SigninInputZodSchema, typeof SigninResponseZodSchema>;
   readonly callback: Route<typeof CallbackInputZodSchema, typeof CallbackResponseZodSchema>;
-  readonly signout: Route<typeof SignoutInputZodSchema, typeof SignoutResponseZodSchema>;
+  readonly signout: Route<typeof signoutRouteInput, typeof SignoutResponseZodSchema>;
   readonly revokeSession: Route<
     typeof RevokeSessionInputZodSchema,
     typeof RevokeSessionResponseZodSchema
@@ -230,38 +234,38 @@ const authContractDefinition: AuthContractDefinitionShape = {
   describe: authDescribeRoute,
 
   signin: baseContract
-    .route({ method: 'POST', path: '/signin' })
-    .meta(AUTHENTICATION_NONE_META)
+    .meta(routeMeta({ method: 'POST', path: '/signin' }))
+    .meta(accessMeta(AUTHENTICATION_NONE_META.access))
     .input(SigninInputZodSchema)
     .output(SigninResponseZodSchema),
 
   callback: baseContract
-    .route({ method: 'POST', path: '/callback' })
-    .meta(AUTHENTICATION_NONE_META)
+    .meta(routeMeta({ method: 'POST', path: '/callback' }))
+    .meta(accessMeta(AUTHENTICATION_NONE_META.access))
     .input(CallbackInputZodSchema)
     .output(CallbackResponseZodSchema),
 
   signout: baseContract
-    .route({ method: 'POST', path: '/signout' })
-    .meta(AUTHENTICATION_REQUIRED_META)
-    .input(SignoutInputZodSchema)
+    .meta(routeMeta({ method: 'POST', path: '/signout' }))
+    .meta(accessMeta(AUTHENTICATION_REQUIRED_META.access))
+    .input(signoutRouteInput)
     .output(SignoutResponseZodSchema),
 
   revokeSession: baseContract
-    .route({ method: 'POST', path: '/sessions/revoke' })
-    .meta(SESSIONS_REVOKE_META)
+    .meta(routeMeta({ method: 'POST', path: '/sessions/revoke' }))
+    .meta(accessMeta(SESSIONS_REVOKE_META.access))
     .input(RevokeSessionInputZodSchema)
     .output(RevokeSessionResponseZodSchema),
 
   session: baseContract
-    .route({ method: 'GET', path: '/session' })
-    .meta(AUTHENTICATION_REQUIRED_META)
+    .meta(routeMeta({ method: 'GET', path: '/session' }))
+    .meta(accessMeta(AUTHENTICATION_REQUIRED_META.access))
     .input(sessionRouteInput)
     .output(SessionResponseZodSchema),
 
   me: baseContract
-    .route({ method: 'GET', path: '/me' })
-    .meta(AUTHENTICATION_REQUIRED_META)
+    .meta(routeMeta({ method: 'GET', path: '/me' }))
+    .meta(accessMeta(AUTHENTICATION_REQUIRED_META.access))
     .input(meRouteInput)
     .output(MeResponseZodSchema),
 };

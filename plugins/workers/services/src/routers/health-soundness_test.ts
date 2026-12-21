@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@^1';
 import { implement } from '@orpc/server';
-import { baseContract, type BaseContractRoute } from '@netscript/contracts';
+import { baseContract, type BaseContractRoute, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 
 // ============================================================================
@@ -31,7 +31,7 @@ const soundContract: {
   status: BaseContractRoute<typeof EmptyInputSchema, typeof StatusOutputSchema>;
 } = {
   status: baseContract
-    .route({ method: 'GET', path: '/status' })
+    .meta(routeMeta({ method: 'GET', path: '/status' }))
     .input(EmptyInputSchema)
     .output(StatusOutputSchema),
 };

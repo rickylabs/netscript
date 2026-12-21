@@ -21,10 +21,10 @@ Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and cano
   const surface = await resolveWorkspaceSurface(repositoryRoot);
   assertEquals(surface.memberCount, 51);
   assertEquals(Object.keys(surface.catalog).length, 48);
-  assertEquals(surface.imports['@orpc/shared'], 'npm:@orpc/shared@^1.17.3');
+  assertEquals(surface.imports['@orpc/shared'], 'npm:@orpc/shared@2.0.0-beta.55');
   assert(surface.imports['@netscript/sdk/client'].endsWith('/packages/sdk/src/client/mod.ts'));
   assertEquals(surface.imports['@netscript/sdk/src/client/mod.ts'], undefined);
-  assertEquals(surface.imports['@opentelemetry/api'], 'npm:@opentelemetry/api@^1.9.1');
+  assertEquals(surface.imports['@opentelemetry/api'], 'npm:@opentelemetry/api@^1.10.0');
   assertEquals(canonicalizePackageSpecifier('jsr:@std/assert@1'), 'jsr:@std/assert@^1');
   assertEquals(
     canonicalizePackageSpecifier('jsr:@std/assert@^1'),

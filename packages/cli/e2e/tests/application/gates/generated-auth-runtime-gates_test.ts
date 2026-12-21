@@ -72,7 +72,13 @@ Deno.test('resident anonymous auth gates use the AppHost POST exchange and crede
       'auth',
       'exchange',
       path,
-      JSON.stringify({ method: 'POST', expectStatus: 401 }),
+      JSON.stringify({
+        method: 'POST',
+        ...(path.startsWith('/api/rpc/')
+          ? { headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2' } }
+          : {}),
+        expectStatus: 401,
+      }),
     ]);
     assert(gates.indexOf(gate) > start);
   }

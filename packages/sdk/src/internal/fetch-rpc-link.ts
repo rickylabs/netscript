@@ -6,7 +6,7 @@
 
 import type { ClientOptions } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import { ClientRetryPlugin, type ClientRetryPluginContext } from '@orpc/client/plugins';
+import { RetryLinkPlugin, type RetryLinkPluginContext } from '@orpc/client/plugins';
 import { SpanNames } from '@netscript/telemetry/attributes';
 import { contextWithSpan, injectContext } from '@netscript/telemetry/context';
 import { getTracer, SpanKind, withSpan } from '@netscript/telemetry/tracer';
@@ -16,12 +16,12 @@ import {
   type StableV1TransportContext,
 } from './client-contributions/stable-v1-adapter.ts';
 import { createPartitionedDedupePlugin } from './partitioned-dedupe-plugin.ts';
-import type { ResolvedCallTransportPolicy, ResolvedTransportPolicy } from './transport-policy.ts';
+import type { ResolvedTransportPolicy } from './transport-policy.ts';
 import type { ClientLinkPort } from '../ports/client-link-factory.ts';
 
 type FetchRpcRuntimeClientContext =
   & StableV1TransportContext<object>
-  & ClientRetryPluginContext;
+  & RetryLinkPluginContext;
 
 type FetchRpcRuntimeClientOptions = ClientOptions<FetchRpcRuntimeClientContext> & {
   readonly preparedCall?: PreparedSdkClientCall<object>;
@@ -64,17 +64,6 @@ function preparedCallFromOptions(
     throw new TypeError('SDK Fetch RPC transport requires a resolved logical call');
   }
   return prepared;
-}
-
-function stableV1CodecMethod(
-  policy: ResolvedTransportPolicy,
-  call: ResolvedCallTransportPolicy,
-): 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' {
-  // Stable v1's declaration is narrower than Fetch's method space; the owned policy validates the
-  // actual NetScript method before this adapter invokes the codec callback.
-  const opaquePolicy: object = policy;
-  const method = Reflect.get(opaquePolicy, 'method');
-  return Reflect.apply(method, policy, [call]);
 }
 
 function resolveFetchRequestUrl(input: string | URL | Request): string {
@@ -143,6 +132,11 @@ export function createTracedRpcFetch(
           for (const [key, value] of Object.entries(injected)) {
             headers.set(key, value);
           }
+        } else {
+          // The upstream tracing plugin can inject these before invoking fetch.
+          headers.delete('traceparent');
+          headers.delete('tracestate');
+          headers.delete('baggage');
         }
         // Disallow redirects on RPC calls so contributed credentials and trace headers cannot leak
         // across origins; placed after `...init` so upstream init options cannot override it.
@@ -202,22 +196,24 @@ export function createFetchRpcClientLink({
 
   const link: unknown = new RPCLink<FetchRpcRuntimeClientContext>({
     // Resolve lazily from the logical epoch descriptor rather than touching env at import time.
-    url: (options: FetchRpcRuntimeClientOptions) => {
-      const prepared = preparedCallFromOptions(options);
-      return new URL(prepared.call.transport.rpcPath, prepared.call.transport.origin).toString();
+    origin: (options) => preparedCallFromOptions(options).call.transport.origin.origin,
+    url: (options) => {
+      const { rpcPath } = preparedCallFromOptions(options).call.transport;
+      if (!rpcPath.startsWith('/')) throw new TypeError('RPC path must start with a slash');
+      return `/${rpcPath.slice(1)}`;
     },
-    method: (options: FetchRpcRuntimeClientOptions) =>
-      stableV1CodecMethod(
-        transportPolicy,
-        preparedCallFromOptions(options).call.transportPolicy,
-      ),
+    method: (options) =>
+      transportPolicy.method(preparedCallFromOptions(options).call.transportPolicy),
     fallbackMethod: transportPolicy.fallbackMethod,
-    maxUrlLength: transportPolicy.maxUrlLength,
+    // The v2 codec measures the relative URL. Our budget covers the entire URL.
+    maxUrlLength: (options) =>
+      transportPolicy.maxUrlLength -
+      preparedCallFromOptions(options).call.transport.origin.origin.length,
     headers: (options: FetchRpcRuntimeClientOptions) => {
       const prepared = preparedCallFromOptions(options);
       const headers: Record<string, string> = {
         ...prepared.contributedHeaders.values,
-        'Content-Type': 'application/json',
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
       };
 
       if (propagateTraceContext) {
@@ -235,7 +231,7 @@ export function createFetchRpcClientLink({
       return headers;
     },
     plugins: [
-      new ClientRetryPlugin<FetchRpcRuntimeClientContext>({
+      new RetryLinkPlugin<FetchRpcRuntimeClientContext>({
         default: {
           retry: 0,
         },

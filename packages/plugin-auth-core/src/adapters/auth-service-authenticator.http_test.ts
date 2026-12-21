@@ -25,7 +25,6 @@ Deno.test('remote verifier distinguishes contract denial, provider failure and t
           }
           if (mode === 'provider') {
             throw new ORPCError('AUTH_PROVIDER_ERROR', {
-              status: 502,
               data: { reason: 'synthetic-secret' },
             });
           }

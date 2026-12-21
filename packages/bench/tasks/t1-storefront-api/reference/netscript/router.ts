@@ -24,7 +24,7 @@
 
 import { os } from '@orpc/server';
 import { z } from 'zod';
-import { notFound, validationFailed } from '@netscript/contracts';
+import { notFound, routeMeta, validationFailed } from '@netscript/contracts';
 import {
   deleteProduct,
   getOrder,
@@ -110,7 +110,7 @@ const base = os.errors({
 });
 
 const createProduct = base
-  .route({ method: 'POST', path: '/products', successStatus: 201 })
+  .meta(routeMeta({ method: 'POST', path: '/products', successStatus: 201 }))
   .input(createProductInput)
   .output(productShape)
   .handler(async ({ input, errors }) => {
@@ -128,7 +128,7 @@ const createProduct = base
   });
 
 const getProductById = base
-  .route({ method: 'GET', path: '/products/{id}' })
+  .meta(routeMeta({ method: 'GET', path: '/products/{id}' }))
   .input(idInput)
   .output(productShape)
   .handler(async ({ input, errors }) => {
@@ -140,12 +140,12 @@ const getProductById = base
   });
 
 const listAllProducts = base
-  .route({ method: 'GET', path: '/products' })
+  .meta(routeMeta({ method: 'GET', path: '/products' }))
   .output(z.object({ items: z.array(productShape) }))
   .handler(async () => ({ items: await listProducts() }));
 
 const updateProduct = base
-  .route({ method: 'PATCH', path: '/products/{id}' })
+  .meta(routeMeta({ method: 'PATCH', path: '/products/{id}' }))
   .input(updateProductInput)
   .output(productShape)
   .handler(async ({ input, errors }) => {
@@ -171,7 +171,7 @@ const updateProduct = base
   });
 
 const deleteProductProc = base
-  .route({ method: 'DELETE', path: '/products/{id}' })
+  .meta(routeMeta({ method: 'DELETE', path: '/products/{id}' }))
   .input(idInput)
   .output(z.object({ id: z.string(), deleted: z.boolean() }))
   .handler(async ({ input, errors }) => {
@@ -184,7 +184,7 @@ const deleteProductProc = base
   });
 
 const createOrder = base
-  .route({ method: 'POST', path: '/orders', successStatus: 201 })
+  .meta(routeMeta({ method: 'POST', path: '/orders', successStatus: 201 }))
   .input(createOrderInput)
   .output(orderShape)
   .handler(async ({ input, errors }) => {
@@ -214,7 +214,7 @@ const createOrder = base
   });
 
 const getOrderById = base
-  .route({ method: 'GET', path: '/orders/{id}' })
+  .meta(routeMeta({ method: 'GET', path: '/orders/{id}' }))
   .input(idInput)
   .output(orderShape)
   .handler(async ({ input, errors }) => {

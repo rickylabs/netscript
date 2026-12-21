@@ -2,7 +2,7 @@
 
 import { os } from '@orpc/server';
 import { z } from 'zod';
-import { notFound, validationFailed } from '@netscript/contracts';
+import { notFound, routeMeta, validationFailed } from '@netscript/contracts';
 import {
   type CheckoutWorkflow,
   getJob,
@@ -57,7 +57,7 @@ function failValidation(
 }
 
 const createWorkflow = base
-  .route({ method: 'POST', path: '/workflows', successStatus: 202 })
+  .meta(routeMeta({ method: 'POST', path: '/workflows', successStatus: 202 }))
   .input(z.object({
     orderId: z.string().optional(),
     customerId: z.string().optional(),
@@ -91,7 +91,7 @@ const createWorkflow = base
   });
 
 const getWorkflowById = base
-  .route({ method: 'GET', path: '/workflows/{id}' })
+  .meta(routeMeta({ method: 'GET', path: '/workflows/{id}' }))
   .input(z.object({ id: z.string() }))
   .output(workflowShape)
   .handler(async ({ input, errors }) => {
@@ -101,7 +101,7 @@ const getWorkflowById = base
   });
 
 const applyEvent = base
-  .route({ method: 'POST', path: '/workflows/{id}/events', successStatus: 202 })
+  .meta(routeMeta({ method: 'POST', path: '/workflows/{id}/events', successStatus: 202 }))
   .input(z.object({
     id: z.string(),
     type: z.string().optional(),
@@ -136,7 +136,7 @@ const applyEvent = base
   });
 
 const getJobById = base
-  .route({ method: 'GET', path: '/jobs/{id}' })
+  .meta(routeMeta({ method: 'GET', path: '/jobs/{id}' }))
   .input(z.object({ id: z.string() }))
   .output(jobShape)
   .handler(async ({ input, errors }) => {
@@ -146,7 +146,7 @@ const getJobById = base
   });
 
 const getSchedule = base
-  .route({ method: 'GET', path: '/schedules/{id}' })
+  .meta(routeMeta({ method: 'GET', path: '/schedules/{id}' }))
   .input(z.object({ id: z.string() }))
   .output(scheduleShape)
   .handler(({ input, errors }) => {
@@ -155,7 +155,7 @@ const getSchedule = base
   });
 
 const triggerSchedule = base
-  .route({ method: 'POST', path: '/schedules/{id}/trigger', successStatus: 202 })
+  .meta(routeMeta({ method: 'POST', path: '/schedules/{id}/trigger', successStatus: 202 }))
   .input(z.object({ id: z.string(), requestedAt: z.string().optional() }))
   .output(z.object({ schedule: scheduleShape, emittedJob: jobShape }))
   .handler(async ({ input, errors }) => {

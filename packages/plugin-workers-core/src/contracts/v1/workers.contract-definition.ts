@@ -1,7 +1,8 @@
+import { routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnySchema,
-  ContractProcedureBuilderWithInputOutput,
+  ContractBuilderWithInputOutput,
   ErrorMap,
   MergedErrorMap,
 } from '@orpc/contract';
@@ -104,11 +105,10 @@ const triggerErrors: {
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through
  * to {@link implement}, keeping every handler's input/output precisely typed.
  */
-type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractProcedureBuilderWithInputOutput<
+type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractBuilderWithInputOutput<
   TIn,
   TOut,
-  BaseErrors,
-  Record<never, never>
+  BaseErrors
 >;
 
 // --- Route input schemas -----------------------------------------------------
@@ -377,10 +377,9 @@ type SubscribeOutput = ReturnType<
 >;
 
 /** Precise type of the `subscribe` streaming route. */
-type SubscribeRoute = ContractProcedureBuilderWithInputOutput<
+type SubscribeRoute = ContractBuilderWithInputOutput<
   typeof subscribeInput,
   SubscribeOutput,
-  Record<never, never>,
   Record<never, never>
 >;
 
@@ -476,108 +475,108 @@ const workersContractDefinition: WorkersContractDefinition = {
   ...BASE_PLUGIN_CONTRACT_ROUTES,
 
   listJobs: baseContract
-    .route({ method: 'GET', path: '/jobs' })
+    .meta(routeMeta({ method: 'GET', path: '/jobs' }))
     .input(listJobsInput)
     .output(listJobsOutput),
 
   getJob: baseContract
-    .route({ method: 'GET', path: '/jobs/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/jobs/{id}' }))
     .input(getJobInput)
     .output(JobDefinitionResponseZodSchema),
 
   createJob: baseContract
-    .route({ method: 'POST', path: '/jobs' })
+    .meta(routeMeta({ method: 'POST', path: '/jobs' }))
     .input(JobCreateInputZodSchema)
     .output(JobDefinitionResponseZodSchema),
 
   updateJob: baseContract
-    .route({ method: 'PUT', path: '/jobs/{id}' })
+    .meta(routeMeta({ method: 'PUT', path: '/jobs/{id}' }))
     .input(JobUpdateWithIdZodSchema)
     .output(JobDefinitionResponseZodSchema),
 
   deleteJob: baseContract
-    .route({ method: 'DELETE', path: '/jobs/{id}' })
+    .meta(routeMeta({ method: 'DELETE', path: '/jobs/{id}' }))
     .input(deleteJobInput)
     .output(deleteJobOutput),
 
   triggerJob: baseContract
     .errors(triggerErrors)
-    .route({ method: 'POST', path: '/jobs/{id}/trigger' })
+    .meta(routeMeta({ method: 'POST', path: '/jobs/{id}/trigger' }))
     .input(JobTriggerInputZodSchema)
     .output(triggerJobOutput),
 
   listExecutions: baseContract
-    .route({ method: 'GET', path: '/executions' })
+    .meta(routeMeta({ method: 'GET', path: '/executions' }))
     .input(listExecutionsInput)
     .output(listExecutionsOutput),
 
   getExecution: baseContract
-    .route({ method: 'GET', path: '/executions/{jobId}/{executionId}' })
+    .meta(routeMeta({ method: 'GET', path: '/executions/{jobId}/{executionId}' }))
     .input(getExecutionInput)
     .output(ExecutionRecordResponseZodSchema),
 
   batchQueryExecutions: baseContract
-    .route({ method: 'POST', path: '/executions/query' })
+    .meta(routeMeta({ method: 'POST', path: '/executions/query' }))
     .input(batchQueryExecutionsInput)
     .output(batchQueryExecutionsOutput),
 
   listExecutionsByCorrelationId: baseContract
-    .route({ method: 'GET', path: '/executions/by-correlation/{correlationId}' })
+    .meta(routeMeta({ method: 'GET', path: '/executions/by-correlation/{correlationId}' }))
     .input(listExecutionsByCorrelationIdInput)
     .output(listExecutionsByCorrelationIdOutput),
 
   listTasks: baseContract
-    .route({ method: 'GET', path: '/tasks' })
+    .meta(routeMeta({ method: 'GET', path: '/tasks' }))
     .input(listTasksInput)
     .output(listTasksOutput),
 
   getTask: baseContract
-    .route({ method: 'GET', path: '/tasks/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/tasks/{id}' }))
     .input(getTaskInput)
     .output(TaskDefinitionResponseZodSchema),
 
   triggerTask: baseContract
-    .route({ method: 'POST', path: '/tasks/{id}/trigger' })
+    .meta(routeMeta({ method: 'POST', path: '/tasks/{id}/trigger' }))
     .input(TaskTriggerInputZodSchema)
     .output(triggerTaskOutput),
 
   listTaskExecutions: baseContract
-    .route({ method: 'GET', path: '/task-executions' })
+    .meta(routeMeta({ method: 'GET', path: '/task-executions' }))
     .input(listTaskExecutionsInput)
     .output(listTaskExecutionsOutput),
 
   getTaskExecution: baseContract
-    .route({ method: 'GET', path: '/task-executions/{taskId}/{executionId}' })
+    .meta(routeMeta({ method: 'GET', path: '/task-executions/{taskId}/{executionId}' }))
     .input(getTaskExecutionInput)
     .output(ExecutionRecordResponseZodSchema),
 
   cleanup: baseContract
-    .route({ method: 'DELETE', path: '/cleanup' })
+    .meta(routeMeta({ method: 'DELETE', path: '/cleanup' }))
     .input(emptyOptionalInput)
     .output(cleanupOutput),
 
   cleanupDbExecutions: baseContract
-    .route({ method: 'POST', path: '/cleanup/executions' })
+    .meta(routeMeta({ method: 'POST', path: '/cleanup/executions' }))
     .input(cleanupDbExecutionsInput)
     .output(cleanupDbExecutionsOutput),
 
   archiveExecutions: baseContract
-    .route({ method: 'POST', path: '/executions/archive' })
+    .meta(routeMeta({ method: 'POST', path: '/executions/archive' }))
     .input(archiveExecutionsInput)
     .output(archiveExecutionsOutput),
 
   seed: baseContract
-    .route({ method: 'POST', path: '/seed' })
+    .meta(routeMeta({ method: 'POST', path: '/seed' }))
     .input(emptyOptionalInput)
     .output(seedOutput),
 
   subscribe: oc
-    .route({ method: 'GET', path: '/subscribe' })
+    .meta(routeMeta({ method: 'GET', path: '/subscribe' }))
     .input(subscribeInput)
     .output(eventIterator(SSEEventZodSchema)),
 
   listTopics: baseContract
-    .route({ method: 'GET', path: '/topics' })
+    .meta(routeMeta({ method: 'GET', path: '/topics' }))
     .input(emptyOptionalInput)
     .output(listTopicsOutput),
 };

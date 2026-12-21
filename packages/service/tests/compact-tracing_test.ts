@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { os } from '@orpc/server';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import {
   SpanStatusCode,
   trace,
 } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
 import {
   BasicTracerProvider,
@@ -18,7 +19,9 @@ import {
 import { createService } from '../mod.ts';
 
 const router = {
-  save: os.route({ method: 'POST', path: '/items' }).input(z.object({ value: z.string() })).handler(
+  save: os.meta(routeMeta({ method: 'POST', path: '/items' })).input(
+    z.object({ value: z.string() }),
+  ).handler(
     async ({ input }) => {
       await Promise.resolve();
       if (input.value === 'fail') throw new Error('secret exception');
@@ -44,6 +47,7 @@ function post(
   return app.request((rpc ? '/api/rpc/save' : '/api/items') + '?token=secret', {
     method: 'POST',
     headers: {
+      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       traceparent: `00-${id.repeat(32)}-1111111111111111-${sampled ? '01' : '00'}`,
     },
@@ -117,7 +121,7 @@ Deno.test('compact RPC and OpenAPI keep HTTP → procedure → command across la
       }
     }
     for (const id of ['4', '5']) {
-      for (const step of ['find_procedure', 'decode_input', 'validate_input', 'handler']) {
+      for (const step of ['find_procedure', 'decode_input', 'validate_input.0', 'handler']) {
         assert(byId(id).some((s) => s.name === step), step);
       }
     }

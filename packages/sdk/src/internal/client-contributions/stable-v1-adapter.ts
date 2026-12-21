@@ -5,7 +5,7 @@
  */
 
 import { AsyncIteratorClass, getEventMeta } from '@orpc/client';
-import { isContractProcedure } from '@orpc/contract';
+import { ProcedureContract } from '@orpc/contract';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import type { SdkClientTransportDescriptor } from '../../ports/sdk-client-contribution.ts';
 import type { ClientLinkCallOptions, ClientLinkPort } from '../../ports/client-link-factory.ts';
@@ -113,7 +113,7 @@ function normalizeProcedureMeta(value: unknown): Readonly<NetScriptProcedureMeta
 export function createStableV1ProcedureMetadataPort(): ProcedureMetadataPort {
   return {
     describe(procedureNode, procedurePath) {
-      if (!isContractProcedure(procedureNode)) {
+      if (!(procedureNode instanceof ProcedureContract)) {
         throw new TypeError(`Service client path is not a procedure: ${procedurePath.join('.')}`);
       }
       return Object.freeze({

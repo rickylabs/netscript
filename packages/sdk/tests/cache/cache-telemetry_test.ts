@@ -13,7 +13,7 @@ import {
 } from '@netscript/telemetry/tracer';
 import { withContextAsync } from '@netscript/telemetry/context';
 import { context, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,

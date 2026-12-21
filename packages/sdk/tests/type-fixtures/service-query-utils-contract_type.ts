@@ -55,7 +55,8 @@ const queryData: Promise<ListOrdersOutput> | ListOrdersOutput = queryOptions.que
 const queryKey: readonly unknown[] = utils.orders.list.queryKey({
   input: { page: 1 },
 });
-const partialRouterKey: readonly unknown[] = utils.orders.key()[0];
+const key = utils.orders.key();
+const partialRouterKey: readonly string[] = key.length === 3 ? key[1] : key[0];
 
 const mutationOptions = utils.orders.list.mutationOptions({
   onSuccess(data, variables) {
@@ -69,7 +70,7 @@ const mutationFn:
   | ((input: ListOrdersInput, context: never) => Promise<ListOrdersOutput> | ListOrdersOutput)
   | undefined = mutationOptions.mutationFn;
 
-const streamedOptions = utils.orders.watch.experimental_streamedOptions({
+const streamedOptions = utils.orders.watch.streamedOptions({
   input: { id: 'ord_123' },
   queryFnOptions: { refetchMode: 'append', maxChunks: 10 },
 });
@@ -77,7 +78,7 @@ declare const streamedContext: Parameters<typeof streamedOptions.queryFn>[0];
 const streamedData: Promise<readonly OrderSummary[]> | readonly OrderSummary[] = streamedOptions
   .queryFn(streamedContext);
 
-const liveOptions = utils.orders.watch.experimental_liveOptions({
+const liveOptions = utils.orders.watch.liveOptions({
   input: { id: 'ord_123' },
 });
 declare const liveContext: Parameters<typeof liveOptions.queryFn>[0];
@@ -86,6 +87,7 @@ const liveData: Promise<OrderSummary> | OrderSummary = liveOptions.queryFn(liveC
 const infiniteOptions = utils.orders.list.infiniteOptions({
   input: (pageParam: number) => ({ page: pageParam }),
   initialPageParam: 1,
+  getNextPageParam: () => undefined,
 });
 declare const infiniteContext: Parameters<typeof infiniteOptions.queryFn>[0];
 const pageData: Promise<ListOrdersOutput> | ListOrdersOutput = infiniteOptions.queryFn(

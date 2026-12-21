@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1';
 import { implement } from '@orpc/server';
 import { OpenAPIGenerator } from '@orpc/openapi';
@@ -99,7 +100,7 @@ Deno.test('typeboxSchema supports oRPC contracts, OpenAPIHandler execution, Type
   );
 
   const ingestContract = baseContract
-    .route({ method: 'POST', path: '/ingest/batch' })
+    .meta(routeMeta({ method: 'POST', path: '/ingest/batch' }))
     .input(IngestInput)
     .output(IngestOutput);
 
@@ -137,16 +138,17 @@ Deno.test('typeboxSchema supports oRPC contracts, OpenAPIHandler execution, Type
   assertEquals(invalidRes.response?.status, 400);
 
   const generator = new OpenAPIGenerator({
-    schemaConverters: [createTypeBoxOpenApiConverter()],
+    converters: [createTypeBoxOpenApiConverter()],
   });
   const spec = await generator.generate(
     { ingest: ingestContract },
-    { info: { title: 'TypeBox Opt-In Spec', version: '1.0.0' } },
+    { base: { info: { title: 'TypeBox Opt-In Spec', version: '1.0.0' } } },
   );
   const postOp = spec.paths?.['/ingest/batch']?.post;
-  const reqSchema = postOp?.requestBody && 'content' in postOp.requestBody
-    ? postOp.requestBody.content['application/json']?.schema
+  const media = postOp?.requestBody && 'content' in postOp.requestBody
+    ? postOp.requestBody.content['application/json']
     : undefined;
+  const reqSchema = media && 'schema' in media ? media.schema : undefined;
   assert(reqSchema && typeof reqSchema === 'object');
   assertEquals('properties' in reqSchema, true);
   assertEquals(IngestInput.toJSONSchema().type, 'object');
@@ -314,22 +316,23 @@ Deno.test('typeboxSchema normalizes tuples for Draft 2020-12/OpenAPI 3.1 while r
   }
 
   const converter = createTypeBoxOpenApiConverter();
-  const [, converted] = converter.convert(Pair, {});
+  const [converted] = converter.convert(Pair, 'input');
   assertEquals('prefixItems' in converted, true);
   assertEquals('additionalItems' in converted, false);
 
   const route = baseContract
-    .route({ method: 'POST', path: '/pair' })
+    .meta(routeMeta({ method: 'POST', path: '/pair' }))
     .input(Pair)
     .output(Pair);
-  const generator = new OpenAPIGenerator({ schemaConverters: [converter] });
+  const generator = new OpenAPIGenerator({ converters: [converter] });
   const spec = await generator.generate({ route }, {
-    info: { title: 'Tuple Spec', version: '1.0.0' },
+    base: { info: { title: 'Tuple Spec', version: '1.0.0' } },
   });
   const op = spec.paths?.['/pair']?.post;
-  const reqSchema = op?.requestBody && 'content' in op.requestBody
-    ? op.requestBody.content['application/json']?.schema
+  const media = op?.requestBody && 'content' in op.requestBody
+    ? op.requestBody.content['application/json']
     : undefined;
+  const reqSchema = media && 'schema' in media ? media.schema : undefined;
   assert(reqSchema && typeof reqSchema === 'object');
   assertEquals('prefixItems' in reqSchema, true);
   assertEquals('additionalItems' in reqSchema, false);

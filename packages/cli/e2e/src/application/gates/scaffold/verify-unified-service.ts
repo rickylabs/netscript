@@ -113,7 +113,7 @@ async function waitForAnswer(url: string, exited: () => boolean): Promise<Respon
     try {
       return await fetch(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'X-NetScript-RPC-Protocol': 'orpc-v2' },
         body: JSON.stringify({ json: { limit: 1, offset: 0 } }),
         signal: AbortSignal.timeout(10_000),
       });

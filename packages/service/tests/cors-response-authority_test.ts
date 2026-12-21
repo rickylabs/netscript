@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { os } from '@orpc/server';
 import { type CorsOptions, createOpenAPIHandler, createRPCHandler, createService } from '../mod.ts';
@@ -22,7 +23,7 @@ const headers = [
 ];
 const router = os.router({
   ping: os.handler(() => ({ ok: true })),
-  status: os.route({ method: 'GET', path: '/status' }).handler(() => ({ ok: true })),
+  status: os.meta(routeMeta({ method: 'GET', path: '/status' })).handler(() => ({ ok: true })),
   boom: os.handler(() => {
     throw new Error('procedure failure');
   }),
@@ -137,6 +138,7 @@ function assertVary(response: Response, expected: string[]): void {
 function requestHeaders(origin?: string): Headers {
   const result = new Headers({
     authorization: 'Bearer fixture',
+    'X-NetScript-RPC-Protocol': 'orpc-v2',
     'content-type': 'application/json',
   });
   if (origin !== undefined) result.set('origin', origin);
@@ -274,7 +276,11 @@ test('CORS native preflight short-circuits all surfaces before authentication', 
             '600',
           ]);
           // Native Hono varies on request headers even when allowHeaders is configured.
-          assertVary(response, ['origin', 'access-control-request-headers']);
+          assertVary(response, [
+            'origin',
+            'access-control-request-headers',
+            ...(path === '/api/rpc/ping' ? ['x-netscript-rpc-protocol'] : []),
+          ]);
           assertEquals(calls, { authn: 0, authz: 0, handler: 0 });
         });
       }
@@ -306,7 +312,7 @@ test('CORS wildcard preserves supplied Vary without forcing Origin', async () =>
         ...(path.includes('/rpc/') ? { method: 'POST', body: '{}' } : {}),
       });
       assertEquals(corsValues(response), ['*', null, null, null, null, null]);
-      // oRPC and /raw supply Origin; native wildcard policy does not invent or remove it.
+      // Only /raw supplies Origin. Wildcard policy preserves the supplied tokens.
       assertVary(
         response,
         path === '/raw-no-origin-vary'
@@ -314,8 +320,8 @@ test('CORS wildcard preserves supplied Vary without forcing Origin', async () =>
           : path === '/raw'
           ? ['origin', 'accept-encoding']
           : path === '/api/rpc/ping'
-          ? ['origin', 'x-netscript-rpc-protocol']
-          : ['origin'],
+          ? ['x-netscript-rpc-protocol']
+          : [],
       );
       assertEquals(
         await response.text(),
@@ -447,7 +453,7 @@ test('CORS snapshots environment and caller arrays before requests', async () =>
   }
 });
 
-test('no withCors and standalone RPC/OpenAPI preserve their existing CORS boundary', async () => {
+test('without withCors the handlers omit CORS and preserve raw response headers', async () => {
   const { app } = fixture(false);
   const raw = await app.request('/raw', { headers: { origin: hostile } });
   assertEquals(corsValues(raw), [
@@ -479,14 +485,14 @@ test('no withCors and standalone RPC/OpenAPI preserve their existing CORS bounda
     });
     for (
       const [response, expectedVary] of [
-        [rpc.response, ['origin', 'x-netscript-rpc-protocol']],
-        [rest.response, ['origin']],
-        [built, ['origin', 'x-netscript-rpc-protocol']],
+        [rpc.response, ['x-netscript-rpc-protocol']],
+        [rest.response, []],
+        [built, ['x-netscript-rpc-protocol']],
       ] as const
     ) {
       assert(response);
       assertEquals(response.status, 200);
-      assertEquals(corsValues(response), [origin ?? '', null, null, null, null, null]);
+      assertEquals(corsValues(response), [null, null, null, null, null, null]);
       assertVary(response, [...expectedVary]);
       await response.arrayBuffer();
     }

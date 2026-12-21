@@ -9,7 +9,7 @@ templateEngine: [vento, md]
 
 Provider-neutral notification contracts, push provider ports, pure-`Temporal` quiet-hours and
 staffed-hours scheduling, six narrow Store Ports + transactional Unit-of-Work, `@netscript/kv`
-stores, closed oRPC v1 contracts, browser SDK, read-only DevTools panel builders, and a conformance
+stores, closed version 1 contracts, browser SDK, read-only DevTools panel builders, and a conformance
 testing kit.
 
 ## Sub-path exports
@@ -25,7 +25,7 @@ testing kit.
 | `@netscript/plugin-notifications-core/ports/providers` | `./src/ports/providers/mod.ts` | Non-bivariant `PushProviderAdapter`, `registerPushProvider`, and `NotificationClockPort`. |
 | `@netscript/plugin-notifications-core/ports/security` | `./src/ports/security/mod.ts` | Live authority, revocation, capability proofs, presence, rate budgets, circuit breaker, URL allowlist, and redaction. |
 | `@netscript/plugin-notifications-core/channels` | `./src/channels/mod.ts` | Structural Layer 2 channel bridges (`createEmailChannelAdapter`, `createSmsChannelAdapter`, `asEmailSuppressionHook`, `mapTransportOutcomeToDeliveryOutcome`) with zero static dependency on `@netscript/email` or `@netscript/sms`. |
-| `@netscript/plugin-notifications-core/contracts/v1` | `./src/contracts/v1/mod.ts` | Closed 36-procedure oRPC v1 notifications contract (`notificationsContract`), operator delivery-problem schemas, and Zod schemas. |
+| `@netscript/plugin-notifications-core/contracts/v1` | `./src/contracts/v1/mod.ts` | Closed 36-procedure version 1 notifications contract (`notificationsContract`), operator delivery-problem schemas, and Zod schemas. |
 | `@netscript/plugin-notifications-core/kv` | `./src/adapters/kv/mod.ts` | Portable `@netscript/kv` reference store adapter (`createKvNotificationStores`) with v2 intents, erasure fencing, channel stores, and `healthCheck`. |
 | `@netscript/plugin-notifications-core/postgres` | `./src/adapters/postgres/mod.ts` | PostgreSQL store adapter (`createPostgresNotificationStores`, `createPostgresNotificationRateBudget`, `ensurePostgresNotificationSchema`, `buildNotificationsPostgresSchemaUpgradeStatements`, `adaptPgFastClient`, `adaptPrismaSqlClient`, `adaptPgPoolClient`) with host transaction joining (`withTransactionClient`) and `healthCheck`. |
 | `@netscript/plugin-notifications-core/sdk` | `./src/sdk/mod.ts` | Browser-safe HTTP + fetch-SSE client (`createNotificationsClient`) and `createPluginInboxDataSource` (with `pollFallbackIntervalMs` fallback and `BroadcastChannel`) structurally compatible with `@netscript/fresh-ui/interactive`. |

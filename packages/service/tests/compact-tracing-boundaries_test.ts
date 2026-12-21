@@ -8,7 +8,7 @@ import {
   SpanStatusCode,
   trace,
 } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
 import {
   BasicTracerProvider,
@@ -52,7 +52,11 @@ async function record(run: (finished: () => ReadableSpan[], starts: string[]) =>
 function call(app: ServiceApp, method: string, traceparent?: string, input = 'ok') {
   return app.request('/api/rpc/' + method, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(traceparent && { traceparent }) },
+    headers: {
+      'X-NetScript-RPC-Protocol': 'orpc-v2',
+      'content-type': 'application/json',
+      ...(traceparent && { traceparent }),
+    },
     body: JSON.stringify({ json: input }),
   });
 }
@@ -121,7 +125,7 @@ Deno.test('compact and verbose nested services choose their own request detail c
     const group = (id: string) =>
       finished().filter((s) => s.spanContext().traceId === id.repeat(32));
     assertEquals(group('1').length, group('4').length + 2);
-    for (const name of ['find_procedure', 'decode_input', 'validate_input', 'handler']) {
+    for (const name of ['find_procedure', 'decode_input', 'validate_input.0', 'handler']) {
       assert(group('1').some((s) => s.name === name), name);
       assert(!group('3').some((s) => s.name === name), name);
     }
@@ -224,7 +228,7 @@ Deno.test('delayed stream pulls retain the callee detail under the opposite read
     assertEquals(replies.map((r) => r.status), [200, 200]);
     const group = (id: string) =>
       finished().filter((s) => s.spanContext().traceId === id.repeat(32));
-    for (const name of ['consume_event_iterator_output', 'stream_event_iterator']) {
+    for (const name of ['consume_async_iterator_object_output']) {
       assertEquals(group('8').filter((s) => s.name === name).length, 1, name);
       assertEquals(group('9').filter((s) => s.name === name).length, 0, name);
     }

@@ -5,12 +5,12 @@
  * workspace dependency bumps.
  */
 export const SCAFFOLD_APP_CATALOG = {
-  ORPC_CLIENT: '^1.17.3',
-  ORPC_CONTRACT: '^1.17.3',
-  ORPC_OPENAPI: '^1.17.3',
-  ORPC_SERVER: '^1.17.3',
-  ORPC_TANSTACK_QUERY: '^1.17.3',
-  ORPC_ZOD: '^1.17.3',
+  ORPC_CLIENT: '2.0.0-beta.55',
+  ORPC_CONTRACT: '2.0.0-beta.55',
+  ORPC_OPENAPI: '2.0.0-beta.55',
+  ORPC_SERVER: '2.0.0-beta.55',
+  ORPC_TANSTACK_QUERY: '2.0.0-beta.55',
+  ORPC_ZOD: '2.0.0-beta.55',
   PREACT: '^11.2.0',
   PREACT_RENDER_TO_STRING: '^6.8.3',
   PREACT_SIGNALS: '2.11.4',

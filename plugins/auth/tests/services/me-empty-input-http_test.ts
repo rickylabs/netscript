@@ -31,7 +31,10 @@ Deno.test('auth me accepts an empty request over OpenAPI and RPC (#1999)', async
   const rpc = (path: string, body?: string) =>
     fetch(`${service.baseUrl}/api/rpc/v1/auth${path}`, {
       method: 'POST',
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
       body,
     });
 

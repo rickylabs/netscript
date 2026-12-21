@@ -3,7 +3,7 @@ import { fromFileUrl, join, toFileUrl } from '@std/path';
 import type { Middleware } from '@netscript/fresh-runtime/types';
 import { defineFreshApp } from '@netscript/fresh/server';
 import { DenoKvAdapter } from '@netscript/kv';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { createService, type RunningService } from '@netscript/service';
 import { createContractAuthorizer } from '@netscript/service/auth';
 import { createAuthServiceAuthenticator } from '@netscript/plugin-auth-core/authenticator';
@@ -20,8 +20,8 @@ import { serveAuthTestService } from '../../../../../../../plugins/auth/tests/te
 
 const REPO = fromFileUrl(new URL('../../../../../../../', import.meta.url));
 const contract = {
-  read: baseContract.route({ method: 'GET', path: '/read' })
-    .meta({ access: { authentication: 'required' } })
+  read: baseContract.meta(routeMeta({ method: 'GET', path: '/read' }))
+    .meta(accessMeta({ authentication: 'required' }))
     .output(z.object({ subject: z.string() })),
 };
 type State = Record<string, never>;

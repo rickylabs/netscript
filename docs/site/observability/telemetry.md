@@ -235,7 +235,7 @@ job, scheduler, queue and SSE spans that carry the right attributes. The `/conte
 
 Services get trace propagation from **first-party instrumentation** that wraps the upstream OTel
 packages. The `@netscript/telemetry/orpc` subpath ships an oRPC **tracing plugin**, backed by the
-upstream `@orpc/otel` instrumentation, that opens a SERVER span per RPC and continues any inbound
+upstream `@orpc/opentelemetry` instrumentation, that opens a SERVER span per RPC and continues any inbound
 `traceparent`, plus an error-handling plugin that classifies failures. The `@netscript/telemetry/hono`
 subpath provides `createHonoTracingMiddleware`. The service builder registers this middleware first.
 It continues the incoming W3C trace and records the service name and matched route on the HTTP span.
@@ -247,7 +247,7 @@ below are the underlying surface if you mount oRPC or Hono yourself.
   caption: "oRPC + Hono tracing surface (@netscript/telemetry/orpc, @netscript/telemetry/hono)",
   rows: [
     { name: "createTracingPlugin(options?)", type: "→ TracingPlugin", desc: "oRPC plugin that opens a SERVER span per call and continues an inbound traceparent, following upstream rpc.* semconv. Options are TracingPluginOptions." },
-    { name: "registerORPCInstrumentation(config?)", type: "→ void", desc: "Registers the upstream @orpc/otel ORPCInstrumentation the tracing plugin is backed by — wrap-don't-reinvent, applied to oRPC." },
+    { name: "registerORPCInstrumentation(config?)", type: "→ void", desc: "Registers the upstream @orpc/opentelemetry ORPCInstrumentation the tracing plugin is backed by — wrap-don't-reinvent, applied to oRPC." },
     { name: "createErrorHandlingPlugin(options?)", type: "→ ErrorHandlingPlugin", desc: "Classifies errors as client | server | transient and records them on the span; takes an optional ErrorClassifier and ErrorLogger." },
     { name: "createTraceContext()", type: "→ TraceContext", desc: "Build the per-call trace context the plugin threads through. addEvent / setAttributes / getTraceId / getSpanId operate on the active span." },
     { name: "createHonoTracingMiddleware(options)", type: "→ HonoTracingMiddleware", desc: "Records the service name and route on the HTTP span and continues the incoming W3C trace. app.use('*', createHonoTracingMiddleware({ serviceName: 'users' }))." }

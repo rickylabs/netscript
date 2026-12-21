@@ -5,13 +5,7 @@
  * @module
  */
 
-import {
-  type AnyProcedure,
-  type AnyRouter,
-  getHiddenRouterContract,
-  Procedure,
-  setHiddenRouterContract,
-} from '@orpc/server';
+import { type AnyMiddleware, type AnyProcedure, Procedure } from '@orpc/server';
 import type { Logger } from '@netscript/logger';
 import type { AuthnSideEffects, Principal } from '../auth/types.ts';
 import type { PreparedProcedureRateLimitStage } from '../rate-limit/middleware/procedure-rate-limit.ts';
@@ -154,25 +148,30 @@ export function createProcedurePipelineCache(): ProcedurePipelineCache {
  */
 export function wrapProcedureHandlerBoundary(
   procedure: AnyProcedure,
+  middleware: AnyMiddleware,
   serviceId: symbol,
   lifecycle: ServiceLifecycleTracker | undefined,
 ): AnyProcedure {
   const originalHandler = procedure['~orpc'].handler;
   return new Procedure({
     ...procedure['~orpc'],
-    handler: (handlerOptions) => {
+    orderedMiddlewares: [
+      { middleware, inputSchemasLengthAtUse: 0, outputSchemasLengthAtUse: 0 },
+      ...procedure['~orpc'].orderedMiddlewares,
+    ],
+    handler: (handlerOptions, input) => {
       const linkedSignal = lifecycle
         ? combineAbortSignals(handlerOptions.signal, lifecycle.shutdownSignal)
         : handlerOptions.signal;
       const sanitizedContext = stripPipelineMarkers(handlerOptions.context, serviceId);
       if (linkedSignal === handlerOptions.signal && sanitizedContext === handlerOptions.context) {
-        return originalHandler(handlerOptions);
+        return originalHandler(handlerOptions, input);
       }
       return originalHandler({
         ...handlerOptions,
         context: sanitizedContext,
         signal: linkedSignal,
-      });
+      }, input);
     },
   });
 }
@@ -287,19 +286,18 @@ export function createRequestId(): string {
   return crypto.randomUUID().split('-')[0];
 }
 
-/** Reads an oRPC hidden router contract reference when present. */
-export function readHiddenContract(value: unknown): ReturnType<typeof getHiddenRouterContract> {
-  return getHiddenRouterContract(value as AnyRouter);
-}
-
-/** Reattaches an oRPC hidden router contract reference onto a wrapped router or lazy proxy. */
-export function attachHiddenContract<T extends object>(
-  target: T,
-  contract: NonNullable<ReturnType<typeof getHiddenRouterContract>>,
-): T {
-  const rawTarget: unknown = target;
-  const attached: unknown = setHiddenRouterContract(rawTarget as AnyRouter, contract);
-  return attached as T;
+/**
+ * Contract-first routers expose their contract through a symbol on a proxy.
+ * Forward symbol reads without depending on a private oRPC symbol name.
+ */
+export function preserveRouterMetadata<T extends object>(wrapped: T, source: object): T {
+  return new Proxy(wrapped, {
+    get(target, key, receiver) {
+      return typeof key === 'symbol' && !Reflect.has(target, key)
+        ? Reflect.get(source, key)
+        : Reflect.get(target, key, receiver);
+    },
+  });
 }
 
 /** Restrict variable quotas to verified identities, including HTTP short-circuit paths. */

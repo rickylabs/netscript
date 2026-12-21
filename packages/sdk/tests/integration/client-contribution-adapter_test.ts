@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import {
   assert,
   assertEquals,
@@ -25,7 +26,7 @@ const RPC_PATH = `/api/rpc/v1/${SERVICE_NAME}`;
 const OMITTED_CONTRIBUTION_BASELINE = JSON.stringify({
   url: `http://127.0.0.1:9${RPC_PATH}/echo`,
   method: 'POST',
-  headers: [['content-type', 'application/json']],
+  headers: [['content-type', 'application/json'], ['x-netscript-rpc-protocol', 'orpc-v2']],
   body: [...new TextEncoder().encode('{"json":{"message":"same"}}')],
 });
 
@@ -44,7 +45,7 @@ interface PendingFetch {
 
 function createContract() {
   return {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };
@@ -416,7 +417,7 @@ Deno.test('overlapping GETs with identical prepared headers coalesce while pendi
   const observations: SdkClientPrepareOptions<IdentityContext>[] = [];
   const pending: PendingFetch[] = [];
   const contract = {
-    echo: os.route({ method: 'GET', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'GET', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };
@@ -458,7 +459,7 @@ Deno.test('overlapping GETs with distinct prepared headers dispatch separately',
   const observations: SdkClientPrepareOptions<IdentityContext>[] = [];
   const pending: PendingFetch[] = [];
   const contract = {
-    echo: os.route({ method: 'GET', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'GET', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };

@@ -1,12 +1,12 @@
 ---
 layout: layouts/base.vto
-title: Handle SDK errors and prepare for oRPC v2
-description: Narrow contract errors with safe(), read HTTP status codes with getErrorHttpStatus(), handle the RPC protocol readiness signal, and understand the SDK redirect guard.
+title: Handle SDK errors with oRPC v2
+description: Narrow contract errors with safe(), read HTTP status codes with getErrorHttpStatus(), handle protocol mismatches, and understand the SDK redirect guard.
 templateEngine: [vento, md]
 order: 108
 ---
 
-# Handle SDK errors and prepare for oRPC v2
+# Handle SDK errors with oRPC v2
 
 NetScript service clients separate **contract-declared business errors** (such as `NOT_FOUND`,
 `VALIDATION_ERROR`, or `RATE_LIMITED`) from **transport and protocol failures** (such as network
@@ -61,51 +61,63 @@ export async function loadOrder(id: string) {
 }
 ```
 
+The tuple returned by `safe()` is `[error, data, definedError, isSuccess]`. The third value is
+the declared error object or `null`. Use the named `isDefined` property for a boolean check.
+
+### Declare errors with and without a payload
+
+Give each error a status and supply a data schema only for errors that carry a payload.
+
+```ts
+import { baseContract, defineContractErrors, SuccessSchema } from '@netscript/contracts';
+import { z } from 'zod';
+
+const inviteErrors = defineContractErrors({
+  ALREADY_MEMBER: { status: 409 },
+  QUOTA: { status: 429, data: z.object({ limit: z.number() }) },
+});
+
+export const invite = baseContract.errors(inviteErrors.definitions)
+  .input(z.object({ name: z.string() }))
+  .output(SuccessSchema);
+```
+
+After `result.isDefined`, switching on `result.error.code` narrows `data` to `undefined` for
+`ALREADY_MEMBER` and to `{ limit: number }` for `QUOTA`. The SDK supplies the numeric HTTP
+status from the response. The oRPC v2 wire error itself omits `status`.
+
 ### Why use `getErrorHttpStatus(error)`
 
-In oRPC v1, `ORPCError` carries a numeric `.status` property directly. In oRPC v2, `.status` is
-removed from `ORPCError` and HTTP status provenance lives on response-backed causes such as
-`ResponseError` and `MalformedResponseError`.
+`getErrorHttpStatus(error)` reads a direct status or follows the cause chain to a response.
+It returns `undefined` if the failure has no HTTP response, as with a network timeout or abort.
 
-`getErrorHttpStatus(error)` bridges both shapes:
+## 2. Handle an RPC protocol mismatch
 
-- It inspects direct integer `.status` values (`100`–`599`) and walks the `.cause` chain for
-  `.response.status`.
-- It returns `undefined` when no HTTP response status exists (for example, network timeouts,
-  aborted calls, plain JavaScript `Error` objects, or response-less transports such as Desktop
-  MessagePort).
+The 0.1.0 SDK sends `X-NetScript-RPC-Protocol: orpc-v2`. Upgrade the client and service
+together. If you run both versions during a rollout, route each client to a compatible service.
+The application API version in a URL such as `/api/rpc/v1/orders` stays independent of this header.
 
-Always handle `undefined` rather than assuming every failure carries an HTTP status code.
+| Request to a matched RPC procedure | Response |
+| --- | --- |
+| `orpc-v2` | The handler processes the call. |
+| Missing header or `orpc-v1` | HTTP 426 with `CLIENT_UPGRADE_REQUIRED`. The legacy envelope includes status 426. |
+| Any other token | HTTP 426 with `CLIENT_PROTOCOL_UNSUPPORTED`. The v2 envelope omits the status field. |
+| CORS preflight | With CORS configured, the server allows the protocol header on matched RPC paths. |
 
-## 2. How the `X-NetScript-RPC-Protocol` readiness signal works
+Enable browser access explicitly with `withCors()` or the standalone handler's `cors` option.
+Add the protocol header to any proxy allowlist and preserve `Vary: X-NetScript-RPC-Protocol`
+when caching RPC responses. OpenAPI, health and raw routes do not require this header.
 
-Mixing an oRPC v1 client with an oRPC v2 server can silently mis-decode wire types such as `bigint`
-or lose custom error messages. To make rolling and blue-green upgrades safe before oRPC v2 lands,
-NetScript `0.0.10` prepares every RPC server with an RPC-scoped protocol guard while keeping
-existing clients unchanged:
-
-{{ comp.apiTable({
-  caption: "RPC protocol readiness behavior in 0.0.10",
-  columns: ["Component", "Behavior"],
-  rows: [
-    ["SDK clients (`createServiceClient`)", "Send no `X-NetScript-RPC-Protocol` header by default on `0.0.x`, so cross-origin `GET` queries trigger zero new CORS preflights."],
-    ["`createRPCHandler` (`ProtocolGuardPluginV1`)", "Accepts requests with no header or `X-NetScript-RPC-Protocol: orpc-v1`. Exempts `OPTIONS` preflights. Rejects unsupported tokens (such as `orpc-v2`) on matched RPC procedures with HTTP `426` (`code: 'CLIENT_PROTOCOL_UNSUPPORTED'`, `defined: false`) and appends `Vary: X-NetScript-RPC-Protocol` on matched RPC responses."],
-    ["`withCors()` on RPC routes", "Automatically appends `X-NetScript-RPC-Protocol` (case-insensitively deduplicated) to explicit `allowHeaders` on `OPTIONS` preflights that match a mounted RPC procedure, so cross-origin browsers can read `426` rejections cleanly."],
-    ["Non-RPC routes (`/api/*` OpenAPI, `/health`, raw routes)", "Untouched. Explicit `allowHeaders`, `Vary`, and fallthrough behavior stay unchanged outside matched RPC procedures."]
-  ]
-}) }}
-
-If you run an external reverse proxy or API gateway in front of NetScript services with an explicit
-`Access-Control-Allow-Headers` allowlist, add `X-NetScript-RPC-Protocol` to the RPC path's allowed
-headers ahead of future upgrades, and forward `Vary: X-NetScript-RPC-Protocol` on cached RPC
-responses.
+The SDK sends POST by default. Only procedures with a declared GET or HEAD accept RPC reads
+over GET. Use SameSite=Lax or SameSite=Strict session cookies for these reads. If your service
+requires SameSite=None, set `withRPC({ allowGetRpc: false })` and set
+`transportPolicy: { method: () => 'POST' }` on its clients.
 
 ### Server-side error status maps for plugins
 
-If you construct standalone `createRPCHandler` or `createOpenAPIHandler` instances with custom
-error codes, pass `errorStatusMap` in `RPCHandlerConfig`. NetScript forwards `errorStatusMap` to
-`TracingPlugin`, `LoggingPlugin`, and `ErrorHandlingPlugin` so server-side spans and logs classify
-4xx versus 5xx errors accurately without relying on `error.status`.
+NetScript reads statuses from contract errors at startup. For lazily loaded procedures without
+an eager contract, pass `errorStatusMap: inviteErrors.errorStatusMap` to the handler.
+Use a single status for each code across the router. The handler, logs and traces share this map.
 
 ## 3. Understand the SDK redirect guard
 

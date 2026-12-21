@@ -16,14 +16,14 @@ import type { ServiceQueryUtils } from '../ports/service-query-utils.ts';
 
 const PARTITIONED_KEY_METHODS = new Set([
   'queryKey',
-  'experimental_streamedKey',
-  'experimental_liveKey',
+  'streamedKey',
+  'liveKey',
   'infiniteKey',
 ]);
 const PARTITIONED_OPTION_KEY_METHODS = new Map([
   ['queryOptions', 'queryKey'],
-  ['experimental_streamedOptions', 'experimental_streamedKey'],
-  ['experimental_liveOptions', 'experimental_liveKey'],
+  ['streamedOptions', 'streamedKey'],
+  ['liveOptions', 'liveKey'],
   ['infiniteOptions', 'infiniteKey'],
 ]);
 

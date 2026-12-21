@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { AsyncIteratorClass, withEventMeta } from '@orpc/client';
 import { os } from '@orpc/server';
@@ -16,7 +17,7 @@ import type { SdkClientTransportDescriptor } from '../../src/ports/sdk-client-co
 
 function createContract() {
   return {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };
@@ -432,11 +433,11 @@ Deno.test('createStableV1ClientLink with zero contributions re-resolves target o
 
   const firstStream = [
     'event: message\nid: ev-1\ndata: {"json":{"app":"app-1","seq":1}}\n\n',
-    'event: error\ndata: {"json":{"defined":false,"code":"INTERNAL_SERVER_ERROR","status":500,"message":"drop"}}\n\n',
+    'event: error\ndata: {"json":{"defined":false,"code":"INTERNAL_SERVER_ERROR","message":"drop"}}\n\n',
   ].join('');
   const secondStream = [
     'event: message\nid: ev-2\ndata: {"json":{"app":"app-2","seq":2}}\n\n',
-    'event: done\ndata: {"json":null}\n\n',
+    'event: close\ndata: {"json":null}\n\n',
   ].join('');
 
   const observed: Array<{ readonly app: string; readonly lastEventId: string | null }> = [];

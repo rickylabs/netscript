@@ -1,5 +1,6 @@
+import { routeMeta } from '@netscript/contracts';
 import { assertEquals, assertRejects } from '@std/assert';
-import { ORPCError, os } from '@orpc/server';
+import { ORPCError, os, type as inputType } from '@orpc/server';
 import { assemblePluginContractRouter, createPluginService } from '@netscript/plugin/service';
 import { createServiceClient } from '../../src/client/service-client.ts';
 import { createServerServiceEnvKey } from '../../src/discovery/service-url.ts';
@@ -24,12 +25,13 @@ interface TriggerJobInput {
 // id resolves — exactly the shape the #279 fix gives the real handler.
 function createWorkersStyleRouter() {
   const contract = {
-    triggerJob: os.route({ method: 'POST', path: '/jobs/{id}/trigger' }).handler(
+    triggerJob: os.meta(routeMeta({ method: 'POST', path: '/jobs/{id}/trigger' })).input(
+      inputType<TriggerJobInput>(),
+    ).handler(
       ({ input }: { input: unknown }) => {
         const id = (input as TriggerJobInput).id;
         if (!id) {
           throw new ORPCError('VALIDATION_ERROR', {
-            status: 422,
             message: 'Job id is required in the {id} path segment.',
             data: {
               formErrors: [],

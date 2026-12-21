@@ -35,6 +35,8 @@ Deno.test('contract route append round-trips through structured inspection', () 
     'z.object({ name: z.string() })',
     'z.object({ id: z.number() })',
   );
+  assertStringIncludes(updated, "import { routeMeta } from '@netscript/contracts';");
+  assertStringIncludes(updated, ".meta(routeMeta({ method:");
   const procedures = inspectContractSource(updated);
   assertEquals(procedures, [
     {

@@ -49,6 +49,7 @@ the pre-release line. Contract outputs are composed with Zod, so most consumers 
 
 ```typescript
 import {
+  accessMeta, policyMeta, routeMeta,
   baseContract,
   OffsetPaginationMetaSchema,
   OffsetPaginationQuerySchema,
@@ -58,17 +59,15 @@ import { z } from 'jsr:@zod/zod@4';
 // Define a listing procedure on the shared base contract. The NetScript
 // error map (NOT_FOUND, VALIDATION_ERROR, UNAUTHORIZED, ...) is already applied.
 export const listItems = baseContract
-  .route({ method: 'GET', path: '/items' })
-  .meta({
-    access: {
-      authentication: 'required',
-      authorization: {
-        scopes: ['items:read'],
-        roles: ['operator'],
-      },
+  .meta(routeMeta({ method: 'GET', path: '/items' }))
+  .meta(accessMeta({
+    authentication: 'required',
+    authorization: {
+      scopes: ['items:read'],
+      roles: ['operator'],
     },
-    policy: { cache: 'force-cache' },
-  })
+  }))
+  .meta(policyMeta({ cache: 'force-cache' }))
   .input(OffsetPaginationQuerySchema)
   .output(
     z.object({
@@ -84,7 +83,7 @@ console.log(query); // { limit: 25, offset: 0 }
 
 ## Procedure access metadata
 
-Declare access beside the procedure it governs with `.meta({ access: ... })`. Do not maintain a
+Declare access beside the procedure it governs with `.meta(accessMeta(...))`. Do not maintain a
 second policy map keyed by a router key or URL: contract-local metadata follows the procedure when
 that procedure is renamed, while a stale SDK reference to the old procedure key fails to
 type-check.
@@ -159,12 +158,14 @@ Import `commandBaseContract` from `@netscript/contracts/commands` for a command 
 vocabulary. The focused subpath requires no permissions and imports no service implementation.
 
 ```typescript
+import { accessMeta, policyMeta, routeMeta } from '@netscript/contracts';
 import { commandBaseContract } from '@netscript/contracts/commands';
 import { z } from 'zod';
 
 const updateItem = commandBaseContract
-  .route({ method: 'POST', path: '/items/update' })
-  .meta({ access: { authentication: 'required' }, policy: { cache: 'no-store' } })
+  .meta(routeMeta({ method: 'POST', path: '/items/update' }))
+  .meta(accessMeta({ authentication: 'required' }))
+  .meta(policyMeta({ cache: 'no-store' }))
   .input(z.object({ id: z.string(), version: z.number().int() }))
   .output(z.object({ updated: z.boolean() }));
 ```

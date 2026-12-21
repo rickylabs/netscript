@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assertEquals, assertNotEquals } from '@std/assert';
 import { oc } from '@orpc/contract';
@@ -33,7 +34,7 @@ Deno.test('Gate 1 lifecycle: withBodyLimit exact 413 payload & path parity, conc
   // 1. withBodyLimit 413 exact payload + HTTP content-length path vs in-process streaming path.
   const limitContract = {
     upload: oc
-      .route({ method: 'POST' })
+      .meta(routeMeta({ method: 'POST' }))
       .input(z.object({ data: z.string() }))
       .output(z.object({ length: z.number() })),
   };
@@ -106,7 +107,7 @@ Deno.test('Gate 1 lifecycle: withBodyLimit exact 413 payload & path parity, conc
   //    both-transport observable abort-lifecycle barrier suite + handler abort-callback ALS detachment.
   const barrierContract = {
     gatedPost: oc
-      .route({ method: 'POST' })
+      .meta(routeMeta({ method: 'POST' }))
       .input(z.object({ key: z.string(), hold: z.boolean() }))
       .output(z.object({ key: z.string(), sequence: z.number(), owner: z.string() })),
   };

@@ -1,13 +1,13 @@
 import { assertEquals } from '@std/assert';
 import { implement } from '@orpc/server';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, SuccessSchema } from '@netscript/contracts';
 import { createContractAuthorizer, createService } from '../../mod.ts';
 import { createStaticCredentialAuthenticator } from '../../src/auth/mod.ts';
 
 // No `route.path`: oRPC serves the OpenAPI projection at its default `POST /api/status/ping`.
 const contract = {
   status: {
-    ping: baseContract.output(SuccessSchema).meta({ access: { authentication: 'none' } }),
+    ping: baseContract.output(SuccessSchema).meta(accessMeta({ authentication: 'none' })),
   },
 };
 const implemented = implement(contract);
@@ -30,7 +30,7 @@ Deno.test('a procedure without route.path gets its contract policy on both proje
   ) {
     const response = await app.request(path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body,
     });
     await response.body?.cancel();

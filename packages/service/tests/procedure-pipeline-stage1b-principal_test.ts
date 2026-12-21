@@ -2,7 +2,7 @@ import { assert, assertEquals, assertExists, assertThrows } from '@std/assert';
 import { isDefinedError, safe } from '@orpc/client';
 import { call, implement } from '@orpc/server';
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import {
   type AuthenticatorPort,
   type AuthnRequest,
@@ -28,18 +28,16 @@ import { getStartedServiceInternals } from '../src/runtime/started-service.ts';
 
 const OrdersContract = {
   getOrder: baseContract
-    .route({ method: 'POST', path: '/orders/get' })
-    .meta({
-      access: {
-        authentication: 'required',
-        authorization: { scopes: ['orders:read'], roles: ['member'] },
-      },
-    })
+    .meta(routeMeta({ method: 'POST', path: '/orders/get' }))
+    .meta(accessMeta({
+      authentication: 'required',
+      authorization: { scopes: ['orders:read'], roles: ['member'] },
+    }))
     .input(z.object({ orderId: z.string().min(1) }))
     .output(z.object({ orderId: z.string(), subject: z.string() })),
   internalReindex: baseContract
-    .route({ method: 'POST', path: '/orders/internal/reindex' })
-    .meta({ access: { authentication: 'required', audience: 'internal' } })
+    .meta(routeMeta({ method: 'POST', path: '/orders/internal/reindex' }))
+    .meta(accessMeta({ authentication: 'required', audience: 'internal' }))
     .input(z.object({ batchId: z.string().min(1) }))
     .output(z.object({ accepted: z.boolean(), subject: z.string() })),
 };
@@ -386,7 +384,11 @@ Deno.test('Stage 1b principal: fresh NaN/expired exp fails closed once on HTTP a
     authCalls = 0;
     const httpNan = await started.app.request('/api/rpc/getOrder', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer nan-exp' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        authorization: 'Bearer nan-exp',
+      },
       body: JSON.stringify({ json: { orderId: 'o-2' } }),
     });
     assertEquals(httpNan.status, 401);
@@ -398,7 +400,11 @@ Deno.test('Stage 1b principal: fresh NaN/expired exp fails closed once on HTTP a
     authCalls = 0;
     const httpOk = await started.app.request('/api/rpc/getOrder', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer alice-token' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        authorization: 'Bearer alice-token',
+      },
       body: JSON.stringify({ json: { orderId: 'o-3' } }),
     });
     assertEquals(httpOk.status, 200);

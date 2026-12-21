@@ -132,10 +132,8 @@ export function prepareProcedureRateLimitStage(
         const retryAfter = Math.max(1, Math.ceil((retryTargetMs - now()) / 1000));
         invocation.resHeaders?.set('Retry-After', String(retryAfter));
         throw new ORPCError('RATE_LIMITED', {
-          status: 429,
           message: 'Too many requests',
           data: { retryAfter, limit },
-          defined: invocation.isRateLimitedDefined,
         });
       }
     },

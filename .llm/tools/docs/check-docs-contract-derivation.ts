@@ -136,6 +136,7 @@ export const UsersListItemSchemaV1 = DatabaseUserSchema
 /** Homepage Tab 1, compiled against the Tab 0 derivation module. */
 export const DOCUMENTED_HOMEPAGE_CONTRACT: string = `import { z } from 'zod';
 import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { UsersListItemSchemaV1 } from './users.schemas.ts';
 
@@ -144,7 +145,7 @@ export const UsersListInputSchemaV1 = z.object({
 });
 
 export const UsersContractV1 = {
-  list: oc.route({ method: 'POST' })
+  list: oc.meta(routeMeta({ method: 'POST' }))
     .input(UsersListInputSchemaV1)
     .output(z.object({ items: z.array(UsersListItemSchemaV1) })),
 };

@@ -1,3 +1,4 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import {
   assertServiceAuthPolicy,
@@ -92,12 +93,12 @@ Deno.test('guarded policy composes contract access across REST and RPC without e
   const { defineService } = await import('../../mod.ts');
   const { createContractAuthorizer } = await import('../../src/auth/mod.ts');
   const contract = {
-    public: baseContract.route({ method: 'POST', path: '/public' })
-      .meta({ access: { authentication: 'none' } }).output(z.boolean()),
-    protected: baseContract.route({ method: 'POST', path: '/protected' })
-      .meta({ access: { authentication: 'required' } }).output(z.boolean()),
-    denied: baseContract.route({ method: 'POST', path: '/denied' })
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['admin'] } } })
+    public: baseContract.meta(routeMeta({ method: 'POST', path: '/public' }))
+      .meta(accessMeta({ authentication: 'none' })).output(z.boolean()),
+    protected: baseContract.meta(routeMeta({ method: 'POST', path: '/protected' }))
+      .meta(accessMeta({ authentication: 'required' })).output(z.boolean()),
+    denied: baseContract.meta(routeMeta({ method: 'POST', path: '/denied' }))
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['admin'] } }))
       .output(z.boolean()),
   };
   let protectedCalls = 0;
@@ -147,7 +148,10 @@ Deno.test('guarded policy composes contract access across REST and RPC without e
       ) {
         const response = await service.app.request(`${prefix}${procedure}`, {
           method: 'POST',
-          headers: credential ? { authorization: `Bearer ${credential}` } : {},
+          headers: {
+            'X-NetScript-RPC-Protocol': 'orpc-v2',
+            ...(credential ? { authorization: `Bearer ${credential}` } : {}),
+          },
         });
         assertEquals(response.status, expected, `${prefix}${procedure}`);
         await response.body?.cancel();

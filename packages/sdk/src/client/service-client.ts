@@ -4,7 +4,8 @@
  * @module
  */
 
-import { createORPCClient } from '@orpc/client';
+import { cloneORPCError, createORPCClient, ORPCError, ResponseError } from '@orpc/client';
+import { getErrorHttpStatus } from './errors.ts';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
 import { getTraceContext } from '@netscript/telemetry/context';
 import { createHttpClientLink } from './http-client-link.ts';
@@ -210,7 +211,24 @@ export function createServiceClient<
       contributions,
     });
 
-  const client = createORPCClient(link) as ServiceClient<
+  const statusLink: typeof link = {
+    async call(path, input, options) {
+      try {
+        return await link.call(path, input, options);
+      } catch (error) {
+        // HTTP middleware can reject a request before it reaches the RPC codec.
+        if (error instanceof ResponseError) {
+          throw Object.assign(error, { status: error.response.status });
+        }
+        // The v2 wire error omits status. Keep it on the SDK error only.
+        if (!(error instanceof ORPCError)) throw error;
+        const status = getErrorHttpStatus(error);
+        if (status === undefined) throw error;
+        throw Object.assign(cloneORPCError(error), { status });
+      }
+    },
+  };
+  const client = createORPCClient(statusLink) as ServiceClient<
     TContract,
     ServiceClientContext & SdkClientContributionContext<TContributions>
   >;

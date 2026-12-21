@@ -1,9 +1,11 @@
 import {
+  accessMeta,
   baseContract,
   type BaseContractErrors,
   type BaseContractMeta,
   type BaseContractRoute,
   CursorPaginationInputSchema,
+  routeMeta,
   SuccessSchema,
 } from '@netscript/contracts';
 import { defineServices } from '@netscript/sdk';
@@ -20,18 +22,16 @@ type ListRoute = BaseContractRoute<
 >;
 
 const listRoute: ListRoute = baseContract
-  .route({ method: 'GET', path: '/orders' })
+  .meta(routeMeta({ method: 'GET', path: '/orders' }))
   .input(CursorPaginationInputSchema)
   .output(SuccessSchema)
-  .meta({
-    access: {
-      authentication: 'required',
-      authorization: {
-        scopes: ['orders:read'],
-        roles: ['operator'],
-      },
+  .meta(accessMeta({
+    authentication: 'required',
+    authorization: {
+      scopes: ['orders:read'],
+      roles: ['operator'],
     },
-  });
+  }));
 
 const ordersContract = { renamedList: listRoute };
 declare const directClient: ServiceClient<typeof ordersContract>;

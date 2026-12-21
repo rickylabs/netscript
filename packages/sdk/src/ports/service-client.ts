@@ -56,9 +56,9 @@ export interface ContractProcedureMetadata<
   TOutputSchema = unknown,
 > {
   /** Input validation schema for the procedure. */
-  readonly inputSchema?: TInputSchema;
+  readonly __TInputSchema?: { readonly type: TInputSchema };
   /** Output validation schema for the procedure. */
-  readonly outputSchema?: TOutputSchema;
+  readonly __TOutputSchema?: { readonly type: TOutputSchema };
 }
 
 /**
@@ -130,7 +130,7 @@ export type ProcedureOutputFromNode<TNode> = TNode extends ContractProcedureLike
  */
 export type ProcedureMetaFromNode<TNode> = TNode extends {
   readonly '~orpc': { readonly meta: infer TMeta };
-} ? TMeta
+} ? PropertyKey extends keyof TMeta ? import('@netscript/contracts').BaseContractMeta : TMeta
   : Record<never, never>;
 
 /**
@@ -170,10 +170,7 @@ export type SdkClientHttpMethod =
   | 'POST'
   | 'PUT'
   | 'PATCH'
-  | 'DELETE'
-  | 'OPTIONS'
-  | 'TRACE'
-  | 'CONNECT';
+  | 'DELETE';
 
 /** Immutable inputs supplied to a service-client HTTP method override. */
 export interface SdkClientTransportPolicyMethodOptions {
@@ -263,6 +260,8 @@ export type ServiceClientShape<
     } ?
         | {
           [K in keyof TErrorMap]-?: K extends string ? TErrorMap[K] extends object ? Error & {
+                // oRPC v2 identifies errors by this brand in native safe() and isDefinedError().
+                readonly name: 'ORPCError' & { __brand: 'ORPCError' };
                 readonly defined: true;
                 readonly code: K;
                 readonly status: number;
@@ -273,7 +272,6 @@ export type ServiceClientShape<
                 toJSON(): {
                   readonly defined: boolean;
                   readonly code: K;
-                  readonly status: number;
                   readonly message: string;
                   readonly data: TErrorMap[K] extends { readonly data: infer TDataSchema }
                     ? ContractSchemaOutput<TDataSchema>

@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { env, pid } from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,7 +14,7 @@ import {
 } from '@netscript/service/auth';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
-import { type ContractProcedure, oc, type Schema } from './deps.ts';
+import { oc, type ProcedureContract, type Schema } from './deps.ts';
 import { caller, record } from './utils.ts';
 
 export interface Order {
@@ -25,14 +26,9 @@ export interface Order {
 }
 type Input = { id: string };
 export const contract: {
-  read: ContractProcedure<
-    Schema<Input, Input>,
-    Schema<Order, Order>,
-    Record<never, never>,
-    Record<never, never>
-  >;
+  read: ProcedureContract<Schema<Input, Input>, Schema<Order, Order>, Record<never, never>>;
 } = {
-  read: oc.route({ method: 'POST', path: '/item' }).input(z.object({ id: z.string() }))
+  read: oc.meta(routeMeta({ method: 'POST', path: '/item' })).input(z.object({ id: z.string() }))
     .output(
       z.object({
         id: z.string(),

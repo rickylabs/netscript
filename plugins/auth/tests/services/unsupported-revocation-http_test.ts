@@ -122,7 +122,11 @@ for (const fixture of [betterAuthFixture, workosFixture]) {
       const input = { sessionId: victim.id };
       const response = await fetch(`${service.baseUrl}${transport.prefix}/${transport.revoke}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', cookie: callerCookie },
+        headers: {
+          ...(transport.rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+          cookie: callerCookie,
+        },
         body: JSON.stringify(transport.rpc ? { json: input } : input),
       });
       const raw = await response.json();
@@ -162,7 +166,11 @@ for (const fixture of [betterAuthFixture, workosFixture]) {
         const input = sessionId === undefined ? {} : { sessionId };
         const response = await fetch(`${service.baseUrl}${transport.prefix}/signout`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', cookie: callerCookie },
+          headers: {
+            ...(transport.rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+            'content-type': 'application/json',
+            cookie: callerCookie,
+          },
           body: JSON.stringify(transport.rpc ? { json: input } : input),
         });
         const raw = await response.json();

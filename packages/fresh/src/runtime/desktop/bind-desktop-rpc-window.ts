@@ -1,5 +1,5 @@
 import { RPCHandler } from '@orpc/server/message-port';
-import type { AnyRouter } from '@orpc/server';
+import { type AnyRouter, RPCSerializer } from '@orpc/server';
 import {
   createDesktopBindServerPort,
   DEFAULT_DESKTOP_RPC_BINDING,
@@ -65,7 +65,7 @@ export function bindDesktopRpcWindow(
     throw new TypeError('Desktop binding name must not be empty');
   }
   const handler = new RPCHandler<Record<PropertyKey, unknown>>(options.router, {
-    customJsonSerializers: DESKTOP_RPC_JSON_SERIALIZERS,
+    serializer: new RPCSerializer({ handlers: DESKTOP_RPC_JSON_SERIALIZERS }),
   });
   const createServer = () => {
     const next = createDesktopBindServerPort();

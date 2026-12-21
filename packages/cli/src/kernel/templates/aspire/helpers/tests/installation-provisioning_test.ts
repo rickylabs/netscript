@@ -1,4 +1,5 @@
 /** Focused execution of the generated credential carrier against the builder port. */
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { dirname, join } from '@std/path';
 import { os } from '@orpc/server';
@@ -203,15 +204,13 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
     const secret = await loadInstallationSecret({
       path: resources[0].environment.NETSCRIPT_INSTALLATION_SECRET_FILE,
     });
-    const procedure = os.$meta<NetScriptProcedureMeta>({});
+    const procedure = os;
     const router = {
       internal: {
-        sync: procedure.route({ method: 'POST', path: '/internal/sync' }).meta({
-          access: { audience: 'internal' },
-        }).handler(() => ({ synced: true })),
+        sync: procedure.meta(routeMeta({ method: 'POST', path: '/internal/sync' })).meta(accessMeta({ audience: 'internal' })).handler(() => ({ synced: true })),
       },
       public: {
-        ping: procedure.route({ method: 'POST', path: '/ping' }).handler(
+        ping: procedure.meta(routeMeta({ method: 'POST', path: '/ping' })).handler(
           () => ({ pong: true }),
         ),
       },

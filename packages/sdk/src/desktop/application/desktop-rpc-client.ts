@@ -1,3 +1,4 @@
+import { RPCSerializer } from '@orpc/client';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/message-port';
 import { createDesktopBindClientPort } from '../adapters/bind-channel.ts';
@@ -21,7 +22,7 @@ export function createDesktopRpcLink(
   const clientPort = createDesktopBindClientPort(options);
   return new RPCLink<ServiceClientContext>({
     port: clientPort.port,
-    customJsonSerializers: DESKTOP_RPC_JSON_SERIALIZERS,
+    serializer: new RPCSerializer({ handlers: DESKTOP_RPC_JSON_SERIALIZERS }),
   });
 }
 
@@ -50,9 +51,9 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
     invoke: options.invoke,
   });
   const link: ClientLinkPort<ServiceClientContext> = {
-    call(path, input, callOptions): Promise<unknown> {
+    async call(path, input, callOptions): Promise<unknown> {
       transportPolicy.resolveCall(path, input, callOptions.context);
-      return rawLink.call(path, input, callOptions);
+      return await rawLink.call(path, input, callOptions);
     },
   };
   return createORPCClient<DesktopServiceClient<TContract>>(link);

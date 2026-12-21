@@ -174,17 +174,6 @@ function buildResourceAttributes(
 }
 
 /**
- * Default {@linkcode SdkLoader}: dynamically imports the OpenTelemetry SDK and
- * wires an OTLP/HTTP trace exporter (batched) plus a periodic OTLP/HTTP metric
- * reader.
- *
- * All SDK imports are dynamic `import()` calls, so the packages are resolved
- * only when the SDK provider is actually selected — they never appear in the
- * default export graph. Consumers who opt into the SDK provider must add the
- * `@opentelemetry/sdk-*` and `@opentelemetry/exporter-*-otlp-http` packages to
- * their own dependencies.
- */
-/**
  * Import an `@opentelemetry/*` SDK module through a computed specifier.
  *
  * The computed form keeps these modules OUT of the statically-analyzed module
@@ -209,6 +198,17 @@ async function loadSdkModule(name: string): Promise<unknown> {
   }
 }
 
+/**
+ * Default {@linkcode SdkLoader}: dynamically imports the OpenTelemetry SDK and
+ * wires an OTLP/HTTP trace exporter (batched) plus a periodic OTLP/HTTP metric
+ * reader.
+ *
+ * All SDK imports are dynamic `import()` calls, so the packages are resolved
+ * only when the SDK provider is actually selected — they never appear in the
+ * default export graph. Consumers who opt into the SDK provider must add the
+ * `@opentelemetry/sdk-*` and `@opentelemetry/exporter-*-otlp-http` packages to
+ * their own dependencies.
+ */
 export const defaultSdkLoader: SdkLoader = async (options): Promise<SdkBinding> => {
   const endpoint = normalizeEndpoint(options.endpoint);
   const resourceAttributes = buildResourceAttributes(options);

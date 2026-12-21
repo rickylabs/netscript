@@ -1,3 +1,4 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { Hono } from 'hono';
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { eventIterator, os } from '@orpc/server';
@@ -8,26 +9,35 @@ import { z } from 'zod';
 import { createOpenAPISpec, createService } from '../mod.ts';
 import { createOpenAPIGenerator } from '@netscript/sdk';
 
-Deno.test('service and SDK preserve equivalent Zod and TypeBox request and response bodies', async () => {
+Deno.test('service and SDK preserve the input and output of Zod and TypeBox schemas', async () => {
   const zod = z.object({ text: z.string() });
   const box = typeboxSchema(Type.Object({ text: Type.String() }));
   const router = os.router({
-    zod: os.route({ method: 'POST', path: '/zod' }).input(zod).output(zod).handler(({ input }) =>
-      input
-    ),
-    box: os.route({ method: 'POST', path: '/box' }).input(box).output(box).handler(({ input }) =>
-      input
-    ),
+    zod: os.meta(routeMeta({ method: 'POST', path: '/zod' })).input(zod).output(zod).handler((
+      { input },
+    ) => input),
+    box: os.meta(routeMeta({ method: 'POST', path: '/box' })).input(box).output(box).handler((
+      { input },
+    ) => input),
   });
   const app = createService(router, { name: 'mixed' }).withOpenAPI().build();
   const response = await app.request('/api/openapi.json');
   assertEquals(response.status, 200);
   const expected = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] };
-  for (const doc of [await response.json(), await createOpenAPIGenerator().generate(router)]) {
+  for (
+    const doc of [
+      await response.json(),
+      structuredClone(await createOpenAPIGenerator().generate(router)),
+    ]
+  ) {
     for (const path of ['/zod', '/box']) {
       const operation = doc.paths[path].post;
       assertEquals(operation.requestBody.content['application/json'].schema, expected);
-      assertEquals(operation.responses['200'].content['application/json'].schema, expected);
+      // Zod strips unknown fields on output. TypeBox keeps the schema's open object.
+      assertEquals(
+        operation.responses['200'].content['application/json'].schema,
+        path === '/zod' ? { ...expected, additionalProperties: false } : expected,
+      );
     }
   }
 });
@@ -52,12 +62,14 @@ Deno.test('service warns at registration with the route and missing converter di
     };
     const box = typeboxSchema(Type.String());
     const supported = os.router({
-      mixed: os.route({ method: 'POST', path: '/mixed' }).input(eventIterator(box, z.string()))
+      mixed: os.meta(routeMeta({ method: 'POST', path: '/mixed' })).input(
+        eventIterator(box, z.string()),
+      )
         .output(eventIterator(z.string(), box)).handler(async function* () {
           yield 'ok';
           return 'done';
         }),
-      box: os.route({ method: 'GET', path: '/box' }).output(eventIterator(box)).handler(
+      box: os.meta(routeMeta({ method: 'GET', path: '/box' })).output(eventIterator(box)).handler(
         async function* () {
           yield 'ok';
         },
@@ -75,24 +87,30 @@ Deno.test('service warns at registration with the route and missing converter di
     }
     assertEquals(records, []);
     const router = os.router({
-      custom: os.route({ method: 'POST', path: '/items' }).input(schema).handler(() => true),
+      custom: os.meta(routeMeta({ method: 'POST', path: '/items' })).input(schema).handler(() =>
+        true
+      ),
     });
     createService(router, { name: 'mixed' }).withOpenAPI().build();
     createOpenAPISpec(
       os.router({
-        stream: os.route({ method: 'GET', path: '/events' }).output(eventIterator(schema)).handler(
-          async function* () {
-            yield 'ok';
-          },
-        ),
-        done: os.route({ method: 'POST', path: '/done' }).output(eventIterator(box, schema))
+        stream: os.meta(routeMeta({ method: 'GET', path: '/events' })).output(eventIterator(schema))
+          .handler(
+            async function* () {
+              yield 'ok';
+            },
+          ),
+        done: os.meta(routeMeta({ method: 'POST', path: '/done' })).output(
+          eventIterator(box, schema),
+        )
           .handler(async function* () {
             yield 'ok';
             return true;
           }),
-        upload: os.route({ method: 'POST', path: '/upload' }).input(eventIterator(schema)).handler(
-          () => true,
-        ),
+        upload: os.meta(routeMeta({ method: 'POST', path: '/upload' })).input(eventIterator(schema))
+          .handler(
+            () => true,
+          ),
       }),
       { title: 'standalone', version: '1' },
     );
@@ -134,15 +152,13 @@ Deno.test('lazy OpenAPI routes retain access and warn once per handler including
       },
     };
     const op = (path: '/eager' | '/deferred') =>
-      os.route({ method: 'POST', path })
+      os.meta(routeMeta({ method: 'POST', path }))
         .input(unsupported)
         .errors({ BAD_REQUEST: { data: unsupported }, CONFLICT: { data: z.string() } })
-        .meta({
-          access: {
-            authentication: 'required',
-            authorization: { scopes: ['items:read'], roles: ['operator'] },
-          },
-        })
+        .meta(accessMeta({
+          authentication: 'required',
+          authorization: { scopes: ['items:read'], roles: ['operator'] },
+        }))
         .handler(() => true);
     let imported = false;
     const router = os.router({

@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { implement, os } from '@orpc/server';
 import {
   type AuthenticatorPort,
@@ -17,8 +17,8 @@ import { mountPluginContract } from '../../src/contract-base/mod.ts';
 
 Deno.test('mounted contract authorizes assembled REST, RPC and compatibility RPC from procedure scopes', async () => {
   const definition = {
-    list: baseContract.route({ method: 'GET', path: '/items' }).output(SuccessSchema)
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['sample:read'] } } }),
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/items' })).output(SuccessSchema)
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['sample:read'] } })),
   };
   const mount = { version: 'v1', namespace: 'sample' };
   const implementation = implement(definition);
@@ -50,7 +50,7 @@ Deno.test('mounted contract authorizes assembled REST, RPC and compatibility RPC
 });
 
 const contract = {
-  list: baseContract.route({ method: 'GET', path: '/items' }).output(SuccessSchema),
+  list: baseContract.meta(routeMeta({ method: 'GET', path: '/items' })).output(SuccessSchema),
 };
 const events: string[] = [];
 const implemented = implement(contract);

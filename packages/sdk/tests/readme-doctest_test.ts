@@ -4,10 +4,12 @@ import {
   type BaseContractMeta,
   CursorPaginationInputSchema,
   type NotFoundErrorSchema,
+  routeMeta,
   SuccessSchema,
   type ValidationErrorSchema,
 } from '@netscript/contracts';
-import { type ClientPromiseResult, ORPCError } from '@orpc/client';
+import type { ClientPromiseResult } from '@orpc/client';
+import { createORPCErrorConstructorMap, type as schema } from '@orpc/contract';
 import { assert, assertEquals } from './test-helpers.ts';
 import {
   type ContractSchemaOutput,
@@ -50,7 +52,7 @@ type _BaseMetaSlotPreserved = Assert<Equal<BaseMeta, BaseContractMeta>>;
 
 const typedErrorContract = {
   list: baseContract
-    .route({ method: 'GET', path: '/typed-error-probe' })
+    .meta(routeMeta({ method: 'GET', path: '/typed-error-probe' }))
     .input(CursorPaginationInputSchema)
     .output(SuccessSchema),
 };
@@ -111,9 +113,10 @@ type _PlainErrorRejectedFromDefinedArm = Assert<
 void assertRealExportErrorChannel;
 
 Deno.test('safe preserves defined and non-defined failure identity', async () => {
-  const contractError = new ORPCError('NOT_FOUND', {
-    defined: true,
-    status: 404,
+  const errors = createORPCErrorConstructorMap({
+    NOT_FOUND: { data: schema<{ resource: string; id: string }>() },
+  });
+  const contractError = errors.NOT_FOUND({
     data: { resource: 'Order', id: 'ord_1' },
   });
   const contractFailure: ClientPromiseResult<never, typeof contractError> = Promise.reject(
@@ -127,7 +130,7 @@ Deno.test('safe preserves defined and non-defined failure identity', async () =>
   assertEquals(definedResult.data, undefined);
   assertEquals(definedResult[0], contractError);
   assertEquals(definedResult[1], undefined);
-  assertEquals(definedResult[2], true);
+  assertEquals(definedResult[2], contractError);
   assertEquals(definedResult[3], false);
 
   const plainError = new Error('network unavailable');
@@ -139,7 +142,7 @@ Deno.test('safe preserves defined and non-defined failure identity', async () =>
   assertEquals(plainResult.data, undefined);
   assertEquals(plainResult[0], plainError);
   assertEquals(plainResult[1], undefined);
-  assertEquals(plainResult[2], false);
+  assertEquals(plainResult[2], null);
   assertEquals(plainResult[3], false);
 });
 
@@ -310,6 +313,10 @@ Deno.test('README examples include checked TypeScript fences', async () => {
           .replace(
             "'zod'",
             JSON.stringify(`npm:zod@${catalog['zod']}`),
+          )
+          .replace(
+            "'@netscript/contracts'",
+            JSON.stringify(new URL('../../contracts/mod.ts', import.meta.url).href),
           )
           .replace(
             "'@netscript/service'",

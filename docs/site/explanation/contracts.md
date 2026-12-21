@@ -97,7 +97,7 @@ evolve that composed shape on its own while keeping the generated column types a
 
 A contract is built from [`@orpc/contract`](https://orpc.unnoq.com) and [`zod`](https://zod.dev).
 Zod describes the data and validates values; oRPC declares the route, the verb, what goes in, and
-what comes out. `oc.route({ method })` declares the transport verb, and `.input(...)` and
+what comes out. `oc.meta(routeMeta({ method }))` declares the transport verb, and `.input(...)` and
 `.output(...)` attach the zod schemas for the request and response.
 
 The result is an inert *definition*: it owns no handler, opens no socket, and does no runtime work.
@@ -108,7 +108,7 @@ without pulling in runtime behavior.
   {
     label: "contracts/versions/v1/users.contract.ts",
     lang: "ts",
-    code: "import { z } from 'zod';\nimport { oc } from '@orpc/contract';\nimport { implement } from '@orpc/server';\n\n// 1. zod schemas describe the data — the single shape definition.\nexport const UsersListItemSchemaV1 = z.object({\n  id: z.number().int().positive(),\n  name: z.string().min(1),\n  summary: z.string().min(1),\n  status: UsersStatusSchemaV1,\n  createdAt: z.string().datetime(),\n});\n\n// 2. The contract binds method + input + output. No handler yet.\nexport const UsersContractV1 = {\n  health: {\n    check: oc.route({ method: 'GET' })\n      .input(z.object({}).optional())\n      .output(UsersHealthSchemaV1),\n  },\n  list: oc.route({ method: 'POST' })\n    .input(UsersListInputSchemaV1)\n    .output(UsersListResponseSchemaV1),\n  updateStatus: oc.route({ method: 'POST' })\n    .input(UsersUpdateStatusInputSchemaV1)\n    .output(UsersUpdateStatusResponseSchemaV1),\n};\n\n// 3. implement() turns the contract into a .handler()-bindable object.\nexport const UsersV1 = implement(UsersContractV1);"
+    code: "import { routeMeta } from '@netscript/contracts';\nimport { z } from 'zod';\nimport { oc } from '@orpc/contract';\nimport { implement } from '@orpc/server';\n\n// 1. zod schemas describe the data — the single shape definition.\nexport const UsersListItemSchemaV1 = z.object({\n  id: z.number().int().positive(),\n  name: z.string().min(1),\n  summary: z.string().min(1),\n  status: UsersStatusSchemaV1,\n  createdAt: z.string().datetime(),\n});\n\n// 2. The contract binds method + input + output. No handler yet.\nexport const UsersContractV1 = {\n  health: {\n    check: oc.meta(routeMeta({ method: 'GET' }))\n      .input(z.object({}).optional())\n      .output(UsersHealthSchemaV1),\n  },\n  list: oc.meta(routeMeta({ method: 'POST' }))\n    .input(UsersListInputSchemaV1)\n    .output(UsersListResponseSchemaV1),\n  updateStatus: oc.meta(routeMeta({ method: 'POST' }))\n    .input(UsersUpdateStatusInputSchemaV1)\n    .output(UsersUpdateStatusResponseSchemaV1),\n};\n\n// 3. implement() turns the contract into a .handler()-bindable object.\nexport const UsersV1 = implement(UsersContractV1);"
   },
   {
     label: "Why this order matters",
@@ -172,7 +172,7 @@ of truth is the `services.<name>.port` field in `netscript.config.ts`, which the
 the fallback default; set the port there rather than editing this line.
 
 The `users` service exposes two transports from the same contract: REST-shaped routes under
-`/api/v1/users/*`, driven by `oc.route({ method, path })` and published in OpenAPI, and a typed RPC
+`/api/v1/users/*`, driven by `oc.meta(routeMeta({ method, path }))` and published in OpenAPI, and a typed RPC
 channel under `/api/rpc/v1/...` that the derived client speaks. Only the wire format differs. The
 RPC mount point is `/api/rpc/*`, not `/rpc`, and the derived client targets that base, so you
 rarely type the path yourself.
@@ -195,7 +195,7 @@ it is consumed:
   zod schema                contract                 server                    client / UI
  ───────────              ───────────              ──────────                ───────────────
 
- UsersStatusSchemaV1  ──>  oc.route({ POST })  ──>  implement(contract)  ──>  derived RPC client
+ UsersStatusSchemaV1  ──>  oc.meta(routeMeta({ POST }))  ──>  implement(contract)  ──>  derived RPC client
    z.enum([...])            .input(InputV1)          .handler(({input}) =>     await client.users
                             .output(ResponseV1)        ...)  // typed in        .list(args)
        │                         │                       │     and out             │
@@ -225,7 +225,7 @@ mismatches that other stacks find at runtime surface at build time.
   caption: "What flows through the pipeline",
   rows: [
     { name: "input / output shapes", type: "versioned Zod schema", desc: "Narrowed or extended from generated models when they exist; otherwise authored directly. Validated by implement() and checked on server and client." },
-    { name: "route verb + path", type: "oc.route({ method, path })", desc: "Declared on the contract. Drives the OpenAPI document and the REST routes; never re-declared in the handler." },
+    { name: "route verb + path", type: "oc.meta(routeMeta({ method, path }))", desc: "Declared on the contract. Drives the OpenAPI document and the REST routes; never re-declared in the handler." },
     { name: "handler argument", type: "{ input }", desc: "Typed from the contract's .input() schema. The handler body operates on validated data." },
     { name: "handler return", type: "output type", desc: "Must satisfy the contract's .output() schema or it fails to compile. No hand-written serialization." },
     { name: "typed client", type: "derived from contract", desc: "Neither generated nor hand-written. Argument and result types are projected from the same contract value." },

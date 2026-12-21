@@ -31,7 +31,7 @@ Deno.test('withRPC threads redactFields to the debug RPC logging plugin', async 
 
     const response = await app.request('/api/rpc/save', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: { brief: 'private brief', handle: 'h', title: 'visible' } }),
     });
     assertEquals(response.status, 200);

@@ -103,13 +103,13 @@ try {
       await exchange('/api/openapi.json', { method: 'GET', expectStatus: 200 });
       await exchange('/api/docs', { method: 'GET', expectStatus: 200 });
       await exchange('/api/v1/users/health/check', { method: 'GET', expectStatus: 200 });
-      await exchange('/api/rpc/v1/users/list', { method: 'POST', headers: { 'content-type': 'application/json' }, expectStatus: 200 });
+      await exchange('/api/rpc/v1/users/list', { method: 'POST', headers: { 'content-type': 'application/json', 'X-NetScript-RPC-Protocol': 'orpc-v2' }, expectStatus: 200 });
       for (const [token, expectStatus] of [
         [undefined, 401], [insufficient, 403], [permitted, 200],
       ] as const) {
         const headers = token ? { authorization: 'Bearer ' + token } : {};
         await exchange('/api/users/private', { method: 'GET', headers, expectStatus });
-        await exchange('/api/rpc/v1/users/protected', { method: 'GET', headers, expectStatus });
+        await exchange('/api/rpc/v1/users/protected', { method: 'GET', headers: { ...headers, 'X-NetScript-RPC-Protocol': 'orpc-v2' }, expectStatus });
       }
       await exchange('/health', { method: 'GET', expectStatus: 200 });
       console.info('Generated guarded service PASS: discovery/demo public200; protected REST/RPC anonymous401, denied403, permitted200; anonymous health200; no credentials emitted.');

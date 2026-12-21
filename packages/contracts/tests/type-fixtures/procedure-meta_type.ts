@@ -1,4 +1,5 @@
 import {
+  accessMeta,
   baseContract,
   type BaseContractMeta,
   type BaseContractOutputRoute,
@@ -6,6 +7,7 @@ import {
   CursorPaginationInputSchema,
   type NetScriptAuthenticationRequirement,
   type NetScriptProcedureMeta,
+  routeMeta,
   SuccessSchema,
 } from '@netscript/contracts';
 
@@ -48,25 +50,23 @@ const publicMeta: NetScriptProcedureMeta = {
 };
 
 const authenticatedRoute: InputOutputRoute = baseContract
-  .route({ method: 'GET', path: '/items' })
+  .meta(routeMeta({ method: 'GET', path: '/items' }))
   .input(CursorPaginationInputSchema)
   .output(SuccessSchema)
-  .meta(publicMeta);
+  .meta(accessMeta(publicMeta.access!));
 
 const validAuthentication: NetScriptAuthenticationRequirement = 'optional';
 // @ts-expect-error TS2322: authentication accepts only the public NetScript literals.
 const invalidAuthentication: NetScriptAuthenticationRequirement = 'sometimes';
 
-baseContract.meta({
-  access: {
-    authentication: 'none',
-    authorization: { scopes: ['items:read'], roles: ['operator'] },
-  },
-});
+baseContract.meta(accessMeta({
+  authentication: 'none',
+  authorization: { scopes: ['items:read'], roles: ['operator'] },
+}));
 // @ts-expect-error TS2322: access metadata must use the public object shape.
-baseContract.meta({ access: 'none' });
+baseContract.meta(accessMeta('none'));
 // @ts-expect-error TS2353: access metadata has no parallel public-policy vocabulary.
-baseContract.meta({ access: { public: true } });
+baseContract.meta(accessMeta({ public: true }));
 // @ts-expect-error TS2339: declared scopes are immutable.
 publicMeta.access?.authorization?.scopes?.push('items:write');
 

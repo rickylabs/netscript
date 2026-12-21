@@ -189,10 +189,8 @@ export async function enforceProcedureAuth(
         reason: 'missing-principal',
       });
       throw new ORPCError('UNAUTHORIZED', {
-        status: 401,
         message: 'missing-principal',
         data: { reason: 'missing_token' },
-        defined: hasContractError(invocation.procedure, 'UNAUTHORIZED'),
       });
     }
 
@@ -210,7 +208,6 @@ export async function enforceProcedureAuth(
       !invocation.authnSideEffects?.onSetCookies
     ) {
       throw new ORPCError('INTERNAL_SERVER_ERROR', {
-        status: 500,
         message: 'authn.set-cookies-sink-required',
       });
     }
@@ -219,7 +216,6 @@ export async function enforceProcedureAuth(
       !invocation.authnSideEffects?.onResponseHeaders
     ) {
       throw new ORPCError('INTERNAL_SERVER_ERROR', {
-        status: 500,
         message: 'authn.response-headers-sink-required',
       });
     }
@@ -234,10 +230,8 @@ export async function enforceProcedureAuth(
         reason: 'authn.error',
       });
       throw new ORPCError('SERVICE_UNAVAILABLE', {
-        status: 503,
         message: 'Authentication service unavailable',
         data: { reason: 'authn.error' },
-        defined: hasContractError(invocation.procedure, 'SERVICE_UNAVAILABLE'),
       });
     }
 
@@ -248,10 +242,8 @@ export async function enforceProcedureAuth(
         reason: authnResult.reason,
       });
       throw new ORPCError('UNAUTHORIZED', {
-        status: 401,
         message: authnResult.reason,
         data: { reason: mapUnauthorizedReason(authnResult.reason) },
-        defined: hasContractError(invocation.procedure, 'UNAUTHORIZED'),
       });
     }
 
@@ -270,12 +262,10 @@ export async function enforceProcedureAuth(
         reason: expiryCheck.reason,
       });
       throw new ORPCError('UNAUTHORIZED', {
-        status: 401,
         message: expiryCheck.reason,
         data: {
           reason: expiryCheck.reason === 'expired-token' ? 'expired_token' : 'invalid_token',
         },
-        defined: hasContractError(invocation.procedure, 'UNAUTHORIZED'),
       });
     }
 
@@ -286,13 +276,11 @@ export async function enforceProcedureAuth(
     );
     if (hasSetCookies && !invocation.authnSideEffects?.onSetCookies) {
       throw new ORPCError('INTERNAL_SERVER_ERROR', {
-        status: 500,
         message: 'authn.set-cookies-sink-required',
       });
     }
     if (hasResponseHeaders && !invocation.authnSideEffects?.onResponseHeaders) {
       throw new ORPCError('INTERNAL_SERVER_ERROR', {
-        status: 500,
         message: 'authn.response-headers-sink-required',
       });
     }
@@ -321,10 +309,8 @@ export async function enforceProcedureAuth(
         reason: 'authn.error',
       });
       throw new ORPCError('SERVICE_UNAVAILABLE', {
-        status: 503,
         message: 'Authentication service unavailable',
         data: { reason: 'authn.error' },
-        defined: hasContractError(invocation.procedure, 'SERVICE_UNAVAILABLE'),
       });
     }
 
@@ -347,10 +333,8 @@ export async function enforceProcedureAuth(
           reason: 'authz.path-authz-unsupported',
         });
         throw new ORPCError('FORBIDDEN', {
-          status: 403,
           message: 'authz.path-authz-unsupported',
           data: {},
-          defined: hasContractError(invocation.procedure, 'FORBIDDEN'),
         });
       }
       return { principal, ownedScope };
@@ -394,10 +378,8 @@ export async function enforceProcedureAuth(
           });
         }
         throw new ORPCError('FORBIDDEN', {
-          status: 403,
           message: reason,
           data: {},
-          defined: hasContractError(invocation.procedure, 'FORBIDDEN'),
         });
       }
 
@@ -410,10 +392,8 @@ export async function enforceProcedureAuth(
         });
       }
       throw new ORPCError('FORBIDDEN', {
-        status: 403,
         message: 'authz.no-matching-rule',
         data: {},
-        defined: hasContractError(invocation.procedure, 'FORBIDDEN'),
       });
     }
 
@@ -434,10 +414,8 @@ export async function enforceProcedureAuth(
           });
         }
         throw new ORPCError('FORBIDDEN', {
-          status: 403,
           message: 'authz.internal-audience',
           data: {},
-          defined: hasContractError(invocation.procedure, 'FORBIDDEN'),
         });
       }
     }
@@ -461,10 +439,8 @@ export async function enforceProcedureAuth(
         });
       }
       throw new ORPCError('FORBIDDEN', {
-        status: 403,
         message: decision.reason,
         data: {},
-        defined: hasContractError(invocation.procedure, 'FORBIDDEN'),
       });
     }
 
@@ -480,9 +456,4 @@ export async function enforceProcedureAuth(
     ownedScope?.end();
     throw error;
   }
-}
-
-function hasContractError(procedure: AnyProcedure, code: string): boolean {
-  const errorMap = procedure['~orpc'].errorMap;
-  return typeof errorMap === 'object' && errorMap !== null && Object.hasOwn(errorMap, code);
 }

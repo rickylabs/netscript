@@ -3,7 +3,7 @@ import { configure, type LogRecord, resetLogging } from '@netscript/logger';
 import { isDefinedError, safe } from '@orpc/client';
 import { call, implement, type ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import {
   type AuthenticatorPort,
   type AuthnRequest,
@@ -24,26 +24,24 @@ import { createMemoryRateLimitStore, type RateLimitStore } from '../src/rate-lim
 
 const OrdersContract = {
   health: baseContract
-    .route({ method: 'GET', path: '/orders/health' })
-    .meta({ access: { authentication: 'none' } })
+    .meta(routeMeta({ method: 'GET', path: '/orders/health' }))
+    .meta(accessMeta({ authentication: 'none' }))
     .output(z.object({ ok: z.boolean() })),
   unmarkedOp: baseContract
-    .route({ method: 'POST', path: '/orders/unmarked' })
+    .meta(routeMeta({ method: 'POST', path: '/orders/unmarked' }))
     .input(z.object({ value: z.string().min(1) }))
     .output(z.object({ echoed: z.string(), subject: z.string() })),
   getOrder: baseContract
-    .route({ method: 'POST', path: '/orders/get' })
-    .meta({
-      access: {
-        authentication: 'required',
-        authorization: { scopes: ['orders:read'], roles: ['member'] },
-      },
-    })
+    .meta(routeMeta({ method: 'POST', path: '/orders/get' }))
+    .meta(accessMeta({
+      authentication: 'required',
+      authorization: { scopes: ['orders:read'], roles: ['member'] },
+    }))
     .input(z.object({ orderId: z.string().min(1) }))
     .output(z.object({ orderId: z.string(), subject: z.string() })),
   internalReindex: baseContract
-    .route({ method: 'POST', path: '/orders/internal/reindex' })
-    .meta({ access: { authentication: 'required', audience: 'internal' } })
+    .meta(routeMeta({ method: 'POST', path: '/orders/internal/reindex' }))
+    .meta(accessMeta({ authentication: 'required', audience: 'internal' }))
     .input(z.object({ batchId: z.string().min(1) }))
     .output(z.object({ accepted: z.boolean(), subject: z.string() })),
 };
@@ -136,7 +134,11 @@ Deno.test('Stage 1b auth: ProcedureAuthorizerPort runs strictly once on HTTP & d
     // Call #1 (odd): HTTP RPC must invoke fallback ONCE and succeed 200!
     const rpcAlice = await started.app.request('/api/rpc/unmarkedOp', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer alice-token' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        authorization: 'Bearer alice-token',
+      },
       body: JSON.stringify({ json: { value: 'hello' } }),
     });
     assertEquals(rpcAlice.status, 200);
@@ -146,7 +148,11 @@ Deno.test('Stage 1b auth: ProcedureAuthorizerPort runs strictly once on HTTP & d
     // Call #2 (even -> denied): HTTP OpenAPI invokes fallback ONCE (count -> 2).
     const restBob = await started.app.request('/api/orders/unmarked', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer bob-noscope' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        authorization: 'Bearer bob-noscope',
+      },
       body: JSON.stringify({ value: 'bob' }),
     });
     assertEquals(restBob.status, 403);
@@ -182,17 +188,15 @@ Deno.test('Stage 1b auth: ProcedureAuthorizerPort runs strictly once on HTTP & d
 Deno.test('Stage 1b auth: shared raw leaf mounted on public and restricted paths never inherits public policy', async () => {
   const sharedContract = {
     open: baseContract
-      .route({ method: 'POST', path: '/open' })
-      .meta({ access: { authentication: 'none' } })
+      .meta(routeMeta({ method: 'POST', path: '/open' }))
+      .meta(accessMeta({ authentication: 'none' }))
       .output(z.object({ ok: z.boolean() })),
     restricted: baseContract
-      .route({ method: 'POST', path: '/restricted' })
-      .meta({
-        access: {
-          authentication: 'required',
-          authorization: { scopes: ['orders:read'] },
-        },
-      })
+      .meta(routeMeta({ method: 'POST', path: '/restricted' }))
+      .meta(accessMeta({
+        authentication: 'required',
+        authorization: { scopes: ['orders:read'] },
+      }))
       .output(z.object({ ok: z.boolean() })),
   };
   const sharedLeaf = os.handler(() => ({ ok: true }));
@@ -217,7 +221,7 @@ Deno.test('Stage 1b auth: shared raw leaf mounted on public and restricted paths
     assertEquals(
       (await started.app.request('/api/rpc/open', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       })).status,
       200,
@@ -228,7 +232,7 @@ Deno.test('Stage 1b auth: shared raw leaf mounted on public and restricted paths
     assertEquals(
       (await started.app.request('/api/rpc/restricted', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       })).status,
       401,

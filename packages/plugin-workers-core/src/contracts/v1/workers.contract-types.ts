@@ -177,4 +177,7 @@ export type WorkersContractRoute<
 export type WorkersContractRouteSchemas<
   TName extends WorkersContractRouteName,
   TPayloads extends JobPayloadRegistry = JobPayloadRegistry,
-> = Pick<WorkersContractRoute<TName, TPayloads>['~orpc'], 'inputSchema' | 'outputSchema'>;
+> = Pick<
+  WorkersContractRoute<TName, TPayloads>['~orpc'],
+  '__TInputSchema' | '__TOutputSchema' | 'inputSchemas' | 'outputSchemas'
+>;

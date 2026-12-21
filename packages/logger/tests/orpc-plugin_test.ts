@@ -7,11 +7,7 @@ import { createFieldRedactor } from '../redaction.ts';
 
 const CATEGORY = ['netscript-test', 'orpc'];
 
-interface HandlerPlugin {
-  readonly name?: string;
-  readonly order?: number;
-  init?(options: unknown, router: unknown): unknown;
-}
+type HandlerPlugin = import('@orpc/server/standard').StandardHandlerPlugin<object>;
 
 interface Harness {
   readonly records: LogRecord[];
@@ -275,7 +271,7 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and standalone 
     const plugin = new LoggingPlugin({
       serviceName: 'orders',
       logger: getLogger(CATEGORY),
-      errorStatusMap: { ORDER_LOCKED: 409, ORDER_BAD_MAP: 700 },
+      errorStatusMap: { CONFLICT: 412, ORDER_LOCKED: 409, ORDER_BAD_MAP: 700 },
     });
     assertEquals(plugin.name, 'netscript-logging');
 
@@ -284,7 +280,7 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and standalone 
 
     const router = {
       real: os.handler(() => {
-        throw new ORPCError('CONFLICT', { status: 412 });
+        throw new ORPCError('CONFLICT', {});
       }),
       plain: os.handler(() => {
         throw { code: 'CONFLICT', status: 409 };
@@ -315,7 +311,10 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and standalone 
       }),
     };
 
-    const handler = new RPCHandler(router, { plugins: [plugin as HandlerPlugin] });
+    const handler = new RPCHandler(router, {
+      plugins: [plugin],
+      errorStatuses: { CONFLICT: 412, INTERNAL_SERVER_ERROR: 500 },
+    });
     for (
       const procedure of [
         'real',
@@ -353,7 +352,10 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and standalone 
     const skipPaths = ['real'];
     const skipPlugin: HandlerPlugin = new LoggingPlugin({ logger: getLogger(CATEGORY), skipPaths });
     skipPaths.length = 0;
-    const skipped = await new RPCHandler(router, { plugins: [skipPlugin] }).handle(
+    const skipped = await new RPCHandler(router, {
+      plugins: [skipPlugin],
+      errorStatuses: { CONFLICT: 412 },
+    }).handle(
       new Request('http://localhost/rpc/real', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

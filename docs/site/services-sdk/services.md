@@ -63,14 +63,15 @@ without a database authors the same public shape directly.
 
 ```ts
 // contracts/versions/v1/users.contract.ts
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { oc } from '@orpc/contract';
 import { implement } from '@orpc/server';
 
 export const UsersContractV1 = {
-  health: oc.route({ method: 'GET' }).input(z.object({}).optional()).output(UsersHealthSchemaV1),
-  list: oc.route({ method: 'POST' }).input(UsersListInputSchemaV1).output(UsersListResponseSchemaV1),
-  updateStatus: oc.route({ method: 'POST' }).input(UsersUpdateStatusInputSchemaV1).output(UsersUpdateStatusResponseSchemaV1),
+  health: oc.meta(routeMeta({ method: 'GET' })).input(z.object({}).optional()).output(UsersHealthSchemaV1),
+  list: oc.meta(routeMeta({ method: 'POST' })).input(UsersListInputSchemaV1).output(UsersListResponseSchemaV1),
+  updateStatus: oc.meta(routeMeta({ method: 'POST' })).input(UsersUpdateStatusInputSchemaV1).output(UsersUpdateStatusResponseSchemaV1),
 };
 
 // `implement()` produces the .handler()-bindable object the service router consumes.
@@ -107,7 +108,7 @@ of truth is the `services.<name>.port` field in `netscript.config.ts`, which the
 fallback default. Set the port there rather than editing this line.
 
 Services are not limited to contract-backed oRPC procedures. You can register raw HTTP endpoints
-(`get`, `post`, `put`, `patch`, `delete`, `all`) directly with `createService({}, { name: 'example' }).route(...)`
+(`get`, `post`, `put`, `patch`, `delete`, `all`) directly with `createService({}, { name: 'example' }).meta(routeMeta(...))`
 or alongside a contract router, and test them in-process through `app.fetch(...)`; see
 [Raw HTTP routes and in-process testing](/reference/service/#raw-http-routes-and-in-process-testing).
 

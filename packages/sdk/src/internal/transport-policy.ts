@@ -4,11 +4,7 @@
  * @module
  */
 
-import {
-  type AnyContractRouter as ORPCAnyContractRouter,
-  inferRPCMethodFromContractRouter,
-  isContractProcedure,
-} from '@orpc/contract';
+import { type AnyContractRouter as ORPCAnyContractRouter, ProcedureContract } from '@orpc/contract';
 import { createStableV1ProcedureMetadataPort } from './client-contributions/stable-v1-adapter.ts';
 import type { SdkClientProcedureDescriptor } from '../ports/sdk-client-contribution.ts';
 import type {
@@ -31,7 +27,7 @@ export interface ResolvedCallTransportPolicy {
   readonly cache: SdkClientPolicyCache;
 }
 
-/** One immutable cache-group descriptor consumed by the stable-v1 adapter. */
+/** One immutable cache-group descriptor consumed by the RPC adapter. */
 export interface ResolvedTransportCacheGroup<
   TCache extends 'force-cache' | 'default',
 > {
@@ -39,7 +35,7 @@ export interface ResolvedTransportCacheGroup<
   readonly cache: TCache;
   /** Return whether one resolved call belongs to this group. */
   readonly condition: (call: ResolvedCallTransportPolicy) => boolean;
-  /** Stable-v1 interceptor context projected for the selected group. */
+  /** RPC interceptor context projected for the selected group. */
   readonly context: TCache extends 'force-cache' ? Readonly<{ cache: 'force-cache' }>
     : Readonly<Record<never, never>>;
 }
@@ -52,15 +48,15 @@ export interface ResolvedTransportPolicy {
     input: unknown,
     context: Readonly<ServiceClientContext>,
   ) => ResolvedCallTransportPolicy;
-  /** Project the final HTTP method for the stable-v1 codec. */
+  /** Project the final HTTP method for the RPC codec. */
   readonly method: (call: ResolvedCallTransportPolicy) => SdkClientHttpMethod;
-  /** Stable-v1 URL-overflow method owned by NetScript. */
+  /** RPC URL-overflow method owned by NetScript. */
   readonly fallbackMethod: 'POST';
-  /** Stable-v1 maximum encoded GET URL length owned by NetScript. */
+  /** RPC maximum encoded GET URL length owned by NetScript. */
   readonly maxUrlLength: 2083;
   /** Return whether one resolved call may be deduplicated. */
   readonly dedupePredicate: (call: ResolvedCallTransportPolicy) => boolean;
-  /** Ordered stable-v1 cache group descriptors. */
+  /** Ordered RPC cache group descriptors. */
   readonly cacheGroups: readonly [
     ResolvedTransportCacheGroup<'force-cache'>,
     ResolvedTransportCacheGroup<'default'>,
@@ -73,9 +69,6 @@ const HTTP_METHODS: ReadonlySet<string> = new Set([
   'PUT',
   'PATCH',
   'DELETE',
-  'OPTIONS',
-  'TRACE',
-  'CONNECT',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -109,13 +102,13 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
 }
 
 function isOrpcContractRouter(value: unknown): value is ORPCAnyContractRouter {
-  if (isContractProcedure(value)) return true;
+  if (value instanceof ProcedureContract) return true;
   if (!isRecord(value) || '~orpc' in value) return false;
   const children = Object.values(value);
   return children.length > 0 && children.every(isOrpcContractRouter);
 }
 
-function resolveProcedureNode(contract: object, path: readonly string[]): unknown {
+function resolveProcedureNode(contract: object, path: readonly string[]) {
   let node: unknown = contract;
   for (const segment of path) {
     if (!isRecord(node) || !(segment in node)) {
@@ -123,7 +116,7 @@ function resolveProcedureNode(contract: object, path: readonly string[]): unknow
     }
     node = node[segment];
   }
-  if (!isContractProcedure(node)) {
+  if (!(node instanceof ProcedureContract)) {
     throw new TypeError(`Service client path is not a procedure: ${path.join('.')}`);
   }
   return node;
@@ -152,7 +145,6 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
   }
   const configuredPolicy = validateTransportPolicy(options.transportPolicy);
   const describeProcedure = createStableV1ProcedureMetadataPort();
-  const inferMethod = inferRPCMethodFromContractRouter(contract);
 
   const resolveCall = (
     path: readonly string[],
@@ -161,7 +153,14 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
   ): ResolvedCallTransportPolicy => {
     const procedureNode = resolveProcedureNode(contract, path);
     const procedure = describeProcedure.describe(procedureNode, path);
-    const inferredMethod = inferMethod({}, path);
+    // Keep Desktop and browser links independent of the OpenAPI server and schema runtime.
+    const route: unknown = procedureNode['~orpc'].meta['~openapi'];
+    const declaredMethod = isRecord(route) ? route.method : undefined;
+    const inferredMethod = declaredMethod === 'HEAD'
+      ? 'GET'
+      : isSdkClientHttpMethod(declaredMethod)
+      ? declaredMethod
+      : 'POST';
     const method = configuredPolicy.method?.(
       Object.freeze({ procedure, input, inferredMethod }),
     ) ?? inferredMethod;

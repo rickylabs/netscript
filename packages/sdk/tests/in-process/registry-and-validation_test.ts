@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertNotEquals, assertRejects, assertThrows } from '@std/assert';
 import { oc } from '@orpc/contract';
 import { z } from 'zod';
@@ -26,7 +27,7 @@ import { attachSdkClientTransportFactory } from '../../src/internal/client-trans
 
 const echoContract = {
   ping: oc
-    .route({ method: 'POST', path: '/ping' })
+    .meta(routeMeta({ method: 'POST', path: '/ping' }))
     .input(z.object({ msg: z.string() }))
     .output(z.object({ pong: z.string() })),
 };

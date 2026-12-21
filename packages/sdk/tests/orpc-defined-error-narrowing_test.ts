@@ -2,6 +2,7 @@ import {
   baseContract,
   CursorPaginationInputSchema,
   type NotFoundErrorSchema,
+  routeMeta,
   SuccessSchema,
 } from '@netscript/contracts';
 import {
@@ -40,7 +41,7 @@ type NotFoundData = ContractSchemaOutput<typeof NotFoundErrorSchema>;
 const serviceName = 'orpc-defined-error-probe';
 const contract = {
   list: baseContract
-    .route({ method: 'GET', path: '/defined-error-probe' })
+    .meta(routeMeta({ method: 'GET', path: '/defined-error-probe' }))
     .input(CursorPaginationInputSchema)
     .output(SuccessSchema),
 };
@@ -146,7 +147,6 @@ function definedNotFoundResponse(): Response {
     json: {
       defined: true,
       code: 'NOT_FOUND',
-      status: 404,
       message: 'Resource not found',
       data: { resourceType: 'probe', resourceId: 'probe-1' },
     },
@@ -198,7 +198,7 @@ Deno.test('SDK safe() and isDefinedError narrow the same defined error', async (
   });
 });
 
-Deno.test('getErrorHttpStatus extracts provenance from real v1 fetch, MessagePort, and router-client adapters', async () => {
+Deno.test('getErrorHttpStatus extracts provenance from real v2 fetch, MessagePort, and router-client adapters', async () => {
   const impl = implement(contract);
   const router = {
     list: impl.list.handler(({ errors }) => {
@@ -209,12 +209,13 @@ Deno.test('getErrorHttpStatus extracts provenance from real v1 fetch, MessagePor
     }),
   };
 
-  // 1. Real v1 HTTP fetch RPCHandler + RPCLink.
+  // 1. Real v2 HTTP fetch RPCHandler + RPCLink.
   const fetchHandler = new FetchRPCHandler(router);
   const fetchLink = new FetchRPCLink({
-    url: 'http://127.0.0.1/rpc',
-    fetch: async (request) => {
-      const handled = await fetchHandler.handle(request as Request, {
+    origin: 'http://127.0.0.1',
+    url: '/rpc',
+    fetch: async (url, init) => {
+      const handled = await fetchHandler.handle(new Request(url, init), {
         prefix: '/rpc',
         context: {},
       });
@@ -231,7 +232,7 @@ Deno.test('getErrorHttpStatus extracts provenance from real v1 fetch, MessagePor
   assertEquals(isDefinedError(fetchResult.error), true);
   assertEquals(getErrorHttpStatus(fetchResult.error), 404);
 
-  // 2. Real v1 MessagePort RPCHandler + RPCLink (v1 ORPCError carries direct `.status` across transports).
+  // 2. The beta MessagePort codec retains a standard response on the cause.
   const channel = new MessageChannel();
   try {
     const portHandler = new MessagePortRPCHandler(router);
@@ -250,22 +251,22 @@ Deno.test('getErrorHttpStatus extracts provenance from real v1 fetch, MessagePor
     channel.port2.close();
   }
 
-  // 3. Real v1 in-process createRouterClient (v1 ORPCError carries direct `.status` in-process too).
+  // 3. Direct router calls also have no HTTP response.
   const routerClient = createRouterClient(router, { context: {} });
   const routerResult = await safe(routerClient.list({ limit: 1 }));
   assert(!routerResult.isSuccess && routerResult.isDefined);
   assertEquals(routerResult.error.code, 'NOT_FOUND');
   assertEquals(isDefinedError(routerResult.error), true);
-  assertEquals(getErrorHttpStatus(routerResult.error), 404);
+  assertEquals(getErrorHttpStatus(routerResult.error), undefined);
 });
 
 Deno.test('getErrorHttpStatus handles v2 response-backed errors, statusless/response-less errors, and edge cases', () => {
   // v1 ORPCError carries `.status` directly.
-  const v1Error = new ORPCError('NOT_FOUND', { status: 404, message: 'Missing' });
+  const v1Error = Object.assign(new Error('Missing'), { status: 404 });
   assertEquals(getErrorHttpStatus(v1Error), 404);
 
   // Outer explicit HTTP status takes precedence over inner cause status.
-  const v1WithInnerCause = new ORPCError('CLIENT_UPGRADE_REQUIRED', {
+  const v1WithInnerCause = Object.assign(new ORPCError('CLIENT_UPGRADE_REQUIRED'), {
     status: 426,
     cause: { response: new Response(null, { status: 500 }) },
   });

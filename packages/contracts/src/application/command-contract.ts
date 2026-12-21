@@ -1,13 +1,12 @@
 import type {
   AnySchema,
   ContractBuilder,
-  ContractProcedureBuilderWithInputOutput,
-  ContractProcedureBuilderWithOutput,
+  ContractBuilderWithInputOutput,
+  ContractBuilderWithOutput,
   MergedErrorMap,
-  Schema,
 } from '@orpc/contract';
 import { baseContract } from './contract-primitives.ts';
-import type { BaseContractErrors, BaseContractMeta } from './contract-primitives.ts';
+import type { BaseContractErrors } from './contract-primitives.ts';
 import { commandErrorMap, readCommandContractFailure } from '../domain/command-errors.ts';
 import type {
   CommandConflictData,
@@ -27,30 +26,24 @@ export type CommandContractErrors = MergedErrorMap<BaseContractErrors, CommandEr
  * import { commandBaseContract } from '@netscript/contracts/commands';
  * import { z } from 'zod';
  * const update = commandBaseContract
- *   .meta({ access: { authentication: 'required' } })
+ *   .meta(accessMeta({ authentication: 'required' }))
  *   .input(z.object({ version: z.number().int() }))
  *   .output(z.object({ updated: z.boolean() }));
  * ```
  */
-export const commandBaseContract: ContractBuilder<
-  Schema<unknown, unknown>,
-  Schema<unknown, unknown>,
-  CommandContractErrors,
-  BaseContractMeta
-> = baseContract.errors(commandErrorMap);
+export const commandBaseContract: ContractBuilder<CommandContractErrors> = baseContract.errors(
+  commandErrorMap,
+);
 
 /** Input/output route annotation preserving command errors and NetScript metadata. */
 export type CommandContractRoute<TInput extends AnySchema, TOutput extends AnySchema> =
-  ContractProcedureBuilderWithInputOutput<TInput, TOutput, CommandContractErrors, BaseContractMeta>;
+  ContractBuilderWithInputOutput<TInput, TOutput, CommandContractErrors>;
 
 /** Output-only route annotation preserving command errors and NetScript metadata. */
-export type CommandContractOutputRoute<TOutput extends AnySchema> =
-  ContractProcedureBuilderWithOutput<
-    Schema<unknown, unknown>,
-    TOutput,
-    CommandContractErrors,
-    BaseContractMeta
-  >;
+export type CommandContractOutputRoute<TOutput extends AnySchema> = ContractBuilderWithOutput<
+  TOutput,
+  CommandContractErrors
+>;
 
 /** Handler-owned constructors for the three client-actionable command errors. */
 export interface CommandErrorConstructors {

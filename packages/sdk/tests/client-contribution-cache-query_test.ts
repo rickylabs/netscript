@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse } from '@std/assert';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { CacheQuery } from '../src/cache/cache-query.ts';
 import { resetCacheProvider, setCacheProvider } from '../src/cache/cache-provider.ts';
 import {
@@ -17,7 +17,7 @@ import type { SdkClientCachePartitionOptions } from '../src/ports/sdk-client-con
 import { MemoryCacheStore } from './test-helpers.ts';
 
 const contract = {
-  echo: os.handler(({ input }: { input: unknown }) => input),
+  echo: os.input(inputType<unknown>()).handler(({ input }: { input: unknown }) => input),
 };
 
 const tenantContribution = defineSdkClientContribution<{ tenant: string }>()({
@@ -236,10 +236,10 @@ Deno.test('recursive query utils partition every full read key but not mutation 
 
   assertEquals(utils.queryKey(options).slice(-2), expectedSuffix);
   assertEquals(utils.queryOptions(options).queryKey.slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_streamedKey(options).slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_streamedOptions(options).queryKey.slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_liveKey(options).slice(-2), expectedSuffix);
-  assertEquals(utils.experimental_liveOptions(options).queryKey.slice(-2), expectedSuffix);
+  assertEquals(utils.streamedKey(options).slice(-2), expectedSuffix);
+  assertEquals(utils.streamedOptions(options).queryKey.slice(-2), expectedSuffix);
+  assertEquals(utils.liveKey(options).slice(-2), expectedSuffix);
+  assertEquals(utils.liveOptions(options).queryKey.slice(-2), expectedSuffix);
   assertEquals(
     utils.infiniteKey({
       input: () => ({ page: 1 }),
@@ -251,6 +251,7 @@ Deno.test('recursive query utils partition every full read key but not mutation 
   const infiniteOptions = utils.infiniteOptions({
     input: () => ({ page: 1 }),
     initialPageParam: 0,
+    getNextPageParam: () => undefined,
     context: { tenant: 'alpha' },
   });
   assert(infiniteOptions.queryKey !== undefined);
