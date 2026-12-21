@@ -34,6 +34,7 @@ import {
   type ErrorMap,
   getAsyncIteratorObjectSchemasDetails,
 } from '@orpc/contract';
+import { mergeHttpPath, pathToHttpPath } from '@orpc/shared';
 import { walkProcedureContractsSync } from '@orpc/server';
 import { StandardJsonSchemaConverter } from '@orpc/json-schema';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
@@ -56,6 +57,7 @@ const OPENAPI_METHODS = [
   'head',
   'patch',
   'trace',
+  'query',
 ] as const;
 
 type ProcedureAccess = NonNullable<NetScriptProcedureMeta['access']>;
@@ -79,6 +81,8 @@ export interface OpenAPIConfig {
   version: string;
   /** API description */
   description?: string;
+  /** Match custom HTTP status overrides used by the RPC and REST handlers. */
+  errorStatusMap?: Readonly<Record<string, number>>;
   /** Server URLs for the API */
   servers?: Array<{ url: string; description?: string }>;
 }
@@ -231,14 +235,16 @@ export function createOpenAPISpec<T extends ServiceRouter>(
     const byOperationId = new Map<string, ProcedureAccess>();
     const byRoute = new Map<string, ProcedureAccess>();
     const spec = await openApiGenerator.generate(router, {
-      errorStatuses: codecStatuses(handlerStatusMap(router)),
+      errorStatuses: codecStatuses(handlerStatusMap(router, config.errorStatusMap)),
       filter(contract, path) {
         inspect(contract, path);
         const route = getOpenAPIMeta(contract) ?? {};
         const access = getAccessMeta(contract);
         if (access?.authentication) {
           byOperationId.set(route.operationId ?? path.join('.'), access);
-          byRoute.set(routeKey(route.method ?? 'POST', route.path ?? '/' + path.join('/')), access);
+          const relative = route.path ?? pathToHttpPath(path);
+          const fullPath = route.prefix ? mergeHttpPath(route.prefix, relative) : relative;
+          byRoute.set(routeKey(route.method ?? 'POST', fullPath), access);
         }
         return true;
       },

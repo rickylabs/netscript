@@ -72,7 +72,12 @@ const mutationFn:
 
 const streamedOptions = utils.orders.watch.streamedOptions({
   input: { id: 'ord_123' },
-  queryFnOptions: { refetchMode: 'append', maxChunks: 10 },
+  fnOptions: { refetchMode: 'append', maxChunks: 10 },
+});
+utils.orders.watch.streamedKey({
+  input: { id: 'ord_123' },
+  // @ts-expect-error oRPC v2 does not support replace mode.
+  fnOptions: { refetchMode: 'replace' },
 });
 declare const streamedContext: Parameters<typeof streamedOptions.queryFn>[0];
 const streamedData: Promise<readonly OrderSummary[]> | readonly OrderSummary[] = streamedOptions

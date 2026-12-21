@@ -248,12 +248,6 @@ export function isPrincipalLike(value: unknown): value is Principal {
     Reflect.get(value, 'claims') !== null;
 }
 
-/** Reports whether `procedure` declares `code` in its oRPC error map. */
-export function hasContractError(procedure: AnyProcedure, code: string): boolean {
-  const errorMap = procedure['~orpc'].errorMap;
-  return typeof errorMap === 'object' && errorMap !== null && Object.hasOwn(errorMap, code);
-}
-
 /** Reads the correlated request ID from symbol slot, context field, or `x-request-id` header. */
 export function readRequestId(context: ProcedurePipelineContext): string | undefined {
   const correlated = context[CORRELATION_REQUEST_ID_SYMBOL];

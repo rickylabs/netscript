@@ -31,7 +31,6 @@ import {
   CORRELATION_REQUEST_ID_SYMBOL,
   createProcedurePipelineCache,
   createRequestId,
-  hasContractError,
   HTTP_REQUEST_METADATA_SYMBOL,
   type HttpRequestMetadata,
   isAuthnSideEffectsLike,
@@ -247,7 +246,7 @@ function createProcedurePipelineMiddleware(
   lifecycle: ServiceLifecycleTracker | undefined,
 ): AnyMiddleware {
   const middleware: AnyMiddleware = os.$context<ProcedurePipelineContext>().middleware(
-    async ({ context, path, procedure, signal, next }) => {
+    async ({ context, path, procedure, signal, errors, next }) => {
       const executed = context[PIPELINE_EXECUTED_SYMBOL];
       if (executed?.has(serviceId)) {
         return await next();
@@ -278,6 +277,7 @@ function createProcedurePipelineMiddleware(
         if (authConfig) {
           const authOutcome = await enforceProcedureAuth(authConfig, {
             procedure,
+            errors,
             path: canonicalPath,
             candidatePrincipal,
             headers: context.headers,
@@ -303,7 +303,6 @@ function createProcedurePipelineMiddleware(
             : context.resHeaders instanceof Headers
             ? context.resHeaders
             : undefined;
-          const isRateLimitedDefined = hasContractError(procedure, 'RATE_LIMITED');
 
           for (const stage of rateLimitStages) {
             await stage.enforce({
@@ -323,10 +322,7 @@ function createProcedurePipelineMiddleware(
               signal: effectiveSignal,
               resHeaders,
               logger: httpMeta?.logger,
-              isRateLimitedDefined,
-              isUnauthorizedDefined: stage.variable && hasContractError(procedure, 'UNAUTHORIZED'),
-              isServiceUnavailableDefined: stage.variable &&
-                hasContractError(procedure, 'SERVICE_UNAVAILABLE'),
+              errors,
             });
           }
         }

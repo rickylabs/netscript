@@ -245,6 +245,13 @@ export interface ServiceClientContract<TContract extends ContractLike> {
 }
 
 /**
+ * Declared errors can omit their data schema or explicitly set it to undefined.
+ */
+type DeclaredErrorData<T> = T extends { readonly data: infer Schema }
+  ? [Schema] extends [undefined] ? undefined : ContractSchemaOutput<Schema>
+  : undefined;
+
+/**
  * Recursive callable/router shape for a typed service client.
  */
 export type ServiceClientShape<
@@ -264,18 +271,14 @@ export type ServiceClientShape<
                 readonly name: 'ORPCError' & { __brand: 'ORPCError' };
                 readonly defined: true;
                 readonly code: K;
-                readonly status: number;
-                readonly data: TErrorMap[K] extends { readonly data: infer TDataSchema }
-                  ? ContractSchemaOutput<TDataSchema>
-                  : undefined;
+                readonly status?: number;
+                readonly data: DeclaredErrorData<TErrorMap[K]>;
                 // Mirrors ORPCError#toJSON so oRPC's native safe()/isDefinedError narrow too.
                 toJSON(): {
                   readonly defined: boolean;
                   readonly code: K;
                   readonly message: string;
-                  readonly data: TErrorMap[K] extends { readonly data: infer TDataSchema }
-                    ? ContractSchemaOutput<TDataSchema>
-                    : undefined;
+                  readonly data: DeclaredErrorData<TErrorMap[K]>;
                 };
               }
             : never

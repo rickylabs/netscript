@@ -21,7 +21,7 @@ export type ServiceOperationType = 'query' | 'streamed' | 'live' | 'infinite' | 
 /** Serializable streamed-query key options. */
 export interface ServiceStreamedKeyOptions {
   /** How streamed chunks are handled when the query refetches. */
-  refetchMode?: 'append' | 'reset' | 'replace';
+  refetchMode?: 'append' | 'reset';
   /** Maximum chunks retained by the query result. */
   maxChunks?: number;
 }
@@ -166,7 +166,7 @@ export type ServiceProcedureStreamedOptions<
   TContext extends object = Record<never, never>,
 > = ServiceProcedureQueryOptions<TInput, TContext> & {
   /** Streamed-query function options. */
-  queryFnOptions?: ServiceStreamedKeyOptions;
+  fnOptions?: ServiceStreamedKeyOptions;
 };
 
 /** Live-query options returned by a service procedure utility. */

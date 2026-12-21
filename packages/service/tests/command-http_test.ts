@@ -279,6 +279,10 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
       echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).input(
         z.union([z.string(), z.array(z.string())]),
       ).handler(({ input }) => input),
+      chained: os.meta(routeMeta({ method: 'POST', path: '/chained' }))
+        .input(z.object({ id: z.string() }))
+        .input(z.object({ page: z.number() }))
+        .handler(({ input }) => input),
       domain: os.meta(routeMeta({ method: 'POST', path: '/domain' })).handler(() => {
         throw new ORPCError('VALIDATION_ERROR', { message: 'domain validation' });
       }),
@@ -321,6 +325,10 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
       if (validationStatus) assertEquals(result.body, { code: 'VALIDATION_ERROR' });
       else assertEquals(result.body.code, 'BAD_REQUEST');
     }
+    const chained = await post('chained', '{"id":"a","page":"invalid"}');
+    assertEquals(chained.status, validationStatus ?? 400);
+    if (validationStatus) assertEquals(chained.body, { code: 'VALIDATION_ERROR' });
+    else assertEquals(chained.body.code, 'BAD_REQUEST');
     const rpc = await post('rpc/echo', '{"json":false}');
     assertEquals([rpc.status, rpc.body.json.code], [400, 'BAD_REQUEST']);
     const domain = await post('domain', '{}');

@@ -46,9 +46,12 @@ export function handlerStatusMap(
  * Only the wire codec receives this view. Loggers must still recognize unknown codes.
  */
 export function codecStatuses(statuses: Record<string, number>): Record<string, number> {
-  return new Proxy(statuses, {
-    get: (target, key) => Object.hasOwn(target, key) ? Reflect.get(target, key) : 500,
+  const fallback = (key: PropertyKey) => typeof key === 'string' && !(key in Object.prototype);
+  return new Proxy({ ...statuses }, {
+    get: (target, key) =>
+      !Object.hasOwn(target, key) && fallback(key) ? 500 : Reflect.get(target, key),
     getOwnPropertyDescriptor: (target, key) =>
-      Reflect.getOwnPropertyDescriptor(target, key) ?? { value: 500, configurable: true },
+      Reflect.getOwnPropertyDescriptor(target, key) ??
+        (fallback(key) ? { value: 500, configurable: true } : undefined),
   });
 }

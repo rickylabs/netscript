@@ -81,7 +81,7 @@ export function prepareVariableStage(
         retryAfter = quotaRetryAfter(decision, windowMs);
       } catch {
         signal?.throwIfAborted();
-        throw new ORPCError('SERVICE_UNAVAILABLE', {
+        throw invocation.errors.SERVICE_UNAVAILABLE({
           message: 'Quota service unavailable',
           data: { reason: 'quota.error' },
         });

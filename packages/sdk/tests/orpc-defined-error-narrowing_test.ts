@@ -93,7 +93,7 @@ async function sdkSafeIsDefinedArm(client: ReturnType<typeof createProbeClient>)
   const result = await safe(client.list({ limit: 1 }));
   if (!result.isSuccess && result.isDefined) {
     type _SdkSafeArmCodes = Assert<Equal<typeof result.error.code, BaseErrorCode>>;
-    type _SdkSafeArmV1StatusPreserved = Assert<Equal<typeof result.error.status, number>>;
+    type _TransportStatus = Assert<Equal<typeof result.error.status, number | undefined>>;
     // @ts-expect-error -- unused if the SDK safe() arm narrows to never.
     const _notAString: string = result.error;
     if (result.error.code === 'NOT_FOUND') {

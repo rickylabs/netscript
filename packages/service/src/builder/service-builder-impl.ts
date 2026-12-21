@@ -683,6 +683,7 @@ export class ServiceBuilderImpl<
           title: this.openApiOptions?.title ?? `${this.config.name} API`,
           version: this.config.version ?? '1.0.0',
           description: this.openApiOptions?.description,
+          errorStatusMap: this.rpcOptions?.errorStatusMap,
         }),
       );
     }

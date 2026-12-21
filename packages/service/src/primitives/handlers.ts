@@ -82,7 +82,7 @@ export interface RPCHandlerConfig {
   debug?: boolean;
   /** Extra field-name fragments redacted from debug-mode RPC input logs (`LoggingPlugin`). */
   redactFields?: readonly string[];
-  /** Optional error-code to HTTP-status map forwarded to tracing, logging, and error-handling plugins. */
+  /** Override HTTP error statuses for codecs and telemetry. Include custom statuses from lazy routers. */
   errorStatusMap?: Readonly<Record<string, number>>;
   /**
    * Enable oRPC `ResponseHeadersHandlerPlugin` so procedure middleware (such as
@@ -215,7 +215,7 @@ export function createRPCHandler<T extends ServiceRouter>(
   let cors = config?.cors;
   if (
     cors && typeof cors === 'object' && cors.allowHeaders &&
-    !cors.allowHeaders.some((key) => key.toLowerCase() === RPC_PROTOCOL_HEADER_LOWER)
+    !cors.allowHeaders.some((key) => key.trim().toLowerCase() === RPC_PROTOCOL_HEADER_LOWER)
   ) {
     cors = { ...cors, allowHeaders: [...cors.allowHeaders, RPC_PROTOCOL_HEADER] };
   }

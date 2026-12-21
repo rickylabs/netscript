@@ -11,6 +11,7 @@ type Assert<T extends true> = T;
 
 const inviteErrors = defineContractErrors({
   ALREADY_MEMBER: { status: 409 },
+  EXPIRED: { status: 410, data: undefined },
   QUOTA: { status: 429, data: z.object({ limit: z.number() }) },
 });
 const contract = {
@@ -25,7 +26,10 @@ async function checkMixedErrors() {
     const error = result.error;
     if (error.code === 'ALREADY_MEMBER') {
       type _NoPayload = Assert<Equal<typeof error.data, undefined>>;
-      type _Status = Assert<Equal<typeof error.status, number>>;
+      type _Status = Assert<Equal<typeof error.status, number | undefined>>;
+    } else if (error.code === 'EXPIRED') {
+      type _ExplicitUndefined = Assert<Equal<typeof error.data, undefined>>;
+      type _Json = Assert<Equal<ReturnType<typeof error.toJSON>['data'], undefined>>;
     } else if (error.code === 'QUOTA') {
       type _Quota = Assert<Equal<typeof error.data, { limit: number }>>;
       // @ts-expect-error -- data must retain the schema's limit type.

@@ -1,3 +1,4 @@
+import { codecStatuses, handlerStatusMap } from '../src/primitives/error-statuses.ts';
 import { openapi } from '@orpc/openapi';
 import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assertEquals } from '@std/assert';
@@ -280,4 +281,36 @@ Deno.test('createRPCPlugins exposes named return-based plugins and forwards erro
   assertEquals(unknownResult.matched, true);
   assertEquals(unknownResult.response?.status, 500);
   await unknownResult.response?.body?.cancel();
+});
+
+Deno.test('codec error statuses preserve built-ins and support ordinary object inspection', () => {
+  const statuses = codecStatuses(handlerStatusMap({ foo: os.handler(() => true) }));
+  assertEquals(String(statuses), '[object Object]');
+  assertEquals(Object.hasOwn(statuses, 'toString'), false);
+  assertEquals(Object.hasOwn(statuses, Symbol.toPrimitive), false);
+  assertEquals(statuses.PAYLOAD_TOO_LARGE, 413);
+  assertEquals(statuses.TOO_MANY_REQUESTS, 429);
+  assertEquals(Object.hasOwn(statuses, 'UNMAPPED_ERROR'), true);
+  assertEquals(statuses.UNMAPPED_ERROR, 500);
+});
+
+Deno.test('OpenAPI projects prefixed QUERY access and the service status overrides', async () => {
+  const query = os
+    .meta(routeMeta({ method: 'QUERY', prefix: '/plugin', path: '/items' }))
+    .meta(accessMeta({ authentication: 'required', authorization: { roles: ['operator'] } }))
+    .meta(openapi.spec((operation) => ({ ...operation, operationId: 'listFromPlugin' })))
+    .errors({ ORDER_LOCKED: {} })
+    .handler(({ errors }) => {
+      throw errors.ORDER_LOCKED();
+    });
+  const app = createService({ query }, { name: 'orders' })
+    .withRPC({ errorStatusMap: { ORDER_LOCKED: 409 } })
+    .withOpenAPI().build();
+  const spec = await (await app.request('/api/openapi.json')).json();
+  const operation = spec.paths['/plugin/items'].query;
+  assertEquals(operation.operationId, 'listFromPlugin');
+  assertEquals(operation.security, [{ bearerAuth: [] }]);
+  assertEquals(operation['x-netscript-roles'], ['operator']);
+  assertEquals(Object.hasOwn(operation.responses, '409'), true);
+  assertEquals(Object.hasOwn(operation.responses, '500'), false);
 });

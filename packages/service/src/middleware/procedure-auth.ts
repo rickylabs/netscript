@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { ErrorMap, ORPCErrorConstructorMap } from '@orpc/contract';
 import { type AnyProcedure, ORPCError } from '@orpc/server';
 import type { Logger } from '@netscript/logger';
 import {
@@ -84,6 +85,8 @@ export interface ProcedureAuthConfig {
 export interface ProcedureAuthInvocation {
   /** Target oRPC leaf procedure definition. */
   readonly procedure: AnyProcedure;
+  /** Use the procedure's declared error constructor before telemetry redaction. */
+  readonly errors: ORPCErrorConstructorMap<ErrorMap>;
   /** Canonical oRPC procedure path segments. */
   readonly path: readonly string[];
   /** Candidate principal supplied on oRPC context (verified strictly against private WeakMap). */
@@ -229,7 +232,7 @@ export async function enforceProcedureAuth(
         decision: 'deny',
         reason: 'authn.error',
       });
-      throw new ORPCError('SERVICE_UNAVAILABLE', {
+      throw invocation.errors.SERVICE_UNAVAILABLE({
         message: 'Authentication service unavailable',
         data: { reason: 'authn.error' },
       });
@@ -308,7 +311,7 @@ export async function enforceProcedureAuth(
         decision: 'deny',
         reason: 'authn.error',
       });
-      throw new ORPCError('SERVICE_UNAVAILABLE', {
+      throw invocation.errors.SERVICE_UNAVAILABLE({
         message: 'Authentication service unavailable',
         data: { reason: 'authn.error' },
       });

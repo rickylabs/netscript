@@ -62,7 +62,11 @@ export function procedureErrors(invalid?: () => Error): StandardHandlerPlugin<ob
               (procedure['~orpc'].inputSchemas?.length && error instanceof ORPCError &&
                 !error.defined && error.code === 'BAD_REQUEST' &&
                 error.cause instanceof ValidationError &&
-                Object.is(error.cause.invalidData, input) &&
+                // Chained inputs validate a merged value after the first schema.
+                (Object.is(error.cause.invalidData, input) ||
+                  (procedure['~orpc'].inputSchemas.length > 1 &&
+                    error.message === 'Input validation failed' &&
+                    error.cause.message === error.message)) &&
                 Array.isArray(error.data?.issues)))
           ) throw invalid();
           if (

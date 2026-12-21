@@ -126,7 +126,7 @@ export interface ServiceBuilder<
       cors?: RPCHandlerConfig['cors'];
       /** Set false when callers must send queries by POST. */
       allowGetRpc?: boolean;
-      /** HTTP statuses for custom procedure errors. */
+      /** HTTP statuses for custom errors. Include custom statuses from lazy routers. */
       errorStatusMap?: Readonly<Record<string, number>>;
       smartCoercion?: boolean;
       /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
