@@ -86,7 +86,7 @@ const siteLocation = resolveDocsSiteBaseUrl(
 );
 
 const manifestPath = readOptionalEnv('DOCS_SITE_MANIFEST_OUT');
-const compiler = manifestPath ? await import('../../tools/docs-site/manifest/emit.ts') : undefined;
+const compiler = manifestPath ? await import('./_plugins/manifest-emit.ts') : undefined;
 const site: ReturnType<typeof lume> = lume({
   location: siteLocation,
   src: '.',

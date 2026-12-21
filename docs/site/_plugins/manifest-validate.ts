@@ -1,6 +1,6 @@
 import { DOMParser } from 'lume/deps/dom.ts';
-import { assertInMount, resolveDocsUrl } from '../url-resolver.ts';
-import type { DocsSiteManifest, ManifestNode } from './contract.ts';
+import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+import type { DocsSiteManifest, ManifestNode } from '../../../tools/docs-site/manifest/contract.ts';
 
 /** Return logical destinations only after checking the browser's actual URL. */
 export function localReferences(html: string, baseUrl: string, logicalUrl: string): string[] {

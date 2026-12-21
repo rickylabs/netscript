@@ -4,22 +4,16 @@ import { contentType } from 'jsr:@std/media-types@^1.1.0';
 import type Site from 'lume/core/site.ts';
 import type { Nav, NavData } from 'lume/plugins/nav.ts';
 import { DOMParser } from 'lume/deps/dom.ts';
-import {
-  getDocsLane,
-  navLanes,
-  navQuery,
-  navSort,
-  releaseVersion,
-} from '../../../docs/site/_data.ts';
-import { assertInMount, resolveDocsUrl } from '../url-resolver.ts';
+import { getDocsLane, navLanes, navQuery, navSort, releaseVersion } from '../_data.ts';
+import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import type {
   DocsSiteManifest,
   ManifestLane,
   ManifestLink,
   ManifestNode,
   ManifestPage,
-} from './contract.ts';
-import { localReferences, validateManifest } from './validate.ts';
+} from '../../../tools/docs-site/manifest/contract.ts';
+import { localReferences, validateManifest } from './manifest-validate.ts';
 
 /** Lume clears its destination before rendering. Only give it a new directory we own. */
 export function isolatedDestination(path: string): string {

@@ -2,7 +2,7 @@ import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { DOMParser } from 'lume/deps/dom.ts';
 import type { DocsSiteManifest, ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
-import { localReferences, validateManifest } from '../../../tools/docs-site/manifest/validate.ts';
+import { localReferences, validateManifest } from './manifest-validate.ts';
 
 const [file, dist, ...routes] = Deno.args;
 const manifest: DocsSiteManifest = JSON.parse(await Deno.readTextFile(file));

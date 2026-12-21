@@ -72,7 +72,14 @@ export function enhanceCode(html: string): string {
     (all, open: string, language: string, body: string, close: string) => {
       const text = body.replace(/<\/?span(?: class="[^"]*")?>/g, '');
       if (text.includes('<')) return all;
-      const source = text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+      const source = text
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&#x27;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&amp;', '&');
       const lines = highlightTypeScript(source, language === 'tsx', false);
       const code = lines.map((line) =>
         line.map(([token, kind]) => {
