@@ -1,4 +1,5 @@
 /** Focused execution of the generated credential carrier against the builder port. */
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { dirname, join } from '@std/path';
 import { os } from '@orpc/server';
@@ -12,7 +13,6 @@ import {
 } from '@netscript/service/auth';
 import { createInternalCredentialSdkClientContribution } from '@netscript/sdk/client';
 import type { NetScriptConfig } from '@netscript/aspire/types';
-import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import { writeGeneratedHelperFixture } from './generated-helper-fixture.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../application/registries/template-registry.ts';
 import {
@@ -231,15 +231,15 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
     const secret = await loadInstallationSecret({
       path: resources[0].environment.NETSCRIPT_INSTALLATION_SECRET_FILE,
     });
-    const procedure = os.$meta<NetScriptProcedureMeta>({});
+    const procedure = os;
     const router = {
       internal: {
-        sync: procedure.route({ method: 'POST', path: '/internal/sync' }).meta({
-          access: { audience: 'internal' },
-        }).handler(() => ({ synced: true })),
+        sync: procedure.meta(routeMeta({ method: 'POST', path: '/internal/sync' })).meta(
+          accessMeta({ audience: 'internal' }),
+        ).handler(() => ({ synced: true })),
       },
       public: {
-        ping: procedure.route({ method: 'POST', path: '/ping' }).handler(
+        ping: procedure.meta(routeMeta({ method: 'POST', path: '/ping' })).handler(
           () => ({ pong: true }),
         ),
       },
@@ -307,6 +307,7 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
             method: 'POST',
             headers: {
               'content-type': 'application/json',
+              ...(path.includes('/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
               ...(token ? { authorization: token } : {}),
             },
             body: path.includes('/rpc/') ? '{"json":{}}' : '{}',
@@ -344,7 +345,10 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
         (await app.fetch(
           new Request(`http://localhost${path}`, {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: {
+              'content-type': 'application/json',
+              ...(path.includes('/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+            },
             body: path.includes('/rpc/') ? '{"json":{}}' : '{}',
           }),
         )).status,

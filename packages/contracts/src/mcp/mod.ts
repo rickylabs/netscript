@@ -9,7 +9,7 @@
  *
  * @example
  * ```ts
- * import { baseContract } from '@netscript/contracts';
+ * import { routeMeta, baseContract } from '@netscript/contracts';
  * import { defineMcpUiResource, getMcpMeta, mcpMeta } from '@netscript/contracts/mcp';
  *
  * export const editorResource = defineMcpUiResource({
@@ -20,7 +20,7 @@
  * });
  *
  * export const getOrder = baseContract
- *   .route({ method: 'GET', path: '/orders/{id}' })
+ *   .meta(routeMeta({ method: 'GET', path: '/orders/{id}' }))
  *   .meta(mcpMeta({ enabled: true, name: 'orders_get', ui: { resourceUri: editorResource.uri } }));
  *
  * const meta = getMcpMeta(getOrder);

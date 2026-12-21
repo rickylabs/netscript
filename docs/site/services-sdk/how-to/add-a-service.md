@@ -109,11 +109,12 @@ module calls `implement()`, so each procedure is ready for `.handler()` binding.
 procedure declaration is:
 
 ```ts
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { oc } from '@orpc/contract';
 import { UsersListItemSchemaV1 } from '@my-app/contracts';
 
-export const findByEmail = oc.route({ method: 'POST', path: '/users/by-email' })
+export const findByEmail = oc.meta(routeMeta({ method: 'POST', path: '/users/by-email' }))
   .input(z.object({ email: z.string().email() }))
   .output(UsersListItemSchemaV1.optional());
 ```

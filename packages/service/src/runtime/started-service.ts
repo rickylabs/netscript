@@ -143,7 +143,6 @@ export async function startServiceLifecycle(
       const admittedDuringDrain = alreadyAdmitted && state === 'draining';
       if (state !== 'running' && !admittedDuringDrain) {
         throw new ORPCError('SERVICE_UNAVAILABLE', {
-          status: 503,
           message: `Service "${params.serviceName}" is ${state} and no longer accepting calls`,
           data: { reason: 'service_stopping' },
         });

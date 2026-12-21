@@ -76,6 +76,7 @@ async function call(
   bearer?: string,
 ): Promise<Call> {
   const headers = new Headers({ 'content-type': 'application/json' });
+  if (transport.path.startsWith('/api/rpc/')) headers.set('X-NetScript-RPC-Protocol', 'orpc-v2');
   if (bearer) headers.set('authorization', `Bearer ${bearer}`);
   const response = await fetch(`${baseUrl}${transport.path}`, {
     method: 'POST',
@@ -207,7 +208,13 @@ Deno.test('browser signout authenticates with the session cookie and revokes tha
       const send = async (input: unknown) =>
         await fetch(`${baseUrl}${transport.path}`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json', cookie: `__Host-ns_session=${browser}` },
+          headers: {
+            ...(transport.path.startsWith('/api/rpc/')
+              ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' }
+              : {}),
+            'content-type': 'application/json',
+            cookie: `__Host-ns_session=${browser}`,
+          },
           body: JSON.stringify(transport.encode(input)),
         });
 

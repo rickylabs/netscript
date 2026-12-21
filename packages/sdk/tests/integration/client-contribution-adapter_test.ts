@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import {
   assert,
   assertEquals,
@@ -13,9 +14,9 @@ import { createServerServiceEnvKey } from '../../src/discovery/service-url.ts';
 import type { PreparedSdkClientCall } from '../../src/internal/client-contributions/adapter-ports.ts';
 import { createPreparedOutboundHeadersPort } from '../../src/internal/client-contributions/prepared-call.ts';
 import {
-  createStableV1ClientLink,
-  type StableV1TransportContext,
-} from '../../src/internal/client-contributions/stable-v1-adapter.ts';
+  createOrpcClientLink,
+  type OrpcTransportContext,
+} from '../../src/internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../../src/internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../src/ports/client-link-factory.ts';
 import type { SdkClientPrepareOptions } from '../../src/ports/sdk-client-contribution.ts';
@@ -25,7 +26,7 @@ const RPC_PATH = `/api/rpc/v1/${SERVICE_NAME}`;
 const OMITTED_CONTRIBUTION_BASELINE = JSON.stringify({
   url: `http://127.0.0.1:9${RPC_PATH}/echo`,
   method: 'POST',
-  headers: [['content-type', 'application/json']],
+  headers: [['content-type', 'application/json'], ['x-netscript-rpc-protocol', 'orpc-v2']],
   body: [...new TextEncoder().encode('{"json":{"message":"same"}}')],
 });
 
@@ -44,7 +45,7 @@ interface PendingFetch {
 
 function createContract() {
   return {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };
@@ -154,7 +155,7 @@ Deno.test('forced unary retry prepares once and reuses one immutable prepared ca
   const policyProcedures: SdkClientPrepareOptions<CredentialContext>['procedure'][] = [];
   const finalError = new Error('transport failed');
   const rawLink: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   > = {
     call(_path, _input, options): Promise<unknown> {
@@ -166,7 +167,7 @@ Deno.test('forced unary retry prepares once and reuses one immutable prepared ca
     },
   };
   const contract = createContract();
-  const link = createStableV1ClientLink<CredentialContext>({
+  const link = createOrpcClientLink<CredentialContext>({
     link: rawLink,
     preparation: createPreparedOutboundHeadersPort([contribution]),
     transportPolicy: resolveTransportPolicy(contract, {
@@ -271,7 +272,7 @@ Deno.test('iterator reconnect starts one new preparation epoch and rotates crede
   let transportAttempt = 0;
   let policyCalls = 0;
   const rawLink: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   > = {
     call(_path, _input, options): Promise<unknown> {
@@ -287,7 +288,7 @@ Deno.test('iterator reconnect starts one new preparation epoch and rotates crede
     },
   };
   const contract = createContract();
-  const link = createStableV1ClientLink<CredentialContext>({
+  const link = createOrpcClientLink<CredentialContext>({
     link: rawLink,
     preparation: createPreparedOutboundHeadersPort([contribution]),
     transportPolicy: resolveTransportPolicy(contract, {
@@ -331,7 +332,7 @@ Deno.test('aborted iterator failure starts no reconnect epoch', async () => {
   const observations: SdkClientPrepareOptions<CredentialContext>[] = [];
   let transportAttempts = 0;
   const rawLink: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   > = {
     call(): Promise<unknown> {
@@ -340,7 +341,7 @@ Deno.test('aborted iterator failure starts no reconnect epoch', async () => {
     },
   };
   const contract = createContract();
-  const link = createStableV1ClientLink<CredentialContext>({
+  const link = createOrpcClientLink<CredentialContext>({
     link: rawLink,
     preparation: createPreparedOutboundHeadersPort([
       createCredentialContribution(observations),
@@ -416,7 +417,7 @@ Deno.test('overlapping GETs with identical prepared headers coalesce while pendi
   const observations: SdkClientPrepareOptions<IdentityContext>[] = [];
   const pending: PendingFetch[] = [];
   const contract = {
-    echo: os.route({ method: 'GET', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'GET', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };
@@ -458,7 +459,7 @@ Deno.test('overlapping GETs with distinct prepared headers dispatch separately',
   const observations: SdkClientPrepareOptions<IdentityContext>[] = [];
   const pending: PendingFetch[] = [];
   const contract = {
-    echo: os.route({ method: 'GET', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'GET', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };

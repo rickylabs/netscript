@@ -6,7 +6,7 @@
 
 import { getServiceUrl } from '../discovery/service-discovery.ts';
 import { createPreparedOutboundHeadersPort } from '../internal/client-contributions/prepared-call.ts';
-import { createStableV1ClientLink } from '../internal/client-contributions/stable-v1-adapter.ts';
+import { createOrpcClientLink } from '../internal/client-contributions/orpc-adapter.ts';
 import { createFetchRpcClientLink } from '../internal/fetch-rpc-link.ts';
 import type { ResolvedTransportPolicy } from '../internal/transport-policy.ts';
 import type { ClientLinkPort } from '../ports/client-link-factory.ts';
@@ -63,7 +63,7 @@ export function createHttpClientLink<
   const contributionTuple: readonly object[] = contributions ?? [];
   const preparation = createPreparedOutboundHeadersPort(contributionTuple);
 
-  return createStableV1ClientLink<SdkClientContributionContext<TContributions>>({
+  return createOrpcClientLink<SdkClientContributionContext<TContributions>>({
     link: transportLink,
     preparation,
     transportPolicy,

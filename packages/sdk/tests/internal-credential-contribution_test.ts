@@ -1,5 +1,6 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assertEquals, assertRejects } from '@std/assert';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { createService } from '../../service/mod.ts';
 import {
   createContractOverlayAuthorizer,
@@ -128,12 +129,12 @@ Deno.test('internal credential contribution reads the secret file reference once
 });
 
 Deno.test('a worker-style client reaches an internal procedure only with the contribution', async () => {
-  const meta = os.$meta<NetScriptProcedureMeta>({});
+  const meta = os;
   const router = {
     internal: {
-      sync: meta.route({ method: 'POST', path: '/internal/sync' })
-        .meta({ access: { audience: 'internal' } })
-        .handler(() => ({ synced: true })),
+      sync: meta.meta(routeMeta({ method: 'POST', path: '/internal/sync' }))
+        .meta(accessMeta({ audience: 'internal' }))
+        .input(inputType<Record<string, never>>()).handler(() => ({ synced: true })),
     },
   };
   const directory = await Deno.makeTempDir();

@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { implement, os } from '@orpc/server';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import {
   type AnonymousRequestMatch,
   type AnonymousRule,
@@ -124,18 +124,16 @@ Deno.test('builder injects a principal only when the Hono auth context has one',
 Deno.test('builder binds one contract policy resolver to actual REST and RPC mounts', async () => {
   const contract = {
     renamedStatus: baseContract
-      .route({ method: 'GET', path: '/status' })
+      .meta(routeMeta({ method: 'GET', path: '/status' }))
       .output(SuccessSchema)
-      .meta({ access: { authentication: 'none' } }),
+      .meta(accessMeta({ authentication: 'none' })),
     readItem: baseContract
-      .route({ method: 'GET', path: '/items/{id}' })
+      .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
       .output(SuccessSchema)
-      .meta({
-        access: {
-          authentication: 'required',
-          authorization: { scopes: ['users:read'] },
-        },
-      }),
+      .meta(accessMeta({
+        authentication: 'required',
+        authorization: { scopes: ['users:read'] },
+      })),
   };
   const implemented = implement(contract);
   const router = os.router({
@@ -153,8 +151,12 @@ Deno.test('builder binds one contract policy resolver to actual REST and RPC mou
     .build();
 
   const publicRest = await app.request('/rest/status');
-  const publicRpc = await app.request('/transport/renamedStatus');
-  const publicAlias = await app.request('/legacy-rpc/renamedStatus');
+  const publicRpc = await app.request('/transport/renamedStatus', {
+    headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2' },
+  });
+  const publicAlias = await app.request('/legacy-rpc/renamedStatus', {
+    headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2' },
+  });
   const missingCredential = await app.request('/rest/items/42');
   const missingScope = await app.request('/transport/readItem', {
     headers: { authorization: 'Bearer write' },
@@ -185,9 +187,9 @@ const rawRouteAuthenticator = createStaticCredentialAuthenticator({
 function rawRouteApp(rawRoutes: readonly ContractAuthorizerRawRoute[]) {
   const contract = {
     readItem: baseContract
-      .route({ method: 'GET', path: '/items/{id}' })
+      .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
       .output(SuccessSchema)
-      .meta({ access: { authentication: 'required' } }),
+      .meta(accessMeta({ authentication: 'required' })),
   };
   const router = os.router({
     readItem: implement(contract).readItem.handler(() => ({ success: true })),

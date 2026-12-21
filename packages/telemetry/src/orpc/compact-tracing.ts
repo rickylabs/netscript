@@ -1,84 +1,55 @@
+import { context, createContextKey, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
-  type Context,
-  context,
-  createContextKey,
-  INVALID_SPAN_CONTEXT,
-  type Span,
-  type SpanOptions,
-  SpanStatusCode,
-  trace,
+  getTracer,
+  isAsyncIteratorObject,
+  setTracer,
   type Tracer,
-} from '@opentelemetry/api';
-import { getGlobalOtelConfig, isAsyncIteratorObject, setGlobalOtelConfig } from '@orpc/shared';
+  type TracingSpan,
+} from '@orpc/shared';
 import { CompactRequest } from './compact-iterator.ts';
-import type { GenericHandlerOptions, RootInterceptor } from './_types.ts';
-import { attachRootHandlerInterceptor } from './_utils.ts';
+import type { GenericHandlerOptions } from './_types.ts';
 
 const compact = createContextKey('netscript.orpc.compact');
-let scopedConfig: ReturnType<typeof getGlobalOtelConfig>;
+let scopedTracer: Tracer | undefined;
 let hasCompactHandler = false;
 
-// oRPC's tracer is process-wide. When verbose handlers coexist, bypass their step
-// instrumentation only inside compact requests. oRPC may write attributes, errors
-// and end() to its callback argument, so never hand it the actual parent.
-function stepBypass(): Tracer {
-  const ignored = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
-  function parentSpan(parent: Context) {
-    const current = trace.getSpanContext(parent);
-    return current ? trace.wrapSpanContext(current) : ignored;
-  }
-  return {
-    startSpan: (_name, options, parent = context.active()) =>
-      options?.root ? ignored : parentSpan(parent),
-    startActiveSpan<R>(
-      _name: string,
-      options: SpanOptions | ((span: Span) => R),
-      parent?: Context | ((span: Span) => R),
-      callback?: (span: Span) => R,
-    ): R {
-      const active = context.active();
-      if (typeof options === 'function') return options(parentSpan(active));
-      const invoke = typeof parent === 'function' ? parent : callback;
-      if (!invoke) throw new TypeError('Missing span callback');
-      const selected = typeof parent === 'function' ? active : parent ?? active;
-      if (selected === active && !options.root) return invoke(parentSpan(active));
-      // Preserve explicit parents, baggage and sampling across the bypass.
-      const base = options.root ? trace.deleteSpan(selected) : selected;
-      const scoped = base.setValue(compact, active.getValue(compact));
-      return context.with(scoped, () => invoke(parentSpan(base)));
-    },
-  };
-}
+// The global oRPC tracer is shared with verbose services. oRPC may rename,
+// annotate or end any span it gets. Keep the real HTTP parent out of its reach.
+const ignored: TracingSpan = {
+  setAttribute() {},
+  updateName() {},
+  recordException() {},
+  addEvent() {},
+  end() {},
+};
 
-/** Restore request-scoped selection after oRPC enables global instrumentation. */
+/** Reapply request-local detail when oRPC enables a new process-wide tracer. */
 export function scopeOrpcTracing(): void {
   if (!hasCompactHandler) return;
-  const current = getGlobalOtelConfig();
-  if (!current || scopedConfig === current) return;
-  const bypass = stepBypass();
-  scopedConfig = {
-    ...current,
-    get tracer() {
-      return context.active().getValue(compact) ? bypass : current.tracer;
+  const current = getTracer();
+  if (!current || current === scopedTracer) return;
+  const isCompact = () => context.active().getValue(compact) !== undefined;
+  scopedTracer = {
+    startSpan: (name, parent) => isCompact() ? ignored : current.startSpan(name, parent),
+    startActiveSpan: async (name, parent, fn) => {
+      const request = context.active().getValue(compact);
+      if (!request) return current.startActiveSpan(name, parent, fn);
+      if (!parent || parent === ignored) return fn(ignored);
+      // A remote parent can predate the compact scope. Retain both values.
+      return await current.withActiveSpan(
+        parent,
+        () => context.with(context.active().setValue(compact, request), () => fn(ignored)),
+      );
     },
+    getActiveSpan: () => isCompact() ? undefined : current.getActiveSpan(),
+    withActiveSpan: (span, fn) => span === ignored ? fn() : current.withActiveSpan(span, fn),
+    inject: current.inject?.bind(current),
+    // Hono has already extracted the remote context for its server span.
+    // Extracting it again here would make the procedure a sibling of HTTP.
+    extract: (headers) =>
+      isCompact() && trace.getActiveSpan() ? undefined : current.extract?.(headers),
   };
-  setGlobalOtelConfig(scopedConfig);
-}
-
-// The Fetch adapter constructs streams after the standard handler returns.
-// Scope the whole conversion, including synchronous ReadableStream.start().
-export function installFetchScope(
-  options: unknown,
-  compactMode: boolean,
-  enabled: () => boolean,
-): void {
-  const adapter = options as { adapterInterceptors?: RootInterceptor[] };
-  adapter.adapterInterceptors ??= [];
-  adapter.adapterInterceptors.unshift(({ next }) => {
-    if (!compactMode) return withVerboseDetail(next);
-    if (!enabled()) return next();
-    return context.with(context.active().setValue(compact, true), next);
-  });
+  setTracer(scopedTracer);
 }
 
 /** A nested verbose service owns its step policy, while keeping its incoming parent. */
@@ -97,7 +68,8 @@ export function installCompactTracing(
 ): GenericHandlerOptions {
   hasCompactHandler = true;
   scopeOrpcTracing();
-  attachRootHandlerInterceptor(handler, (options) => {
+  handler.routingInterceptors ??= [];
+  handler.routingInterceptors.unshift((options) => {
     if (!enabled()) return options.next();
     const request = new CompactRequest();
     return context.with(

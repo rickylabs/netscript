@@ -16,12 +16,11 @@ import {
   foldA2uiCustomChunk,
 } from '../../../packages/fresh/src/runtime/ai/a2ui/durable-chunks.ts';
 import { projectHistoryForModel } from '../../../packages/fresh/src/runtime/ai/a2ui/history-projection.ts';
-import {
-  CommandError,
-  createCommandExecutor,
-  defineCommand,
-  jsonCodec,
-} from '@netscript/service/commands';
+// Only the in-memory command demo runs here. The service barrel also loads the HTTP logger.
+import { CommandError } from '../../../packages/service/src/commands/domain/failure.ts';
+import { createCommandExecutor } from '../../../packages/service/src/commands/application/create-command-executor.ts';
+import { defineCommand } from '../../../packages/service/src/commands/application/define-command.ts';
+import { jsonCodec } from '../../../packages/service/src/commands/application/json-codec.ts';
 import {
   createMemoryCommandStore,
   type MemoryCommandBusiness,

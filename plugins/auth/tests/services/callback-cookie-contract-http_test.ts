@@ -45,6 +45,7 @@ for (const projection of ['rest', 'rpc'] as const) {
       const response = await fetch(`${prefix}/callback`, {
         method: 'POST',
         headers: {
+          ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
           'x-forwarded-proto': 'https',
           ...(cookie ? { cookie } : {}),
@@ -74,6 +75,7 @@ for (const projection of ['rest', 'rpc'] as const) {
       const response = await fetch(`${prefix}/session`, {
         method: projection === 'rest' ? 'GET' : 'POST',
         headers: {
+          ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
           ...(credential ? { cookie: credential } : {}),
         },

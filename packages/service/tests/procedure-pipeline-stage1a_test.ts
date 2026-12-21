@@ -1,3 +1,4 @@
+import { assertStrictEquals } from '@std/assert';
 import {
   assert,
   assertEquals,
@@ -12,15 +13,14 @@ import { RPCLink } from '@orpc/client/fetch';
 import {
   call,
   createRouterClient,
-  getHiddenRouterContract,
   implement,
-  lazy,
   os,
   type RouterClient,
+  walkProcedureContractsSync,
 } from '@orpc/server';
-import { ResponseHeadersPlugin } from '@orpc/server/plugins';
+import { ResponseHeadersHandlerPlugin } from '@orpc/server/plugins';
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import {
   createContractAuthorizer,
   createRPCHandler,
@@ -40,17 +40,15 @@ import {
 
 const OrdersContract = {
   ping: baseContract
-    .route({ method: 'GET', path: '/orders/ping' })
-    .meta({ access: { authentication: 'none' } })
+    .meta(routeMeta({ method: 'GET', path: '/orders/ping' }))
+    .meta(accessMeta({ authentication: 'none' }))
     .output(z.object({ ok: z.boolean(), requestId: z.string().nullable() })),
   getOrder: baseContract
-    .route({ method: 'POST', path: '/orders/get' })
-    .meta({
-      access: {
-        authentication: 'required',
-        authorization: { scopes: ['orders:read'] },
-      },
-    })
+    .meta(routeMeta({ method: 'POST', path: '/orders/get' }))
+    .meta(accessMeta({
+      authentication: 'required',
+      authorization: { scopes: ['orders:read'] },
+    }))
     .input(z.object({ orderId: z.string().min(1) }))
     .output(
       z.object({
@@ -134,6 +132,7 @@ test('Stage 1a: unified requestId correlates HTTP loggerMiddleware, LoggingPlugi
     const explicitRes = await app.request('/api/rpc/ping', {
       method: 'POST',
       headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
         'content-type': 'application/json',
         'x-request-id': 'req-unified-42',
       },
@@ -162,7 +161,7 @@ test('Stage 1a: unified requestId correlates HTTP loggerMiddleware, LoggingPlugi
     const beforeMinted = records.length;
     const mintedRes = await app.request('/api/rpc/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(mintedRes.status, 200);
@@ -183,7 +182,7 @@ test('Stage 1a: unified requestId correlates HTTP loggerMiddleware, LoggingPlugi
     // 3. Second request without header mints a distinct requestId.
     const secondRes = await app.request('/api/rpc/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     const secondBody = await secondRes.json() as {
@@ -194,8 +193,8 @@ test('Stage 1a: unified requestId correlates HTTP loggerMiddleware, LoggingPlugi
     // 4. Four concurrent overlapping requests (2 explicit, 1 blank, 1 absent) correlate cleanly.
     const concurrentContract = {
       echo: baseContract
-        .route({ method: 'POST', path: '/concurrent/echo' })
-        .meta({ access: { authentication: 'none' } })
+        .meta(routeMeta({ method: 'POST', path: '/concurrent/echo' }))
+        .meta(accessMeta({ authentication: 'none' }))
         .input(z.object({ label: z.string() }))
         .output(z.object({ label: z.string(), requestId: z.string().nullable() })),
     };
@@ -223,6 +222,7 @@ test('Stage 1a: unified requestId correlates HTTP loggerMiddleware, LoggingPlugi
       concurrentApp.request('/api/rpc/echo', {
         method: 'POST',
         headers: {
+          'X-NetScript-RPC-Protocol': 'orpc-v2',
           'content-type': 'application/json',
           ...(headerValue !== undefined ? { 'x-request-id': headerValue } : {}),
         },
@@ -294,7 +294,14 @@ test('Stage 1a: per-leaf and per-invocation wrapping is idempotent across nested
   });
 
   const rawRouter = createOrdersRouter();
-  assert(getHiddenRouterContract(rawRouter) !== undefined, 'fixture carries hidden contract');
+  const contracts = (router: typeof rawRouter) => {
+    const entries = new Map<string, unknown>();
+    walkProcedureContractsSync(router, (contract, path) => {
+      entries.set(path.join('.'), contract);
+    });
+    return entries;
+  };
+  assertStrictEquals(contracts(rawRouter).get('ping'), OrdersContract.ping);
 
   // 1. Wrapping once preserves hidden contract and does not mutate raw leaf ownership.
   const wrappedChild = wrapRouterWithProcedurePipeline(rawRouter, {
@@ -305,8 +312,8 @@ test('Stage 1a: per-leaf and per-invocation wrapping is idempotent across nested
   assertEquals(getWrappedProcedureServiceId(rawRouter.ping), undefined);
   assertEquals(getWrappedProcedureServiceId(wrappedChild.ping), serviceA);
   assertEquals(
-    getHiddenRouterContract(wrappedChild),
-    getHiddenRouterContract(rawRouter),
+    contracts(wrappedChild),
+    contracts(rawRouter),
     'hidden router contract must survive wrapping',
   );
 
@@ -352,7 +359,7 @@ test('Stage 1a: per-leaf and per-invocation wrapping is idempotent across nested
 
   // 6. Lazy sub-routers wrap leaves on resolution and reject cross-service remounts.
   const lazyRouter = {
-    sub: lazy(() => Promise.resolve({ default: rawRouter })),
+    sub: os.lazy(() => Promise.resolve({ default: rawRouter })),
   };
   const wrappedLazy = wrapRouterWithProcedurePipeline(lazyRouter, {
     serviceId: serviceA,
@@ -384,7 +391,7 @@ test('Stage 1a: per-leaf and per-invocation wrapping is idempotent across nested
   assertEquals(syncCrossLazyErr.code, SERVICE_PIPELINE_ERROR_CODES.CROSS_SERVICE_MOUNT);
 
   const crossLazyRouter = {
-    sub: lazy(() => Promise.resolve({ default: wrappedChild })),
+    sub: os.lazy(() => Promise.resolve({ default: wrappedChild })),
   };
   const wrappedCrossLazy = wrapRouterWithProcedurePipeline(crossLazyRouter, {
     serviceId: serviceB,
@@ -429,7 +436,7 @@ test('Stage 1a: per-leaf and per-invocation wrapping is idempotent across nested
   assertEquals(
     (await dualApp.request('/api/rpc/v1/orders/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     })).status,
     200,
@@ -437,7 +444,7 @@ test('Stage 1a: per-leaf and per-invocation wrapping is idempotent across nested
   assertEquals(
     (await dualApp.request('/api/rpc/v1/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     })).status,
     200,
@@ -517,7 +524,7 @@ test('Stage 1a: withProcedureRateLimit validates bounds, ipv6Prefix, RFC 0008 GC
   );
 });
 
-test('Stage 1a: withProcedureRateLimit enforces post-auth tenant/subject quotas, GCRA retryAt Retry-After via ResponseHeadersPlugin, RPCLink isDefinedError, OpenAPI 429, and CORS preservation', async () => {
+test('Stage 1a: withProcedureRateLimit enforces post-auth tenant/subject quotas, GCRA retryAt Retry-After via ResponseHeadersHandlerPlugin, RPCLink isDefinedError, OpenAPI 429, and CORS preservation', async () => {
   let now = 59_850;
   const counters = { getOrder: 0, ping: 0 };
   const router = createOrdersRouter(counters);
@@ -554,13 +561,15 @@ test('Stage 1a: withProcedureRateLimit enforces post-auth tenant/subject quotas,
   const observedAcao: Array<string | null> = [];
   const makeRpcClient = (token: string): RouterClient<typeof router> => {
     const link = new RPCLink({
-      url: 'http://orders.test/api/rpc',
+      origin: 'http://orders.test',
+      url: '/api/rpc',
       headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
         authorization: `Bearer ${token}`,
         origin: 'https://app.example',
       },
-      fetch: async (input, init) => {
-        const req = input instanceof Request ? input : new Request(input, init);
+      fetch: async (url, init) => {
+        const req = new Request(url, init);
         const res = await app.fetch(req);
         observedStatuses.push(res.status);
         observedRetryAfters.push(res.headers.get('retry-after'));
@@ -596,6 +605,7 @@ test('Stage 1a: withProcedureRateLimit enforces post-auth tenant/subject quotas,
   const invalidWhenLimited = await app.request('/api/rpc/getOrder', {
     method: 'POST',
     headers: {
+      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       authorization: 'Bearer alice-token',
       origin: 'https://app.example',
@@ -636,7 +646,7 @@ test('Stage 1a: withProcedureRateLimit enforces post-auth tenant/subject quotas,
   // Unauthenticated request to protected procedure still returns HTTP 401 (before procedure quota).
   const unauthRes = await app.request('/api/rpc/getOrder', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
     body: JSON.stringify({ json: { orderId: 'ord-anon' } }),
   });
   assertEquals(unauthRes.status, 401);
@@ -673,7 +683,7 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
       '/api/rpc/ping',
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       },
       { remoteAddr: { transport: 'tcp', hostname: '2001:db8:abcd:1::1', port: 4000 } },
@@ -684,7 +694,7 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
       '/api/rpc/ping',
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       },
       { remoteAddr: { transport: 'tcp', hostname: '2001:db8:abcd:1::9999', port: 4001 } },
@@ -698,6 +708,7 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
       {
         method: 'POST',
         headers: {
+          'X-NetScript-RPC-Protocol': 'orpc-v2',
           'content-type': 'application/json',
           'x-forwarded-for': '2001:db8:abcd:2::1',
         },
@@ -710,13 +721,13 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
     // Omitted remoteAddr collapses to `addr:unknown` and warns strictly ONCE.
     const unknown1 = await app.request('/api/rpc/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(unknown1.status, 200);
     const unknown2 = await app.request('/api/rpc/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(unknown2.status, 429);
@@ -747,21 +758,21 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
     assertEquals(
       (await customApp.request('/api/rpc/ping', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       })).status,
       200,
     );
     const customDenied = await customApp.request('/api/rpc/ping', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(customDenied.status, 429);
     assertEquals(customDenied.headers.get('retry-after'), '8');
     assertEquals(seenPaths, ['ping', 'ping']);
 
-    // Caller-supplied ResponseHeadersPlugin in createRPCHandler({ plugins }) must not duplicate Retry-After.
+    // Caller-supplied ResponseHeadersHandlerPlugin in createRPCHandler({ plugins }) must not duplicate Retry-After.
     const callerStage = prepareProcedureRateLimitStage({
       limit: 1,
       windowMs: 10_000,
@@ -777,12 +788,12 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
     const callerHandler = createRPCHandler(callerWrapped, {
       serviceName: 'caller-res-headers',
       responseHeaders: true,
-      plugins: [new ResponseHeadersPlugin()],
+      plugins: [new ResponseHeadersHandlerPlugin()],
     });
     const firstCaller = await callerHandler.handle(
       new Request('http://localhost/api/rpc/ping', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       }),
       { prefix: '/api/rpc', context: {} },
@@ -792,7 +803,7 @@ test('Stage 1a: withProcedureRateLimit applies IPv6 /64 bucketing, trustProxy, c
     const secondCaller = await callerHandler.handle(
       new Request('http://localhost/api/rpc/ping', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       }),
       { prefix: '/api/rpc', context: {} },
@@ -843,14 +854,14 @@ test('Stage 1a regressions: non-plain router branches enforce procedure quotas a
   for (const rpcUrl of ['/api/rpc/cls/ping', '/api/rpc/proto/inherited', '/api/rpc/arr/0']) {
     const first = await app.request(rpcUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(first.status, 200, `first call to ${rpcUrl} must succeed`);
 
     const second = await app.request(rpcUrl, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(second.status, 429, `second call to ${rpcUrl} must be rate-limited`);
@@ -880,23 +891,23 @@ test('Stage 1a regressions: contract-first lazy wrapping preserves hidden contra
   const lazyContract = {
     sub: {
       hello: baseContract
-        .route({ method: 'GET', path: '/lazy/hello' })
-        .meta({ access: { authentication: 'none' } })
+        .meta(routeMeta({ method: 'GET', path: '/lazy/hello' }))
+        .meta(accessMeta({ authentication: 'none' }))
         .output(z.object({ ok: z.boolean() })),
     },
   };
 
   let failLoaderCalls = 0;
   const impl = implement(lazyContract);
-  const failingLazyRouter = {
+  const failingLazyRouter = impl.router({
     sub: impl.sub.lazy(async () => {
       failLoaderCalls += 1;
       await Promise.resolve();
       throw new Error('loader should not run for unrelated paths');
     }),
-  };
+  });
   assert(
-    getHiddenRouterContract(failingLazyRouter.sub) !== undefined,
+    walkProcedureContractsSync(failingLazyRouter, () => {}).length === 0,
     'contract-first lazy branch must carry hidden contract',
   );
 
@@ -911,7 +922,7 @@ test('Stage 1a regressions: contract-first lazy wrapping preserves hidden contra
 
   // Matched OpenAPI path loads the branch and enforces procedure rate limits.
   let okLoaderCalls = 0;
-  const okLazyRouter = {
+  const okLazyRouter = impl.router({
     sub: impl.sub.lazy(async () => {
       okLoaderCalls += 1;
       await Promise.resolve();
@@ -921,7 +932,7 @@ test('Stage 1a regressions: contract-first lazy wrapping preserves hidden contra
         }),
       };
     }),
-  };
+  });
   const limitedLazyApp = createService(okLazyRouter, { name: 'lazy-limited' })
     .withProcedureRateLimit({
       limit: 1,
@@ -976,6 +987,7 @@ test('Stage 1a regressions: caller-owned non-string requestId and non-Headers re
     const res = await numericApp.request('/api/rpc/inspect', {
       method: 'POST',
       headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
         'content-type': 'application/json',
         'x-request-id': 'http-corr-42',
       },
@@ -1011,7 +1023,7 @@ test('Stage 1a regressions: caller-owned non-string requestId and non-Headers re
     const directRes = await directHandler.handle(
       new Request('http://localhost/api/rpc/inspect', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: {} }),
       }),
       { prefix: '/api/rpc', context: { requestId: 7, resHeaders: { tag: 'direct-app' } } },
@@ -1043,7 +1055,7 @@ test('Stage 1a regressions: caller-owned non-string requestId and non-Headers re
 
     const allowed = await limitedApp.request('/api/rpc/inspect', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(allowed.status, 200);
@@ -1058,7 +1070,7 @@ test('Stage 1a regressions: caller-owned non-string requestId and non-Headers re
 
     const limited = await limitedApp.request('/api/rpc/inspect', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: JSON.stringify({ json: {} }),
     });
     assertEquals(limited.status, 429);

@@ -264,10 +264,8 @@ function toORPCError(
   exposeInternal: boolean,
   { code, status, message }: ReturnType<typeof resolveFailure>,
 ): ORPCError<string, unknown> {
-  if (error instanceof ORPCError && isValidErrorHttpStatus(error.status)) return error;
+  if (error instanceof ORPCError && (error.defined || exposeInternal || status < 500)) return error;
   return new ORPCError(code, {
-    ...(error instanceof ORPCError ? { defined: error.defined } : {}),
-    status,
     message: !exposeInternal && status >= 500 ? 'Internal server error' : message ?? error.message,
     data: error.data,
     cause: error.cause,
@@ -328,9 +326,9 @@ export class ErrorHandlingPlugin {
   readonly name: string = 'netscript-error-handling';
 
   /**
-   * Initialize before LoggingPlugin (900) even if callers register the logger first.
+   * Initialize before LoggingPlugin even if callers register the logger first.
    */
-  order = 890;
+  readonly before: readonly string[] = ['netscript-logging'];
 
   /**
    * Create an oRPC error handling plugin.
@@ -353,7 +351,8 @@ export class ErrorHandlingPlugin {
   /**
    * Initialize the plugin by adding interceptors to the handler options.
    */
-  init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
+  init<T extends object>(options: T): T {
+    const handlerOptions: GenericHandlerOptions = options;
     const {
       serviceName,
       logger: customLogger,
@@ -447,7 +446,7 @@ export class ErrorHandlingPlugin {
       }
     });
 
-    return handlerOptions;
+    return options;
   }
 }
 

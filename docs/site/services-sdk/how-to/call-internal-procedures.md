@@ -37,16 +37,16 @@ Save this as `internal-contract.ts` in a backend workspace shared by the service
 The marker covers both projections, including a procedure with no explicit OpenAPI route.
 
 ```ts
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, routeMeta, baseContract, SuccessSchema } from '@netscript/contracts';
 
 export const ordersContract = {
   public: {
-    ping: baseContract.route({ method: 'POST', path: '/ping' }).output(SuccessSchema),
+    ping: baseContract.meta(routeMeta({ method: 'POST', path: '/ping' })).output(SuccessSchema),
   },
   internal: {
-    sync: baseContract.meta({ access: { audience: 'internal' } }).output(SuccessSchema),
-    reindex: baseContract.route({ method: 'POST', path: '/internal/reindex' })
-      .meta({ access: { audience: 'internal' } }).output(SuccessSchema),
+    sync: baseContract.meta(accessMeta({ audience: 'internal' })).output(SuccessSchema),
+    reindex: baseContract.meta(routeMeta({ method: 'POST', path: '/internal/reindex' }))
+      .meta(accessMeta({ audience: 'internal' })).output(SuccessSchema),
   },
 };
 ```

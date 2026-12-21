@@ -7,7 +7,7 @@ import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
 import { type AuthBackendPort, createAuthBackendRegistry } from '@netscript/plugin-auth-core';
 import { createLdapDirectoryPort, type DirectoryPort } from '@netscript/directory-ldap';
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract } from '@netscript/contracts';
 import {
   createContractAuthorizer,
   createService,

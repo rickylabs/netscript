@@ -6,7 +6,7 @@ import { discoverWorkspaceMembers, readJsonFile } from './workspace.ts';
 
 const ZOD_NAME = 'zod';
 const WORKSPACE_ZOD_SPECIFIER = 'catalog:';
-const ORPC_ZOD_V4_SPECIFIER = '@orpc/zod/zod4';
+const ORPC_ZOD_V4_SPECIFIER = '@orpc/zod';
 const DOCUMENTED_V3_JSR_PARENT = '@olli/kvdex@3.6.7';
 const AI_MCP_ZOD4_PACKAGES = [
   '@anthropic-ai/sdk@',

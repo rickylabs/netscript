@@ -57,6 +57,7 @@ export type InternalCredentialSdkClientContribution = SdkClientContribution<
  *
  * @example
  * ```ts
+ * import { accessMeta, routeMeta } from '@netscript/contracts';
  * import { oc } from '@orpc/contract';
  * import {
  *   createInternalCredentialSdkClientContribution,
@@ -65,8 +66,8 @@ export type InternalCredentialSdkClientContribution = SdkClientContribution<
  * import { z } from 'zod';
  *
  * const contract = {
- *   reindex: oc.route({ method: 'POST' })
- *     .meta({ access: { audience: 'internal' } })
+ *   reindex: oc.meta(routeMeta({ method: 'POST' }))
+ *     .meta(accessMeta({ audience: 'internal' }))
  *     .input(z.object({}))
  *     .output(z.object({ queued: z.number() })),
  * };

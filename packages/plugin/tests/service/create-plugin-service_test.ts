@@ -93,10 +93,11 @@ Deno.test('createPluginService serves health, service info, and the describe oRP
   assertEquals(describeBody.pluginName, '@netscript/plugin-sample');
   assertEquals(describeBody.contractVersions, ['v1']);
 
-  const canonicalDescribe = await app.request('/api/rpc/v1/sample/describe');
+  const headers = { 'X-NetScript-RPC-Protocol': 'orpc-v2' };
+  const canonicalDescribe = await app.request('/api/rpc/v1/sample/describe', { headers });
   assertEquals(canonicalDescribe.status, 200);
 
-  const legacyDescribe = await app.request('/api/rpc/v1/describe');
+  const legacyDescribe = await app.request('/api/rpc/v1/describe', { headers });
   assertEquals(legacyDescribe.status, 200);
 });
 

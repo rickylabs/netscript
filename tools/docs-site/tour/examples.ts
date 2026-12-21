@@ -9,7 +9,7 @@ import { ToolInputValidationError } from '@netscript/ai/tools';
 const orders = [{ orderId: 'SO-10480', customerId: 'C-17', status: 'Confirmed' }];
 // Import the implementation directly so the offline tour avoids the service runtime.
 import { createContractAuthorizer } from '../../../packages/service/src/auth/contract/contract-authorizer.ts';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { defineServices } from '@netscript/sdk/presets';
 import { createRedactedSecretHandle } from '@netscript/plugin-frontend-core';
 import { definePlugin } from '@netscript/plugin';
@@ -18,7 +18,7 @@ import { defineSaga, sagaCompensate, sagaComplete, schedule } from '@netscript/p
 const Order = z.object({ id: z.string(), status: z.string(), total: z.number() });
 const ordersContract = {
   get: baseContract
-    .meta({ access: { authentication: 'required' } })
+    .meta(accessMeta({ authentication: 'required' }))
     .input(z.object({
       id: z.string(),
       region: z.string(),
@@ -26,16 +26,11 @@ const ordersContract = {
     .output(Order),
 };
 const confirm = baseContract
-  .route({
-    method: 'POST',
-    path: '/orders/{id}/confirm',
-  })
-  .meta({
-    access: {
-      authentication: 'required',
-      authorization: { roles: ['operator'] },
-    },
-  })
+  .meta(routeMeta({ method: 'POST', path: '/orders/{id}/confirm' }))
+  .meta(accessMeta({
+    authentication: 'required',
+    authorization: { roles: ['operator'] },
+  }))
   .input(z.object({ id: z.string() }))
   .output(Order);
 

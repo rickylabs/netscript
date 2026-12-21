@@ -1,9 +1,9 @@
 import { assertEquals, assertExists } from '@std/assert';
-import { ORPCError } from '@orpc/client';
+import { COMMON_ERROR_STATUSES, ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
-import { ORPCInstrumentation } from '@orpc/otel';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { ORPCInstrumentation } from '@orpc/opentelemetry';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { clearProviderRegistration, isTelemetryEnabled } from '../../config.ts';
 import {
   type ErrorContext,
@@ -27,11 +27,7 @@ import type {
   TimeInput,
 } from '@opentelemetry/api';
 
-interface HandlerPlugin {
-  readonly name?: string;
-  readonly order?: number;
-  init?(options: unknown, router: unknown): unknown;
-}
+type HandlerPlugin = import('@orpc/server/standard').StandardHandlerPlugin<object>;
 
 class FakeInstrumentation {
   enabled = 0;
@@ -126,7 +122,7 @@ Deno.test('TracingPlugin registers upstream instrumentation and oRPC interceptor
   assertEquals(plugin.name, 'netscript-tracing');
   assertEquals(initialized, handlerOptions);
   assertEquals(instrumentation.enabled, 1);
-  assertEquals(handlerOptions.rootInterceptors?.length, 1);
+  assertEquals(handlerOptions.routingInterceptors?.length, 2);
   assertEquals(handlerOptions.clientInterceptors?.length, 1);
 });
 
@@ -140,7 +136,7 @@ Deno.test('TracingPlugin decorates the active upstream oRPC SERVER span', async 
     activeSpanProvider: () => span,
   }).init(handlerOptions);
 
-  await invokeInterceptor(handlerOptions.rootInterceptors?.[0], {
+  await invokeInterceptor(handlerOptions.routingInterceptors?.[1], {
     next: () => Promise.resolve({ matched: true }),
   });
   await invokeInterceptor(handlerOptions.clientInterceptors?.[0], {
@@ -267,8 +263,8 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
         lockedZeroStatus: os.handler(() => {
           throw Object.assign(new Error('Order is locked'), { code: 'ORDER_LOCKED', status: 0 });
         }),
-        lockedOrpcZeroStatus: os.handler(() => {
-          throw new ORPCError('ORDER_LOCKED', { status: 0, message: 'Order is locked' });
+        lockedOrpc: os.handler(() => {
+          throw new ORPCError('ORDER_LOCKED', { message: 'Order is locked' });
         }),
         lengthRequired: os.handler(() => {
           throw createCodedError('LENGTH_REQUIRED', 'Content-Length required');
@@ -285,8 +281,8 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
         unknownCustom: os.handler(() => {
           throw createCodedError('CUSTOM_INFRA_FAILURE', 'Upstream storage error');
         }),
-        v1NotFound: os.handler(() => {
-          throw new ORPCError('NOT_FOUND', { status: 404, message: 'Missing order' });
+        notFound: os.handler(() => {
+          throw new ORPCError('NOT_FOUND', { message: 'Missing order' });
         }),
       },
     },
@@ -318,7 +314,14 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
         },
       }),
     ];
-    const handler = new RPCHandler(router, { plugins });
+    const handler = new RPCHandler(router, {
+      plugins,
+      errorStatuses: {
+        ...COMMON_ERROR_STATUSES,
+        ORDER_LOCKED: errorStatusMap?.ORDER_LOCKED === 409 ? 409 : 500,
+        CUSTOM_INFRA_FAILURE: 500,
+      },
+    });
 
     const result = await handler.handle(
       new Request(`http://localhost/rpc/v1/orders/${procedure}`, {
@@ -357,8 +360,8 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
   assertEquals(invalidExplicit.warnings.length, 1);
   assertEquals(invalidExplicit.warnings[0]?.status, 409);
 
-  // Even an ORPCError constructed with status 0 is sanitized through errorStatusMap.
-  const invalidOrpcExplicit = await runCase('lockedOrpcZeroStatus', { ORDER_LOCKED: 409 }, [
+  // A statusless oRPC error uses the declared status map.
+  const invalidOrpcExplicit = await runCase('lockedOrpc', { ORDER_LOCKED: 409 }, [
     'ORDER_LOCKED',
   ]);
   assertEquals(invalidOrpcExplicit.status, 409);
@@ -394,10 +397,10 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
   assertEquals(unknownCustom.errors.length, 1);
   assertEquals(unknownCustom.errors[0]?.status, 500);
 
-  const v1NotFound = await runCase('v1NotFound', {}, ['NOT_FOUND']);
-  assertEquals(v1NotFound.status, 404);
-  assertEquals(v1NotFound.span.attributes['rpc.error.status'], 404);
-  assertEquals(v1NotFound.warnings.length, 1);
+  const notFound = await runCase('notFound', {}, ['NOT_FOUND']);
+  assertEquals(notFound.status, 404);
+  assertEquals(notFound.span.attributes['rpc.error.status'], 404);
+  assertEquals(notFound.warnings.length, 1);
 });
 
 Deno.test('TracingPlugin stays dormant at init when telemetry is disabled and activates dynamically on late global TracerProvider', async () => {
@@ -426,10 +429,10 @@ Deno.test('TracingPlugin stays dormant at init when telemetry is disabled and ac
     const handlerOptions: GenericHandlerOptions = {};
     const dormantPlugin = new TracingPlugin({ serviceName: 'users' });
     dormantPlugin.init(handlerOptions);
-    assertEquals(handlerOptions.rootInterceptors?.length, 1);
+    assertEquals(handlerOptions.routingInterceptors?.length, 2);
     assertEquals(handlerOptions.clientInterceptors?.length, 1);
 
-    const rootInterceptor = handlerOptions.rootInterceptors?.[0];
+    const rootInterceptor = handlerOptions.routingInterceptors?.[1];
     assertExists(rootInterceptor);
     const nextSentinel = Promise.resolve('fast-ok');
     const rootFastReturn = rootInterceptor({ next: () => nextSentinel });

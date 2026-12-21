@@ -336,7 +336,7 @@ subpath with zero server or MCP runtime dependencies:
   `_meta.ui`.
 
 ```ts
-import { baseContract } from "@netscript/contracts";
+import { routeMeta, baseContract } from "@netscript/contracts";
 import {
   defineA2uiResource,
   defineMcpUiResource,
@@ -358,7 +358,7 @@ export const draftPreviewResource = defineA2uiResource({
 });
 
 export const openWhiteboard = baseContract
-  .route({ method: "GET", path: "/whiteboards/{id}" })
+  .meta(routeMeta({ method: "GET", path: "/whiteboards/{id}" }))
   .meta(mcpMeta({
     enabled: true,
     name: "whiteboard_open",
@@ -366,7 +366,7 @@ export const openWhiteboard = baseContract
   }));
 
 export const updateWhiteboardNode = baseContract
-  .route({ method: "POST", path: "/whiteboards/{id}/nodes" })
+  .meta(routeMeta({ method: "POST", path: "/whiteboards/{id}/nodes" }))
   .meta(mcpMeta({
     enabled: true,
     name: "whiteboard_update_node",

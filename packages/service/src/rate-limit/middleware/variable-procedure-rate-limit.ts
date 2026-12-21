@@ -34,10 +34,8 @@ export function prepareVariableStage(
       const anonymousBudget = anonymous === 'deny' ? undefined : anonymous;
       if (!principal && (invocation.requiresPrincipal || !anonymousBudget)) {
         throw new ORPCError('UNAUTHORIZED', {
-          status: 401,
           message: 'Authentication required',
           data: { reason: 'missing_token' },
-          defined: invocation.isUnauthorizedDefined,
         });
       }
 
@@ -71,7 +69,6 @@ export function prepareVariableStage(
       } catch {
         signal?.throwIfAborted();
         throw new ORPCError('INTERNAL_SERVER_ERROR', {
-          status: 500,
           message: 'Invalid quota policy',
         });
       }
@@ -84,21 +81,17 @@ export function prepareVariableStage(
         retryAfter = quotaRetryAfter(decision, windowMs);
       } catch {
         signal?.throwIfAborted();
-        throw new ORPCError('SERVICE_UNAVAILABLE', {
-          status: 503,
+        throw invocation.errors.SERVICE_UNAVAILABLE({
           message: 'Quota service unavailable',
           data: { reason: 'quota.error' },
-          defined: invocation.isServiceUnavailableDefined,
         });
       }
 
       if (retryAfter !== undefined) {
         invocation.resHeaders?.set('Retry-After', String(retryAfter));
         throw new ORPCError('RATE_LIMITED', {
-          status: 429,
           message: 'Too many requests',
           data: { retryAfter, limit: budget },
-          defined: invocation.isRateLimitedDefined,
         });
       }
     },

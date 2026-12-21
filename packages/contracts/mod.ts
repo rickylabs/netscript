@@ -8,11 +8,11 @@
  *
  * @example
  * ```typescript
- * import { baseContract, OffsetPaginationQuerySchema } from "@netscript/contracts";
+ * import { routeMeta, baseContract, OffsetPaginationQuerySchema } from "@netscript/contracts";
  * import { z } from "zod";
  *
  * export const listItems = baseContract
- *   .route({ method: "GET", path: "/items" })
+ *   .meta(routeMeta({ method: "GET", path: "/items" }))
  *   .input(OffsetPaginationQuerySchema)
  *   .output(z.object({ items: z.array(z.unknown()) }));
  * ```

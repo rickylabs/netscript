@@ -31,7 +31,7 @@ export type AnyInterceptor = (options: ClientInterceptorOptions) => Promise<unkn
  */
 export interface GenericHandlerOptions {
   /** Root-level oRPC interceptors. */
-  rootInterceptors?: RootInterceptor[];
+  routingInterceptors?: RootInterceptor[];
   /** Client/procedure-level oRPC interceptors. */
   clientInterceptors?: AnyInterceptor[];
 }

@@ -30,6 +30,7 @@
  * @module
  */
 
+import type { RPCHandlerConfig } from '../primitives/handlers.ts';
 import type { LoggerMiddlewareOptions } from '@netscript/logger/middleware';
 import type { AuthnOptions, AuthzOptions } from '../auth/options.ts';
 import type {
@@ -122,7 +123,11 @@ export interface ServiceBuilder<
         readonly replacementPrefix: string;
       }[];
       rpcRouter?: ServiceRouter;
-      cors?: boolean;
+      cors?: RPCHandlerConfig['cors'];
+      /** Set false when callers must send queries by POST. */
+      allowGetRpc?: boolean;
+      /** HTTP statuses for custom errors. Include custom statuses from lazy routers. */
+      errorStatusMap?: Readonly<Record<string, number>>;
       smartCoercion?: boolean;
       /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
       validationStatus?: 400 | 422;

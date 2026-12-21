@@ -237,6 +237,7 @@ async function request(
   signal: AbortSignal = AbortSignal.timeout(10000),
 ) {
   const headers = new Headers({ 'x-caller': id });
+  if (path.startsWith(rpc + '/')) headers.set('X-NetScript-RPC-Protocol', 'orpc-v2');
   if (principal) headers.set('authorization', 'Bearer ' + principal);
   const url = new URL(path, host.origin);
   let body: string | undefined;

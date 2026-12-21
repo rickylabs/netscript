@@ -1,5 +1,7 @@
+import { RPCSerializer } from '@orpc/client';
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertFalse, assertRejects } from '@std/assert';
-import { onError, os } from '@orpc/server';
+import { onError, os, type as inputType } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/message-port';
 import { createDesktopBindServerPort } from '../../src/desktop/adapters/bind-channel.ts';
 import { DESKTOP_RPC_JSON_SERIALIZERS } from '../../src/desktop/adapters/orpc-serialization.ts';
@@ -32,7 +34,7 @@ Deno.test('typed Desktop client round-trips string and Uint8Array through oRPC',
   const server = createDesktopBindServerPort();
   let serverError: unknown;
   const handler = new RPCHandler(desktopRouter, {
-    customJsonSerializers: DESKTOP_RPC_JSON_SERIALIZERS,
+    serializer: new RPCSerializer({ handlers: DESKTOP_RPC_JSON_SERIALIZERS }),
     interceptors: [onError((error): void => {
       serverError = error;
     })],
@@ -64,12 +66,13 @@ Deno.test('typed Desktop client resolves POST-only policy without serializing th
   const sentFrames: DesktopRpcFrame[] = [];
   const inferredMethods: string[] = [];
   const router = os.router({
-    echo: os.route({ method: 'GET', path: '/echo' }).handler(
-      ({ input }: { input: unknown }) => input,
-    ),
+    echo: os.meta(routeMeta({ method: 'GET', path: '/echo' })).input(inputType<{ value: string }>())
+      .handler(
+        ({ input }: { input: unknown }) => input,
+      ),
   });
   const handler = new RPCHandler(router, {
-    customJsonSerializers: DESKTOP_RPC_JSON_SERIALIZERS,
+    serializer: new RPCSerializer({ handlers: DESKTOP_RPC_JSON_SERIALIZERS }),
   });
   handler.upgrade(server.port, { context: {} });
   const client = createDesktopServiceClient({

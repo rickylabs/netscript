@@ -22,7 +22,11 @@ for (const projection of ['rest', 'rpc'] as const) {
       `${service.baseUrl}/api/${projection === 'rpc' ? 'rpc/' : ''}v1/auth/callback`,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+        headers: {
+          ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+          'x-forwarded-proto': 'https',
+        },
         body: JSON.stringify(
           projection === 'rpc' ? { json: { code: 'code_test' } } : {
             code: 'code_test',
@@ -95,6 +99,7 @@ for (const projection of ['rest', 'rpc'] as const) {
         {
           method: get ? 'GET' : 'POST',
           headers: {
+            ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
             'content-type': 'application/json',
             'x-forwarded-proto': 'https',
             ...(cookie ? { cookie } : {}),
@@ -200,7 +205,11 @@ for (const projection of ['rest', 'rpc'] as const) {
         `${service.baseUrl}/api/${projection === 'rpc' ? 'rpc/' : ''}v1/auth/${route}`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https' },
+          headers: {
+            ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+            'content-type': 'application/json',
+            'x-forwarded-proto': 'https',
+          },
           body: JSON.stringify(projection === 'rpc' ? { json: input } : input),
         },
       );
@@ -268,7 +277,12 @@ for (const projection of ['rest', 'rpc'] as const) {
         `${service.baseUrl}/api/${projection === 'rpc' ? 'rpc/' : ''}v1/auth/${operation}`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https', cookie },
+          headers: {
+            ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+            'content-type': 'application/json',
+            'x-forwarded-proto': 'https',
+            cookie,
+          },
           body: JSON.stringify(
             projection === 'rpc'
               ? { json: operation === 'callback' ? input : {} }

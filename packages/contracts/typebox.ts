@@ -7,7 +7,7 @@
  *
  * @example Define an oRPC contract route using compiled TypeBox schemas
  * ```typescript
- * import { baseContract } from '@netscript/contracts';
+ * import { routeMeta, baseContract } from '@netscript/contracts';
  * import { typeboxSchema } from '@netscript/contracts/typebox';
  * import Type from 'typebox';
  *
@@ -15,7 +15,7 @@
  * const BatchInput = typeboxSchema(Type.Object({ items: Type.Array(BatchItem) }));
  *
  * export const ingestBatch = baseContract
- *   .route({ method: 'POST', path: '/ingest' })
+ *   .meta(routeMeta({ method: 'POST', path: '/ingest' }))
  *   .input(BatchInput)
  *   .output(typeboxSchema(Type.Object({ accepted: Type.Integer() })));
  * ```

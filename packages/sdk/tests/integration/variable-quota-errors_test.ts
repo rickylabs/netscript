@@ -1,6 +1,6 @@
 import { assert, assertEquals } from '@std/assert';
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { createService } from '@netscript/service';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
 import { z } from 'zod';
@@ -12,8 +12,8 @@ import {
 import { resetInProcessRootSnapshotForTest } from '../../src/in-process/root-snapshot.ts';
 
 const contract = {
-  ping: baseContract.route({ method: 'POST', path: '/ping' })
-    .meta({ access: { authentication: 'none' } }).output(z.string()),
+  ping: baseContract.meta(routeMeta({ method: 'POST', path: '/ping' }))
+    .meta(accessMeta({ authentication: 'none' })).output(z.string()),
 };
 const api = implement(contract);
 const serviceName = 'quota';

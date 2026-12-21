@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert';
-import { baseContract } from '@netscript/contracts';
+import { baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { createHttpClientLink } from '../../src/client/http-client-link.ts';
 import { createServiceClient } from '../../src/client/service-client.ts';
@@ -9,11 +9,11 @@ import { resolveTransportPolicy } from '../../src/internal/transport-policy.ts';
 
 const contract = {
   mutate: baseContract
-    .route({ method: 'POST', path: '/mutate' })
+    .meta(routeMeta({ method: 'POST', path: '/mutate' }))
     .input(z.object({ secret: z.string() }))
     .output(z.object({ ok: z.boolean() })),
   read: baseContract
-    .route({ method: 'GET', path: '/read' })
+    .meta(routeMeta({ method: 'GET', path: '/read' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ ok: z.boolean() })),
 };

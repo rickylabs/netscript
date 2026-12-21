@@ -9,7 +9,7 @@ import {
   os,
 } from '@orpc/server';
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { createContractAuthorizer, createService, type Principal } from '../mod.ts';
 import { createStaticCredentialAuthenticator } from '../src/auth/mod.ts';
 import {
@@ -21,32 +21,28 @@ import { createMemoryRateLimitStore, type RateLimitStore } from '../src/rate-lim
 
 const NestedContract = {
   publicProxy: baseContract
-    .route({ method: 'POST', path: '/nested/public' })
-    .meta({ access: { authentication: 'none' } })
+    .meta(routeMeta({ method: 'POST', path: '/nested/public' }))
+    .meta(accessMeta({ authentication: 'none' }))
     .input(z.object({ mode: z.enum(['direct', 'spread', 'client']) }))
     .output(z.object({ blockedCode: z.string() })),
   userProxy: baseContract
-    .route({ method: 'POST', path: '/nested/user' })
-    .meta({
-      access: {
-        authentication: 'required',
-        authorization: { scopes: ['orders:read'] },
-      },
-    })
+    .meta(routeMeta({ method: 'POST', path: '/nested/user' }))
+    .meta(accessMeta({
+      authentication: 'required',
+      authorization: { scopes: ['orders:read'] },
+    }))
     .input(z.object({ target: z.enum(['admin', 'internal']) }))
     .output(z.object({ blockedCode: z.string() })),
   restrictedAdmin: baseContract
-    .route({ method: 'POST', path: '/nested/admin' })
-    .meta({
-      access: {
-        authentication: 'required',
-        authorization: { scopes: ['admin:write'] },
-      },
-    })
+    .meta(routeMeta({ method: 'POST', path: '/nested/admin' }))
+    .meta(accessMeta({
+      authentication: 'required',
+      authorization: { scopes: ['admin:write'] },
+    }))
     .output(z.object({ secret: z.string() })),
   internalReindex: baseContract
-    .route({ method: 'POST', path: '/nested/internal' })
-    .meta({ access: { authentication: 'required', audience: 'internal' } })
+    .meta(routeMeta({ method: 'POST', path: '/nested/internal' }))
+    .meta(accessMeta({ authentication: 'required', audience: 'internal' }))
     .output(z.object({ reindexed: z.boolean() })),
 };
 
@@ -162,7 +158,7 @@ Deno.test('Stage 1b nested: same-service call() / spread / createRouterClient fo
       mwNestedBlockedCode = undefined;
       const httpRes = await started.app.request('/api/rpc/publicProxy', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
         body: JSON.stringify({ json: { mode } }),
       });
       assertEquals(httpRes.status, 200);
@@ -177,7 +173,11 @@ Deno.test('Stage 1b nested: same-service call() / spread / createRouterClient fo
     //    and to internalReindex -> UNAUTHORIZED (internal audience rejects non-internal brand).
     const httpAdmin = await started.app.request('/api/rpc/userProxy', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer alice-token' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        authorization: 'Bearer alice-token',
+      },
       body: JSON.stringify({ json: { target: 'admin' } }),
     });
     assertEquals(httpAdmin.status, 200);
@@ -185,7 +185,11 @@ Deno.test('Stage 1b nested: same-service call() / spread / createRouterClient fo
 
     const httpInternal = await started.app.request('/api/rpc/userProxy', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer alice-token' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        authorization: 'Bearer alice-token',
+      },
       body: JSON.stringify({ json: { target: 'internal' } }),
     });
     assertEquals(httpInternal.status, 200);

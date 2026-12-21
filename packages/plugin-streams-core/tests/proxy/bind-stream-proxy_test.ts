@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes, assertThrows } from '@std/assert';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { defineStreamEndpoint } from '@netscript/contracts/streams';
 import {
   type AuthenticatorPort,
@@ -48,8 +48,8 @@ const bearerOnlyEndpoint = defineStreamEndpoint({
 
 const sampleApiContract = {
   healthCheck: baseContract
-    .route({ method: 'GET', path: '/items' })
-    .meta({ access: { authentication: 'required', authorization: { scopes: ['items:read'] } } })
+    .meta(routeMeta({ method: 'GET', path: '/items' }))
+    .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['items:read'] } }))
     .output(SuccessSchema),
 };
 

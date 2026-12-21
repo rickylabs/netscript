@@ -77,13 +77,15 @@ function testService() {
     const answer = Object.entries(answers).find(([path]) => pathname.endsWith(path))?.[1];
     if (!answer) {
       await call.body?.cancel();
-      return Response.json({ json: { code: 'NOT_FOUND', status: 404 } }, { status: 404 });
+      return Response.json({ json: { defined: false, code: 'NOT_FOUND', message: 'Not Found' } }, {
+        status: 404,
+      });
     }
     const body = call.method === 'GET' ? searchParams.get('data')! : await call.text();
     const data = answer(JSON.parse(body).json as never);
     if (data) return Response.json({ json: data });
-    const error = { code: 'VALIDATION_ERROR', status: 422, message: PRICE_CHANGED };
-    return Response.json({ json: { ...error, defined: false } }, { status: 422 });
+    const error = { code: 'VALIDATION_ERROR', defined: true, message: PRICE_CHANGED };
+    return Response.json({ json: error }, { status: 422 });
   });
   return { server, started, raisePrice: () => price = 1200 };
 }

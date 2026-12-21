@@ -8,7 +8,7 @@ Deno.test('isolated fixtures preserve the committed graph and reject resolution 
   const directory = await Deno.makeTempDir();
   try {
     const configPath = join(directory, 'deno.json');
-    const config = { imports: { dependency: 'npm:@opentelemetry/api@^1.9.1' } };
+    const config = { imports: { dependency: 'npm:@opentelemetry/api@^1.10.0' } };
     await Deno.writeTextFile(configPath, JSON.stringify(config));
     const probe = join(directory, 'probe.ts');
     await Deno.writeTextFile(
@@ -79,7 +79,7 @@ Deno.test('fixture preparation rejects unrecorded packages and incompatible requ
     await Deno.writeTextFile(
       `${directory}/deno.json`,
       JSON.stringify({
-        imports: { incompatible: 'npm:@opentelemetry/api@>=1.10.0 <1.11.0' },
+        imports: { incompatible: 'npm:@opentelemetry/api@>=1.11.0 <1.12.0' },
       }),
     );
     await assertRejects(
@@ -101,19 +101,19 @@ Deno.test('open-ended instrumentation stays on its recorded compatible release',
       JSON.stringify({
         imports: {
           instrumentation: 'npm:@opentelemetry/instrumentation@>=0.203.0',
-          '@opentelemetry/api': 'npm:@opentelemetry/api@^1.9.1',
+          '@opentelemetry/api': 'npm:@opentelemetry/api@^1.10.0',
         },
       }),
     );
     await prepareLockedFixture(directory);
     const config = JSON.parse(await Deno.readTextFile(`${directory}/deno.json`));
-    assertEquals(config.imports.instrumentation, 'npm:@opentelemetry/instrumentation@0.223.2');
+    assertEquals(config.imports.instrumentation, 'npm:@opentelemetry/instrumentation@0.302.0');
     const lock = JSON.parse(await Deno.readTextFile(`${directory}/deno.lock`));
     const versions = Object.keys(lock.npm).filter((id) =>
       id.startsWith('@opentelemetry/instrumentation@')
     );
     assertEquals(versions.length, 1);
-    assert(versions[0].startsWith('@opentelemetry/instrumentation@0.223.2'));
+    assert(versions[0].startsWith('@opentelemetry/instrumentation@0.302.0'));
   } finally {
     await Deno.remove(directory, { recursive: true });
   }

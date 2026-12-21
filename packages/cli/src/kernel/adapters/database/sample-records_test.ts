@@ -205,7 +205,7 @@ for (const engine of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
         .success,
       false,
     );
-    const listSchema = contract.ShipmentsCrudContractV1.list['~orpc'].inputSchema;
+    const listSchema = contract.ShipmentsCrudContractV1.list['~orpc'].inputSchemas?.[0];
     assertEquals(
       listSchema.parse({ status: 'active', page: 2, limit: 10, sortBy: 'name', sortOrder: 'asc' })
         .status,

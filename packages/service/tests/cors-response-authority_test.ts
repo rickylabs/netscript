@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertStrictEquals } from '@std/assert';
 import { os } from '@orpc/server';
 import { type CorsOptions, createOpenAPIHandler, createRPCHandler, createService } from '../mod.ts';
@@ -22,7 +23,7 @@ const headers = [
 ];
 const router = os.router({
   ping: os.handler(() => ({ ok: true })),
-  status: os.route({ method: 'GET', path: '/status' }).handler(() => ({ ok: true })),
+  status: os.meta(routeMeta({ method: 'GET', path: '/status' })).handler(() => ({ ok: true })),
   boom: os.handler(() => {
     throw new Error('procedure failure');
   }),
@@ -134,11 +135,12 @@ function assertVary(response: Response, expected: string[]): void {
   assertEquals(tokens.map((token) => token.toLowerCase()).sort(), [...expected].sort());
 }
 
-function requestHeaders(origin?: string): Headers {
+function requestHeaders(origin?: string, path = ''): Headers {
   const result = new Headers({
     authorization: 'Bearer fixture',
     'content-type': 'application/json',
   });
+  if (path.startsWith('/api/rpc/')) result.set('X-NetScript-RPC-Protocol', 'orpc-v2');
   if (origin !== undefined) result.set('origin', origin);
   return result;
 }
@@ -178,7 +180,7 @@ for (const credentials of [true, false]) {
         await t.step(
           `${origin ?? 'absent'} ${surface.method ?? 'GET'} ${surface.path} ${surface.status}`,
           async () => {
-            const reqHeaders = requestHeaders(origin);
+            const reqHeaders = requestHeaders(origin, surface.path);
             if (surface.unauthenticated) reqHeaders.delete('authorization');
             const response = await app.request(surface.path, {
               method: surface.method,
@@ -256,7 +258,7 @@ test('CORS native preflight short-circuits all surfaces before authentication', 
     for (const origin of origins) {
       for (const path of ['/api/rpc/ping', '/api/status', '/raw', '/health']) {
         await t.step(`${credentials} ${origin ?? 'absent'} ${path}`, async () => {
-          const reqHeaders = requestHeaders(origin);
+          const reqHeaders = requestHeaders(origin, path);
           reqHeaders.delete('authorization');
           reqHeaders.set('access-control-request-method', 'POST');
           reqHeaders.set('access-control-request-headers', 'Authorization,Content-Type');
@@ -274,7 +276,11 @@ test('CORS native preflight short-circuits all surfaces before authentication', 
             '600',
           ]);
           // Native Hono varies on request headers even when allowHeaders is configured.
-          assertVary(response, ['origin', 'access-control-request-headers']);
+          assertVary(response, [
+            'origin',
+            'access-control-request-headers',
+            ...(path === '/api/rpc/ping' ? ['x-netscript-rpc-protocol'] : []),
+          ]);
           assertEquals(calls, { authn: 0, authz: 0, handler: 0 });
         });
       }
@@ -302,11 +308,11 @@ test('CORS wildcard preserves supplied Vary without forcing Origin', async () =>
   for (const origin of origins) {
     for (const path of ['/api/rpc/ping', '/api/status', '/raw', '/raw-no-origin-vary']) {
       const response = await app.request(path, {
-        headers: requestHeaders(origin),
+        headers: requestHeaders(origin, path),
         ...(path.includes('/rpc/') ? { method: 'POST', body: '{}' } : {}),
       });
       assertEquals(corsValues(response), ['*', null, null, null, null, null]);
-      // oRPC and /raw supply Origin; native wildcard policy does not invent or remove it.
+      // Only /raw supplies Origin. Wildcard policy preserves the supplied tokens.
       assertVary(
         response,
         path === '/raw-no-origin-vary'
@@ -314,8 +320,8 @@ test('CORS wildcard preserves supplied Vary without forcing Origin', async () =>
           : path === '/raw'
           ? ['origin', 'accept-encoding']
           : path === '/api/rpc/ping'
-          ? ['origin', 'x-netscript-rpc-protocol']
-          : ['origin'],
+          ? ['x-netscript-rpc-protocol']
+          : [],
       );
       assertEquals(
         await response.text(),
@@ -379,7 +385,7 @@ test('CORS resolves once and rejects async credentialed wildcard on real project
       for (const origin of origins) {
         const before = calls;
         const response = await app.request(path, {
-          headers: requestHeaders(origin),
+          headers: requestHeaders(origin, path),
           ...(path.includes('/rpc/') ? { method: 'POST', body: '{}' } : {}),
         });
         assertEquals(calls, before + 1);
@@ -413,7 +419,7 @@ test('CORS snapshots environment and caller arrays before requests', async () =>
       for (const origin of [allowed, hostile]) {
         for (const [target, credentials] of [[app, false], [explicit.app, true]] as const) {
           const response = await target.request(path, {
-            headers: requestHeaders(origin),
+            headers: requestHeaders(origin, path),
             ...(path.includes('/rpc/') ? { method: 'POST', body: '{}' } : {}),
           });
           assertEquals(corsValues(response), [
@@ -447,7 +453,7 @@ test('CORS snapshots environment and caller arrays before requests', async () =>
   }
 });
 
-test('no withCors and standalone RPC/OpenAPI preserve their existing CORS boundary', async () => {
+test('without withCors the handlers omit CORS and preserve raw response headers', async () => {
   const { app } = fixture(false);
   const raw = await app.request('/raw', { headers: { origin: hostile } });
   assertEquals(corsValues(raw), [
@@ -464,7 +470,7 @@ test('no withCors and standalone RPC/OpenAPI preserve their existing CORS bounda
   for (const origin of [hostile, undefined]) {
     const req = new Request('http://localhost/api/rpc/ping', {
       method: 'POST',
-      headers: requestHeaders(origin),
+      headers: requestHeaders(origin, '/api/rpc/ping'),
       body: '{}',
     });
     const rpc = await createRPCHandler(router).handle(req, { prefix: '/api/rpc' });
@@ -474,19 +480,19 @@ test('no withCors and standalone RPC/OpenAPI preserve their existing CORS bounda
     );
     const built = await app.request('/api/rpc/ping', {
       method: 'POST',
-      headers: requestHeaders(origin),
+      headers: requestHeaders(origin, '/api/rpc/ping'),
       body: '{}',
     });
     for (
       const [response, expectedVary] of [
-        [rpc.response, ['origin', 'x-netscript-rpc-protocol']],
-        [rest.response, ['origin']],
-        [built, ['origin', 'x-netscript-rpc-protocol']],
+        [rpc.response, ['x-netscript-rpc-protocol']],
+        [rest.response, []],
+        [built, ['x-netscript-rpc-protocol']],
       ] as const
     ) {
       assert(response);
       assertEquals(response.status, 200);
-      assertEquals(corsValues(response), [origin ?? '', null, null, null, null, null]);
+      assertEquals(corsValues(response), [null, null, null, null, null, null]);
       assertVary(response, [...expectedVary]);
       await response.arrayBuffer();
     }

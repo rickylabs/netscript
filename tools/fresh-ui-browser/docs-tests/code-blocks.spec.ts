@@ -191,7 +191,9 @@ test('code: the buttons switch between two versions', async ({ page }) => {
 test('code: the copied text has the code alone', async ({ page }) => {
   const file = await copiedFrom(page, blockWith(page, 'status: 409'));
   expect(file.split('\n')[0]).toBe('invite: baseContract');
-  expect(file.split('\n')[1]).toBe("  .route({ method: 'POST', path: '/members/invitations' })");
+  expect(file.split('\n')[1]).toBe(
+    "  .meta(routeMeta({ method: 'POST', path: '/members/invitations' }))",
+  );
   expect(await copiedFrom(page, blockWith(page, 'curl -X POST'))).toBe(
     'MEMBERS=http://localhost:58804   # your port differs\n' +
       'curl -X POST $MEMBERS/api/members/invitations \\\n' +

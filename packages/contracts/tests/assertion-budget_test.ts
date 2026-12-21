@@ -128,8 +128,7 @@ Deno.test('contracts metadata boundary has no imports or explicit any tokens', a
   assertEquals(countMatches(metadata, /\bany\b/g), 0);
 });
 
-const PINNED_BASE_CONTRACT_INITIALIZER =
-  'oc.$meta<NetScriptProcedureMeta>({}).errors(commonErrorMap)';
+const PINNED_BASE_CONTRACT_INITIALIZER = 'oc.errors(commonErrorMap)';
 
 interface PinnedBinding {
   readonly name: string;
@@ -140,9 +139,9 @@ interface PinnedBinding {
 const BASE_CONTRACT_BINDINGS: readonly PinnedBinding[] = [
   { name: 'oc', declaration: /\bimport\s*\{\s*oc\s*\}\s*from\s*'@orpc\/contract'\s*;/g },
   {
-    name: 'NetScriptProcedureMeta',
+    name: 'BaseContractErrors',
     declaration:
-      /\bimport\s+type\s*\{\s*NetScriptProcedureMeta\s*\}\s*from\s*'\.\.\/domain\/procedure-meta\.ts'\s*;/g,
+      /\bexport\s+type\s+BaseContractErrors\s*=\s*MergedErrorMap<Record<never,\s*never>,\s*CommonErrorMap>\s*;/g,
   },
   {
     name: 'commonErrorMap',
@@ -228,20 +227,19 @@ interface PinFixture {
   readonly violations: readonly string[];
 }
 
-const B2_INITIALIZER =
-  'oc.$meta<NetScriptProcedureMeta & { readonly extra?: string }>({}).errors(commonErrorMap)';
+const B2_INITIALIZER = 'oc.errors({ ...commonErrorMap, EXTRA: { message: "extra" } })';
 
 /** Perturbations of the real source; each must keep failing (or passing) the pin as listed. */
 const BASE_CONTRACT_PIN_FIXTURES: readonly PinFixture[] = [
   {
-    name: 'H-1 rebinding NetScriptProcedureMeta to an import() type',
+    name: 'H-1 rebinding BaseContractErrors to an import() type',
     perturb: (source) =>
       source.replace(
-        /import type \{ NetScriptProcedureMeta \} from '\.\.\/domain\/procedure-meta\.ts';/,
+        /export type BaseContractErrors = MergedErrorMap<Record<never, never>, CommonErrorMap>;/,
         () =>
-          "type NetScriptProcedureMeta = import('../domain/procedure-meta.ts').NetScriptProcedureMeta & { readonly extra?: string };",
+          "export type BaseContractErrors = import('@orpc/contract').MergedErrorMap<{}, CommonErrorMap>;",
       ),
-    violations: ['import() type', 'NetScriptProcedureMeta binding'],
+    violations: ['import() type', 'BaseContractErrors binding'],
   },
   {
     name: 'H-1 rebinding oc to a local wrapper',
@@ -253,14 +251,14 @@ const BASE_CONTRACT_PIN_FIXTURES: readonly PinFixture[] = [
     violations: ['oc binding'],
   },
   {
-    name: 'H-1 rebinding NetScriptProcedureMeta behind a decoy import string',
+    name: 'H-1 rebinding BaseContractErrors behind a decoy declaration string',
     perturb: (source) =>
       source.replace(
-        /import type \{ NetScriptProcedureMeta \} from '\.\.\/domain\/procedure-meta\.ts';/,
+        /export type BaseContractErrors = MergedErrorMap<Record<never, never>, CommonErrorMap>;/,
         () =>
-          "type NetScriptProcedureMeta = { readonly extra?: string };\nconst _decoy = `import type { NetScriptProcedureMeta } from '../domain/procedure-meta.ts';`;",
+          'type BaseContractErrors = { readonly extra?: string };\nconst _decoy = `export type BaseContractErrors = MergedErrorMap<Record<never, never>, CommonErrorMap>;`;',
       ),
-    violations: ['NetScriptProcedureMeta binding'],
+    violations: ['BaseContractErrors binding'],
   },
   {
     name: 'perturbation B2 plus a dead decoy carrying the pinned text',
@@ -280,14 +278,14 @@ const BASE_CONTRACT_PIN_FIXTURES: readonly PinFixture[] = [
     name: 'H-2 default type parameter and object type member in the annotation',
     perturb: (source) =>
       source.replace(
-        /BaseContractMeta\s*>\s*=\s*oc\./,
-        () => 'BaseContractMeta & { readonly probe?: <T = unknown>() => T; }\n> = oc.',
+        /BaseContractErrors\s*>\s*=\s*oc\./,
+        () => 'BaseContractErrors & { readonly probe?: <T = unknown>() => T; }\n> = oc.',
       ),
     violations: [],
   },
 ];
 
-Deno.test('base contract initializer remains pinned to NetScript procedure metadata', async () => {
+Deno.test('base contract initializer remains pinned to the common error map', async () => {
   const source = await Deno.readTextFile(CONTRACT_ASSERTION_BUDGETS[0].file);
 
   assertEquals(baseContractPinViolations(source), []);

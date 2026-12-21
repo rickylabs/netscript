@@ -1,4 +1,5 @@
-import { assertEquals } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
+import { createSmokeProject } from '../../../builders/workspace/smoke-project-factory.ts';
 import { renderedOrderActivity } from './probe-showcase.ts';
 import {
   createAnalyticsSuite,
@@ -60,5 +61,46 @@ Deno.test('the suites of the starters follow init/setup/start without background
       createSuite({ database: 'postgres' }).gates.map((gate) => gate.id),
       gates.filter((gate) => gate !== GATE[`${starter}_DATABASE`]),
     );
+  }
+});
+
+Deno.test('assistant start isolates the local model from provider settings on the host', async () => {
+  const suite = createAssistantSuite();
+  const gate = suite.gates.find((gate) => gate.id === GATE.ASSISTANT_START);
+  assert(gate?.kind === 'command');
+  const options = suite.defaultOptions;
+  const [command, ...args] = gate.command({
+    request: { suiteId: suite.id, options },
+    project: createSmokeProject(options),
+  });
+  assertEquals(command, 'deno');
+  const cwd = await Deno.makeTempDir();
+  try {
+    const providers = {
+      ANTHROPIC_API_KEY: 'fixture',
+      ANTHROPIC_AUTH_TOKEN: 'fixture',
+      ANTHROPIC_OAUTH_TOKEN: 'fixture',
+      OPENAI_API_KEY: 'fixture',
+      OPENROUTER_API_KEY: 'fixture',
+    };
+    await Deno.writeTextFile(
+      cwd + '/deno.json',
+      JSON.stringify({ lock: false, tasks: { 'aspire:start': 'deno run --allow-env check.ts' } }),
+    );
+    await Deno.writeTextFile(
+      cwd + '/check.ts',
+      `for (const key of ${JSON.stringify(Object.keys(providers))}) {
+        if (Deno.env.has(key)) throw new Error(key + ' reached the test app');
+      }
+      if (Deno.env.get('ASSISTANT_BROWSER') !== '1') throw new Error('Browser setting lost');`,
+    );
+    const result = await new Deno.Command(Deno.execPath(), {
+      args,
+      cwd,
+      env: { ...providers, ASSISTANT_BROWSER: '1' },
+    }).output();
+    assert(result.success, new TextDecoder().decode(result.stderr));
+  } finally {
+    await Deno.remove(cwd, { recursive: true });
   }
 });

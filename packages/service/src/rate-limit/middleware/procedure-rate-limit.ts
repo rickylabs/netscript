@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { ErrorMap, ORPCErrorConstructorMap } from '@orpc/contract';
 import { ORPCError } from '@orpc/server';
 import { createPackageLogger, type Logger } from '@netscript/logger';
 import type { Principal } from '../../auth/types.ts';
@@ -45,12 +46,8 @@ export interface ProcedureRateLimitInvocation {
   readonly resHeaders?: Headers;
   /** Request-scoped logger, when available. */
   readonly logger?: Logger;
-  /** Whether the target procedure contract declares `RATE_LIMITED` in its error map. */
-  readonly isRateLimitedDefined: boolean;
-  /** Whether an anonymous denial is a declared procedure error. */
-  readonly isUnauthorizedDefined?: boolean;
-  /** Whether a quota store failure is a declared procedure error. */
-  readonly isServiceUnavailableDefined?: boolean;
+  /** Use the procedure's declared error constructor before telemetry redaction. */
+  readonly errors: ORPCErrorConstructorMap<ErrorMap>;
 }
 
 /** Validated procedure rate-limit stage attached to a service pipeline. */
@@ -132,10 +129,8 @@ export function prepareProcedureRateLimitStage(
         const retryAfter = Math.max(1, Math.ceil((retryTargetMs - now()) / 1000));
         invocation.resHeaders?.set('Retry-After', String(retryAfter));
         throw new ORPCError('RATE_LIMITED', {
-          status: 429,
           message: 'Too many requests',
           data: { retryAfter, limit },
-          defined: invocation.isRateLimitedDefined,
         });
       }
     },

@@ -1,3 +1,4 @@
+import { accessMeta, getAccessMeta } from '@netscript/contracts';
 import { assertEquals } from '@std/assert';
 import { z } from 'zod';
 import { commandBaseContract, throwCommandContractError } from '@netscript/contracts/commands';
@@ -31,7 +32,7 @@ Deno.test('public command consumer composes receipt codecs with opt-in transport
     expectedVersion: 'version',
     idempotencyKey: 'request',
   };
-  const route = commandBaseContract.meta({ access: { authentication: 'required' } })
+  const route = commandBaseContract.meta(accessMeta({ authentication: 'required' }))
     .input(z.object({ id: z.string() })).output(response);
   assertEquals(definition.idempotency.scope(envelope), 'actor');
   assertEquals(
@@ -40,7 +41,7 @@ Deno.test('public command consumer composes receipt codecs with opt-in transport
     )),
     { updated: true },
   );
-  assertEquals(route['~orpc'].meta.access?.authentication, 'required');
+  assertEquals(getAccessMeta(route)?.authentication, 'required');
   const failure: ServiceCommandError = new CommandError({
     kind: 'in_progress',
     retryable: true,

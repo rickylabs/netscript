@@ -5,8 +5,8 @@ import {
   assertNotEquals,
   assertThrows,
 } from 'jsr:@std/assert@^1';
-import { oc } from '@orpc/contract';
-import { baseContract } from '@netscript/contracts';
+import { defineMeta, oc } from '@orpc/contract';
+import { accessMeta, baseContract, policyMeta, routeMeta } from '@netscript/contracts';
 import {
   getMcpMeta,
   mcpMeta,
@@ -153,14 +153,14 @@ Deno.test('mcpMeta: attaches fail-closed metadata while preserving sibling acces
     { src: 'https://cdn.example.com/order.svg', mimeType: 'image/svg+xml', sizes: ['32x32'] },
   ];
   const route = baseContract
-    .route({ method: 'GET', path: '/orders/{id}' })
-    .meta({
-      access: {
+    .meta(routeMeta({ method: 'GET', path: '/orders/{id}' }))
+    .meta(
+      accessMeta({
         authentication: 'required',
         authorization: { scopes: ['orders:read'] },
-      },
-      policy: { cache: 'force-cache' },
-    })
+      }),
+      policyMeta({ cache: 'force-cache' }),
+    )
     .meta(mcpMeta({
       enabled: true,
       name: 'orders_get',
@@ -202,11 +202,11 @@ Deno.test('mcpMeta: attaches fail-closed metadata while preserving sibling acces
 
 Deno.test('mcpMeta: repeated call replaces prior metadata wholesale and clears earlier limits', () => {
   const first = baseContract
-    .route({ method: 'POST', path: '/orders/export' })
-    .meta({
-      access: { authentication: 'required', authorization: { scopes: ['orders:read'] } },
-      policy: { cache: 'no-store' },
-    })
+    .meta(routeMeta({ method: 'POST', path: '/orders/export' }))
+    .meta(
+      accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }),
+      policyMeta({ cache: 'no-store' }),
+    )
     .meta(mcpMeta({
       enabled: true,
       name: 'orders_export_v1',
@@ -246,7 +246,7 @@ Deno.test('mcpMeta: repeated call replaces prior metadata wholesale and clears e
 
 Deno.test('mcpMeta({ ui }): lowers tool ui into _meta.ui and legacy _meta["ui/resourceUri"] with default visibility', () => {
   const route = baseContract
-    .route({ method: 'GET', path: '/whiteboards/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/whiteboards/{id}' }))
     .meta(mcpMeta({
       enabled: true,
       name: 'whiteboard_open',
@@ -275,7 +275,7 @@ Deno.test('mcpMeta({ ui }): lowers tool ui into _meta.ui and legacy _meta["ui/re
 Deno.test('mcpMeta({ ui }): supports app-only visibility, deduplication, mutation isolation, and wholesale replace', () => {
   const mutableVisibility: NetScriptMcpUiToolVisibility[] = ['app', 'app'];
   const first = baseContract
-    .route({ method: 'POST', path: '/whiteboards/{id}/nodes' })
+    .meta(routeMeta({ method: 'POST', path: '/whiteboards/{id}/nodes' }))
     .meta(mcpMeta({
       enabled: true,
       ui: {
@@ -460,18 +460,14 @@ Deno.test('getMcpMeta: returns undefined for unmarked or malformed procedure car
   }
 
   // Procedures whose custom meta type does not declare an `mcp` key must still be accepted.
-  const customTaggedRoute = oc.$meta<{ tags?: string[] }>({}).meta({ tags: ['x'] });
+  const [tags] = defineMeta('tags', (value: string[]) => value);
+  const customTaggedRoute = oc.meta(tags(['x']));
   const customTaggedMcp: NetScriptMcpMeta | undefined = getMcpMeta(customTaggedRoute);
   assertEquals(customTaggedMcp, undefined);
 });
 
 Deno.test('NetScriptMcpMetaPlugin: structural replace contract aligns with mcpMeta shape', () => {
-  const plugin: NetScriptMcpMetaPlugin = {
-    name: 'mcp',
-    init(meta) {
-      return { ...meta, ...mcpMeta({ enabled: true, name: 'orders_list' }) };
-    },
-  };
+  const plugin: NetScriptMcpMetaPlugin = mcpMeta({ enabled: true, name: 'orders_list' });
   const applied = plugin.init({
     access: { authentication: 'required' },
     mcp: { enabled: true, maxResultBytes: 1024 } satisfies NetScriptMcpMeta,
@@ -606,10 +602,10 @@ Deno.test('contracts/mcp: isolatedDeclarations consumer passes under browser lib
         `export const a2uiResource: NetScriptA2uiResourceDescriptor = defineA2uiResource(a2uiInput);`,
         `export const toolUi: NetScriptMcpUiToolMeta = { resourceUri: uiResource.uri, visibility };`,
         `export const config: NetScriptMcpMeta = { enabled: true, name: 'orders_get', annotations, icons: [icon], ui: toolUi };`,
-        `export const applied: { readonly mcp: NetScriptMcpMeta } = mcpMeta(config);`,
-        `export const carrier: NetScriptMcpProcedureCarrier = { '~orpc': { meta: applied } };`,
+        `export const applied: NetScriptMcpMetaPlugin = mcpMeta(config);`,
+        `export const carrier: NetScriptMcpProcedureCarrier = { '~orpc': { meta: applied.init({}) } };`,
         `export const extracted: NetScriptMcpMeta | undefined = getMcpMeta(carrier);`,
-        `export const plugin: NetScriptMcpMetaPlugin = { name: 'mcp', init: (m) => ({ ...m, ...applied }) };`,
+        `export const plugin: NetScriptMcpMetaPlugin = applied;`,
       ].join('\n'),
     );
 
@@ -630,7 +626,7 @@ Deno.test('contracts/mcp: isolatedDeclarations consumer passes under browser lib
       [
         `import { mcpMeta } from '${mcpEntrypoint}';`,
         `export const envValue: string | undefined = Deno.env.get('NETSCRIPT_ENV');`,
-        `export const meta: { readonly mcp: { readonly enabled: boolean } } = mcpMeta({ enabled: true });`,
+        `export const meta = mcpMeta({ enabled: true });`,
       ].join('\n'),
     );
 

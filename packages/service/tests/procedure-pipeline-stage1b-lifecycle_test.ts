@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { assert, assertEquals, assertExists, assertRejects, assertThrows } from '@std/assert';
 import { getRootContext, withContext } from '@netscript/telemetry/context';
 import { context as otelContext, ROOT_CONTEXT, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import {
   createRouterClient,
   eventIterator,
@@ -12,7 +12,7 @@ import {
   withEventMeta,
 } from '@orpc/server';
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import {
   type ActiveAsyncStoreProbe,
   AsyncContextRootCaptureError,
@@ -128,8 +128,8 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
   const entered = Promise.withResolvers<void>();
   const contract = {
     slow: baseContract
-      .route({ method: 'POST', path: '/slow' })
-      .meta({ access: { authentication: 'none' } })
+      .meta(routeMeta({ method: 'POST', path: '/slow' }))
+      .meta(accessMeta({ authentication: 'none' }))
       .output(z.object({ done: z.boolean() })),
   };
   const impl = implement(contract);
@@ -179,7 +179,7 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
 
   const inFlightPromise = started.app.request('/api/rpc/slow', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
     body: JSON.stringify({ json: {} }),
   });
   await entered.promise;
@@ -191,7 +191,7 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
 
   const rejected = await started.app.request('/api/rpc/slow', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
     body: JSON.stringify({ json: {} }),
   });
   assertEquals(rejected.status, 503);
@@ -221,8 +221,8 @@ Deno.test('Stage 1b lifecycle: drain deadline aborts handler signal, runs shutdo
   let dbDisconnected = false;
   const streamContract = {
     hung: baseContract
-      .route({ method: 'GET', path: '/hung' })
-      .meta({ access: { authentication: 'none' } })
+      .meta(routeMeta({ method: 'GET', path: '/hung' }))
+      .meta(accessMeta({ authentication: 'none' }))
       .output(eventIterator(z.object({ seq: z.number().int() }))),
   };
   const impl = implement(streamContract);
@@ -295,8 +295,8 @@ Deno.test('Stage 1b lifecycle: drain deadline aborts handler signal, runs shutdo
   };
   const protectedContract = {
     op: baseContract
-      .route({ method: 'POST', path: '/op' })
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['read'] } } })
+      .meta(routeMeta({ method: 'POST', path: '/op' }))
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['read'] } }))
       .output(z.object({ ok: z.boolean() })),
   };
   const pImpl = implement(protectedContract);
@@ -314,7 +314,11 @@ Deno.test('Stage 1b lifecycle: drain deadline aborts handler signal, runs shutdo
 
   const lateResPromise = startedLate.app.request('/api/rpc/op', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: 'Bearer tok-1' },
+    headers: {
+      'X-NetScript-RPC-Protocol': 'orpc-v2',
+      'content-type': 'application/json',
+      authorization: 'Bearer tok-1',
+    },
     body: JSON.stringify({ json: {} }),
   });
   await authEntered.promise;
@@ -334,8 +338,8 @@ Deno.test('Stage 1b lifecycle: streaming isolates ALS, keeps return() done:false
   });
   const contract = {
     streamEvents: baseContract
-      .route({ method: 'GET', path: '/stream' })
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['orders:read'] } } })
+      .meta(routeMeta({ method: 'GET', path: '/stream' }))
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
       .output(
         eventIterator(
           z.object({

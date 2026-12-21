@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assertEquals, assertNotStrictEquals } from '@std/assert';
 import { os } from '@orpc/server';
 import { createHttpClientLink } from '../../src/client/http-client-link.ts';
@@ -7,7 +8,7 @@ import { resolveTransportPolicy } from '../../src/internal/transport-policy.ts';
 
 function createListContract() {
   return {
-    list: os.route({ method: 'GET', path: '/users/list' }).handler(() => ({
+    list: os.meta(routeMeta({ method: 'GET', path: '/users/list' })).handler(() => ({
       items: [],
     })),
   };

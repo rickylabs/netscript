@@ -69,7 +69,7 @@ Deno.test('invalidation awaits confirmed commit and replay before projecting DEL
     await barrier.reached;
     assertEquals(events, []);
     const busy = await assertRejects(() => handler(request), ORPCError);
-    assertEquals([busy.status, busy.code], [409, 'COMMAND_IN_PROGRESS']);
+    assertEquals(busy.code, 'COMMAND_IN_PROGRESS');
     assertEquals(busy.data, { kind: 'in_progress', retryable: true, retryAfterMs: 0 });
     assertEquals([events, writes], [[], 1]);
     barrier.release();
@@ -183,7 +183,7 @@ Deno.test('bad key mappings preserve success, output failure follows eviction an
       },
     });
     const error = await assertRejects(() => project(invocation), ORPCError);
-    assertEquals([error.status, writes, evictions], [500, 1, 1]);
+    assertEquals([error.code, writes, evictions], ['INTERNAL_SERVER_ERROR', 1, 1]);
     assert(!JSON.stringify(error).includes('private'));
     const typeProbes = () => {
       // @ts-expect-error A raw string is not a cache key.

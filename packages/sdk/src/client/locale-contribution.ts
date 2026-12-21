@@ -75,12 +75,13 @@ function localePartition(
  *
  * @example
  * ```ts
+ * import { routeMeta } from '@netscript/contracts';
  * import { oc } from '@orpc/contract';
  * import { createServiceClient } from '@netscript/sdk/client';
  * import { z } from 'zod';
  *
  * const contract = {
- *   list: oc.route({ method: 'GET' })
+ *   list: oc.meta(routeMeta({ method: 'GET' }))
  *     .input(z.object({}))
  *     .output(z.array(z.string())),
  * };
