@@ -3151,7 +3151,7 @@
       },
       "packages/logger": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@logtape/logtape@2",
           "jsr:@std/assert@1",
           "npm:@orpc/server@^1.17.3"
@@ -3252,7 +3252,7 @@
       },
       "packages/plugin-sagas-core": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -3403,7 +3403,7 @@
       },
       "packages/service": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
@@ -3434,7 +3434,7 @@
       },
       "packages/telemetry": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:@opentelemetry/api@^1.9.1",

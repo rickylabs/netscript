@@ -25,7 +25,7 @@
     "jsr:@fedify/vocab@^2.4.6": "2.4.6",
     "jsr:@fedify/webfinger@^2.4.6": "2.4.6",
     "jsr:@hono/hono@4.12.24": "4.12.24",
-    "jsr:@hono/hono@4.13.23": "4.13.23",
+    "jsr:@hono/hono@5.0.3": "5.0.3",
     "jsr:@logtape/logtape@2": "2.4.2",
     "jsr:@logtape/logtape@^2.2.0": "2.4.2",
     "jsr:@olli/kvdex@^3.6.7": "3.6.7",
@@ -374,8 +374,8 @@
     "@hono/hono@4.12.24": {
       "integrity": "a74a40f06ae6704ddd0e8e576f6da9d34666c3e1e0f5412a2c1ff800ffd092f4"
     },
-    "@hono/hono@4.13.23": {
-      "integrity": "07b50af9a099d01bb8703d1f8c39793ab80952199d5b7c4477e95580efe2eb14"
+    "@hono/hono@5.0.3": {
+      "integrity": "4eb0206bf0450fec6b0801dfb9e8dc31168378ef3b06bcce696074b6614366cf"
     },
     "@logtape/logtape@2.4.2": {
       "integrity": "308d84fb97124e5558a24eb23b94a8909fc60f4b0032e9328905a4264d14886b"
@@ -5424,7 +5424,7 @@
   },
   "workspace": {
     "dependencies": [
-      "jsr:@hono/hono@4.13.23",
+      "jsr:@hono/hono@5.0.3",
       "jsr:@std/assert@1",
       "jsr:@std/http@1",
       "jsr:@std/path@1",
@@ -5735,7 +5735,7 @@
       },
       "packages/logger": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@logtape/logtape@2",
           "jsr:@std/assert@1"
         ],
@@ -5833,7 +5833,7 @@
       },
       "packages/plugin-sagas-core": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -5974,7 +5974,7 @@
       },
       "packages/service": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
@@ -6000,7 +6000,7 @@
       },
       "packages/telemetry": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:@opentelemetry/semantic-conventions@1.45.0"
@@ -6082,7 +6082,7 @@
       },
       "plugins/sagas": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/config@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/kv@0.0.12",
@@ -6109,7 +6109,7 @@
       },
       "plugins/streams": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/aspire@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -6129,7 +6129,7 @@
       },
       "plugins/triggers": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/config@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/kv@0.0.12",
@@ -6155,7 +6155,7 @@
       },
       "plugins/workers": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.23",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/config@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/cron@0.0.12",
