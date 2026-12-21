@@ -6099,6 +6099,7 @@
       },
       "packages/sdk": {
         "dependencies": [
+          "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
           "jsr:@netscript/service@0.0.12",
           "jsr:@standard-schema/spec@1.1.0",
