@@ -34,16 +34,28 @@ export function pgExtension<C extends object, H extends object, D>(
   name: string,
   options: PgExtensionOptions<C, H, D>,
 ): PgExtension<C, H, D> {
-  if (options.schema !== undefined) identifier(options.schema);
-  if (options.version !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(options.version)) {
+  const { schema, version, columns, helpers, dto, kitFilter } = options;
+  if (schema !== undefined) identifier(schema);
+  if (
+    version !== undefined &&
+    (typeof version !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(version))
+  ) {
     throw new TypeError('Invalid extension version.');
   }
+  if (!Array.isArray(kitFilter)) throw new TypeError('Expected a list of extension filters.');
+  for (const record of [columns, helpers]) {
+    if (record === null || typeof record !== 'object' || Array.isArray(record)) {
+      throw new TypeError('Expected an extension member record.');
+    }
+  }
   return Object.freeze({
-    ...options,
     name: identifier(name),
+    schema,
+    version,
+    dto,
     generatesCreateExtension: false as const,
-    columns: Object.freeze({ ...options.columns }),
-    helpers: Object.freeze({ ...options.helpers }),
-    kitFilter: Object.freeze(options.kitFilter.map(identifier)),
+    columns: Object.freeze({ ...columns }),
+    helpers: Object.freeze({ ...helpers }),
+    kitFilter: Object.freeze(Array.from(kitFilter, identifier)),
   });
 }

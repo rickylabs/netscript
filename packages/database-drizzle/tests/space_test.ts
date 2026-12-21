@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { integer, pgSchema, pgTable } from 'drizzle-orm/pg-core';
-import { index, integer as int, sqliteTable } from 'drizzle-orm/sqlite-core';
+import { index, integer as int, sqliteTable, unique } from 'drizzle-orm/sqlite-core';
 import { defineDbSpace, orderSpaces } from '../mod.ts';
 
 Deno.test('forward references require an explicit dependency and a bound target', () => {
@@ -54,4 +54,111 @@ Deno.test('prefixed engines enforce physical names, including indexes and trigge
   assertThrows(() =>
     defineDbSpace('store', { schema: { x: table('items', 'store__idx') }, dialect: 'sqlite' })
   );
+});
+
+Deno.test('composition reads descriptor metadata once and returns only validated snapshots', () => {
+  const space = defineDbSpace('catalog', { schema: {} });
+  const calls = { namespace: 0, dependsOn: 0, views: 0 };
+  const input = {
+    ...space,
+    get namespace() {
+      return ++calls.namespace === 1 ? 'catalog' : 'public';
+    },
+    get dependsOn() {
+      return ++calls.dependsOn === 1 ? [] : ['missing'];
+    },
+    get views() {
+      if (++calls.views !== 1) throw new Error('Read views after validation');
+      return [];
+    },
+    toJSON() {
+      return 'unvalidated';
+    },
+  };
+  const [result] = orderSpaces([input]);
+  assertEquals(result.namespace, 'catalog');
+  assertEquals(result.dependsOn, []);
+  assertEquals(result.views, []);
+  assertEquals(calls, { namespace: 1, dependsOn: 1, views: 1 });
+  assertEquals(Object.isFrozen(result), true);
+  assertEquals(Object.hasOwn(result, 'toJSON'), false);
+  assertThrows(() => orderSpaces([{ ...space, namespace: 'public' }]), TypeError, 'namespace');
+});
+
+Deno.test('adoption only exempts public and requires an explicit boolean', () => {
+  for (const id of ['pg_catalog', 'pg_shadow', 'information_schema']) {
+    assertThrows(() => defineDbSpace(id, { schema: {}, adoptPublic: true }), TypeError, 'Reserved');
+  }
+  assertEquals(defineDbSpace('public', { schema: {}, adoptPublic: true }).namespace, 'public');
+  // @ts-expect-error Verify the boundary for JavaScript callers.
+  assertThrows(() => defineDbSpace('public', { schema: {}, adoptPublic: 'false' }), TypeError);
+});
+
+Deno.test('invalid schema inputs cannot turn into empty spaces', () => {
+  for (const schema of [undefined, null, 42, 'text', [], false]) {
+    // @ts-expect-error The runtime must reject malformed untyped metadata.
+    assertThrows(() => defineDbSpace('catalog', { schema }), TypeError, 'schema');
+  }
+});
+
+Deno.test('physical names are validated without coercion', () => {
+  let calls = 0;
+  const fake = {
+    toString() {
+      calls++;
+      return 'store__valid';
+    },
+  };
+  for (const dialect of ['postgres', 'mssql', 'mysql', 'sqlite', 'turso'] as const) {
+    assertThrows(
+      // @ts-expect-error Deliberately pass a nonstring physical name.
+      () => defineDbSpace('store', { dialect, schema: {}, triggers: [fake] }),
+      TypeError,
+    );
+  }
+  assertEquals(calls, 0);
+});
+
+Deno.test('choose the smallest available ID after every dependency is satisfied', () => {
+  const a = defineDbSpace('a', { schema: {} });
+  const b = defineDbSpace('b', { schema: {}, dependsOn: ['a'] });
+  const c = defineDbSpace('c', { schema: {} });
+  assertEquals(orderSpaces([c, b, a]).map((space) => space.id), ['a', 'b', 'c']);
+});
+
+Deno.test('prefixed spaces also validate named unique constraints and unique columns', () => {
+  const pair = sqliteTable('store__pair', { left: int(), right: int() }, (t) => [
+    unique('outside').on(t.left, t.right),
+  ]);
+  const item = sqliteTable('store__item', { number: int().unique('outside') });
+  for (const table of [pair, item]) {
+    assertThrows(
+      () => defineDbSpace('store', { dialect: 'sqlite', schema: { table } }),
+      TypeError,
+      'scoped',
+    );
+  }
+  const good = sqliteTable('store__valid', { number: int().unique('store__number') });
+  assertEquals(defineDbSpace('store', { dialect: 'turso', schema: { good } }).namespace, 'store__');
+});
+
+Deno.test('space flags and nested options come from one snapshot', () => {
+  let adoptionReads = 0;
+  let rlsReads = 0;
+  const options = {
+    schema: {},
+    get adoptPublic() {
+      return ++adoptionReads === 1;
+    },
+    get rls() {
+      return { enabled: ++rlsReads === 1, extra: true };
+    },
+    migrations: [{ id: '001', sql: 'select 1', digest: '0'.repeat(64), extra: true }],
+  };
+  const space = defineDbSpace('legacy', options);
+  assertEquals(space.namespace, 'public');
+  assertEquals(space.adoptPublic, true);
+  assertEquals(space.rls, { enabled: true });
+  assertEquals(Object.hasOwn(space.migrations[0], 'extra'), false);
+  assertEquals([adoptionReads, rlsReads], [1, 1]);
 });

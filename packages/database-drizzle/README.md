@@ -21,7 +21,13 @@ const ordered = orderSpaces([space]);
 ## Order dependent spaces
 
 Declare every direct dependency. NetScript checks the actual foreign keys and orders
-the spaces before any migration runs.
+the spaces before any migration runs. `orderSpaces` returns frozen snapshots and
+uses the smallest available space ID at each step.
+
+For PostgreSQL, use a schema named after the space. Set `adoptPublic` to `true`
+only when adopting an existing public schema. This allows one space on the target
+to own `public`, including a space named `public`. Names beginning with `pg_` and
+the name `information_schema` remain reserved.
 
 ```ts
 import { defineDbSpace, orderSpaces } from '@netscript/database-drizzle';

@@ -26,3 +26,7 @@ Integrated #3195 at `af62fe718` after `98385e50b`. The only additional functiona
 change for this review is the 50-unit expectation and W2-specific assertions in the
 two doctrine tests. [Reconciliation](worklog.md#slice-1-integration-check) records
 the retest. Generated assets will be regenerated for the eventual six entry points.
+
+The first slice review requested corrections. The [repair](worklog.md#slice-1-review-and-repair)
+has 17 passing tests. Integrate #3190 with the shared helper, review lock and inventory
+changes, verify the resulting head, then require fresh supervisor signoff.

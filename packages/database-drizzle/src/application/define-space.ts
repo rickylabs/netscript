@@ -1,57 +1,72 @@
 import type { DbSpaceDescriptor, SpaceOptions } from '../domain/space.ts';
-import { dependencyOrder, distinct, identifier } from '../domain/order.ts';
+import { dependencyOrder, distinct, identifier, physicalName } from '../domain/order.ts';
 import { pgExtension } from '../domain/extension.ts';
 import { defineView } from '../domain/view.ts';
 import type { SchemaInspector } from '../ports/schema-inspector.ts';
 
 const prefixed = new Set(['sqlite', 'turso', 'mysql']);
 
+function entries<T>(values: readonly T[] | undefined): readonly T[] {
+  if (values === undefined) return [];
+  if (!Array.isArray(values)) throw new TypeError('Expected a list of space metadata.');
+  return values;
+}
+
 function describeSpace<S extends object>(
   id: string,
   options: SpaceOptions<S>,
 ): DbSpaceDescriptor<S> {
   identifier(id);
-  const dialect = options.dialect ?? 'postgres';
+  const { schema, dialect = 'postgres', adoptPublic = false, rls, migrations, views, triggers } =
+    options;
+  if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) {
+    throw new TypeError('Expected a schema object.');
+  }
+  if (typeof adoptPublic !== 'boolean') throw new TypeError('Invalid public adoption flag.');
+  const enabled = rls?.enabled;
+  if (rls !== undefined && typeof enabled !== 'boolean') throw new TypeError('Invalid RLS flag.');
   if (!prefixed.has(dialect) && dialect !== 'postgres' && dialect !== 'mssql') {
     throw new TypeError('Unsupported space dialect.');
   }
+  const extensions = Object.freeze(
+    Array.from(entries(options.extensions), (ext) => pgExtension(ext.name, ext)),
+  );
   if (
     dialect !== 'postgres' &&
-    (options.adoptPublic || options.extensions?.length || options.rls?.enabled)
+    (adoptPublic || extensions.length || enabled)
   ) throw new TypeError('PostgreSQL policy requires PostgreSQL.');
   if (
-    dialect === 'postgres' && !options.adoptPublic &&
-    (id === 'public' || id.startsWith('pg_') || id === 'information_schema')
+    dialect === 'postgres' &&
+    ((id === 'public' && !adoptPublic) || id.startsWith('pg_') || id === 'information_schema')
   ) throw new TypeError('Reserved schema name.');
-  const namespace = options.adoptPublic ? 'public' : prefixed.has(dialect) ? id + '__' : id;
-  const dependsOn = distinct(options.dependsOn ?? []);
+  const namespace = adoptPublic ? 'public' : prefixed.has(dialect) ? id + '__' : id;
+  const dependsOn = distinct(entries(options.dependsOn));
   if (dependsOn.includes(id)) throw new TypeError('A space cannot depend on itself.');
-  const extensions = Object.freeze(
-    (options.extensions ?? []).map((ext) => pgExtension(ext.name, ext)),
-  );
   distinct(extensions.map((ext) => ext.name));
   return Object.freeze({
     id,
     dialect,
     namespace,
     dependsOn,
-    adoptPublic: options.adoptPublic ?? false,
-    schema: Object.freeze({ ...options.schema }),
-    rls: options.rls && Object.freeze({ ...options.rls }),
+    adoptPublic,
+    schema: Object.freeze({ ...schema }),
+    rls: enabled === undefined ? undefined : Object.freeze({ enabled }),
     extensions,
-    views: Object.freeze((options.views ?? []).map((view) => defineView(view.binding, view))),
-    triggers: Object.freeze([...(options.triggers ?? [])]),
-    migrations: Object.freeze((options.migrations ?? []).map((m) => Object.freeze({ ...m }))),
+    views: Object.freeze(Array.from(entries(views), (view) => defineView(view.binding, view))),
+    triggers: Object.freeze(Array.from(entries(triggers))),
+    migrations: Object.freeze(
+      Array.from(entries(migrations), ({ id, sql, digest }) => Object.freeze({ id, sql, digest })),
+    ),
   });
 }
 
 function checkPhysical(space: DbSpaceDescriptor, inspect: SchemaInspector) {
   const names = new Set<string>();
   const register = (name: string) => {
+    physicalName(name);
     if (
-      !/^[a-z][a-z0-9_]{0,62}$/.test(name) ||
-      (prefixed.has(space.dialect) && name === space.namespace + 'ns_migrations') ||
-      (prefixed.has(space.dialect) && !name.startsWith(space.namespace))
+      prefixed.has(space.dialect) &&
+      (name === space.namespace + 'ns_migrations' || !name.startsWith(space.namespace))
     ) throw new TypeError('Incorrectly scoped database object.');
     if (names.has(name)) throw new TypeError('Duplicate physical object.');
     names.add(name);
@@ -80,16 +95,20 @@ export function validateSpace<S extends object>(
   return space;
 }
 
-export function compose<T extends DbSpaceDescriptor>(
-  spaces: readonly T[],
+export function compose<S extends object>(
+  spaces: readonly DbSpaceDescriptor<S>[],
   inspect: SchemaInspector,
-): readonly T[] {
-  for (const space of spaces) {
-    if (describeSpace(space.id, space).namespace !== space.namespace) {
+): readonly DbSpaceDescriptor<S>[] {
+  if (!Array.isArray(spaces)) throw new TypeError('Expected a list of spaces.');
+  // Keep the values checked here even when the input is a generated descriptor with accessors.
+  const snapshots = Array.from(spaces, (space: DbSpaceDescriptor<S>) => {
+    const snapshot = describeSpace(space.id, space);
+    if (snapshot.namespace !== space.namespace) {
       throw new TypeError('Unexpected space namespace.');
     }
-  }
-  const sorted = dependencyOrder(spaces, (s) => s.id, (s) => s.dependsOn);
+    return snapshot;
+  });
+  const sorted = dependencyOrder(snapshots, (s) => s.id, (s) => s.dependsOn);
   const namespaces = new Set<string>();
   const owners = new Map<string, string>();
   const relations = new Map(sorted.map((space) => [space, checkPhysical(space, inspect)]));

@@ -10,7 +10,9 @@ export function defineDbSpace<S extends object>(
   return validateSpace(id, options, inspectSchema);
 }
 
-/** Check references on one target and return dependencies before their consumers. */
-export function orderSpaces<T extends DbSpaceDescriptor>(spaces: readonly T[]): readonly T[] {
-  return compose(spaces, inspectSchema);
+/** Validate one target and return frozen snapshots with dependencies before their consumers. */
+export function orderSpaces<T extends DbSpaceDescriptor>(
+  spaces: readonly T[],
+): readonly DbSpaceDescriptor<T['schema']>[] {
+  return compose<T['schema']>(spaces, inspectSchema);
 }

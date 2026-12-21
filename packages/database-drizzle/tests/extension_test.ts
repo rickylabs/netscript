@@ -24,3 +24,27 @@ Deno.test('one declaration preserves the custom column, helper and DTO without c
     defineDbSpace('accounts', { schema: {}, extensions: [ext], dialect: 'mysql' })
   );
 });
+
+Deno.test('extension configuration is captured once without unrecognized fields', () => {
+  let reads = 0;
+  const options = {
+    columns: {},
+    helpers: {},
+    dto: z.string(),
+    kitFilter: ['citext'],
+    get version() {
+      return ++reads === 1 ? '1.6' : 'invalid value';
+    },
+    toJSON() {
+      return 'unexpected';
+    },
+    ['__proto__']: {},
+    stale: true,
+  };
+  const ext = pgExtension('citext', options);
+  assertEquals(reads, 1);
+  assertEquals(ext.version, '1.6');
+  for (const key of ['toJSON', '__proto__', 'stale']) assertEquals(Object.hasOwn(ext, key), false);
+  // @ts-expect-error Fail closed on malformed input from JavaScript callers.
+  assertThrows(() => pgExtension('citext', { ...options, version: 16 }), TypeError);
+});

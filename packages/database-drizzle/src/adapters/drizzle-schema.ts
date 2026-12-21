@@ -1,4 +1,4 @@
-import { getTableName, getTableSchema, isTable, isView } from 'drizzle-orm';
+import { getTableName, getTableSchema, is, isTable, isView } from 'drizzle-orm';
 import * as pg from 'drizzle-orm/pg-core';
 import * as mysql from 'drizzle-orm/mysql-core';
 import * as sqlite from 'drizzle-orm/sqlite-core';
@@ -10,10 +10,10 @@ import type { PhysicalRelation, SchemaInspector } from '../ports/schema-inspecto
 type Dialect = DbSpaceDescriptor['dialect'];
 
 function tableConfig(dialect: Dialect, table: object) {
-  if (dialect === 'postgres' && table instanceof pg.PgTable) return pg.getTableConfig(table);
-  if (dialect === 'mysql' && table instanceof mysql.MySqlTable) return mysql.getTableConfig(table);
-  if (dialect === 'mssql' && table instanceof mssql.MsSqlTable) return mssql.getTableConfig(table);
-  if ((dialect === 'sqlite' || dialect === 'turso') && table instanceof sqlite.SQLiteTable) {
+  if (dialect === 'postgres' && is(table, pg.PgTable)) return pg.getTableConfig(table);
+  if (dialect === 'mysql' && is(table, mysql.MySqlTable)) return mysql.getTableConfig(table);
+  if (dialect === 'mssql' && is(table, mssql.MsSqlTable)) return mssql.getTableConfig(table);
+  if ((dialect === 'sqlite' || dialect === 'turso') && is(table, sqlite.SQLiteTable)) {
     return sqlite.getTableConfig(table);
   }
   throw new TypeError('Table does not match the selected dialect.');
@@ -35,13 +35,13 @@ function viewConfig(dialect: Dialect, view: ViewDescriptor) {
     ) throw new TypeError('A PostgreSQL view requires security invoker.');
     return config;
   }
-  if (dialect === 'mysql' && binding instanceof mysql.MySqlView) {
+  if (dialect === 'mysql' && is(binding, mysql.MySqlView)) {
     return mysql.getViewConfig(binding);
   }
-  if (dialect === 'mssql' && binding instanceof mssql.MsSqlView) {
+  if (dialect === 'mssql' && is(binding, mssql.MsSqlView)) {
     return mssql.getViewConfig(binding);
   }
-  if ((dialect === 'sqlite' || dialect === 'turso') && binding instanceof sqlite.SQLiteView) {
+  if ((dialect === 'sqlite' || dialect === 'turso') && is(binding, sqlite.SQLiteView)) {
     return sqlite.getViewConfig(binding);
   }
   throw new TypeError('View does not match the selected dialect.');
@@ -57,10 +57,18 @@ export const inspectSchema: SchemaInspector = (space) => {
     const config = tableConfig(space.dialect, value);
     const indexes: string[] = [];
     for (const index of config.indexes) {
-      if (index.config.name) indexes.push(index.config.name);
+      if (index.config.name !== undefined) indexes.push(index.config.name);
       else if (!['postgres', 'mssql'].includes(space.dialect)) {
         throw new TypeError('A prefixed index requires an explicit name.');
       }
+    }
+    // Drizzle keeps table constraints and inline unique columns outside config.indexes.
+    for (const constraint of config.uniqueConstraints) {
+      const name = constraint.getName();
+      if (name !== undefined) indexes.push(name);
+    }
+    for (const column of config.columns) {
+      if (column.isUnique && column.uniqueName !== undefined) indexes.push(column.uniqueName);
     }
     relations.push({
       name: config.name,

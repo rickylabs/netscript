@@ -77,3 +77,24 @@ lint config excludes `.llm/` and reported no targets, so I reran lint with
 `--no-config` on those two files and both passed. The package gate set above passed
 again after integration, including quality and all six descriptor tests.
 The local archive's `slice1-integrated/` contains the logs and checksums.
+
+### Slice 1 review and repair
+
+The initial supervisor review at `54231cc19` returned `FAIL_FIX`. The original
+report is `reviews/slice1-54231cc19.md` in the evidence archive, SHA-256
+`5818940bdd9e235a3adb6fb3c9f88e74fd154fc6433618cf4b7958d2f5c3f35c`.
+
+Eight new tests failed before the repair. A positive control for prefixed SQLite
+view sources passed. The repaired composition path now keeps normalized frozen
+descriptors for the entire sort, ownership check, reference check and return value.
+The view and extension constructors select only declared metadata. The boundary
+rejects invalid scopes, flags, physical names and schema values. Public adoption
+never authorizes a PostgreSQL system name. One adopted space may use the ID `public`.
+The space graph selects the smallest ready ID after each removal. Drizzle entity
+checks now use `is`, and the inspector also checks named unique constraints and
+unique columns.
+
+Two further tests cover nested metadata getters and unique constraints. All 17
+tests, the package check, the three scoped wrappers, doc lint and targeted copy
+checks passed before syncing #3190. The member dry run had already passed on the
+first implementation. Repeat the publication simulation after integration.

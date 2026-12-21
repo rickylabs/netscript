@@ -1,13 +1,22 @@
+/** Physical names may include a dialect's double-underscore space prefix. */
+export function physicalName(name: string): string {
+  if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,62}$/.test(name)) {
+    throw new TypeError('Expected a lower-case physical database name.');
+  }
+  return name;
+}
+
 export function identifier(name: string): string {
-  if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,62}$/.test(name) || name.includes('__')) {
+  if (physicalName(name).includes('__')) {
     throw new TypeError('Expected a lower-case database identifier without double underscores.');
   }
   return name;
 }
 
 export function distinct(names: readonly string[]): readonly string[] {
-  if (new Set(names).size !== names.length) throw new TypeError('Duplicate database identifier.');
-  return Object.freeze(names.map(identifier));
+  const values = Array.from(names, identifier);
+  if (new Set(values).size !== values.length) throw new TypeError('Duplicate database identifier.');
+  return Object.freeze(values);
 }
 
 export function dependencyOrder<T>(
@@ -15,20 +24,19 @@ export function dependencyOrder<T>(
   key: (node: T) => string,
   dependencies: (node: T) => readonly string[],
 ): readonly T[] {
-  const byName = new Map(nodes.map((node) => [key(node), node]));
-  if (byName.size !== nodes.length) throw new TypeError('Duplicate dependency name.');
+  const pending = nodes.map((node) => ({ node, id: key(node), required: dependencies(node) }));
+  if (new Set(pending.map((entry) => entry.id)).size !== pending.length) {
+    throw new TypeError('Duplicate dependency name.');
+  }
+  pending.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const sorted: T[] = [];
   const done = new Set<string>();
-  while (done.size < nodes.length) {
-    const ready = [...byName.keys()].filter((id) =>
-      !done.has(id) &&
-      dependencies(byName.get(id)!).every((dep) => done.has(dep))
-    ).sort();
-    if (!ready.length) throw new TypeError('Missing or circular database dependency.');
-    for (const id of ready) {
-      sorted.push(byName.get(id)!);
-      done.add(id);
-    }
+  while (pending.length) {
+    const index = pending.findIndex((entry) => entry.required.every((dep) => done.has(dep)));
+    if (index === -1) throw new TypeError('Missing or circular database dependency.');
+    const [ready] = pending.splice(index, 1);
+    sorted.push(ready.node);
+    done.add(ready.id);
   }
   return Object.freeze(sorted);
 }

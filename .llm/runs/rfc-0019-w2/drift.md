@@ -22,3 +22,9 @@ keys without upgrading existing package versions. The root lock now records the
 optional Drizzle peers of Better Auth. The runtime graph check must distinguish
 resolved module imports from workspace-wide peer metadata. The existing OpenTelemetry
 and TanStack peer warnings remain. See [scope](supervisor.md) for the commands and paths.
+
+The original `orderSpaces<T>` result promised to preserve extra caller fields, which
+would also preserve mutable accessors. The result now exposes validated
+`DbSpaceDescriptor<T['schema']>` snapshots with the original schema inference.
+The view graph checks declared sources. Only a live adapter can prove catalog
+dependencies and grants, including a tenant filter over a shared materialized view.

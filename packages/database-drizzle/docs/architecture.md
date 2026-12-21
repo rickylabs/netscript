@@ -12,5 +12,8 @@ PostgreSQL spaces own schemas. A target may adopt a single public schema. MySQL,
 Turso and SQLite use table prefixes for naming. Prefixes provide no access control.
 Regular PostgreSQL views must run with the caller's rights. The database adapter
 must check an existing view against the live catalog before serving it to tenants.
+Declared view sources identify dependencies for ordering and invalidation. The
+descriptor cannot prove that a SQL query filters tenant data. A tenant projection
+over a shared materialized view requires a verified filter and explicit grants.
 The extension descriptor carries typed helpers and requirements. The migration
 owner decides which approved extensions to install.

@@ -1,4 +1,6 @@
-import { identifier } from './order.ts';
+import { identifier, physicalName } from './order.ts';
+
+const scopes = new Set(['tenant', 'public', 'cross-tenant']);
 
 /** A source relation whose changes invalidate a view. */
 export interface ViewSource {
@@ -37,17 +39,31 @@ export function defineView<V extends object, D>(
   binding: V,
   options: ViewOptions<D>,
 ): ViewDescriptor<V, D> {
-  if (!options.sources.length) throw new TypeError('A view requires source relations.');
-  if (options.tenantRead && options.scope === 'cross-tenant') {
+  const { dto, scope, existing, securityInvoker, tenantRead, sources, materialized } = options;
+  if (!scopes.has(scope)) throw new TypeError('Unknown view scope.');
+  for (const flag of [existing, securityInvoker, tenantRead]) {
+    if (flag !== undefined && typeof flag !== 'boolean') throw new TypeError('Invalid view flag.');
+  }
+  if (tenantRead && scope === 'cross-tenant') {
     throw new TypeError('Cross-tenant views cannot grant tenant access.');
   }
-  if (options.materialized) identifier(options.materialized.uniqueIndex);
+  if (!Array.isArray(sources)) throw new TypeError('A view requires source relations.');
+  const relations = Array.from(
+    sources,
+    ({ space, table }: ViewSource) =>
+      Object.freeze({ space: identifier(space), table: physicalName(table) }),
+  );
+  if (!relations.length) throw new TypeError('A view requires source relations.');
   return Object.freeze({
-    ...options,
     binding,
-    materialized: options.materialized && Object.freeze({ ...options.materialized }),
-    sources: Object.freeze(
-      options.sources.map(({ space, table }) => Object.freeze({ space: identifier(space), table })),
-    ),
+    dto,
+    scope,
+    existing,
+    securityInvoker,
+    tenantRead,
+    materialized: materialized === undefined ? undefined : Object.freeze({
+      uniqueIndex: identifier(materialized.uniqueIndex),
+    }),
+    sources: Object.freeze(relations),
   });
 }
