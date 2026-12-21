@@ -1,9 +1,9 @@
-/** Serve the documentation while you write. A change to a page needs a new start. */
+/** Refresh the captured search index, redirects, examples and agent files on startup. */
 import { createServer } from 'vite';
-import { assembleSite } from './assemble.ts';
+import { join } from '@std/path';
 import { APP_ROOT } from './app.ts';
+import './build.ts';
 
-await assembleSite();
-const server = await createServer({ root: APP_ROOT });
+const server = await createServer({ root: APP_ROOT, publicDir: join(APP_ROOT, 'dist') });
 await server.listen();
 server.printUrls();

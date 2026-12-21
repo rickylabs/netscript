@@ -1,33 +1,42 @@
 import type { VNode } from 'preact';
-import { receipts } from '../content/benchmarks.ts';
-import { headingId, type Page, textOf } from '../content/page.ts';
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+import { BENCHMARK_PROVENANCE } from '../../../docs/site/comparisons/_two-series-data.ts';
+import { receipts, sections } from '../content/benchmarks.ts';
 import Dashboard from '../islands/Dashboard.tsx';
-import { Markdown } from './markdown.tsx';
-
-/** The headings and method come from the manual, including its stable fragment identifiers. */
-export function Benchmark({ page }: { page: Page }): VNode {
-  const blocks = page.blocks;
-  const sections = blocks.flatMap(({ role, nodes }, i) =>
-    role === 'section' && nodes[0].type === 'heading'
-      ? [{ title: textOf(nodes), id: headingId(nodes[0]), note: textOf(blocks[i + 1].nodes) }]
-      : []
-  );
-  const method = blocks.findIndex((b) => b.role === 'section' && textOf(b.nodes) === 'Method');
+export function Benchmark({ baseUrl }: { baseUrl: string }): VNode {
   return (
-    <article data-benchmarks=''>
+    <article
+      data-charts={resolveDocsUrl(baseUrl, '/docs-ui/charts.css')}
+      data-benchmarks=''
+      data-pagefind-body=''
+      data-pagefind-filter='lane:Concepts'
+    >
       <div class='intro'>
-        <Markdown nodes={blocks[0].nodes} />
-        <Markdown nodes={blocks[1].nodes} />
+        <h1>NetScript benchmarks</h1>
+        <p>
+          Compare the same order API on {receipts.database}{' '}
+          with 64 connections. NetScript-next is a prototype.{' '}
+          <a href={resolveDocsUrl(baseUrl, '/comparisons/benchmarks/#method')}>Method and tables</a>
+        </p>
       </div>
-      <Dashboard data={receipts} sections={sections.slice(0, -1)} />
-      <section class='method'>
+      <Dashboard data={receipts} sections={sections} />
+      <section id='method'>
         <div class='intro'>
-          <Markdown nodes={blocks[method].nodes} />
-          <Markdown nodes={blocks[method + 1].nodes} />
+          <h2>Measurement conditions</h2>
+          <p>
+            The full application adds authentication, validation, rate limiting, Redis, an outbox
+            and OpenTelemetry. The dashboard starts at 2 vCPU. The comparison tables also include
+            Encore with Prisma at 1 vCPU. Those runs lack the detailed dashboard metrics. Each point
+            shows the fastest run in requests per second. Latency uses milliseconds and memory uses
+            MiB.
+          </p>
         </div>
-        <div class='facts'>
-          {blocks.slice(method + 2).map((b) => <Markdown key={b.line} nodes={b.nodes} />)}
-        </div>
+        <p>
+          NetScript-stable ran {receipts.series['netscript-stable'].version}. NetScript-next ran
+          {' '}
+          {receipts.series['netscript-next'].version}. The cold start and Fresh runtime tests ran
+          separately at 1 vCPU. <a href={BENCHMARK_PROVENANCE.repoUrl}>Run receipts</a>
+        </p>
       </section>
     </article>
   );

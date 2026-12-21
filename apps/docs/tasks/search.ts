@@ -2,86 +2,11 @@ import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import type { DocsSiteManifest } from '../../../tools/docs-site/manifest/contract.ts';
 import { close, createIndex } from 'pagefind';
 import { join } from '@std/path';
-import { pageAddress } from '../content/links.ts';
-import { headingId, textOf } from '../content/page.ts';
-import type { Site } from '../content/site.ts';
+import type { Reference } from '../reference/types.ts';
 import type { Hit } from '../client/rank.ts';
 import { checkStudy } from './search-study.ts';
 
-export function entries(site: Site): Hit[] {
-  const hits: Hit[] = [];
-  for (const page of site.pages) {
-    const { title, type, commands, symbols, touches, task, when } = page.frontMatter;
-    const scope =
-      ({ reference: 'Reference', command: 'CLI', concept: 'Concepts' } as Record<string, string>)[
-        type
-      ] ?? 'Guides';
-    const base = pageAddress(site.baseUrl, page.key);
-    let url = base;
-    const add = (kind: Hit['kind'], name: string, summary = task, keywords?: string) => {
-      hits.push({
-        kind,
-        name,
-        summary,
-        url,
-        page: title,
-        scope,
-        keywords,
-      });
-    };
-    add('Title', title, task, task + ' ' + when);
-    for (const command of commands) add('Command', command);
-    const file = (path: string) => {
-      add('File', path);
-      if (path.includes('/')) add('File', path.split('/').at(-1)!);
-    };
-    for (const { path } of touches ?? []) file(path);
-    const headings = new Map<string, string>();
-    for (const { nodes, part } of page.blocks) {
-      for (const node of nodes) {
-        if (node.type === 'heading' && node.depth > 1) {
-          const name = textOf(node.children);
-          url = base + '#' + headingId(node);
-          headings.set(name, url);
-          add('Heading', name);
-        }
-        if (node.type === 'code') {
-          const block = node.data?.block;
-          if (block?.type === 'cases') {
-            for (const item of block.cases) {
-              if (item.error) add('Error', item.error.message, item.error.cause);
-            }
-          }
-          const path = node.data?.notes?.file?.split(' (')[0];
-          if (path && /\.\w+$/.test(path)) file(path);
-          if (node.lang === 'sh' || node.lang === 'bash') {
-            for (const line of node.value.split('\n')) {
-              if (/^(netscript|deno) /.test(line)) add('Command', line);
-            }
-          }
-        }
-      }
-      if (part && 'recovery' in part) {
-        add('Error', textOf(part.recovery.message), textOf(part.recovery.fix));
-      }
-    }
-    if (type === 'reference') {
-      for (const symbol of symbols) {
-        const name = symbol.split('#')[1];
-        url = headings.get(name) ?? base;
-        add('Symbol', name);
-        add('Symbol', symbol);
-      }
-    }
-  }
-  hits.sort((a, b) =>
-    Number(b.scope === 'CLI' || b.scope === 'Reference') -
-    Number(a.scope === 'CLI' || a.scope === 'Reference')
-  );
-  return hits.map((hit) => hit.kind === 'Error' ? { ...hit, scope: 'Errors' } : hit);
-}
-
-// During migration, link to the current docs for topics missing from the preview.
+// Vocabulary readers use for tasks whose title uses different words.
 const topics: Record<string, string> = {
   'quickstart': 'install Deno Docker Aspire command not found starter project',
   'background-processing/workers': 'worker job runs twice retry idempotency delivery guarantees',
@@ -99,144 +24,98 @@ const topics: Record<string, string> = {
   'data-persistence/kv-queues-cron': 'cron queues KV',
   'cli-reference': 'netscript deploy uninstall',
 };
-function cleanMarkdownSummary(raw: string): string {
-  return raw
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^[\s—–-]+(?=\S)/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 220);
-}
 
-function deduplicate(hits: readonly Hit[]): Hit[] {
-  const byKey = new Map<string, Hit>();
-  for (const hit of hits) {
-    const key = `${hit.kind}\0${hit.name}\0${hit.url}`;
-    const existing = byKey.get(key);
-    if (!existing || (!existing.summary && hit.summary)) {
-      byKey.set(key, hit);
-    }
-  }
-  return [...byKey.values()];
-}
-
-function stripQuotes(text: string): string {
-  return text.trim().replace(/^['"]|['"]$/g, '');
-}
-
-export function manifestEntries(manifest: DocsSiteManifest): Hit[] {
-  return manifest.pages.flatMap((page): Hit[] => {
-    if (page.indexingPolicy !== 'index') return [];
-    const url = resolveDocsUrl(manifest.baseUrl, page.logicalUrl);
+export function manifestEntries(manifest: DocsSiteManifest, reference: Reference): Hit[] {
+  const hits: Hit[] = [];
+  const url = (path: string) => resolveDocsUrl(manifest.baseUrl, path);
+  const lanes = new Map(manifest.navigation.navLanes.map((l) => [l.id, l.label]));
+  for (const page of manifest.pages) {
+    if (page.indexingPolicy !== 'index') continue;
+    const key = page.logicalUrl.slice(1, -1);
     const common = {
       page: page.title,
       summary: page.description,
-      scope: page.lane === 'reference' ? 'Reference' : 'Guides',
+      scope: lanes.get(page.lane)!,
+      url: url(page.logicalUrl),
     };
-    const hit: Hit = {
-      ...common,
-      kind: 'Title',
-      name: page.title,
-      url,
-      keywords: topics[page.logicalUrl.slice(1, -1)],
-    };
-    const errors: Hit[] = page.markdownTwin?.content.includes('A task was canceled')
-      ? [{ ...common, kind: 'Error', name: 'A task was canceled', scope: 'Errors', url }]
-      : [];
-    return [
-      hit,
-      ...errors,
-      ...page.headings.filter((h) => h.id && h.level > 1).map((heading): Hit => ({
-        ...common,
-        kind: 'Heading',
-        name: heading.text,
-        url: url + '#' + heading.id,
-      })),
-    ];
-  });
-}
-
-async function currentPages(site: Site): Promise<Hit[]> {
-  const hits: Hit[] = [];
-  const root = new URL('../../../docs/site/', import.meta.url);
-  const current = new URL(site.currentSiteUrl);
-  if (current.pathname.endsWith('/preview/')) current.pathname = current.pathname.slice(0, -8);
-  const address = (key: string) => new URL(key + '/', current).href;
-  for (const [key, keywords] of Object.entries(topics)) {
-    const source = await Deno.readTextFile(
-      new URL(key + (key === 'quickstart' ? '.vto' : '.md'), root),
-    );
-    const page = stripQuotes(/^title: (.+)$/m.exec(source)![1]);
-    const url = address(key);
-    const summary = cleanMarkdownSummary(
-      stripQuotes(/^description: (.+)$/m.exec(source)?.[1] ?? 'Open the current documentation.'),
-    );
+    const text = page.markdownTwin!.content;
+    hits.push({ ...common, kind: 'Title', name: page.title, keywords: topics[key] });
+    if (text.includes('A task was canceled')) {
+      hits.push({ ...common, kind: 'Error', name: 'A task was canceled' });
+    }
+    for (const heading of page.headings) {
+      if (heading.id && heading.level > 1) {
+        hits.push({
+          ...common,
+          kind: 'Heading',
+          summary: page.title,
+          name: heading.text,
+          url: url(page.logicalUrl + '#' + heading.id),
+        });
+      }
+    }
+    // A package can document several import paths on one page. Offer only names in its twin.
+    if (/^reference\/[^/]+$/.test(key)) {
+      const words = new Set(text.match(/[\w$]+/g));
+      const names = new Set<string>();
+      for (const mod of reference.modules) {
+        if ('reference/' + mod.package.split('/')[1] !== key) continue;
+        for (const symbol of mod.names) {
+          if (names.has(symbol.name) || !words.has(symbol.name)) continue;
+          names.add(symbol.name);
+          const section = page.headings.find((h) => h.id && h.text.includes(symbol.name));
+          hits.push({
+            ...common,
+            kind: 'Symbol',
+            name: symbol.name,
+            summary: symbol.description.slice(0, 180) || mod.specifier,
+            url: section ? url(page.logicalUrl + '#' + section.id) : common.url,
+          });
+        }
+      }
+    }
+    if (key === 'reference/cli/commands') {
+      for (const cmd of reference.commands) {
+        if (text.includes(cmd.command)) {
+          hits.push({ ...common, kind: 'Command', name: cmd.command, summary: cmd.description });
+        }
+      }
+    }
+  }
+  for (
+    const [path, title] of [['explore', 'System Explorer'], ['benchmarks', 'NetScript benchmarks']]
+  ) {
     hits.push({
       kind: 'Title',
-      name: page,
-      page,
-      url,
-      summary,
-      keywords,
-      scope: key === 'cli-reference' ? 'CLI' : 'Guides',
-      current: true,
+      name: title,
+      page: title,
+      scope: lanes.get('concepts')!,
+      url: url('/' + path + '/'),
+      summary: title,
     });
-    if (source.includes('A task was canceled')) {
-      hits.push({
-        kind: 'Error',
-        name: 'A task was canceled',
-        page,
-        url,
-        summary: 'Run the start command again.',
-        scope: 'Errors',
-        current: true,
-      });
-    }
   }
   return hits;
 }
 
-async function hasLegacySite(root: URL): Promise<boolean> {
-  try {
-    return (await Deno.stat(root)).isDirectory;
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return false;
-    throw error;
-  }
-}
-
 export async function buildSearch(
-  site: Site,
+  manifest: DocsSiteManifest,
   dist: string,
-  manifest?: DocsSiteManifest,
+  reference: Reference,
 ): Promise<void> {
-  const isPreview = site.preview || new URL(site.baseUrl).pathname.endsWith('/preview/');
-  const legacyRoot = new URL('../../../docs/site/', import.meta.url);
-  // A URL has just one renderer. Never offer a heading from the displaced version.
-  const slice = new Set(site.manifest?.pages.map((p) => p.logicalUrl.slice(1, -1)));
-  const pages = site.pages.filter((p) => !slice.has(p.key));
-  const captured = new Set(pages.map((p) => p.key));
-  const additional = manifest
-    ? manifestEntries({
-      ...manifest,
-      pages: manifest.pages.filter((p) => !captured.has(p.logicalUrl.slice(1, -1))),
-    })
-    : isPreview && await hasLegacySite(legacyRoot)
-    ? await currentPages(site)
-    : [];
-  const index = deduplicate([...entries({ ...site, pages }), ...additional]);
+  const index = manifestEntries(manifest, reference);
   checkStudy(index);
   await Deno.writeTextFile(join(dist, 'search.json'), JSON.stringify(index));
   try {
     const { index: fullText, errors } = await createIndex();
     if (!fullText) throw new Error(errors.join('\n'));
-    const pages = await fullText.addDirectory({ path: dist });
-    if (pages.errors.length || !pages.page_count) {
-      throw new Error('Pagefind could not index ' + dist + ' ' + pages.errors.join('\n'));
+    const paths = new Set(index.filter((hit) => hit.kind === 'Title').map((hit) => hit.url));
+    for (const path of paths) {
+      const logical = path.slice(new URL(manifest.baseUrl).pathname.length);
+      const content = await Deno.readTextFile(join(dist, logical, 'index.html'));
+      const result = await fullText.addHTMLFile({ url: '/' + logical, content });
+      if (result.errors.length) throw new Error(path + ' ' + result.errors.join('\n'));
     }
+    console.log('Pagefind indexed', paths.size, 'pages.', index.length, 'ranked entries.');
     const output = await fullText.writeFiles({ outputPath: join(dist, 'pagefind') });
     if (output.errors.length) throw new Error(output.errors.join('\n'));
   } finally {

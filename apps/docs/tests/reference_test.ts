@@ -5,19 +5,11 @@ import {
   type SurfaceSource,
 } from '../../../.llm/tools/docs/generate-export-surface-corpus.ts';
 import type { CliCommand } from '../../../.llm/tools/docs/cli-command-tree.ts';
-import { writeLlmsIndex } from '../content/agent-files.ts';
-import { writeCopy } from '../content/copies.ts';
-import { Problems } from '../content/problems.ts';
 import { cached, SourceHashes } from '../reference/cache.ts';
-import { checkUses } from '../reference/check-uses.ts';
 import { readCommands } from '../reference/commands.ts';
 import { moduleKey, readModules } from '../reference/modules.ts';
-import { modulePage, referencePages } from '../reference/pages.ts';
 import { reportPackages, writeReport } from '../reference/report.ts';
-import { withReference } from '../reference/site.ts';
-import { generatedPages } from '../tasks/agent-files.ts';
 import type { ModuleRecord } from '../reference/types.ts';
-import { read } from './read-site.ts';
 
 const JOBS = `/**
  * Defines jobs.
@@ -174,129 +166,6 @@ Deno.test('a command record has the address, the usage and the defaults from the
   ]);
 });
 
-Deno.test('a generated page has its facts and links to the written pages that use the module', async () => {
-  const written = await read({ 'guides/jobs.md': page('@netscript/jobs/jobs#defineJob') });
-  const pages = referencePages({ modules, commands: COMMANDS }, {
-    baseUrl: written.baseUrl,
-    sourceUrl: 'https://example.com/source/',
-    pages: written.pages,
-  });
-  assertEquals(pages.map(({ key }) => key), [
-    ...modules.map(({ key }) => key),
-    ...COMMANDS.map(({ key }) => key),
-  ]);
-  const copy = writeCopy(pages[0], written.baseUrl);
-  for (
-    const fact of [
-      '# @netscript/jobs/jobs\n',
-      'defineJob<T extends string>(',
-      'How often the job runs again.',
-      'When the name is empty.',
-      "defineJob('a');",
-      'https://example.com/source/jobs.ts',
-      '(https://example.com/docs/preview/guides/jobs/)',
-    ]
-  ) assertStringIncludes(copy, fact);
-  const commandCopy = writeCopy(pages.find(({ key }) => key === 'reference/cli/db-reset')!, BASE);
-  assertStringIncludes(commandCopy, 'netscript db reset <name> [...tags]');
-  assertStringIncludes(commandCopy, '| `-p, --port <port>` | `8000` | Port of the service');
-  const parentCopy = writeCopy(pages.find(({ key }) => key === 'reference/cli/db')!, BASE);
-  assertStringIncludes(
-    parentCopy,
-    `[\`netscript db reset\`](${BASE}reference/cli/db-reset/)`,
-  );
-});
-
-Deno.test('JSON modules emit a valid JSON import attribute and identifier', () => {
-  const jsonModule: ModuleRecord = {
-    package: '@netscript/fresh-ui',
-    specifier: '@netscript/fresh-ui/contracts.json',
-    key: 'reference/fresh-ui/contracts-json',
-    description: 'Component contracts.',
-    source: { file: 'packages/fresh-ui/contracts.json', line: 1 },
-    names: [{
-      name: 'default',
-      kind: 'variable',
-      description: 'Contracts JSON.',
-      source: { file: 'packages/fresh-ui/contracts.json', line: 1 },
-      forms: [{
-        signature: 'const contracts: object;',
-        parameters: [],
-        options: [],
-        members: [],
-        errors: [],
-      }],
-      examples: [],
-    }],
-  };
-  const copy = writeCopy(
-    modulePage(jsonModule, {
-      baseUrl: BASE,
-      sourceUrl: 'https://example.com/source/',
-      pages: [],
-    }),
-    BASE,
-  );
-  assertStringIncludes(
-    copy,
-    "import contracts from '@netscript/fresh-ui/contracts.json' with { type: 'json' };",
-  );
-  assertEquals(copy.includes('contracts.json }'), false);
-});
-
-Deno.test('generatedPages keeps records sharing a written address under /exports', async () => {
-  const written = await read({ 'reference/jobs/jobs.md': page('@netscript/jobs/jobs#defineJob') });
-  const pages = generatedPages(written, { modules, commands: COMMANDS, refreshed: 0 });
-  const full = pages.find(({ key }) => key === 'reference/jobs/jobs/exports');
-  assertEquals(full?.frontMatter.title, '@netscript/jobs/jobs (all exports)');
-});
-
-const BASE = 'https://example.com/docs/preview/';
-
-function page(symbol: string, command = 'netscript db reset --port 1'): string {
-  return `---
-type: guide
-title: Run a job
-status: shipped
-task: Run a job
-when: A request is too short
-symbols: ["${symbol}"]
-commands: ["${command}"]
-touches:
-  - { path: workers/jobs/send.ts, ownership: yours }
----
-`;
-}
-
-Deno.test('front matter that names a missing symbol or command is an error with its line', async () => {
-  const messages = async (symbol: string, command?: string): Promise<string> => {
-    const { pages } = await read({ 'guides/jobs.md': page(symbol, command) });
-    const problems = new Problems();
-    checkUses(pages, { modules, commands: COMMANDS }, () => 7, problems);
-    try {
-      problems.stopIfAny();
-      return '';
-    } catch (error) {
-      return String(error);
-    }
-  };
-  assertEquals(await messages('@netscript/jobs/jobs#defineJob'), '');
-  assertEquals(await messages('@netscript/jobs/jobs#defineJob', 'deno task dev'), '');
-  const place = 'docs/content/guides/jobs.md:7 ';
-  assertStringIncludes(
-    await messages('@netscript/jobs/jobs#defineTask'),
-    `${place}The module "@netscript/jobs/jobs" has no export "defineTask".`,
-  );
-  assertStringIncludes(
-    await messages('@netscript/tasks#defineJob'),
-    `${place}The symbol "@netscript/tasks#defineJob" names no published module.`,
-  );
-  assertStringIncludes(
-    await messages('@netscript/jobs/jobs#defineJob', 'netscript database reset'),
-    `${place}The CLI has no command "netscript database reset".`,
-  );
-});
-
 Deno.test('a record is read again when its package or a package that it imports changes', async () => {
   const root = await Deno.makeTempDir({ prefix: 'netscript-docs-cache-' });
   const write = async (path: string, text: string) => {
@@ -338,72 +207,4 @@ Deno.test('a record is read again when its package or a package that it imports 
   } finally {
     await Deno.remove(root, { recursive: true });
   }
-});
-
-Deno.test('a written command keeps its address and the full record has a separate page', async () => {
-  const site = await read({ 'reference/cli/db-reset.md': page('@netscript/jobs/jobs#defineJob') });
-  const pages = generatedPages(site, { modules, commands: COMMANDS, refreshed: 0 });
-  const generated = pages.find((p) => p.key === 'reference/cli/db-reset/generated');
-  assertEquals(Boolean(generated), true);
-  const next = generated!.blocks.find((block) => block.role === 'next');
-  assertEquals(
-    next?.part && 'related' in next.part ? next.part.related.map(({ url }) => url) : [],
-    ['/docs/preview/reference/cli/db-reset/'],
-  );
-  const parent = pages.find((p) => p.key === 'reference/cli/db')!;
-  assertStringIncludes(writeCopy(parent, BASE), BASE + 'reference/cli/db-reset/)');
-});
-
-Deno.test('withReference separates @netscript/cli modules from CLI commands', async () => {
-  const site = await read({ 'reference/cli/db-reset.md': page('@netscript/jobs/jobs#defineJob') });
-  const cliModule: ModuleRecord = {
-    package: '@netscript/cli',
-    specifier: '@netscript/cli/testing',
-    key: 'reference/cli/testing',
-    description: 'CLI test helpers.',
-    source: { file: 'packages/cli/src/testing.ts', line: 1 },
-    names: [],
-  };
-  const generated = generatedPages(site, {
-    modules: [...modules, cliModule],
-    commands: COMMANDS,
-    refreshed: 0,
-  });
-  const combined = withReference(
-    { ...site, contents: [{ title: 'Reference', groups: [] }] },
-    generated,
-    'https://example.com/source/',
-  );
-  const reference = combined.contents.find((section) => section.title === 'Reference')!;
-  const cliCommands = reference.groups.find((group) => group.title === 'CLI')!;
-  const cliModules = reference.groups.find((group) => group.title === '@netscript/cli')!;
-  assertEquals(
-    cliCommands.pages.some(({ key }) => key === 'reference/cli/testing'),
-    false,
-  );
-  assertEquals(
-    cliModules.pages.map(({ key }) => key),
-    ['reference/cli/testing'],
-  );
-  const index = writeLlmsIndex({
-    baseUrl: BASE,
-    version: '1.0.0',
-    pages: [],
-    reference: [{
-      key: 'design-system/components',
-      file: 'packages/fresh-ui/registry.json',
-      replaces: [],
-      frontMatter: {
-        type: 'reference',
-        title: 'Components',
-        status: 'shipped',
-        task: 'Browse the Fresh UI components',
-        when: 'You want to choose a component',
-        symbols: [],
-        commands: [],
-      },
-      blocks: [],
-    }],
-  });
-  assertStringIncludes(index, '## Components\n\nYou want to browse or use a Fresh UI component:');
 });

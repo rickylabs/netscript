@@ -1,179 +1,189 @@
-/* The text of the documentation, on the roles of the theme. */
-
-:root {
-  /* The width of the notes, the space between text and notes, and the two title sizes of a phone
-     have no role in the theme. */
-  --docs-notes: 22.5rem;
-  --docs-text: calc(var(--ns-prose-measure) + var(--ns-space-4));
-  --docs-contents: var(--ns-sidebar-width);
-  --docs-page: var(--ns-page-padding-x);
-
-  scroll-padding-top: calc(var(--docs-header) + var(--ns-space-6));
-}
-
-*,
-*::before,
-*::after {
+* {
   box-sizing: border-box;
 }
-
-body {
-  margin: 0;
+:root {
+  --docs-topbar-height: 56px;
+  --ink: var(--ns-border-control);
+  --line: 1px solid var(--ns-border);
+  scroll-padding-top: 78px;
   background: var(--ns-bg);
   color: var(--ns-fg);
-  font: var(--ns-weight-body) var(--ns-prose-body-size) / var(--ns-prose-body-line)
-    var(--ns-font-sans);
-  -webkit-text-size-adjust: 100%;
+  font: 16px/1.55 'Host Grotesk',sans-serif;
 }
-
-:is(h1, h2, h3, p, ul, ol, dl, dd, pre, blockquote, fieldset) {
+body {
   margin: 0;
-  padding: 0;
 }
-
-:is(h1, h2, h3, strong, dt) {
-  font-weight: var(--ns-weight-heading);
-}
-
-:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol) {
-  list-style: none;
-}
-
-a {
-  color: var(--ns-depth-link);
-  text-decoration: underline 1.5px var(--ns-link-underline);
-  text-underline-offset: 4px;
-}
-
-a:hover {
-  text-decoration-color: currentColor;
-}
-
-:is(nav, header, footer, .docs-page-bar) a {
-  text-decoration: none;
-}
-
-:focus-visible {
-  outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-  outline-offset: var(--ns-focus-ring-offset);
-}
-
-/* These get the focus from a link and take no key. */
-:is(main, footer, h2, h3):focus {
-  outline: none;
-}
-
-code,
-pre {
-  font-family: var(--ns-font-mono);
-  font-variant-ligatures: none;
-  letter-spacing: -0.01em;
-}
-
-code {
-  overflow-wrap: anywhere;
-  font-size: 0.94em;
-}
-
-/* A word with a hyphen, such as `--reset`, stays on one line. */
-code:not(pre > *) > span {
-  white-space: nowrap;
-}
-
-pre {
-  overflow-x: auto;
-}
-
-pre code {
-  font-size: inherit;
-}
-
-.docs-builder input[type=radio] {
-  appearance: none;
-}
-
 button,
-input {
+input,
+select {
   font: inherit;
+  color: inherit;
 }
-
+summary,
+button {
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+a:hover {
+  color: var(--ns-brand);
+}
+:focus-visible {
+  outline: 2px solid var(--ns-fg);
+  outline-offset: 3px;
+}
+.docs-skip:not(:focus),
+.ns-sr-only,
 .docs-sr {
   position: absolute;
+  clip-path: inset(50%);
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
-
-.docs-skip {
-  position: absolute;
-  z-index: var(--ns-z-modal);
-  left: var(--ns-space-4);
-  padding: var(--ns-space-2) var(--ns-space-4);
+.docs-logo {
+  display: block;
+  fill: var(--ns-fg);
+  width: 136px;
+}
+.docs-logo__sides {
+  fill: var(--ns-brand);
+}
+.docs-bar,
+.docs-tools,
+.docs-tools button,
+.docs-lanes {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.docs-bar,
+.manifest-shell header[data-scope=top-bar] {
+  border-bottom: 1px solid var(--ink);
+  height: var(--docs-topbar-height);
+  padding-inline: 2vw;
   background: var(--ns-bg);
-  font-size: var(--ns-text-body);
-  translate: 0 -200%;
 }
-
-.docs-skip:focus {
-  translate: 0 var(--ns-space-2);
+.docs-bar {
+  justify-content: space-between;
 }
-
-.docs-banner {
-  padding: var(--ns-space-2) var(--docs-page);
-  border-bottom: 1px solid var(--ns-border);
-  background: var(--ns-surface);
-  font-size: var(--ns-text-small);
-  line-height: var(--ns-leading-small);
+.docs-lanes {
+  font-size: 14px;
+  font-weight: 500;
+  margin-inline: 2vw;
+  gap: 1.4vw;
 }
-
-/* The sides of a raised part, as `styles/netscript/surface-styles.css` draws them for a card. */
-.docs-raised {
-  --side: 3px;
-  position: relative;
+.docs-lanes a {
+  text-decoration: none;
 }
-
-.docs-raised::before,
-.docs-raised::after {
-  content: '';
+.docs-lanes [aria-current],
+.docs-menu [aria-current] {
+  text-decoration: underline 2px var(--ns-brand);
+  text-underline-offset: 6px;
+}
+.docs-tools {
+  gap: 8px;
+}
+.docs-tools button {
+  border: 1px solid var(--ink);
+  height: 34px;
+  background: var(--ns-bg);
+  padding: 8px;
+  gap: 8px;
+  font-size: 14px;
+}
+.docs-tools button:hover {
+  background: var(--ns-container);
+}
+.docs-tools kbd {
+  font: 12px 'Fragment Mono',monospace;
+  margin-left: 24px;
+}
+[data-scheme=dark] [data-theme-button] svg:first-child,
+[data-scheme=light] [data-theme-button] svg:last-child,
+.docs-mobile,
+.docs-mobile-toc,
+html:not(.enhanced) :is(.docs-tools,.js-only) {
+  display: none;
+}
+.docs-wide main {
+  max-width: 1440px;
+  margin: auto;
+  padding: 36px 4vw 90px;
+  min-width: 0;
+}
+.docs-wide main:has([data-benchmarks]) {
+  padding: 0;
+}
+.docs-wide .manifest-reader > aside {
+  margin-block: 36px;
+}
+.docs-wide .manifest-reader > aside :is(strong,nav) {
+  display: none;
+}
+.docs-wide .docs-breadcrumb {
+  display: none;
+}
+.docs-menu ul {
+  list-style: none;
+  padding-left: 1em;
+}
+.docs-menu a {
+  display: block;
+}
+.docs-menu a,
+.docs-menu summary {
+  padding: 6px;
+  text-decoration: none;
+}
+.docs-menu .docs-lanes {
+  flex-wrap: wrap;
+}
+.docs-mobile > details[open] {
   position: absolute;
-  left: calc(-3px - var(--side));
-  pointer-events: none;
-  background: var(--docs-left, var(--ns-depth-left-quiet));
+  background: var(--ns-bg);
+  border: 1px solid var(--ink);
+  inset: 0 0 auto;
+  z-index: 20;
+  padding: 16px;
 }
-
-.docs-raised::before {
-  top: 1px;
-  width: var(--side);
-  height: calc(100% + var(--side));
-  clip-path: polygon(100% 0, 100% calc(100% - var(--side)), 0 100%, 0 var(--side));
+dialog[data-scope=sheet] [data-part=close] {
+  display: block;
+  margin: 12px 16px 0 auto;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ns-bg);
+  padding: 4px 12px;
 }
-
-.docs-raised::after {
-  top: calc(100% + 3px);
-  left: calc(-1px - var(--side));
-  width: calc(100% + var(--side));
-  height: var(--side);
-  background: var(--docs-bottom, var(--ns-depth-bottom-quiet));
-  clip-path: polygon(var(--side) 0, 100% 0, calc(100% - var(--side)) 100%, 0 100%);
+.docs-mobile dialog,
+.docs-mobile-toc dialog {
+  background: var(--ns-bg);
+  color: var(--ns-fg);
+  border: 1px solid var(--ink);
+  margin: auto auto 0;
+  width: 100%;
+  max-height: 80dvh;
+  overflow: auto;
 }
-
-@media (max-width: 1199px) {
-  :root {
-    --docs-contents: 13rem;
+@media (max-width:1100px) {
+  .docs-mobile {
+    display: block;
   }
-}
-
-@media (max-width: 767px) {
-  :root {
-    --docs-page: var(--ns-space-4);
+  :is(.docs-bar,.ns-dashboard__topbar-start) > .docs-lanes {
+    display: none;
   }
-}
-
-@media (forced-colors: active) {
-  .docs-raised::before,
-  .docs-raised::after {
-    content: none;
+  .docs-tools :is(span,kbd) {
+    display: none;
+  }
+  .docs-logo {
+    width: 116px;
+  }
+  .docs-tools {
+    margin-left: auto;
+  }
+  .docs-wide main {
+    padding-top: 20px;
   }
 }

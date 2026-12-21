@@ -108,18 +108,12 @@ path	class	owner	disposition
 .llm/tools/validation/fixtures/aspire-surface-manifest.tsv	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/validation/fresh-ui-quality_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
-apps/docs/components/drawings/architecture.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
-apps/docs/components/explorer.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/explorer-graph.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
-apps/docs/content/explorer-paths.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
-apps/docs/README.md	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.json	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
-apps/docs/tests/architecture_test.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tests/read-site.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
-apps/docs/tests/site_test.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 CONTRIBUTING.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
 deno.json	root-config	S1/S13	task wiring for check:aspire-version-parity (S1) and phase-2 flip (S13)
 docs/architecture/doctrine/03-base-and-derived-classes.md	doc:doctrine	archival	exempt — doctrine changes need their own run

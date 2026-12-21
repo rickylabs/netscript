@@ -123,11 +123,11 @@ async function verifyApp(temp: string) {
   for (
     const name of [
       'components/logo.tsx',
-      'components/frame.tsx',
+      'components/manifest-article.tsx',
       'components/layout.tsx',
       'assets/docs.css',
       'assets/article.css',
-      'assets/frame.css',
+      'assets/code.css',
       'theme.json',
     ]
   ) {
@@ -135,7 +135,7 @@ async function verifyApp(temp: string) {
     owned.set(name, content);
     await Deno.writeTextFile(join(app, name), content);
   }
-  const custom = '\n.docs-layout { grid-template-columns: 1fr 16rem; }\n';
+  const custom = '\n.manifest-reader { grid-template-columns: 1fr 16rem; }\n';
   await Deno.writeTextFile(join(app, 'assets/styles.css'), custom, { append: true });
   for (const args of [[], ['--only', 'theme,font']]) {
     await cli(

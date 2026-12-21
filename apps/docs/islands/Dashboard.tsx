@@ -87,6 +87,21 @@ function stackSwitch(m: Model, current: number, change: (i: number) => void) {
   );
 }
 export default function Dashboard({ data, sections }: Props): VNode {
+  useEffect(() => {
+    // Jumping straight to a lower chart must also load the remaining chart styles.
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = document.querySelector<HTMLElement>('[data-charts]')!.dataset.charts!;
+      document.head.append(link);
+    }, { rootMargin: '160px' });
+    for (const panel of document.querySelectorAll('.dashboard .panel:not(.hero)')) {
+      observer.observe(panel);
+    }
+    return () => observer.disconnect();
+  }, []);
   const [state, set] = useState(defaults),
     [filters, open] = useState(false),
     [ready, activate] = useState(false);
