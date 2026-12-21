@@ -51,3 +51,7 @@ independent signoff before the slice 2 push. The draft still carries slice 1.
 The [slice 2 supervisor verdict](slice-2-review.md) is PASS on `cf9ab7737`.
 Both docs jobs on `156c2fe23` failed on a missing System map node. Correct the
 map inventory and exercise both gates before updating the draft.
+
+The [System map repair](worklog.md#docs-explorer-repair) follows the approved
+slice without modifying the reviewed package. The local Pages preview and Utility
+browser results must be reconciled separately from hosted CI.

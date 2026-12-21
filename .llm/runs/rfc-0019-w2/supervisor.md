@@ -45,3 +45,13 @@ The separate doctrine tests failed three assertions against the old 49-unit inve
 Update the exact denominator in `.llm/tools/fitness/check-doctrine{,-docs}_test.ts`
 and explicitly require the W2 package and its Archetype 2 assignment. Keep live
 enumeration and the CLI nested-workspace exclusion intact.
+
+### Docs CI repair after slice 1
+
+Both jobs in Pages run 50836220334 failed when `buildExplorer` enumerated
+`@netscript/database-drizzle`. Add its row and network position in
+`apps/docs/content/explorer-graph.ts`. Update the two exact map counts in
+`tools/fresh-ui-browser/docs-tests/explorer.spec.ts` and exercise the new node
+by name. This preserves the missing-position failure, keeps the old MySQL
+adapter reference-only and requires 49 visible nodes. Coordinate both paths
+with the Docs lane. The CI workflow, thresholds and dependencies stay unchanged.

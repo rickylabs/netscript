@@ -78,9 +78,11 @@ test('read, select, compare and share a path', async ({ page }) => {
   await page.getByLabel('Scenario').selectOption('polyglot-task');
   await expect(page.getByText('Key exports')).toBeVisible();
   await button(page, 'System map').click();
-  await expect(page.getByText('48 on map', { exact: false })).toBeVisible();
+  await expect(page.getByText('49 on map', { exact: false })).toBeVisible();
   if (!phone) {
-    await expect(page.locator('svg [aria-label^="@netscript/"]')).toHaveCount(48);
+    await expect(page.locator('svg [aria-label^="@netscript/"]')).toHaveCount(49);
+    await button(page, '@netscript/database-drizzle').click();
+    await expect(page.locator('.inspector h2')).toHaveText('database-drizzle');
     await button(page, '@netscript/service').click();
     await expect(page.locator('.inspector h2')).toHaveText('service');
     await expect(page.locator('.inside')).toHaveCSS('max-height', 'none');

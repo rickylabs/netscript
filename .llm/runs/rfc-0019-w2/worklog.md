@@ -196,3 +196,19 @@ additional paths. Keep those checks in the remaining consumer verification.
 The draft at `156c2fe23` had zero unanswered threads. Its three required jobs were
 skipped. Two additional jobs failed, both at the docs explorer's missing package
 position. This needs a separate docs repair before the next push.
+
+### Docs explorer repair
+
+The [Pages build](https://github.com/rickylabs/netscript/actions/runs/50836220334/job/156896933571)
+and [Utility browser job](https://github.com/rickylabs/netscript/actions/runs/50836220334/job/156896933636)
+both stopped at the same `buildExplorer` assertion on `156c2fe23`. The explorer
+requires two coordinates for every package that appears on the map. Add the
+new package to the execution and durability band and its corresponding network
+cluster. Keep all existing entries and the explicit placement requirement.
+The browser test checks 49 mapped modules, selects the Drizzle node and verifies
+its inspector before continuing the previous service and network assertions.
+
+The browser check, lint and format wrappers passed. The docs app's 185 unit tests,
+the 31 database package tests, both database entry points, exports drift, snippets,
+utility tokens, caveats and 54,092 site links passed locally. Verify the end-to-end
+preview and browser results on this repair before pushing.
