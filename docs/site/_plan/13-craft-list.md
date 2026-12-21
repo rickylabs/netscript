@@ -1,5 +1,10 @@
 # 13. Craft list for the documentation design
 
+> [!NOTE]
+> [RFC 0028](../../../rfcs/0028-fresh3-docs-platform-and-architecture.md) (#3192) supersedes the
+> commitments to rewrite the documentation in `docs/content/`. This list preserves the research and
+> historical measurements.
+
 Forty improvements, each with a condition that a person or a script can check.
 
 | State        | Meaning                                                                                                  |

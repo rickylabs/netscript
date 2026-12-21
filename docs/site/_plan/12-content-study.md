@@ -1,5 +1,10 @@
 # 12. Content study: how to explain each part of NetScript
 
+> [!NOTE]
+> [RFC 0028](../../../rfcs/0028-fresh3-docs-platform-and-architecture.md) (#3192) supersedes the
+> commitments to rewrite the documentation in `docs/content/`. This study preserves the research and
+> historical measurements.
+
 This study decides, part by part, what each documentation page must say, which code proves it, and
 which picture helps. It is for the people who write, design and build the next site.
 

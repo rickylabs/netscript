@@ -1,5 +1,10 @@
 # 16. Building the new documentation site
 
+> [!NOTE]
+> [RFC 0028](../../../rfcs/0028-fresh3-docs-platform-and-architecture.md) (#3192) supersedes the
+> commitments to rewrite the documentation in `docs/content/`. This plan preserves the research and
+> historical measurements.
+
 This plan turns the [design system](./15-design-system.md) and the finished pages into the
 documentation for the next minor release of NetScript, called the release below. The
 [docs RFC](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md) defines the pages,

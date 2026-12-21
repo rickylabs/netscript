@@ -1,7 +1,8 @@
 ---
 rfc: 0026
 title: New NetScript documentation
-status: Accepted
+status: Superseded
+superseded-by: 0028
 authors: ['@rickylabs']
 created: 2026-12-15
 accepted: 2026-12-19
@@ -10,6 +11,12 @@ target-milestone: Docs & Quality
 ---
 
 # New NetScript documentation
+
+> [!NOTE]
+> [RFC 0028](0028-fresh3-docs-platform-and-architecture.md) (#3192) superseded this RFC on
+> 2026-12-21. `docs/site/` remains the permanent source of truth. In Phase 1, Fresh 3 in
+> `apps/docs/` must reproduce its content 1:1. Phase 2 evolves the documentation architecture in
+> `docs/site/`.
 
 ## Summary
 
