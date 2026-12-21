@@ -79,3 +79,7 @@ independent recheck. The original decision covers the earlier head only.
 `6a0f07df5` and `b51e88df2`. All 46 package tests passed. The [local Utility
 suite](worklog.md#full-utility-browser-result) passed separately on the map repair.
 Require supervisor approval on the revised slice before updating the draft.
+
+[Slice 3 signoff](slice-3-review.md) passed at `ca749f711`.
+Continue with the migration and Kit slice in [the approved plan](plan.md#ordered-commit-slices).
+Full W2 evaluation and hosted merge gates remain open.

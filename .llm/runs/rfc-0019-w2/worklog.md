@@ -352,3 +352,13 @@ Local `slice3-recheck/SHA256SUMS` covers 39 files including the failing
 example, native assignment and phase tests, the workspace control and the
 direct probe. SHA-256 `ef5664f14bb897181b41f3cf5f0831ce7b8b1a7c2376188a744634c5799cd3ce`.
 The new review covers this repair on top of the initial slice decision.
+
+### Slice 3 signoff
+
+The [independent supervisor recheck](slice-3-review.md) passed on `ca749f711`.
+The recheck verified the corrected types, nine examples, hook edge cases,
+telemetry boundaries, generation diff and all 39 archive checksums. The
+embedded PostgreSQL distribution is `18.6.0-beta.19`. Its actual server
+reports `180006`. The member check and all 46 tests passed once more before
+recording this decision. The draft's thread gate reported zero unanswered.
+Only this run changes in the signoff commit. Proceed to slice 4.
