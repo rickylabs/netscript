@@ -42,6 +42,8 @@ export interface ResolvedTransportCacheGroup<
 
 /** Package-private transport policy consumed by every SDK client transport. */
 export interface ResolvedTransportPolicy {
+  readonly timeout?: number;
+  readonly streamingTimeout?: number;
   /** Resolve one immutable decision for a logical call epoch. */
   readonly resolveCall: (
     path: readonly string[],
@@ -80,6 +82,8 @@ function isSdkClientHttpMethod(value: unknown): value is SdkClientHttpMethod {
 }
 
 interface ValidatedTransportPolicy {
+  readonly timeout?: number;
+  readonly streamingTimeout?: number;
   readonly method?: (
     options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0],
   ) => unknown;
@@ -87,8 +91,20 @@ interface ValidatedTransportPolicy {
 
 function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPolicy> {
   if (value === undefined) return Object.freeze({});
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== 'method')) {
-    throw new TypeError('SDK transportPolicy must contain only the optional method override');
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some((key) => !['method', 'timeout', 'streamingTimeout'].includes(key))
+  ) {
+    throw new TypeError('SDK transportPolicy accepts only method, timeout and streamingTimeout');
+  }
+  function duration(name: string, ms: unknown): number | undefined {
+    if (ms === undefined) return;
+    if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 1 || ms > 2_147_483_647) {
+      throw new RangeError(
+        `SDK transportPolicy.${name} must be an integer between 1 and 2147483647 milliseconds`,
+      );
+    }
+    return ms;
   }
   const candidate = value.method;
   if (candidate !== undefined && typeof candidate !== 'function') {
@@ -98,7 +114,11 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
     ? (options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0]): unknown =>
       Reflect.apply(candidate, value, [options])
     : undefined;
-  return Object.freeze({ ...(method === undefined ? {} : { method }) });
+  return Object.freeze({
+    timeout: duration('timeout', value.timeout),
+    streamingTimeout: duration('streamingTimeout', value.streamingTimeout),
+    ...(method === undefined ? {} : { method }),
+  });
 }
 
 function isOrpcContractRouter(value: unknown): value is ORPCAnyContractRouter {
@@ -191,6 +211,8 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
 
   return Object.freeze({
     resolveCall,
+    timeout: configuredPolicy.timeout,
+    streamingTimeout: configuredPolicy.streamingTimeout,
     method: (call: ResolvedCallTransportPolicy): SdkClientHttpMethod => call.method,
     fallbackMethod: 'POST',
     maxUrlLength: 2083,

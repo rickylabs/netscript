@@ -128,6 +128,7 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
       toFileUrl(join(ROOT, 'packages/fresh-ui/interactive.ts')).href,
     // Deno cannot resolve npm: subpaths through a trailing-slash import-map prefix.
     '@orpc/client/message-port': `npm:@orpc/client@${root.catalog['@orpc/client']}/message-port`,
+    '@orpc/client/plugins': `npm:@orpc/client@${root.catalog['@orpc/client']}/plugins`,
     '@netscript/sdk/desktop': toFileUrl(join(ROOT, 'packages/sdk/src/desktop/mod.ts')).href,
     '@netscript/sdk/auto-update': toFileUrl(join(ROOT, 'packages/sdk/src/auto-update/mod.ts')).href,
     // Builder screens import copied components by the same path a scaffolded app uses.

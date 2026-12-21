@@ -44,6 +44,12 @@ export interface RpcWiringOptions {
   cors?: RPCHandlerConfig['cors'];
   /** Set false when callers must send queries by POST. */
   allowGetRpc?: boolean;
+  /** Abort a streaming procedure when the consumer disconnects. Defaults to true. */
+  signalSync?: boolean;
+  /** Milliseconds until the call returns a result or a stream. Disabled by default. */
+  timeout?: number;
+  /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */
+  streamingTimeout?: number;
   /** HTTP statuses for custom errors. Supply statuses for procedures in lazy routers here. */
   errorStatusMap?: Readonly<Record<string, number>>;
   /** Enable oRPC `SmartCoercionHandlerPlugin` on the OpenAPI handler (default: `true`). Pass `false` to opt out. */
@@ -85,6 +91,9 @@ export function wireRpc(
     serviceName,
     validationStatus: options?.validationStatus,
     allowGetRpc: options?.allowGetRpc,
+    signalSync: options?.signalSync,
+    timeout: options?.timeout,
+    streamingTimeout: options?.streamingTimeout,
     errorStatusMap: options?.errorStatusMap,
     debug: options?.debug,
     traceDetail: options?.traceDetail,

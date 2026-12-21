@@ -242,7 +242,12 @@ Deno.test('createRPCPlugins exposes named return-based plugins and forwards erro
   const names = plugins.map((plugin) => plugin.name).filter((name): name is string =>
     Boolean(name)
   );
-  assertEquals(names, ['netscript-tracing', 'netscript-error-handling', 'netscript-logging']);
+  assertEquals(names, [
+    '~signal-sync',
+    'netscript-tracing',
+    'netscript-error-handling',
+    'netscript-logging',
+  ]);
 
   const router = os.router({
     locked: os.handler(() => {
