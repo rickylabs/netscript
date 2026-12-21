@@ -28,6 +28,7 @@ sub-path.
 | `@netscript/fresh/ai`           | `./src/runtime/ai/mod.ts`           | [Durable-chat connections, One-Projection Law A2UI/MCP-App folding, history redaction, and proxies](#netscriptfreshai).          |
 | `@netscript/fresh/ai/sandbox`   | `./src/runtime/ai/sandbox.ts`       | [Two-origin MCP Apps sandbox proxy, server-held invocation grants, and A2UI action/approval handlers](#netscriptfreshaisandbox). |
 | `@netscript/fresh/query`        | `./src/application/query/mod.ts`    | [Island TanStack Query hooks](#netscriptfreshquery).                                                                             |
+| `@netscript/fresh/query/ssr` | `./src/application/query-ssr/mod.ts` | [Request-scoped loader queries](#netscriptfreshqueryssr). |
 | `@netscript/fresh/interactive`  | `./src/runtime/interactive/mod.ts`  | [Suspense promise helpers](#netscriptfreshinteractive).                                                                          |
 | `@netscript/fresh/vite`         | `./src/application/vite/vite.ts`    | [NetScript Fresh Vite plugin](#netscriptfreshvite).                                                                              |
 | `@netscript/fresh/testing`      | `./src/testing/mod.ts`              | [Test fixtures](#netscriptfreshtesting).                                                                                         |
