@@ -1,0 +1,124 @@
+import { identifier, physicalName } from '../domain/order.ts';
+
+/** Trusted registration for one logical query shape. */
+export interface DbOperation {
+  /** Key used by the adapter. */
+  readonly name: string;
+  /** Logical space. */
+  readonly space: string;
+  /** Physical schema. */
+  readonly namespace: string;
+  /** Physical table or view. */
+  readonly collection: string;
+  /** Bounded command, independent of SQL text. */
+  readonly operation: 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE' | 'MERGE' | 'CALL' | 'OTHER';
+}
+
+/** Request-local facts recorded on a span and excluded from metric labels. */
+export interface DbQueryScope {
+  /** Whether tenant policy is active. */
+  readonly rlsActive: boolean;
+  /** Live transaction nesting depth. */
+  readonly txDepth: number;
+  /** Explicit request parent. Defaults to the active context at dispatch. */
+  readonly parent?: ReturnType<(typeof import('@opentelemetry/api'))['context']['active']>;
+}
+
+/** Filtered record delivered to a structured log sink. */
+export interface DbQueryRecord {
+  /** Registered logical target. */
+  readonly target: string;
+  /** Registered space. */
+  readonly space: string;
+  /** Parameter-free operation and collection. */
+  readonly summary: string;
+  /** Measured elapsed time in milliseconds. */
+  readonly durationMs: number;
+  /** Bounded classification on failure. */
+  readonly errorType?: string;
+}
+
+const commands = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'CALL', 'OTHER']);
+
+export function registry(operations: readonly DbOperation[]): (name: string) => DbOperation {
+  const entries = new Map<string, DbOperation>();
+  for (const { name, space, namespace, collection, operation } of operations) {
+    if (
+      typeof name !== 'string' || !/^[a-z][a-z0-9_.-]{0,95}$/.test(name) ||
+      entries.has(name) || !commands.has(operation)
+    ) {
+      throw new TypeError('Invalid or duplicate operation.');
+    }
+    entries.set(
+      name,
+      Object.freeze({
+        name,
+        space: identifier(space),
+        namespace: physicalName(namespace),
+        collection: physicalName(collection),
+        operation,
+      }),
+    );
+  }
+  return (name) => {
+    const entry = entries.get(name);
+    if (!entry) throw new TypeError('Unknown database operation.');
+    return entry;
+  };
+}
+
+const failures = new Map<string, string>([
+  ['23505', 'db.constraint.unique'],
+  ['23503', 'db.constraint.foreign_key'],
+  ['23514', 'db.constraint.check'],
+  ['40001', 'db.tx.serialization_failure'],
+  ['40P01', 'db.tx.deadlock_detected'],
+  ['42501', 'db.policy.denied'],
+  ['08006', 'db.connection.unavailable'],
+  ['QUERY_TIMEOUT', 'db.connection.timeout'],
+]);
+
+export function classify(error: unknown): string {
+  if (typeof error === 'object' && error !== null) {
+    try {
+      const code: unknown = Object.getOwnPropertyDescriptor(error, 'code')?.value;
+      if (typeof code === 'string') return failures.get(code) ?? 'unknown';
+    } catch {
+      // Inaccessible driver metadata carries no usable classification.
+    }
+  }
+  return 'unknown';
+}
+
+export function labels(
+  target: string,
+  binding?: DbOperation,
+  errorType?: string,
+): Readonly<Record<string, string>> {
+  return Object.freeze({
+    'db.system.name': 'postgresql',
+    'netscript.db.target': target,
+    ...(binding && { 'netscript.db.space': binding.space, 'db.operation.name': binding.operation }),
+    ...(errorType && { 'error.type': errorType }),
+  });
+}
+
+export function attributes(
+  target: string,
+  database: string,
+  binding: DbOperation,
+  scope: DbQueryScope,
+): Readonly<Record<string, string | number | boolean> & { 'db.query.summary': string }> {
+  const { rlsActive, txDepth } = scope;
+  if (typeof rlsActive !== 'boolean' || !Number.isSafeInteger(txDepth) || txDepth < 0) {
+    throw new TypeError('Invalid query scope.');
+  }
+  return Object.freeze({
+    ...labels(target, binding),
+    'db.namespace': database + '.' + binding.namespace,
+    'db.collection.name': binding.collection,
+    'db.query.summary': binding.operation + ' ' + binding.collection,
+    'netscript.db.rls_active': rlsActive,
+    'netscript.db.tx_depth': txDepth,
+  });
+}

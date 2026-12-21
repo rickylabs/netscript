@@ -338,7 +338,8 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     excludedExports: [],
     symbolCoverage: {
       mode: 'complete',
-      reason: 'All nineteen published entrypoints are maintained as one complete reference surface.',
+      reason:
+        'All nineteen published entrypoints are maintained as one complete reference surface.',
     },
   },
   {
@@ -435,6 +436,17 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
       mode: 'entrypoints-only',
       reason:
         'The page guarantees all eleven driver, command, extension, script, tracing, and testing entrypoints while its tables focus on primary contracts and runners.',
+    },
+  },
+  {
+    name: 'database-drizzle',
+    packagePath: 'packages/database-drizzle',
+    docPath: 'docs/site/reference/database-drizzle/index.md',
+    packageName: '@netscript/database-drizzle',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason: 'The reference covers every symbol across the six Drizzle entrypoints.',
     },
   },
   {
