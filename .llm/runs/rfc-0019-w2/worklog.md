@@ -645,3 +645,50 @@ affect tests only. All Deno locks, CLI, plugin, resource, database kernel
 and Drizzle package files match the earlier local runtime run. The 5,775-file
 root check predates the selector change. Both the bridge and the Fresh
 test passed the follow-up targeted check.
+
+## Integration with Fresh query hydration
+
+The independent implementation review passed on `4ca323fa3`. Its report in
+the W2 archive is `implementation-eval-4ca323fa3.md` with SHA-256
+`b09544255c39174706ddd2901c0202903d7c7518b57db6b55254befb7367413f`.
+All six hosted test shards and the aggregate passed on that head.
+[Fresh query hydration](https://github.com/rickylabs/netscript/pull/3201)
+then landed on `next` at `b44e1d61e`.
+
+The merge at `0219ee61e` keeps `@orpc/client` and `@orpc/tanstack-query`
+at 2.0.0-beta.55 alongside the four W2 keys in the StreamDB, producer and
+Expo catalogs. Compared each result with the union of its parents and
+checked all other fields for equality. The root and Fresh UI lock deltas
+match each branch's changes relative to their common base. The clean-clone
+README lock matches `next`. No W2 source or W0 evidence changed.
+
+The shared regeneration script produced `0da9cfa0d`. All five generated
+checks passed. Decoded all 354 documentation pages and 437 export rows.
+The updated Fresh query declarations and all six Drizzle rows match their
+respective parents. The documentation totals 3,943,422 bytes. A first
+auxiliary audit compared the declaration hash to the decoded bytes.
+The generator hashes compressed bytes for declarations and decoded bytes
+for prose. The corrected audit verifies both conventions and decoded sizes.
+
+- Both standalone consumers compile. The 19 Streams and runtime tests,
+  39 Fresh tests, 50 targeted regression tests and 77 Drizzle tests passed.
+  The 50 include six StreamDB tests also present in the 19.
+- All four reference locks passed. The frozen Fresh UI check covered
+  546 files in five batches. Quality reported no new findings and
+  the Drizzle doctrine scan reported zero failures, warnings or notes.
+- The emitted DTO hydrated at 28,545 bytes gzip with no forbidden entries.
+  All six entry points produced matching results on Deno 2.9.8 and Node
+  22.24.0 and 24.20.0. The member dry run retained 41 files.
+- The repository check covered 5,780 files in 49 batches, with zero
+  failed batches. The desktop fixture resolved all 16 SDK modules.
+  The Drizzle reference omits zero symbol groups. The copy check found
+  zero increases and the internal link check passed for 112 documents.
+
+The 125 local scaffold runtime passes at `6d45129d9` predate the Fresh
+update and its lock changes. Require the full hosted PostgreSQL and
+SQLite runtime checks on this integration, all other hosted checks,
+a fresh independent review and zero unanswered threads before merge.
+
+The W2 archive `sync-3201/SHA256SUMS` covers 52 files, including 23
+command receipts, the merge audit and the tested revisions. Its SHA-256 is
+`18d04bd5227654db42983d4a41559da513f89f3024c95545bf5718a3320a2243`.

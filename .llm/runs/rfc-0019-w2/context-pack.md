@@ -129,3 +129,9 @@ The [W0 graph replay](drift.md#sealed-graph-replay) preserves every archived
 input and checks the live graph independently. Recheck the full repair
 including `394ec81ba` before pushing. The prior verdict on `3b8fe68a0`
 predates these two consumer fixtures and the test selector.
+
+[Integration with #3201](worklog.md#integration-with-fresh-query-hydration)
+preserves both sets of consumer pins. The manifest refresh at `0da9cfa0d`
+contains the combined evidence from the Fresh and Drizzle sources.
+Recheck the integration after `4ca323fa3` independently before push.
+Use the new hosted checks for the merged locks and Fresh code.
