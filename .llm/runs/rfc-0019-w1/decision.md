@@ -17,5 +17,8 @@ gate independent. A written owner waiver would let W1 proceed without another pl
 the cost of accepting any remaining design gaps. Holding W1 preserves the current code and
 delays W2 through W10, including the finance starter after W5.
 
-No third review or implementation is authorized by this record. The scope, dependency graph
-and wave order stay unchanged. No package files have been committed.
+## Resolution
+
+On 2026-12-21 the owner authorized one fresh Helium plan review and required PASS.
+The [independent evaluator](plan-eval.md) returned PASS at `8e2d307cc`. No waiver was used.
+Implementation can start. This decision does not grant implementation or merge approval.
