@@ -202,8 +202,8 @@ only the 48 names and 423 export paths captured in W0. Placeholder files
 satisfy the inventory reader's existence checks. The subprocess runs the
 original five tests against that surface using the frozen lock. A nonzero
 exit, missing report, failure, ignored test or unexpected count fails the
-bridge. No archived W0 input or observation changed. This is unit coverage
-of the historical inventory, not a new proof of registry publication.
+bridge. No archived W0 input or observation changed. These unit tests cover the historical inventory.
+Registry publication remains a separate W10 gate.
 
 A second test exercises the real workspace, checks all six core paths
 and compares the candidate list to the exact union of live and missing

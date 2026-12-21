@@ -621,3 +621,27 @@ failures matched the compiler assertions repaired with test 1.
   The shard selector found exactly one bridge and seven other W0 modules.
   Temporary negative controls confirmed that filtering four cases, duplicating
   a candidate or supplying an incorrect checksum each causes a test failure.
+
+### Final CI repair checks
+
+The W2 archive contains `ci-extra/SHA256SUMS` (35 files, digest
+`88ebee482b7e1d93eac97dabffb5b24a929a6799e5e1d3f87fa70675e48d0e60`).
+The selection, original reports, replay controls and scope audit accompany
+the command outputs. The initial negative-control harness looked for
+one registered test when filtering. Deno reports five registered and four
+disabled. Corrected that temporary diagnostic expectation and rechecked all
+three rejection cases. The production test still requires five registered
+and zero disabled, errors or failures.
+
+At `394ec81ba`, all eight modules selected for W0 and W2 passed 41
+top-level cases. The two child suites include the five archived graph
+cases and the 27 driver tests. Both live PG18 parity tests passed.
+All 82 W0 run inputs still match their receipt digests. The Drizzle
+package passed 77 tests and the member dry run retained 41 files.
+The quality gate and copy check passed, and review threads had zero
+unanswered items on the old hosted head. The root manifest delta since
+`3b8fe68a0` is exactly one test selector. The new consumer catalog entries
+affect tests only. All Deno locks, CLI, plugin, resource, database kernel
+and Drizzle package files match the earlier local runtime run. The 5,775-file
+root check predates the selector change. Both the bridge and the Fresh
+test passed the follow-up targeted check.

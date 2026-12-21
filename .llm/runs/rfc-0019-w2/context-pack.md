@@ -122,3 +122,10 @@ and [updated counts](drift.md#ci-inventory-and-explorer-integration).
 Require fresh independent verification on the repaired head before pushing.
 The earlier approval covers the previous head only. Keep all hosted jobs
 and the review-thread check as merge gates.
+
+[The remaining CI fixtures](worklog.md#remaining-hosted-shard-failures)
+explain the later failures reported against the original remote head.
+The [W0 graph replay](drift.md#sealed-graph-replay) preserves every archived
+input and checks the live graph independently. Recheck the full repair
+including `394ec81ba` before pushing. The prior verdict on `3b8fe68a0`
+predates these two consumer fixtures and the test selector.
