@@ -9,7 +9,7 @@ import type { SnippetProcessResult } from './snippet-process.ts';
 
 const repositoryRoot = dirname(dirname(dirname(dirname(fromFileUrl(import.meta.url)))));
 const fixtureRoot = join(repositoryRoot, '.llm/tools/docs/fixtures');
-const expectedCatalogCount = 52;
+const expectedCatalogCount = 55;
 
 async function compileFixture(name: string) {
   const analysis = await analyzeSnippetSite(join(fixtureRoot, name, 'docs/site'), {
@@ -20,8 +20,14 @@ async function compileFixture(name: string) {
 
 Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and canonical ranges', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot);
-  assertEquals(surface.memberCount, 51);
+  assertEquals(surface.memberCount, 52);
   assertEquals(Object.keys(surface.catalog).length, expectedCatalogCount);
+  assertEquals(surface.imports['@babel/parser'], 'npm:@babel/parser@7.29.9');
+  assertEquals(surface.imports['drizzle-kit'], 'npm:drizzle-kit@1.0.0-rc.6');
+  assertEquals(surface.imports['drizzle-orm'], 'npm:drizzle-orm@1.0.0-rc.6');
+  assert(
+    surface.imports['@netscript/database-drizzle/dto'].endsWith('/database-drizzle/src/dto/mod.ts'),
+  );
   assertEquals(surface.imports['@orpc/mcp'], 'npm:@orpc/mcp@2.0.0-beta.55');
   assertEquals(
     surface.imports['@modelcontextprotocol/server'],
@@ -100,7 +106,7 @@ Deno.test('copied-lock compiler is green with root catalog and leaves tracked lo
   const result = await compileFixture('dialect-a-positional');
   assertEquals(result.code, 0, result.diagnostics);
   assertEquals(result.catalogCount, expectedCatalogCount);
-  assertEquals(result.memberCount, 51);
+  assertEquals(result.memberCount, 52);
   assert(result.rootLockUnchanged);
   assert(result.temporaryLockRewritten);
   assertEquals(await Deno.readTextFile(join(repositoryRoot, 'deno.lock')), lockBefore);

@@ -1,0 +1,143 @@
+import type { MeterPort } from '@netscript/telemetry';
+import type { QueryMetricsSnapshot } from '@netscript/database/ports/operations';
+import { type DbOperation, labels } from './sanitize.ts';
+
+/** Instrument failures must never change the result of a database operation. */
+export function safely<T>(action: () => T): T | undefined {
+  try {
+    return action();
+  } catch {
+    return undefined;
+  }
+}
+
+function measurement(value: number, integer = false) {
+  if (!Number.isFinite(value) || value < 0 || (integer && !Number.isSafeInteger(value))) {
+    throw new TypeError('Invalid database measurement.');
+  }
+  return value;
+}
+
+interface Measurements {
+  enter(): void;
+  leave(): void;
+  start(): void;
+  finish(binding: DbOperation, durationMs: number, errorType?: string): void;
+  snapshotMetrics(): QueryMetricsSnapshot;
+  pool(connections: number, pendingRequests: number): void;
+  cdcLag(value: number): void;
+  useTime(value: number): void;
+  batch(binding: DbOperation, value: number): void;
+  shutdown(): Promise<void>;
+}
+
+export function createMetrics(port: MeterPort, target: string): Measurements {
+  const meter = port.getMeter('@netscript/database-drizzle');
+  const duration = meter.createHistogram('db.client.operation.duration', { unit: 's' });
+  const useTime = meter.createHistogram('db.client.connection.use_time', { unit: 's' });
+  const size = meter.createHistogram('netscript.db.batch.size', { unit: '{query}' });
+  const common = labels(target);
+  const totals = { queries: 0, inFlight: 0, failures: 0, durationMs: 0 };
+  const samples = new Map<string, number>();
+  const cleanup: Array<() => void> = [];
+  let active = 0;
+  let resolveDrain: (() => void) | undefined;
+  let shutdown: Promise<void> | undefined;
+
+  function gauge(name: string, unit: string) {
+    const instrument = meter.createObservableGauge(name, { unit });
+    const observe: Parameters<typeof instrument.addCallback>[0] = (result) => {
+      const sample = samples.get(name);
+      if (sample !== undefined) result.observe(sample, common);
+    };
+    cleanup.push(() => instrument.removeCallback(observe));
+    instrument.addCallback(observe);
+  }
+
+  function release() {
+    for (const remove of cleanup.splice(0)) safely(remove);
+    samples.clear();
+  }
+
+  function open() {
+    if (shutdown) throw new TypeError('Database telemetry is closing.');
+  }
+
+  function drain() {
+    if (!active && !totals.inFlight) resolveDrain?.();
+  }
+
+  const count = 'db.client.connection.count';
+  const pending = 'db.client.connection.pending_requests';
+  const lag = 'netscript.db.cdc.lag_ms';
+  try {
+    gauge(count, '{connection}');
+    gauge(pending, '{request}');
+    gauge(lag, 'ms');
+  } catch (error) {
+    release();
+    throw error;
+  }
+  return {
+    enter() {
+      open();
+      active++;
+    },
+    leave() {
+      active--;
+      drain();
+    },
+    start() {
+      totals.queries++;
+      totals.inFlight++;
+    },
+    finish(binding: DbOperation, durationMs: number, errorType?: string) {
+      totals.inFlight--;
+      if (errorType) totals.failures++;
+      if (Number.isFinite(durationMs) && durationMs >= 0) {
+        totals.durationMs += durationMs;
+        safely(() => duration.record(durationMs / 1000, labels(target, binding, errorType)));
+      }
+      drain();
+    },
+    snapshotMetrics(): QueryMetricsSnapshot {
+      return Object.freeze({ ...totals });
+    },
+    pool(connections: number, pendingRequests: number) {
+      open();
+      measurement(connections, true);
+      measurement(pendingRequests, true);
+      samples.set(count, connections);
+      samples.set(pending, pendingRequests);
+    },
+    cdcLag(value: number) {
+      open();
+      samples.set(lag, measurement(value));
+    },
+    useTime(value: number) {
+      open();
+      const seconds = measurement(value) / 1000;
+      safely(() => useTime.record(seconds, common));
+    },
+    batch(binding: DbOperation, value: number) {
+      open();
+      measurement(value, true);
+      safely(() => size.record(value, labels(target, binding)));
+    },
+    shutdown(): Promise<void> {
+      shutdown ??= Promise.resolve().then(async () => {
+        if (active || totals.inFlight) {
+          await new Promise<void>((resolve) => {
+            resolveDrain = resolve;
+          });
+        }
+        try {
+          await port.forceFlush();
+        } finally {
+          release();
+        }
+      });
+      return shutdown;
+    },
+  };
+}

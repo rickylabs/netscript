@@ -1,0 +1,68 @@
+import { migrationDigest, validDigest } from './digest.ts';
+import { distinct, identifier } from './order.ts';
+
+interface Plan {
+  readonly target: string;
+  readonly spaceIds: readonly string[];
+  readonly baselineDigest: string;
+  readonly migrations: readonly { readonly id: string; readonly digest: string }[];
+  readonly digest: string;
+}
+
+function exact(item: object, names: readonly string[]) {
+  if (
+    item === null || typeof item !== 'object' || Array.isArray(item) ||
+    Reflect.ownKeys(item).length !== names.length ||
+    !names.every((key) => Object.hasOwn(item, key))
+  ) {
+    throw new TypeError('Invalid migration plan shape.');
+  }
+}
+
+export function localId(id: string): string {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id)) {
+    throw new TypeError('Invalid migration ID.');
+  }
+  return id;
+}
+
+export function snapshotPlan(input: Plan): Plan {
+  exact(input, ['target', 'spaceIds', 'baselineDigest', 'migrations', 'digest']);
+  const { target, spaceIds, baselineDigest, migrations, digest } = input;
+  if (
+    !Array.isArray(spaceIds) || !spaceIds.length || !Array.isArray(migrations) ||
+    !validDigest(baselineDigest) || !validDigest(digest)
+  ) throw new TypeError('Invalid migration plan.');
+  return Object.freeze({
+    target: identifier(target),
+    spaceIds: distinct(spaceIds),
+    baselineDigest,
+    digest,
+    migrations: Object.freeze(Array.from(migrations, (step) => {
+      exact(step, ['id', 'digest']);
+      const { id, digest } = step;
+      if (typeof id !== 'string' || !validDigest(digest)) {
+        throw new TypeError('Invalid migration reference.');
+      }
+      const parts = id.split('.');
+      if (parts.length !== 2) throw new TypeError('Expected a qualified migration ID.');
+      identifier(parts[0]);
+      localId(parts[1]);
+      return Object.freeze({ id, digest });
+    })),
+  });
+}
+
+export function planContent(plan: Omit<Plan, 'digest'>): string {
+  return JSON.stringify([
+    'netscript.migration.v1',
+    plan.target,
+    plan.baselineDigest,
+    plan.spaceIds,
+    plan.migrations.map(({ id, digest }) => [id, digest]),
+  ]);
+}
+
+export function planDigest(plan: Omit<Plan, 'digest'>): Promise<string> {
+  return migrationDigest(planContent(plan));
+}
