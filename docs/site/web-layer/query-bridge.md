@@ -236,11 +236,12 @@ serialized state. The two routes differ like this:
 | Source of the data | whatever the loader has, typically the KV entry | whatever the server `QueryClient` fetched |
 | Wiring | a prop and one option | a per-request client, a dehydrate call, a hydrate call |
 
-On the server, dehydration builds a per-request client, prefetches into it and serializes it:
+Import `createSsrQueryClient` from `@netscript/fresh/query/ssr` and `dehydrateQueryClient`
+from `@netscript/fresh/query`. A loader can prefetch several queries into one request cache.
 
 ```tsx no-check:partial builder chain continues from surrounding page code
 .withResource('dehydratedQuery', async (ctx) => {
-  const queryClient = createNetScriptQueryClient();
+  await using queryClient = createSsrQueryClient({ signal: ctx.signal });
   await queryClient.prefetchQuery(ordersQueryUtils.list.queryOptions({
     limit: ctx.search.limit,
     offset: ctx.search.offset,
@@ -249,26 +250,28 @@ On the server, dehydration builds a per-request client, prefetches into it and s
 })
 ```
 
-`createNetScriptQueryClient()` returns a TanStack `QueryClient` with NetScript's defaults: 30 s
-stale time, 5 min gc time, no focus refetch and one retry. It supports `prefetchQuery` and the type
-Fresh accepts for dehydration.
+The client keeps results for the lifetime of the loader. It disables retries, forwards
+cancellation, and clears its cache when the loader exits. Keep credentials and sensitive
+inputs out of the query key and result. Both travel to the browser.
 
 On the server, the prefetch runs `queryOptions().queryFn` through the registered cache provider, so
 it reads and revalidates the same KV entry as the generated action. In the browser, where no provider
 is registered, the same options object refetches through the typed client.
 
-On the client, the moment you hydrate decides whether the first render sees the data:
+The snapshot carries the `orpc-rpc-json-v2` codec. The same named serializer handlers
+must be present on the server and in the island. Use `dehydrateQueryClient()` to produce
+the state. Raw TanStack snapshots have no codec tag and throw a `TypeError`. A missing
+handler or malformed query rejects the entire snapshot before the cache changes.
 
-- `HydrationBoundary` hydrates inside a `useEffect`, so children render once against an empty cache
-  before the data arrives. Use it when the island's own fallback is acceptable for one frame.
-- Calling `hydrateFromDehydrated(useQueryClient(), state)` during render, guarded so it runs once,
-  adds the entries to the active `<QueryIsland>` client before the children render on both SSR and
-  the browser. The [live dashboard tutorial](/tutorials/live-dashboard/04-definePage-QueryIsland/)
-  does this, so its island paints without a spinner.
+`HydrationBoundary` adds new queries before children render. It applies newer data for
+existing queries and restores paused mutations after the render commits. It can wrap
+`QueryIsland` or sit inside it. An explicit client takes precedence over the enclosing
+provider. The [live dashboard tutorial](/tutorials/live-dashboard/04-definePage-QueryIsland/)
+uses `hydrateFromDehydrated(useQueryClient(), state)` to seed a client directly.
 
-`QueryHydrationScript` delivers the state another way: it writes it into a
-`<script type="application/json">` tag (default id `__netscript_query_state__`) and escapes every
-`<` in the serialized JSON as `\u003c`.
+`QueryHydrationScript` writes escaped JSON into a non-executable script element.
+Use the same `id` on the script and the boundary, or keep the default
+`__netscript_query_state__`. A direct `state` prop takes precedence.
 
 > [!TIP]
 > Pass `initialData` props by default. Dehydrate when one island needs several prefetched queries.
@@ -304,22 +307,12 @@ Two consequences follow:
 
 ## What to watch for
 
-- **`getIslandQueryClient()` returns an isolated throwaway client on the server.** It never reads or
-  writes a module-level singleton during SSR, so hydrating or seeding into `getIslandQueryClient()`
-  during render will not reach the active `<QueryIsland>`. Use `useQueryClient()` inside an island
-  to hydrate render data, and build a per-request client with `createNetScriptQueryClient()` for
-  server prefetch, as the [query cache page](/web-layer/query/#server-prefetch-and-hydration)
-  explains.
-- **`getCachedEntry` returns `null` on a cold cache, not an empty payload.** Branch on it; a
-  destructure throws.
-- **`clientKey()` returns a prefix for any falsy input, not only an omitted one.**
-  `clientKey(0)`, `clientKey('')` and `clientKey(false)` all yield `[resource, action]`, while
-  `queryOptions(0).queryKey` is `['orders', 'list', { input: 0 }]`. A procedure with no input has the
-  same gap: `queryOptions()` registers under `[resource, action, { input: undefined }]`, which
-  TanStack hashes as `['orders','list',{}]`, and `clientKey()` does not address it. Prefix matching
-  keeps `invalidateQueries` working either way, but exact-key operations (`setQueryData`,
-  `getQueryData`, `cancelQueries({ exact: true })`) do not. Use `queryOptions(input).queryKey` when
-  you need the exact key, and keep `clientKey()` for prefixes.
+- **`getIslandQueryClient()` throws on the server.** Use `useQueryClient()` in the
+  active island or [create a loader client](/web-layer/query/#limit-the-lifetime-of-loader-queries).
+- **`getCachedEntry` returns `null` on a cold cache.** Check the result before destructuring it.
+- **`clientKey()` returns a prefix when input is omitted.** Values such as `0`, `false` and
+  `''` produce exact keys. Use `queryOptions().queryKey` for exact operations on queries
+  without inputs.
 - **The island result exposes the common refresh states.** `isFetching` covers the initial request
   and later fetches; `isRefetching` marks a background refresh after data exists. The result is
   intentionally narrower than TanStack's full observer object.

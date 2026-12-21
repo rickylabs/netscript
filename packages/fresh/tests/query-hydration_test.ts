@@ -20,7 +20,12 @@ Deno.test('hydrateFromDehydrated rejects invalid cache entries', () => {
   const queryClient = new QueryClient();
 
   assertThrows(
-    () => hydrateFromDehydrated(queryClient, { mutations: [{}], queries: [] }),
+    () =>
+      hydrateFromDehydrated(queryClient, {
+        codec: 'orpc-rpc-json-v2',
+        mutations: [{}],
+        queries: [],
+      }),
     TypeError,
     'Invalid dehydrated mutation at index 0',
   );
@@ -45,7 +50,7 @@ Deno.test('hydrateFromDehydrated rejects the evaluator guard-attack cases withou
     queryHash: 'valid-query',
     queryKey: ['query'],
     state: {
-      data: 'value',
+      data: { json: 'value' },
       dataUpdateCount: 1,
       dataUpdatedAt: 1,
       error: null,
@@ -68,17 +73,22 @@ Deno.test('hydrateFromDehydrated rejects the evaluator guard-attack cases withou
   }[] = [
     {
       name: 'empty mutation',
-      state: { mutations: [{}], queries: [] },
+      state: { codec: 'orpc-rpc-json-v2', mutations: [{}], queries: [] },
       message: 'Invalid dehydrated mutation at index 0',
     },
     {
       name: 'incomplete query at index one',
-      state: { mutations: [], queries: [validQuery, { queryHash: 'x' }] },
+      state: {
+        codec: 'orpc-rpc-json-v2',
+        mutations: [],
+        queries: [validQuery, { queryHash: 'x' }],
+      },
       message: 'Invalid dehydrated query at index 1',
     },
     {
       name: 'bad query status',
       state: {
+        codec: 'orpc-rpc-json-v2',
         mutations: [],
         queries: [{ ...validQuery, state: { ...validQuery.state, status: 'settled' } }],
       },
@@ -86,37 +96,54 @@ Deno.test('hydrateFromDehydrated rejects the evaluator guard-attack cases withou
     },
     {
       name: 'query without a dehydratedAt stamp',
-      state: { mutations: [], queries: [unstampedQuery] },
+      state: { codec: 'orpc-rpc-json-v2', mutations: [], queries: [unstampedQuery] },
       message: 'Invalid dehydrated query at index 0',
     },
     {
       name: 'non-number dehydratedAt stamp',
-      state: { mutations: [], queries: [{ ...validQuery, dehydratedAt: '1' }] },
+      state: {
+        codec: 'orpc-rpc-json-v2',
+        mutations: [],
+        queries: [{ ...validQuery, dehydratedAt: '1' }],
+      },
       message: 'Invalid dehydrated query at index 0',
     },
     {
       name: 'non-array query key',
-      state: { mutations: [], queries: [{ ...validQuery, queryKey: 'query' }] },
+      state: {
+        codec: 'orpc-rpc-json-v2',
+        mutations: [],
+        queries: [{ ...validQuery, queryKey: 'query' }],
+      },
       message: 'Invalid dehydrated query at index 0',
     },
     {
       name: 'non-record entries',
-      state: { mutations: [null], queries: [] },
+      state: { codec: 'orpc-rpc-json-v2', mutations: [null], queries: [] },
       message: 'Invalid dehydrated mutation at index 0',
     },
     {
       name: 'non-string scope id',
-      state: { mutations: [{ ...validMutation, scope: { id: 1 } }], queries: [] },
+      state: {
+        codec: 'orpc-rpc-json-v2',
+        mutations: [{ ...validMutation, scope: { id: 1 } }],
+        queries: [],
+      },
       message: 'Invalid dehydrated mutation at index 0',
     },
     {
       name: 'non-array mutation key',
-      state: { mutations: [{ ...validMutation, mutationKey: 'mutation' }], queries: [] },
+      state: {
+        codec: 'orpc-rpc-json-v2',
+        mutations: [{ ...validMutation, mutationKey: 'mutation' }],
+        queries: [],
+      },
       message: 'Invalid dehydrated mutation at index 0',
     },
     {
       name: 'bad mutation status',
       state: {
+        codec: 'orpc-rpc-json-v2',
         mutations: [{
           ...validMutation,
           state: { ...validMutation.state, status: 'settled' },
@@ -143,8 +170,8 @@ Deno.test('hydrateFromDehydrated rejects the evaluator guard-attack cases withou
 
   for (const invalidEntry of ['bad', 1, []]) {
     const nonRecordStates: readonly DehydratedState[] = [
-      { mutations: [invalidEntry], queries: [] },
-      { mutations: [], queries: [invalidEntry] },
+      { codec: 'orpc-rpc-json-v2', mutations: [invalidEntry], queries: [] },
+      { codec: 'orpc-rpc-json-v2', mutations: [], queries: [invalidEntry] },
     ];
     for (const state of nonRecordStates) {
       assertThrows(() => hydrateFromDehydrated(new QueryClient(), state), TypeError);
@@ -154,6 +181,7 @@ Deno.test('hydrateFromDehydrated rejects the evaluator guard-attack cases withou
   assertThrows(
     () =>
       Reflect.apply(hydrateFromDehydrated, undefined, [new QueryClient(), {
+        codec: 'orpc-rpc-json-v2',
         mutations: validMutation,
         queries: [],
       }]),
@@ -163,6 +191,7 @@ Deno.test('hydrateFromDehydrated rejects the evaluator guard-attack cases withou
   assertThrows(
     () =>
       Reflect.apply(hydrateFromDehydrated, undefined, [new QueryClient(), {
+        codec: 'orpc-rpc-json-v2',
         mutations: [],
         queries: validQuery,
       }]),

@@ -39,19 +39,71 @@ import type {
 } from './query-types.ts';
 
 /** Run an island query through the shared NetScript Fresh QueryClient. */
+export function useIslandQuery<
+  TData = unknown,
+  TError = unknown,
+  TSelected = TData,
+  TKey extends QueryKey = QueryKey,
+>(
+  options: Omit<IslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+    queryKey: TKey;
+    queryFn: (
+      context: {
+        readonly client: IslandQueryClient;
+        readonly queryKey: TKey;
+        readonly signal: AbortSignal;
+        readonly meta: Record<string, unknown> | undefined;
+      },
+    ) => TData | Promise<TData>;
+  },
+): IslandQueryResult<TSelected, TError>;
+/** Accept typed SDK options with a branded query key. */
+export function useIslandQuery<TData = unknown, TError = unknown, TSelected = TData>(
+  options: IslandQueryOptions<TData, TError, TSelected>,
+): IslandQueryResult<TSelected, TError>;
 export function useIslandQuery<TData = unknown, TError = unknown, TSelected = TData>(
   options: IslandQueryOptions<TData, TError, TSelected>,
 ): IslandQueryResult<TSelected, TError> {
   useInitialQueryData(options);
-  return useTanStackQuery<TData, TError, TSelected, QueryKey>(options);
+  // The overloads pair each callback with the exact key that TanStack supplies.
+  return useTanStackQuery<TData, TError, TSelected, QueryKey>({
+    ...options,
+    queryFn: options.queryFn as (context: QueryFunctionContext<QueryKey>) => TData | Promise<TData>,
+  });
 }
 
 /** Run a suspense island query through the shared NetScript Fresh QueryClient. */
+export function useIslandSuspenseQuery<
+  TData = unknown,
+  TError = unknown,
+  TSelected = TData,
+  TKey extends QueryKey = QueryKey,
+>(
+  options: Omit<IslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+    queryKey: TKey;
+    queryFn: (
+      context: {
+        readonly client: IslandQueryClient;
+        readonly queryKey: TKey;
+        readonly signal: AbortSignal;
+        readonly meta: Record<string, unknown> | undefined;
+      },
+    ) => TData | Promise<TData>;
+  },
+): IslandSuspenseQueryResult<TSelected, TError>;
+/** Accept typed SDK options with a branded query key. */
+export function useIslandSuspenseQuery<TData = unknown, TError = unknown, TSelected = TData>(
+  options: IslandQueryOptions<TData, TError, TSelected>,
+): IslandSuspenseQueryResult<TSelected, TError>;
 export function useIslandSuspenseQuery<TData = unknown, TError = unknown, TSelected = TData>(
   options: IslandQueryOptions<TData, TError, TSelected>,
 ): IslandSuspenseQueryResult<TSelected, TError> {
   useInitialQueryData(options);
-  return useTanStackSuspenseQuery<TData, TError, TSelected, QueryKey>(options);
+  // The overloads pair each callback with the exact key that TanStack supplies.
+  return useTanStackSuspenseQuery<TData, TError, TSelected, QueryKey>({
+    ...options,
+    queryFn: options.queryFn as (context: QueryFunctionContext<QueryKey>) => TData | Promise<TData>,
+  });
 }
 
 /** Run an island infinite query through the shared NetScript Fresh QueryClient. */
@@ -209,6 +261,28 @@ export function useLiveSuspenseQuery<TContext extends Context>(
 }
 
 /** Run an island query through the canonical NetScript Fresh query surface. */
+export function useQuery<
+  TData = unknown,
+  TError = unknown,
+  TSelected = TData,
+  TKey extends QueryKey = QueryKey,
+>(
+  options: Omit<IslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+    queryKey: TKey;
+    queryFn: (
+      context: {
+        readonly client: IslandQueryClient;
+        readonly queryKey: TKey;
+        readonly signal: AbortSignal;
+        readonly meta: Record<string, unknown> | undefined;
+      },
+    ) => TData | Promise<TData>;
+  },
+): IslandQueryResult<TSelected, TError>;
+/** Accept typed SDK options with a branded query key. */
+export function useQuery<TData = unknown, TError = unknown, TSelected = TData>(
+  options: IslandQueryOptions<TData, TError, TSelected>,
+): IslandQueryResult<TSelected, TError>;
 export function useQuery<TData = unknown, TError = unknown, TSelected = TData>(
   options: IslandQueryOptions<TData, TError, TSelected>,
 ): IslandQueryResult<TSelected, TError> {
@@ -216,6 +290,28 @@ export function useQuery<TData = unknown, TError = unknown, TSelected = TData>(
 }
 
 /** Run an island suspense query through the canonical NetScript Fresh query surface. */
+export function useSuspenseQuery<
+  TData = unknown,
+  TError = unknown,
+  TSelected = TData,
+  TKey extends QueryKey = QueryKey,
+>(
+  options: Omit<IslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+    queryKey: TKey;
+    queryFn: (
+      context: {
+        readonly client: IslandQueryClient;
+        readonly queryKey: TKey;
+        readonly signal: AbortSignal;
+        readonly meta: Record<string, unknown> | undefined;
+      },
+    ) => TData | Promise<TData>;
+  },
+): IslandSuspenseQueryResult<TSelected, TError>;
+/** Accept typed SDK options with a branded query key. */
+export function useSuspenseQuery<TData = unknown, TError = unknown, TSelected = TData>(
+  options: IslandQueryOptions<TData, TError, TSelected>,
+): IslandSuspenseQueryResult<TSelected, TError>;
 export function useSuspenseQuery<TData = unknown, TError = unknown, TSelected = TData>(
   options: IslandQueryOptions<TData, TError, TSelected>,
 ): IslandSuspenseQueryResult<TSelected, TError> {
@@ -225,7 +321,7 @@ export function useSuspenseQuery<TData = unknown, TError = unknown, TSelected = 
 /** Run an island infinite query through the canonical NetScript Fresh query surface. */
 export function useInfiniteQuery<TData = unknown, TError = unknown, TPageParam = unknown>(
   options: IslandInfiniteQueryOptions<TData, TError, TPageParam>,
-): IslandInfiniteQueryResult<TData, TError> {
+): IslandInfiniteQueryResult<TData, TError, TPageParam> {
   return useIslandInfiniteQuery(options);
 }
 
@@ -236,7 +332,7 @@ export function useSuspenseInfiniteQuery<
   TPageParam = unknown,
 >(
   options: IslandInfiniteQueryOptions<TData, TError, TPageParam>,
-): IslandInfiniteQueryResult<TData, TError> {
+): IslandInfiniteQueryResult<TData, TError, TPageParam> {
   return useIslandSuspenseInfiniteQuery(options);
 }
 
