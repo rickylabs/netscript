@@ -6,12 +6,11 @@ import { type FrontMatter, frontMatterLength, readFrontMatter } from './front-ma
 import type { CodeBlock, TypeData } from './code/model.ts';
 import type { Part } from './parts.ts';
 import type { Problems } from './problems.ts';
-import type { Role } from './roles.ts';
 
 /** The nodes between two `role` comments. The layout places a block by its role. */
 export interface Block {
   readonly preview?: string;
-  readonly role: Role;
+  readonly role: string;
   /** Line of the role in the file, so that an error names it. */
   readonly line: number;
   /** The notes of the block, such as `file` and `focus` of a code block. */
@@ -120,7 +119,7 @@ export function headingId(heading: Heading): string | undefined {
 
 function readBlocks(root: Root, file: string, problems: Problems): Block[] {
   const blocks: {
-    role: Role;
+    role: string;
     line: number;
     notes: Record<string, string>;
     nodes: RootContent[];
@@ -141,8 +140,7 @@ function readBlocks(root: Root, file: string, problems: Problems): Block[] {
       }
       const notes = readNotes(comment);
       if (notes.role) {
-        // `roles.ts` compares each name with the roles of the page type.
-        blocks.push({ role: notes.role as Role, line: lineOf(node), notes: {}, nodes: [] });
+        blocks.push({ role: notes.role, line: lineOf(node), notes: {}, nodes: [] });
       } else Object.assign(blocks.at(-1)?.notes ?? {}, notes);
       codeNotes = notes.role ? {} : { ...codeNotes, ...notes };
       continue;

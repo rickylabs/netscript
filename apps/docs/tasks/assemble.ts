@@ -1,63 +1,66 @@
-import { loadManifest } from '../content/manifest-loader.ts';
-import { buildExplorer, compactIndex } from '../content/explorer-graph.ts';
-import type { ComponentCatalog } from '../../../tools/docs-site/fresh-ui/catalog.ts';
-import type { Page } from '../content/page.ts';
-import type { Site } from '../content/site.ts';
-import type { ReferenceResult } from '../reference/read-reference.ts';
-import { generate } from '../../../tools/docs-site/fresh-ui/generate.ts';
-import { componentPages } from '../reference/components.ts';
-import { withReference } from '../reference/site.ts';
-import { themeBuilder } from './fresh-ui.ts';
-import { REPO_ROOT, sourceAddress } from './options.ts';
-import { assertUses, generatedPages, readRecords } from './agent-files.ts';
-import { readWrittenSite, writeSite } from './app.ts';
+import { join } from '@std/path';
+import { enhanceCode, loadManifest } from '../content/manifest-loader.ts';
+import { buildExplorer } from '../content/explorer-graph.ts';
+import type { Site } from '../site.ts';
+import { REPO_ROOT, siteOptions } from './options.ts';
+import { GENERATED_DIR, readRecords } from './app.ts';
+import { writeStyles } from './styles.ts';
 
-/** Serve the same generated destinations in development and in the static build. */
-export async function assembleSite(): Promise<{
-  site: Site;
-  compiled?: Awaited<ReturnType<typeof loadManifest>>;
-  reference: ReferenceResult;
-  catalog: ComponentCatalog;
-  generated: readonly Page[];
-}> {
-  const [reference, catalog] = await Promise.all([readRecords(), generate()]);
-  const written = await readWrittenSite();
-  const file = Deno.env.get('DOCS_SITE_MANIFEST');
-  const compiled = file ? await loadManifest(file, written.baseUrl, written.version) : undefined;
-  assertUses(written.pages, reference);
-  const sourceUrl = sourceAddress(written.version);
-  const generated = [
-    // Lume reference pages and generated export lists have different fragment IDs.
-    ...generatedPages(
-      written,
-      reference,
-      compiled?.manifest.pages.map((p) => p.logicalUrl.slice(1, -1)),
-    ),
-    ...componentPages(catalog, written.baseUrl, sourceUrl),
-  ];
-  const input = {
-    ...written,
-    pages: [...written.pages, themeBuilder(catalog, { ...written, manifest: compiled?.slice })],
-  };
-  const assembled = withReference(input, generated, sourceUrl);
-  const { graph, guidance, entities } = await buildExplorer(
-    REPO_ROOT,
-    { ...assembled, manifest: compiled?.slice },
-    reference,
-    sourceUrl,
-    Deno.env.get('DOCS_CHANNEL') || 'next',
-    compiled?.manifest,
-  );
-  const directory = new URL('../static/explore/', import.meta.url);
-  await Deno.mkdir(directory, { recursive: true });
-  await Deno.writeTextFile(
-    new URL('graph-index.json', directory),
-    JSON.stringify(compactIndex(entities)),
-  );
-  await Deno.writeTextFile(new URL('guidance.json', directory), JSON.stringify(guidance));
-  const site = await writeSite({
-    ...assembled,
-    pages: assembled.pages.map((p) => p.key === 'explore' ? { ...p, graph } : p),
-  });
-  return { site, reference, catalog, generated, compiled };
+export async function assembleSite(): Promise<
+  Awaited<ReturnType<typeof loadManifest>> & {
+    site: Site;
+    reference: Awaited<ReturnType<typeof readRecords>>;
+    file: string;
+  } & AsyncDisposable
+> {
+  const options = await siteOptions();
+  const { baseUrl, preview, tokens: { version } } = options;
+  const dir = await Deno.makeTempDir({ prefix: 'docs-compiler-' });
+  const file = join(dir, 'manifest.json');
+  const cleanup = () => Deno.remove(dir, { recursive: true });
+  try {
+    const compile = async () => {
+      for (const task of ['build:fresh-ui', 'lume']) {
+        const command = new Deno.Command(Deno.execPath(), {
+          args: ['task', task],
+          cwd: join(REPO_ROOT, 'docs/site'),
+          env: {
+            DOCS_SITE_MANIFEST_OUT: file,
+            DOCS_SITE_BASE_URL: baseUrl,
+            DOCS_CHANNEL: options.channel,
+          },
+          stdout: 'inherit',
+          stderr: 'inherit',
+        });
+        if (!(await command.output()).success) {
+          throw new Error('Failed to compile docs/site with ' + task);
+        }
+      }
+      return await loadManifest(file, baseUrl, version);
+    };
+    const [{ manifest, root }, reference] = await Promise.all([compile(), readRecords()]);
+    const articles = manifest.pages.filter((p) => p.pageKind !== 'redirect');
+    for (const article of articles) {
+      article.articleHtml = enhanceCode(article.articleHtml, reference);
+    }
+    const graph = buildExplorer(manifest);
+    const styles = await writeStyles(articles);
+    const site: Site = {
+      baseUrl,
+      version,
+      preview,
+      navigation: manifest.navigation,
+      pages: articles,
+      graph,
+      styles,
+    };
+    const data = join(GENERATED_DIR, 'site.json');
+    await Deno.mkdir(GENERATED_DIR, { recursive: true });
+    await Deno.writeTextFile(data, JSON.stringify(site));
+    Deno.env.set('DOCS_SITE_FILE', data);
+    return { site, reference, manifest, root, file, [Symbol.asyncDispose]: cleanup };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
 }

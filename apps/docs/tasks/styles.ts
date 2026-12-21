@@ -1,85 +1,74 @@
-import { roles } from '../content/diagrams/svg.ts';
-/**
- * Removes the styles that no page can use.
- *
- * The site has one theme. A component of the registry also has rules for other themes, and a theme
- * has a value for every component. Both are a third of the styles that a page would load.
- */
+import baseChart from '../../../packages/charts/src/styles/base.sheet.ts';
+import ranking from '../../../packages/charts/src/styles/ranking.sheet.ts';
+import { buildRegistryCss } from '@netscript/fresh-ui/css';
+import { parseThemeDocument } from '@netscript/fresh-ui/theme';
+import theme from '../theme.json' with { type: 'json' };
+import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
+import { siteAddress } from './options.ts';
 import { join } from '@std/path';
-import type { Plugin, UserConfig } from 'vite';
+import { APP_ROOT } from './app.ts';
 
-type Styles = NonNullable<UserConfig['css']>;
+const read = (name: string) => Deno.readTextFileSync(join(APP_ROOT, 'assets', name + '.css'));
 
-/** Drops the rules that apply to a theme of the Studio family only. */
-export const ONE_THEME: Styles = {
-  postcss: {
-    plugins: [{
-      postcssPlugin: 'docs:one-theme',
-      Rule(rule) {
-        // RelatedPages uses only the Card root, and CalloutBox omits actions and close buttons.
-        if (
-          rule.selectors.every((selector) =>
-            /\.ns-(?:card|panel)__/.test(selector) ||
-            selector.includes('.ns-alert__close') ||
-            selector.includes('.ns-alert__actions')
-          )
-        ) {
-          rule.remove();
-          return;
-        }
-        if (rule.selector.includes("[data-theme='studio")) rule.remove();
-      },
-    }],
-  },
-};
-
-/** Values read by icon markup, inline diagrams, lazy drawing styles, and the theme builder stylesheet. */
-const EXTERNAL_VALUES = [
-  '--ns-icon-stroke-width',
-  '--ns-input-border',
-  '--ns-radius-input',
-  ...Object.values(roles).map((name) => '--ns-' + name),
-];
-
-/** The values that the drawings and the styles of single pages read. */
-export async function readValueNames(...paths: readonly string[]): Promise<readonly string[]> {
-  const names = new Set<string>();
-  for (const path of paths) {
-    const files = (await Deno.stat(path)).isDirectory
-      ? (await Array.fromAsync(Deno.readDir(path))).map(({ name }) => join(path, name))
-      : [path];
-    for (const file of files) {
-      const source = await Deno.readTextFile(file);
-      for (const [, name] of source.matchAll(/var\(\s*(--[\w-]+)/g)) names.add(name);
+/** Keep interaction styles intact. Each route requests only the registry surfaces it uses. */
+export async function writeStyles(pages: ManifestPage[]): Promise<Record<string, string>> {
+  const result: Record<string, string> = {};
+  const dir = join(APP_ROOT, 'static/docs-ui');
+  await Deno.mkdir(dir, { recursive: true });
+  const output = new Set<string>();
+  async function sheet(name: string, components: string[], css: string, external = '') {
+    const file = 'docs-ui/' + name + '.css';
+    if (output.has(file)) return file;
+    output.add(file);
+    const readers = Array.from((css + external).matchAll(/var\(\s*(--ns-[\w-]+)/g), (m) => m[1]);
+    const registry = buildRegistryCss({
+      theme: parseThemeDocument(theme),
+      components,
+      readers: [...readers, '--ns-icon-stroke-width'],
+    });
+    await Deno.writeTextFile(
+      join(APP_ROOT, 'static', file),
+      registry + css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' '),
+    );
+    return file;
+  }
+  const common =
+    read('fonts').replaceAll("url('/fonts/", "url('" + resolveDocsUrl(siteAddress(), '/fonts/')) +
+    read('docs');
+  await sheet('search', ['command-palette', 'dialog'], read('search'));
+  result['/explore/'] = await sheet('explore', ['sheet'], common + read('explorer'));
+  result['/benchmarks/'] = await sheet(
+    'benchmarks',
+    [],
+    common + baseChart + ranking + read('benchmarks'),
+  );
+  for (const { logicalUrl: path, articleHtml: html } of pages) {
+    const home = path === '/';
+    if (path === '/create/') {
+      const builder = Deno.readTextFileSync(
+        new URL('../../../tools/docs-site/fresh-ui/styles.css', import.meta.url),
+      );
+      result[path] = await sheet('builder', [], common, builder);
+    } else if (path === '/comparisons/benchmarks/') {
+      result[path] = await sheet(
+        'comparison',
+        ['sheet'],
+        common +
+          Deno.readTextFileSync(
+            new URL('../../../docs/site/styles/benchmarks.css', import.meta.url),
+          ),
+      );
+    } else {
+      const components: string[] = html.includes('assets/docs/pg18.css') ? [] : ['sheet'];
+      if (!home && !html.includes('assets/docs/pg18.css')) components.push('sidebar-shell');
+      if (html.includes('class="ns-card"')) components.push('card');
+      result[path] = await sheet(
+        components.join('-') || 'enterprise',
+        components,
+        common + read('article') + read('code') + (home ? read('home') : ''),
+      );
     }
   }
-  return [...names];
-}
-
-/** Drops the values of the theme that nothing reads. `readers` are the names that others read. */
-export function usedValues(readers: readonly string[]): Plugin {
-  return {
-    name: 'docs:used-values',
-    enforce: 'post',
-    generateBundle(_options, bundle) {
-      for (const file of Object.values(bundle)) {
-        if (file.type !== 'asset' || !file.fileName.endsWith('.css')) continue;
-        const css = typeof file.source === 'string'
-          ? file.source
-          : new TextDecoder().decode(file.source);
-        file.source = removeUnusedValues(css, readers);
-      }
-    },
-  };
-}
-
-/** A value can be the only reader of another one, so the search repeats until nothing changes. */
-export function removeUnusedValues(css: string, readers: readonly string[] = []): string {
-  const used = new Set([...EXTERNAL_VALUES, ...readers]);
-  for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
-  const result = css.replace(
-    /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,
-    (declaration, name) => used.has(name) ? declaration : '',
-  );
-  return result === css ? css : removeUnusedValues(result, readers);
+  return result;
 }

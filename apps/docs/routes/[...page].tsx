@@ -1,25 +1,25 @@
 import { ManifestArticle } from '../components/manifest-article.tsx';
 import { HttpError } from '@netscript/fresh-runtime/errors';
 import type { VNode } from 'preact';
-import { PageContent } from '../components/layout.tsx';
-import { findManifestPage, findPage, site } from '../site.ts';
+import { findManifestPage, logicalPage, site } from '../site.ts';
+import SystemExplorer from '../islands/SystemExplorer.tsx';
 
 export default function DocsPage({ url }: { url: URL }): VNode {
-  const article = findManifestPage(url);
-  if (article && site.manifest) {
+  if (logicalPage(url) === '/explore/') {
     return (
-      <ManifestArticle
-        baseUrl={site.baseUrl}
-        page={article}
-        navigation={site.manifest.navigation}
-      />
+      <section data-pagefind-body='' data-pagefind-filter='lane:Concepts'>
+        <h1>System Explorer</h1>
+        <SystemExplorer graph={site.graph} />
+      </section>
     );
   }
-  const page = findPage(url);
-  if (page?.builder) {
-    // deno-lint-ignore react-no-danger -- trusted registry markup from builderPage
-    return <div class='docs-builder' dangerouslySetInnerHTML={{ __html: page.builder }} />;
-  }
+  const page = findManifestPage(url);
   if (!page) throw new HttpError(404);
-  return <PageContent site={site} page={page} />;
+  return (
+    <ManifestArticle
+      baseUrl={site.baseUrl}
+      page={page}
+      lane={site.navigation.navLanes.find((l) => l.id === page.lane)!.label}
+    />
+  );
 }

@@ -1,33 +1,21 @@
-import type { ManifestPage } from '../../tools/docs-site/manifest/contract.ts';
-import { aliases } from './content/links.ts';
-import type { Page } from './content/page.ts';
-import type { Site } from './content/site.ts';
+import type { DocsSiteManifest, ManifestPage } from '../../tools/docs-site/manifest/contract.ts';
+import type { Explorer } from './content/explorer-model.ts';
 
-/** The result of the content passes. `tasks/` writes the file before it starts the server. */
-export const site: Site = JSON.parse(await Deno.readTextFile(siteFile()));
-
-/** Find the page of a request. */
-export function findPage(url: URL): Page | undefined {
-  const base = new URL(site.baseUrl).pathname;
-  const requested = url.pathname.slice(base.length).replace(/\/$/, '');
-  const key = aliases.get(requested) ?? requested;
-  return site.pages.find((page) => page.key === key);
+export interface Site {
+  baseUrl: string;
+  version: string;
+  preview: boolean;
+  navigation: DocsSiteManifest['navigation'];
+  pages: ManifestPage[];
+  graph: Explorer;
+  styles: Record<string, string>;
 }
 
-function siteFile(): string {
-  const path = Deno.env.get('DOCS_SITE_FILE');
-  if (!path) {
-    throw new Error(
-      'DOCS_SITE_FILE is not set. Start the app with "deno task dev", which writes the file.',
-    );
-  }
-  return path;
+export const site: Site = JSON.parse(await Deno.readTextFile(Deno.env.get('DOCS_SITE_FILE')!));
+const pages = new Map(site.pages.map((p) => [p.logicalUrl, p]));
+export function logicalPage(url: URL): string {
+  return '/' + url.pathname.slice(new URL(site.baseUrl).pathname.length);
 }
-
-/** Look up the exact compiler route before applying any preview aliases. */
 export function findManifestPage(url: URL): ManifestPage | undefined {
-  const base = new URL(site.baseUrl).pathname;
-  if (!url.pathname.startsWith(base)) return;
-  const path = '/' + url.pathname.slice(base.length);
-  return site.manifest?.pages.find((p) => p.logicalUrl === path);
+  return pages.get(logicalPage(url));
 }

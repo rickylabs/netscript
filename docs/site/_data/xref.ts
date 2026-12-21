@@ -410,6 +410,7 @@ export const xref: Record<string, XrefTarget> = {
 
   // ─── Front door (start-here surfaces, reachable as concepts) ───────────────
   'concept:quickstart': { href: '/quickstart/', label: 'Quickstart' },
+  'concept:upgrade': { href: '/upgrade/', label: 'Upgrade' },
   'concept:why': { href: '/why/', label: 'Why NetScript' },
   'concept:home': { href: '/', label: 'Home' },
   'concept:concepts': { href: '/explanation/', label: 'Concepts' },

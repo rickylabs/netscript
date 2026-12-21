@@ -1,187 +1,109 @@
-/** The site of `apps/docs`: every page, the sheets of a phone, the keyboard and the theme switch. */
-import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Locator, type Page, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import {
+  expectAccessible,
+  expectSquareCorners,
+  preview,
+  setPreviewSize,
+} from './documentation-checks.ts';
 
-const port = Number(process.env.DOCS_BROWSER_PORT || 4179) + 1;
-const SITE = process.env.DOCUMENTATION_BASE_URL ||
-  `http://127.0.0.1:${port}/netscript/next/preview/`;
-const GUIDE = 'guides/apis/define-a-contract/';
-const CONTENTS = new URL('../../../docs/content/_data/contents.json', import.meta.url);
-
-interface ContentsFile {
-  readonly sections: readonly { groups: readonly { pages: readonly string[] }[] }[];
-}
-
-const contents = JSON.parse(readFileSync(CONTENTS, 'utf8')) as ContentsFile;
-const PAGES = [
-  '',
-  ...contents.sections.flatMap(({ groups }) => groups.flatMap(({ pages }) => pages))
-    .map((key) => `${key}/`),
-];
-const SHEETS = [
-  { name: 'Menu', place: 'site-links' },
-  { name: 'On this page', place: 'on-this-page' },
-];
-
-test.use({ baseURL: SITE });
-
-async function visit(page: Page, address: string): Promise<void> {
-  expect((await page.goto(address))?.status(), address).toBe(200);
-  await page.evaluate(() => document.fonts.ready);
-}
-
-async function expectAccessible(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(
-    violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })),
-  ).toEqual([]);
-}
-
-/** The elements that reach over the right edge, which would make the page scroll sideways. */
-function tooWide(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    document.documentElement.scrollWidth <= document.documentElement.clientWidth
-      ? []
-      : [...document.querySelectorAll('body *')]
-        .filter((element) => element.getBoundingClientRect().right > innerWidth)
-        .map((element) => `${element.tagName}.${element.className}`)
-  );
-}
-
-const focusIsIn = (sheet: Locator): Promise<boolean> =>
-  sheet.evaluate((element) => element.contains(document.activeElement));
-
-for (const address of PAGES) {
-  test(`documentation: /${address} has no axe finding and does not scroll sideways`, async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await visit(page, address);
-    await expect(page.locator('h1')).toHaveCount(1);
-    await expectAccessible(page);
-    expect(await tooWide(page)).toEqual([]);
-    await page.setViewportSize({ width: 320, height: 800 });
-    expect(await tooWide(page), 'at 320 px').toEqual([]);
-    expect(errors).toEqual([]);
+test.use({ baseURL: preview });
+test.beforeEach(setPreviewSize);
+const mount = new URL(preview).pathname;
+test('compiled articles, catalog frames, builder and agent files stay in the preview', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('response', (r) => {
+    if (
+      r.url().startsWith(new URL(preview).origin) &&
+      (!r.url().startsWith(preview) || r.status() >= 400)
+    ) errors.push(r.url());
   });
-}
-
-test('documentation: the skip link leads to the content', async ({ page }) => {
-  await visit(page, GUIDE);
-  await page.keyboard.press('Tab');
-  const link = page.getByRole('link', { name: 'Skip to content' });
-  await expect(link).toBeFocused();
-  await expect(link).toBeInViewport();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('main')).toBeFocused();
-});
-
-test('documentation: the page and its section are marked', async ({ page }) => {
-  await visit(page, GUIDE);
-  const width = page.viewportSize()?.width ?? 0;
-  if (width < 768) await page.getByRole('link', { name: 'Menu' }).click();
-  await expect(page.locator('[aria-current="page"]:visible')).toHaveText([
-    'Define a contract operation',
-  ]);
-  await expect(page.getByRole('link', { name: 'Guides' }).and(page.locator('[aria-current]')))
-    .toBeVisible();
-});
-
-for (const { name, place } of SHEETS) {
-  test(`documentation: the sheet "${name}" opens, closes and keeps the focus`, async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 0) > 767, 'A wide screen shows the lists in the page');
-    await visit(page, GUIDE);
-    const link = page.getByRole('link', { name });
-    const sheet = page.getByRole('dialog', { name });
-
-    await link.focus();
-    await page.keyboard.press('Enter');
-    await expect(sheet).toBeVisible();
-    await expect(link).toHaveAttribute('aria-expanded', 'true');
-    expect(await focusIsIn(sheet)).toBe(true);
-    await expectAccessible(page);
-
-    // The page behind the sheet is inert, so each stop is in the sheet or outside the document.
-    for (let stop = 0; stop < 30; stop++) {
-      await page.keyboard.press('Tab');
-      const left = await sheet.evaluate((element) =>
-        document.activeElement !== document.body && !element.contains(document.activeElement)
-      );
-      expect(left, `stop ${stop}`).toBe(false);
+  for (
+    const path of [
+      '',
+      'quickstart/',
+      'web-layer/builders/',
+      'web-layer/partials/',
+      'design-system/components/button/',
+      'tutorials/chat/03-chat-ui/',
+      'upgrade/',
+      'create/',
+    ]
+  ) {
+    await page.goto(path);
+    await expect(page.locator('article.ns-prose h1').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path)
+      .toBe(true);
+    const twin = page.locator('aside .docs-twin');
+    await expect(twin).toHaveAttribute('href', mount + path + 'index.md');
+    expect((await page.request.get((await twin.getAttribute('href'))!)).ok()).toBe(true);
+    if (path === 'web-layer/builders/' || path === 'upgrade/') {
+      await expectSquareCorners(page);
+      await expectAccessible(page);
     }
-
-    await page.keyboard.press('Escape');
-    await expect(sheet).toBeHidden();
-    await expect(link).toBeFocused();
-    await expect(link).toHaveAttribute('aria-expanded', 'false');
-
-    await link.click();
-    await sheet.getByRole('button', { name: 'Close' }).click();
-    await expect(sheet).toBeHidden();
-    await expect(link).toBeFocused();
-  });
-
-  test(
-    `documentation: the link "${name}" leads to a list without a script`,
-    async ({ browser }, info) => {
-      test.skip((info.project.use.viewport?.width ?? 0) > 767, 'A wide screen shows the lists');
-      const context = await browser.newContext({
-        baseURL: SITE,
-        javaScriptEnabled: false,
-        viewport: info.project.use.viewport,
-      });
-      try {
-        const page = await context.newPage();
-        await page.goto(GUIDE);
-        await page.getByRole('link', { name }).first().click();
-        await expect(page).toHaveURL(new RegExp(`#${place}$`));
-        await expect(page.locator(`#${place}`)).toBeInViewport();
-        await expect(page.locator(`#${place} a:visible`).first()).toBeVisible();
-      } finally {
-        await context.close();
+    if (path === 'design-system/components/button/') {
+      const iframe = page.locator('article iframe').first();
+      await iframe.scrollIntoViewIfNeeded();
+      await expect(iframe.contentFrame().locator('body')).not.toBeEmpty();
+    }
+    if (path === 'create/') {
+      for (const link of ['design-system/token-contract/', 'web-layer/how-to/theme-your-app/']) {
+        await expect(page.locator('article a[href="' + mount + link + '"]').first()).toBeAttached();
       }
-    },
-  );
-}
-
-test('documentation: a tap outside and a chosen section close the sheet', async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 0) > 767, 'A wide screen shows the lists in the page');
-  await visit(page, GUIDE);
-  const sheet = page.getByRole('dialog', { name: 'On this page' });
-  await page.getByRole('link', { name: 'On this page' }).click();
-  await page.mouse.click(20, 20);
-  await expect(sheet).toBeHidden();
-
-  await page.getByRole('link', { name: 'On this page' }).click();
-  await sheet.getByRole('link', { name: 'Deployment order' }).click();
-  await expect(sheet).toBeHidden();
-  const heading = page.getByRole('heading', { name: 'Deployment order' });
-  await expect(heading).toBeFocused();
-  await expect(heading).toBeInViewport();
+      await expect(page.locator('article iframe').first()).toBeVisible();
+    }
+  }
+  expect(errors).toEqual([]);
 });
-
-test('documentation: the theme switch keeps its choice', async ({ page }, info) => {
-  const { colorScheme, viewport } = info.project.use;
-  const other = colorScheme === 'dark' ? 'light' : 'dark';
-  const root = page.locator('html');
-  await visit(page, GUIDE);
-  await expect(root).toHaveAttribute('data-scheme', colorScheme ?? 'light');
-  const isPhone = (viewport?.width ?? 0) < 768;
-  if (isPhone) {
-    await page.getByRole('link', { name: 'Menu' }).click();
-    await expect(page.getByRole('radio', { name: 'System' })).toBeChecked();
-    await page.getByRole('radio', { name: other === 'dark' ? 'Dark' : 'Light' }).check();
-  } else await page.getByRole('button', { name: 'Switch between light and dark' }).click();
-  await expect(root).toHaveAttribute('data-scheme', other);
-  await page.reload();
-  await expect(root).toHaveAttribute('data-scheme', other);
+test('the current branch expands and closing the bottom sheet returns focus', async ({ page }) => {
+  await page.goto('web-layer/builders/');
+  const current = 'a[aria-current=page][href="' + mount + 'web-layer/builders/"]';
+  if (page.viewportSize()!.width === 390) {
+    const trigger = page.locator('.docs-mobile > details > summary');
+    await trigger.click();
+    const sheet = page.getByRole('dialog', { name: 'Menu' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator(current)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await page.locator('.docs-mobile-toc summary').click();
+    await page.locator('dialog[open] nav a').first().click();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+  } else await expect(page.locator('.ns-dashboard__sidebar ' + current)).toBeVisible();
 });
-
-test('documentation: the copy button copies the code and says so', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await visit(page, 'reference/cli/service-add/');
-  await page.getByRole('button', { name: 'Copy code' }).first().click();
-  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText()))
-    .toBe('netscript service add --name members');
+test('search filters the mounted index and loads Pagefind for body text', async ({ page }) => {
+  await page.goto('web-layer/partials/');
+  await page.locator('.docs-search').click();
+  const query = page.locator('.ns-cmdk__input');
+  await query.fill('definePage');
+  const first = page.locator('a.ns-cmdk__item').first();
+  await expect(first).toHaveAttribute('href', mount + 'reference/fresh/');
+  const lane = page.getByLabel('Lane', { exact: true });
+  await lane.selectOption({ label: 'Build' });
+  await expect(first).toHaveAttribute('href', new RegExp('^' + mount + 'web-layer/'));
+  await expect(page.locator('.ns-cmdk__sr-only[aria-live=polite]')).toContainText('result');
+  await lane.selectOption({ label: 'All' });
+  await query.fill('workspace changes that affect');
+  await expect(first).toHaveAttribute('href', mount + 'upgrade/');
+  await query.press('Enter');
+  await expect(page).toHaveURL(preview + 'upgrade/');
+});
+test.describe('static reader', () => {
+  test.use({ javaScriptEnabled: false });
+  test('articles, deep navigation and all example variants remain available', async ({ page }) => {
+    await page.goto('web-layer/builders/');
+    await expect(page.locator('article pre').first()).toBeVisible();
+    await expect(page.locator('.docs-search')).toBeHidden();
+    await expect(page.locator('[data-code-copy]:visible')).toHaveCount(0);
+    if (page.viewportSize()!.width === 390) {
+      await page.locator('.docs-mobile > details > summary').click();
+      await expect(page.locator('.docs-menu [aria-current=page]')).toBeVisible();
+    }
+    await page.goto('');
+    await page.locator('article details:not([open]) > summary').first().click();
+    const panels = page.locator('article [role=tabpanel]');
+    expect(await panels.count()).toBeGreaterThan(1);
+    for (const panel of await panels.all()) await expect(panel).toBeVisible();
+  });
 });
