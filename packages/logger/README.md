@@ -106,7 +106,7 @@ on the pre-release line, as above).
 ## Compatibility
 
 Runs wherever LogTape does — Deno, Node.js, and Bun. Environment-aware sink selection reads
-environment variables, so grant `--allow-env` under Deno. The middleware subpath targets Hono 4 and
+environment variables, so grant `--allow-env` under Deno. The middleware subpath targets Hono 5 and
 the oRPC subpath targets `@orpc/server` 1.x; both stay out of your module graph unless imported.
 
 ## License

@@ -214,6 +214,8 @@ Deno.test('PluginWorkspaceMutator injects first-party plugin core imports into r
 
   const config = JSON.parse(await fs.readFile('/project/deno.json'));
 
+  assertEquals(config.imports.hono, 'jsr:@hono/hono@5.0.3');
+  assertEquals(config.imports['hono/cors'], 'jsr:@hono/hono@5.0.3/cors');
   assertEquals(
     config.imports['@netscript/contracts'],
     netscriptJsrSpecifier('contracts'),
