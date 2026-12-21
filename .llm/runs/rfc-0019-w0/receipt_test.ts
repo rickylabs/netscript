@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { dir, hashFile, sha } from './evidence.ts';
-import { previous } from './provenance.ts';
+import { ancestor, committed, dependencies, git, historical, previous } from './provenance.ts';
 import { raw, verify } from './verify-receipt.ts';
 import * as check from './thresholds.ts';
 const text = Deno.readTextFileSync(
@@ -8,7 +8,7 @@ const text = Deno.readTextFileSync(
 );
 const receipt = JSON.parse(text);
 const output = (id: string) => raw(receipt.commands[id]).stdout;
-// DTO and MSSQL mutations exercise their original full-capture fixtures, never pending results.
+// The archived full capture supplies the original DTO and MSSQL negative controls.
 const archived = JSON.parse(Deno.readTextFileSync(dir + '/reruns/' + previous + '.json'));
 const historicalOutput = (id: string) => raw(archived.commands[id]).stdout;
 Deno.test('both local drivers must commit the same rows after rollback', () => {
@@ -39,6 +39,35 @@ Deno.test('the active evidence retains each unresolved W0 gate and cannot author
       () => check.upstreams(output('upstreams'), u.head, u.tree, undefined, u.main),
       /private evidence store required/,
     );
+  }
+  if (
+    Deno.permissions.querySync({ name: 'run', command: 'git' }).state ===
+      'granted'
+  ) {
+    const head = git('rev-parse', 'HEAD');
+    // In a shallow or squashed checkout, require the archived bytes to match
+    // HEAD and prove that the full verifier refuses the missing ancestry.
+    if (!git('rev-list', head).split('\n').includes(historical)) {
+      const key = Deno.readTextFileSync(dir + '/current.sha256').trim();
+      assert.equal(sha(text), key);
+      committed(head, dir + '/reruns/' + key + '.json', key);
+      for (const [path, hash] of Object.entries<string>(receipt.inputs)) {
+        if (path.startsWith(dir + '/')) committed(head, path, hash);
+      }
+      for (
+        const [id, hash] of Object.entries<string | null>(receipt.commands)
+      ) {
+        if (!hash) continue;
+        const data = raw(hash);
+        committed(head, dir + '/raw/' + hash + '.json', hash);
+        assert.equal(data.revision, receipt.revision);
+        assert.equal(data.tree, receipt.tree);
+        assert.equal(data.dependencyDigest, dependencies(id, receipt.inputs));
+      }
+      assert.throws(() => ancestor(historical, head));
+      assert.throws(() => verify(text));
+      return;
+    }
   }
   assert.deepEqual(verify(text), [
     ...(receipt.scope === 'transactions-only'

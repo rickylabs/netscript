@@ -65,6 +65,8 @@ export async function probe(
       args: [
         'run',
         '--quiet',
+        '--config',
+        'deno.json',
         '--frozen',
         ...entry === 'dto-browser/build.ts' ? ['--unstable-no-legacy-abort'] : [],
         ...offline,

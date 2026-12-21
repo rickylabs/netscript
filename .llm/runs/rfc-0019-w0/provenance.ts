@@ -74,6 +74,7 @@ export function inputs(commit: string): Record<string, string> {
   );
   const tracked = [
     ...files,
+    dir + '/reruns/deno.json',
     ...sealedSources.map((name) => dir + '/reruns/' + name),
     'deno.json',
     'deno.lock',

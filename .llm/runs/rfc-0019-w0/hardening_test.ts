@@ -269,6 +269,15 @@ Deno.test('supplementary file drift cannot enter a rerun unnoticed', () => {
 
 Deno.test('real Git ancestry and tree bindings reject invented, reversed and stale observations', () => {
   const head = git('rev-parse', 'HEAD');
+  // A shallow CI merge ref and a squash of the PR do not carry the
+  // evidence branch. Neither can authorize acceptance of the original run.
+  if (!git('rev-list', head).split('\n').includes(historical)) {
+    checkHistory();
+    assert.throws(() => ancestor(historical, head));
+    assert.throws(() => checkHistory(head));
+    assert.throws(() => evaluated(historical, tree(head), head));
+    return;
+  }
   checkHistory(head);
   evaluated(head, tree(head), head);
   checkIntegration(head);

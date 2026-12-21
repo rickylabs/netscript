@@ -397,6 +397,19 @@ It checks the complete scoped output and reruns both parity paths. The defended 
 excludes elapsed times only after each run independently satisfies the deadline. The main verifier
 must still exit 1 for a transaction-only capture. Its six blockers include both raw handles.
 
+## CI and historical verification
+
+The root shard runner passes explicit files to Deno. Directly passing the nested research tests
+applied the workspace's declaration settings to the archived driver prototypes. The W0 test
+selector keeps the top-level tests in those shards. The [fixture test](fixture_test.ts) discovers
+every tracked nested test and runs all eight modules with the separate frozen fixture graph.
+The Effect tests prepare that graph before running the two cached-only PostgreSQL probes.
+
+A shallow merge checkout or a later squash lacks the original research branch ancestry. Such a
+checkout must verify the archived Git blobs, command digests and identities and prove the live
+verifier rejects the missing history. Keep the reviewed PR head for the full acceptance replay.
+A complete checkout of the evidence branch must still pass every Git and private-store check.
+
 ## Reproduction and immutable handoff
 
 From the repo root on CPU 0, set W0_COMPANION to the read-only companion checkout. Use the
