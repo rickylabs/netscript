@@ -57,22 +57,6 @@ async function* outputs(dir: string, prefix = ''): AsyncGenerator<string> {
 
 export function emitManifest(site: Site, path: string): void {
   const base = site.options.location;
-  // aiTooling resolves bare links against the site root. Bind them to the article first.
-  // The component frame also reads a custom URL attribute on interaction.
-  site.addEventListener('afterRender', () => {
-    for (const page of site.pages) {
-      const article = page.document?.querySelector('article.ns-prose');
-      if (!article) continue;
-      for (const element of article.querySelectorAll('[href], [src], [data-preview-url]')) {
-        for (const name of ['href', 'src', 'data-preview-url']) {
-          const raw = element.getAttribute(name);
-          if (!raw || raw.startsWith('#')) continue;
-          const resolved = resolveDocsUrl(base, raw, { currentLogicalPage: page.data.url });
-          if (resolved !== raw) element.setAttribute(name, resolved);
-        }
-      }
-    }
-  });
   site.addEventListener('afterBuild', async () => {
     // Use the same publisher as docs/site's build:registry, scoped to this compile.
     const registry = new Deno.Command(Deno.execPath(), {

@@ -97,7 +97,12 @@ const site: ReturnType<typeof lume> = lume({
   },
 });
 
-// Bundle relative CSS imports at build time; retain Lume's default targets/minification.
+// Bundle the entry before its imports. Lightning CSS updates assets in place. Reading an
+// already transformed tokens.css can emit duplicate color-scheme rules in docs.css.
+site.process(['.css'], (_styles, allPages) => {
+  const entry = allPages.findIndex((page) => page.data.url === '/styles/docs.css');
+  if (entry > 0) allPages.unshift(...allPages.splice(entry, 1));
+});
 site.use(lightningCss());
 site.copy('favicon.svg');
 

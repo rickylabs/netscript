@@ -15,11 +15,12 @@
  * Usage:
  *   deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io \
  *     tools/docs-site/assemble-channels.ts --output .llm/tmp/pages-combined [--fetch] \
- *     [--main-ref <ref>] [--next-ref <ref>]
+ *     [--main-ref <ref>] [--next-ref <ref>] [--require-preview]
  *
  * @module
  */
 
+import { gitCommit } from './parity/files.ts';
 import { join, resolve } from '@std/path';
 import { checkInternalLinks } from '../../.llm/tools/docs/check-internal-links.ts';
 import {
@@ -56,6 +57,7 @@ export interface AssemblyOptions {
   readonly versions: DocsVersions;
   readonly mainRef?: string;
   readonly nextRef?: string;
+  readonly requirePreview?: boolean;
 }
 
 export interface AssemblyResult {
@@ -257,41 +259,68 @@ async function buildChannelFromSpec(
   outputDir: string,
   versionsFile: string,
 ): Promise<AssemblyResult['preview']> {
-  const snapshotDir = await Deno.makeTempDir({ prefix: `netscript-pages-${spec.channel}-` });
+  const commit = await gitCommit(repoRoot, spec.ref);
+  await using snapshot = await channelSnapshot(repoRoot, spec.channel, commit);
+  return await buildSnapshot(snapshot.root, { ...spec, ref: commit }, outputDir, versionsFile);
+}
+
+/**
+ * Keep the same archive depth for tests and publication. Deno's split bundle filenames depend
+ * on relative module paths, including the distance from the project to the dependency cache.
+ */
+export async function channelSnapshot(
+  repoRoot: string,
+  channel: DocsChannelId,
+  commit: string,
+): Promise<{ root: string } & AsyncDisposable> {
+  const root = await Deno.makeTempDir({ prefix: `netscript-pages-${channel}-` });
+  const dispose = () => Deno.remove(root, { recursive: true });
   try {
-    await extractRefSnapshot(repoRoot, spec.ref, snapshotDir);
-    const baseUrl = `${SITE_ORIGIN}${spec.mountPath}`;
-    console.log(
-      `[pages-channels] Building ${spec.channel} (${spec.label}) from ${spec.ref} -> ${baseUrl}`,
-    );
-    const env = {
-      DOCS_CHANNEL: spec.channel,
-      DOCS_CHANNEL_LABEL: spec.label,
-      DOCS_ROOT_PATH: ROOT_MOUNT,
-      DOCS_VERSIONS_FILE: versionsFile,
-    };
-    await runCommand('deno', ['task', 'build'], {
-      cwd: join(snapshotDir, 'docs', 'site'),
-      env: { ...env, DOCS_SITE_BASE_URL: baseUrl },
-    });
-    const builtSiteDir = join(snapshotDir, 'docs', 'site', '_site');
-    await requireResolvedLinks(spec.channel, builtSiteDir, spec.mountPath);
-    const destinationDir = spec.relativeDest ? join(outputDir, spec.relativeDest) : outputDir;
-    await copyDir(builtSiteDir, destinationDir);
-    if (spec.channel !== 'stable') {
-      // Only the shared root `/versions.json` should ship; remove per-channel copies.
-      await Deno.remove(join(destinationDir, 'versions.json')).catch(() => {});
-    }
-    if (spec.channel !== 'next') return 'absent';
-    return await buildPreview(
-      join(snapshotDir, 'apps', 'docs'),
-      `${spec.mountPath}${PREVIEW_DIR}/`,
-      join(destinationDir, PREVIEW_DIR),
-      env,
-    );
-  } finally {
-    await Deno.remove(snapshotDir, { recursive: true }).catch(() => {});
+    await extractRefSnapshot(repoRoot, commit, root);
+    return { root, [Symbol.asyncDispose]: dispose };
+  } catch (error) {
+    await dispose();
+    throw error;
   }
+}
+
+/** Both the parity gate and Pages build the same pinned snapshot in channel order. */
+export async function buildSnapshot(
+  snapshotDir: string,
+  spec: ChannelBuildSpec,
+  outputDir: string,
+  versionsFile: string,
+): Promise<AssemblyResult['preview']> {
+  const baseUrl = `${SITE_ORIGIN}${spec.mountPath}`;
+  console.log(
+    `[pages-channels] Building ${spec.channel} (${spec.label}) from ${spec.ref} -> ${baseUrl}`,
+  );
+  const env = {
+    DOCS_COMMIT: spec.ref,
+    DOCS_CHANNEL: spec.channel,
+    DOCS_CHANNEL_LABEL: spec.label,
+    DOCS_ROOT_PATH: ROOT_MOUNT,
+    DOCS_VERSIONS_FILE: versionsFile,
+  };
+  await runCommand('deno', ['task', 'build'], {
+    cwd: join(snapshotDir, 'docs', 'site'),
+    env: { ...env, DOCS_SITE_BASE_URL: baseUrl },
+  });
+  const builtSiteDir = join(snapshotDir, 'docs', 'site', '_site');
+  await requireResolvedLinks(spec.channel, builtSiteDir, spec.mountPath);
+  const destinationDir = spec.relativeDest ? join(outputDir, spec.relativeDest) : outputDir;
+  await copyDir(builtSiteDir, destinationDir);
+  if (spec.channel !== 'stable') {
+    // Only the shared root `/versions.json` should ship; remove per-channel copies.
+    await Deno.remove(join(destinationDir, 'versions.json')).catch(() => {});
+  }
+  if (spec.channel !== 'next') return 'absent';
+  return await buildPreview(
+    join(snapshotDir, 'apps', 'docs'),
+    `${spec.mountPath}${PREVIEW_DIR}/`,
+    join(destinationDir, PREVIEW_DIR),
+    env,
+  );
 }
 
 async function requireResolvedLinks(
@@ -385,7 +414,12 @@ export async function assembleChannels(options: AssemblyOptions): Promise<Assemb
     join(outputDir, 'versions.json'),
     `${JSON.stringify(plan.manifest, null, 2)}\n`,
   );
+  if (options.requirePreview) requireBuilt(preview);
   return { plan, preview };
+}
+
+export function requireBuilt(preview: AssemblyResult['preview']): void {
+  if (preview !== 'built') throw new Error('Required preview was ' + preview);
 }
 
 async function main(): Promise<void> {
@@ -418,6 +452,7 @@ async function main(): Promise<void> {
     repoRoot,
     outputDir,
     versions,
+    requirePreview: Deno.args.includes('--require-preview'),
     mainRef,
     nextRef,
   });
