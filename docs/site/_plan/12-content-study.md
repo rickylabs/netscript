@@ -4,8 +4,8 @@ This study decides, part by part, what each documentation page must say, which c
 which picture helps. It is for the people who write, design and build the next site.
 
 It follows the structure, word limits and grading rules in
-[the docs RFC](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md). Facts come
-from the `next` branch, the 0.1.0 line. `next` still carries version `0.0.11`.
+[the docs RFC](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md). Facts come from
+the `next` branch, the 0.1.0 line. `next` still carries version `0.0.11`.
 
 How to read the code samples:
 
@@ -13,9 +13,10 @@ How to read the code samples:
   writes today. Some samples are shortened.
 - **New** means a file we should add to the showcase. It type-checks against today's packages.
 
-The samples in sections 2 to 8 show the API of each part with the order application, because its source
-has the most parts to study. The pages themselves use the members example of
-[section 9.4](#94-one-example-the-members-of-a-team). [`samples/content/`](./samples/content/) shows nine of them finished.
+The samples in sections 2 to 8 show the API of each part with the order application, because its
+source has the most parts to study. The pages themselves use the members example of
+[section 9.4](#94-one-example-the-members-of-a-team). [`samples/content/`](./samples/content/) shows
+nine of them finished.
 
 ## 1. Decisions in short
 
@@ -23,40 +24,40 @@ has the most parts to study. The pages themselves use the members example of
 2. Give each idea one picture and one home. Retries belong to jobs. Replay belongs to live data.
    Deadlines and undo belong to workflows. Schedules belong to triggers.
 3. Show a real result next to the code: the status, the count, the file that changed.
-4. Build seven interactive demos first. Everything else starts as a still picture, a
-   table or plain code.
+4. Build seven interactive demos first. Everything else starts as a still picture, a table or plain
+   code.
 5. Teach one way to write each thing. Other forms go to the reference.
 6. Write "alpha" next to the title, and say what does not work before the reader finds out.
 
-| # | Part | Visual | Interactive |
-| --- | --- | --- | --- |
-| 1 | Contracts | Type thread | Yes, first set |
-| 2 | Services | Gate | Yes, first set |
-| 3 | Safe retries | Attempt timeline with counters | Later |
-| 4 | Typed client | Fan-in | Later |
-| 5 | Pages and islands | Island map | No |
-| 6 | Forms | Form in two states | The form itself |
-| 7 | Components and themes | One screen, four themes | Yes, first set |
-| 8 | Jobs | Attempt timeline | Yes, first set |
-| 9 | Python and other scripts | Process boundary | No |
-| 10 | Webhooks and schedules | Gate | Later |
-| 11 | Workflows | State path with undo | Yes, first set |
-| 12 | Short-lived state and queues | Plain table | No |
-| 13 | Live data | Offset tape | Yes, first set |
-| 14 | AI tools and agent loop | Tool-call transcript with budget | Yes, first set |
-| 15 | Chat and generated UI | Visibility matrix | Later |
-| 16 | Sign-in and sessions | Plain table | No |
-| 17 | Company directory | None | No |
-| 18 | Notifications | Plain table, kind by channel | No |
-| 19 | Database | File plan | No |
-| 20 | Traces and logs | Trace waterfall | Later |
-| 21 | Starting the workspace | Plain table, declared and running | No |
-| 22 | CLI and file ownership | File plan | Later |
-| 23 | Plugins | Socket and plug | Later |
-| 24 | Docs tools for coding agents | Tool-call transcript | No |
-| 25 | Desktop | Process boundary | No |
-| 26 | Deployment | Plain table | No |
-| 27 | Benchmarks | Range plot | CPU switch |
+| #  | Part                         | Visual                            | Interactive     |
+| -- | ---------------------------- | --------------------------------- | --------------- |
+| 1  | Contracts                    | Type thread                       | Yes, first set  |
+| 2  | Services                     | Gate                              | Yes, first set  |
+| 3  | Safe retries                 | Attempt timeline with counters    | Later           |
+| 4  | Typed client                 | Fan-in                            | Later           |
+| 5  | Pages and islands            | Island map                        | No              |
+| 6  | Forms                        | Form in two states                | The form itself |
+| 7  | Components and themes        | One screen, four themes           | Yes, first set  |
+| 8  | Jobs                         | Attempt timeline                  | Yes, first set  |
+| 9  | Python and other scripts     | Process boundary                  | No              |
+| 10 | Webhooks and schedules       | Gate                              | Later           |
+| 11 | Workflows                    | State path with undo              | Yes, first set  |
+| 12 | Short-lived state and queues | Plain table                       | No              |
+| 13 | Live data                    | Offset tape                       | Yes, first set  |
+| 14 | AI tools and agent loop      | Tool-call transcript with budget  | Yes, first set  |
+| 15 | Chat and generated UI        | Visibility matrix                 | Later           |
+| 16 | Sign-in and sessions         | Plain table                       | No              |
+| 17 | Company directory            | None                              | No              |
+| 18 | Notifications                | Plain table, kind by channel      | No              |
+| 19 | Database                     | File plan                         | No              |
+| 20 | Traces and logs              | Trace waterfall                   | Later           |
+| 21 | Starting the workspace       | Plain table, declared and running | No              |
+| 22 | CLI and file ownership       | File plan                         | Later           |
+| 23 | Plugins                      | Socket and plug                   | Later           |
+| 24 | Docs tools for coding agents | Tool-call transcript              | No              |
+| 25 | Desktop                      | Process boundary                  | No              |
+| 26 | Deployment                   | Plain table                       | No              |
+| 27 | Benchmarks                   | Range plot                        | CPU switch      |
 
 **What was split, and why.** Jobs and Python scripts answer different questions: "does it survive a
 restart?" and "can I keep my script?". Forms leave pages because a form changes data. Safe retries
@@ -73,8 +74,8 @@ show yet. Email, SMS and push join notifications.
 
 **Question.** "If I change one field, what else do I have to change?"
 
-**Sentence to land.** You describe an operation once, with its input, output and access rule, and the
-server, the client and the API document are derived from it.
+**Sentence to land.** You describe an operation once, with its input, output and access rule, and
+the server, the client and the API document are derived from it.
 
 ```ts
 // Showcase, shortened: contracts/commerce.contract.ts
@@ -93,11 +94,11 @@ const order = await commerce().orderLines({ id }, options);
 
 **Hover.** `baseContract`, `.meta`, `.input`, `orderLines`.
 
-**Visual: type thread.** Contract, handler and call sit in three columns, and one line joins `sku` in
-all three. The current boxes-and-arrows diagram says "flow" but never shows a type.
+**Visual: type thread.** Contract, handler and call sit in three columns, and one line joins `sku`
+in all three. The current boxes-and-arrows diagram says "flow" but never shows a type.
 
-**Interactive.** The reader renames `sku` in the contract. The handler and the page turn red. Text can
-claim that the compiler finds every caller; this shows which ones.
+**Interactive.** The reader renames `sku` in the contract. The handler and the page turn red. Text
+can claim that the compiler finds every caller; this shows which ones.
 
 **Failure and recovery.** `id: -1` returns 400 and the handler runs zero times. Show that response.
 
@@ -133,13 +134,13 @@ if (import.meta.main) await serviceBuilder.serve();
 **Visual: gate.** One request passes checks in order. These results come from running an operation
 that only operators may call, and the page should print them as they are:
 
-| Caller or request | Result | Handler runs |
-| --- | --- | --- |
-| Guest | 401 `UNAUTHORIZED` | 0 |
-| Customer | 403 `FORBIDDEN`, missing role | 0 |
-| Body over the limit | 413 `PAYLOAD_TOO_LARGE` | 0 |
-| Invalid `id` | 400 `BAD_REQUEST` | 0 |
-| Operator | 200 | 1 |
+| Caller or request   | Result                        | Handler runs |
+| ------------------- | ----------------------------- | ------------ |
+| Guest               | 401 `UNAUTHORIZED`            | 0            |
+| Customer            | 403 `FORBIDDEN`, missing role | 0            |
+| Body over the limit | 413 `PAYLOAD_TOO_LARGE`       | 0            |
+| Invalid `id`        | 400 `BAD_REQUEST`             | 0            |
+| Operator            | 200                           | 1            |
 
 **Interactive.** Pick a caller and a body, and see where the request stops. It teaches the order of
 the checks.
@@ -157,8 +158,8 @@ valid forms of the option.
 
 **Question.** "The client timed out and sent the order twice. Did we do it twice?"
 
-**Sentence to land.** A command saves the change, the reply, the audit entry and the outgoing message
-in one commit, so a repeat with the same key gets the first reply back.
+**Sentence to land.** A command saves the change, the reply, the audit entry and the outgoing
+message in one commit, so a repeat with the same key gets the first reply back.
 
 ```ts
 // New: services/orders/src/commands/reserve-stock.ts (shortened)
@@ -192,8 +193,8 @@ relay sends the message, possibly more than once.
 
 **Question.** "How do I call my own API without writing fetch code or guessing its errors?"
 
-**Sentence to land.** The client takes its methods, results and declared errors from the contract, so
-the editor knows what can go wrong.
+**Sentence to land.** The client takes its methods, results and declared errors from the contract,
+so the editor knows what can go wrong.
 
 ```ts
 // New: apps/northwind-web/lib/find-order.ts
@@ -227,8 +228,8 @@ from `@netscript/kv`, not from the SDK.
 
 **Question.** "What runs on the server, and what do I send to the browser?"
 
-**Sentence to land.** The server renders the page from named parts, and only components in an islands
-folder ship JavaScript.
+**Sentence to land.** The server renders the page from named parts, and only components in an
+islands folder ship JavaScript.
 
 ```tsx
 // Showcase, shortened: apps/northwind-web/routes/examples/orders/index.tsx
@@ -240,35 +241,35 @@ export const ordersPage = definePage()
     partial: () => '/partials/examples/orders/summary',
     partialName: 'orders-summary',
     fallback: <p role='status'>Loading orders summary…</p>,
-  })
+  });
 ```
 
 **Hover.** `definePage`, `withLayer`, `delivery`, `QueryIsland`.
 
 **Visual: island map.** The orders screen in outline. Server parts are plain, the island is hatched,
-and the late part is dashed. Print real sizes from the build next to each island. The guide about slow
-parts uses a request waterfall instead, because its subject is time.
+and the late part is dashed. Print real sizes from the build next to each island. The guide about
+slow parts uses a request waterfall instead, because its subject is time.
 
 **Interactive.** No. Opening the real page with JavaScript off teaches more.
 
 **Failure and recovery.** A slow part fails and shows "Section failed to load." Pass an
 `errorFallback` and log the cause.
 
-**Say honestly.** We have no published size for each island yet. Leave the number out until the build
-prints it.
+**Say honestly.** We have no published size for each island yet. Leave the number out until the
+build prints it.
 
 **Pages.** `/guides/pages/` (overview), `/guides/pages/build-a-page/`,
 `/guides/pages/add-an-island/`, `/guides/pages/defer-a-slow-region/`.
 
-**Cut.** The web section has 18 pages and about 31,000 words. Layers, partials, resources, responses,
-server and Vite settings go to the reference.
+**Cut.** The web section has 18 pages and about 31,000 words. Layers, partials, resources,
+responses, server and Vite settings go to the reference.
 
 ### 3.2 Forms
 
 **Question.** "How do I check input on the server without losing what people typed?"
 
-**Sentence to land.** One schema checks the form on the server; if it fails, the form comes back with
-the values and a message per field, and nothing is saved.
+**Sentence to land.** One schema checks the form on the server; if it fails, the form comes back
+with the values and a message per field, and nothing is saved.
 
 ```tsx
 // New, on the order page
@@ -322,8 +323,9 @@ same.
 
 **Say honestly.** NetScript ships 24 presets. One app has one preset; there is no theme per page.
 
-**Pages.** `/guides/ui/` (overview), `/guides/ui/add-a-component/`, `/guides/ui/change-a-component/`,
-`/guides/ui/change-the-theme/`, `/guides/ui/make-your-own-theme/`. The component gallery is reference.
+**Pages.** `/guides/ui/` (overview), `/guides/ui/add-a-component/`,
+`/guides/ui/change-a-component/`, `/guides/ui/change-the-theme/`, `/guides/ui/make-your-own-theme/`.
+The component gallery is reference.
 
 **Cut.** The table that compares the package with the generated app.
 
@@ -358,9 +360,9 @@ count reach two and understands why the handler needs a key.
 **Failure and recovery.** The job passes its time limit but keeps working, because it ignores
 `context.signal`. Check the signal between steps.
 
-**Say honestly.** Delivery is "at least once". The default wait is a fixed second, so the example must
-ask for growing waits to match the picture. Also, the showcase job waits up to 30 seconds for the
-workflow to finish. That mixes two lessons; shorten the job before we print it.
+**Say honestly.** Delivery is "at least once". The default wait is a fixed second, so the example
+must ask for growing waits to match the picture. Also, the showcase job waits up to 30 seconds for
+the workflow to finish. That mixes two lessons; shorten the job before we print it.
 
 **Pages.** `/guides/jobs/` (overview), `/guides/jobs/run-a-job/`, `/guides/ops/tune-throughput/`.
 
@@ -464,17 +466,17 @@ missed deadline runs the undo step you wrote.
 
 **Hover.** `defineSaga`, `schedule`, `sagaCompensate`, `.compensate`.
 
-**Visual: state path with undo.** Placed, awaiting payment, paid. One branch goes back through "stock
-released" to cancelled.
+**Visual: state path with undo.** Placed, awaiting payment, paid. One branch goes back through
+"stock released" to cancelled.
 
-**Interactive.** Three buttons: payment arrives, 15 minutes pass, payment arrives late. It teaches why
-the overdue step checks the status first.
+**Interactive.** Three buttons: payment arrives, 15 minutes pass, payment arrives late. It teaches
+why the overdue step checks the status first.
 
-**Failure and recovery.** A handler calls the mail server and customers get two emails. Handlers only
-change state and return messages. Move the email into a job.
+**Failure and recovery.** A handler calls the mail server and customers get two emails. Handlers
+only change state and return messages. Move the email into a job.
 
-**Say honestly.** The showcase saga has no deadline and no undo, which are the two reasons to use one.
-`spawn()` is not implemented. Explain the `t1` label in plain words or leave it out.
+**Say honestly.** The showcase saga has no deadline and no undo, which are the two reasons to use
+one. `spawn()` is not implemented. Explain the `t1` label in plain words or leave it out.
 
 **Pages.** `/guides/workflows/` (overview), `/guides/workflows/coordinate-steps/`,
 `/guides/workflows/undo-and-time-out/`, `/concepts/durability/`.
@@ -519,7 +521,9 @@ what came after.
 ```ts
 // Showcase, shortened: services/orders/src/adapters/record-activity.ts
 const receipt = producer.upsert('recordActivity', {
-  id: crypto.randomUUID(), reference: record.reference, verb, /* … */
+  id: crypto.randomUUID(),
+  reference: record.reference,
+  verb, /* … */
 });
 const outcome = await receipt.completion;
 if (outcome.status !== 'delivered') {
@@ -533,13 +537,14 @@ if (outcome.status !== 'delivered') {
 45 arrive in order.
 
 **Interactive.** A connection switch. The reader cuts it, changes three orders and reconnects. It
-teaches that the page catches up without a reload and shows each change once. The tour has this demo.
+teaches that the page catches up without a reload and shows each change once. The tour has this
+demo.
 
 **Failure and recovery.** The order is saved but the feed does not move. The save already happened,
 so never repeat it. Log the outcome and publish again.
 
-**Say honestly.** Alpha. Real positions are opaque strings; the numbers are labels. We measured only a
-small test on one machine, so print no capacity figure.
+**Say honestly.** Alpha. Real positions are opaque strings; the numbers are labels. We measured only
+a small test on one machine, so print no capacity figure.
 
 **Pages.** `/guides/live-data/` (overview), `/guides/live-data/publish-changes/`,
 `/guides/live-data/show-live-rows/`.
@@ -559,15 +564,19 @@ customer itself, and stops after the number of steps you set.
 // New: ai/order-status.ts
 const orderStatus = defineAiTool('order_status')
   .describe('Look up the status of one of your orders')
-  .parameters({ type: 'object', properties: { reference: { type: 'string' } }, required: ['reference'] })
+  .parameters({
+    type: 'object',
+    properties: { reference: { type: 'string' } },
+    required: ['reference'],
+  })
   .input(z.strictObject({ reference: z.string() }))
   .server(({ reference }) => orders.find(reference, session.customerId));
 ```
 
 **Hover.** `defineAiTool`, `.input`, `.server`, `createAgentLoop`, `maxSteps`.
 
-**Visual: tool-call transcript with budget.** Question, tool call, result, answer, and a bar with the
-steps left.
+**Visual: tool-call transcript with budget.** Question, tool call, result, answer, and a bar with
+the steps left.
 
 **Interactive.** Two switches: one step or two, and the order's owner or another customer. The first
 shows an unfinished answer. The second shows `null`. Each proves a limit that text only asserts.
@@ -576,8 +585,8 @@ shows an unfinished answer. The second shows `null`. Each proves a limit that te
 `maxSteps`.
 
 **Say honestly.** Searching your own documents is thin. The package defines the interface, and the
-only ready retriever is an in-memory one for tests. Production search is your code. The showcase needs
-a model key and real sign-in before it answers.
+only ready retriever is an in-memory one for tests. Production search is your code. The showcase
+needs a model key and real sign-in before it answers.
 
 **Pages.** `/guides/ai/` (overview), `/guides/ai/define-a-tool/`, `/guides/ai/run-an-agent/`,
 `/guides/ai/cite-your-documents/`.
@@ -629,19 +638,19 @@ compares it with the access rule in the contract.
 // New: contracts/versions/v1/orders.contract.ts
 confirm: baseContract
   .route({ method: 'POST', path: '/orders/{id}/confirm' })
-  .meta({ access: { authentication: 'required', authorization: { roles: ['operator'] } } })
+  .meta({ access: { authentication: 'required', authorization: { roles: ['operator'] } } });
 ```
 
 **Hover.** `access`, `roles`, `Principal`, `createContractAuthorizer`.
 
-**Visual: plain table.** The reader's real decision is which backend. The gate is already shown under
-services.
+**Visual: plain table.** The reader's real decision is which backend. The gate is already shown
+under services.
 
-| Backend | Starts sign-in | Ends any session by id |
-| --- | --- | --- |
-| `kv-oauth` (default) | Yes | Yes |
-| `workos` | No | No |
-| `better-auth` | No | No |
+| Backend              | Starts sign-in | Ends any session by id |
+| -------------------- | -------------- | ---------------------- |
+| `kv-oauth` (default) | Yes            | Yes                    |
+| `workos`             | No             | No                     |
+| `better-auth`        | No             | No                     |
 
 **Failure and recovery.** Sign-in returns 502 `AUTH_PROVIDER_ERROR` with WorkOS or Better Auth. They
 only check sessions created elsewhere. Use `kv-oauth`, or sign people in through the provider.
@@ -688,7 +697,9 @@ the inbox and the delivery work from that.
 ```ts
 // New: contracts/notifications.contract.ts
 const shipped = defineNotificationKind({
-  kind: 'order.shipped', category: 'orders', severity: 'info',
+  kind: 'order.shipped',
+  category: 'orders',
+  severity: 'info',
   payload: z.object({ reference: z.string(), carrier: z.string() }),
 });
 export const notifications = defineNotificationContract({
@@ -705,9 +716,9 @@ export const notifications = defineNotificationContract({
 **Failure and recovery.** The message leaves, then the connection drops before a reply. The email
 package returns `ambiguous`, not `failed`. Check with the provider before you send again.
 
-**Say honestly.** There is no guide today, only reference. The plugin creates its push senders itself.
-Email and SMS need an adapter and a checked address that you supply. All three packages also work
-alone.
+**Say honestly.** There is no guide today, only reference. The plugin creates its push senders
+itself. Email and SMS need an adapter and a checked address that you supply. All three packages also
+work alone.
 
 **Pages.** `/guides/notifications/` (overview), `/guides/notifications/define-a-notification/`,
 `/guides/notifications/send-email-and-sms/`, `/guides/notifications/send-push/`.
@@ -777,8 +788,8 @@ The tour's timings are invented, so label them or replace them.
 
 **Question.** "What is running on my machine, and why did one part not start?"
 
-**Sentence to land.** One command starts the database, the services, the plugins and the web app, and
-one page shows the state of each.
+**Sentence to land.** One command starts the database, the services, the plugins and the web app,
+and one page shows the state of each.
 
 ```json
 // Showcase, shortened: appsettings.json
@@ -793,10 +804,11 @@ hides the one fact people need: the part that is down.
 **Failure and recovery.** The first start passes its time limit. The generated task allows 300
 seconds; raise `ASPIRE_CLI_START_TIMEOUT`.
 
-**Say honestly.** This uses Aspire, which needs its own CLI and the .NET SDK. Postgres and Redis need
-Docker.
+**Say honestly.** This uses Aspire, which needs its own CLI and the .NET SDK. Postgres and Redis
+need Docker.
 
-**Pages.** `/start/create-a-project/`, `/guides/ops/` (overview), `/guides/ops/start-the-workspace/`.
+**Pages.** `/start/create-a-project/`, `/guides/ops/` (overview),
+`/guides/ops/start-the-workspace/`.
 
 **Cut.** The 3,970-word Aspire essay.
 
@@ -863,8 +875,8 @@ processes. Run `netscript plugin doctor`.
 
 **Question.** "How does my coding agent find out what is true in my version?"
 
-**Sentence to land.** One command gives the agent the docs for your version and tools to look at your
-running app.
+**Sentence to land.** One command gives the agent the docs for your version and tools to look at
+your running app.
 
 ```sh
 netscript agent init
@@ -880,7 +892,8 @@ deno doc --no-lock jsr:@netscript/service@0.1.0   # the version you installed
 **Say honestly.** "MCP" means three things here: the docs server above, a client for other servers,
 and your own operations offered as tools. The third has metadata but no server mounts it yet.
 
-**Pages.** `/agents/`, `/learn/with-an-agent/01/` to `03/`, `/concepts/mcp/` (the three meanings, first line).
+**Pages.** `/agents/`, `/learn/with-an-agent/01/` to `03/`, `/concepts/mcp/` (the three meanings,
+first line).
 
 **Cut.** The four-part opening of the current page.
 
@@ -940,8 +953,8 @@ workers use. Run `netscript deploy deno-deploy plan` first, and host the workers
 **Sentence to land.** For each CPU size you see the range of all runs, including where NetScript is
 slower.
 
-**Visual: range plot.** One row per framework, every run as a dot. A bar hides the spread. On phones,
-numbers come first.
+**Visual: range plot.** One row per framework, every run as a dot. A bar hides the spread. On
+phones, numbers come first.
 
 **Interactive.** A switch for 1, 2 and 4 CPUs. The order changes between them, which is the lesson.
 
@@ -962,69 +975,69 @@ Word counts exclude code, tables and diagrams, as in the RFC.
 
 **Guide (600 words)**
 
-| # | Block | Purpose | Words | Component |
-| --- | --- | --- | --- | --- |
-| 1 | Title | A verb and a thing | 6 | Page meta |
-| 2 | Facts row | Task, when, since, instances, status | data | Page meta |
-| 3 | Result | What will work at the end | 40 | Prose |
-| 4 | Smallest code | Proof before explanation | 10 | Code block with source reader |
-| 5 | Files | What you will touch, and who owns it | data | Ownership matrix row |
-| 6 | Steps, 2 to 5 | One action each | 300 | Step, code file tabs |
-| 7 | Picture, if behaviour changes over time | Show the part text cannot | 30 | One visual |
-| 8 | Verify | Command and exact output | 30 | Verify step |
-| 9 | If it fails | Symptom, cause, fix | 110 | Result row |
-| 10 | Limits | What this does not do | 50 | Prose |
-| 11 | Next | Up to three links | 24 | Docs card |
+| #  | Block                                   | Purpose                              | Words | Component                     |
+| -- | --------------------------------------- | ------------------------------------ | ----- | ----------------------------- |
+| 1  | Title                                   | A verb and a thing                   | 6     | Page meta                     |
+| 2  | Facts row                               | Task, when, since, instances, status | data  | Page meta                     |
+| 3  | Result                                  | What will work at the end            | 40    | Prose                         |
+| 4  | Smallest code                           | Proof before explanation             | 10    | Code block with source reader |
+| 5  | Files                                   | What you will touch, and who owns it | data  | Ownership matrix row          |
+| 6  | Steps, 2 to 5                           | One action each                      | 300   | Step, code file tabs          |
+| 7  | Picture, if behaviour changes over time | Show the part text cannot            | 30    | One visual                    |
+| 8  | Verify                                  | Command and exact output             | 30    | Verify step                   |
+| 9  | If it fails                             | Symptom, cause, fix                  | 110   | Result row                    |
+| 10 | Limits                                  | What this does not do                | 50    | Prose                         |
+| 11 | Next                                    | Up to three links                    | 24    | Docs card                     |
 
 **Overview (400 words)**
 
-| # | Block | Purpose | Words | Component |
-| --- | --- | --- | --- | --- |
-| 1 | Definition | Two sentences, no jargon | 45 | Prose |
-| 2 | Use it, do not use it | Help people leave early | 80 | Table |
-| 3 | Smallest example | Show the shape | 20 | Code block |
-| 4 | The picture for this topic | Same picture as the main guide | 25 | One visual |
-| 5 | Guides by task | Route the reader | 170 | Docs card |
-| 6 | Status and limits | Alpha, missing parts | 60 | Badge, prose |
+| # | Block                      | Purpose                        | Words | Component    |
+| - | -------------------------- | ------------------------------ | ----- | ------------ |
+| 1 | Definition                 | Two sentences, no jargon       | 45    | Prose        |
+| 2 | Use it, do not use it      | Help people leave early        | 80    | Table        |
+| 3 | Smallest example           | Show the shape                 | 20    | Code block   |
+| 4 | The picture for this topic | Same picture as the main guide | 25    | One visual   |
+| 5 | Guides by task             | Route the reader               | 170   | Docs card    |
+| 6 | Status and limits          | Alpha, missing parts           | 60    | Badge, prose |
 
 **Concept (900 words)**
 
-| # | Block | Purpose | Words | Component |
-| --- | --- | --- | --- | --- |
-| 1 | Question and short answer | Useful even if they stop here | 80 | Prose |
-| 2 | The one diagram | Carries the model | 40 | Figure |
-| 3 | Three sections | One idea each, each with an example | 600 | Prose |
-| 4 | Common wrong idea | Correct it directly | 110 | Prose |
-| 5 | Do it | Links to guides | 70 | Docs card |
+| # | Block                     | Purpose                             | Words | Component |
+| - | ------------------------- | ----------------------------------- | ----- | --------- |
+| 1 | Question and short answer | Useful even if they stop here       | 80    | Prose     |
+| 2 | The one diagram           | Carries the model                   | 40    | Figure    |
+| 3 | Three sections            | One idea each, each with an example | 600   | Prose     |
+| 4 | Common wrong idea         | Correct it directly                 | 110   | Prose     |
+| 5 | Do it                     | Links to guides                     | 70    | Docs card |
 
 **Tutorial chapter (900 words)**
 
-| # | Block | Purpose | Words | Component |
-| --- | --- | --- | --- | --- |
-| 1 | Goal and finished screen | Show the end first | 60 | Figure |
-| 2 | Starting point | Files you should have | 40 | File tree |
-| 3 | Five to eight steps | Type, run, see | 560 | Step, code file tabs |
-| 4 | Verify | Prove the chapter works | 40 | Verify step |
-| 5 | If it fails | The two likely problems | 120 | Result row |
-| 6 | What you built | New words, new files | 80 | File tree |
+| # | Block                    | Purpose                 | Words | Component            |
+| - | ------------------------ | ----------------------- | ----- | -------------------- |
+| 1 | Goal and finished screen | Show the end first      | 60    | Figure               |
+| 2 | Starting point           | Files you should have   | 40    | File tree            |
+| 3 | Five to eight steps      | Type, run, see          | 560   | Step, code file tabs |
+| 4 | Verify                   | Prove the chapter works | 40    | Verify step          |
+| 5 | If it fails              | The two likely problems | 120   | Result row           |
+| 6 | What you built           | New words, new files    | 80    | File tree            |
 
 **The other types**
 
-| Type | Blocks in order, with words | Components |
-| --- | --- | --- |
-| Docs home (900) | What it is 60; command with starter and theme; one feature in four files 260; included parts 190; theme 60; placement and crash 140; benchmarks 30; limits (table); next pages 60 | Code blocks, response tabs, theme picker, figures |
-| First project and starter (650) | Result 40; needs 60; four steps 300; verify 60; check your version 100; failures 90 | Step, verify step |
-| Project structure (650) | One request through the processes 60; diagram; five parts 400; words learned 120; next 70 | Orientation tile, causal trace strip |
-| Decision (700) | Answer 60; fits and does not fit 200; trade-offs 260; evidence 140; next 40 | Table, range plot |
-| Utility (800) | What this page settles 30; table or list; notes 770 | Table, badge |
-| Reference | Summary 80; import line; signatures; options; errors; links | Signature, table |
+| Type                            | Blocks in order, with words                                                                                                                                                       | Components                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Docs home (900)                 | What it is 60; command with starter and theme; one feature in four files 260; included parts 190; theme 60; placement and crash 140; benchmarks 30; limits (table); next pages 60 | Code blocks, response tabs, theme picker, figures |
+| First project and starter (650) | Result 40; needs 60; four steps 300; verify 60; check your version 100; failures 90                                                                                               | Step, verify step                                 |
+| Project structure (650)         | One request through the processes 60; diagram; five parts 400; words learned 120; next 70                                                                                         | Orientation tile, causal trace strip              |
+| Decision (700)                  | Answer 60; fits and does not fit 200; trade-offs 260; evidence 140; next 40                                                                                                       | Table, range plot                                 |
+| Utility (800)                   | What this page settles 30; table or list; notes 770                                                                                                                               | Table, badge                                      |
+| Reference                       | Summary 80; import line; signatures; options; errors; links                                                                                                                       | Signature, table                                  |
 
 ### 9.2 Rhythm
 
 1. Put 60 to 150 words between two visuals. If two visuals touch, remove one.
 2. One diagram per page. Guides may have none.
-3. Add a heading when the reader's task changes, not when a paragraph feels long. Aim for one per 120
-   to 200 words, and at most two levels below the title.
+3. Add a heading when the reader's task changes, not when a paragraph feels long. Aim for one per
+   120 to 200 words, and at most two levels below the title.
 4. Use a table when the reader compares three or more things on the same points. Use prose for two.
 5. Use a diagram for order, place or time: what happens next, where code runs, how long it waits. If
    the boxes have no order, use a table.
@@ -1037,202 +1050,203 @@ Word counts exclude code, tables and diagrams, as in the RFC.
 
 ### 9.3 New words
 
-Explain each word once per page, at first use, in twelve words or fewer, and link it to the glossary.
-Do not use a word in a title or a card before that. Teach them in this order:
+Explain each word once per page, at first use, in twelve words or fewer, and link it to the
+glossary. Do not use a word in a title or a card before that. Teach them in this order:
 
-| Word | First-use explanation | First taught |
-| --- | --- | --- |
-| Contract | the typed description of an operation | Docs home |
-| Service | the code that answers calls to a contract | Docs home |
-| Island | a component that also runs in the browser | Project structure |
-| Job | work that runs outside the request | Docs home |
-| Plugin | a package that adds processes, tables or pages to your app | Project structure |
-| Trigger | a rule that queues a job when something happens outside | Jobs overview |
-| Saga | the saved progress of one process through several steps | Workflows overview |
-| Stream | an ordered list of changes that a browser can resume | Live data overview |
-| Task | a script in another language, run as its own process | Jobs overview |
-| Principal | the caller, after sign-in has been checked | Auth overview |
-| Aspire | the tool that starts and watches every process | Create a project |
+| Word      | First-use explanation                                      | First taught       |
+| --------- | ---------------------------------------------------------- | ------------------ |
+| Contract  | the typed description of an operation                      | Docs home          |
+| Service   | the code that answers calls to a contract                  | Docs home          |
+| Island    | a component that also runs in the browser                  | Project structure  |
+| Job       | work that runs outside the request                         | Docs home          |
+| Plugin    | a package that adds processes, tables or pages to your app | Project structure  |
+| Trigger   | a rule that queues a job when something happens outside    | Jobs overview      |
+| Saga      | the saved progress of one process through several steps    | Workflows overview |
+| Stream    | an ordered list of changes that a browser can resume       | Live data overview |
+| Task      | a script in another language, run as its own process       | Jobs overview      |
+| Principal | the caller, after sign-in has been checked                 | Auth overview      |
+| Aspire    | the tool that starts and watches every process             | Create a project   |
 
 Menus use the plain name: "Workflows", not "Sagas"; "Live data", not "Streams". The glossary should
 drop framework-internal words such as "archetype".
 
 ### 9.4 One example: the members of a team
 
-Every application has people who sign in, so the reader knows the subject before the page starts. The
-example runs in a project from `netscript init my-app`. The files are in
+Every application has people who sign in, so the reader knows the subject before the page starts.
+The example runs in a project from `netscript init my-app`. The files are in
 [`samples/content/example/`](./samples/content/example/).
 
-| Thing | Shape | Where |
-| --- | --- | --- |
-| Member | `id`, `name`, `email` | `database/sqlite/schema/schema.prisma` |
-| Invitation | `id`, `email` | same file |
-| Role | `admin` or `viewer`, from the session | The sign-in backend |
-| Contract | `members.getById`, `members.invite` | `contracts/versions/v1/members.contract.ts` |
-| Service | `members` | `services/members/src/` |
-| Web app | `my-app-web`, `/members/invite`, `/members/[id]` | `apps/my-app-web/` |
-| Job | `send-invitation` | `workers/jobs/` |
-| Agent tool | `invite_member` | `apps/my-app-web/lib/invite-agent.ts` |
-| People | Maya Rossi at Acme, `maya@acme.example` | invented names, `.example` addresses |
+| Thing      | Shape                                            | Where                                       |
+| ---------- | ------------------------------------------------ | ------------------------------------------- |
+| Member     | `id`, `name`, `email`                            | `database/sqlite/schema/schema.prisma`      |
+| Invitation | `id`, `email`                                    | same file                                   |
+| Role       | `admin` or `viewer`, from the session            | The sign-in backend                         |
+| Contract   | `members.getById`, `members.invite`              | `contracts/versions/v1/members.contract.ts` |
+| Service    | `members`                                        | `services/members/src/`                     |
+| Web app    | `my-app-web`, `/members/invite`, `/members/[id]` | `apps/my-app-web/`                          |
+| Job        | `send-invitation`                                | `workers/jobs/`                             |
+| Agent tool | `invite_member`                                  | `apps/my-app-web/lib/invite-agent.ts`       |
+| People     | Maya Rossi at Acme, `maya@acme.example`          | invented names, `.example` addresses        |
 
-The four tutorial chapters build it: a page with the members, the invitation with its email, sign-in and
-roles, and live activity.
+The four tutorial chapters build it: a page with the members, the invitation with its email, sign-in
+and roles, and live activity.
 
 The example carries 22 of the 27 parts. These need an addition:
 
-| Part | Addition |
-| --- | --- |
-| Workflow with a deadline and an undo | An invitation that reminds after three days and expires after seven |
-| Script in another language | A Python task that exports the members |
-| Webhook and schedule | A signed webhook for returned mail, a daily run that expires invitations |
-| Notification | `member.joined` |
-| Company directory | A group in the in-memory directory |
-| Agent tools | A recorded transcript, because a run needs a key |
-| Desktop, deployment, benchmarks, themes, docs tools | None. They use the same project, and the page teaches the tool |
+| Part                                                | Addition                                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------ |
+| Workflow with a deadline and an undo                | An invitation that reminds after three days and expires after seven      |
+| Script in another language                          | A Python task that exports the members                                   |
+| Webhook and schedule                                | A signed webhook for returned mail, a daily run that expires invitations |
+| Notification                                        | `member.joined`                                                          |
+| Company directory                                   | A group in the in-memory directory                                       |
+| Agent tools                                         | A recorded transcript, because a run needs a key                         |
+| Desktop, deployment, benchmarks, themes, docs tools | None. They use the same project, and the page teaches the tool           |
 
-A page uses another subject only where the members have no such case. The concept page on crash recovery
-explains a saga with a payment, and the trace figure shows an order with four processes.
+A page uses another subject only where the members have no such case. The concept page on crash
+recovery explains a saga with a payment, and the trace figure shows an order with four processes.
 
-**Starters.** A starter shows a whole application, and its page belongs to that application. No guide
-needs one. The order application stays in its own page, and its code is a source for the samples above.
+**Starters.** A starter shows a whole application, and its page belongs to that application. No
+guide needs one. The order application stays in its own page, and its code is a source for the
+samples above.
 
 ### 9.5 Names and voice
 
-Write to one person. Say what happens, then why. Use the plain name in text and the code name in code.
-Prefer "starts", "checks", "saves", "sends". Avoid "seam", "spine", "surface", "fan-out", "first-class"
-and "by construction".
+Write to one person. Say what happens, then why. Use the plain name in text and the code name in
+code. Prefer "starts", "checks", "saves", "sends". Avoid "seam", "spine", "surface", "fan-out",
+"first-class" and "by construction".
 
-| Today | Instead |
-| --- | --- |
-| "Define the public boundary once. NetScript carries it through the stack." | "Describe an operation once. The server, the client and the API document use it." |
-| "Authentication crosses one explicit seam" | "One backend checks who is calling." |
-| "A stream is the read-model fan-out." | "A stream sends every change to each open page." |
-| "a saga correlates many messages into one long-running instance" | "A saga keeps the progress of one process until it is done or undone." |
-| "No arrow to the right of the versioned schema is a *copy*. Each hop is a *projection*" | "Nothing is copied. The client type comes from the contract." |
+| Today                                                                                                                                            | Instead                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| "Define the public boundary once. NetScript carries it through the stack."                                                                       | "Describe an operation once. The server, the client and the API document use it."      |
+| "Authentication crosses one explicit seam"                                                                                                       | "One backend checks who is calling."                                                   |
+| "A stream is the read-model fan-out."                                                                                                            | "A stream sends every change to each open page."                                       |
+| "a saga correlates many messages into one long-running instance"                                                                                 | "A saga keeps the progress of one process until it is done or undone."                 |
+| "No arrow to the right of the versioned schema is a _copy_. Each hop is a _projection_"                                                          | "Nothing is copied. The client type comes from the contract."                          |
 | "NetScript is a meta-framework: it coordinates the web layer, services, durable runtimes, and operations you would otherwise integrate by hand." | "NetScript is a TypeScript framework for a web app, its APIs and its background work." |
-| "Runtimes for work that outlives a request" | "Work that continues after the page has loaded" |
-| "Install reconciles those references into `appsettings.json`" | "Installing a plugin updates `appsettings.json`." |
+| "Runtimes for work that outlives a request"                                                                                                      | "Work that continues after the page has loaded"                                        |
+| "Install reconciles those references into `appsettings.json`"                                                                                    | "Installing a plugin updates `appsettings.json`."                                      |
 
 ### 9.6 Reading paths
 
-| Reader | Path | Stop when they can |
-| --- | --- | --- |
-| Evaluating | `/` → `/why/` → `/compare/` → `/status/` | Say yes or no in ten minutes |
-| First hour | `/start/create-a-project/` → `/start/project-structure/` → `/learn/members/01/` | Change a field and see it on the page |
-| Starting from an application | `/` → `/starters/<id>/` → the guide for the part to change | Run it and change one page |
-| Adding one feature | Docs home task → one guide → its reference page | Run the verify step |
-| Operating | `/guides/ops/start-the-workspace/` → `/guides/ops/follow-a-trace/` → deploy guide | Find a failed job from its trace |
-| Looking up | Search → `/reference/<pkg>/<module>/` | Copy the import line |
-| Coding agent | `/agents/` → `find_guidance` → `get_doc` → `deno doc` | Cite the page and version it used |
+| Reader                       | Path                                                                              | Stop when they can                    |
+| ---------------------------- | --------------------------------------------------------------------------------- | ------------------------------------- |
+| Evaluating                   | `/` → `/why/` → `/compare/` → `/status/`                                          | Say yes or no in ten minutes          |
+| First hour                   | `/start/create-a-project/` → `/start/project-structure/` → `/learn/members/01/`   | Change a field and see it on the page |
+| Starting from an application | `/` → `/starters/<id>/` → the guide for the part to change                        | Run it and change one page            |
+| Adding one feature           | Docs home task → one guide → its reference page                                   | Run the verify step                   |
+| Operating                    | `/guides/ops/start-the-workspace/` → `/guides/ops/follow-a-trace/` → deploy guide | Find a failed job from its trace      |
+| Looking up                   | Search → `/reference/<pkg>/<module>/`                                             | Copy the import line                  |
+| Coding agent                 | `/agents/` → `find_guidance` → `get_doc` → `deno doc`                             | Cite the page and version it used     |
 
 ### 9.7 The first pages
 
-| # | Page | Why now |
-| --- | --- | --- |
-| 1 | `/`, `/start/create-a-project/` | Every other page assumes their result |
-| 2 | `/start/project-structure/` | Defines the words the rest may use |
-| 3 | `/guides/apis/define-a-contract/` | The main claim; tests the type thread |
-| 4 | `/guides/apis/handle-a-missing-record/` | Tests the gate and the result row |
-| 5 | `/guides/data/add-a-model/` | The most common second task |
-| 6 | `/guides/pages/build-a-page/` | First visible result |
-| 7 | `/guides/jobs/run-a-job/` | The reason to leave a plain web framework |
-| 8 | `/guides/workflows/undo-and-time-out/` | Hardest idea; proves the shorter style can replace 5,065 words |
-| 9 | `/guides/auth/protect-an-operation/` | People need it before any real use |
-| 10 | `/guides/ops/follow-a-trace/` | Joins 4, 7 and 8 in one picture |
-| 11 | `/why/` | Easier to write honestly once 1 to 10 exist |
-| 12 | `/agents/` | Needs stable pages to point to |
+| #  | Page                                    | Why now                                                        |
+| -- | --------------------------------------- | -------------------------------------------------------------- |
+| 1  | `/`, `/start/create-a-project/`         | Every other page assumes their result                          |
+| 2  | `/start/project-structure/`             | Defines the words the rest may use                             |
+| 3  | `/guides/apis/define-a-contract/`       | The main claim; tests the type thread                          |
+| 4  | `/guides/apis/handle-a-missing-record/` | Tests the gate and the result row                              |
+| 5  | `/guides/data/add-a-model/`             | The most common second task                                    |
+| 6  | `/guides/pages/build-a-page/`           | First visible result                                           |
+| 7  | `/guides/jobs/run-a-job/`               | The reason to leave a plain web framework                      |
+| 8  | `/guides/workflows/undo-and-time-out/`  | Hardest idea; proves the shorter style can replace 5,065 words |
+| 9  | `/guides/auth/protect-an-operation/`    | People need it before any real use                             |
+| 10 | `/guides/ops/follow-a-trace/`           | Joins 4, 7 and 8 in one picture                                |
+| 11 | `/why/`                                 | Easier to write honestly once 1 to 10 exist                    |
+| 12 | `/agents/`                              | Needs stable pages to point to                                 |
 
 Pages 1 to 4 use most of the shared components. Build those four in full, with design, before the
 rest.
 
 ### 9.8 Imports behind the samples
 
-| Module | Names used |
-| --- | --- |
-| `@netscript/contracts`, `/crud` | `baseContract`, `createCrudContract` |
-| `@netscript/service`, `/commands` | `createServicePreset`, `createContractAuthorizer`, `defineCommand`, `createCommandExecutor`, `jsonCodec` |
-| `@netscript/sdk/client` | `createServiceClient`, `safe`, `isDefinedError` |
-| `@netscript/kv`, `/singleflight` | `getKv`, `createSingleflight` |
-| `@netscript/fresh/builders`, `/query`, `/ai`, `/desktop` | `definePage`, `QueryIsland`, `createNetScriptChatStreamProxy`, `bindDesktopRpcWindow` |
-| `@netscript/plugin-workers-core` | `defineJobHandler`, `createSuccessResult`, `defineTask` |
-| `@netscript/plugin-triggers-core/builders` | `defineWebhook`, `defineScheduledTrigger`, `enqueueJob` |
-| `@netscript/plugin-sagas-core` | `defineSaga`, `schedule`, `sagaCompensate`, `sagaComplete` |
-| `@netscript/plugin-streams-core` | `defineStreamSchema`, `createServiceStreamProducer` |
-| `@netscript/ai/tools`, `/agent` | `defineAiTool`, `createToolRegistry`, `createAgentLoop` |
-| `@netscript/plugin-notifications-core/contract` | `defineNotificationKind`, `defineNotificationContract` |
-| `@netscript/plugin-directory-core` | `DirectoryPort` (type) |
-| `@netscript/telemetry/tracer` | `withSpan`, `getJobTracer` |
-| `@netscript/plugin` | `definePlugin` |
+| Module                                                   | Names used                                                                                               |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `@netscript/contracts`, `/crud`                          | `baseContract`, `createCrudContract`                                                                     |
+| `@netscript/service`, `/commands`                        | `createServicePreset`, `createContractAuthorizer`, `defineCommand`, `createCommandExecutor`, `jsonCodec` |
+| `@netscript/sdk/client`                                  | `createServiceClient`, `safe`, `isDefinedError`                                                          |
+| `@netscript/kv`, `/singleflight`                         | `getKv`, `createSingleflight`                                                                            |
+| `@netscript/fresh/builders`, `/query`, `/ai`, `/desktop` | `definePage`, `QueryIsland`, `createNetScriptChatStreamProxy`, `bindDesktopRpcWindow`                    |
+| `@netscript/plugin-workers-core`                         | `defineJobHandler`, `createSuccessResult`, `defineTask`                                                  |
+| `@netscript/plugin-triggers-core/builders`               | `defineWebhook`, `defineScheduledTrigger`, `enqueueJob`                                                  |
+| `@netscript/plugin-sagas-core`                           | `defineSaga`, `schedule`, `sagaCompensate`, `sagaComplete`                                               |
+| `@netscript/plugin-streams-core`                         | `defineStreamSchema`, `createServiceStreamProducer`                                                      |
+| `@netscript/ai/tools`, `/agent`                          | `defineAiTool`, `createToolRegistry`, `createAgentLoop`                                                  |
+| `@netscript/plugin-notifications-core/contract`          | `defineNotificationKind`, `defineNotificationContract`                                                   |
+| `@netscript/plugin-directory-core`                       | `DirectoryPort` (type)                                                                                   |
+| `@netscript/telemetry/tracer`                            | `withSpan`, `getJobTracer`                                                                               |
+| `@netscript/plugin`                                      | `definePlugin`                                                                                           |
 
 ## 10. Number of pages
 
-| Type | Pages | Word limit | Words at most |
-| --- | ---: | ---: | ---: |
-| Docs home | 1 | 900 | 900 |
-| Start | 3 | 650 | 1,950 |
-| Tutorial | 7 | 900 | 6,300 |
-| Overview | 12 | 400 | 4,800 |
-| Guide | 47 | 600 | 28,200 |
-| Concept | 8 | 900 | 7,200 |
-| Decision | 2 | 700 | 1,400 |
-| Utility | 5 | 800 | 4,000 |
-| **Total** | **85** | | **54,750** |
+| Type      |  Pages | Word limit | Words at most |
+| --------- | -----: | ---------: | ------------: |
+| Docs home |      1 |        900 |           900 |
+| Start     |      3 |        650 |         1,950 |
+| Tutorial  |      7 |        900 |         6,300 |
+| Overview  |     12 |        400 |         4,800 |
+| Guide     |     47 |        600 |        28,200 |
+| Concept   |      8 |        900 |         7,200 |
+| Decision  |      2 |        700 |         1,400 |
+| Utility   |      5 |        800 |         4,000 |
+| **Total** | **85** |            |    **54,750** |
 
-The site may grow to 92 pages and 57,000 words. A table of file owners follows when the CLI can print
-the list.
+The site may grow to 92 pages and 57,000 words. A table of file owners follows when the CLI can
+print the list.
 
 ## 11. Where docs and code disagree
 
-| Topic | Docs | Code on `next` | Use |
-| --- | --- | --- | --- |
-| Contract import | `oc` from `@orpc/contract` | `baseContract` from `@netscript/contracts` | Code |
-| Service start | `defineService` | Scaffold writes `createServicePreset` | Code |
-| Invalid input | Tutorial: `VALIDATION_ERROR` | 400 `BAD_REQUEST`, and not a declared error | Code, or fix the code |
-| Error body | One typed shape | Sign-in, role and size errors use a second shape | Document both |
-| Job form | Three forms in docs, scaffold and tour | `defineJobHandler(schema, handler)` is generated | Generated form |
-| File places | `plugins/workers/jobs` | Showcase: `workers/jobs` | Showcase |
-| Plugin name | `worker`, `workers` and the full package name | Showcase: `workers` | `workers` |
-| Example app | `users`, `dashboard` | `orders`, `<project>-web` | `members`, `<project>-web` |
-| Order shape | Tour: text id, `region` | Number id, `reference` | Showcase |
-| Webhook check | Tour: signed | Showcase: accepts everything | Add a signed one |
-| Workflow | Undo is the point | Showcase: no undo, no deadline | Extend the showcase |
-| File owners | Six different labels | No list, 31 marked files | Name the files in each guide |
-| Generated header | "DO NOT EDIT" | `aspire/apphost.mts` also says "Customize as needed" | Fix the template |
-| Operations as agent tools | Planned | Metadata only | Say "planned" |
-| `NetScript-next` results | Drizzle, Hono 5, oRPC v2, Bun | Prisma 7, Hono 4, oRPC 1 | Label the series as a prototype |
-| Description | "Meta-framework" in the CLI help and several pages | | The fixed sentence in [Public writing](../../architecture/doctrine/12-public-writing.md) |
-| Fresh version | Fresh 3 | One generated stream file says "Fresh 2.x" | Fix the template |
-| Queue backends | README and docs: four | Package comment: three | Four, plus a polling fallback |
+| Topic                     | Docs                                               | Code on `next`                                       | Use                                                                                      |
+| ------------------------- | -------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Contract import           | `oc` from `@orpc/contract`                         | `baseContract` from `@netscript/contracts`           | Code                                                                                     |
+| Service start             | `defineService`                                    | Scaffold writes `createServicePreset`                | Code                                                                                     |
+| Invalid input             | Tutorial: `VALIDATION_ERROR`                       | 400 `BAD_REQUEST`, and not a declared error          | Code, or fix the code                                                                    |
+| Error body                | One typed shape                                    | Sign-in, role and size errors use a second shape     | Document both                                                                            |
+| Job form                  | Three forms in docs, scaffold and tour             | `defineJobHandler(schema, handler)` is generated     | Generated form                                                                           |
+| File places               | `plugins/workers/jobs`                             | Showcase: `workers/jobs`                             | Showcase                                                                                 |
+| Plugin name               | `worker`, `workers` and the full package name      | Showcase: `workers`                                  | `workers`                                                                                |
+| Example app               | `users`, `dashboard`                               | `orders`, `<project>-web`                            | `members`, `<project>-web`                                                               |
+| Order shape               | Tour: text id, `region`                            | Number id, `reference`                               | Showcase                                                                                 |
+| Webhook check             | Tour: signed                                       | Showcase: accepts everything                         | Add a signed one                                                                         |
+| Workflow                  | Undo is the point                                  | Showcase: no undo, no deadline                       | Extend the showcase                                                                      |
+| File owners               | Six different labels                               | No list, 31 marked files                             | Name the files in each guide                                                             |
+| Generated header          | "DO NOT EDIT"                                      | `aspire/apphost.mts` also says "Customize as needed" | Fix the template                                                                         |
+| Operations as agent tools | Planned                                            | Metadata only                                        | Say "planned"                                                                            |
+| `NetScript-next` results  | Drizzle, Hono 5, oRPC v2, Bun                      | Prisma 7, Hono 4, oRPC 1                             | Label the series as a prototype                                                          |
+| Description               | "Meta-framework" in the CLI help and several pages |                                                      | The fixed sentence in [Public writing](../../architecture/doctrine/12-public-writing.md) |
+| Fresh version             | Fresh 3                                            | One generated stream file says "Fresh 2.x"           | Fix the template                                                                         |
+| Queue backends            | README and docs: four                              | Package comment: three                               | Four, plus a polling fallback                                                            |
 
 ## 12. What the docs kit must contain
 
 **Visual components.** Each has a still version that works without JavaScript.
 
-| Component | Used by | Interactive state |
-| --- | --- | --- |
-| Type thread | 2.1, 8.1 | Rename a field |
-| Gate | 2.2, 4.3 | Pick the caller or change the body |
-| Attempt timeline, with optional counters | 4.1, 2.3 | Choose the failing attempt |
-| State path with undo | 4.4 | Payment, timeout, late payment |
-| Offset tape | 5 | Connection on and off |
-| Transcript with budget | 6.1, 8.6 | Steps and caller |
-| Theme preview | 3.3, docs home, `/create/` | Preset, light and dark |
-| Fan-in | 2.4 | Callers and keys (later) |
-| Island map | 3.1 | None |
-| Request waterfall | 3.1, slow parts guide | None |
-| Trace waterfall | 8.2, project structure | Select a bar (later) |
-| Process boundary | 4.2, 8.7 | None |
-| Visibility matrix | 6.2 | What the model receives (later) |
-| File plan | 8.1, 8.4, every guide | Choose a command (later) |
-| Socket and plug | 8.5 | Select a plugin (later) |
-| Range plot | 8.9 | CPU switch |
+| Component                                | Used by                    | Interactive state                  |
+| ---------------------------------------- | -------------------------- | ---------------------------------- |
+| Type thread                              | 2.1, 8.1                   | Rename a field                     |
+| Gate                                     | 2.2, 4.3                   | Pick the caller or change the body |
+| Attempt timeline, with optional counters | 4.1, 2.3                   | Choose the failing attempt         |
+| State path with undo                     | 4.4                        | Payment, timeout, late payment     |
+| Offset tape                              | 5                          | Connection on and off              |
+| Transcript with budget                   | 6.1, 8.6                   | Steps and caller                   |
+| Theme preview                            | 3.3, docs home, `/create/` | Preset, light and dark             |
+| Fan-in                                   | 2.4                        | Callers and keys (later)           |
+| Island map                               | 3.1                        | None                               |
+| Request waterfall                        | 3.1, slow parts guide      | None                               |
+| Trace waterfall                          | 8.2, project structure     | Select a bar (later)               |
+| Process boundary                         | 4.2, 8.7                   | None                               |
+| Visibility matrix                        | 6.2                        | What the model receives (later)    |
+| File plan                                | 8.1, 8.4, every guide      | Choose a command (later)           |
+| Socket and plug                          | 8.5                        | Select a plugin (later)            |
+| Range plot                               | 8.9                        | CPU switch                         |
 
 The two waterfalls can share one component with different labels.
 
 **Page components.** Page meta, code block with source reader (type on hover, file path, copy), code
 file tabs, step, verify step, result row (accepted, rejected, offline), ownership matrix row, file
-tree, status badge, comparison table that becomes cards on a phone, glossary hint, figure with caption,
-docs card, page actions, and contract specimen.
+tree, status badge, comparison table that becomes cards on a phone, glossary hint, figure with
+caption, docs card, page actions, and contract specimen.
 
 The [design system](./15-design-system.md) has the components and the
 [illustration engine](./14-illustration-engine.md) the drawings.
