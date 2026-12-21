@@ -38,3 +38,59 @@ The maintained CLI template renderer produced exactly the checked-in file. The f
 exports are distinct from each other and the existing 15 entries. Their paths fit the current
 publish allowlist. These checks cover existing behavior and the plan. W1 still needs all
 checks on the implementation.
+
+## Implementation and drift on 2026-12-21
+
+The [independent plan review](plan-eval.md) passed at `8e2d307cc`. All implementation
+commits follow that approval. The draft PR opened after local implementation checks, later
+than the harness's first-commit checkpoint. The branch preserves the original planning history.
+
+- `792ad53e4` adds the browser entry point, seven ports, shared operation types and examples.
+  The root entry point, Prisma adapters and command contracts stay intact through W1.
+- `d36551852` scopes transaction authority to the issuer, checkout, identity and current callback.
+  Failed, cancelled and orphaned callbacks revoke authority. A real service async-root check
+  detected both named probes, detached both stores, then restored the caller's handle.
+- `158515533` adds the two server settings parsers and completes compiler coverage for all 20
+  exports. Both reuse the existing tokenizer. The PostgreSQL implementation and generated CLI
+  template stayed byte-identical to next.
+- `0e300956b` addresses strict documentation lint and rejects non-array, duplicate and empty
+  space lists. Isolated documentation treated sibling operation types as private. The ports
+  entry therefore exports a type-only `DbOperations` namespace. This brings it to 20 names
+  instead of the planned 19, verified with `deno doc --json packages/database/ports/mod.ts`.
+  The direct type imports from `/ports/operations` remain available. A failed connection probe
+  reports one of the two connection codes. A type assertion checks the codes against the public
+  error union. The contracts entry exposes `DbRpcCode` and the runtime exposes the handle and
+  brand as types. No sibling exception was needed for the documentation check.
+- Integration from `next` at `af26b2dce` regenerated the CLI export index, MCP export corpus
+  and Aspire mention inventory. That sorted inventory includes the archival RFC 0028 row from
+  the incoming branch. No root manifest, lockfile, benchmark question, RFC or workflow changed.
+- `94907f72f` keeps the operations module explicitly ESM after Node strips its types. Without
+  the empty export, Node returned CommonJS namespace keys. Node still warns about detecting
+  the module type for local TypeScript sources in the existing package.
+
+## Verification
+
+The following package checks passed at `94907f72f`. Counts overlap across focused suites.
+
+| Check | Observed result |
+| --- | --- |
+| Database check, tests and browser commands in the [gate matrix](plan.md#gate-matrix) | 20 entry points checked, 316 tests passed with six opt-in cases skipped, three browser tests passed separately |
+| Parser, compiler coverage, PostgreSQL and CLI template tests | 219 passed |
+| `deno info --json --no-config --no-lock` on the six new or extended entry points | No ORM or driver. Only the runtime reaches `node:async_hooks`. The browser graph has two local modules. |
+| Package TypeScript lint and formatting wrappers | Both passed |
+| Strict `doc:lint` and member `publish:dry-run` | All 20 individual checks and the combined check passed. All mapped sources shipped in the simulation, no tests or slow types. |
+| `arch:check` | Zero database failures. The same eight warnings and one informational item as the unchanged package. |
+| `docs:copy`, the targeted README check and `docs:links` | No baseline increase. README 14 to zero. 112 documents with zero broken links, anchors or orphans. |
+| MCP export corpus, publish assets, CLI barrel and Aspire version parity checks | All passed |
+| Deno 2.9.8 mapped imports and Node 22.24.0 and 24.20.0 source ESM imports | All six modules loaded. Error mapping, quoted passwords, TLS, nested frames, copy refusal, abort and expiry passed. |
+
+The six opt-in cases ran separately on PostgreSQL 18.6. The Docker integration file passed
+both the 29-slot budget test and the cold adapter connection test. The maintained
+`.llm/tools/command-postgres-conformance.sh` passed with an isolated Unix socket, the
+embedded server and PostgreSQL client tools. It exercised fresh and adopted saga schemas,
+command and relay clients on recovery and legacy schemas, Prisma span attribution and saga
+consumers. These checks cover existing Prisma behavior. Drizzle wire conformance belongs
+to W3 and its concurrent SQL attribution proof belongs to W5.
+
+The full CLI runtime suite started on `94907f72f`. Its verdict, independent implementation
+review, hosted CI and thread checks belong on the PR before merge.
