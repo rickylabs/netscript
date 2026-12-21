@@ -7,6 +7,7 @@
  *
  * @module
  */
+import { type ComponentForms, FORM_RULES } from './component-forms.ts';
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { TEXT_FONT_IDS, THEME_FONT_IDS } from './font-catalog.ts';
 import {
@@ -41,7 +42,7 @@ export const THEME_CODE_PREFIX = 'ns2_';
 export const THEME_CODE_MAX_LENGTH = 1_200;
 
 /** Settings of an application that differ from its theme. Each name is the same in the code. */
-export interface ThemeSettings {
+export interface ThemeSettings extends ComponentForms {
   /** Brand color, as a hex code with six digits. */
   readonly primary?: string;
   /** Brand color in dark mode, as a hex code with six digits. */
@@ -113,7 +114,9 @@ export interface ThemeSettingRule {
   readonly initial?: string;
 }
 
-const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> = {
+const RULES: Readonly<
+  Record<Exclude<ThemeSettingName, keyof ComponentForms>, Omit<ThemeSettingRule, 'name'>>
+> = {
   primary: {},
   'primary-dark': {},
   gray: {
@@ -143,9 +146,10 @@ const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> 
 };
 
 /** Every setting of a theme code, in the order in which a code lists them. */
-export const THEME_SETTINGS: readonly ThemeSettingRule[] = (Object.keys(
-  RULES,
-) as ThemeSettingName[]).map((name) => ({ name, ...RULES[name] }));
+export const THEME_SETTINGS: readonly ThemeSettingRule[] = [
+  ...(Object.keys(RULES) as (keyof typeof RULES)[]).map((name) => ({ name, ...RULES[name] })),
+  ...FORM_RULES,
+];
 
 /** A theme code that cannot be read. The message names the part and what it can be. */
 export class ThemeCodeError extends Error {
@@ -237,7 +241,7 @@ export function parseThemeCode(code: string): ThemeChoice {
  */
 export function formatThemeCode({ theme, settings }: ThemeChoice): string {
   const unknown = Object.entries(settings).find(([name, value]) =>
-    value !== undefined && !Object.hasOwn(RULES, name)
+    value !== undefined && !THEME_SETTINGS.some((rule) => rule.name === name)
   );
   if (unknown) throw new ThemeCodeError(`A theme code cannot hold "${unknown[0]}".`);
   checkTheme(theme);
