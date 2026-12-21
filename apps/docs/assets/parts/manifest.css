@@ -1,0 +1,152 @@
+.manifest-shell {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  max-width: 100rem;
+  margin: auto;
+  gap: 1.5rem;
+}
+.manifest-shell .ns-dashboard__topbar {
+  grid-area: 1 / 1 / 2 / -1;
+  border-bottom: 1px solid var(--ns-border);
+  padding: 1rem;
+}
+.manifest-shell :is(.ns-dashboard__topbar, .ns-dashboard__topbar-start, .ns-dashboard__topbar-end, .ns-dashboard__topbar-start > nav) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.manifest-shell .ns-dashboard__sidebar {
+  padding: 1rem;
+  overflow: auto;
+  max-height: 100dvh;
+  position: sticky;
+  top: 0;
+}
+.manifest-shell .ns-dashboard__nav-list {
+  list-style: none;
+  padding: 0;
+}
+.manifest-shell [data-level="2"] {
+  padding-left: 1rem;
+}
+.manifest-shell .ns-dashboard__content {
+  padding: 1rem;
+}
+.manifest-reader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem;
+  gap: 2rem;
+}
+.manifest-reader aside {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.manifest-shell :is(.docs-section-links, #site-links, .docs-sheet) a {
+  display: block;
+  padding: 0.25rem;
+}
+.manifest-shell .ns-dashboard__sidebar-backdrop {
+  display: none;
+}
+@media (max-width: 72rem) {
+  .manifest-reader {
+    display: block;
+  }
+  .manifest-reader aside {
+    position: static;
+  }
+}
+@media (max-width: 60rem) {
+  .manifest-shell {
+    display: block;
+  }
+  .manifest-shell .ns-dashboard__sidebar,
+  .manifest-shell .ns-dashboard__topbar-start > nav {
+    display: none;
+  }
+  .manifest-shell .docs-sheet-link--menu {
+    display: inline-flex;
+  }
+}
+.manifest-shell {
+  --docs-topbar-height: var(--ns-topbar-height);
+  font: var(--ns-weight-body) var(--ns-prose-body-size) / var(--ns-prose-body-line)
+    var(--ns-font-sans);
+}
+.manifest-shell .ns-dashboard__nav-item {
+  display: block;
+  padding-block: 0.25rem;
+  text-decoration: none;
+}
+.manifest-shell [aria-current] {
+  color: var(--ns-brand);
+  font-weight: var(--ns-weight-heading);
+}
+.manifest-shell summary,
+.manifest-shell button {
+  cursor: pointer;
+}
+.manifest-shell :is(.ns-prose, .ns-dashboard__main) {
+  min-width: 0;
+}
+.manifest-shell .ns-prose > :is(p,ol,ul,h1,h2,h3,h4,pre,blockquote,table,div,section) {
+  margin-block: var(--ns-space-5);
+}
+.ns-prose :is(ol,ul) {
+  padding-inline-start: 1.25rem;
+}
+.ns-prose :is(h1,h2,h3,h4) {
+  line-height: 1.25;
+}
+.ns-prose :is(pre,table,.ns-api-table-wrap) {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+}
+.ns-prose :is(td,th) {
+  text-align: left;
+  padding: var(--ns-space-2);
+  border-bottom: 1px solid var(--ns-border);
+}
+.ns-prose :is(.ns-callout,.ns-code-block,.ns-tabbed,.ns-file-tree--root) {
+  padding: 1rem;
+  border: 1px solid var(--ns-border);
+  background: var(--ns-surface);
+}
+.ns-prose .ns-callout {
+  border-left: 3px solid var(--ns-brand);
+}
+.ns-prose .ns-file-tree {
+  list-style: none;
+}
+.ns-prose .ns-code-header,
+.ns-nextprev {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+.ns-prose .ns-code-gutter,
+.ns-heading-anchor,
+.ns-copy-btn:not([data-code-copy]) {
+  display: none;
+}
+.ns-prose :is(pre, .ns-tabbed__tablist) {
+  overflow-x: auto;
+}
+.ns-prose .ns-tabbed__tablist {
+  display: flex;
+}
+.ns-prose [aria-selected=true] {
+  font-weight: bold;
+}
+.ns-prose .ns-diagram svg {
+  max-width: 100%;
+}
+.ns-sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+}

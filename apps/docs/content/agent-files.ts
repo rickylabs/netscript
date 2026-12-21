@@ -1,3 +1,4 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 /** Writes the files that a coding agent reads first: `llms.txt` and the page list. */
 import {
   processDocsSources,
@@ -30,7 +31,8 @@ export function writeLlmsIndex(options: AgentIndexOptions): string {
     key.startsWith('reference/') && frontMatter.type === 'reference'
   );
   const commands = reference.filter(({ frontMatter }) => frontMatter.type === 'command');
-  const address = ({ key }: Page, file = '') => new URL(`${key && `${key}/`}${file}`, baseUrl).href;
+  const address = ({ key }: Page, file = '') =>
+    new URL(resolveDocsUrl(baseUrl, `${key && `${key}/`}${file}`), baseUrl).href;
   const lines = [
     '# NetScript',
     '',

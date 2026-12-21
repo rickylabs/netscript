@@ -20,26 +20,41 @@ import {
 } from '../content/links.ts';
 import { writeAgentFiles } from './agent-files.ts';
 import { assembleSite } from './assemble.ts';
-import { APP_ROOT } from './app.ts';
+import { APP_ROOT, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
 import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
-const DIST_DIR = join(APP_ROOT, 'dist');
+const DIST_DIR = join(
+  APP_ROOT,
+  Deno.env.get('DOCS_SITE_MANIFEST') ? '.generated/manifest-preview' : 'dist',
+);
 const START_LIMIT_MS = 60_000;
 const PAGE_LIMIT_MS = 30_000;
 const STOP_LIMIT_MS = 5_000;
 
 const started = performance.now();
-const { site, reference, catalog, generated } = await assembleSite();
+const { site, reference, catalog, generated, compiled } = await assembleSite();
 await (await createBuilder({ root: APP_ROOT })).buildApp();
 
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
 await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 const keys = site.pages.map((page) => page.key);
-for (const key of GENERATED_KEYS) {
-  if (!keys.includes(key)) throw new Error('Missing generated destination: ' + key);
+const companions = new Set(compiled?.manifest.pages.map((p) => p.logicalUrl.slice(1, -1)));
+if (compiled) {
+  for (const key of companions) {
+    if (keys.includes(key)) continue;
+    const path = join(key, 'index.html');
+    await Deno.mkdir(join(DIST_DIR, key), { recursive: true });
+    await Deno.copyFile(join(compiled.root, path), join(DIST_DIR, path));
+  }
 }
+for (const key of GENERATED_KEYS) {
+  if (!keys.includes(key) && !companions.has(key)) {
+    throw new Error('Missing generated destination: ' + key);
+  }
+}
+const stylePage = await pageSheets(DIST_DIR, new URL(site.baseUrl).pathname, Boolean(compiled));
 await savePages(keys);
 for (const [from, to] of aliases) {
   if (keys.includes(from)) throw new Error('Alias shadows a page: ' + from);
@@ -59,7 +74,6 @@ for (const [from, to] of aliases) {
 }
 await writePreviews(catalog, site, DIST_DIR);
 await copyAssets(join(REPO_ROOT, 'docs/site/assets/fonts'), join(DIST_DIR, 'assets/fonts'));
-await buildSearch(site, DIST_DIR);
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
@@ -83,6 +97,37 @@ for (const key of keys) {
 
 const agentFiles = await writeAgentFiles(site, DIST_DIR, reference, generated);
 
+// Keep the ordinary capture, payload and Markdown gates above intact. The opt-in proof
+// supplies companion destinations from the same preview compile until the full route switch.
+if (compiled) {
+  const { root, slice, manifest } = compiled;
+  const paths = [
+    ...manifest.assets.filter((a) => !a.logicalUrl.startsWith('/pagefind/')).map((a) =>
+      a.outputRelativePath
+    ),
+    ...[manifest.agentFiles.index, manifest.agentFiles.full, ...manifest.agentFiles.twins].map(
+      (p) => p.slice(1),
+    ),
+  ];
+  for (const path of paths) {
+    const dest = join(DIST_DIR, path);
+    await Deno.mkdir(dirname(dest), { recursive: true });
+    await Deno.copyFile(join(root, path), dest);
+  }
+  const preview = await writeSite({ ...site, manifest: slice });
+  const sliceKeys = slice.pages.map((p) => p.logicalUrl.slice(1, -1));
+  await savePages(sliceKeys, true);
+  for (const key of sliceKeys) {
+    const path = join(key, 'index.html');
+    const weight = await weighPage(DIST_DIR, path, site.baseUrl);
+    console.log('Manifest capture', key || '/', weight);
+    assertPageWeight(path, weight);
+  }
+  await buildSearch(preview, DIST_DIR, manifest);
+} else {
+  await buildSearch(site, DIST_DIR);
+}
+
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
 const styles = await measure(DIST_DIR, /\.css$/);
@@ -96,8 +141,7 @@ console.log(
 );
 
 /** Request each page with its types from the built server, and write the answers. */
-async function savePages(keys: readonly string[]): Promise<void> {
-  const styles = await pageSheets(DIST_DIR, new URL(site.baseUrl).pathname);
+async function savePages(keys: readonly string[], slice = false): Promise<void> {
   const origin = `http://127.0.0.1:${freePort()}`;
   const server = new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', '--unstable-no-legacy-abort', './server/index.mjs'],
@@ -119,10 +163,11 @@ async function savePages(keys: readonly string[]): Promise<void> {
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(
         file,
-        path.endsWith('.html') ? styles(body, path) : body,
+        path.endsWith('.html') ? stylePage(body, path, slice) : body,
       );
     };
     for (const key of keys) await save(pageAddress(site.baseUrl, key), join(key, 'index.html'));
+    if (slice) return;
     for (const { key, types } of site.pages) {
       const address = typesAddress(site.baseUrl, key);
       if (types) await save(address, address.slice(pageAddress(site.baseUrl, '').length));

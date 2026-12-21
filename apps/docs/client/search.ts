@@ -9,7 +9,7 @@ interface Pagefind {
     { results: { data(): Promise<{ url: string; excerpt: string; meta: { title: string } }> }[] }
   >;
 }
-const base = document.querySelector<HTMLElement>('.docs-header')!.dataset.base!;
+const base = document.querySelector<HTMLElement>('.docs-header, .manifest-shell')!.dataset.base!;
 const storage = 'docs-recent:' + base;
 const htmlParser = new DOMParser();
 

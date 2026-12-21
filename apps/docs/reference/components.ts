@@ -1,3 +1,4 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import {
   COMPONENT_ROOT,
   type ComponentCatalog,
@@ -25,7 +26,7 @@ export function componentPages(
   sourceUrl: string,
 ): Page[] {
   const root = COMPONENT_ROOT.slice(1);
-  const address = (path: string) => new URL(path, baseUrl).pathname;
+  const address = (path: string) => resolveDocsUrl(baseUrl, path);
   const section = (name: string) => block('section', [heading(2, name)]);
   const body = (text: string) => block('body', [paragraph(text)]);
   const builder = link(address('create/'), plain('Build a theme'));

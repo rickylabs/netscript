@@ -9,6 +9,20 @@ deno task build    # write the static site to dist/
 deno task verify   # type check, lint, format, tests, build and links
 ```
 
+## Check the Lume articles in Fresh
+
+Run `deno task test:manifest` from this directory. It compiles [the Lume site](../../docs/site/) at
+the preview address and captures the [selected routes](./content/manifest-loader.ts) through the
+built Fresh server. It compares the HTML and Markdown, checks links from search and Explorer, and
+writes the combined preview to `.generated/manifest-preview/`. The other routes keep their existing
+Fresh or Lume renderer. The task leaves `dist/` and the Lume site's `_site/` alone.
+
+To inspect the [manifest](../../tools/docs-site/manifest/contract.ts) separately, set
+`DOCS_SITE_BASE_URL` and `DOCS_CHANNEL` and run `deno task compile:manifest`. The build writes
+`.llm/tmp/docs-manifest.json` under the repository root. Its `outputDirectory` names the sibling
+folder with the compiled files. Keep both together. Set `DOCS_SITE_MANIFEST` to the JSON path when
+running `deno task build` with the same address and release.
+
 ## Write a page
 
 The path of a Markdown file is its address: `docs/content/guides/ui/change-the-theme.md` is at
