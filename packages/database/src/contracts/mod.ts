@@ -1,0 +1,11 @@
+/**
+ * Database failures and row selection for browsers and servers.
+ *
+ * @example
+ * ```ts
+ * import { requireRow } from '@netscript/database/contracts';
+ * const order = requireRow([{ id: "123" }], { space: "orders" });
+ * ```
+ * @module
+ */
+export { DbError, type DbErrorCode, type DbErrorDetails, requireRow } from './error.ts';
