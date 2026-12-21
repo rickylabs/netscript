@@ -237,9 +237,9 @@ Services get trace propagation from **first-party instrumentation** that wraps t
 packages. The `@netscript/telemetry/orpc` subpath ships an oRPC **tracing plugin**, backed by the
 upstream `@orpc/otel` instrumentation, that opens a SERVER span per RPC and continues any inbound
 `traceparent`, plus an error-handling plugin that classifies failures. The `@netscript/telemetry/hono`
-subpath does the same for plain HTTP: `createHonoTracingMiddleware` wraps Hono's first-party
-`@hono/otel` middleware and adds NetScript service naming and W3C propagation, and the service builder
-registers it outermost for you. On the service builder, the RPC side is the
+subpath provides `createHonoTracingMiddleware`. The service builder registers this middleware first.
+It continues the incoming W3C trace and records the service name and matched route on the HTTP span.
+Use the same Hono version as the service so the route helper can read the request context. On the service builder, the RPC side is the
 `.withRPC({ traceContext: true })` toggle (see [Services](/services-sdk/services/)); the factories
 below are the underlying surface if you mount oRPC or Hono yourself.
 
@@ -250,7 +250,7 @@ below are the underlying surface if you mount oRPC or Hono yourself.
     { name: "registerORPCInstrumentation(config?)", type: "→ void", desc: "Registers the upstream @orpc/otel ORPCInstrumentation the tracing plugin is backed by — wrap-don't-reinvent, applied to oRPC." },
     { name: "createErrorHandlingPlugin(options?)", type: "→ ErrorHandlingPlugin", desc: "Classifies errors as client | server | transient and records them on the span; takes an optional ErrorClassifier and ErrorLogger." },
     { name: "createTraceContext()", type: "→ TraceContext", desc: "Build the per-call trace context the plugin threads through. addEvent / setAttributes / getTraceId / getSpanId operate on the active span." },
-    { name: "createHonoTracingMiddleware(options)", type: "→ HonoTracingMiddleware", desc: "Hono middleware wrapping @hono/otel's httpInstrumentationMiddleware with NetScript service naming + W3C propagation. app.use('*', createHonoTracingMiddleware({ serviceName: 'users' }))." }
+    { name: "createHonoTracingMiddleware(options)", type: "→ HonoTracingMiddleware", desc: "Records the service name and route on the HTTP span and continues the incoming W3C trace. app.use('*', createHonoTracingMiddleware({ serviceName: 'users' }))." }
   ]
 }) }}
 

@@ -3434,7 +3434,7 @@
       },
       "packages/telemetry": {
         "dependencies": [
-          "jsr:@hono/otel@^1.4.0",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:@opentelemetry/api@^1.9.1",
