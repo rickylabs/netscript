@@ -199,7 +199,7 @@
     "./tools/docs-site/tour/": {
       "@orpc/contract": "catalog:",
       "@orpc/server": "catalog:",
-      "hono": "jsr:@hono/hono@4.13.23",
+      "hono": "jsr:@hono/hono@5.0.3",
       "preact": "catalog:"
     }
   },
