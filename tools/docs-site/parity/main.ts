@@ -56,6 +56,7 @@ try {
   try {
     const url = 'http://127.0.0.1:' + server.addr.port + PREVIEW;
     report.negative = await controls(root, preview, url, comparison);
+    if (report.negative.length !== 5) throw new Error('Incomplete control diagnostics');
     if (!negativeOnly) {
       report.browser = await verifyLive(url, receipt, out);
       await addFixture(root);

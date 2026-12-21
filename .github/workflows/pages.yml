@@ -269,6 +269,73 @@ jobs:
           deno run --allow-net=jsr.io,rickylabs.github.io
           tools/docs-site/check-live-versions.ts --attempts 10
 
+  # Keep this independent of deployment. The channel publisher can omit a failed preview,
+  # but the PR and the post-deployment check must both report a failure.
+  parity:
+    name: Compare Lume and Fresh and run all five negative controls
+    needs: classify
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/next') && (needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/fresh-ui-browser/package-lock.json
+      - name: Install locked browser tooling
+        working-directory: tools/fresh-ui-browser
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Check the parity contracts and HTML parser
+        run: |
+          deno test --frozen --allow-read --allow-write tools/docs-site/parity/parity_test.ts
+          deno test --frozen --config docs/site/deno.json docs/site/_plugins/parity-html_test.ts
+      - name: Run parity including docs:parity:negative against the same passing build
+        run: deno task docs:parity
+      - name: Require both reports
+        run: |
+          test -s .llm/tmp/docs-parity/parity-report.json
+          test -s .llm/tmp/docs-parity/parity-report.md
+          cat .llm/tmp/docs-parity/parity-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish parity evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: docs-parity
+          path: .llm/tmp/docs-parity/parity-report.*
+          if-no-files-found: error
+          retention-days: 7
+
+  live-preview:
+    name: Verify the deployed preview against the tested commit
+    needs: [deploy, parity]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v5
+        with:
+          name: docs-parity
+          path: .llm/tmp/docs-parity
+      - working-directory: tools/fresh-ui-browser
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - run: deno task docs:parity:live
+
   utility-browser:
     name: Utility docs browser and style policy
     needs: classify

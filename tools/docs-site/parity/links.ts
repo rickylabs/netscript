@@ -14,11 +14,12 @@ export function crawl(
   files: string[],
   mount: string,
   errors: string[],
+  sources: Pages = pages,
 ): { checked: number; switches: string[] } {
   const paths = new Set(files.map((f) => '/' + f));
   const switches = new Set<string>();
   let checked = 0;
-  for (const [source, page] of Object.entries(pages)) {
+  for (const [source, page] of Object.entries(sources)) {
     for (const href of page.switches) switches.add(href);
     for (const link of new Set(page.links)) {
       try {

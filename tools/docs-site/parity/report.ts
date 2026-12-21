@@ -18,6 +18,7 @@ interface Payload {
   benchmarkLimits: Weight;
   data: number;
   dataLimit: number;
+  deferredCharts: number;
 }
 export interface Report {
   outcome: 'PASS' | 'FAIL';
@@ -62,7 +63,7 @@ export function summary(report: Report): string {
             s.routes.length,
             s.articles.length,
             s.redirects.length,
-            s.components.length,
+            (s.components.length - s.blocks.length) + ' + ' + s.blocks.length,
             s.examples,
             s.agents.length,
             s.search.length,
@@ -109,6 +110,8 @@ export function summary(report: Report): string {
       '| Regular maximum | ' + row(p.heaviest, p.regularLimits) + ' | — |',
       '| Benchmarks | ' + row(p.benchmark, p.benchmarkLimits) + ' | ' + p.data + ' / ' +
         p.dataLimit * 1024 + ' |',
+      '',
+      'The deferred benchmark chart stylesheet uses ' + p.deferredCharts + ' bytes with gzip.',
     );
   }
   if (browser) {

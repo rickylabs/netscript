@@ -100,6 +100,7 @@ if (payloadReport) {
       benchmarkLimits: BENCHMARK_LIMITS,
       data,
       dataLimit: DATA_LIMIT_KB,
+      deferredCharts: await gzipSize(await Deno.readFile(join(DIST_DIR, 'docs-ui/charts.css'))),
     }),
   );
 }

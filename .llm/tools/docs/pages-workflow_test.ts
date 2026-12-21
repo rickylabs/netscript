@@ -284,3 +284,20 @@ Deno.test('the private checks read the pages of a pull request and execute nothi
     assert(!checks.includes(word), `${word}: this workflow calls no paid model`);
   }
 });
+
+Deno.test('Pages requires parity reports and verifies next after deployment without gating the publisher', async () => {
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  const job = (name: string) =>
+    new RegExp('^  ' + name + ':\\n((?:    .*\\n)+)', 'm').exec(pages)?.[1] ?? '';
+  const parity = job('parity');
+  assert(parity.includes("github.event_name == 'pull_request'"));
+  assert(parity.includes('run: deno task docs:parity\n'));
+  for (const ext of ['json', 'md']) {
+    assert(parity.includes('test -s .llm/tmp/docs-parity/parity-report.' + ext));
+  }
+  assert(parity.includes('if-no-files-found: error'));
+  assert(!job('deploy').includes('parity'));
+  assert(!job('build').includes('--require-preview'));
+  assert(job('live-preview').includes('needs: [deploy, parity]'));
+  assert(job('live-preview').includes('run: deno task docs:parity:live'));
+});

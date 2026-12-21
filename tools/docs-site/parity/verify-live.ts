@@ -75,7 +75,21 @@ export async function verifyLive(
       links.checked,
       'links',
     );
-    return await browserChecks(url, out);
+    const browser = await browserChecks(url, out);
+    // The browser has checked the actual origin. Follow all returned destinations, including
+    // lower-ranked results and anchors that the keyboard test did not select.
+    const linksFromSearch = browser.study.queries.flatMap((q) =>
+      q.urls.map((href) => {
+        const result = new URL(href);
+        if (result.origin !== base.origin) throw new Error('Search origin changed ' + href);
+        return result.pathname + result.search + result.hash;
+      })
+    );
+    crawl(pages, files, PREVIEW, errors, {
+      '/': { ids: [], switches: [], links: linksFromSearch },
+    });
+    if (errors.length) throw new Error(errors.join('\n'));
+    return browser;
   } finally {
     await Deno.remove(root, { recursive: true });
   }

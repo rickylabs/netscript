@@ -66,6 +66,17 @@ async function inspect(root: string, mount: string, errors: string[]) {
   const articles = routes.filter((r) => pages[r].article);
   const redirects = routes.filter((r) => pages[r].redirect);
   const components = routes.filter((r) => /^\/design-system\/components\/[^/]+\/$/.test(r));
+  const blocks: string[] = [];
+  const registry = JSON.parse(await Deno.readTextFile(join(root, 'r/registry.json')));
+  for (const { name, type } of registry.items) {
+    if (type !== 'registry:component' && type !== 'registry:block') continue;
+    const path = '/design-system/components/' + name + '/';
+    if (type === 'registry:block') blocks.push(path);
+    if (
+      !components.includes(path) || !pages[path]?.article?.some(([tag]) => tag === 'code') ||
+      !files.includes(path.slice(1) + 'index.md')
+    ) errors.push(mount + ' incomplete registry example ' + path);
+  }
   const examples = articles.reduce(
     (n, r) => n + pages[r].article!.filter((t) => t[0] === 'code').length,
     0,
@@ -83,6 +94,7 @@ async function inspect(root: string, mount: string, errors: string[]) {
     articles,
     redirects,
     components,
+    blocks,
     examples,
     agents,
     links,
@@ -98,6 +110,7 @@ export interface SiteInventory {
   articles: string[];
   redirects: string[];
   components: string[];
+  blocks: string[];
   examples: number;
   agents: string[];
   links: ReturnType<typeof crawl>;
@@ -130,7 +143,14 @@ export async function compare(baseline: string, preview: string): Promise<Compar
       ) {
         differences.push(path + ' redirect ' + page.redirect + ' vs ' + target.redirect);
       }
-    } else if (!path.startsWith('/assets/')) {
+    } else if (path.startsWith('/assets/')) {
+      const file = path.slice(1) + 'index.html';
+      const source = await Deno.readTextFile(join(baseline, file));
+      const frame = await Deno.readTextFile(join(preview, file));
+      if (source.replaceAll(NEXT, PREVIEW) !== frame) {
+        differences.push(path + ' changed example frame');
+      }
+    } else {
       if (!page.article?.length || !target.article?.length) {
         differences.push(path + ' missing article');
       } else {
