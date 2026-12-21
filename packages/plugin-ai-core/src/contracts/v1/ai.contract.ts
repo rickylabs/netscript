@@ -333,7 +333,7 @@ export const TranscribeResponseSchema: AiContractSchema<TranscribeResponse> =
   transcribeResponseZodSchema;
 
 // --- chat route (SSE) --------------------------------------------------------
-// Built via `oc.route` (not `baseContract`), so its error map is an empty
+// Built via `oc.meta(routeMeta(...))` (not `baseContract`), so its error map is an empty
 // `Record<never, never>` — recoverable/terminal errors surface in-stream as the
 // `error` chunk of {@link ChatChunk}. Its output is an `eventIterator` whose type
 // derives from the chat-chunk schema's input/output: the contract output type is

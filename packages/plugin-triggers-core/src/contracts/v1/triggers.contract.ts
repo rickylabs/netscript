@@ -545,8 +545,8 @@ const subscribeEventsInput: z.ZodOptional<z.ZodObject<typeof EventFiltersShape>>
   EventFiltersShape,
 ).optional();
 
-// --- subscribeEvents route (built via `oc.route`, not `baseContract`) --------
-// `oc.route` carries no `.errors(...)`, so its error map is an empty
+// --- subscribeEvents route (built via `oc.meta(routeMeta(...))`, not `baseContract`) --------
+// `oc.meta(routeMeta(...))` carries no `.errors(...)`, so its error map is an empty
 // `Record<never, never>` rather than {@link BaseErrors}; its output is an
 // `eventIterator` whose type derives from the SSE event schema's input/output.
 

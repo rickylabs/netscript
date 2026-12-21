@@ -9,7 +9,7 @@ Deno.test('service add-handler verifies the contract then appends a router stub'
     '/app/contracts/versions/v1/orders.contract.ts',
     `
 export const OrdersContractV1 = {
-  createOrder: oc.route({ method: 'POST', path: '/orders' }).input(z.object({})).output(z.unknown()),
+  createOrder: oc.meta(routeMeta({ method: 'POST', path: '/orders' })).input(z.object({})).output(z.unknown()),
 };
 `,
   );

@@ -366,8 +366,8 @@ const listTopicsOutput: z.ZodObject<{
   })),
 });
 
-// --- subscribe route (built via `oc.route`, not `baseContract`) --------------
-// `oc.route` carries no `.errors(...)`, so its error map is an empty
+// --- subscribe route (built via `oc.meta(routeMeta(...))`, not `baseContract`) --------------
+// `oc.meta(routeMeta(...))` carries no `.errors(...)`, so its error map is an empty
 // `Record<never, never>` rather than {@link BaseErrors}; its output is an
 // `eventIterator` whose type derives from the SSE event schema's input/output.
 
@@ -420,11 +420,10 @@ interface WorkersContractDefinition<
     typeof JobDefinitionResponseZodSchema
   >;
   readonly deleteJob: Route<typeof deleteJobInput, typeof deleteJobOutput>;
-  readonly triggerJob: ContractProcedureBuilderWithInputOutput<
+  readonly triggerJob: ContractBuilderWithInputOutput<
     JobTriggerSchema<TPayloads>,
     typeof triggerJobOutput,
-    MergedErrorMap<BaseErrors, typeof triggerErrors>,
-    Record<never, never>
+    MergedErrorMap<BaseErrors, typeof triggerErrors>
   >;
   readonly listExecutions: Route<typeof listExecutionsInput, typeof listExecutionsOutput>;
   readonly getExecution: Route<typeof getExecutionInput, typeof ExecutionRecordResponseZodSchema>;
