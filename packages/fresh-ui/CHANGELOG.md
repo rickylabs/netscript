@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+### Move charts to the chart package
+
+The registry no longer offers `chart`, `chart-block` or `donut`. Existing copies keep working.
+Run `netscript ui:migrate charts --dry-run` to preview the changes. Omit `--dry-run` to
+apply them. Review each reported line, then run the app’s checks.
+
+| Previous component | Replacement |
+| --- | --- |
+| `Chart` | `OverTime` with `form='line'` or `form='area'`. Give each series a named numeric column. |
+| `ChartBlock` | `Ranking` for horizontal bars or `OverTime` with `form='bars'` for columns. |
+| `Donut` | `Share` with `form='ring'`. |
+| Chart blocks in `Message` | Pass a `chart` component or keep the default list of values. |
+| `render_ui` charts | Pass `chartCatalogId: CHARTS_CATALOG_ID` from `@netscript/charts/a2ui` for `Ranking`. Otherwise the adapter builds a list. |
+| Chat fences | Use `Share` for `donut` and `OverTime` for `line`. |
+
+```tsx
+import { OverTime } from '@netscript/charts/over-time';
+import { Ranking } from '@netscript/charts/ranking';
+import { Share } from '@netscript/charts/share';
+
+const rows = [{ label: 'May', value: 42 }, { label: 'June', value: 61 }];
+const orders = (
+  <>
+    <OverTime title='Monthly orders' data={rows} x='label' y='value' label='Orders' form='bars' />
+    <Ranking title='Busiest months' data={rows} name='label' value='value' />
+    <Share title='Share of orders' data={rows} name='label' value='value' form='ring' />
+  </>
+);
+```
+
+For A2UI surfaces, add the catalog and renderers from `@netscript/charts/a2ui` and replace
+the former `Chart`, `ChartBlock` and `Donut` nodes with nodes from that catalog.
+
 - Tactile now has raised buttons and recessed fields. A blue light marks the selected row.
   In Orders, a ring shows the refund rate against the shop’s limit.
 

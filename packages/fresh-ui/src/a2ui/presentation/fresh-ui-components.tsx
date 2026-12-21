@@ -20,11 +20,7 @@ import {
 import { FRESH_UI_A2UI_CATALOG_ID, type FreshUiA2uiComponentSchema } from '../domain/types.ts';
 import { createA2uiComponentRegistry } from '../application/registry.ts';
 import { BASIC_CATALOG_COMPONENT_ENTRIES } from './basic-components.tsx';
-import {
-  renderFreshChart,
-  renderFreshStatsGrid,
-  renderFreshTable,
-} from './fresh-ui-data-components.tsx';
+import { renderFreshStatsGrid, renderFreshTable } from './fresh-ui-data-components.tsx';
 import {
   asA2uiAction,
   dp,
@@ -569,13 +565,10 @@ const BESPOKE_FRESH_UI_RENDERERS: Readonly<Record<string, A2uiComponentRenderer>
   Badge: renderFreshBadge,
   Button: renderFreshButton,
   Card: renderFreshCard,
-  Chart: renderFreshChart,
-  ChartBlock: renderFreshChart,
   CitationChip: renderFreshCitationChip,
   CodeBlock: renderFreshCodeBlock,
   DataTable: renderFreshTable,
   DetailLayout: renderFreshCard,
-  Donut: renderFreshChart,
   EmptyState: renderFreshEmptyState,
   InlineNotice: renderFreshAlert,
   Item: renderFreshCard,

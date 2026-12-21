@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 161,
+  'total': 158,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -318,18 +318,6 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'layer': 2,
     'description':
       'Call of a tool by an agent: name, state, input and result. It opens on a click.',
-  },
-  {
-    'name': 'chart-block',
-    'kind': 'component',
-    'layer': 2,
-    'description': 'Small bar chart with horizontal or vertical bars.',
-  },
-  {
-    'name': 'donut',
-    'kind': 'component',
-    'layer': 2,
-    'description': 'Ring chart with the total in its center and a legend.',
   },
   {
     'name': 'prompt-input',
@@ -731,12 +719,6 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'description': 'Title that opens and closes its content, based on the native details element.',
   },
   {
-    'name': 'chart',
-    'kind': 'component',
-    'layer': 3,
-    'description': 'Line or area chart with several series. Its data is also available as a table.',
-  },
-  {
     'name': 'carousel',
     'kind': 'component',
     'layer': 2,
@@ -1087,8 +1069,6 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'toast',
       'avatar',
       'code-block',
-      'chart-block',
-      'donut',
       'dropzone',
       'desktop-tray-menu',
       'desktop-dialog',
@@ -1105,7 +1085,6 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'avatar',
       'citation-chip',
       'code-block',
-      'chart-block',
       'model-selector',
       'tool-call-card',
       'prompt-input',
@@ -1277,7 +1256,6 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'item',
       'kbd',
       'collapsible',
-      'chart',
       'carousel',
     ],
   },

@@ -281,7 +281,7 @@ for native, pseudo-element and planned-part representations.
 
 Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
 pure functions and render in any modern browser. Registry copy commands (`netscript ui:*`) and
-migration codemods (`netscript ui:migrate preact11`, `netscript ui:migrate fresh3`) require the
+migration codemods (`netscript ui:migrate charts`, `netscript ui:migrate preact11`, `netscript ui:migrate fresh3`) require the
 NetScript CLI.
 
 ## License
@@ -317,7 +317,7 @@ console.log(serializeComponentContracts(componentContracts));
 console.log(catalog.schemaVersion);
 ```
 
-The catalog covers all 104 Figma inventory identities. `shipped: false`, planned values and
+The catalog covers 101 Figma identities. Charts have a separate catalog. `shipped: false`, planned values and
 native/pseudo parts distinguish specified anatomy from a rendering implementation. Phase 2
 adds registry components with real render and browser keyboard coverage; it preserves token values.
 
@@ -392,9 +392,14 @@ token values remain owned by the token workstream and are unchanged here.
 
 Data display additions: `ui:add item kbd collapsible` copies presentation rows, native keyboard notation and native details disclosures. Item retains native child links/actions; Kbd adds no focus targets; after hydration, Collapsible supports controlled open refusal and blocks disabled summary activation. Before hydration, its summary retains native disclosure behavior.
 
-`ui:add chart carousel` adds token-driven Cartesian series and a manual native scroll-snap carousel. Chart accepts one to three labeled `series` and `data` rows with matching finite numeric `values`; its native data disclosure exposes exact values to keyboard and assistive technology. Hover is supplemental. Carousel supports horizontal/vertical orientation, inside/outside controls, dots, counter and a clamped `defaultIndex`; it has no autoplay. Boundary controls retain focus with guarded `aria-disabled`, and inactive slide content becomes inert after hydration.
+New apps import `OverTime`, `Ranking` and `Share` from `@netscript/charts` subpaths.
+Existing copies of `chart`, `chart-block` and `donut` keep working. Run
+`netscript ui:migrate charts --dry-run` to see which calls the CLI can convert and where you need
+to choose columns. The command leaves your component files and their stylesheets in place.
 
-Chart uses an explicit `locale` (`en-US` by default) for consistent server/client number formatting. When native carousel scrolling moves away from a focused slide link, focus moves to the existing scroll viewport before that slide becomes inert; previous/next/dot focus stays on its native control.
+`ui:add carousel` installs a manual carousel. Carousel supports horizontal/vertical orientation, inside/outside controls, dots, counter and a clamped `defaultIndex`; it has no autoplay. Boundary controls retain focus with guarded `aria-disabled`, and inactive slide content becomes inert after hydration.
+
+When native carousel scrolling moves away from a focused slide link, focus moves to the existing scroll viewport before that slide becomes inert; previous/next/dot focus stays on its native control.
 
 `ui:add code-block` copies single-file, tabbed and diff code surfaces. Hydrate the component in an island for file selection and clipboard feedback. `tabs` contains uniquely keyed `{ value, label, code?, filename?, lang?, lines? }` files; `value`/`defaultValue` and `onValueChange` control selection. Horizontal arrows follow the document direction; Home/End select the first/last file. Code itself retains left-to-right native horizontal scrolling. `header={false}` hides optional metadata/copy chrome while retaining essential file tabs.
 

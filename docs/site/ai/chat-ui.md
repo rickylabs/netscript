@@ -32,7 +32,6 @@ copy-source model.
     ["<code>model-selector</code>", "Model picker used by the composer."],
     ["<code>citation-chip</code>", "Grounded-agent citation chip."],
     ["<code>code-block</code>", "Rendered code block."],
-    ["<code>chart-block</code>", "Rendered chart block (a target of the generative-UI renderer)."],
     ["<code>avatar</code>", "Author avatar."],
     ["<code>command-palette</code>", "Command palette surface."],
     ["<code>search</code>", "Search surface."],
@@ -44,6 +43,10 @@ copy-source model.
     ["<code>theme-seed</code>", "Theme token seed for the chat surface."]
   ]
 }) }}
+
+In new apps, import `Message` from `@app/components/ui/mod.ts`. It draws bar and column
+charts with `Ranking` and `OverTime`. The registry copy accepts a `chart` component for a
+custom view. Without one, the message lists each label and value.
 
 ## The generative-UI renderer
 

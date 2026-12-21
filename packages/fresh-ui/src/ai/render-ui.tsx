@@ -7,6 +7,7 @@
  */
 
 import type { ComponentChildren } from 'preact';
+import type { A2uiComponentNode } from '@netscript/ai/a2ui';
 import type { RenderUiToolInput } from '@netscript/ai/tools';
 export type { RenderUiToolInput } from '@netscript/ai/tools';
 
@@ -75,7 +76,7 @@ export interface RenderUiAdaptedSurfaceMessage {
     /** Target catalog URI (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`). */
     readonly catalogId: string;
     /** Flat adjacency list of adapted A2UI component nodes. */
-    readonly components: readonly Readonly<Record<string, unknown>>[];
+    readonly components: readonly A2uiComponentNode[];
   };
 }
 
@@ -131,7 +132,6 @@ const LEGACY_TO_A2UI_COMPONENT: Readonly<Record<string, string>> = Object.freeze
   stack: 'Column',
   grid: 'Row',
   section: 'Panel',
-  chart: 'ChartBlock',
   metric: 'StatsGrid',
   table: 'DataTable',
   list: 'List',
@@ -146,11 +146,16 @@ const LEGACY_TO_A2UI_COMPONENT: Readonly<Record<string, string>> = Object.freeze
  */
 export function adaptRenderUiPayloadToA2ui(
   payload: RenderUiToolInput,
-  options: { readonly maxDepth?: number; readonly surfaceId?: string } = {},
+  options: {
+    readonly maxDepth?: number;
+    readonly surfaceId?: string;
+    /** Pass CHARTS_CATALOG_ID from @netscript/charts/a2ui to draw horizontal bars. */
+    readonly chartCatalogId?: string;
+  } = {},
 ): RenderUiAdaptedSurfaceMessage {
   const maxDepth = normalizeMaxDepth(options.maxDepth);
   const surfaceId = options.surfaceId ?? 'legacy-render-ui';
-  const components: Readonly<Record<string, unknown>>[] = [];
+  const components: A2uiComponentNode[] = [];
   let seq = 0;
 
   const visit = (
@@ -167,6 +172,37 @@ export function adaptRenderUiPayloadToA2ui(
         component: 'Text',
         text: depth > maxDepth ? 'Maximum depth exceeded' : 'Unsupported block',
       });
+      return;
+    }
+    if (type === 'chart') {
+      const heading = title || 'Chart';
+      const data = readArray(props, 'data');
+      if (options.chartCatalogId) {
+        components.push({
+          id,
+          '@catalogId': options.chartCatalogId,
+          component: 'Ranking',
+          title: heading,
+          data,
+          name: 'label',
+          value: 'value',
+        });
+      } else {
+        const rows = data.map(normalizeChartDatum).filter(isChartDatum);
+        const children = [heading, ...rows.map((row) => `${row.label}: ${row.value}`)].map(
+          (text) => {
+            const child = `legacy_${++seq}`;
+            components.push({
+              id: child,
+              '@catalogId': BASIC_CATALOG_URI,
+              component: 'Text',
+              text,
+            });
+            return child;
+          },
+        );
+        components.push({ id, '@catalogId': BASIC_CATALOG_URI, component: 'List', children });
+      }
       return;
     }
     const isBasic = BASIC_ADAPTED_BLOCKS.has(type);
@@ -218,7 +254,7 @@ export function adaptRenderUiPayloadToA2ui(
         );
       }
     }
-    const node: Record<string, unknown> = {
+    const node: A2uiComponentNode & Record<string, unknown> = {
       id,
       ...(isBasic ? { '@catalogId': BASIC_CATALOG_URI } : {}),
       component: LEGACY_TO_A2UI_COMPONENT[type] ?? 'Card',
@@ -227,10 +263,6 @@ export function adaptRenderUiPayloadToA2ui(
       node.children = childIds;
     } else if (childIds.length > 0 && (type === 'section' || type === 'card')) {
       node.children = childIds;
-    }
-    if (type === 'chart') {
-      if (title) node.title = title;
-      if (Array.isArray(props.data)) node.data = props.data;
     }
     if (type === 'table') {
       if (Array.isArray(props.columns)) node.columns = props.columns;
@@ -428,19 +460,17 @@ function renderVizBlock(
 ): RenderUiNode {
   if (type === 'chart') {
     const rows = readArray(props, 'data').map(normalizeChartDatum).filter(isChartDatum);
-    const max = Math.max(1, ...rows.map((row) => row.value));
     return (
-      <div class='ns-chart ns-render-ui' data-variant='viz' data-render-ui-type='chart'>
-        {title ? <div class='ns-chart__title'>{title}</div> : null}
-        {rows.map((row) => (
-          <div class='ns-chart__row'>
-            <span class='ns-chart__label'>{row.label}</span>
-            <span class='ns-chart__track'>
-              <span class='ns-chart__bar' style={{ width: `${(row.value / max) * 100}%` }} />
-            </span>
-            <span class='ns-chart__value'>{formatNumber(row.value)}</span>
-          </div>
-        ))}
+      <div class='ns-render-ui' data-variant='viz' data-render-ui-type='chart'>
+        <h3 class='ns-render-ui__title'>{title || 'Chart'}</h3>
+        <dl>
+          {rows.map((row, index) => (
+            <div key={index}>
+              <dt>{row.label}</dt>
+              <dd>{formatNumber(row.value)}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     );
   }

@@ -20,7 +20,7 @@ removing a required part or attribute fails the same checker.
 
 The owner-approved source is `design/component-contract-spec`,
 `.llm/runs/docs-fresh-ui-design-system--design-handoff/components/component-spec.md` (§0, §2,
-§4.5–4.6). Contracts retain all 104 identities across the completed Figma categories. Shipped registry
+§4.5–4.6). The catalog retains 101 Figma identities. RFC 0027 retired D9 to D11. Shipped registry
 additions outside that handoff use `specId: registry:<item>` for source provenance. The A2UI and MCP
 Apps island entries describe their copy-owned host shells. The mounted catalog tree and iframe
 content have their own contracts. Host components require an explicit adapter to join the

@@ -1,3 +1,4 @@
+import { missingRegistryItem } from '../retired-charts.ts';
 import { z } from 'zod';
 import type {
   FRESH_UI_CORE_REGISTRY_NAMESPACE,
@@ -248,7 +249,7 @@ export async function createUiRegistryClient(
       if (ref.startsWith('@')) throw new Error('Invalid namespaced registry item reference');
       const built = await builtin();
       const found = built.registry.items.find((candidate) => candidate.name === ref);
-      if (!found) throw new Error(`Unknown registry item or collection: ${ref}`);
+      if (!found) throw missingRegistryItem(ref, `Unknown registry item or collection: ${ref}`);
       payload = found;
       source = `builtin:${ref}`;
     }

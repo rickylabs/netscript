@@ -61,6 +61,7 @@ const APP_TEMPLATE_URLS: TemplateUrlMap = {
   appMainTemplate: TEMPLATE_KEYS.appMain,
   appNavigationTemplate: TEMPLATE_KEYS.appNavigation,
   appRouterTemplate: TEMPLATE_KEYS.appRouter,
+  appMessageTemplate: TEMPLATE_KEYS.appMessage,
   appUiModTemplate: TEMPLATE_KEYS.appComponentsUiMod,
   appUtilsTemplate: TEMPLATE_KEYS.appUtils,
 } as const;

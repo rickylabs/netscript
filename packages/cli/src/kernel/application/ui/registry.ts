@@ -1,3 +1,4 @@
+import { missingRegistryItem } from './retired-charts.ts';
 import { dirname, join, normalize, relative, resolve, toFileUrl } from '@std/path';
 import { normalize as posixNormalize } from '@std/path/posix';
 
@@ -357,7 +358,7 @@ export function resolveRegistryItems(
   const visitItem = (name: string): void => {
     const direct = byName.get(name);
     if (!direct) {
-      throw new Error(`Unknown Fresh UI registry item or collection: ${name}`);
+      throw missingRegistryItem(name, `Unknown Fresh UI registry item or collection: ${name}`);
     }
     // Theme dependencies name the official theme; an override satisfies them instead.
     const item = themeOverride !== undefined && direct.kind === 'theme' ? themeOverride : direct;

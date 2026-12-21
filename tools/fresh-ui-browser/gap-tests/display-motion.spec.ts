@@ -3,36 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 
 test.beforeEach(async ({ page }, info) => {
   await page.goto(`/?scheme=${info.project.name.startsWith('dark') ? 'dark' : 'light'}`);
-  await expect(page.getByRole('heading', { name: 'Chart and carousel components' })).toBeVisible();
-});
-
-test('chart/native-data-disclosure', async ({ page }) => {
-  const figure = page.locator('#series-chart figure');
-  await expect(figure.getByRole('img', { name: 'Revenue trend', exact: true })).toBeVisible();
-  const summary = figure.locator('summary'),
-    table = figure.getByRole('table', { name: 'Revenue trend source values' });
-  await summary.focus();
-  await page.keyboard.press('Enter');
-  await expect(table).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(4);
-  await expect(table.getByRole('row', { name: 'January 20 -5' })).toBeVisible();
-  await page.keyboard.press('Space');
-  await expect(table).not.toBeVisible();
-  await expect(summary).toBeFocused();
-  const plot = figure.locator('svg'), box = await plot.boundingBox();
-  if (!box) throw new Error('Chart plot is not measurable');
-  await plot.hover({ position: { x: box.width * .95, y: box.height * .5 } });
-  await expect(figure).toHaveAttribute('data-state', 'hover');
-  await expect(figure.locator('[data-part="tooltip"]')).toContainText('March');
-  await page.mouse.move(0, 0);
-  await expect(figure).toHaveAttribute('data-state', 'rest');
-  await page.getByLabel('Chart number locale').selectOption('de-DE');
-  await expect(figure.locator('[data-part="axis-y"]')).toContainText('28,8');
-  await expect(page.getByRole('status', { name: 'Loading Pending revenue' })).toBeVisible();
-  await expect(page.locator('#series-chart-states [data-state="empty"]')).toContainText(
-    'No data available',
-  );
-  await expect(page.locator('#series-chart-states circle')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Carousel components' })).toBeVisible();
 });
 
 test('carousel/native-controls-and-boundaries', async ({ page }) => {
@@ -120,9 +91,6 @@ test('display-motion/strict-accessibility-and-local-review', async ({ page }, in
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
     .toEqual([]);
-  await page.locator('#series-chart figure').screenshot({
-    path: info.outputPath('chart-local-linux.png'),
-  });
   await page.getByRole('region', { name: 'Projects', exact: true }).screenshot({
     path: info.outputPath('carousel-local-linux.png'),
   });

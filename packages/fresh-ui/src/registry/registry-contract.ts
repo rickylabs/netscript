@@ -122,7 +122,7 @@ export interface Registry {
  */
 export const FRESH_UI_CORE_REGISTRY_NAMESPACE = '@netscript/fresh-ui';
 
-/** Scoped package name of a modular registry pack, such as `@netscript/charts`. */
+/** Scoped package name of a modular registry pack, such as `@netscript/blocks`. */
 export type RegistryPackNamespace = `@${string}/${string}`;
 
 /** Catalog and exact copy bytes of one modular registry pack. */
@@ -136,7 +136,7 @@ export interface RegistryPackSource {
 /**
  * A first-party registry pack resolved alongside the core builtin registry.
  *
- * Items resolve as `<namespace>/<item>`, for example `@netscript/charts/line-chart`. The registry
+ * Items resolve as `<namespace>/<item>`, for example `@netscript/blocks/overview`. The registry
  * client calls `load` at most once, on the first reference to the namespace.
  */
 export interface RegistryPack {
