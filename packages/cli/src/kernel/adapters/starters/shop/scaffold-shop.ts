@@ -48,8 +48,12 @@ export async function scaffoldShop(
   const { app, read, write, patch } = project;
 
   // The ordinary pages become the back office. Read them before their old files go away.
-  const [ordersPage, settingsPage, healthPage] = await Promise.all(
-    ['records/index', 'settings', 'health']
+  const ordersPage = renderTemplateAssetSync(
+    TEMPLATE_KEYS.shopOrdersIndex,
+    starterVariables(options, SHOP_STARTER),
+  );
+  const [settingsPage, healthPage] = await Promise.all(
+    ['settings', 'health']
       .map((page) => read(`${app}/routes/${page}.tsx`)),
   );
   await project.remove(replacedFiles(options.appName));
@@ -284,14 +288,18 @@ function signInCapability(source: string): string {
 function sellerRecord(source: string): string {
   return replaceOnce(
     source,
-    '  readonly reference: string;\n',
-    '  readonly reference: string;\n  readonly sellerId: number;\n',
+    '  readonly id: string | number;\n  readonly name: string;\n',
+    '  readonly id: string | number;\n  readonly reference: string;\n  readonly updatedAt: string | Date;\n  readonly sellerId: number;\n',
   );
 }
 
 /** Every seller has its own activity stream, so no seller reads the orders of another one. */
 function sellerActivity(source: string): string {
   const edits = [
+    [
+      'reference: record.name, timestamp: new Date().toISOString()',
+      'reference: record.reference, timestamp: new Date(record.updatedAt).toISOString()',
+    ],
     [
       "const RECORD_ACTIVITY_PATH = '/scaffold/shop/records';",
       'const activityPath = (sellerId: number) => `/shop/sellers/${sellerId}/activity`;',

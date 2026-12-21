@@ -57,7 +57,7 @@ Deno.test('processWorkerJob skips completed duplicate redelivery without creatin
     kv,
     executionState,
     taskExecutor,
-    job: polyglotJob('send-email'),
+    job: { ...polyglotJob('send-email'), maxRetries: 5 },
   });
   const message: JobMessage = {
     jobId: 'send-email',
@@ -72,6 +72,7 @@ Deno.test('processWorkerJob skips completed duplicate redelivery without creatin
 
   assertEquals(taskExecutor.calls, 1);
   assertEquals(executionState.created.length, 1);
+  assertEquals(executionState.created[0]?.maxAttempts, 6);
   assertEquals(executionState.completed.map((entry) => entry.options.status), ['completed']);
 });
 

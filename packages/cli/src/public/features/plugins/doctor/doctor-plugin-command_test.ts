@@ -93,13 +93,28 @@ Deno.test('plugin doctor reports configured-module workdirs across first-party t
       }),
     );
 
-    const reports = await doctorPlugin({ projectRoot }, {
-      fs: new DenoFileSystem(),
-      process: HEALTHY_MODULE_PROCESS,
-      loadConfig: () => Promise.resolve(config),
-      loadRegisteredPlugins: () => Promise.resolve(pluginsWithoutDoctor),
-    });
+    const diagnose = () =>
+      doctorPlugin({ projectRoot }, {
+        fs: new DenoFileSystem(),
+        process: HEALTHY_MODULE_PROCESS,
+        loadConfig: () => Promise.resolve(config),
+        loadRegisteredPlugins: () => Promise.resolve(pluginsWithoutDoctor),
+      });
 
+    const missing = (await diagnose()).find((item) => item.pluginName === 'workspace');
+    assertEquals(
+      missing?.checks.some((item) => item.message?.includes('netscript plugin install streams')),
+      true,
+    );
+    await Deno.writeTextFile(
+      join(projectRoot, 'appsettings.json'),
+      JSON.stringify({
+        NetScript: {
+          Plugins: { streams: { Enabled: true }, auth: { Enabled: true, Type: 'auth' } },
+        },
+      }),
+    );
+    const reports = await diagnose();
     assertEquals(reports.map((report) => report.pluginName).sort(), [...pluginNames]);
     for (const report of reports) {
       assertEquals(report.status, 'healthy');

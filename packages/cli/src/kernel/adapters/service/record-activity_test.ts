@@ -17,7 +17,7 @@ Deno.test('generated application publishes only committed create/update results 
   const source = renderTemplateAssetSync(TEMPLATE_KEYS.serviceApplicationEntity, vars)
     .replace("'../domain/order.ts'", JSON.stringify(domain));
   const { createOrdersApplication } = await import(moduleUrl(source));
-  const row = { id: 42, reference: 'REC-42', updatedAt: '2026-11-02T00:00:00Z' };
+  const row = { id: 42, name: 'Demo record' };
   const events: unknown[] = [];
   const actor = { name: 'Verified actor', kind: 'authenticated' };
   let missing = false;
@@ -51,7 +51,7 @@ Deno.test('generated memory update publishes the changed snapshot only when the 
     .replace("'../domain/order.ts'", JSON.stringify(domain));
   const { createOrdersApplication } = await import(moduleUrl(source));
   const events: unknown[] = [];
-  const row = { id: 42, reference: 'REC-42', updatedAt: '2026-11-02T00:00:00Z' };
+  const row = { id: 42, name: 'Demo record' };
   const application = createOrdersApplication({
     updateStatus: (id: number) => Promise.resolve(id === 42 ? row : null),
   }, {
@@ -60,8 +60,8 @@ Deno.test('generated memory update publishes the changed snapshot only when the 
       return Promise.resolve();
     },
   });
-  await application.updateStatus({ id: 42, status: 'paid' });
-  await application.updateStatus({ id: 99, status: 'paid' });
+  await application.updateStatus({ id: 42, status: 'archived' });
+  await application.updateStatus({ id: 99, status: 'archived' });
   assertEquals(events, [['updated', row, undefined]]);
 });
 
@@ -84,7 +84,7 @@ Deno.test('rejecting activity publishers cannot turn committed mutations into re
       )
         .replace("'../domain/order.ts'", JSON.stringify(domain));
       const { createOrdersApplication } = await import(moduleUrl(source));
-      const row = { id: 42, reference: 'REC-42', updatedAt: new Date() };
+      const row = { id: 42, name: 'Demo record' };
       const repository = {
         create: () => Promise.resolve(row),
         update: () => Promise.resolve(row),
@@ -93,7 +93,7 @@ Deno.test('rejecting activity publishers cannot turn committed mutations into re
       const application = createOrdersApplication(repository, {
         record: () => Promise.reject(new Error('stream unavailable')),
       });
-      if (memory) assertEquals(await application.updateStatus({ id: 42, status: 'paid' }), row);
+      if (memory) assertEquals(await application.updateStatus({ id: 42, status: 'archived' }), row);
       else {
         assertEquals(await application.create({}), row);
         assertEquals(await application.update(42, {}), row);
@@ -132,7 +132,7 @@ Deno.test('activity producer identities survive retries but change after restart
     );
   const { createRecordActivityPublisher } = await import(moduleUrl(source));
   const first = createRecordActivityPublisher();
-  const row = { id: 42, reference: 'REC-42', updatedAt: new Date('2026-11-02T01:00:00Z') };
+  const row = { id: 42, name: 'Demo record' };
   await first.record('created', row);
   await first.record('updated', row);
   assertEquals(stream.producers.length, 1, 'one identity within the lifetime including retries');
@@ -148,6 +148,7 @@ Deno.test('activity producer identities survive retries but change after restart
       .size,
     3,
   );
-  assertEquals(stream.producers[0].events[0].timestamp, row.updatedAt.toISOString());
+  assertEquals(stream.producers[0].events[0].reference, row.name);
+  assertEquals(Number.isFinite(Date.parse(stream.producers[0].events[0].timestamp)), true);
   assertEquals(stream.producers[0].events[0].actor, { name: 'Anonymous', kind: 'anonymous' });
 });

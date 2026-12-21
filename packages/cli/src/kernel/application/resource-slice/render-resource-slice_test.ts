@@ -30,7 +30,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
+      '3f708bcba5925a2ced126b4f8a856e71f55a136c58d6c0486e3c13d37b582aa3',
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
@@ -60,7 +60,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
+      '3f708bcba5925a2ced126b4f8a856e71f55a136c58d6c0486e3c13d37b582aa3',
     ],
     [
       'routes/orders/(_lib)/orders-form.ts',
@@ -94,7 +94,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
+      '3f708bcba5925a2ced126b4f8a856e71f55a136c58d6c0486e3c13d37b582aa3',
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
@@ -124,7 +124,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
+      '3f708bcba5925a2ced126b4f8a856e71f55a136c58d6c0486e3c13d37b582aa3',
     ],
     [
       'routes/orders/(_islands)/OrdersStream.tsx',

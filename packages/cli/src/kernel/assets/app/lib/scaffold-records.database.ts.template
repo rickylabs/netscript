@@ -8,8 +8,10 @@ type Client = Awaited<ReturnType<typeof clientFor>>['client'];
 type Row = Awaited<ReturnType<Client['getById']>>;
 const clientFor = (request: Request) => scaffoldServiceClient(contract, serviceName, routerName, request);
 function project(row: Row): ScaffoldRecord {
-  return { id: String(row.id), name: row.name, description: '', reference: row.reference, ownerName: row.ownerName, ownerEmail: row.ownerEmail, status: row.status, amount: row.amount, currency: row.currency, createdAt: new Date(row.createdAt).toISOString(), updatedAt: new Date(row.updatedAt).toISOString(),
-    fields: [{ label: 'Reference', value: row.reference }, { label: 'Name', value: row.name }, { label: 'Owner', value: row.ownerName }, { label: 'Email', value: row.ownerEmail }, { label: 'Status', value: scaffoldStatuses[row.status].label }, { label: 'Amount (minor units)', value: String(row.amount) }, { label: 'Currency', value: row.currency }, { label: 'Created', value: new Date(row.createdAt).toISOString() }, { label: 'Updated', value: new Date(row.updatedAt).toISOString() }] };
+  const id = String(row.id);
+  const createdAt = new Date(row.createdAt).toISOString();
+  return { id, name: row.name, status: row.status, createdAt,
+    fields: [{ label: 'ID', value: id }, { label: 'Name', value: row.name }, { label: 'Status', value: scaffoldStatuses[row.status].label }, { label: 'Created', value: createdAt }] };
 }
 
 /** Read the existing CRUD list; mutations stay on the generated service resource page. */

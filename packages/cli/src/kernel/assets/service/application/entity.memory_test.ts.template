@@ -8,8 +8,8 @@ Deno.test('{{serviceName}} use-cases page, search and update instance-owned reco
   if (first.items.length !== 1 || first.total !== 5 || !first.hasMore) {
     throw new Error('Unexpected searched page');
   }
-  const updated = await application.updateStatus({ id: first.items[0].id, status: 'cancelled' });
-  if (!updated || updated.status !== 'cancelled' || first.items[0].status !== 'awaiting_payment') {
+  const updated = await application.updateStatus({ id: first.items[0].id, status: 'archived' });
+  if (!updated || updated.status !== 'archived' || first.items[0].status !== 'active') {
     throw new Error('Repository must return snapshots');
   }
   const fresh = create{{serviceName | pascalCase}}Application(createMemory{{serviceName | pascalCase}}Repository());

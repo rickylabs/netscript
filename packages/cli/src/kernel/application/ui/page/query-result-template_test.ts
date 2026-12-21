@@ -10,6 +10,7 @@ import {
   QUERY_RESULT_TEMPLATE,
   QUERY_STATE_COMPONENTS,
   QUERY_STATE_TEMPLATE,
+  queryResultTemplate,
 } from './query-result-template.ts';
 
 /** The registry sources `netscript init` copies into `components/ui/`, keyed by export. */
@@ -42,7 +43,9 @@ async function emittedModule(): Promise<Record<string, (props: object) => unknow
       JSON.stringify(preactSpecifier)
     };\nimport type { ResponsiveTableColumn } from ${
       JSON.stringify(new URL('responsive-table.tsx', registry).href)
-    };\n${imports}\n${QUERY_STATE_TEMPLATE}\n${QUERY_RESULT_TEMPLATE}\nexport { QueryFailure, QueryLoading, QueryResult };`;
+    };\n${imports}\n${QUERY_STATE_TEMPLATE}\n${
+      queryResultTemplate('minor')
+    }\nexport { QueryFailure, QueryLoading, QueryResult };`;
   return await import('data:text/tsx,' + encodeURIComponent(source));
 }
 
@@ -52,6 +55,10 @@ async function renderer() {
   return (value: unknown, amountUnit?: 'minor' | 'major') =>
     renderToString(h(module.QueryResult, { value, amountUnit }));
 }
+
+Deno.test('a default query has no order fields or statuses', () => {
+  assert(!/amount|currency|awaiting_payment|shipped|refunded|paid/i.test(QUERY_RESULT_TEMPLATE));
+});
 
 Deno.test('query result preserves envelope collections and extended rich fields', async () => {
   const render = await renderer();
@@ -179,7 +186,7 @@ Deno.test('rich records keep the owner, amount and details columns inside Respon
     ownerEmail: 'ada@example.test',
     amount: 4200,
     currency: 'USD',
-    status: 'shipped',
+    status: 'running',
     createdAt: '2026-11-01T00:00:00Z',
     region: 'EU',
   }], 'minor');

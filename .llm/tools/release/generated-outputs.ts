@@ -19,6 +19,7 @@ export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
   'packages/service/src/primitives/scalar.generated.ts',
   'packages/mcp/src/publish-assets.generated.ts',
   'packages/cli/src/kernel/assets/publish-assets.generated.ts',
+  'packages/ai/src/package-metadata.generated.ts',
   'packages/fresh-ui/src/package-metadata.generated.ts',
   'packages/plugin-sagas-core/src/package-metadata.generated.ts',
   'packages/plugin-streams-core/src/package-metadata.generated.ts',

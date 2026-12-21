@@ -10,6 +10,7 @@ import {
   requireProjectRoot,
   requireString,
 } from '../../../presentation/support.ts';
+import { defaultPluginName } from './plugin-package-resolver.ts';
 import type { InstallPluginCommandInput } from './install-plugin-input.ts';
 
 /** Dependencies for the public `plugin install` command handler. */
@@ -31,7 +32,7 @@ export function createPluginInstallCommand(
     .name('install')
     .description('Install a plugin workspace and register it with Aspire')
     .arguments('<kind:string>')
-    .option('--name <name:string>', 'Plugin name (kebab-case)')
+    .option('--name <name:string>', 'Plugin name (defaults to the package name without plugin-)')
     .option('--app <name:string>', 'Link an enabled web app (defaults to all enabled web apps)')
     .option('--service <name:string>', 'Link an enabled application service to the plugin API')
     .option('--port <port:number>', 'Plugin port override')
@@ -62,7 +63,10 @@ export function createPluginInstallCommand(
         dependencies.resolveProjectRoot,
         options.projectRoot,
       );
-      const pluginName = requireString('--name', options.name);
+      const pluginName = requireString(
+        '--name',
+        options.name ?? defaultPluginName(options.jsrUrl ?? kind),
+      );
       const result = await installPlugin({
         kind,
         pluginName,
