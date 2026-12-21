@@ -274,3 +274,26 @@ earlier callbacks and rethrows the setup error.
   and 24.20.0 used the preflight RC.6 ORM and cached API 1.10.0. Both rejected
   a vetoed delete, classified a serialization failure, converted timings and
   flushed exactly once. Slice 5 still requires all six public paths.
+
+### Slice 3 reconciliation
+
+The shared sync on `9d3965e8e` confirmed `next` at `cf50db540`. The System map
+browser suite is still serving the docs site from the prior build. Regenerate
+the two changed inventories independently so the served site stays intact.
+The MCP generator refused to consume an uncommitted CLI inventory. Commit
+`747f5a19b` adds only the two paths in the CLI list. Repeating the generator
+against that clean tree succeeded. Commit `117c04b0f` adds only the corresponding
+MCP records. Both commits preserve package tree `dedd75ee2fc9976945ff3c83a41b270f15890774`.
+The 43 tests and package check passed again. The corpus check reports 49
+packages and 434 paths. Publish assets and Aspire parity passed.
+
+The member dry run succeeded. Its 24 files are exactly the manifest, README
+and 22 production TypeScript files. The frozen hooks graph has five modules,
+all local. The telemetry graph has 67 entries including type dependencies.
+Its two npm entries are ORM RC.6 client telemetry and OTel API 1.10.0. Both
+graphs have zero resolution failures and no Kit or Effect entries.
+
+Local `slice3/SHA256SUMS` covers 38 records including the pre-fix failures,
+probe sources, final outputs and reconciliation hashes. The manifest SHA-256
+is `3cbbec80523cbe54fae9d28ba71f0f82e818422f1da83882f9bebd7da8bae852`.
+Full documentation, graph and workspace gates remain with slice 5.

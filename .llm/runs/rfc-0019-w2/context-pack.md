@@ -66,3 +66,7 @@ Slice 3 adds `/hooks` and `/telemetry` on `c3049b259`. See the
 probe and two Node checks passed. Reconcile inventories and archive the
 independent supervisor decision before pushing. The full Utility browser
 suite is separate from these checks.
+
+[Slice 3 reconciliation](worklog.md#slice-3-reconciliation) covers
+implementation `9d3965e8e`, CLI `747f5a19b` and MCP `117c04b0f`.
+The draft remains at `c3049b259` until independent slice review.
