@@ -1,7 +1,7 @@
 /**
  * oRPC → TanStack Query bridge utility.
  *
- * Wraps `@orpc/tanstack-query`'s `createTanstackQueryUtils` with NetScript
+ * Wraps `@orpc/tanstack-query`'s `createRouterUtils` with NetScript
  * SDK typing, providing typed `.queryOptions()`, `.mutationOptions()`,
  * `.infiniteOptions()`, `.key()`, and `.streamedOptions()` for every
  * contract procedure.
@@ -9,7 +9,8 @@
  * @module
  */
 
-import { createTanstackQueryUtils } from '@orpc/tanstack-query';
+import { RPCJsonSerializer } from '@orpc/client';
+import { createRouterUtils, StreamQuerySSRUtilsPlugin } from '@orpc/tanstack-query';
 import { getServiceClientContributionRuntime } from '../client/service-client.ts';
 import type { ContractLike, ServiceClient } from '../ports/service-client.ts';
 import type { ServiceQueryUtils } from '../ports/service-query-utils.ts';
@@ -95,8 +96,31 @@ function wrapContributionAwareUtils(
  * Options for creating TanStack Query utils from an SDK service client.
  */
 export interface CreateServiceQueryUtilsOptions {
-  /** Key path prefix used by `@orpc/tanstack-query` for query keys. */
-  path?: string[];
+  /** Place this string before the procedure path in each query key. */
+  prefix?: string;
+  /** Settle on connection for streamed queries and on the first event for live queries. Defaults to auto. */
+  ssrStreaming?: 'auto' | 'server' | 'client' | false;
+  /** Serialize key inputs with the same handlers as the query client. */
+  serializer?: {
+    /** Map each wire name to a handler or disable a built-in with undefined. */
+    readonly handlers?: Readonly<
+      Record<
+        string,
+        {
+          /** Identify matching domain values. */
+          condition(value: unknown): boolean;
+          /** Encode a matched value. */
+          serialize(value: never): unknown;
+          /** Validate and reconstruct a domain value. */
+          deserialize(serialized: unknown): unknown;
+          /** Skip recursive serialization of the encoded result. */
+          readonly isTerminal?: boolean;
+        } | undefined
+      >
+    >;
+    /** Omit undefined properties on plain objects. Defaults to true. */
+    readonly omitUndefinedProperties?: boolean;
+  };
 }
 
 /**
@@ -131,13 +155,18 @@ export function createServiceQueryUtils<
   client: ServiceClient<TContract, TContext>,
   options?: CreateServiceQueryUtilsOptions,
 ): ServiceQueryUtils<TContract, TContext> {
-  const utils: unknown = Reflect.apply(createTanstackQueryUtils, undefined, [client, {
-    path: options?.path,
-  }]);
   const runtime = getServiceClientContributionRuntime(client as object);
   if (runtime?.directOnly) {
     throw new TypeError('A direct-only client cannot use shared query caches');
   }
+  const mode = options?.ssrStreaming ?? 'auto';
+  const utils: unknown = Reflect.apply(createRouterUtils, undefined, [client, {
+    prefix: options?.prefix,
+    serializer: options?.serializer && new RPCJsonSerializer(options.serializer),
+    plugins: mode === false ? [] : [
+      new StreamQuerySSRUtilsPlugin(mode === 'auto' ? {} : { isServer: mode === 'server' }),
+    ],
+  }]);
   const contributionAware = runtime === undefined || !isObjectLike(utils)
     ? utils
     : wrapContributionAwareUtils(
@@ -146,7 +175,7 @@ export function createServiceQueryUtils<
       (procedurePath, context) => runtime.partition(procedurePath, context).querySuffix,
     );
   // The runtime value is produced by createORPCClient and accepted by
-  // createTanstackQueryUtils; the SDK return type remaps that upstream
+  // createRouterUtils; the SDK return type remaps that upstream
   // utility shape back to the package-owned contract algebra.
   return contributionAware as ServiceQueryUtils<TContract, TContext>;
 }

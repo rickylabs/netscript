@@ -459,6 +459,7 @@ and Linux apply on relaunch.
 | `./discovery`        | `getServiceUrl`, `resolveServiceUrlFromSources`, `getPostgresConnection`, …       |
 | `./in-process`       | `createInProcessTransport`, `createInProcessServiceClient`, registries, snapshot  |
 | `./query`            | `createQueryFactory`, `createQueryFactories`, `createCompositeQuery`              |
+| `./query-client/hydration` | `defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig` |
 | `./query-client`     | `createNetScriptQueryClient`, `createServiceQueryUtils`, `createKvCachePersister` |
 | `./cache`            | `KvCacheStore`, `cacheQuery`, explicit cache-provider wiring                      |
 | `./collections`      | `createQueryCollection` — live client-side collections                            |
@@ -520,6 +521,27 @@ has a separate cookie jar, even for cookies with a shared parent domain. These c
 GET deduplication and use `cache: 'no-store'`. Call the client directly. Both
 `createQueryFactory` and `createServiceQueryUtils` reject cookie-scoped clients to prevent
 sharing cached responses across requests. The adapter does not forward cookies to the browser. Both HTTP features are off by default.
+
+## Hydrate a query cache
+
+Create a separate `createNetScriptQueryClient()` for each server request. It installs oRPC JSON
+defaults for TanStack Query's `dehydrate` and `hydrate`. Use the same settings in the browser.
+Dates, sets and big integers retain their types after a JSON round trip. Before returning a
+snapshot, exclude data the visitor must not receive. Clear the server cache after serialization.
+
+For a domain type, define a handler with `defineQueryDataSerializerHandler` from
+`@netscript/sdk/query-client/hydration`. Validate the value in `deserialize`. Pass the same
+handler map as `hydration: { handlers }` to both query clients and `serializer: { handlers }`
+to `createServiceQueryUtils`. Use `querySerializer` for a service in `defineServices`.
+
+Replace the path array with a single `prefix` string. In `defineServices`, replace
+`queryPath` with `queryPrefix`. The default is the service map key. Clear persisted query
+caches when changing key formats.
+
+By default, `streamedOptions()` returns an empty array on connection during server rendering.
+Use `liveOptions()` to wait for the first event. The browser reopens both on mount. Set
+`ssrStreaming: 'client'` in a browser-like Deno runtime or `ssrStreaming: false` to opt out.
+Pass `settleOnFirstData: false` on a finite stream to wait for all chunks on the server.
 
 ## Service URL resolution
 

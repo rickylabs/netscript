@@ -1,3 +1,4 @@
+import { assertEquals as assertDeepEquals } from '@std/assert';
 import {
   type CacheProvider,
   resetCacheProvider,
@@ -298,4 +299,15 @@ Deno.test('composite queries use explicit normalized or fixed cache namespaces',
 
   assertEquals(operationIds.join(','), 'billing.dashboard,composite');
   resetCacheProvider();
+});
+
+Deno.test('clientKey retains false, zero, empty strings and null while omission matches the action', () => {
+  type Input = false | 0 | '' | null;
+  const values = { find: { '~orpc': {} } as Procedure<Input, ListOutput> };
+  const client: ServiceClient<typeof values> = { find: () => Promise.resolve({ items: [] }) };
+  const factory = createQueryFactory('filters', values, client);
+  assertDeepEquals(factory.find.clientKey(), ['filters', 'find']);
+  for (const input of [false, 0, '', null] as const) {
+    assertDeepEquals(factory.find.clientKey(input), ['filters', 'find', { input }]);
+  }
 });
