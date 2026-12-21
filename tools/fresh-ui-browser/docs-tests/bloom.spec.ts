@@ -75,7 +75,14 @@ test(
       ).toBe(true);
       if (width >= 1120) {
         expect(form.x).toBeGreaterThan(list.x + list.width);
-        expect((await last.boundingBox())!.y).toBeLessThan((await cards.nth(2).boundingBox())!.y);
+        const average = cards.nth(2);
+        expect((await last.boundingBox())!.y).toBeLessThan((await average.boundingBox())!.y);
+        await expect(average.locator('.ns-stats-grid__body')).toHaveCSS('padding-block', '6px');
+        await expect(value).toHaveCSS('font-size', '48px');
+        const figure = (await value.boundingBox())!;
+        const label = (await last.locator('.ns-stats-grid__label').boundingBox())!;
+        expect(figure.y + figure.height).toBeLessThanOrEqual(label.y);
+        await expect(last.locator('.ns-stats-grid__detail')).toHaveCSS('grid-column-end', '-1');
       } else {
         expect(form.y).toBeGreaterThan(list.y + list.height);
       }

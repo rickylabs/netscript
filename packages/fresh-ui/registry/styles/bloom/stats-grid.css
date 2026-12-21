@@ -96,7 +96,7 @@
     & > :nth-child(4) {
       grid-area: 1 / 3;
     }
-    & > .ns-stats-grid__card:nth-child(n+3) {
+    & > :where(.ns-stats-grid__card):nth-child(n+3) {
       background: transparent;
       & > .ns-stats-grid__body {
         min-height: 0;
