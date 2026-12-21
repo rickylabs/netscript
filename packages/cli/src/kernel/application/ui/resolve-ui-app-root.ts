@@ -69,18 +69,28 @@ async function listUiAppCandidates(
     readonly workspace?: unknown;
   };
   const members = Array.isArray(config.workspace) ? config.workspace : [];
-  const candidates: UiAppCandidate[] = [];
+  const candidates = new Map<string, UiAppCandidate>();
   for (const member of members) {
     if (typeof member !== 'string') continue;
     const normalized = member.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/$/, '');
+    if (normalized === 'apps/*') {
+      const apps = join(workspaceRoot, 'apps');
+      if (!await fs.exists(apps)) continue;
+      for (const { name, isDirectory } of await fs.readDir(apps)) {
+        if (!isDirectory) continue;
+        const path = join(apps, name);
+        if (await fs.exists(join(path, 'deno.json'))) candidates.set(name, { name, path });
+      }
+      continue;
+    }
     const match = /^apps\/([^/*]+)$/.exec(normalized);
     if (!match) continue;
     const path = resolve(workspaceRoot, normalized);
     if ((await fs.exists(path)) && (await fs.stat(path)).isDirectory) {
-      candidates.push({ name: match[1], path });
+      candidates.set(match[1], { name: match[1], path });
     }
   }
-  return candidates.sort((left, right) => left.name.localeCompare(right.name));
+  return [...candidates.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
 function contains(parent: string, child: string): boolean {

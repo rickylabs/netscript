@@ -252,3 +252,22 @@ Deno.test('notification feeds retain native article semantics', () => {
   assertMatch(markup, /<article\b[^>]* aria-label="Notice"/);
   assert(!/<article\b[^>]* role=/.test(markup));
 });
+
+Deno.test('static dialog and sheet disclosures expose their content before scripts load', () => {
+  const html = render(
+    <>
+      <Sheet.Disclosure side='bottom' label='Contents'>
+        <a href='#page'>Page</a>
+      </Sheet.Disclosure>
+      <Dialog.Disclosure label='Details'>More information</Dialog.Disclosure>
+      <Combobox.Root defaultOpen>
+        <Combobox.Content>
+          <Combobox.Item value='guide' href='/guide/'>Guide</Combobox.Item>
+        </Combobox.Content>
+      </Combobox.Root>
+    </>,
+  );
+  assertMatch(html, /<details[^>]*data-side="bottom"[^>]*><summary>Contents<\/summary>/);
+  assertMatch(html, /<summary>Details<\/summary><div>More information/);
+  assertMatch(html, /<a [^>]*href="\/guide\/"/);
+});

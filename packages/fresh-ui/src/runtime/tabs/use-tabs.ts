@@ -116,6 +116,8 @@ export function useTabs({
     (props: HTMLAttributes<HTMLDivElement> = {}): TabsListElementProps => ({
       ...props,
       'aria-orientation': orientation,
+      'data-activation-mode': activationMode === 'manual' ? activationMode : undefined,
+      'data-loop': loop ? undefined : 'false',
       'data-orientation': orientation,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -125,7 +127,7 @@ export function useTabs({
         : 'tabs',
       role: props.role ?? 'tablist',
     }),
-    [orientation],
+    [activationMode, loop, orientation],
   );
 
   const getTriggerProps = useCallback(

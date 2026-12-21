@@ -78,14 +78,24 @@ export interface CodeLineProps extends CodeLineData {
 }
 export interface CodeTokenProps {
   type: CodeSyntax;
+  /** Identifier passed to the type card handler by the static page enhancer. */
+  typeCard?: string;
   children: ComponentChildren;
   class?: string;
 }
 
 /** Explicit caller syntax takes precedence over automatic language highlighting. */
-function CodeToken({ type, children, class: className }: CodeTokenProps): VNode {
+function CodeToken({ type, typeCard, children, class: className }: CodeTokenProps): VNode {
   return (
-    <span class={className} data-scope='code-block' data-part='syntax' data-syntax={type}>
+    <span
+      class={className}
+      data-type-card={typeCard}
+      tabIndex={typeCard ? 0 : undefined}
+      role={typeCard ? 'button' : undefined}
+      data-scope='code-block'
+      data-part='syntax'
+      data-syntax={type}
+    >
       {children}
     </span>
   );
@@ -321,8 +331,10 @@ function CodeBlockRoot({
           </span>
         )}
         <span class='ns-code__actions'>
-          {language && (
-            <span class='ns-code__lang' data-scope='code-block' data-part='lang'>{language}</span>
+          {(language || (tabbed && tabs.some((file) => file.lang))) && (
+            <span class='ns-code__lang' data-scope='code-block' data-part='lang' hidden={!language}>
+              {language}
+            </span>
           )}
           {copy && (
             <button
@@ -378,6 +390,8 @@ function CodeBlockRoot({
               <Tabs.Content
                 key={file.value}
                 value={encodeURIComponent(file.value)}
+                data-clipboard={copy && chrome ? file.code ?? textFromRows(file.lines) : undefined}
+                data-language={file.lang ?? lang}
                 dir='ltr'
                 class='ns-code__content'
                 data-scope='code-block'

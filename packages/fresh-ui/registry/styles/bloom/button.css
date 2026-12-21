@@ -15,9 +15,6 @@
       background: transparent;
     }
   }
-  &:is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
-    opacity: calc(var(--ns-state-disabled-opacity, 38) / 100);
-  }
   &[data-variant='primary']:not(:disabled, [aria-disabled='true']) {
     &:hover {
       --ns-ink-opacity: var(--ns-state-hover-opacity, 8);

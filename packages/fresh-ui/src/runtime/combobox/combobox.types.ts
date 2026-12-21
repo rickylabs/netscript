@@ -12,7 +12,10 @@ export type ComboboxInputElementProps =
 export type ComboboxContentElementProps =
   & HTMLAttributes<HTMLDivElement>
   & MachineDataAttributes;
-export type ComboboxItemElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+/** DOM attributes for either a link or a plain option. */
+export type ComboboxItemElementProps<T extends HTMLElement = HTMLDivElement> =
+  & HTMLAttributes<T>
+  & MachineDataAttributes;
 
 export interface UseComboboxOptions {
   id?: string;
@@ -32,18 +35,29 @@ export interface UseComboboxOptions {
   loop?: boolean;
 }
 
+/** Bindings and state for a combobox whose input keeps DOM focus. */
 export interface UseComboboxReturn {
+  /** Connect the wrapper to the current open state. */
   getRootProps: (props?: HTMLAttributes<HTMLDivElement>) => ComboboxRootElementProps;
+  /** Connect the text field to the list and its active option. */
   getInputProps: (props?: ComboboxInputElementProps) => ComboboxInputElementProps;
+  /** Connect the listbox to the input. */
   getContentProps: (props?: HTMLAttributes<HTMLDivElement>) => ComboboxContentElementProps;
-  getItemProps: (
+  /** Attach selection, highlight and focus handling to the option element. */
+  getItemProps: <T extends HTMLElement = HTMLDivElement>(
+    /** Value of the selected option. */
     value: string,
-    props?: HTMLAttributes<HTMLDivElement>,
-  ) => ComboboxItemElementProps;
+    props?: HTMLAttributes<T>,
+  ) => ComboboxItemElementProps<T>;
+  /** Whether the list is open. */
   open: boolean;
+  /** Current query text. */
   inputValue: string;
+  /** Value of the selected option. */
   value: string;
+  /** Value of the active option, or an empty string. */
   highlighted: string;
+  /** Request a change in list visibility. */
   setOpen: (open: boolean) => void;
 }
 
@@ -64,10 +78,15 @@ export type ComboboxContentProps = HTMLAttributes<HTMLDivElement> & {
 };
 
 /** Props for a combobox option. */
-export type ComboboxItemProps = HTMLAttributes<HTMLDivElement> & {
-  children: FreshUiChildren;
-  value: string;
-};
+export type ComboboxItemProps =
+  & (
+    | (HTMLAttributes<HTMLDivElement> & { href?: undefined })
+    | (HTMLAttributes<HTMLAnchorElement> & { href: string })
+  )
+  & {
+    children: FreshUiChildren;
+    value: string;
+  };
 
 /** Props for the empty-state slot shown when no options match. */
 export type ComboboxEmptyProps = HTMLAttributes<HTMLDivElement> & {
