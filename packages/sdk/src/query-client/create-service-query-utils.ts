@@ -11,7 +11,7 @@
 
 import { RPCJsonSerializer } from '@orpc/client';
 import { createRouterUtils, StreamQuerySSRUtilsPlugin } from '@orpc/tanstack-query';
-import { getServiceClientContributionRuntime } from '../client/service-client.ts';
+import { getServiceClientContributionRuntime } from '../internal/client-contributions/cache-policy.ts';
 import type { ContractLike, ServiceClient } from '../ports/service-client.ts';
 import type { ServiceQueryUtils } from '../ports/service-query-utils.ts';
 

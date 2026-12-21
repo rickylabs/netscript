@@ -5,7 +5,7 @@
  */
 
 import { createServiceClient } from '../client/service-client.ts';
-import { getServiceClientContributionRuntime } from '../client/service-client.ts';
+import { getServiceClientContributionRuntime } from '../internal/client-contributions/cache-policy.ts';
 import { createQueryFactory } from '../query/query-factory.ts';
 import { createServiceQueryUtils } from '../query-client/create-service-query-utils.ts';
 import type { QueryFactory } from '../ports/query-factory.ts';

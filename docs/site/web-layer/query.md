@@ -344,6 +344,30 @@ function ExchangeRate() {
 
 For an endpoint that has a NetScript contract, use the typed chain above.
 
+## Limit the lifetime of loader queries
+
+Use `withSsrQueryClient` once per request. The loader can run several queries against the
+same cache without sharing data with another request. Pass the query's signal to the
+underlying operation so it can clean up after cancellation.
+
+```ts
+import { withSsrQueryClient } from '@netscript/fresh/query/ssr';
+
+export function loadOrders(request: Request, readOrders: (signal: AbortSignal) => Promise<string[]>) {
+  return withSsrQueryClient({ signal: request.signal, deadlineMs: 1500 }, async (client) => {
+    return await client.fetchQuery({
+      queryKey: ['orders'],
+      queryFn: ({ signal }) => readOrders(signal),
+    });
+  });
+}
+```
+
+The client disables retries. By default it keeps successful results for the entire loader
+and considers them fresh for 30 seconds. A deadline stops new work and leaves completed
+results readable until the callback exits. On exit the helper cancels pending queries,
+waits for cooperative cleanup, and clears the cache.
+
 ## Server prefetch and hydration
 
 For streaming SSR, the server prefetches into a per-request `QueryClient`,

@@ -39,7 +39,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/email": [".","./bird","./resend","./routing","./smtp","./testing","./validation","./verification","./webhooks"],
 
-  "@netscript/fresh": [".","./ai","./ai/sandbox","./builders","./defer","./defer/island","./desktop","./error","./form","./interactive","./navigation","./query","./route","./server","./streams","./testing","./vite"],
+  "@netscript/fresh": [".","./ai","./ai/sandbox","./builders","./defer","./defer/island","./desktop","./error","./form","./interactive","./navigation","./query","./query/ssr","./route","./server","./streams","./testing","./vite"],
 
   "@netscript/fresh-runtime": [".","./errors","./events","./internal/client","./internal/server","./nitro","./runtime","./serializable","./signals","./types","./vite"],
 
