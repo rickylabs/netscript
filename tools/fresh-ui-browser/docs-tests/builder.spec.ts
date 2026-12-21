@@ -100,6 +100,16 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
     await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
   }
+  // Component forms participate in shuffle too. Lock each group without opening its preview.
+  const components = page.locator('[data-group="components"]');
+  await components.locator('> summary').click();
+  const formLocks = components.locator('[data-lock]');
+  await expect(formLocks).toHaveCount(17);
+  for (const lock of await formLocks.all()) {
+    await lock.hover();
+    await lock.click();
+  }
+  await expect(components.locator('[data-lock][aria-pressed="true"]')).toHaveCount(17);
   await shuffle.click();
   await expect(page.locator('[data-builder-status]')).toHaveText(
     'Shuffle found nothing to change with these locks.',
@@ -226,7 +236,8 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
     await more.click();
   }
   await find.fill('icon');
-  await expect(result).toHaveText('1 setting found.');
+  await expect(result).toHaveText('2 settings found.');
+  await expect(row(page, 'badges').getByRole('radio', { name: 'Icon', exact: true })).toBeVisible();
   await expect(page.getByRole('radio', { name: /Sharp/ })).toBeVisible();
   await expect(page.locator('[data-group="color"]')).toBeHidden();
   // A theme from the closed list, found by its name.

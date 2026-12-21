@@ -12,7 +12,14 @@ async function picture(
   frame.tabIndex = -1;
   frame.inert = true;
   frame.title = input.value;
-  frame.style.visibility = 'hidden';
+  const large = ['dialogs', 'choices', 'dates', 'menus', 'empty'].includes(input.name);
+  frame.style.cssText =
+    'display:block;width:100%;min-width:0;border:0;pointer-events:none;visibility:hidden';
+  frame.height = large ? '104' : '64';
+  if (large) {
+    input.closest<HTMLElement>('.ns-options--forms')!.style.gridTemplateColumns =
+      'repeat(2, minmax(0, 1fr))';
+  }
   input.after(frame);
   const doc = frame.contentDocument!;
   const root = doc.documentElement;

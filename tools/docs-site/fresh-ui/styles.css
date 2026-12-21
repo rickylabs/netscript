@@ -146,11 +146,6 @@
 .ns-options--ground, .ns-options--corners { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ns-option { display: grid; justify-items: center; align-content: start; gap: var(--ns-space-2); padding: var(--ns-space-2) var(--ns-space-1); font-size: var(--ns-text-caption); line-height: var(--ns-leading-label); text-align: center; }
 .ns-options--forms .ns-option { min-block-size: 44px; align-content: center; grid-template-columns: minmax(0, 1fr); }
-.ns-options--forms iframe { display: block; width: 100%; height: 64px; min-width: 0; border: 0; pointer-events: none; }
-.ns-set:is([data-setting="dialogs"], [data-setting="choices"], [data-setting="dates"], [data-setting="menus"], [data-setting="empty"]) .ns-options--forms {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  & iframe { height: 104px; }
-}
 .ns-options--corners .ns-option { padding-block-start: var(--ns-space-4); }
 .ns-option__text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .ns-option--icons { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--ns-space-3); padding: var(--ns-space-2) var(--ns-space-3); text-align: start; }
