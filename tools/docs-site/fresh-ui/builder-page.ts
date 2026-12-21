@@ -1114,7 +1114,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: previewAssets('builder') +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose colors, fonts, shapes, component forms, icons and charts. Copy the command or download JSON.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose colors, fonts, shapes, icons and charts. Copy the command or download JSON.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore data-words="${
         e(JSON.stringify(VALUE_WORDS))
       }">${panel}<div class="ns-builder__view">${stage}</div>${
