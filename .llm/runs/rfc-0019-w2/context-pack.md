@@ -21,3 +21,8 @@ can proceed in the approved order. The implementation gate remains open.
 Slice 1 introduces the root descriptor API. [Evidence](worklog.md#slice-1-space-descriptors)
 covers only this slice. The next slice after supervisor review is DTO validation,
 bounded cursor paging and a production browser build using the W2 emitter.
+
+Integrated #3195 at `af62fe718` after `98385e50b`. The only additional functional
+change for this review is the 50-unit expectation and W2-specific assertions in the
+two doctrine tests. [Reconciliation](worklog.md#slice-1-integration-check) records
+the retest. Generated assets will be regenerated for the eventual six entry points.

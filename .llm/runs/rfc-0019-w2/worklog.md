@@ -62,3 +62,18 @@ private lock alignment and `arch:check`. The new root has zero failures, warning
 or informational findings. The frozen Deno entry graph contains 14 modules, including
 five Drizzle ORM entry points and no Kit or Effect imports. This observation covers
 the new root only. The remaining graphs and full consumer and runtime gates are pending.
+
+### Slice 1 integration check
+
+`98385e50b` adds the descriptor implementation. The shared integration script merged
+`94063b83f` (#3195) in `af62fe718`. This preserved the package and both root Deno
+files byte for byte. The generated CLI and MCP inventories each gained one root
+entry. The export corpus and publish assets checks passed.
+
+The separate doctrine tests exposed three stale assertions on the previous 49 units.
+Both independent inventories now require 50, the W2 path and its Archetype 2 row.
+All nine tests passed after the repair. Both files passed formatting. The workspace
+lint config excludes `.llm/` and reported no targets, so I reran lint with
+`--no-config` on those two files and both passed. The package gate set above passed
+again after integration, including quality and all six descriptor tests.
+The local archive's `slice1-integrated/` contains the logs and checksums.

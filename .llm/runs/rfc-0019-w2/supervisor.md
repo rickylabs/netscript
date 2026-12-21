@@ -40,3 +40,8 @@ The clean-clone README lock passed unchanged.
 The doctrine scan requires `packages/database-drizzle/docs/architecture.md` once
 the package exceeds 25 public symbols. Include that architecture guide in the
 package, outside its publication allowlist.
+
+The separate doctrine tests failed three assertions against the old 49-unit inventory.
+Update the exact denominator in `.llm/tools/fitness/check-doctrine{,-docs}_test.ts`
+and explicitly require the W2 package and its Archetype 2 assignment. Keep live
+enumeration and the CLI nested-workspace exclusion intact.
