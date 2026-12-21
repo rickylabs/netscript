@@ -67,7 +67,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
       visible: theme === 'bloom',
     });
     await expect(frame.locator('.ns-stats-grid__blockbars:visible')).toHaveCount(
-      theme === 'brutal' ? 4 : theme === 'tactile' ? 3 : 0,
+      theme === 'brutal' ? 4 : 0,
     );
     await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
     await expect(frame.locator('.shop-editor-status')).toBeVisible({

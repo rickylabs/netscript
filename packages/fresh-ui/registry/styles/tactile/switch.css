@@ -12,6 +12,9 @@
     box-shadow: -3px -3px 6px var(--ns-tactile-shadow-highlight), 3px 3px 6px
       var(--ns-tactile-shadow-shade);
     transform: none;
+    background-image: radial-gradient(ellipse at 35%
+      15%,var(--ns-tactile-inset-highlight),transparent
+      55%),linear-gradient(145deg,var(--ns-tactile-convex-start),var(--ns-tactile-convex-end));
   }
 }
 .ns-choice .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
@@ -23,6 +26,14 @@
 }
 .ns-choice[data-disabled='true'] .ns-switch:disabled + .ns-switch__track .ns-switch__thumb {
   border: 0;
-  background: var(--ns-tactile-surface-disabled);
+  background: color-mix(in srgb,var(--ns-tactile-text-muted)
+    42%,var(--ns-tactile-surface-disabled));
   box-shadow: none;
+}
+.ns-choice .ns-switch:enabled:hover + .ns-switch__track {
+  border-color: var(--ns-primary-text);
+}
+.ns-choice:active .ns-switch:enabled + .ns-switch__track .ns-switch__thumb {
+  box-shadow: inset 1px 2px 3px var(--ns-tactile-shadow-shade), inset -1px -1px 2px
+    var(--ns-tactile-inset-highlight);
 }

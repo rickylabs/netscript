@@ -1,0 +1,6 @@
+.ns-skeleton__block {
+  background-color: var(--ns-tactile-surface-well);
+  border-radius: var(--ns-radius-input);
+  box-shadow: inset 1px 2px 4px var(--ns-tactile-inset-shade),inset -1px -1px 3px
+    var(--ns-tactile-inset-highlight);
+}

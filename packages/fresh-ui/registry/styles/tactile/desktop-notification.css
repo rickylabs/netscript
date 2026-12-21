@@ -1,0 +1,15 @@
+.ns-desktop-notification {
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-card);
+  box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+    var(--ns-tactile-shadow-shade);
+  & .ns-desktop-notification__action {
+    color: var(--ns-primary-text);
+    font-weight: var(--ns-weight-strong);
+  }
+  & .ns-desktop-notification__icon {
+    border-radius: var(--ns-radius-input);
+  }
+}

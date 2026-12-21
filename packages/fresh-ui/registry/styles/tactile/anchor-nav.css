@@ -1,0 +1,7 @@
+.ns-anchor-nav .ns-anchor-nav__link {
+  color: var(--ns-tactile-text-muted);
+  &[aria-current] {
+    color: var(--ns-primary-text);
+    font-weight: var(--ns-weight-strong);
+  }
+}

@@ -1,0 +1,7 @@
+.ns-hero {
+  --ns-fg: var(--ns-tactile-text-strong);
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  & .ns-eyebrow {
+    color: var(--ns-primary-text);
+  }
+}

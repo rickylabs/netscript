@@ -1,0 +1,23 @@
+.ns-flow-diagram {
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  & .ns-flow-diagram__node {
+    color: var(--ns-tactile-text-strong);
+    background: linear-gradient(145deg,var(--ns-tactile-convex-start),var(--ns-tactile-convex-end));
+    border: 1px solid var(--ns-tactile-edge-border);
+    box-shadow: inset 1px 1px 1px var(--ns-tactile-inset-highlight),-4px -4px 9px
+      var(--ns-tactile-shadow-highlight),4px 5px 10px var(--ns-tactile-shadow-shade);
+    border-radius: var(--ns-radius-input);
+    &[data-status='active'] {
+      background: linear-gradient(145deg,var(--ns-tactile-concave-start),var(--ns-tactile-concave-end));
+      box-shadow: inset 3px 4px 8px var(--ns-tactile-inset-shade),inset -3px -3px 7px
+        var(--ns-tactile-inset-highlight);
+      border-color: var(--ns-ring);
+    }
+    &[data-status='error'] {
+      border-color: var(--ns-tactile-text-danger);
+    }
+  }
+  & .ns-flow-diagram__node-duration {
+    font-variant-numeric: tabular-nums;
+  }
+}

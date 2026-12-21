@@ -6,6 +6,7 @@ import {
   readStyledComponents,
   sharedRules,
 } from '../../scripts/style-coverage.ts';
+import { getStyleSheets } from '../../registry-v2.ts';
 import type { ContractProp } from '../../src/contracts/component-contract.ts';
 import type { Registry } from '../../src/registry/registry-contract.ts';
 
@@ -56,6 +57,15 @@ const contract = {
 
 Deno.test('every style that a theme names covers every component', async () => {
   assertEquals(await checkStyles(), []);
+});
+
+Deno.test('Tactile ships a style for every installable component stylesheet', () => {
+  const tactile = registry.items.find((item) => item.name === 'style-tactile')!;
+  const targets = registry.items.filter((item) =>
+    item.type !== 'registry:theme' &&
+    item.files?.some((file) => file.path.endsWith('.css') && file.target?.startsWith('@assets/'))
+  );
+  assertEquals(Object.keys(getStyleSheets(tactile)).sort(), targets.map(({ name }) => name).sort());
 });
 
 Deno.test('a theme that names a style needs a list with every component', async () => {

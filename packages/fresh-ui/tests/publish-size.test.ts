@@ -143,7 +143,8 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
     // Each style pays for the shared card and switch. Cupertino measures 11,941 raw / 2,967 gzip.
     // Tonal includes the avatar header, floating toolbar and wave at 20,950 raw / 4,652 gzip.
     'style-cupertino': { raw: 12_000, gzip: 3_000 },
-    'style-tactile': { raw: 34_500, gzip: 5_400 },
+    // Tactile covers all 100 independently installed stylesheets, including the AI and desktop hosts.
+    'style-tactile': { raw: 93_000, gzip: 11_300 },
     'style-tonal': { raw: 21_000, gzip: 4_800 },
     'style-fluent': { raw: 21_500, gzip: 4_600 },
     'style-brutal': { raw: 28_000, gzip: 5_200 },

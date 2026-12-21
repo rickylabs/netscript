@@ -1,0 +1,18 @@
+[data-scope='filter-form'][data-part='root'] {
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  & .ns-filter-form__actions {
+    flex-wrap: wrap;
+    gap: var(--ns-space-4);
+    max-inline-size: 100%;
+  }
+  & .ns-filter-form__chip > .ns-badge:not([data-form-badges] *) {
+    background: var(--ns-tactile-surface-well);
+    box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+      var(--ns-tactile-inset-highlight);
+    color: var(--ns-tactile-text-body);
+  }
+}
+.ns-filter-form__body {
+  min-inline-size: 0;
+  gap: var(--ns-space-5);
+}

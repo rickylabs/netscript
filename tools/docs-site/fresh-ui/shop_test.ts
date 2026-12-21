@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type {} from './screens/icons.ts';
+import { DAILY_SALES, INVOICES, OVERDUE } from './screens/sales-data.ts';
 import {
   CATEGORIES,
   FIGURES,
@@ -9,12 +10,26 @@ import {
   ORDERS,
   PRODUCT_COUNTS,
   PRODUCTS,
+  TASKS,
   WEEKS,
 } from './screens/shop.ts';
 
 const sum = (values: readonly number[]): number =>
   values.reduce((total, value) => total + value, 0);
 const figure = (label: string) => FIGURES.find((entry) => entry.label === label)!;
+
+Deno.test('the daily sales and reminders match the shop totals', () => {
+  assertEquals(DAILY_SALES.length, WEEKS.length * 7);
+  WEEKS.forEach(({ value }, index) => {
+    assertEquals(
+      sum(DAILY_SALES.slice(7 * index, 7 * (index + 1)).map((point) => point.amount)),
+      value,
+    );
+  });
+  assertEquals(Math.max(...DAILY_SALES.map((point) => point.amount)), 13096);
+  assertEquals(TASKS[0].title, INVOICES.length + ' payments overdue');
+  assertEquals(TASKS[0].detail, money(OVERDUE) + ' since 18 November');
+});
 
 Deno.test('the weeks, the categories and the figures show the same revenue and orders', () => {
   const revenue = sum(WEEKS.map(({ value }) => value));

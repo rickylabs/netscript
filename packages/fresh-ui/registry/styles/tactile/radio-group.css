@@ -16,9 +16,9 @@
   }
   & .ns-radio-group__option:has(input:disabled) {
     opacity: 1;
-    color: var(--ns-tactile-text-disabled);
+    color: var(--ns-tactile-text-muted);
     & input:disabled {
-      color: var(--ns-tactile-text-disabled);
+      color: var(--ns-tactile-text-muted);
       background: var(--ns-tactile-surface-disabled);
       box-shadow: none;
       border-color: transparent;

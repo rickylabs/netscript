@@ -1,3 +1,4 @@
+import { SalesReport } from './sales-report.tsx';
 import { Goal } from '@netscript/charts/goal';
 import { Trend } from '@netscript/charts/trend';
 import { Icon } from '@netscript/fresh-ui/primitives';
@@ -70,7 +71,7 @@ function orderSlots(figure: ShopFigure) {
 export function OrderFigures() {
   return (
     <>
-      <Figures figures={FIGURES} slots={orderSlots} />
+      <Figures figures={FIGURES} slots={orderSlots} report={<SalesReport />} />
       {FIGURES.map((figure) => (
         <div
           key={figure.id}

@@ -16,7 +16,7 @@
     --ns-tactile-knob: var(--ns-tactile-surface-disabled);
     --ns-tactile-lift: none;
     --ns-tactile-rim: transparent;
-    --ns-slider-mark: var(--ns-tactile-text-disabled);
+    --ns-slider-mark: var(--ns-tactile-text-muted);
     opacity: 1;
   }
   & input::-webkit-slider-thumb {

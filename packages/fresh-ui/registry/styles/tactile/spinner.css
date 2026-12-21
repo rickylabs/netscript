@@ -1,0 +1,4 @@
+.ns-spinner:not(.ns-btn *) {
+  border-inline-start-color: var(--ns-tactile-groove-dark);
+  border-block-end-color: var(--ns-tactile-groove-dark);
+}

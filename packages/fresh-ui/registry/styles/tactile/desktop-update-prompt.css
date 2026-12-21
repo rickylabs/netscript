@@ -1,0 +1,28 @@
+.ns-desktop-update-prompt {
+  color: var(--ns-tactile-text-body);
+  background: var(--ns-tactile-surface-base);
+  border: 1px solid var(--ns-tactile-edge-border);
+  border-radius: var(--ns-radius-card);
+  box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+    var(--ns-tactile-shadow-shade);
+  & .ns-desktop-update-prompt__title {
+    color: var(--ns-tactile-text-strong);
+  }
+  & .ns-desktop-update-prompt__description {
+    color: var(--ns-tactile-text-muted);
+  }
+  & .ns-desktop-update-prompt__action {
+    min-height: 44px;
+    border-radius: var(--ns-radius-full);
+    &:enabled {
+      box-shadow: 0 4px 10px var(--ns-tactile-glow-accent);
+    }
+    &:disabled {
+      border: 1px solid var(--ns-tactile-edge-control);
+      background: var(--ns-tactile-surface-disabled);
+      box-shadow: none;
+      opacity: 1;
+      color: var(--ns-tactile-text-muted);
+    }
+  }
+}

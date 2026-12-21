@@ -1,0 +1,65 @@
+/** The thirty-five daily samples behind the five weekly totals in the shop. */
+export const DAILY_SALES: readonly { date: Date; amount: number }[] = [
+  6171,
+  7808,
+  6926,
+  6422,
+  8311,
+  8689,
+  6927,
+  5645,
+  7086,
+  8767,
+  7206,
+  6845,
+  9728,
+  8526,
+  7605,
+  6032,
+  7736,
+  7999,
+  6819,
+  8523,
+  10752,
+  9663,
+  7883,
+  9155,
+  8392,
+  11189,
+  13096,
+  11698,
+  9221,
+  6949,
+  8018,
+  6815,
+  5479,
+  7751,
+  9088,
+].map((amount, index) => ({ date: new Date(Date.UTC(2026, 9, 31 + index)), amount }));
+
+/** The three balances behind the overdue task on Overview. */
+export const INVOICES = [
+  {
+    name: 'Elm & Co.',
+    number: 'INV-2031',
+    amount: 9200,
+    due: '18 Nov',
+    email: 'accounts@elm.example',
+  },
+  {
+    name: 'Atelier Nord',
+    number: 'INV-2064',
+    amount: 5760,
+    due: '23 Nov',
+    email: 'billing@nord.example',
+  },
+  {
+    name: 'Olive House',
+    number: 'INV-2093',
+    amount: 3280,
+    due: '28 Nov',
+    email: 'studio@olive.example',
+  },
+] as const;
+
+export const OVERDUE: number = INVOICES.reduce((total, invoice) => total + invoice.amount, 0);

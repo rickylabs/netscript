@@ -1,0 +1,74 @@
+.ns-a2ui-surface {
+  --ns-fg: var(--ns-tactile-text-body);
+  --ns-muted-fg: var(--ns-tactile-text-muted);
+  min-width: 0;
+  &:has(> .ns-a2ui-surface__header) {
+    color: var(--ns-tactile-text-body);
+    background: var(--ns-tactile-surface-base);
+    border: 1px solid var(--ns-tactile-edge-border);
+    border-radius: var(--ns-radius-card);
+    box-shadow: -8px -8px 18px var(--ns-tactile-shadow-highlight),10px 12px 24px
+      var(--ns-tactile-shadow-shade);
+    & > .ns-a2ui-surface__body {
+      padding: var(--ns-space-5);
+    }
+  }
+  & :is(.ns-a2ui-surface__header,.ns-a2ui-surface__footer) {
+    background: none;
+    border-color: var(--ns-tactile-groove-dark);
+  }
+  & :is(.ns-a2ui-surface__skeleton,.ns-a2ui-surface__error,.ns-a2ui-fallback) {
+    background: var(--ns-tactile-surface-well);
+    box-shadow: inset 2px 3px 5px var(--ns-tactile-inset-shade),inset -2px -2px 4px
+      var(--ns-tactile-inset-highlight);
+    padding: var(--ns-space-4);
+    border-radius: var(--ns-radius-input);
+    border: 0;
+  }
+  & :is(.ns-a2ui-surface__error-code,.ns-a2ui-surface__id) {
+    overflow-wrap: anywhere;
+    color: var(--ns-tactile-text-muted);
+  }
+  & .ns-a2ui-surface__error-message {
+    color: var(--ns-tactile-text-danger);
+  }
+  & .ns-a2ui-slider__input {
+    accent-color: var(--ns-primary);
+    margin: 0;
+    min-height: 44px;
+  }
+  & .ns-a2ui-choice-picker__option {
+    min-height: 44px;
+    accent-color: var(--ns-primary);
+  }
+}
+.ns-a2ui-surface__status[data-tone] {
+  background: none;
+  border: 0;
+  color: var(--ns-tactile-text-body);
+  &[data-tone='success'] {
+    --ns-light: var(--ns-tactile-led-green);
+    --ns-halo: var(--ns-tactile-glow-green);
+  }
+  &[data-tone='destructive'] {
+    --ns-light: var(--ns-tactile-led-red);
+    --ns-halo: var(--ns-tactile-glow-red);
+  }
+  &[data-tone='warning'] {
+    --ns-light: var(--ns-tactile-led-amber);
+    --ns-halo: var(--ns-tactile-glow-amber);
+  }
+  &[data-tone='muted'] {
+    --ns-light: var(--ns-tactile-led-grey);
+    --ns-halo: transparent;
+  }
+  & .ns-a2ui-surface__status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 33% 25%,var(--ns-tactile-inset-highlight),transparent
+      38%),var(--ns-light,var(--ns-ring));
+    box-shadow: 0 0 8px var(--ns-halo,var(--ns-tactile-glow-accent)),inset 0 -1px 2px
+      var(--ns-tactile-shadow-shade);
+  }
+}

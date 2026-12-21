@@ -1,0 +1,4 @@
+.ns-textarea[data-scope]:not([data-form-fields] *) {
+  padding-block: var(--ns-space-3) var(--ns-space-4);
+  text-align: start;
+}

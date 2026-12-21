@@ -1,0 +1,25 @@
+.ns-prompt-input {
+  background: linear-gradient(145deg,var(--ns-tactile-concave-start),var(--ns-tactile-concave-end));
+  box-shadow: inset 3px 4px 8px var(--ns-tactile-inset-shade),inset -3px -3px 7px
+    var(--ns-tactile-inset-highlight);
+  color: var(--ns-tactile-text-body);
+  border: 1px solid var(--ns-tactile-edge-control);
+  border-radius: var(--ns-radius-card);
+  &:focus-within {
+    outline: 2px solid var(--ns-ring);
+    outline-offset: 3px;
+  }
+  & .ns-prompt-input__field::placeholder {
+    color: var(--ns-tactile-text-muted);
+  }
+  & .ns-prompt-input__send:enabled {
+    box-shadow: 0 3px 8px var(--ns-tactile-glow-accent);
+  }
+  & .ns-prompt-input__send:disabled {
+    border: 1px solid var(--ns-tactile-edge-control);
+    background: var(--ns-tactile-surface-disabled);
+    box-shadow: none;
+    opacity: 1;
+    color: var(--ns-tactile-text-muted);
+  }
+}

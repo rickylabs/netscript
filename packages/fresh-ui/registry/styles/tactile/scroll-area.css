@@ -1,0 +1,6 @@
+.ns-scroll-area {
+  --ns-scrollbar-thumb: var(--ns-tactile-edge-control);
+  & .ns-scroll-area__viewport {
+    scrollbar-color: var(--ns-scrollbar-thumb) var(--ns-tactile-surface-well);
+  }
+}
