@@ -5401,6 +5401,7 @@
       "packages/plugin-streams-core": {
         "dependencies": [
           "jsr:@logtape/logtape@2",
+          "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/service@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/assert@1"
