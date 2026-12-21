@@ -543,3 +543,52 @@ Added direct assertions for the Drizzle package, its DTO path and three npm
 resolutions. Both exclusions and all zero-conflict assertions remain.
 The three test files reproduced four failures before the fix and passed
 42 tests after it. Formatting and lint passed on all three.
+
+## Integration with the compiled docs preview
+
+After `1e7691477`, merged `51a51fbc3` from #3200 as `e4ac8a84f`.
+Resolved both Explorer conflicts against the new single-network design
+and regenerated the maintained files with `take-next.sh` in `again`
+mode. Commit `c7037e02c` updates only the embedded prose and its provenance.
+The compiled docs now contain 354 documents in the MCP bundle. The export
+inventory covers 49 packages, 437 subpaths and 12,352 symbols.
+
+The three affected suites passed all 42 tests again on the integrated tree.
+The 77 package tests, nine doctrine tests, quality gate, all five generated
+file checks, complete reference coverage and browser tooling type check,
+formatting and lint passed. The preview verification passed 120 tests,
+resolved 90,385 links across 409 pages and found all 27 browser search targets.
+The Drizzle package tree remains `af92ce917d3e9e61d87734e0ecdc05771c0e2ddc`.
+The earlier local CLI runtime receipt records 125 passes with cleanup at
+`6d45129d9`. Compared that commit to `c7037e02c` and verified identical CLI,
+kernel, Drizzle, plugin and resource paths, root manifest and all Deno locks.
+Only the two generated MCP docs files changed under packages since the
+previous implementation review. CI on the updated head is still required.
+
+All four Chromium Explorer cases passed with zero skips and zero retries.
+Each visited 49 cards, checked their navigation and required the Drizzle
+node to resolve to its own reference. The smaller browser run here covers
+the new Explorer across both themes and viewport sizes. The earlier full
+Utility result is for the previous UI.
+
+The first local attempt to repeat the hosted test selection ended with
+signal 15 before producing a report. Excluded that attempt, ran the leak
+reporter and stopped the identified run-owned Garnet container. Repeated
+the full set in three separate Deno processes with the same flags, each
+using a fresh instance of the digest-pinned CI Garnet image on loopback.
+The concatenated lists match the original 226 paths exactly, in order.
+The batches passed 410, 243 and 727 tests respectively. The combined
+result is 1,380 passes, zero failures and one ignored test. All 1,381
+results are accounted for. The integrated CI sharder assigns the census
+test to shard 4 after the docs merge. Require fresh hosted runs on the
+new commit independently of this local replay.
+
+The integrated `deno task check` passed 5,775 files in 49 batches.
+The trailing worktree comparison found only the three in-progress
+run notes named in `run-notes.txt`. A separate comparison excluding
+this run directory passed. The local W2 archive's `ci-test1/SHA256SUMS`
+covers 41 files and has digest
+`937234893ca2fc7d235f4c03fb5f08b2906303065f42042f84a85a790f5ef83c`.
+This includes the original report, pre-fix failures, replays, command
+results and scope check. The review-thread gate reported zero threads
+and zero unanswered items on the hosted head before the repair.

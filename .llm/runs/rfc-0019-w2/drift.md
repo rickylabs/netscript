@@ -175,3 +175,18 @@ type diagnostics in four other READMEs (Prisma MySQL, SDK, service and
 auth plugin). All three Drizzle README examples pass separately.
 Formatting the updated export checker wrapped the existing charts
 reason without changing its text or policy.
+
+## CI inventory and Explorer integration
+
+The package and plugin doctrine counts 50 top-level units, including
+`packages/bench`. The quality scan also sees `packages/cli/e2e`. Both
+are private, leaving 49 publishable packages. The docs snippet compiler
+includes those two private members and `apps/docs`, so it sees 52.
+The catalog grew by three entries for the parser, ORM and Kit. Keep
+these regression tests alongside the two doctrine tests when adding
+another package.
+
+PR #3200 replaced the old Explorer layouts with a single network.
+Preserve the new design and register the Drizzle position once. The
+browser test follows every node's card and links. It also checks the
+Drizzle node's reference URL directly, relative to the preview mount.

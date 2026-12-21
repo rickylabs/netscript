@@ -115,3 +115,10 @@ review are separate merge requirements.
 [the command receipts](worklog.md#slice-5-signoff). All five supervisor
 verdicts are archived. Verify the unchanged package tree and complete
 the independent implementation assessment and remaining merge gates.
+
+[CI inventory repair](worklog.md#ci-inventory-repair) follows the independent
+implementation pass on `a14877a62`. Read the [integration evidence](worklog.md#integration-with-the-compiled-docs-preview)
+and [updated counts](drift.md#ci-inventory-and-explorer-integration).
+Require fresh independent verification on the repaired head before pushing.
+The earlier approval covers the previous head only. Keep all hosted jobs
+and the review-thread check as merge gates.
