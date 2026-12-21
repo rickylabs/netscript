@@ -83,6 +83,8 @@ export const WEEKS = [
 const orders = [582, 615, 608, 769, 608];
 const refunds = [9, 10, 13, 14, 11];
 
+export const REFUND_RATE = 1.8;
+
 export const FIGURES: readonly ShopFigure[] = [
   {
     label: 'Revenue',
@@ -120,7 +122,7 @@ export const FIGURES: readonly ShopFigure[] = [
   {
     label: 'Refund rate',
     id: 'refund-rate',
-    value: '1.8%',
+    value: REFUND_RATE + '%',
     change: '+0.2 pts',
     tone: 'destructive',
     detail: '57 orders',
