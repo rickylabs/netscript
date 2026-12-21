@@ -1,5 +1,5 @@
 /**
- * Private stable-oRPC-v1 adapter for SDK client contribution epochs.
+ * Private oRPC adapter for SDK client contribution epochs.
  *
  * @module
  */
@@ -20,13 +20,13 @@ import type {
 import type { ResolvedTransportPolicy } from '../transport-policy.ts';
 
 /** Package-private transport-context key carrying only an already prepared call. */
-export const stableV1PreparedCall: unique symbol = Symbol('netscript.sdk.prepared-call');
+export const orpcPreparedCall: unique symbol = Symbol('netscript.sdk.prepared-call');
 
-export type StableV1TransportContext<TContext extends object> =
+export type OrpcTransportContext<TContext extends object> =
   & ServiceClientContext
   & TContext
   & {
-    readonly [stableV1PreparedCall]?: PreparedSdkClientCall<TContext>;
+    readonly [orpcPreparedCall]?: PreparedSdkClientCall<TContext>;
   };
 
 interface RetryState {
@@ -36,32 +36,32 @@ interface RetryState {
 }
 
 /** Per-epoch resolved transport descriptor and bound link kept private to `startEpoch()`. */
-export interface StableV1ResolvedEpoch {
+export interface OrpcResolvedEpoch {
   readonly transport: SdkClientTransportDescriptor;
   readonly link: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   >;
 }
 
-interface StableV1ClientLinkBaseOptions {
+interface OrpcClientLinkBaseOptions {
   readonly preparation: PreparedOutboundHeadersPort;
   readonly transportPolicy: ResolvedTransportPolicy;
   readonly hasContributions: boolean;
 }
 
-/** Inputs needed to compose the private stable-v1 logical-call wrapper. */
-export type StableV1ClientLinkOptions =
-  | (StableV1ClientLinkBaseOptions & {
+/** Inputs needed to compose the private oRPC logical-call wrapper. */
+export type OrpcClientLinkOptions =
+  | (OrpcClientLinkBaseOptions & {
     readonly link: ClientLinkPort<
-      StableV1TransportContext<object>,
+      OrpcTransportContext<object>,
       PreparedSdkClientCall<object>
     >;
     readonly resolveTransport: () => SdkClientTransportDescriptor;
     readonly resolveEpoch?: never;
   })
-  | (StableV1ClientLinkBaseOptions & {
-    readonly resolveEpoch: () => StableV1ResolvedEpoch;
+  | (OrpcClientLinkBaseOptions & {
+    readonly resolveEpoch: () => OrpcResolvedEpoch;
     readonly link?: never;
     readonly resolveTransport?: never;
   });
@@ -109,8 +109,8 @@ function normalizeProcedureMeta(value: unknown): Readonly<NetScriptProcedureMeta
   });
 }
 
-/** Create the sole stable-v1 translator for upstream procedure metadata. */
-export function createStableV1ProcedureMetadataPort(): ProcedureMetadataPort {
+/** Create the sole oRPC translator for upstream procedure metadata. */
+export function createOrpcProcedureMetadataPort(): ProcedureMetadataPort {
   return {
     describe(procedureNode, procedurePath) {
       if (!(procedureNode instanceof ProcedureContract)) {
@@ -179,18 +179,18 @@ function createAttemptContext<TContext extends object>(
   context: Readonly<ServiceClientContext & TContext>,
   preparedCall: PreparedSdkClientCall<TContext>,
   disableLinkRetry: boolean,
-): StableV1TransportContext<TContext> {
+): OrpcTransportContext<TContext> {
   const attemptContext = {
     ...context,
     ...(disableLinkRetry ? { retry: 0 } : {}),
-    [stableV1PreparedCall]: preparedCall,
+    [orpcPreparedCall]: preparedCall,
   };
   return attemptContext;
 }
 
 function createTransportPolicy(
   link: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   >,
   hasContributions: boolean,
@@ -203,7 +203,7 @@ function createTransportPolicy(
     ): Promise<TOutput> {
       const call: PreparedSdkClientCall<object> = preparedCall;
       const baseOptions: ClientLinkCallOptions<
-        StableV1TransportContext<object>,
+        OrpcTransportContext<object>,
         PreparedSdkClientCall<object>
       > = {
         signal: call.call.signal,
@@ -228,9 +228,9 @@ function createTransportPolicy(
   };
 }
 
-/** Create the stable-v1 link that makes preparation an outer logical-call epoch. */
-export function createStableV1ClientLink<TContext extends object = object>(
-  options: StableV1ClientLinkOptions,
+/** Create the oRPC link that makes preparation an outer logical-call epoch. */
+export function createOrpcClientLink<TContext extends object = object>(
+  options: OrpcClientLinkOptions,
 ): ClientLinkPort<ServiceClientContext & TContext> {
   // Own outer epoch retries/reconnects whenever contributions OR per-epoch destination resolution
   // is active, so zero-contribution resolveEpoch streams still re-resolve targets on reconnect.
@@ -252,7 +252,7 @@ export function createStableV1ClientLink<TContext extends object = object>(
           input,
           callOptions.context,
         );
-        const epoch: StableV1ResolvedEpoch = options.resolveEpoch !== undefined
+        const epoch: OrpcResolvedEpoch = options.resolveEpoch !== undefined
           ? options.resolveEpoch()
           : {
             transport: options.resolveTransport(),
@@ -297,7 +297,7 @@ export function createStableV1ClientLink<TContext extends object = object>(
               await waitForRetry(callOptions.context, state, error, signal);
               const reconnected = await startEpoch(lastEventId);
               if (!isAsyncIterator(reconnected)) {
-                throw new TypeError('Stable-v1 stream reconnect did not return an async iterator');
+                throw new TypeError('oRPC stream reconnect did not return an async iterator');
               }
               current = reconnected;
             }

@@ -5,7 +5,7 @@
  */
 
 import { type AnyContractRouter as ORPCAnyContractRouter, ProcedureContract } from '@orpc/contract';
-import { createStableV1ProcedureMetadataPort } from './client-contributions/stable-v1-adapter.ts';
+import { createOrpcProcedureMetadataPort } from './client-contributions/orpc-adapter.ts';
 import type { SdkClientProcedureDescriptor } from '../ports/sdk-client-contribution.ts';
 import type {
   ContractLike,
@@ -144,7 +144,7 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
     throw new TypeError('Service client contracts must contain oRPC contract procedures');
   }
   const configuredPolicy = validateTransportPolicy(options.transportPolicy);
-  const describeProcedure = createStableV1ProcedureMetadataPort();
+  const describeProcedure = createOrpcProcedureMetadataPort();
 
   const resolveCall = (
     path: readonly string[],

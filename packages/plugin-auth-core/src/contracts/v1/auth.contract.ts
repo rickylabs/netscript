@@ -150,7 +150,7 @@ const baseContract = oc.errors(authErrors);
 type BaseErrors = MergedErrorMap<typeof CONTRACT_BASE_ERRORS, typeof AUTH_SPECIFIC_ERRORS>;
 
 /**
- * Precise type of a route built via `baseContract.route(...).input(...).output(...)`.
+ * Precise type of a route built via `baseContract.meta(routeMeta(...)).input(...).output(...)`.
  *
  * Parameterized on the input and output schemas so `typeof <inputConst>` and
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through

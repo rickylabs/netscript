@@ -19,7 +19,7 @@ import {
   getSdkClientTransportFactory,
   type SdkClientTransportFactory,
 } from '../internal/client-transport-symbol.ts';
-import { createStableV1ProcedureMetadataPort } from '../internal/client-contributions/stable-v1-adapter.ts';
+import { createOrpcProcedureMetadataPort } from '../internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../internal/transport-policy.ts';
 import type {
   ContractLike,
@@ -184,7 +184,7 @@ export function createServiceClient<
     transportPolicy: transportPolicyOverride,
   });
   const contributionTuple = validateSdkClientContributions(contributions ?? []);
-  const procedureMetadata = createStableV1ProcedureMetadataPort();
+  const procedureMetadata = createOrpcProcedureMetadataPort();
   const pathSegment = routerName ?? serviceName;
   const rpcPath = buildServiceRpcPath({
     routerName: pathSegment,

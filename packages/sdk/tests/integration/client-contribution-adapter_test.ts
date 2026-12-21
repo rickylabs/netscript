@@ -14,9 +14,9 @@ import { createServerServiceEnvKey } from '../../src/discovery/service-url.ts';
 import type { PreparedSdkClientCall } from '../../src/internal/client-contributions/adapter-ports.ts';
 import { createPreparedOutboundHeadersPort } from '../../src/internal/client-contributions/prepared-call.ts';
 import {
-  createStableV1ClientLink,
-  type StableV1TransportContext,
-} from '../../src/internal/client-contributions/stable-v1-adapter.ts';
+  createOrpcClientLink,
+  type OrpcTransportContext,
+} from '../../src/internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../../src/internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../src/ports/client-link-factory.ts';
 import type { SdkClientPrepareOptions } from '../../src/ports/sdk-client-contribution.ts';
@@ -155,7 +155,7 @@ Deno.test('forced unary retry prepares once and reuses one immutable prepared ca
   const policyProcedures: SdkClientPrepareOptions<CredentialContext>['procedure'][] = [];
   const finalError = new Error('transport failed');
   const rawLink: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   > = {
     call(_path, _input, options): Promise<unknown> {
@@ -167,7 +167,7 @@ Deno.test('forced unary retry prepares once and reuses one immutable prepared ca
     },
   };
   const contract = createContract();
-  const link = createStableV1ClientLink<CredentialContext>({
+  const link = createOrpcClientLink<CredentialContext>({
     link: rawLink,
     preparation: createPreparedOutboundHeadersPort([contribution]),
     transportPolicy: resolveTransportPolicy(contract, {
@@ -272,7 +272,7 @@ Deno.test('iterator reconnect starts one new preparation epoch and rotates crede
   let transportAttempt = 0;
   let policyCalls = 0;
   const rawLink: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   > = {
     call(_path, _input, options): Promise<unknown> {
@@ -288,7 +288,7 @@ Deno.test('iterator reconnect starts one new preparation epoch and rotates crede
     },
   };
   const contract = createContract();
-  const link = createStableV1ClientLink<CredentialContext>({
+  const link = createOrpcClientLink<CredentialContext>({
     link: rawLink,
     preparation: createPreparedOutboundHeadersPort([contribution]),
     transportPolicy: resolveTransportPolicy(contract, {
@@ -332,7 +332,7 @@ Deno.test('aborted iterator failure starts no reconnect epoch', async () => {
   const observations: SdkClientPrepareOptions<CredentialContext>[] = [];
   let transportAttempts = 0;
   const rawLink: ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   > = {
     call(): Promise<unknown> {
@@ -341,7 +341,7 @@ Deno.test('aborted iterator failure starts no reconnect epoch', async () => {
     },
   };
   const contract = createContract();
-  const link = createStableV1ClientLink<CredentialContext>({
+  const link = createOrpcClientLink<CredentialContext>({
     link: rawLink,
     preparation: createPreparedOutboundHeadersPort([
       createCredentialContribution(observations),

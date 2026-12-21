@@ -12,15 +12,15 @@ import { contextWithSpan, injectContext } from '@netscript/telemetry/context';
 import { getTracer, SpanKind, withSpan } from '@netscript/telemetry/tracer';
 import type { PreparedSdkClientCall } from './client-contributions/adapter-ports.ts';
 import {
-  stableV1PreparedCall,
-  type StableV1TransportContext,
-} from './client-contributions/stable-v1-adapter.ts';
+  orpcPreparedCall,
+  type OrpcTransportContext,
+} from './client-contributions/orpc-adapter.ts';
 import { createPartitionedDedupePlugin } from './partitioned-dedupe-plugin.ts';
 import type { ResolvedTransportPolicy } from './transport-policy.ts';
 import type { ClientLinkPort } from '../ports/client-link-factory.ts';
 
 type FetchRpcRuntimeClientContext =
-  & StableV1TransportContext<object>
+  & OrpcTransportContext<object>
   & RetryLinkPluginContext;
 
 type FetchRpcRuntimeClientOptions = ClientOptions<FetchRpcRuntimeClientContext> & {
@@ -59,7 +59,7 @@ function preparedCallFromOptions(
     readonly preparedCall?: PreparedSdkClientCall<object>;
   }>,
 ): PreparedSdkClientCall<object> {
-  const prepared = options.preparedCall ?? options.context?.[stableV1PreparedCall];
+  const prepared = options.preparedCall ?? options.context?.[orpcPreparedCall];
   if (prepared === undefined) {
     throw new TypeError('SDK Fetch RPC transport requires a resolved logical call');
   }
@@ -107,9 +107,8 @@ function invokeTransportFetch(
 /**
  * Create the traced Fetch callback installed on oRPC's `RPCLink`.
  *
- * Accepts `string | URL | Request` inputs and merges `init?.headers` so both oRPC v1
- * (`Request`) and oRPC v2 (`string` URL + `init.headers`) preserve contributed and content-type
- * headers before W3C trace injection.
+ * Merge Fetch headers before W3C trace injection. oRPC passes a URL string and
+ * `init.headers`. Custom transports may also supply a Request.
  */
 export function createTracedRpcFetch(
   options: TracedRpcFetchOptions,
@@ -145,7 +144,7 @@ export function createTracedRpcFetch(
           headers,
           redirect: 'error',
         };
-        const preparedCall = context?.[stableV1PreparedCall];
+        const preparedCall = context?.[orpcPreparedCall];
         const resolvedCache = context?.cache ?? preparedCall?.call.transportPolicy.cache;
         if (context?.cache !== undefined) {
           nextInit.cache = context.cache;
@@ -185,7 +184,7 @@ export function createFetchRpcClientLink({
   getTraceHeaders,
   fetch: transportFetch,
 }: FetchRpcClientLinkOptions): ClientLinkPort<
-  StableV1TransportContext<object>,
+  OrpcTransportContext<object>,
   PreparedSdkClientCall<object>
 > {
   const tracedFetch = createTracedRpcFetch({
@@ -245,7 +244,7 @@ export function createFetchRpcClientLink({
   });
 
   return link as ClientLinkPort<
-    StableV1TransportContext<object>,
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   >;
 }

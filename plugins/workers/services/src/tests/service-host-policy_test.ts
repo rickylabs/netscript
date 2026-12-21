@@ -104,7 +104,7 @@ try {
   const client = createServiceClient({
     contract: workersContract, serviceName, contributions: [contribution] as const,
   });
-  const description = await client.describe({});
+  const description = await client.describe();
   assert(description.capabilities.includes('background-processor'));
   const jobs = (await client.listJobs({ limit: 10, offset: 0 })).jobs;
   assert(jobs.length > 0, 'plugin-owned runtime context is present');
@@ -121,17 +121,17 @@ try {
   const hostClient = createServiceClient({
     contract: workersContract, serviceName, contributions: [host] as const,
   });
-  assertEquals((await hostClient.describe({})).pluginName, description.pluginName);
+  assertEquals((await hostClient.describe()).pluginName, description.pluginName);
   const collision = assertThrows(() => Reflect.apply(createServiceClient, undefined, [{
     contract: workersContract, serviceName, contributions: [host, contribution],
   }]), SdkClientContributionError);
   assertEquals(collision.code, 'SDK_CONTRIBUTION_CONFLICT');
-  assertEquals((await hostClient.describe({})).pluginName, description.pluginName);
+  assertEquals((await hostClient.describe()).pluginName, description.pluginName);
   const wrongTarget = createServiceClient({
     contract: workersContract, serviceName,
     contributions: [createInternalCredentialSdkClientContribution({ secret, service: 'streams' })] as const,
   });
-  assertEquals(Reflect.get(await assertRejects(() => wrongTarget.describe({}), Error), 'status'), 401);
+  assertEquals(Reflect.get(await assertRejects(() => wrongTarget.describe(), Error), 'status'), 401);
   const bearer = await deriveInternalCredential(secret, serviceName);
   const authorization = 'Bearer ' + bearer;
   async function request(path: string, headers: HeadersInit = {}, method = 'GET') {
@@ -157,7 +157,7 @@ try {
   // Main already returns500 for this router's OpenAPI document; startup must preserve parity.
   assertEquals((await request('/api/openapi.json', { authorization })).response.status, legacySpec.status);
   await legacy.stop();
-  assertEquals((await hostClient.describe({})).pluginName, description.pluginName);
+  assertEquals((await hostClient.describe()).pluginName, description.pluginName);
   assertEquals((await request('/api/docs', { authorization })).response.status, 404);
   assertEquals((await request('/missing')).response.status, 404);
   for (const candidate of [allowedOrigin, 'https://unrelated.example', 'https://host.example.evil', 'null', 'http://[']) {

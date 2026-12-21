@@ -59,8 +59,8 @@ export function attachRootHandlerInterceptor<TOptions extends GenericHandlerOpti
 }
 
 /**
- * Resolve a valid HTTP error status code (`400`–`599`) for a handler error across
- * oRPC v1 (`error.status`) and oRPC v2 (`error.code` + `errorStatusMap`).
+ * Resolve a valid HTTP error status code (`400`–`599`) from an explicit status
+ * or the oRPC error code and the configured status map.
  *
  * Checks:
  * 1. Explicit valid HTTP error status on `error.status` (`400`–`599` integer).

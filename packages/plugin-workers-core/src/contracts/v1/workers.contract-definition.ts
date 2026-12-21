@@ -99,7 +99,7 @@ const triggerErrors: {
 };
 
 /**
- * Precise type of a route built via `baseContract.route(...).input(...).output(...)`.
+ * Precise type of a route built via `baseContract.meta(routeMeta(...)).input(...).output(...)`.
  *
  * Parameterized on the input and output schemas so `typeof <inputConst>` and
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through

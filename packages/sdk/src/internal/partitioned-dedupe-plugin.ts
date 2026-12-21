@@ -21,12 +21,12 @@ import type {
 } from '@orpc/client/standard';
 import type { PreparedSdkClientCall } from './client-contributions/adapter-ports.ts';
 import {
-  stableV1PreparedCall,
-  type StableV1TransportContext,
-} from './client-contributions/stable-v1-adapter.ts';
+  orpcPreparedCall,
+  type OrpcTransportContext,
+} from './client-contributions/orpc-adapter.ts';
 import type { ResolvedTransportCacheGroup, ResolvedTransportPolicy } from './transport-policy.ts';
 
-type FetchDedupeContext = StableV1TransportContext<object> & RetryLinkPluginContext;
+type FetchDedupeContext = OrpcTransportContext<object> & RetryLinkPluginContext;
 
 /** Options for creating the package-private partition-aware GET deduplication plugin. */
 export interface PartitionedDedupePluginOptions {
@@ -52,7 +52,7 @@ function adaptCacheGroup(
         StandardLinkTransportInterceptorOptions<FetchDedupeContext>,
         ...StandardLinkTransportInterceptorOptions<FetchDedupeContext>[],
       ],
-    ) => ({ ...group.context, [stableV1PreparedCall]: resolvePreparedCall(first) }),
+    ) => ({ ...group.context, [orpcPreparedCall]: resolvePreparedCall(first) }),
   });
 }
 

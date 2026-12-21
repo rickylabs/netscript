@@ -82,7 +82,7 @@ Deno.test('auth me accepts an empty request over OpenAPI and RPC (#1999)', async
     };
     assertEquals(error.code, 'BAD_REQUEST');
     const [issue] = error.data.issues;
-    // @orpc/server 1.17+ sanitizes public validation issues via toPublicSchemaIssue ({ message, path }).
+    // @orpc/server sanitizes public validation issues via toPublicSchemaIssue ({ message, path }).
     assert(issue.message.includes('expected object'), issue.message);
     assert(issue.message.includes('received string'), issue.message);
     assertFalse(JSON.stringify(error).includes('expected undefined'));
