@@ -30,3 +30,8 @@ the retest. Generated assets will be regenerated for the eventual six entry poin
 The first slice review requested corrections. The [repair](worklog.md#slice-1-review-and-repair)
 has 17 passing tests. Integrate #3190 with the shared helper, review lock and inventory
 changes, verify the resulting head, then require fresh supervisor signoff.
+
+Slice 1 [integrated #3190](worklog.md#slice-1-reconciliation-with-3190) at
+`e3c4f2cb3` with inventories regenerated in `c540ba119`. The local slice gates
+passed. Obtain independent supervisor signoff for this repair before pushing
+the implementation, recording its evidence on the draft and starting slice 2.

@@ -98,3 +98,27 @@ Two further tests cover nested metadata getters and unique constraints. All 17
 tests, the package check, the three scoped wrappers, doc lint and targeted copy
 checks passed before syncing #3190. The member dry run had already passed on the
 first implementation. Repeat the publication simulation after integration.
+
+### Slice 1 reconciliation with #3190
+
+Commit `22643d500` repairs the descriptors. The shared sync integrated `next`
+`f341d149a` in `e3c4f2cb3`. Only the Fresh UI lock conflicted. I ran the package's
+`lock:update` against the incoming lock and compared the result with the expected
+Better Auth peer resolution. The bytes matched. Both root and Fresh UI locks retain
+the two MCP pins, both RC.6 pins and every previous npm integrity value.
+
+Regeneration at `c540ba119` leaves just one additional root row in each of the CLI
+and MCP inventories relative to `f341d149a`. The package is byte-identical to
+`22643d500`. The three scoped wrappers passed on all 12 files. The package check,
+17 descriptor tests, nine doctrine tests, doc lint, targeted copy and frozen graph
+checks passed. The root graph has 14 modules including five ORM entry points.
+`quality:gate` passed with zero findings for the package. The MCP export corpus
+(49 packages and 430 paths), publish assets and Aspire parity checks passed.
+The member dry run included the nine production TypeScript files, manifest and README.
+Deno reported skipped lifecycle scripts for existing dependencies. The full workspace
+dry run and consumer checks remain scheduled for slice 5.
+
+The local archive's `slice1-recheck/SHA256SUMS` covers 20 files, including the failing
+regressions before repair. Its SHA-256 is
+`28c10ea88eddc4e337e7e23f26a1c652be8ef7c197de5b7b2420416be86bc98b`.
+Only the planning checkpoint is on the draft PR at this stage.
