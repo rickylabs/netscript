@@ -70,7 +70,7 @@ function call(app: ServiceApp, path: string, bearer?: string, method = 'POST') {
   return app.request(path, {
     method,
     headers: {
-      'X-NetScript-RPC-Protocol': 'orpc-v2',
+      ...(isRpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
       'content-type': 'application/json',
       ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
     },

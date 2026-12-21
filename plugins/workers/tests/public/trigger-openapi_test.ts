@@ -41,7 +41,7 @@ interface TriggerSpec {
         readonly schema: { readonly type: string };
       }>;
       readonly requestBody: {
-        readonly required: boolean;
+        readonly required?: boolean;
         readonly content: {
           readonly 'application/json': {
             readonly schema: {
@@ -65,7 +65,7 @@ Deno.test('worker trigger OpenAPI requires the path id and leaves it out of the 
     const id = operation.parameters.find((parameter) => parameter.name === 'id');
     assert(id);
     assertEquals([id.in, id.required, id.schema.type], ['path', true, 'string']);
-    assertEquals(operation.requestBody.required, false);
+    assertEquals(operation.requestBody.required ?? false, false);
     const body = operation.requestBody.content['application/json'].schema;
     assertEquals('id' in body.properties, false);
     assertEquals(body.required?.includes('id') ?? false, false);
@@ -112,7 +112,7 @@ Deno.test('worker trigger rejects malformed REST input and targetless RPC before
     const targetless = await rpc.handle(
       new Request(`http://localhost/rpc/${procedure}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'X-NetScript-RPC-Protocol': 'orpc-v2' },
         body: JSON.stringify({ json: {} }),
       }),
       { prefix: '/rpc', context: {} },

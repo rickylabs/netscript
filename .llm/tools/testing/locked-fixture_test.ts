@@ -79,7 +79,7 @@ Deno.test('fixture preparation rejects unrecorded packages and incompatible requ
     await Deno.writeTextFile(
       `${directory}/deno.json`,
       JSON.stringify({
-        imports: { incompatible: 'npm:@opentelemetry/api@>=1.10.0 <1.11.0' },
+        imports: { incompatible: 'npm:@opentelemetry/api@>=1.11.0 <1.12.0' },
       }),
     );
     await assertRejects(

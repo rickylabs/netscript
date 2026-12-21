@@ -135,7 +135,9 @@ try {
   const bearer = await deriveInternalCredential(secret, serviceName);
   const authorization = 'Bearer ' + bearer;
   async function request(path: string, headers: HeadersInit = {}, method = 'GET') {
-    const response = await fetch(origin + path, { method, headers });
+    const requestHeaders = new Headers(headers);
+    if (path.startsWith('/api/rpc/')) requestHeaders.set('X-NetScript-RPC-Protocol', 'orpc-v2');
+    const response = await fetch(origin + path, { method, headers: requestHeaders });
     const body = await response.text();
     assert(!body.includes(material) && !body.includes(bearer), 'contract payload excludes credentials');
     return { response, body };

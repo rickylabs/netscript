@@ -56,7 +56,7 @@ Deno.test('defineService middleware runs in order after logging and before auth 
       const response = await fetch(`${origin}${path}`, {
         method: 'POST',
         headers: {
-          'X-NetScript-RPC-Protocol': 'orpc-v2',
+          ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
           authorization: 'Bearer token',
         },
@@ -99,7 +99,6 @@ Deno.test('defineService middleware rejections keep CORS headers and run before 
     const blocked = await fetch(`${origin}/api/ping`, {
       method: 'POST',
       headers: {
-        'X-NetScript-RPC-Protocol': 'orpc-v2',
         'content-type': 'application/json',
         origin: 'https://app.example',
         'x-block': 'yes',
@@ -146,7 +145,7 @@ Deno.test('defineService middleware runs before the body limit is enforced', asy
       `${clientOrigin(running.addr.hostname, running.addr.port)}/api/ping`,
       {
         method: 'POST',
-        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ value: 'a'.repeat(256) }),
       },
     );

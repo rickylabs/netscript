@@ -149,7 +149,7 @@ Deno.test('guarded policy composes contract access across REST and RPC without e
         const response = await service.app.request(`${prefix}${procedure}`, {
           method: 'POST',
           headers: {
-            'X-NetScript-RPC-Protocol': 'orpc-v2',
+            ...(prefix.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
             ...(credential ? { authorization: `Bearer ${credential}` } : {}),
           },
         });

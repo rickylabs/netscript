@@ -3,7 +3,6 @@ import {
   accessMeta,
   baseContract,
   type BaseContractErrors,
-  type BaseContractMeta,
   policyMeta,
   routeMeta,
 } from '@netscript/contracts';
@@ -37,7 +36,9 @@ type ExpectedCodes = BaseCodes | CommandCodes;
 
 type _ExactBaseCodes = Assert<Equal<keyof BaseContractErrors, BaseCodes>>;
 type _ExactCommandCodes = Assert<Equal<keyof CommandContractErrors, ExpectedCodes>>;
-type _BuilderMeta = Assert<Equal<typeof commandBaseContract['~orpc']['meta'], BaseContractMeta>>;
+type _BuilderMeta = Assert<
+  Equal<typeof commandBaseContract['~orpc']['meta'], Record<PropertyKey, unknown>>
+>;
 type _ConflictStatus = Assert<Equal<CommandContractErrors['COMMAND_CONFLICT']['status'], 409>>;
 type _ConflictMessage = Assert<
   Equal<
@@ -84,9 +85,11 @@ const route: CommandContractRoute<typeof inputSchema, typeof outputSchema> = com
   .input(inputSchema).output(outputSchema);
 const outputRoute: CommandContractOutputRoute<typeof outputSchema> = commandBaseContract
   .output(outputSchema);
-type _RouteMeta = Assert<Equal<typeof route['~orpc']['meta'], BaseContractMeta>>;
+type _RouteMeta = Assert<Equal<typeof route['~orpc']['meta'], Record<PropertyKey, unknown>>>;
 type _RouteErrors = Assert<Equal<typeof route['~orpc']['errorMap'], CommandContractErrors>>;
-type _OutputRouteMeta = Assert<Equal<typeof outputRoute['~orpc']['meta'], BaseContractMeta>>;
+type _OutputRouteMeta = Assert<
+  Equal<typeof outputRoute['~orpc']['meta'], Record<PropertyKey, unknown>>
+>;
 type _OutputRouteErrors = Assert<
   Equal<typeof outputRoute['~orpc']['errorMap'], CommandContractErrors>
 >;

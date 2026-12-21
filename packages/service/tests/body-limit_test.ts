@@ -85,7 +85,10 @@ for (const projection of PROJECTIONS) {
   Deno.test(`body limit accepts a ${projection.name} body under the limit`, async () => {
     const response = await limitedApp().request(projection.path, {
       method: 'POST',
-      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+      headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body: projection.encode('a'.repeat(LIMIT / 2)),
     });
 
@@ -99,7 +102,7 @@ for (const projection of PROJECTIONS) {
     const response = await limitedApp().request(projection.path, {
       method: 'POST',
       headers: {
-        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
         'content-type': 'application/json',
         'content-length': String(new TextEncoder().encode(payload).byteLength),
       },
@@ -115,7 +118,10 @@ for (const projection of PROJECTIONS) {
     const { body, pulledBytes } = countingStream(totalChunks);
     const response = await limitedApp().request(projection.path, {
       method: 'POST',
-      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+      headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body,
       duplex: 'half',
     } as RequestInit);
@@ -150,7 +156,7 @@ for (const projection of PROJECTIONS) {
     try {
       const url = `${clientOrigin(running.addr.hostname, running.addr.port)}${projection.path}`;
       const headers = {
-        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
         'content-type': 'application/json',
         origin: 'https://app.example',
       };
@@ -208,7 +214,7 @@ Deno.test('defineService without bodyLimit keeps accepting large bodies', async 
       `${clientOrigin(running.addr.hostname, running.addr.port)}/api/echo`,
       {
         method: 'POST',
-        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ data: 'a'.repeat(256 * 1024) }),
       },
     );
@@ -251,7 +257,7 @@ Deno.test('body limit runs after authentication so anonymous callers get 401 fir
 
   const anonymous = await app.request('/api/echo', {
     method: 'POST',
-    headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json' },
     body: oversized,
   });
   assertEquals(anonymous.status, 401);
@@ -259,7 +265,6 @@ Deno.test('body limit runs after authentication so anonymous callers get 401 fir
   const authenticated = await app.request('/api/echo', {
     method: 'POST',
     headers: {
-      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       authorization: 'Bearer token',
     },

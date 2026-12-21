@@ -149,7 +149,6 @@ Deno.test('Stage 1b auth: ProcedureAuthorizerPort runs strictly once on HTTP & d
     const restBob = await started.app.request('/api/orders/unmarked', {
       method: 'POST',
       headers: {
-        'X-NetScript-RPC-Protocol': 'orpc-v2',
         'content-type': 'application/json',
         authorization: 'Bearer bob-noscope',
       },

@@ -97,7 +97,10 @@ Deno.test('defineService explicit public opt-out leaves REST, RPC and health pub
     ) {
       const response = await running.app.request(path, {
         method: 'POST',
-        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+        headers: {
+          ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+        },
         body: JSON.stringify(body),
       });
       assertEquals(response.status, 200, path);
@@ -172,7 +175,7 @@ Deno.test('defineService guarded policy enforces REST and RPC 401, 403, and 200 
     ) {
       for (const [token, status] of [[undefined, 401], ['write', 403], ['read', 200]] as const) {
         const headers = new Headers({
-          'X-NetScript-RPC-Protocol': 'orpc-v2',
+          ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
         });
         if (token) headers.set('authorization', `Bearer ${token}`);

@@ -1,7 +1,6 @@
 import {
   accessMeta,
   baseContract,
-  type BaseContractMeta,
   type BaseContractOutputRoute,
   type BaseContractRoute,
   CursorPaginationInputSchema,
@@ -18,7 +17,7 @@ type Assert<T extends true> = T;
 type BaseErrorMap = typeof baseContract['~orpc']['errorMap'];
 type BaseMeta = typeof baseContract['~orpc']['meta'];
 
-type _BaseMetaRemainsExact = Assert<Equal<BaseMeta, BaseContractMeta>>;
+type _BaseMetaRemainsExact = Assert<Equal<BaseMeta, Record<PropertyKey, unknown>>>;
 
 type InputOutputRoute = BaseContractRoute<
   typeof CursorPaginationInputSchema,
@@ -30,13 +29,13 @@ type _InputOutputRouteErrorsRemainExact = Assert<
   Equal<InputOutputRoute['~orpc']['errorMap'], BaseErrorMap>
 >;
 type _InputOutputRouteMetaRemainsExact = Assert<
-  Equal<InputOutputRoute['~orpc']['meta'], BaseContractMeta>
+  Equal<InputOutputRoute['~orpc']['meta'], Record<PropertyKey, unknown>>
 >;
 type _OutputRouteErrorsRemainExact = Assert<
   Equal<OutputRoute['~orpc']['errorMap'], BaseErrorMap>
 >;
 type _OutputRouteMetaRemainsExact = Assert<
-  Equal<OutputRoute['~orpc']['meta'], BaseContractMeta>
+  Equal<OutputRoute['~orpc']['meta'], Record<PropertyKey, unknown>>
 >;
 
 const publicMeta: NetScriptProcedureMeta = {

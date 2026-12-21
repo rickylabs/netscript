@@ -63,7 +63,7 @@ for (const transport of ['rpc', 'openapi']) {
         const response = await app.request(transport === 'rpc' ? '/api/rpc/edit' : '/api/edit', {
           method: 'POST',
           headers: {
-            'X-NetScript-RPC-Protocol': 'orpc-v2',
+            ...(transport === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
             'content-type': 'application/json',
             'authorization': token,
             'idempotency-key': 'unique-command-001',

@@ -163,7 +163,6 @@ Deno.test('HTTP detailed PATCH/DELETE reject ambiguous inputs, detached key and 
       token = 'editor',
     ) => {
       const headers = new Headers({
-        'X-NetScript-RPC-Protocol': 'orpc-v2',
         'content-type': 'application/json',
         'x-request-id': 'original',
       });
@@ -234,7 +233,6 @@ Deno.test('HTTP correlation IDs respect the UTF-8 byte budget without breaking r
         method: 'PATCH',
         body: good,
         headers: {
-          'X-NetScript-RPC-Protocol': 'orpc-v2',
           'content-type': 'application/json',
           authorization: 'editor',
           'idempotency-key': 'same-write',
@@ -257,7 +255,6 @@ Deno.test('custom context cannot inject a principal, replace HTTP key or shadow 
     method: 'PATCH',
     body: good,
     headers: {
-      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       'authorization': 'editor',
       'idempotency-key': 'x',
@@ -398,7 +395,6 @@ Deno.test('HTTP disconnect aborts the command, a connected server deadline yield
         method: 'POST',
         body: '{"id":1}',
         headers: {
-          'X-NetScript-RPC-Protocol': 'orpc-v2',
           'content-type': 'application/json',
           'idempotency-key': 'request-key-0001',
         },

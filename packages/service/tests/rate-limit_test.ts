@@ -78,14 +78,20 @@ for (
     assertEquals(
       (await app.request(projection.path, {
         method: 'POST',
-        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+        headers: {
+          ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+        },
         body: projection.body,
       })).status,
       200,
     );
     const rejected = await app.request(projection.path, {
       method: 'POST',
-      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+      headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body: 'invalid-json',
     });
     assertEquals(rejected.status, 429);

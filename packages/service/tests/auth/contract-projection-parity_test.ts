@@ -30,7 +30,10 @@ Deno.test('a procedure without route.path gets its contract policy on both proje
   ) {
     const response = await app.request(path, {
       method: 'POST',
-      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
+      headers: {
+        ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body,
     });
     await response.body?.cancel();

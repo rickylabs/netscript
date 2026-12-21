@@ -1,7 +1,6 @@
 import { checkGeneratedFiles } from '../../../.llm/tools/testing/check-generated-files.ts';
 import {
   baseContract,
-  type BaseContractMeta,
   CursorPaginationInputSchema,
   type NotFoundErrorSchema,
   routeMeta,
@@ -48,7 +47,7 @@ type _BaseNotFoundShapePreserved = Assert<
 
 type BaseMeta = typeof baseContract['~orpc']['meta'];
 type _BaseMetaIsNotAny = Assert<Equal<IsAny<BaseMeta>, false>>;
-type _BaseMetaSlotPreserved = Assert<Equal<BaseMeta, BaseContractMeta>>;
+type _BaseMetaSlotPreserved = Assert<Equal<BaseMeta, Record<PropertyKey, unknown>>>;
 
 const typedErrorContract = {
   list: baseContract

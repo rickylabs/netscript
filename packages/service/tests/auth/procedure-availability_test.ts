@@ -20,7 +20,7 @@ const authenticator = createStaticCredentialAuthenticator({
     unscoped: { subject: 'user:unscoped', scopes: [] },
   },
 });
-const headers = { authorization: 'Bearer reader', 'X-NetScript-RPC-Protocol': 'orpc-v2' };
+const headers = { authorization: 'Bearer reader' };
 const contract = {
   current: baseContract.meta(routeMeta({ method: 'GET', path: '/v2/items' })).output(SuccessSchema)
     .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['items:read'] } })),
@@ -153,7 +153,11 @@ Deno.test('procedure availability: retirement cannot shadow current scopes, publ
       error: 'FORBIDDEN',
       message: 'authz.missing-scope:items:read',
     });
-    const allowed = await app.request(path, { headers });
+    const allowed = await app.request(path, {
+      headers: path.startsWith('/rest/')
+        ? headers
+        : { ...headers, 'X-NetScript-RPC-Protocol': 'orpc-v2' },
+    });
     assertEquals(allowed.status, 200);
     await allowed.body?.cancel();
   }

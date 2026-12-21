@@ -47,7 +47,7 @@ function post(
   return app.request((rpc ? '/api/rpc/save' : '/api/items') + '?token=secret', {
     method: 'POST',
     headers: {
-      'X-NetScript-RPC-Protocol': 'orpc-v2',
+      ...(rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
       'content-type': 'application/json',
       traceparent: `00-${id.repeat(32)}-1111111111111111-${sampled ? '01' : '00'}`,
     },

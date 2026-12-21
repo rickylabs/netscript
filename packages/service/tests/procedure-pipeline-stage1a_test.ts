@@ -623,7 +623,6 @@ test('Stage 1a: withProcedureRateLimit enforces post-auth tenant/subject quotas,
   const openApiDenied = await app.request('/api/orders/get', {
     method: 'POST',
     headers: {
-      'X-NetScript-RPC-Protocol': 'orpc-v2',
       'content-type': 'application/json',
       authorization: 'Bearer alice-token',
       origin: 'https://app.example',
