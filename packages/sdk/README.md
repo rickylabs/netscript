@@ -492,6 +492,26 @@ Both settings are optional. Use whole milliseconds from 1 to 2147483647. A deadl
 with `TimeoutError` from `@orpc/client`. If you cancel first, the call keeps your abort reason.
 The deprecated top-level `timeout` option has no effect.
 
+### Retry a read after a server delay
+
+Set `transportPolicy.retryAfter` to `{ maxAttempts: 3, maxWaitMs: 2000 }` to allow up to three
+HTTP GET attempts. The first request counts. On a 429 or 503 response, the SDK honors a
+`Retry-After` delay or date only if the next attempt fits inside the two-second window. Use
+`transportPolicy.timeout` to bound the entire call, including the last response. An explicit
+per-call `context.retry` policy takes precedence, including `retry: 0`.
+
+### Keep session cookies private to one request
+
+In a Fresh loader, create the client inside the request handler. Pass
+`transportPolicy: { cookieJar: () => request }` with the incoming Fetch `Request`. A sign-in
+call can then set a cookie for later calls through that client. For a non-browser test, create a
+new `Request` for each test session.
+
+The SDK uses the request object as an identity. It never copies its headers. Each HTTP origin
+has a separate cookie jar, even for cookies with a shared parent domain. These calls bypass
+GET deduplication and use `cache: 'no-store'`. Keep query caches request-scoped too. The
+adapter does not forward cookies to the browser. Both HTTP features are off by default.
+
 ## Service URL resolution
 
 By default a service client resolves its origin on each call through `getServiceUrl`, which reads

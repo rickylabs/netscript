@@ -186,6 +186,11 @@ export function createServiceClient<
   const transportPolicy = resolveTransportPolicy(contract, {
     transportPolicy: transportPolicyOverride,
   });
+  if (
+    resolvedTransport.kind !== 'http' && (transportPolicy.cookieJar || transportPolicy.retryAfter)
+  ) {
+    throw new TypeError('cookieJar and retryAfter require the HTTP transport');
+  }
   // Only default discovery can select an installation credential. A custom transport, URL
   // resolver or explicit contribution tuple (including an empty one) owns its authentication.
   const selected =

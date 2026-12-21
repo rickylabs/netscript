@@ -6,7 +6,13 @@
 
 import type { ClientOptions } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import { RetryLinkPlugin, type RetryLinkPluginContext } from '@orpc/client/plugins';
+import {
+  CookieJar,
+  CookieJarLinkPlugin,
+  RetryAfterLinkPlugin,
+  RetryLinkPlugin,
+  type RetryLinkPluginContext,
+} from '@orpc/client/plugins';
 import { SpanNames } from '@netscript/telemetry/attributes';
 import { contextWithSpan, injectContext } from '@netscript/telemetry/context';
 import { getTracer, SpanKind, withSpan } from '@netscript/telemetry/tracer';
@@ -146,7 +152,9 @@ export function createTracedRpcFetch(
         };
         const preparedCall = context?.[orpcPreparedCall];
         const resolvedCache = context?.cache ?? preparedCall?.call.transportPolicy.cache;
-        if (context?.cache !== undefined) {
+        if (preparedCall?.call.transportPolicy.cookieScope) {
+          nextInit.cache = 'no-store';
+        } else if (context?.cache !== undefined) {
           nextInit.cache = context.cache;
         } else if (resolvedCache !== undefined && resolvedCache !== 'default') {
           nextInit.cache = resolvedCache;
@@ -194,6 +202,11 @@ export function createFetchRpcClientLink({
     transportFetch,
   });
 
+  const retry = transportPolicy.retryAfter;
+  const jars = new WeakMap<object, Map<string, CookieJar>>();
+  // beta.55 retries before decoding a lazy response. Only discard the body
+  // once the next attempt starts, since the last response belongs to the codec.
+  const pending = new WeakMap<PreparedSdkClientCall<object>, ReadableStream>();
   const link: unknown = new RPCLink<FetchRpcRuntimeClientContext>({
     // Resolve lazily from the logical epoch descriptor rather than touching env at import time.
     origin: (options) => preparedCallFromOptions(options).call.transport.origin.origin,
@@ -236,12 +249,57 @@ export function createFetchRpcClientLink({
           retry: 0,
         },
       }),
+      ...(transportPolicy.cookieJar
+        ? [
+          new CookieJarLinkPlugin<FetchRpcRuntimeClientContext>({
+            origin: (options) => preparedCallFromOptions(options).call.transport.origin.origin,
+            jar(options) {
+              const { transportPolicy, transport } = preparedCallFromOptions(options).call;
+              const scope = transportPolicy.cookieScope;
+              if (!scope) throw new TypeError('HTTP cookie jar requires an incoming request');
+              const stores = jars.get(scope) ?? new Map<string, CookieJar>();
+              jars.set(scope, stores);
+              const origin = transport.origin.origin;
+              const jar = stores.get(origin) ?? new CookieJar();
+              stores.set(origin, jar);
+              return jar;
+            },
+          }),
+        ]
+        : []),
+      ...(retry
+        ? [
+          new RetryAfterLinkPlugin<FetchRpcRuntimeClientContext>({
+            maxAttempts: retry.maxAttempts,
+            timeout: Math.min(retry.maxWaitMs, transportPolicy.timeout ?? Infinity),
+            shouldRetry(response, options) {
+              // An explicit per-call retry policy owns the attempt count.
+              return options.request.method === 'GET' &&
+                preparedCallFromOptions(options).call.context.retry === undefined &&
+                (response.status === 429 || response.status === 503);
+            },
+          }),
+        ]
+        : []),
       createPartitionedDedupePlugin({
         transportPolicy,
         resolvePreparedCall: preparedCallFromOptions,
       }),
     ],
-    fetch: (request, init, meta) => tracedFetch(request, init, meta),
+    async fetch(request, init, meta) {
+      if (!retry) return await tracedFetch(request, init, meta);
+      const prepared = preparedCallFromOptions(meta);
+      const previous = pending.get(prepared);
+      pending.delete(prepared);
+      if (previous && !previous.locked) {
+        previous.cancel().catch(() => {});
+      }
+      const response = await tracedFetch(request, init, meta);
+      if ((response.status === 429 || response.status === 503) && response.body) {
+        pending.set(prepared, response.body);
+      }
+      return response;
+    },
   });
 
   return link as ClientLinkPort<

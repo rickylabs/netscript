@@ -250,6 +250,19 @@ stream. Both options accept whole milliseconds from 1 to 2147483647 and default 
 A client deadline rejects with `TimeoutError` from `@orpc/client`. A caller who aborts first keeps
 the original abort reason. The deprecated top-level `timeout` option remains inactive.
 
+### HTTP retries and server-side cookies
+
+For an HTTP client, set `transportPolicy.retryAfter` to `{ maxAttempts: 3, maxWaitMs: 2000 }`
+to retry GET requests when a 429 or 503 response supplies a `Retry-After` header. The first
+attempt counts toward the limit. The wait window controls when a retry can start. Set
+`transportPolicy.timeout` for a total deadline. An explicit `context.retry` takes precedence.
+
+In a Fresh loader, pass `transportPolicy: { cookieJar: () => request }` to `createServiceClient`.
+Return the same Fetch `Request` for all calls in that loader. The SDK keeps response cookies
+separate by client, request identity and destination origin. It does not copy incoming headers
+or set browser cookies. Calls with a jar use `no-store` and skip GET deduplication. Use a new
+request and query cache for each visitor. Both options default to off and require HTTP.
+
 ## In-process service link (`@netscript/sdk/in-process`)
 
 Server/host-runtime subpath for dispatching typed oRPC calls directly to a mounted `ServiceApp` via

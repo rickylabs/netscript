@@ -88,7 +88,7 @@ Deno.test('transport policy rejects invalid paths, option fields, and method res
   assertThrows(
     () => resolveUnknown({ transportPolicy: { extra: true } }),
     TypeError,
-    'accepts only method, timeout and streamingTimeout',
+    'accepts only method, timeout, streamingTimeout, retryAfter and cookieJar',
   );
   assertThrows(
     () => resolveUnknown({ transportPolicy: { method: 'GET' } }),
