@@ -27,13 +27,14 @@ export function withClientTimeouts<T extends ServiceClientContext>(
     async call(path, input, options) {
       const controller = streamingTimeout === undefined ? undefined : new AbortController();
       const signal = anyAbortSignal([options.signal, options.context.signal, controller?.signal]);
+      const deadline = timeout === undefined ? undefined : Date.now() + timeout;
       const output = await intercept(
         interceptors,
         { ...options, path: [...path], input, signal },
         (call) =>
           runWithSignal(
             call.signal,
-            () => link.call(call.path, call.input, { ...options, signal: call.signal }),
+            () => link.call(call.path, call.input, { ...options, deadline, signal: call.signal }),
           ),
       );
       // beta.55 stops the client timer when the first result is available.

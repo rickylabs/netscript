@@ -265,6 +265,7 @@ export function createOrpcClientLink<TContext extends object = object>(
           procedure: transportPolicy.procedure,
           transportPolicy,
           transport: epoch.transport,
+          deadline: callOptions.deadline,
           input,
           signal,
         });

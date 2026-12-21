@@ -6,6 +6,8 @@
 
 /** Options passed to an internal client link call. */
 export interface ClientLinkCallOptions<TContext, TPreparedCall = never> {
+  /** Absolute deadline for the first result, including preparation. */
+  readonly deadline?: number;
   /** Abort signal forwarded to the transport. */
   signal?: AbortSignal;
   /** Event-stream cursor forwarded to streaming transports. */

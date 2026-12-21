@@ -19,6 +19,7 @@ export interface SdkClientLogicalCall<TContext extends object = object> {
   readonly transportPolicy: ResolvedCallTransportPolicy;
   readonly transport: SdkClientTransportDescriptor;
   readonly input: unknown;
+  readonly deadline?: number;
   readonly signal?: AbortSignal;
 }
 
