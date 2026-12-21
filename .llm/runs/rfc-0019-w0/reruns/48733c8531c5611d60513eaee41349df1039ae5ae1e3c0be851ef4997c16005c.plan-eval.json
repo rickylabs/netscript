@@ -1,0 +1,15 @@
+{
+  "phase": "PLAN-EVAL",
+  "verdict": "APPROVED",
+  "base": "e39d5eb60b90d7bbd59422ff5204988584f60179",
+  "reviewedCommit": "ee7c40d034cc4a05f76b689682864db2fec07a00",
+  "receipt": "48733c8531c5611d60513eaee41349df1039ae5ae1e3c0be851ef4997c16005c",
+  "plan": "e3b1d051eaaa8573d6d8b6e4db9e537e0929fb1fce57800d8b42f04a168acf69",
+  "transactionBoundaryAccepted": "transaction-port-only",
+  "doctrineAccepted": true,
+  "orderAccepted": true,
+  "unresolved": 0,
+  "author": "Codex Astra 6.3 xhigh",
+  "reviewer": "Gemini Helium (High)",
+  "report": "510b7d81774e4cc2cd46e3403bb6d70ca11ff09acc5dae87714dfe13e7fcbf96"
+}
