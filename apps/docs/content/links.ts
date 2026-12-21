@@ -1,16 +1,7 @@
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
-import plan from '../../../docs/content/_data/planned-routes.json' with { type: 'json' };
 import { dirname, join, relative } from '@std/path/posix';
 import { lineOf, type Page, visit } from './page.ts';
 import type { PassContext } from './site.ts';
-
-/** Until methodology has its own page, both spellings lead to the dashboard method. */
-export const aliases: ReadonlyMap<string, string> = new Map(
-  Object.entries({ ...plan.aliases, '/benchmarks/methodology/': '/benchmarks/' })
-    .map((
-      [from, to],
-    ) => [pageKey(from), to === '/benchmarks/methodology/' ? 'benchmarks' : pageKey(to)]),
-);
 
 /** Resolve only the path. Preserve the original spelling of the query and fragment. */
 export function linkTarget(
@@ -24,11 +15,7 @@ export function linkTarget(
   const key = pageKey(
     path.endsWith('.md') && !path.startsWith('/') ? join(dirname(file), path) : path,
   );
-  return {
-    key: aliases.get(key) ?? key,
-    suffix: suffix +
-      (aliases.has(key) && key.endsWith('/methodology') && !suffix.includes('#') ? '#method' : ''),
-  };
+  return { key, suffix };
 }
 
 /** Generated destinations that authored pages can link to before the reference is assembled. */
@@ -62,22 +49,13 @@ export const GENERATED_KEYS: ReadonlySet<string> = new Set([
  * Resolve the links between pages.
  *
  * A link names a page by its address, such as `/guides/ui/change-the-theme/`, or by the path of its
- * Markdown file. A planned page has no Markdown file yet, and its links lead to the current site.
+ * Markdown file.
  */
 export function resolveLinks(
   pages: readonly Page[],
-  context: Omit<PassContext, 'repoRoot' | 'version' | 'codeCheck' | 'contents' | 'coverage'>,
+  context: Pick<PassContext, 'generatedKeys' | 'baseUrl' | 'contentDir' | 'problems'>,
 ): readonly Page[] {
   const keys = new Set(pages.map((page) => page.key));
-  for (const key of Object.keys(context.planned)) {
-    if (keys.has(key)) {
-      context.problems.add(
-        context.plannedFile,
-        context.plannedLine(key),
-        `The planned page "${key}" has a Markdown file now. Remove its entry here.`,
-      );
-    }
-  }
   for (const page of pages) {
     for (const { nodes } of page.blocks) {
       visit(nodes, (node) => {
@@ -88,20 +66,15 @@ export function resolveLinks(
           page.key,
         );
         const local = keys.has(key) || context.generatedKeys?.has(key);
-        const planned = context.planned[key];
-        if (!local && planned === undefined) {
+        if (!local) {
           context.problems.add(
             page.file,
             lineOf(node),
-            `The link "${node.url}" leads to no page. Correct it, or add the page to ` +
-              `${context.plannedFile}.`,
+            `The link "${node.url}" leads to no page. Correct the destination.`,
           );
           return;
         }
-        const address = local
-          ? pageAddress(context.baseUrl, key)
-          : new URL(planned.slice(1), context.currentSiteUrl).href;
-        node.url = address + suffix;
+        node.url = pageAddress(context.baseUrl, key) + suffix;
         node.data = { ...node.data, key } as typeof node.data;
       });
     }

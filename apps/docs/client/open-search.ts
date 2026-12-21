@@ -1,6 +1,11 @@
-const load = () => import('./search.ts');
+const load = () => import('./search.tsx');
 function openSearch() {
-  load().then(({ open }) => open()).catch(() => location.hash = 'site-links');
+  load().then(({ open }) => open()).catch(() => {
+    const message = document.createElement('p');
+    message.setAttribute('role', 'alert');
+    message.textContent = 'Search could not load. Reload the page to try again.';
+    document.querySelector('main')?.prepend(message);
+  });
 }
 for (const button of document.querySelectorAll('.docs-search')) {
   button.addEventListener('focus', load);

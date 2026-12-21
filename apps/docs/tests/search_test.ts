@@ -115,3 +115,17 @@ Deno.test('a shortened word of the text search is not a result', () => {
   assertEquals(findsWord('the <mark>KV</mark> store', 'kv'), true);
   assertEquals(findsWord('<mark>W3C</mark> <mark>traceparent</mark>', 'W3C traceparent'), true);
 });
+
+Deno.test('a missing letter in a task can recover a title without displacing an exact name', () => {
+  const page: Hit = {
+    kind: 'Title',
+    name: 'Run a database migration',
+    page: 'Database',
+    url: '/migration/',
+    summary: '',
+    scope: 'Build',
+  };
+  const match: Hit = { ...page, kind: 'Symbol', name: 'migraton', url: '/reference/' };
+  assertEquals(rank([page, match], 'migraton'), [match, page]);
+  assertEquals(rank([page], 'migrton'), []);
+});

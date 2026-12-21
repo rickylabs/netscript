@@ -2,7 +2,15 @@
 import { assertRejects } from '@std/assert';
 import { dirname, join } from '@std/path';
 import { pageKey } from '../content/links.ts';
-import { readSite, type Site, type SiteOptions } from '../content/site.ts';
+import type { PassContext, SiteOptions } from '../content/site.ts';
+
+import { type Page, parsePage } from '../content/page.ts';
+import { prepareCode } from '../content/code/pass.ts';
+import { prepareFigures } from '../content/figures.ts';
+import { readDrawings } from '../content/drawings.ts';
+import { readParts } from '../content/parts.ts';
+import { resolveLinks } from '../content/links.ts';
+import { Problems } from '../content/problems.ts';
 
 const TOKENS = {
   version: '2.0.0-alpha.1',
@@ -22,40 +30,37 @@ touches:
 ---
 `;
 
-/** A contents list with every page in one group. */
-function contentsOf(files: Record<string, string>): string {
-  const pages = Object.keys(files)
-    .filter((path) => path.endsWith('.md') && !path.startsWith('_'))
-    .map(pageKey)
-    .filter((key) => key !== '');
-  return JSON.stringify({ sections: [{ title: 'Guides', groups: [{ title: 'Jobs', pages }] }] });
-}
-
 /** Read a site whose files are given by their path under `docs/content/`. */
 export async function read(
   files: Record<string, string>,
   options: Partial<SiteOptions> | ((repoRoot: string) => Partial<SiteOptions>) = {},
-): Promise<Site> {
-  const repoRoot = await Deno.realPath(await Deno.makeTempDir({ prefix: 'netscript-docs-test-' }));
+): Promise<{ pages: readonly Page[]; baseUrl: string }> {
+  const repoRoot = await Deno.realPath(await Deno.makeTempDir());
   try {
-    const all = {
-      '_data/contents.json': contentsOf(files),
-      '_data/coverage.json': '[]',
-      '_data/planned-pages.json': '{}',
-      ...files,
-    };
-    for (const [path, content] of Object.entries(all)) {
-      const file = join(repoRoot, 'docs/content', path);
-      await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(file, content);
-    }
-    return await readSite({
+    const context: PassContext = {
       repoRoot,
+      version: TOKENS.version,
+      problems: new Problems(),
       baseUrl: 'https://example.com/docs/preview/',
-      preview: true,
-      tokens: TOKENS,
+      contentDir: 'docs/content',
       ...(typeof options === 'function' ? options(repoRoot) : options),
-    });
+    };
+    const input: Page[] = [];
+    for (const [path, source] of Object.entries(files)) {
+      const file = join(context.contentDir, path);
+      await Deno.mkdir(dirname(join(repoRoot, file)), { recursive: true });
+      await Deno.writeTextFile(join(repoRoot, file), source);
+      if (path.endsWith('.md')) {
+        const page = parsePage(source, pageKey(path), file, context.problems);
+        if (page) input.push(page);
+      }
+    }
+    let pages: readonly Page[] = input;
+    for (const pass of [resolveLinks, readDrawings, prepareFigures, prepareCode, readParts]) {
+      pages = await pass(pages, context);
+      context.problems.stopIfAny();
+    }
+    return { pages, baseUrl: context.baseUrl };
   } finally {
     await Deno.remove(repoRoot, { recursive: true });
   }

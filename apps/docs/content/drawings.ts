@@ -128,10 +128,8 @@ const READERS: Readonly<Record<string, Reader>> = {
     name: 'themes',
     themes: readThemes(await read('themes.json')),
     count: THEME_COUNT,
-    pictures: new URL('themes/', context.baseUrl).pathname,
-    builder: context.generatedKeys?.has('create') || context.planned.create === undefined
-      ? pageAddress(context.baseUrl, 'create')
-      : new URL(context.planned.create.slice(1), context.currentSiteUrl).href,
+    pictures: pageAddress(context.baseUrl, 'themes'),
+    builder: pageAddress(context.baseUrl, 'create'),
   }),
   placement: (_read, _context, option) =>
     Promise.resolve({ name: 'placement', place: option === 'inside' ? 'inside' : 'own' }),

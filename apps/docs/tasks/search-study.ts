@@ -4,7 +4,7 @@ import { type Hit, rank } from '../client/rank.ts';
 import study from './search-study.json' with { type: 'json' };
 
 export function checkStudy(index: Hit[]): void {
-  for (const [cases, limit, required] of [[study.symbols, 1, 15], [study.tasks, 3, 24]] as const) {
+  for (const [cases, limit, required] of [[study.symbols, 1, 15], [study.tasks, 3, 27]] as const) {
     const misses = cases.filter(([query, path]) => {
       const pages = rank(index, query);
       if (limit === 1 && (pages[0]?.kind !== 'Symbol' || pages[0].name !== query)) return true;

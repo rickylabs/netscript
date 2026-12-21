@@ -389,115 +389,115 @@
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#production-notes",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/add-a-task-runtime-adapter.md#next-steps",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/index.md",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md",
     "group": 1,
     "to": "page",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#prerequisites",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#step-1-start-from-a-restrictive-preset",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#step-2-check-the-emitted-flags",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#troubleshooting",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#production-notes",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/restrict-worker-task-permissions.md#next-steps",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md",
     "group": 1,
     "to": "page",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#prerequisites",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-1-define-the-task",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-2-write-the-script",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-3-run-the-task-with-the-workers-cli",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#step-4-sandbox-a-deno-task",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#troubleshooting",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#production-notes",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/run-a-polyglot-task.md#next-steps",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/how-to/tune-worker-runtime.md",
@@ -559,31 +559,31 @@
     "source": "background-processing/index.md",
     "group": 1,
     "to": "page",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "background-processing/polyglot-tasks.md",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#how-a-task-runs",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/process-isolation/"
+    "target": "/background-processing/how-to/restrict-worker-task-permissions/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#minimal-example",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#input-and-output",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#taskresult",
@@ -613,13 +613,13 @@
     "source": "background-processing/polyglot-tasks.md#production-notes",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "background-processing/polyglot-tasks.md#next-steps",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "background-processing/workers.md",
@@ -631,7 +631,7 @@
     "source": "background-processing/workers.md#when-to-use-a-job",
     "group": 0,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "background-processing/workers.md#payloads-and-side-effects",
@@ -661,13 +661,13 @@
     "source": "background-processing/workers.md#worker-runtime-modes-worker_runtimes",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ops/tune-throughput/"
+    "target": "/background-processing/how-to/tune-worker-runtime/"
   },
   {
     "source": "background-processing/workers.md#enqueue-from-a-trigger",
     "group": 0,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "background-processing/workers.md#trigger-a-job-from-a-typed-client",
@@ -685,7 +685,7 @@
     "source": "background-processing/workers.md#graceful-shutdown",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ops/tune-throughput/"
+    "target": "/background-processing/how-to/tune-worker-runtime/"
   },
   {
     "source": "background-processing/workers.md#workers-api-and-job-discovery",
@@ -697,25 +697,25 @@
     "source": "background-processing/workers.md#lifecycle-logging",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ops/follow-a-trace/"
+    "target": "/observability/telemetry/"
   },
   {
     "source": "background-processing/workers.md#tracing",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ops/follow-a-trace/"
+    "target": "/observability/telemetry/"
   },
   {
     "source": "background-processing/workers.md#how-it-compares",
     "group": 0,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "background-processing/workers.md#production-notes",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ops/tune-throughput/"
+    "target": "/background-processing/how-to/tune-worker-runtime/"
   },
   {
     "source": "background-processing/workers.md#next-steps",
@@ -765,7 +765,7 @@
     "source": "capabilities/polyglot-tasks.md",
     "group": 1,
     "to": "page",
-    "target": "/guides/jobs/run-a-python-task/"
+    "target": "/background-processing/how-to/run-a-polyglot-task/"
   },
   {
     "source": "capabilities/runtime-config.md",
@@ -791,7 +791,7 @@
     "source": "capabilities/triggers.md",
     "group": 1,
     "to": "page",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "cli-reference.md",
@@ -1538,31 +1538,31 @@
     "source": "durable-workflows/triggers.md",
     "group": 1,
     "to": "page",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "durable-workflows/triggers.md#what-it-is",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "durable-workflows/triggers.md#minimal-example-a-verified-payment-webhook",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#the-webhook-definition",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#hmac-verification",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#file-watch-triggers",
@@ -1574,7 +1574,7 @@
     "source": "durable-workflows/triggers.md#scheduled-triggers-cron-without-a-daemon",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/run-on-a-schedule/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#per-trigger-retry-policy",
@@ -1598,31 +1598,31 @@
     "source": "durable-workflows/triggers.md#endpoints",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#author-and-call-a-trigger",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#how-it-wires-to-the-rest-of-the-app",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#production-notes",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "durable-workflows/triggers.md#next-steps",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "explanation/architecture.md",
@@ -1646,7 +1646,7 @@
     "source": "explanation/architecture.md#the-pure-backend-seam",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/plugins/"
+    "target": "/explanation/plugin-system/"
   },
   {
     "source": "explanation/architecture.md#configuration-layers",
@@ -1670,7 +1670,7 @@
     "source": "explanation/architecture.md#built-in-observability",
     "group": 1,
     "to": "merged",
-    "target": "/concepts/observability/"
+    "target": "/explanation/observability/"
   },
   {
     "source": "explanation/architecture.md#the-publish-gate",
@@ -1802,7 +1802,7 @@
     "source": "explanation/durability-model.md#the-saga-builder",
     "group": 0,
     "to": "merged",
-    "target": "/guides/workflows/coordinate-steps/"
+    "target": "/durable-workflows/sagas/"
   },
   {
     "source": "explanation/durability-model.md#durability-tiers",
@@ -1820,13 +1820,13 @@
     "source": "explanation/durability-model.md#compensation",
     "group": 0,
     "to": "merged",
-    "target": "/guides/workflows/undo-and-time-out/"
+    "target": "/durable-workflows/sagas/"
   },
   {
     "source": "explanation/durability-model.md#correlation",
     "group": 0,
     "to": "merged",
-    "target": "/guides/workflows/coordinate-steps/"
+    "target": "/durable-workflows/sagas/"
   },
   {
     "source": "explanation/durability-model.md#worked-example-user-onboarding",
@@ -2598,7 +2598,7 @@
     "source": "orchestration-runtime/how-to/outbound-webhooks.md",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#generate-the-delivery-job",
@@ -2616,25 +2616,25 @@
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#signing-and-receiver-deduplication",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#retry-budget-outcome-and-dead-letters",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/"
+    "target": "/background-processing/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#non-goals",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "orchestration-runtime/how-to/outbound-webhooks.md#next-steps",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "orchestration-runtime/how-to/roll-out-runtime-overrides.md",
@@ -4044,7 +4044,7 @@
     "source": "reference/plugin-triggers-core/index.md#receive-a-github-webhook-and-verify-its-signature",
     "group": 1,
     "to": "merged",
-    "target": "/guides/jobs/receive-a-webhook/"
+    "target": "/durable-workflows/triggers/"
   },
   {
     "source": "reference/plugin-triggers-core/index.md#sub-path-exports",
@@ -5168,13 +5168,13 @@
     "source": "services-sdk/how-to/handle-sdk-errors.md#2-how-the-x-netscript-rpc-protocol-readiness-signal-works",
     "group": 0,
     "to": "merged",
-    "target": "/guides/apis/call-a-service/"
+    "target": "/services-sdk/sdk/"
   },
   {
     "source": "services-sdk/how-to/handle-sdk-errors.md#3-understand-the-sdk-redirect-guard",
     "group": 0,
     "to": "merged",
-    "target": "/guides/apis/call-a-service/"
+    "target": "/services-sdk/sdk/"
   },
   {
     "source": "services-sdk/how-to/handle-sdk-errors.md#next-steps",
@@ -7102,19 +7102,19 @@
     "source": "web-layer/how-to/theme-your-app.md#registry-theme-items",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ui/make-your-own-theme/"
+    "target": "/web-layer/how-to/theme-your-app/"
   },
   {
     "source": "web-layer/how-to/theme-your-app.md#add-a-page-that-inherits-the-chrome-and-theme",
     "group": 0,
     "to": "merged",
-    "target": "/guides/pages/build-a-page/"
+    "target": "/web-layer/builders/"
   },
   {
     "source": "web-layer/how-to/theme-your-app.md#sandboxed-guest-tokens-and-mcp-apps-styles",
     "group": 0,
     "to": "merged",
-    "target": "/guides/ai/render-generated-ui/"
+    "target": "/ai/a2ui/"
   },
   {
     "source": "web-layer/how-to/theme-your-app.md#upgrade-an-older-app",
