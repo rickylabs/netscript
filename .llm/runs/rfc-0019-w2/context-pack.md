@@ -59,3 +59,10 @@ browser results must be reconciled separately from hosted CI.
 The [integrated Explorer tests](worklog.md#docs-explorer-reconciliation) passed on
 `e2d56a770`. Record the full Utility receipt separately once it exits. After pushing
 the signed DTO slice and docs repair, continue with slice 3. Keep the draft open.
+
+Slice 3 adds `/hooks` and `/telemetry` on `c3049b259`. See the
+[scope and evidence](worklog.md#slice-3-hooks-and-telemetry) and
+[connection binding](drift.md#slice-3). The 43 package tests, live PG18
+probe and two Node checks passed. Reconcile inventories and archive the
+independent supervisor decision before pushing. The full Utility browser
+suite is separate from these checks.

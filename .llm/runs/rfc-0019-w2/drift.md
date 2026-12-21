@@ -57,3 +57,27 @@ dependencies and grants, including a tenant filter over a shared materialized vi
   Encode date-only values from UTC midnight, timestamps at UTC millisecond precision,
   and decimal strings without rounding. Dates inside JSON stay strings. The field
   tree accepts at most 512 fields and 16 levels.
+
+## Slice 3
+
+- RC.6's PostgreSQL client fires the start callback when writing a queued task.
+  Reading the ambient parent in that callback can select another request.
+  Bind one plugin per exclusively reserved connection and capture the parent
+  before dispatch. A completion token belongs to one plugin and can be consumed
+  once. The binding rejects overlapping reservations on a single connection.
+  A caller must await its physical operation. Unbound housekeeping produces
+  no application telemetry. Do not install one shared binding across a pool.
+  W3 must enforce reservation and cancellation lifetimes. W5 still owns
+  concurrent request attribution through the complete service.
+- The initial public annotations leaked private sibling types through Deno doc.
+  The public API keeps the published meter factory's getMeter signature and
+  an explicit synchronous or asynchronous forceFlush. The internal recorder
+  takes MeterPort and returns the kernel's QueryMetricsSnapshot. Tests assign
+  the result to DbTelemetryPort. The full OpenTelemetry exception contract
+  permits numeric codes that NetScript's Tracer does not accept. Restrict the
+  span interface to the string name and message the sanitizer actually emits.
+  Exercise both tracer implementations without casting.
+- SQLSTATE 42501 alone cannot establish that a tenant policy caused a
+  privilege refusal. Record db.policy.denied for that class. Only use a
+  specific RLS classification when the adapter has additional evidence.
+  Report unknown failures as unknown. Do not copy unrecognized codes.

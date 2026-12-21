@@ -235,3 +235,42 @@ Utility suite is still running. Do not count the focused run as its result.
 The local `docs-map/SHA256SUMS` covers 32 files, SHA-256
 `bc9ffb2961235004bb6acdfdc2c7f2e8126b7e6e6a2ae82c1b905bd7f5e5f693`.
 The next draft update carries both the slice 2 signoff and the docs repair.
+
+## Slice 3, hooks and telemetry
+
+Starting at `c3049b259` on `next` `cf50db540`. Add `/hooks` and `/telemetry`
+and check both entries in the member task. The contributor entry points are
+`src/hooks/dispatch.ts` for veto and notification ordering and
+`src/telemetry/instrument.ts` for connection binding. A named hook can reject
+before execution. Terminal observers run serially and report failed registration
+names without changing an acknowledged outcome. Synchronous hooks reject
+thenables. All contexts contain projected facts only.
+
+The filtered tracer accepts no driver attributes. The collector reads elapsed
+time, converting microseconds to milliseconds when requested. Record the six
+instruments from the RFC using actual observations. Shutdown drains pending
+work and flushes once before removing gauge callbacks. A deliberate failure
+creating the third gauge left two callbacks in the first implementation.
+The red test captured two remaining callbacks. The repaired setup removes
+earlier callbacks and rethrows the setup error.
+
+- Deno 2.9.8 passed 43 package tests and all four entry points. The scoped
+  check, lint and format wrappers passed on 32 TypeScript files. Doc lint
+  reported zero errors and both copy checks passed. The package has no
+  failures, warnings or info in `quality:gate`. Seven existing repository
+  allowances remain. The root manifests and locks are unchanged.
+- The first wire probe asserted a named column on an array row. The corrected
+  assertion requires exactly one row containing the exact input ID. With
+  the frozen W0 graph, embedded PG 18.6, ORM RC.6, OTel API 1.9.0 and the SDK
+  in-memory exporter, two reserved single-connection pools performed 20 paired
+  rounds. Each parent executed one insert, a duplicate that had to fail with
+  23505, and an exact read. All 120 client spans belonged to the expected 40
+  parents. All 40 failures had the fixed exception message and no status text.
+  No sentinel, host, connection URI, key name or statement attribute survived
+  in spans, events, status, metric samples, logs or the aggregate snapshot.
+- Workspace unit tests use API 1.10.0 and cover the kernel port, both tracers,
+  reverse completion, reservation misuse, registry mutation, bounded errors,
+  shutdown and callback cleanup. An additional ESM probe on Node 22.24.0
+  and 24.20.0 used the preflight RC.6 ORM and cached API 1.10.0. Both rejected
+  a vetoed delete, classified a serialization failure, converted timings and
+  flushed exactly once. Slice 5 still requires all six public paths.
