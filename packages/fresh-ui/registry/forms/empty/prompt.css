@@ -5,6 +5,6 @@
     box-shadow: var(--ns-shadow-sm);
   }
   :scope .ns-empty-state[data-scope][data-part='root'] > [data-part='heading'] {
-    font-family: var(--ns-font-mono);
+    font-family: var(--ns-font-label);
   }
 }

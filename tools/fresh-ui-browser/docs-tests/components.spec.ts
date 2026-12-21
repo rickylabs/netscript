@@ -1234,6 +1234,46 @@ test('each component form stops at a closer wrapper and fits the phone card', as
   expect(results).toEqual({ overflow: [], missed: [], count: 120 });
 });
 
+test('component forms follow the theme fonts and control shadow', async ({ page }) => {
+  await page.goto(
+    'assets/fresh-ui/screens/?component=components&theme=studio-utility&paging=keys&dates=type&messages=log&empty=prompt',
+  );
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-form-paging', 'keys');
+  await root.evaluate(({ style }) => {
+    style.setProperty('--ns-font-number', 'serif');
+    style.setProperty('--ns-font-label', 'cursive');
+    style.setProperty('--ns-shadow-control-x', '3px');
+    style.setProperty('--ns-shadow-control-y', '4px');
+    style.setProperty('--ns-control-shadow-color', 'navy');
+  });
+  const keys = page.locator('.shop-grid .ns-pagination__key');
+  const other = keys.and(page.locator('[data-type="page"]:not([aria-current])')).first();
+  await expect(other).toHaveCSS('font-family', 'serif');
+  await expect(other).toHaveCSS('box-shadow', 'rgb(0, 0, 128) 3px 4px 0px 0px');
+  await expect(keys.and(page.locator('[aria-current="page"]')).first()).toHaveCSS(
+    'box-shadow',
+    'none',
+  );
+  await expect(keys.and(page.locator('[data-type="next"]')).first()).toHaveCSS(
+    'font-family',
+    'cursive',
+  );
+  await expect(page.locator('.ns-calendar button[data-part="day"]').first()).toHaveCSS(
+    'font-family',
+    'serif',
+  );
+  await expect(page.locator('.shop-grid .ns-inline-notice').first()).toHaveCSS(
+    'font-family',
+    'cursive',
+  );
+  await expect(page.locator('.shop-grid .ns-empty-state__heading').first()).toHaveCSS(
+    'font-family',
+    'cursive',
+  );
+});
+
 test('dark notices and selected tab counts retain readable text', async ({ page }) => {
   for (const theme of ['studio-utility', 'studio-cloud', 'liquid', 'brutal']) {
     const form = theme === 'brutal' ? 'card' : 'dark';

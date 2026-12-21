@@ -1,6 +1,6 @@
 @scope ([data-form-dates='type']) to ([data-form-dates]) {
   :scope .ns-calendar button[data-part='day'][data-state] {
-    font-family: var(--ns-font-mono);
+    font-family: var(--ns-font-number);
     font-weight: var(--ns-weight-strong);
     border-radius: 0;
   }
