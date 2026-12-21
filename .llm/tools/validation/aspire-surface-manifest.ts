@@ -426,6 +426,12 @@ const RULES: readonly Rule[] = [
     disposition: 'offline tour tooling and CLI examples, enforce Aspire version parity',
   },
   {
+    test: (p) => p === 'tools/docs-site/fresh-ui/docs-theme_test.ts',
+    cls: 'tooling-doc',
+    owner: 'design-system-S0',
+    disposition: 'docs theme parity test uses --no-aspire for its disposable CLI scaffold',
+  },
+  {
     test: starts('tools/fresh-ui-browser/'),
     cls: 'tooling-doc',
     owner: 'design-system-S0',

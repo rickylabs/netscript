@@ -1,3 +1,4 @@
+import { SheetDisclosure } from '../dialog/Disclosure.tsx';
 import { createContext } from 'preact';
 import type { ComponentChildren, VNode } from 'preact';
 import { useContext } from 'preact/hooks';
@@ -54,6 +55,7 @@ function SheetClose({ children, ...props }: SheetCloseProps): VNode {
 }
 
 export type SheetNamespace = Readonly<{
+  Disclosure: typeof SheetDisclosure;
   Close: typeof SheetClose;
   Content: typeof SheetContent;
   Description: typeof SheetDescription;
@@ -64,6 +66,7 @@ export type SheetNamespace = Readonly<{
 
 /** Compound Sheet namespace — side-docked inspection panel. */
 export const Sheet: SheetNamespace = {
+  Disclosure: SheetDisclosure,
   Close: SheetClose,
   Content: SheetContent,
   Description: SheetDescription,

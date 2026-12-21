@@ -169,7 +169,9 @@ export function useCombobox({
             case 'Enter':
               if (openState && highlighted) {
                 event.preventDefault();
-                selectValue(highlighted);
+                const option = itemRefs.current.get(highlighted);
+                if (option?.matches('a[href]')) option.click();
+                else if (option) selectValue(highlighted);
               }
               break;
             case 'Escape':
@@ -203,10 +205,10 @@ export function useCombobox({
   );
 
   const getItemProps = useCallback(
-    (
+    <T extends HTMLElement>(
       itemValue: string,
-      props: HTMLAttributes<HTMLDivElement> = {},
-    ): ComboboxItemElementProps => {
+      props: HTMLAttributes<T> = {},
+    ): ComboboxItemElementProps<T> => {
       const selected = selectedValue === itemValue;
       const isHighlighted = highlighted === itemValue;
       return {

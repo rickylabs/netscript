@@ -3,7 +3,10 @@ import type { MachineDataAttributes } from '../_internal/dom-types.ts';
 import type { FreshUiChildren } from '../_internal/public-props.ts';
 
 export type TabsRootElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
-export type TabsListElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type TabsListElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes & {
+  'data-activation-mode'?: TabsActivationMode;
+  'data-loop'?: 'true' | 'false';
+};
 export type TabsTriggerElementProps =
   & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;

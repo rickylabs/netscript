@@ -1,3 +1,4 @@
+import { DialogDisclosure } from './Disclosure.tsx';
 import { createContext } from 'preact';
 import type { ComponentChildren, VNode } from 'preact';
 import { useContext } from 'preact/hooks';
@@ -54,6 +55,7 @@ function DialogClose({ children, ...props }: DialogCloseProps): VNode {
 }
 
 export type DialogNamespace = Readonly<{
+  Disclosure: typeof DialogDisclosure;
   Close: typeof DialogClose;
   Content: typeof DialogContent;
   Description: typeof DialogDescription;
@@ -64,6 +66,7 @@ export type DialogNamespace = Readonly<{
 
 /** Compound dialog namespace with root and structural subcomponents. */
 export const Dialog: DialogNamespace = {
+  Disclosure: DialogDisclosure,
   Close: DialogClose,
   Content: DialogContent,
   Description: DialogDescription,

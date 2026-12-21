@@ -1,4 +1,4 @@
-.ns-alert[data-scope='alert'][data-variant='warning']:has(.ns-alert__actions) {
+.ns-alert[data-scope='alert'][data-variant='warning'][data-emphasis='subtle']:has(.ns-alert__actions) {
   --ns-alert-text: var(--ns-fg);
   background: var(--ns-bloom-lavender, var(--ns-selected));
   border: 0;

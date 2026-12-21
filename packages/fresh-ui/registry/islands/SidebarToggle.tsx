@@ -8,6 +8,7 @@ import type { Renderable } from '../lib/public-types.ts';
 const DEFAULT_MOBILE_QUERY = '(max-width: 1024px)';
 
 const FOCUSABLE_SELECTOR = [
+  'summary',
   'a[href]',
   'button:not([disabled])',
   'input:not([disabled]):not([type="hidden"])',

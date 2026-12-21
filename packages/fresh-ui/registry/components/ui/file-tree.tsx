@@ -16,12 +16,17 @@ export type FileTreeEntry =
   & {
     readonly id: string;
     readonly name: ComponentChildren;
+    /** Decorative mark in place of the default file or folder icon. */
+    readonly icon?: ComponentChildren;
     readonly comment?: ComponentChildren;
     readonly ownership?: FileTreeOwnership;
     readonly tag?: string;
   }
   & ({ readonly type: 'file'; readonly children?: never } | {
     readonly type: 'folder';
+    /** Supply a boolean to make this folder a native disclosure. */
+    readonly defaultOpen?: boolean;
+    readonly openIcon?: ComponentChildren;
     readonly children?: readonly FileTreeEntry[];
   });
 
@@ -68,7 +73,7 @@ function validateEntries(entries: readonly FileTreeEntry[]): void {
   for (const entry of entries) visit(entry);
 }
 
-/** All nodes remain visible; supplied native links keep their own focus and behavior. */
+/** By default all nodes remain visible; supplied native links keep their own focus and behavior. */
 export function FileTree(
   { items, label = 'Project files', tag = true, typeLabels, class: className, ...props }:
     FileTreeProps,
@@ -80,38 +85,48 @@ export function FileTree(
       {entries.map((entry) => {
         const ownership = entry.ownership ?? 'none';
         const annotation = entry.tag ?? OWNERSHIP_TAGS[ownership];
+        const folder = entry.type === 'folder' ? entry : undefined;
+        const row = (
+          <span
+            data-scope='file-tree'
+            data-part='row'
+            data-type={entry.type}
+            data-ownership={ownership}
+          >
+            <span data-scope='file-tree' data-part='icon' aria-hidden='true'>
+              <span>{entry.icon ?? <Icon name={folder ? 'folder' : 'file-text'} size={14} />}</span>
+              {folder?.openIcon != null && <span>{folder.openIcon}</span>}
+            </span>
+            <span class='ns-file-tree__sr' data-scope='file-tree' data-part='type-label'>
+              {typeLabels?.[entry.type]?.trim() ? typeLabels[entry.type] : TYPE_LABELS[entry.type]}
+              {': '}
+            </span>
+            <span data-scope='file-tree' data-part='name'>{entry.name}</span>
+            {entry.comment != null && (
+              <span data-scope='file-tree' data-part='comment'>{entry.comment}</span>
+            )}
+            {annotation && (
+              <span
+                data-scope='file-tree'
+                data-part='tag'
+                class={!tag ? 'ns-file-tree__sr' : undefined}
+              >
+                {annotation}
+              </span>
+            )}
+          </span>
+        );
+        const children = folder?.children?.length ? rows(folder.children) : null;
         return (
           <li key={entry.id} role='listitem' data-scope='file-tree' data-part='node'>
-            <div
-              data-scope='file-tree'
-              data-part='row'
-              data-type={entry.type}
-              data-ownership={ownership}
-            >
-              <span data-scope='file-tree' data-part='icon' aria-hidden='true'>
-                <Icon name={entry.type === 'folder' ? 'folder' : 'file-text'} size={14} />
-              </span>
-              <span class='ns-file-tree__sr' data-scope='file-tree' data-part='type-label'>
-                {typeLabels?.[entry.type]?.trim()
-                  ? typeLabels[entry.type]
-                  : TYPE_LABELS[entry.type]}
-                {': '}
-              </span>
-              <span data-scope='file-tree' data-part='name'>{entry.name}</span>
-              {entry.comment != null && (
-                <span data-scope='file-tree' data-part='comment'>{entry.comment}</span>
-              )}
-              {annotation && (
-                <span
-                  data-scope='file-tree'
-                  data-part='tag'
-                  class={!tag ? 'ns-file-tree__sr' : undefined}
-                >
-                  {annotation}
-                </span>
-              )}
-            </div>
-            {entry.type === 'folder' && entry.children?.length ? rows(entry.children) : null}
+            {folder?.defaultOpen !== undefined
+              ? (
+                <details open={folder.defaultOpen}>
+                  <summary>{row}</summary>
+                  {children}
+                </details>
+              )
+              : <>{row}{children}</>}
           </li>
         );
       })}
