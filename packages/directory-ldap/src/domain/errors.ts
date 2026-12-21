@@ -18,6 +18,26 @@ import {
   isDirectoryError,
 } from '@netscript/plugin-directory-core';
 
+/** Authorization failures with a stable probe code and no server diagnostic text. */
+export class LdapAuthorizationError extends DirectoryUnauthorized {
+  constructor(
+    directoryName: string,
+    operation: string,
+    readonly errorCode: 'bind_rejected' | 'insufficient_access',
+    readonly circuitOpen: boolean = false,
+  ) {
+    super(
+      directoryName,
+      operation,
+      errorCode === 'insufficient_access'
+        ? 'Directory service account lacks read permission for this query.'
+        : circuitOpen
+        ? 'Directory bind rejected. Binds are paused until the password changes or the cooldown ends.'
+        : 'Directory rejected service-account bind authentication.',
+    );
+  }
+}
+
 // RFC 4511 LDAP result codes
 const LDAP_TIME_LIMIT_EXCEEDED = 3;
 const LDAP_AUTH_METHOD_NOT_SUPPORTED = 7;
@@ -173,10 +193,17 @@ export function mapLdapError(
     code === LDAP_STRONG_AUTH_REQUIRED ||
     code === LDAP_AUTH_METHOD_NOT_SUPPORTED
   ) {
-    const reason = code === LDAP_INSUFFICIENT_ACCESS_RIGHTS || name === 'InsufficientAccessError'
-      ? 'Directory service account lacks read permission for this query.'
-      : 'Directory rejected service-account bind authentication.';
-    return new DirectoryUnauthorized(directoryName, operation, reason);
+    if (code === LDAP_INSUFFICIENT_ACCESS_RIGHTS || name === 'InsufficientAccessError') {
+      return new LdapAuthorizationError(directoryName, operation, 'insufficient_access');
+    }
+    if (code === LDAP_INVALID_CREDENTIALS || name === 'InvalidCredentialsError') {
+      return new LdapAuthorizationError(directoryName, operation, 'bind_rejected');
+    }
+    return new DirectoryUnauthorized(
+      directoryName,
+      operation,
+      'Directory rejected service-account bind authentication.',
+    );
   }
 
   if (

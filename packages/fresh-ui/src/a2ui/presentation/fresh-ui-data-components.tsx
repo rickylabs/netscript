@@ -79,7 +79,7 @@ const tc = (part: string, extra?: Record<string, unknown>) => ({
 
 /** Semantic Fresh-UI table renderer (`DataTable`, `Table`). */
 export const renderFreshTable: A2uiComponentRenderer = (props, ctx) => {
-  const rawCap = props.caption ?? props.title;
+  const rawCap = props.caption ?? props.title ?? props.label;
   const caption = typeof rawCap === 'string' && ctx.getSurfaceState()?.components.has(rawCap)
     ? ctx.renderChild(rawCap)
     : readTextValue(ctx.readDynamicValue(rawCap)) || null;
