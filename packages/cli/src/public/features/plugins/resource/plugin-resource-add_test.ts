@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { walk } from '@std/fs';
-import { fromFileUrl, join } from '@std/path';
+import { fromFileUrl, join, toFileUrl } from '@std/path';
 import {
   createPluginAdapter,
   inspectStarterDrift,
@@ -196,12 +196,20 @@ Deno.test('one generator, two callers: ai chat-route from plugin scaffold and pl
       await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/islands/ChatIsland.tsx')),
       "CHAT_STREAM_ENDPOINT = '/api/ai/chat-stream'",
     );
-    const streamRouteSource = await Deno.readTextFile(
-      join(wsResourceAdd.root, 'apps/web/routes/api/ai/chat-stream.ts'),
-    );
+    const route = join(wsResourceAdd.root, 'apps/web/routes/api/ai/chat-stream.ts');
+    const streamRouteSource = await Deno.readTextFile(route);
     assertStringIncludes(streamRouteSource, 'handleChatRequest');
-    assertStringIncludes(streamRouteSource, 'aiContractV1');
+    assertEquals(streamRouteSource.includes('aiRouter'), false);
     assertEquals(streamRouteSource.includes('/api/plugins/ai/chat'), false);
+
+    // Exercise the single Fresh handler emitted by both commands, without a provider.
+    const { handler } = await import(toFileUrl(route).href);
+    const endpoint = 'http://localhost/api/ai/chat-stream';
+    const get = await handler(new Request(endpoint));
+    assertEquals(get.status, 405);
+    assertEquals(get.headers.get('allow'), 'POST');
+    const invalid = await handler(new Request(endpoint, { method: 'POST', body: '{}' }));
+    assertEquals(invalid.status, 400);
     assertStringIncludes(
       await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/components/ui/chat-markdown.tsx')),
       'ChatMarkdown',

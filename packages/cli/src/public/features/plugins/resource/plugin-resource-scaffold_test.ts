@@ -473,11 +473,10 @@ Deno.test({
       // Confirm the island source targets the exact route path and body contract tested below.
       const islandSource = await Deno.readTextFile(join(appDir, 'islands', 'ChatIsland.tsx'));
       assertStringIncludes(islandSource, "CHAT_STREAM_ENDPOINT = '/api/ai/chat-stream'");
-      assertStringIncludes(islandSource, "sessionId: 'default'");
+      assertEquals(islandSource.includes('sessionId'), false);
       assertStringIncludes(islandSource, "message: { role: 'user', text }");
 
       const islandBody = JSON.stringify({
-        sessionId: 'default',
         message: { role: 'user', text: 'hello from runtime test' },
       });
 
@@ -498,7 +497,7 @@ Deno.test({
       assertStringIncludes(defaultPostRes.headers.get('content-type') ?? '', 'text/event-stream');
 
       // F3 (real chain, no key): assistant.ts -> ai/ai.ts -> Anthropic provider must emit the
-      // actionable missing-key error (never bare "done", never unregistered provider, never #private error).
+      // safe error without internal diagnostics (never bare "done", never unregistered provider, never #private error).
       const noKeyEvents = parseSseEvents(defaultPostBody);
       const noKeyError = noKeyEvents.find((event) => event.type === 'error');
       assert(
@@ -509,8 +508,7 @@ Deno.test({
         noKeyEvents.some((event) => event.type === 'done'),
         `expected SSE done chunk after no-key error, got:\n${defaultPostBody}`,
       );
-      assertStringIncludes(noKeyError.error, 'ANTHROPIC_API_KEY');
-      assertStringIncludes(noKeyError.error, 'not set');
+      assertEquals(noKeyError.error, 'Chat failed. Check the server logs.');
       assertEquals(
         noKeyError.error.includes('No model provider registered'),
         false,
@@ -608,8 +606,8 @@ Deno.test({
         captureEvents.some((event) => event.type === 'done'),
         `expected SSE done chunk after capture-server 401, got:\n${capturePostBody}`,
       );
-      assertStringIncludes(captureError.error, '401');
-      assertStringIncludes(captureError.error, 'invalid x-api-key');
+      assertEquals(captureError.error, 'Chat failed. Check the server logs.');
+      assertEquals(capturePostBody.includes('invalid x-api-key'), false);
       assertEquals(
         capturePostBody.includes(dummyAnthropicApiKey),
         false,

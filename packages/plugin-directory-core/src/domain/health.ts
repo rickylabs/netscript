@@ -55,6 +55,12 @@ export type DirectoryHealthProbe = Readonly<{
   status: DirectoryHealthProbeStatus;
   /** Redacted human-readable summary with no secrets or distinguished names. */
   message: string;
+  /** Stable failure code for callers that need to distinguish authentication from read access. */
+  errorCode?: string;
+  /** Whether a rejected service-account bind caused this failure. */
+  bindRejected?: boolean;
+  /** Whether the adapter is suppressing further binds after a rejection. */
+  circuitOpen?: boolean;
   /** Optional probe duration in milliseconds. */
   latencyMs?: number;
 }>;
