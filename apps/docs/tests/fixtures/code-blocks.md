@@ -25,8 +25,8 @@ Every kind of code block on one page. The tests and the pictures use it.
 
 ```ts
 invite: baseContract
-  .route({ method: 'POST', path: '/members/invitations' })
-  .meta({ access: { authentication: 'none' } })
+  .meta(routeMeta({ method: 'POST', path: '/members/invitations' }))
+  .meta(accessMeta({ authentication: 'none' }))
   .errors({
     ALREADY_MEMBER: {
       status: 409,

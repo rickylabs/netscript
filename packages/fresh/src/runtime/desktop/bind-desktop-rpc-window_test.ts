@@ -244,7 +244,8 @@ Deno.test('procedure failures cross the Fresh binding as typed oRPC errors', asy
   assertInstanceOf(error, Error);
   assertInstanceOf(error, ORPCError);
   assertEquals(error.message, 'desktop procedure failed');
-  assertEquals(error.name, 'Error');
+  assertEquals(error.name, 'ORPCError');
+  assertEquals(error.code, 'BAD_REQUEST');
   assertEquals(typeof error.stack, 'string');
   await binding.close();
 });

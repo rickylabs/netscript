@@ -42,7 +42,10 @@ Deno.test('persistent repository translates only Prisma P2025 and rethrows other
 });
 
 Deno.test('generated CRUD contract retains the common 404 OpenAPI projection', () => {
-  assertStringIncludes(contractTemplate, "import { baseContract } from '@netscript/contracts';");
+  assertStringIncludes(
+    contractTemplate,
+    "import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';",
+  );
   assertStringIncludes(contractTemplate, 'createCrudContract({');
   assertStringIncludes(contractPrimitives, 'NOT_FOUND: {');
   assertStringIncludes(contractPrimitives, 'status: 404');
