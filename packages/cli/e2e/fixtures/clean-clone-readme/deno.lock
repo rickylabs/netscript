@@ -27,7 +27,8 @@
     "npm:@durable-streams/client@0.2.7": "0.2.7",
     "npm:@durable-streams/state@0.3.2": "0.3.2_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/tanstack-ai-transport@0.0.10": "0.0.10",
-    "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+client@2.5.0_@modelcontextprotocol+core@2.5.0_react@19.3.1_react-dom@19.3.1_zod@4.6.7",
+    "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7",
+    "npm:@modelcontextprotocol/server@2.6.0": "2.6.0",
     "npm:@openapi-spec/router@0.11.0": "0.11.0",
     "npm:@opentelemetry/api@^1.10.0": "1.10.0",
     "npm:@opentelemetry/instrumentation@0.302.0": "0.302.0_@opentelemetry+api@1.10.0",
@@ -35,6 +36,7 @@
     "npm:@orpc/client@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/contract@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/json-schema@2.0.0-beta.55": "2.0.0-beta.55",
+    "npm:@orpc/mcp@2.0.0-beta.55": "2.0.0-beta.55_@modelcontextprotocol+server@2.6.0",
     "npm:@orpc/openapi@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/opentelemetry@2.0.0-beta.55": "2.0.0-beta.55_@opentelemetry+api@1.10.0_@opentelemetry+instrumentation@0.302.0",
     "npm:@orpc/server@2.0.0-beta.55": "2.0.0-beta.55",
@@ -49,11 +51,11 @@
     "npm:@prisma/instrumentation-contract@^7.10.1": "7.10.1_@opentelemetry+api@1.10.0",
     "npm:@saga-bus/core@~0.2.2": "0.2.2_typescript@7.0.2",
     "npm:@tailwindcss/vite@^4.3.5": "4.3.5_vite@8.4.1_@types+node@26.6.12",
-    "npm:@tanstack/ai-anthropic@0.21.1": "0.21.1_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai-anthropic@0.21.1": "0.21.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0",
     "npm:@tanstack/ai-client@0.39.2": "0.39.2_@opentelemetry+api@1.10.0",
     "npm:@tanstack/ai-mcp@0.8.3": "0.8.3_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai-openai@0.29.1": "0.29.1_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai-preact@0.20.3": "0.20.3_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_preact@11.3.0_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai-openai@0.29.1": "0.29.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai-preact@0.20.3": "0.20.3_@tanstack+ai@0.68.0_preact@11.3.0_@opentelemetry+api@1.10.0",
     "npm:@tanstack/ai@0.68.0": "0.68.0_@opentelemetry+api@1.10.0",
     "npm:@tanstack/db@0.15.2": "0.15.2_typescript@7.0.2",
     "npm:@tanstack/preact-query@^5.108.4": "5.108.7_preact@11.3.0_preact-render-to-string@6.8.4",
@@ -360,14 +362,14 @@
         "@opentelemetry/api@1.10.0"
       ]
     },
-    "@better-auth/drizzle-adapter@1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.2__@better-fetch+fetch@1.3.3__@opentelemetry+api@1.10.0__better-call@1.4.6__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.2_@opentelemetry+api@1.10.0": {
+    "@better-auth/drizzle-adapter@1.7.30_@better-auth+core@1.7.30_@better-auth+utils@0.5.2_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-aj59o3KfdnzlgFpoCEg0cgLTCqxq0o5i9YGhjMb4d9csvCCxmIzO/4KA22d+qYtk4bFraFE4nscRQg1pcKbtWA==",
       "dependencies": [
         "@better-auth/core",
         "@better-auth/utils"
       ]
     },
-    "@better-auth/kysely-adapter@1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.2__@better-fetch+fetch@1.3.3__@opentelemetry+api@1.10.0__better-call@1.4.6__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.2_kysely@0.29.9_@opentelemetry+api@1.10.0": {
+    "@better-auth/kysely-adapter@1.7.30_@better-auth+core@1.7.30_@better-auth+utils@0.5.2_kysely@0.29.9_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-Nu/wJ0cWyzm6XNwlEJnyS8JkabwDGz5QAdXsxYcN3pUWZYYSLYI5pmeVpn32DS+0NTieachiaHYHNTQk9SjaMA==",
       "dependencies": [
         "@better-auth/core",
@@ -378,21 +380,21 @@
         "kysely"
       ]
     },
-    "@better-auth/memory-adapter@1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.2__@better-fetch+fetch@1.3.3__@opentelemetry+api@1.10.0__better-call@1.4.6__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.2_@opentelemetry+api@1.10.0": {
+    "@better-auth/memory-adapter@1.7.30_@better-auth+core@1.7.30_@better-auth+utils@0.5.2_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-0I1KKw0nISSo0W8lwMPdZf8dv13vQ1AKlwpwoB+1L6UOBG5YjXjD1blePFNB9KGYDQ+FqS1Xt9xHIG5QtrbcUg==",
       "dependencies": [
         "@better-auth/core",
         "@better-auth/utils"
       ]
     },
-    "@better-auth/mongo-adapter@1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.2__@better-fetch+fetch@1.3.3__@opentelemetry+api@1.10.0__better-call@1.4.6__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.2_@opentelemetry+api@1.10.0": {
+    "@better-auth/mongo-adapter@1.7.30_@better-auth+core@1.7.30_@better-auth+utils@0.5.2_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-ShSBIT0PtmjMql4HWtGB/QhwE16eF9fRb3bqXz7gCf5nHIh1Qd5Vq+NotMiHWP7m8Mdqy67ftUHcw2bi69MQ6w==",
       "dependencies": [
         "@better-auth/core",
         "@better-auth/utils"
       ]
     },
-    "@better-auth/prisma-adapter@1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.2__@better-fetch+fetch@1.3.3__@opentelemetry+api@1.10.0__better-call@1.4.6__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.2_@prisma+client@7.10.1_prisma@7.10.1_@opentelemetry+api@1.10.0": {
+    "@better-auth/prisma-adapter@1.7.30_@better-auth+core@1.7.30_@better-auth+utils@0.5.2_@prisma+client@7.10.1_prisma@7.10.1_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-PwdWdJrhe51dH5SX1h0LvLVMao9IXEfeXhGGCGmEk9cOTC9wCUT/N16xditxFDSnehkFIJoeyoy3dj3HFu2FwQ==",
       "dependencies": [
         "@better-auth/core",
@@ -405,7 +407,7 @@
         "prisma"
       ]
     },
-    "@better-auth/telemetry@1.7.30_@better-auth+core@1.7.30__@better-auth+utils@0.5.2__@better-fetch+fetch@1.3.3__@opentelemetry+api@1.10.0__better-call@1.4.6__jose@6.3.1__kysely@0.29.9__nanostores@1.5.5_@better-auth+utils@0.5.2_@better-fetch+fetch@1.3.3_@opentelemetry+api@1.10.0": {
+    "@better-auth/telemetry@1.7.30_@better-auth+core@1.7.30_@better-auth+utils@0.5.2_@better-fetch+fetch@1.3.3_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-lTHM9/lDjzJ8qXgYH6TxcrPJ0yPKOZuQxFwNjTt7aaKi6iv4yP7szc/tHycswieg+ePhiSjBkqmzJLI5QbGllA==",
       "dependencies": [
         "@better-auth/core",
@@ -500,7 +502,7 @@
     "@modelcontextprotocol/client@2.5.0": {
       "integrity": "sha512-timRBD/kfCcYsLoo8IVonaNJmMx5HHBe74gpdCqShZwykkW9XyhUXbvO6M6Fq1KYrs3bOnJ8VKw36hji8lSscQ==",
       "dependencies": [
-        "@modelcontextprotocol/core",
+        "@modelcontextprotocol/core@2.5.0",
         "@opentelemetry/api@1.9.1",
         "cross-spawn",
         "eventsource",
@@ -516,25 +518,32 @@
         "zod"
       ]
     },
-    "@modelcontextprotocol/ext-apps@2.0.4_@modelcontextprotocol+client@2.5.0_@modelcontextprotocol+core@2.5.0_react@19.3.1_react-dom@19.3.1_zod@4.6.7": {
+    "@modelcontextprotocol/core@2.6.0": {
+      "integrity": "sha512-FQ6rdYfD52Nn+wQCUYi+QpHNvFfiBobEcWyUYsWCo4gbmwHoaDwaTTjRQccRW7d4MtfQgdG1JlNlkGh5OzR5bA==",
+      "dependencies": [
+        "zod"
+      ]
+    },
+    "@modelcontextprotocol/ext-apps@2.0.4_@modelcontextprotocol+server@2.6.0_react@19.3.1_zod@4.6.7": {
       "integrity": "sha512-B+PcbuGiaf0e5I3uy4iO5tS3Abo+5w8JvZFzHMzQdq9yVwP836zJkw2+KCGOQ0r4TM1fuQi4JdnbuWjkS4aBvg==",
       "dependencies": [
         "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
+        "@modelcontextprotocol/server",
         "@standard-schema/spec",
         "react",
         "react-dom",
         "zod"
       ],
       "optionalPeers": [
+        "@modelcontextprotocol/server",
         "react",
         "react-dom"
       ]
     },
-    "@modelcontextprotocol/server@2.5.0": {
-      "integrity": "sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==",
+    "@modelcontextprotocol/server@2.6.0": {
+      "integrity": "sha512-pNAHpwuJ7EhB70XxG3EQOiRSe7/LMA70OaHzK38xnoUaSl/tVxTlqE2OR3fHDcwJsPyS6wNqLMlT4pvWiG7iFg==",
       "dependencies": [
-        "@modelcontextprotocol/core",
+        "@modelcontextprotocol/core@2.6.0",
         "@opentelemetry/api@1.9.1",
         "zod"
       ]
@@ -604,6 +613,19 @@
         "@orpc/server",
         "@orpc/shared",
         "@standard-schema/spec"
+      ]
+    },
+    "@orpc/mcp@2.0.0-beta.55_@modelcontextprotocol+server@2.6.0": {
+      "integrity": "sha512-OtaBp+Vqsx83wpUITERg8Ww8JrnR1YTqtnnUJsWwPEX/eutIyVi7JQchQDMLNCXuLOcm4/0HTqa1Xh1usQy9fA==",
+      "dependencies": [
+        "@modelcontextprotocol/server",
+        "@orpc/client",
+        "@orpc/contract",
+        "@orpc/json-schema",
+        "@orpc/openapi",
+        "@orpc/server",
+        "@orpc/shared",
+        "@standard-server/core"
       ]
     },
     "@orpc/openapi@2.0.0-beta.55": {
@@ -1183,7 +1205,7 @@
         "vite"
       ]
     },
-    "@tanstack/ai-anthropic@0.21.1_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_@opentelemetry+api@1.10.0": {
+    "@tanstack/ai-anthropic@0.21.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-Barggy99BMv2q7t6Qqhlbll5xQLULZus0estLqwCWJXHK0BIC0bgd2/gbE9Qal7I3esDqt0M5k3v86tkWkc9qQ==",
       "dependencies": [
         "@anthropic-ai/sdk",
@@ -1215,7 +1237,7 @@
       ],
       "bin": true
     },
-    "@tanstack/ai-openai@0.29.1_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_@opentelemetry+api@1.10.0": {
+    "@tanstack/ai-openai@0.29.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-K9pSPL22ML6VhXoGFjKRLzp2k5EZwIpLZTz+HYloEEqlBOf1ybb5SkA9iHgtUMOWwHhw8cRZT9L2jHBP41DxEw==",
       "dependencies": [
         "@tanstack/ai",
@@ -1224,7 +1246,7 @@
         "openai"
       ]
     },
-    "@tanstack/ai-preact@0.20.3_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_preact@11.3.0_@opentelemetry+api@1.10.0": {
+    "@tanstack/ai-preact@0.20.3_@tanstack+ai@0.68.0_preact@11.3.0_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-8PD6bKfnwEigpW18tqZoP0zONMrihM7DKdGqVbanTDUNardMNH7ix0Mlq9voadwwB4YcFqPBysEh83Mbuss/LQ==",
       "dependencies": [
         "@tanstack/ai",
@@ -1270,7 +1292,7 @@
       "integrity": "sha512-6T5Yop/793YI+H+5J8Hsyj4kCih9sl4t3ElLgKioW5hk3ocn+ZdSJ94tT7vL7uabxSugWYBZlOTMPzEw2puvQw==",
       "bin": true
     },
-    "@tanstack/openai-base@0.13.1_@tanstack+ai@0.68.0__@opentelemetry+api@1.10.0_@opentelemetry+api@1.10.0": {
+    "@tanstack/openai-base@0.13.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-TDqq3uR+jYKDqZ+VBLHUBitn88R/MgrvnqR3ID8G47pe816AjzrEzfvWxd/8Wjkl7XgHaRaidYlCYZ1q2Cw4yg==",
       "dependencies": [
         "@tanstack/ai",
@@ -3389,10 +3411,12 @@
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
+          "npm:@modelcontextprotocol/server@2.6.0",
           "npm:@openapi-spec/router@0.11.0",
           "npm:@orpc/client@2.0.0-beta.55",
           "npm:@orpc/contract@2.0.0-beta.55",
           "npm:@orpc/json-schema@2.0.0-beta.55",
+          "npm:@orpc/mcp@2.0.0-beta.55",
           "npm:@orpc/openapi@2.0.0-beta.55",
           "npm:@orpc/server@2.0.0-beta.55",
           "npm:@orpc/shared@2.0.0-beta.55",
@@ -3402,10 +3426,12 @@
         ],
         "packageJson": {
           "dependencies": [
+            "npm:@modelcontextprotocol/server@2.6.0",
             "npm:@openapi-spec/router@0.11.0",
             "npm:@orpc/client@2.0.0-beta.55",
             "npm:@orpc/contract@2.0.0-beta.55",
             "npm:@orpc/json-schema@2.0.0-beta.55",
+            "npm:@orpc/mcp@2.0.0-beta.55",
             "npm:@orpc/openapi@2.0.0-beta.55",
             "npm:@orpc/server@2.0.0-beta.55",
             "npm:@orpc/shared@2.0.0-beta.55",

@@ -14,6 +14,7 @@ authentication and command execution.
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
 | `@netscript/service` | `./mod.ts` | Full service surface: [builder and presets](#builder-and-presets), [health](#health-primitives), [handlers](#rpc-openapi-and-docs-handlers), [limits](#request-body-limit) and types. |
+| `@netscript/service/mcp` | `./src/mcp/mod.ts` | [Register service procedures as MCP tools](#mcp-tools). |
 | `@netscript/service/auth` | `./src/auth/mod.ts` | [Service authentication and authorization handlers](#netscriptserviceauth-surface). |
 | `@netscript/service/rate-limit` | `./src/rate-limit/mod.ts` | [Route quotas, atomic stores, and trusted client-address resolution](#rate-limits-and-client-addresses). |
 | `@netscript/service/rpc-path` | `./src/primitives/rpc-path.ts` | Type-safe RPC route mapping utilities. |
@@ -133,6 +134,31 @@ operation and projects access as follows:
 
 The generated `bearerAuth` component uses HTTP bearer authentication. Optional access stays visible
 in the generated specification even though the contract authorizer rejects it at construction.
+
+## MCP tools
+
+Import `createServiceMcpRegistrar` from `@netscript/service/mcp`. Mark the procedures you want to
+expose with `.meta(mcpMeta({ enabled: true }))` from `@netscript/contracts/mcp`. Start the service,
+then call `await createServiceMcpRegistrar(started).register(server)` with an MCP server from
+`@modelcontextprotocol/server`. Your application owns the server, transport and shutdown.
+
+The registrar uses the service's canonical router. It excludes internal and optional-authentication
+procedures and skips deprecated procedures unless you allow them. A bare `mcp.tool()` declaration
+does not enable a tool. The registrar validates lazy branches and checks names for collisions before
+installing any tools. Use `toolPrefix` to distinguish services that share one server.
+
+Pass `{ context: () => ({ headers }) }` as the second argument to `register` to supply credentials
+for a call. Derive those headers from the current request. Keep private credentials out of tool
+metadata. `createNetScriptMcpFilter` checks catalog visibility. Setting
+`filterToolsForPrincipal: true` and supplying a `principal` snapshot restricts the catalog to
+matching roles and scopes. Create a separate registrar per snapshot. The service still checks
+credentials and permissions for each invocation.
+
+`MCP_DEFAULTS` sets a 64 KiB text limit and a 160 KiB limit for a complete result, including its
+structured copy. A contract can lower `maxResultBytes` or `maxProgressEvents`. A streaming tool
+must yield at least one value. Its final value becomes the result. The server counts each yield
+toward the 256-event default even when the caller requests no progress. Binary output requires
+`allowBinaryResults: true` and shares one 256 KiB budget across nested blobs.
 
 ## Request-body limit
 

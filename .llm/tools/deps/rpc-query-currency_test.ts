@@ -9,6 +9,7 @@ Deno.test('RPC and query dependencies use the cut-over releases', async () => {
       'client',
       'contract',
       'json-schema',
+      'mcp',
       'openapi',
       'opentelemetry',
       'server',
