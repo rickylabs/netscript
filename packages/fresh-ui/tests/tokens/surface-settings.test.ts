@@ -463,13 +463,17 @@ Deno.test('a role belongs to the grays of a theme by its name and its color', ()
   assertEquals(gray('tabs-track', tint), true);
   assertEquals(gray('selected', tint), false);
   assertEquals(gray('selected'), true);
-  assertEquals(['slate-7', 'ns-red-12', 'chart-3', 'kpi-bg-1', 'card'].map(isRampStep), [
-    true,
-    true,
-    false,
-    false,
-    false,
-  ]);
+  assertEquals(
+    ['slate-7', 'ns-red-12', 'chart-3', 'kpi-bg-1', 'aurora-1', 'card'].map(isRampStep),
+    [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ],
+  );
 });
 
 Deno.test('colors that the application adds to the stylesheet stay as they are', async () => {

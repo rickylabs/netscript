@@ -2,7 +2,7 @@ import { define } from '@app/utils.ts';
 import { appTheme } from '@app/lib/theme.ts';
 
 const THEME_INIT_SCRIPT =
-  `(function(){var t;try{t=localStorage.getItem('ns-theme')}catch(e){}if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}document.documentElement.setAttribute('data-scheme',t)})()`;
+  `(function(){var r=document.documentElement,t,d=r.getAttribute('data-default-scheme');try{t=localStorage.getItem('ns-theme')}catch(e){}if(t!=='light'&&t!=='dark'){t=t!=='system'&&(d==='light'||d==='dark')?d:matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}r.setAttribute('data-scheme',t)})()`;
 
 export default define.page(function AppShell({ Component, state }) {
   const { preset, fontImports, previewStylesheet } = state.themePreview ?? appTheme();
@@ -10,7 +10,8 @@ export default define.page(function AppShell({ Component, state }) {
     <html
       lang='en'
       data-theme={preset.language}
-      data-scheme='dark'
+      data-scheme={preset.scheme ?? 'dark'}
+      data-default-scheme={preset.scheme}
       data-density={preset.density}
       data-flavor={preset.flavor ?? undefined}
     >

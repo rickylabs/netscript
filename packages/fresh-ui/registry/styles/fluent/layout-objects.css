@@ -9,7 +9,7 @@
     var(--ns-fluent-wallpaper-base, var(--ns-bg)), var(--ns-fluent-wallpaper-blue, var(--ns-bg)));
 
   & > .ns-dashboard__topbar {
-    background: var(--ns-mica);
+    background: var(--ns-area-bg, var(--ns-mica));
     backdrop-filter: blur(var(--ns-space-5));
     border: 0;
   }
@@ -22,7 +22,7 @@
   @media (min-width: 1025px) {
     --ns-topbar-height: var(--ns-space-12);
     & > .ns-dashboard__sidebar {
-      background: transparent;
+      background: var(--ns-area-bg, transparent);
       border: 0;
     }
     & .ns-dashboard__sidebar-header {

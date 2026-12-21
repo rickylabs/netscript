@@ -4,23 +4,30 @@ import { scanAppRegionConflicts } from './app-css-conflicts.ts';
 import {
   collectReferencedCustomProps,
   hexOf,
+  oklchCssOf,
   resolveCssColorExpression,
   sourceOver,
   type VarResolutionBudget,
 } from './color-math.ts';
-import { evaluateGeneratedMatrix, type ResolvedSchemeMap } from './css-cascade.ts';
+import {
+  evaluateAreaMatrix,
+  evaluateGeneratedMatrix,
+  type ResolvedSchemeMap,
+} from './css-cascade.ts';
 import {
   resolveActivePresetContext,
   type SegmentedTokensCss,
   segmentTokensCss,
 } from './generated-blocks.ts';
-import type {
-  CheckTokensCssContrastOptions,
-  CssContrastFailure,
-  CssContrastMeasurement,
-  CssTokenContrastReport,
-  CssTokenScheme,
-  GeneratedCssRule,
+import {
+  type CheckTokensCssContrastOptions,
+  type CssContrastFailure,
+  type CssContrastMeasurement,
+  type CssTokenContrastReport,
+  type CssTokenScheme,
+  type GeneratedCssRule,
+  THEME_AREA_NAMES,
+  type ThemeAreaName,
 } from './theme-contract.ts';
 
 const PACK_PREFIXES = [
@@ -98,9 +105,84 @@ function unresolvableReason(
   return `cannot resolve --ns-${role} ("${raw}")${where}`;
 }
 
-function snapshotSignature(scheme: CssTokenScheme, map: ResolvedSchemeMap): string {
+function snapshotSignature(
+  scheme: CssTokenScheme,
+  map: ResolvedSchemeMap,
+  area?: ThemeAreaName,
+): string {
   const entries = Object.entries(map.nsTokens).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  return `${scheme}|${entries.map(([k, v]) => `${k}=${v}`).join(';')}`;
+  return `${area ?? 'root'}|${scheme}|${entries.map(([k, v]) => `${k}=${v}`).join(';')}`;
+}
+
+/**
+ * Overlay area declarations onto a resolved root map following CSS custom-property inheritance:
+ * properties not re-declared in the area keep the computed value they resolved to on `:root`, even
+ * if their original expression referenced a property that the area later overrode.
+ */
+function overlayAreaMap(
+  rootMap: ResolvedSchemeMap,
+  areaMap: ResolvedSchemeMap,
+  scheme: CssTokenScheme,
+): ResolvedSchemeMap {
+  const overridden = new Set(Object.keys(areaMap.customProps));
+  if (overridden.size === 0) return rootMap;
+
+  // Build reverse dependency graph over root declarations to find root props that depend on any
+  // overridden prop; those must freeze at their computed root value if the area did not redeclare them.
+  const reverse = new Map<string, string[]>();
+  for (const [prop, value] of Object.entries(rootMap.customProps)) {
+    if (!value.includes('var(')) continue;
+    for (const ref of collectReferencedCustomProps(value)) {
+      let list = reverse.get(ref);
+      if (!list) {
+        list = [];
+        reverse.set(ref, list);
+      }
+      list.push(prop);
+    }
+  }
+  const affected = new Set<string>();
+  const queue = [...overridden];
+  while (queue.length > 0) {
+    const prop = queue.pop()!;
+    for (const dependent of reverse.get(prop) ?? []) {
+      if (!affected.has(dependent)) {
+        affected.add(dependent);
+        queue.push(dependent);
+      }
+    }
+  }
+
+  const rootMemo = new Map<string, Color | null>();
+  const nsTokens: Record<string, string> = {};
+  const customProps: Record<string, string> = {};
+  const selectors: Record<string, string> = {};
+
+  for (const [role, value] of Object.entries(rootMap.nsTokens)) {
+    const prop = `--ns-${role}`;
+    if (prop in areaMap.customProps) continue;
+    let effective = value;
+    if (affected.has(prop)) {
+      const resolved = resolveCssColorExpression(
+        value,
+        rootMap.customProps,
+        scheme,
+        new Set(),
+        rootMemo,
+      );
+      if (resolved) effective = oklchCssOf(resolved);
+    }
+    nsTokens[role] = effective;
+    customProps[prop] = effective;
+    selectors[prop] = rootMap.selectors[prop];
+  }
+  for (const [role, value] of Object.entries(areaMap.nsTokens)) {
+    const prop = `--ns-${role}`;
+    nsTokens[role] = value;
+    customProps[prop] = value;
+    selectors[prop] = areaMap.selectors[prop];
+  }
+  return { nsTokens, customProps, selectors };
 }
 
 /**
@@ -132,10 +214,11 @@ export function checkSegmentedTokensCssContrast(
   const passResultIndex = new Map<string, number>();
 
   const recordFailure = (entry: CssContrastMeasurement): void => {
-    const key = `${entry.scheme}/${entry.pair}/${entry.reason ?? ''}`;
+    const scope = entry.area ?? 'root';
+    const key = `${scope}/${entry.scheme}/${entry.pair}/${entry.reason ?? ''}`;
     if (failedKeys.has(key)) return;
     failedKeys.add(key);
-    const pairKey = `${entry.scheme}/${entry.pair}`;
+    const pairKey = `${scope}/${entry.scheme}/${entry.pair}`;
     const existingPassIdx = passResultIndex.get(pairKey);
     if (existingPassIdx !== undefined) {
       // Replace an earlier passing measurement from another matrix cell with this failure.
@@ -146,6 +229,7 @@ export function checkSegmentedTokensCssContrast(
     }
     failures.push({
       scheme: entry.scheme,
+      ...(entry.area ? { area: entry.area } : {}),
       pair: entry.pair,
       foregroundRole: entry.foregroundRole,
       backgroundRole: entry.backgroundRole,
@@ -198,7 +282,14 @@ export function checkSegmentedTokensCssContrast(
   const evaluatedSnapshots = new Set<string>();
   const failedPairs = new Set<string>();
 
-  const evaluateMap = (scheme: CssTokenScheme, map: ResolvedSchemeMap, cellLabel: string): void => {
+  const evaluateMap = (
+    scheme: CssTokenScheme,
+    map: ResolvedSchemeMap,
+    cellLabel: string,
+    area?: ThemeAreaName,
+  ): void => {
+    const scope = area ?? 'root';
+    const areaTag = area ? { area } : {};
     const tokens = map.nsTokens;
     const customProps = map.customProps;
     const selectors = map.selectors;
@@ -245,6 +336,7 @@ export function checkSegmentedTokensCssContrast(
         }"`;
       recordFailure({
         scheme,
+        ...areaTag,
         pair: 'fg/bg',
         foregroundRole: 'fg',
         backgroundRole: 'bg',
@@ -293,9 +385,10 @@ export function checkSegmentedTokensCssContrast(
               : unresolvableReason(backgroundRole, bgExpr, selectors[`--ns-${backgroundRole}`]),
           );
         }
-        failedPairs.add(`${scheme}/${pair}`);
+        failedPairs.add(`${scope}/${scheme}/${pair}`);
         recordFailure({
           scheme,
+          ...areaTag,
           pair,
           foregroundRole,
           backgroundRole,
@@ -315,6 +408,7 @@ export function checkSegmentedTokensCssContrast(
       const passed = ratio >= minimum;
       const entry: CssContrastMeasurement = {
         scheme,
+        ...areaTag,
         pair,
         foregroundRole,
         backgroundRole,
@@ -325,24 +419,30 @@ export function checkSegmentedTokensCssContrast(
         passed,
       };
       if (passed) {
-        const passKey = `${scheme}/${pair}`;
+        const passKey = `${scope}/${scheme}/${pair}`;
         if (!failedPairs.has(passKey) && !passResultIndex.has(passKey)) {
           passResultIndex.set(passKey, results.length);
           results.push(entry);
         }
       } else {
-        failedPairs.add(`${scheme}/${pair}`);
+        failedPairs.add(`${scope}/${scheme}/${pair}`);
         recordFailure(entry);
       }
     };
 
+    const fgGrounds = area === 'topbar'
+      ? ['bg', 'surface', 'card', 'topbar-bg']
+      : ['bg', 'surface', 'card'];
+    const mutedGrounds = area === 'topbar'
+      ? ['bg', 'surface', 'card', 'muted', 'topbar-bg']
+      : ['bg', 'surface', 'card', 'muted'];
     if (tokens.fg !== undefined) {
-      for (const bg of ['bg', 'surface', 'card']) {
+      for (const bg of fgGrounds) {
         if (tokens[bg] !== undefined) measurePair('fg', bg, TEXT_CONTRAST_MINIMUM);
       }
     }
     if (tokens['muted-fg'] !== undefined) {
-      for (const bg of ['bg', 'surface', 'card', 'muted']) {
+      for (const bg of mutedGrounds) {
         if (tokens[bg] !== undefined) measurePair('muted-fg', bg, TEXT_CONTRAST_MINIMUM);
       }
     }
@@ -366,6 +466,7 @@ export function checkSegmentedTokensCssContrast(
     if (tokens.ring === undefined) {
       recordFailure({
         scheme,
+        ...areaTag,
         pair: 'ring/bg',
         foregroundRole: 'ring',
         backgroundRole: 'bg',
@@ -377,7 +478,7 @@ export function checkSegmentedTokensCssContrast(
         reason: `cannot resolve --ns-ring ("(missing)") (${cellLabel})`,
       });
     } else {
-      for (const bg of ['bg', 'surface', 'card']) {
+      for (const bg of fgGrounds) {
         if (tokens[bg] !== undefined) measurePair('ring', bg, CONTROL_CONTRAST_MINIMUM);
       }
     }
@@ -389,6 +490,16 @@ export function checkSegmentedTokensCssContrast(
       if (evaluatedSnapshots.has(sig)) continue;
       evaluatedSnapshots.add(sig);
       evaluateMap(cell.effectiveScheme, cell.map, cell.label);
+    }
+    for (const area of THEME_AREA_NAMES) {
+      const areaCells = evaluateAreaMatrix(segmented.generatedRules, context, area);
+      for (const cell of areaCells) {
+        const overlaid = overlayAreaMap(cell.map, cell.areaMap, cell.effectiveScheme);
+        const sig = snapshotSignature(cell.effectiveScheme, overlaid, area);
+        if (evaluatedSnapshots.has(sig)) continue;
+        evaluatedSnapshots.add(sig);
+        evaluateMap(cell.effectiveScheme, overlaid, `${cell.label}, area=${area}`, area);
+      }
     }
   } else if (segmented.violations.length === 0 && !presetViolation) {
     // Empty stylesheet with no generated rules -> fail closed on missing ground.
@@ -433,10 +544,16 @@ export function checkSegmentedTokensCssContrast(
 /** Throw a clear, actionable diagnostic when `checkTokensCssContrast` reports any AA failure. */
 export function assertTokensCssContrast(report: CssTokenContrastReport): void {
   if (report.failures.length === 0) return;
+  const label = (failure: CssContrastFailure): string =>
+    failure.area
+      ? `${failure.scheme} ${failure.area === 'topbar' ? 'top bar' : failure.area}`
+      : failure.scheme;
   const details = report.failures.slice(0, 12).map((failure) =>
     failure.reason
-      ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
-      : `  - [${failure.scheme}] --ns-${failure.foregroundRole} (${failure.foreground}) on --ns-${failure.backgroundRole} (${failure.background}): ${
+      ? `  - [${label(failure)}] ${failure.pair}: ${failure.reason}`
+      : `  - [${
+        label(failure)
+      }] --ns-${failure.foregroundRole} (${failure.foreground}) on --ns-${failure.backgroundRole} (${failure.background}): ${
         failure.ratio.toFixed(2)
       }:1 < ${failure.minimum}:1`
   );

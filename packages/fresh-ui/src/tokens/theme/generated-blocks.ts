@@ -287,7 +287,7 @@ export function resolveActivePresetContext(
     let lightSelectors: readonly string[] | undefined;
     let darkSelectors: readonly string[] | undefined;
     for (const rule of generatedRules) {
-      if (rule.supportsLayer) continue;
+      if (rule.supportsLayer || rule.area) continue;
       for (const parsed of rule.parsedSelectors) {
         if (parsed.theme !== language || parsed.flavor !== flavor) continue;
         if (!lightSelectors && parsed.notSchemeDark) lightSelectors = rule.selectors;
@@ -327,7 +327,7 @@ export function resolveActivePresetContext(
     }
   >();
   for (const rule of generatedRules) {
-    if (rule.supportsLayer) continue;
+    if (rule.supportsLayer || rule.area) continue;
     if (!rule.parsedSelectors.some((parsed) => parsed.isRoot)) continue;
     // Within one rule, prefer an explicit flavored preset selector over its unflavored fallback alias.
     const ruleCandidates = rule.parsedSelectors.filter((parsed) =>

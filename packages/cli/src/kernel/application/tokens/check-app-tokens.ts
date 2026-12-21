@@ -44,10 +44,14 @@ export function formatTokenContrastFailures(
     headline =
       `Token contrast check failed for ${target}: ${unverifiedCount} item(s) could not be verified (${report.checks} checked).`;
   }
+  const label = (failure: CssTokenContrastReport['failures'][number]): string =>
+    failure.area
+      ? `${failure.scheme} ${failure.area === 'topbar' ? 'top bar' : failure.area}`
+      : failure.scheme;
   const lines = report.failures.map((failure) =>
     failure.reason
-      ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
-      : `  - [${failure.scheme}] ${failure.pair}: ${
+      ? `  - [${label(failure)}] ${failure.pair}: ${failure.reason}`
+      : `  - [${label(failure)}] ${failure.pair}: ${
         failure.ratio.toFixed(2)
       }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`
   );

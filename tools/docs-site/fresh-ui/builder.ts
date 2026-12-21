@@ -1,13 +1,8 @@
-import { docsScheme, fromPreview, reference } from './component-frame.ts';
+import { fromPreview, reference } from './component-frame.ts';
 import type {
   ThemeSettingName,
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import {
-  THEME_GRAY_NAMES,
-  THEME_GROUND_PRESETS,
-  THEME_TINT_LEVELS,
-} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import type { BrandOutcome } from './brand.ts';
 import { narrowLayout } from './builder-narrow.ts';
 import { settingsPanel } from './builder-panel.ts';
@@ -20,21 +15,13 @@ import {
   redo,
   sameLook,
   type ShownValue,
-  shuffle,
   startHistory,
   switchTheme,
   undo,
   withFonts,
   withSetting,
 } from './builder-state.ts';
-import {
-  BRAND_CHOICES,
-  DEFAULT_ICON_LIBRARY,
-  DEFAULT_PRESET,
-  DEFAULT_SCREEN,
-  DEFAULT_STYLE,
-  ICON_LIBRARIES,
-} from './catalog.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN, DEFAULT_STYLE } from './catalog.ts';
 import {
   FONT_PAIRS,
   FONT_SETTINGS,
@@ -45,8 +32,9 @@ import {
 
 const FACETS = ['accent', 'radius', 'density'] as const;
 const SURFACES = ['gray', 'tint', 'ground'] as const;
+const AREAS = ['sidebar', 'topbar'] as const;
 /** Settings with one radio button for each value. */
-const OWN_VALUES = [...SURFACES, ...FONT_SETTINGS] as const;
+const OWN_VALUES = [...SURFACES, ...AREAS, 'errors', 'scheme', ...FONT_SETTINGS] as const;
 const FROM_THEME = 'Theme default';
 /**
  * The theme builder. Every theme, its code and its facets live in the static page, so a visit and
@@ -80,7 +68,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let waiting = true;
   let use = 'new';
   let explicitScheme: 'light' | 'dark' | undefined;
-  const scheme = (): 'light' | 'dark' => explicitScheme ?? docsScheme();
+  const device = matchMedia('(prefers-color-scheme: dark)');
+  const scheme = (): 'light' | 'dark' => {
+    const { scheme: first } = history.look.settings;
+    return explicitScheme ??
+      (first === 'light' || first === 'dark' ? first : device.matches ? 'dark' : 'light');
+  };
   /** A message stays until the next change, and at most some seconds. */
   let hiding: ReturnType<typeof setTimeout> | undefined;
   const say = (message: string, time = 8_000, link?: HTMLAnchorElement): void => {
@@ -104,8 +97,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const themeColor = (theme: string, name: 'primary' | 'primary-dark'): string =>
     card(theme).dataset[name === 'primary' ? 'primary' : 'primaryDark']!;
   const iconsOf = (look: Look): string => look.settings.icons ?? DEFAULT_ICON_LIBRARY;
-  /** The settings that change the stylesheet: all but the icons. */
-  const styleOf = ({ settings: { icons: _icons, ...style } }: Look): ThemeSettings => style;
+  /** The settings that change the stylesheet: all but the icons and the start mode. */
+  const styleOf = (
+    { settings: { icons: _icons, scheme: _scheme, ...style } }: Look,
+  ): ThemeSettings => style;
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
 
   let jsonLink: ((code: string) => string) | undefined;
@@ -146,12 +141,15 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let checked: { readonly key: string; readonly outcome: BrandOutcome } | undefined;
   const keyOf = (look: Look): string => JSON.stringify([look.theme, styleOf(look)]);
   /** The value of a theme for a setting without its own one. */
-  const ofTheme = (theme: string, name: typeof OWN_VALUES[number]): string =>
-    card(theme).getAttribute(`data-${name}`)!;
-  /** What a setting shows now. The icons do not depend on the theme. */
+  const ofTheme = (
+    theme: string,
+    name: typeof SURFACES[number] | FontSettingName,
+  ): string => card(theme).getAttribute(`data-${name}`)!;
+  /** What a setting shows now. Without an own value, some have none that another theme could take. */
   const shown: ShownValue = (name) => {
-    if (name === 'icons') return undefined;
     const { look } = history;
+    if (name === 'icons' || name === 'scheme' || name === 'errors') return undefined;
+    if (name === 'sidebar' || name === 'topbar') return look.settings[name];
     if (name === 'tint' && look.settings.gray) return look.settings.tint ?? INITIAL_VALUES.tint;
     if (FONT_SETTINGS.includes(name as FontSettingName)) {
       return fontInUse(
@@ -250,6 +248,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         }
         q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
       }
+      const { error, errorDark } = card(theme).dataset;
+      const [own, ofCard] = scheme() === 'dark'
+        ? [outcome?.darkError, errorDark]
+        : [outcome?.lightError, error];
+      const errorColor = own ?? ofCard!;
+      q<HTMLElement>('[data-error-chip]').style.setProperty('--chip', errorColor);
+      root.style.setProperty('--error-choice', errorColor);
     }
     return { css, settings: own };
   };
@@ -339,6 +344,18 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     q('[data-gray-own]').toggleAttribute('data-chosen', !named && !!look.settings.gray);
     q<HTMLElement>('[data-no-tint]').hidden = chroma !== '0';
   };
+  /** The sidebar, the top bar, the error color and the start mode. The pictures have the theme's colors. */
+  const showAreas = (look: Look): void => {
+    for (const name of [...AREAS, 'errors', 'scheme'] as const) showOwn(look, name);
+    const colors = card(look.theme).parentElement!.querySelector<HTMLElement>('.ns-thumb')!.style;
+    for (const part of all('[data-area-colors], [data-area-chip]')) {
+      part.style.cssText = colors.cssText;
+    }
+    for (const name of AREAS) {
+      q<HTMLElement>(`[data-area-chip][data-area="${name}"]`).dataset.value = look.settings[name] ??
+        'theme';
+    }
+  };
 
   /** Show which settings differ from the theme, in their rows and in the header of their group. */
   const showChanges = (look: Look): void => {
@@ -364,7 +381,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           .filter(Boolean).join(', '),
       );
     }
-    const { primary, 'primary-dark': dark, gray, tint, ground } = look.settings;
+    const { primary, 'primary-dark': dark, gray, tint, ground, sidebar, topbar, errors } =
+      look.settings;
+    const mode = look.settings.scheme;
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
     const picture = card(look.theme).parentElement!.querySelector('.ns-thumb')!.cloneNode(true);
     q('.ns-theme-link > .ns-thumb').replaceWith(picture);
@@ -375,6 +394,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         gray ? `${current('gray')} gray` : '',
         tint ? `${current('tint')} tint` : '',
         ground ? `${current('ground')} page` : '',
+        sidebar ? `${current('sidebar')} sidebar` : '',
+        topbar ? `${current('topbar')} top bar` : '',
+        errors ? `${current('errors')} errors` : '',
+        mode ? `Start mode: ${current('scheme')}` : '',
       ].filter(Boolean).join(', ') || FROM_THEME,
     );
     text('[data-group-values="fonts"]', ownFonts(look) || FROM_THEME);
@@ -398,7 +421,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const icons = iconsOf(look);
     const custom = icons !== DEFAULT_ICON_LIBRARY;
     let own: { readonly code: string; readonly config: string } | undefined;
-    if (custom || Object.keys(color.settings).length) {
+    const extra = { ...(look.settings.scheme ? { scheme: look.settings.scheme } : {}) };
+    if (custom || Object.keys({ ...color.settings, ...extra }).length) {
       const module = await import('./preset.ts').catch(() => undefined);
       if (id !== renders) return;
       if (!module) {
@@ -408,7 +432,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         await sync();
         throw new Error(status.dataset.noCode);
       }
-      own = module.writeChoice(look.theme, { ...color.settings, icons });
+      own = module.writeChoice(look.theme, { ...color.settings, ...extra, icons });
     }
     written = history;
     const selected = card(look.theme);
@@ -431,10 +455,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       input.checked = input.value === color.settings.primary;
     }
     showSurfaces(look);
+    showAreas(look);
+    if (checked) colorPanel!.showSamples(root, checked.outcome, scheme());
     showFonts(look);
     showChoice('icons', icons);
     showChoice('screen', screen);
-    showChoice('scheme', scheme());
+    showChoice('mode', scheme());
     root.dataset.scheme = scheme();
     showChanges(look);
     const state = stateOf(look);
@@ -504,7 +530,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           OWN_VALUES.filter((name) => history.look.settings[name]).map((name) =>
             `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
           ).join('')
-        }Icons: ${iconLabel(iconsOf(history.look))}${
+        }${checked?.outcome.errorWarning ?? ''} Icons: ${iconLabel(iconsOf(history.look))}${
           iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
         }.`,
       );
@@ -526,22 +552,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     changeSetting(history.look, name, value, locks, shown);
   const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
   const takeShuffle = (): void => {
-    const choices = {
-      themes: themes.map(({ value }) => value),
-      colors: BRAND_CHOICES.map(({ color }) => color),
-      grays: THEME_GRAY_NAMES,
-      tints: THEME_TINT_LEVELS,
-      grounds: THEME_GROUND_PRESETS,
-      fonts: FONT_PAIRS,
-      icons: ICON_LIBRARIES.map(({ id }) => id),
-    };
-    let look = history.look;
-    // With many locks a random result can be the present look, so shuffle tries again.
-    for (let round = 0; round < 40 && sameLook(look, history.look); round++) {
-      look = shuffle(history.look, locks, choices, shown);
-    }
-    say(sameLook(look, history.look) ? 'Shuffle found nothing to change with these locks.' : '');
-    apply(look);
+    const current = history;
+    import('./builder-shuffle.ts').then(({ shuffledLook }) => {
+      if (current !== history) return;
+      const look = shuffledLook(history.look, locks, shown, themes.map(({ value }) => value));
+      say(look === history.look ? 'Shuffle found nothing to change with these locks.' : '');
+      apply(look);
+    }).catch(fail);
   };
   const showLocks = (): void => {
     for (const button of all('[data-lock]')) {
@@ -588,11 +605,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (name === 'theme') takeTheme(value);
     else if (name === 'pair') apply(withFonts(history.look, FONT_PAIRS[Number(value)]));
     else if (['primary', ...OWN_VALUES, 'icons'].includes(name)) {
+      // The preview shows the mode that a new visitor sees.
+      if (name === 'scheme') explicitScheme = undefined;
       apply(change(name as ThemeSettingName, value));
     } else if (name === 'screen') {
       screen = value;
       update();
-    } else if (name === 'scheme') takeScheme(value as 'light' | 'dark');
+    } else if (name === 'mode') takeScheme(value as 'light' | 'dark');
     else if (name === 'width') root.dataset.width = value;
     else if (name === 'use') takeUse(value);
     else if ((FACETS as readonly string[]).includes(name)) {
@@ -623,9 +642,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       update();
     }
   });
-  new MutationObserver(() => {
-    if (!explicitScheme) update();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
+  device.addEventListener('change', () => {
+    if (!explicitScheme && !history.look.settings.scheme) update();
+  });
 
   /** Reading another way to write a color loads the color module. The last entry of a field counts. */
   const entries = { primary: 0, 'primary-dark': 0 };
@@ -713,6 +732,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         : `${title} locked. Shuffle and another theme keep this value.`,
       3_000,
     );
+  });
+  onClick('[data-use-errors]', (button) => {
+    const errors = checked?.outcome.suggestedErrors;
+    if (!errors) return;
+    apply(change('errors', errors));
+    colorField(button.dataset.useErrors === 'primary-dark' ? 'primary-dark' : 'primary').focus();
   });
   onClick('[data-shuffle]', takeShuffle);
   onClick('[data-undo]', () => step(undo));
