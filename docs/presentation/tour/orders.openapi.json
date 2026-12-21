@@ -8,21 +8,305 @@
       "url": "/api"
     }
   ],
-  "openapi": "3.1.1",
+  "openapi": "3.2.0",
+  "components": {
+    "schemas": {
+      "UndefinedError": {
+        "title": "UndefinedError",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": false
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {}
+        },
+        "required": [
+          "defined",
+          "code",
+          "message"
+        ]
+      },
+      "NotFound": {
+        "title": "NOT_FOUND",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true
+          },
+          "code": {
+            "const": "NOT_FOUND"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "resourceType": {
+                "type": "string",
+                "description": "Type of resource"
+              },
+              "resourceId": {
+                "description": "Resource identifier",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "resourceType",
+              "resourceId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "message",
+          "data"
+        ]
+      },
+      "ValidationError": {
+        "title": "VALIDATION_ERROR",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true
+          },
+          "code": {
+            "const": "VALIDATION_ERROR"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "formErrors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Form-level errors"
+              },
+              "fieldErrors": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "description": "Field-level errors"
+              }
+            },
+            "required": [
+              "formErrors",
+              "fieldErrors"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "message",
+          "data"
+        ]
+      },
+      "Unauthorized": {
+        "title": "UNAUTHORIZED",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true
+          },
+          "code": {
+            "const": "UNAUTHORIZED"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "missing_token",
+                  "invalid_token",
+                  "expired_token"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "message",
+          "data"
+        ]
+      },
+      "Forbidden": {
+        "title": "FORBIDDEN",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true
+          },
+          "code": {
+            "const": "FORBIDDEN"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "requiredRole": {
+                "description": "Required role for this action",
+                "type": "string"
+              },
+              "userRole": {
+                "description": "Current user role",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "message",
+          "data"
+        ]
+      },
+      "RateLimited": {
+        "title": "RATE_LIMITED",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true
+          },
+          "code": {
+            "const": "RATE_LIMITED"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "retryAfter": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "Seconds to wait before retrying"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Rate limit threshold"
+              }
+            },
+            "required": [
+              "retryAfter",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "message",
+          "data"
+        ]
+      },
+      "ServiceUnavailable": {
+        "title": "SERVICE_UNAVAILABLE",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true
+          },
+          "code": {
+            "const": "SERVICE_UNAVAILABLE"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "retryAfter": {
+                "description": "Seconds to wait before retrying",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "reason": {
+                "description": "Why the service is unavailable",
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "defined",
+          "code",
+          "message",
+          "data"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
   "paths": {
     "/orders/{id}/confirm": {
       "post": {
         "operationId": "confirm",
         "parameters": [
           {
-            "name": "id",
             "in": "path",
             "required": true,
+            "name": "id",
             "schema": {
               "type": "string"
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -45,78 +329,23 @@
                     "id",
                     "status",
                     "total"
-                  ]
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
           },
           "401": {
-            "description": "401",
+            "description": "Authentication required",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": true
-                        },
-                        "code": {
-                          "const": "UNAUTHORIZED"
-                        },
-                        "status": {
-                          "const": 401
-                        },
-                        "message": {
-                          "type": "string",
-                          "default": "Authentication required"
-                        },
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "reason": {
-                              "enum": [
-                                "missing_token",
-                                "invalid_token",
-                                "expired_token"
-                              ],
-                              "type": "string"
-                            }
-                          }
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message",
-                        "data"
-                      ]
+                      "$ref": "#/components/schemas/Unauthorized"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": false
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "data": {}
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ]
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -124,72 +353,16 @@
             }
           },
           "403": {
-            "description": "403",
+            "description": "Access denied",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": true
-                        },
-                        "code": {
-                          "const": "FORBIDDEN"
-                        },
-                        "status": {
-                          "const": 403
-                        },
-                        "message": {
-                          "type": "string",
-                          "default": "Access denied"
-                        },
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "requiredRole": {
-                              "type": "string",
-                              "description": "Required role for this action"
-                            },
-                            "userRole": {
-                              "type": "string",
-                              "description": "Current user role"
-                            }
-                          }
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message",
-                        "data"
-                      ]
+                      "$ref": "#/components/schemas/Forbidden"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": false
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "data": {}
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ]
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -197,83 +370,16 @@
             }
           },
           "404": {
-            "description": "404",
+            "description": "Resource not found",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": true
-                        },
-                        "code": {
-                          "const": "NOT_FOUND"
-                        },
-                        "status": {
-                          "const": 404
-                        },
-                        "message": {
-                          "type": "string",
-                          "default": "Resource not found"
-                        },
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "resourceType": {
-                              "type": "string",
-                              "description": "Type of resource"
-                            },
-                            "resourceId": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "number"
-                                }
-                              ],
-                              "description": "Resource identifier"
-                            }
-                          },
-                          "required": [
-                            "resourceType",
-                            "resourceId"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message",
-                        "data"
-                      ]
+                      "$ref": "#/components/schemas/NotFound"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": false
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "data": {}
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ]
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -281,88 +387,16 @@
             }
           },
           "422": {
-            "description": "422",
+            "description": "Validation failed",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": true
-                        },
-                        "code": {
-                          "const": "VALIDATION_ERROR"
-                        },
-                        "status": {
-                          "const": 422
-                        },
-                        "message": {
-                          "type": "string",
-                          "default": "Validation failed"
-                        },
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "formErrors": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              },
-                              "description": "Form-level errors"
-                            },
-                            "fieldErrors": {
-                              "type": "object",
-                              "propertyNames": {
-                                "type": "string"
-                              },
-                              "additionalProperties": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "description": "Field-level errors"
-                            }
-                          },
-                          "required": [
-                            "formErrors",
-                            "fieldErrors"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message",
-                        "data"
-                      ]
+                      "$ref": "#/components/schemas/ValidationError"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": false
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "data": {}
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ]
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -370,80 +404,16 @@
             }
           },
           "429": {
-            "description": "429",
+            "description": "Too many requests",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": true
-                        },
-                        "code": {
-                          "const": "RATE_LIMITED"
-                        },
-                        "status": {
-                          "const": 429
-                        },
-                        "message": {
-                          "type": "string",
-                          "default": "Too many requests"
-                        },
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "retryAfter": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 9007199254740991,
-                              "description": "Seconds to wait before retrying"
-                            },
-                            "limit": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991,
-                              "description": "Rate limit threshold"
-                            }
-                          },
-                          "required": [
-                            "retryAfter",
-                            "limit"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message",
-                        "data"
-                      ]
+                      "$ref": "#/components/schemas/RateLimited"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": false
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "data": {}
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ]
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -451,74 +421,16 @@
             }
           },
           "503": {
-            "description": "503",
+            "description": "Service temporarily unavailable",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": true
-                        },
-                        "code": {
-                          "const": "SERVICE_UNAVAILABLE"
-                        },
-                        "status": {
-                          "const": 503
-                        },
-                        "message": {
-                          "type": "string",
-                          "default": "Service temporarily unavailable"
-                        },
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "retryAfter": {
-                              "type": "integer",
-                              "minimum": 1,
-                              "maximum": 9007199254740991,
-                              "description": "Seconds to wait before retrying"
-                            },
-                            "reason": {
-                              "type": "string",
-                              "description": "Why the service is unavailable"
-                            }
-                          }
-                        }
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message",
-                        "data"
-                      ]
+                      "$ref": "#/components/schemas/ServiceUnavailable"
                     },
                     {
-                      "type": "object",
-                      "properties": {
-                        "defined": {
-                          "const": false
-                        },
-                        "code": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "number"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "data": {}
-                      },
-                      "required": [
-                        "defined",
-                        "code",
-                        "status",
-                        "message"
-                      ]
+                      "$ref": "#/components/schemas/UndefinedError"
                     }
                   ]
                 }
@@ -534,14 +446,6 @@
         "x-netscript-roles": [
           "operator"
         ]
-      }
-    }
-  },
-  "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer"
       }
     }
   }

@@ -1,3 +1,4 @@
+import { copy } from 'jsr:@std/fs@1/copy';
 import { fromFileUrl, join } from '@std/path';
 
 const DATABASE_ZOD_ALIAS = '@database/zod';
@@ -371,6 +372,14 @@ export async function checkDocsContractDerivation(
     const contractsConfigPath = join(root, 'contracts', 'deno.json');
     const rootConfig = JSON.parse(await Deno.readTextFile(rootConfigPath));
     const contractsConfig = JSON.parse(await Deno.readTextFile(contractsConfigPath));
+    // Test the unpublished contracts entrypoint with the scaffold's own dependency
+    // pins. Keep the two generated database aliases intact for the negative controls.
+    const source = fromFileUrl(new URL('../../../packages/contracts/', import.meta.url));
+    const local = join(root, 'contracts', 'framework');
+    await copy(join(source, 'src'), join(local, 'src'));
+    await Deno.copyFile(join(source, 'mod.ts'), join(local, 'mod.ts'));
+    contractsConfig.imports['@netscript/contracts'] = './framework/mod.ts';
+    await Deno.writeTextFile(contractsConfigPath, JSON.stringify(contractsConfig));
     const rootAlias = rootConfig.imports[DATABASE_ZOD_ALIAS];
     const contractsAlias = contractsConfig.imports[DATABASE_ZOD_ALIAS];
 
