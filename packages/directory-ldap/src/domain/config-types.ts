@@ -39,6 +39,8 @@ export type LdapTlsOptions = Readonly<{
   mode?: LdapTlsMode;
   /** Optional path to a PEM CA certificate bundle read once at adapter startup. */
   caFile?: string;
+  /** Inline PEM bundle supplied by the host after verification. Mutually exclusive with caFile. */
+  ca?: string | Uint8Array;
   /** Must remain `true` (default); setting `false` is rejected fail-closed. */
   rejectUnauthorized?: true;
   /** Optional explicit TLS SNI `servername` override when connecting by IP or alias. */
@@ -128,6 +130,8 @@ export type ResolvedLdapConfig = Readonly<{
   groupsBaseDn: string;
   bindDn: string;
   bindPasswordFile: string;
+  bindRejectedCooldownMs: number;
+  ca?: string;
   tlsMode: LdapTlsMode;
   caFile?: string;
   servername?: string;
@@ -162,6 +166,8 @@ export type LdapStaticConfigOptions = Readonly<{
    * Inline bind passwords are never accepted.
    */
   bindPasswordFile: string;
+  /** Pause binds for this many milliseconds after invalid credentials. Defaults to 300000. Zero disables the pause. */
+  bindRejectedCooldownMs?: number;
   /** Strict TLS configuration (defaults to LDAPS with `rejectUnauthorized: true`). */
   tls?: LdapTlsOptions;
   /**

@@ -376,7 +376,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3912984,
+    sourceBytes: 3914248,
     documentCount: 355,
-    sha256: '89c93d47dfbaa97762ef67324904ba2bbbe7d0a55819f0af79401704be7c3a1c',
+    sha256: '05b9a0e528a3a7f1a50da2517fb620cdea42b444f7977f9d7358075f14e3a4d7',
   };
