@@ -56,15 +56,15 @@ function renderInline(text: string): ComponentChildren[] {
   });
 }
 
-function matchFenceStart(line: string): string | null {
-  const match = /^\`\`\`(.*)$/.exec(line);
+function matchFenceStart(line: string): { marker: string; language: string } | null {
+  const match = /^ {0,3}(\`{3,}|~{3,})(.*)$/.exec(line);
   if (!match) return null;
-  const info = match[1].trim();
-  return info.split(/\\s+/)[0] ?? '';
+  return { marker: match[1], language: match[2].trim().split(/\\s+/)[0] ?? '' };
 }
 
-function isFenceEnd(line: string): boolean {
-  return /^\`\`\`\\s*$/.test(line);
+function isFenceEnd(line: string, marker: string): boolean {
+  const closing = /^ {0,3}(\`+|~+)\\s*$/.exec(line);
+  return Boolean(closing && closing[1].startsWith(marker));
 }
 
 function matchHeading(
@@ -110,16 +110,16 @@ function parseBlocks(source: string): readonly MarkdownBlock[] {
       continue;
     }
 
-    const fenceLanguage = matchFenceStart(line);
-    if (fenceLanguage !== null) {
+    const fence = matchFenceStart(line);
+    if (fence !== null) {
       const codeLines: string[] = [];
       index += 1;
-      while (index < lines.length && !isFenceEnd(lines[index])) {
+      while (index < lines.length && !isFenceEnd(lines[index], fence.marker)) {
         codeLines.push(lines[index]);
         index += 1;
       }
       if (index < lines.length) index += 1;
-      blocks.push({ kind: 'code', language: fenceLanguage, code: codeLines.join('\\n') });
+      blocks.push({ kind: 'code', language: fence.language, code: codeLines.join('\\n') });
       continue;
     }
 

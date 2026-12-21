@@ -10,6 +10,7 @@ import {
   assertStringIncludes,
 } from 'jsr:@std/assert@^1';
 import { dirname, fromFileUrl, join, resolve } from '@std/path';
+import { isBuiltin } from 'node:module';
 import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
@@ -2123,6 +2124,8 @@ async function assertGeneratedImportsResolve(
         );
         continue;
       }
+      // Deno resolves explicit Node built-ins without import-map entries.
+      if (specifier.startsWith('node:') && isBuiltin(specifier)) continue;
       const importKey = rootImportKey(specifier);
       assert(
         memberImports[importKey] !== undefined || rootImports[importKey] !== undefined,

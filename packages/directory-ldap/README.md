@@ -10,7 +10,7 @@ This Archetype 2 Integration package connects NetScript services to Active Direc
 directories behind `@netscript/plugin-directory-core`'s `DirectoryPort`. It builds every LDAP
 filter using `ldapts` filter AST classes (never string concatenation), enforces strict TLS defaults
 (`ldaps://` or StartTLS with `rejectUnauthorized: true` and PEM-validated custom CA file loading),
-reads bind credentials exclusively from a `*_FILE` path at startup, bounds paged searches strictly
+reads bind credentials exclusively from a `*_FILE` path before each bind, bounds paged searches strictly
 on the wire via `searchPaginated`, decodes binary AD `objectGUID` and `objectSid` attributes, and
 evaluates bounded transitive group membership including Active Directory `primaryGroupID`
 resolution. Generic OpenLDAP string-UUID and POSIX account-state support is tracked separately on
@@ -19,9 +19,9 @@ RFC #2664.
 ## Why teams use it
 
 - **Strict TLS by default** — Uses `ldaps://` or explicit StartTLS with `rejectUnauthorized: true`
-  and custom CA bundles from `tls.caFile`. Plaintext `ldap://` is refused unless
+  and custom CA bundles from `tls.caFile` or `tls.ca`. Plaintext `ldap://` is refused unless
   `tls.allowInsecurePlaintextDev: true` is explicitly opted in.
-- **`*_FILE` secret discipline** — Service-account bind passwords are read once at startup from
+- **`*_FILE` secret discipline** — Service-account bind passwords are read before each bind from
   `bindPasswordFile`. Inline passwords, URL credentials, and secret/DN echoes in errors or health
   probes are rejected or redacted.
 - **Zero LDAP filter string concatenation** — Every query constructs `ldapts` filter AST objects
@@ -34,6 +34,26 @@ RFC #2664.
 - **Ordered multi-host failover & redacted health** — Tries configured directory controllers in
   order, fails fast on unauthorized credentials to avoid account lockouts, and reports
   `'healthy'` / `'degraded'` / `'unhealthy'` across all configured hosts in `health()`.
+
+## Rotate a password and check access
+
+Replace the mounted password file atomically. The adapter reads the file before each bind.
+A rejected password pauses binds across all hosts on that adapter for five minutes. A new
+password takes effect immediately. Set `bindRejectedCooldownMs` to change the interval or
+to `0` to disable the pause. An empty or unreadable file stops the bind.
+
+Check `health().probes` for `errorCode`. A `bind_rejected` probe reports `bindRejected: true`
+and `circuitOpen` tells you whether the adapter has paused binds. For `insufficient_access`,
+check read permissions on the search bases. The adapter keeps accepting binds.
+
+Set `baseDn` to the domain root for Active Directory. The primary group lookup must reach
+`CN=Users` to find Domain Users. Narrow user and group searches with `usersBaseDn` and
+`groupsBaseDn`. Health probes check that each base is readable. They cannot tell if a
+narrow base omits the primary group.
+
+If you verify a CA bundle before creating the adapter, pass the verified PEM string or
+`Uint8Array` directly as `tls.ca`. Omit `tls.caFile` in that case. Deno can also trust
+system roots through `node:tls`, so adding a CA alone does not pin the server certificate.
 
 ## Install
 

@@ -11,6 +11,11 @@ const HANG_REGRESSION_CASES: readonly {
   readonly expectSnippets: readonly string[];
 }[] = [
   {
+    name: 'indented tilde fence',
+    input: '  ~~~ts\nconst answer = 42;\n  ~~~',
+    expectSnippets: ['data-language="ts"', '<code>const answer = 42;</code>'],
+  },
+  {
     name: 'fence with leading space before language (` ``` js`)',
     input: '``` js\nconsole.log(1)\n```',
     expectSnippets: ['data-language="js"', '<code>console.log(1)</code>'],
