@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
+import { CHART_RULES } from '../../../packages/fresh-ui/src/tokens/theme/chart-settings.ts';
 import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { findSettings } from './builder-search.ts';
 import { shuffle } from './builder-shuffle.ts';
@@ -54,7 +55,9 @@ const OF_THEME: Readonly<Record<string, string>> = {
   lines: 'quiet',
 };
 const shown = (look: Look) => (name: string): string | undefined =>
-  name === 'icons' ? undefined : name in OF_THEME
+  name === 'icons' || name.startsWith('chart-')
+    ? undefined
+    : name in OF_THEME
     ? look.settings[name as keyof Look['settings']] ??
       (name.endsWith('-corners') ? look.settings.corners : undefined) ?? OF_THEME[name]
     : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
@@ -162,6 +165,23 @@ Deno.test('a place follows the text font where the theme has one font for both',
   assertEquals(fontInUse('label-font', inter, ofTheme), 'inter');
   assertEquals(fontInUse('heading', inter, ofTheme), 'manrope');
   assertEquals(fontInUse('label-font', { ...inter, 'label-font': 'lora' }, ofTheme), 'lora');
+});
+
+Deno.test('shuffle changes unlocked charts and keeps the start mode and locked chart settings', () => {
+  const look: Look = {
+    ...cloud,
+    settings: { scheme: 'dark', 'chart-time': 'bars', 'chart-marks': 'ticks' },
+  };
+  const next = shuffle(
+    look,
+    new Set(['chart-time']),
+    { ...CHOICES, charts: CHART_RULES },
+    shown(look),
+    () => 0,
+  );
+  assertEquals(next.settings.scheme, 'dark');
+  assertEquals(next.settings['chart-time'], 'bars');
+  assertEquals(next.settings['chart-marks'], 'solid');
 });
 
 Deno.test('shuffle gives a tint only to a gray with a color', () => {

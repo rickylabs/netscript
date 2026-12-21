@@ -14,6 +14,15 @@ const colors = (primary: string, primaryDark = ''): ThemeSettings => ({
   'primary-dark': primaryDark,
 });
 
+Deno.test('chart choices leave brand CSS and font settings alone', async () => {
+  const id = 'studio-utility';
+  const css = await source(id);
+  const chart = { 'chart-time': 'bars' };
+  assertEquals(applyBrand(css, id, chart), applyBrand(css, id, {}));
+  const primary = '#2563eb';
+  assertEquals(applyBrand(css, id, { ...chart, primary }), applyBrand(css, id, { primary }));
+});
+
 Deno.test('the colors give the override block that ui:theme writes, on every theme', async () => {
   for (const { id } of TOKEN_PRESETS) {
     const existingCss = await source(id);

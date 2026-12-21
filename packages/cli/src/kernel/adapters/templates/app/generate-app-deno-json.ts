@@ -7,7 +7,10 @@
  * Vite, and NetScript imports plus a scoped package name.
  */
 
-import { resolveNetScriptImports } from '../../scaffold/import-resolver.ts';
+import {
+  resolveLocalImportSpecifier,
+  resolveNetScriptImports,
+} from '../../scaffold/import-resolver.ts';
 import { SCAFFOLD_APP_IMPORTS } from '../../../constants/scaffold/scaffold-app-catalog.ts';
 import { SCAFFOLD_PACKAGES } from '../../../constants/scaffold/scaffold-packages.ts';
 import type { JsrResolverPort } from '../../../ports/jsr-resolver-port.ts';
@@ -61,6 +64,7 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_ROUTE,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_SERVER,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_VITE,
+      SCAFFOLD_PACKAGES.NETSCRIPT_CHARTS,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_UI,
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_UI_INTERACTIVE,
       SCAFFOLD_PACKAGES.NETSCRIPT_SDK,
@@ -93,6 +97,21 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
     [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND]: resolvedImports[
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND
     ],
+    [SCAFFOLD_PACKAGES.NETSCRIPT_CHARTS]: resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_CHARTS],
+    // Only an external checkout lacks the workspace package's subpath exports.
+    ...(options.importMode === 'local' && !options.packagesAsWorkspaceMembers
+      ? Object.fromEntries(
+        ['compare', 'funnel', 'goal', 'hours', 'over-time', 'ranking', 'share', 'trend'].map((
+          name,
+        ) => [
+          `@netscript/charts/${name}`,
+          resolveLocalImportSpecifier(
+            options.localBase ?? '../..',
+            `packages/charts/src/questions/${name}.tsx`,
+          ),
+        ]),
+      )
+      : {}),
     [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_UI]: resolvedImports[
       SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_UI
     ],

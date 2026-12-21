@@ -134,8 +134,7 @@ function brandParts(
 export function applyBrand(
   existingCss: string,
   preset: string,
-  { icons: _icons, scheme: _scheme, primary, 'primary-dark': primaryDark, ...others }:
-    ThemeSettings,
+  { icons: _icons, scheme: _scheme, primary, 'primary-dark': primaryDark, ...rest }: ThemeSettings,
 ): BrandOutcome {
   const unchanged = (): BrandOutcome => ({
     css: '',
@@ -144,6 +143,9 @@ export function applyBrand(
     pairs: checkTokensCssContrast(existingCss, { preset }).results,
     settings: {},
   });
+  const others = Object.fromEntries(
+    Object.entries(rest).filter(([name, value]) => !name.startsWith('chart-') && value),
+  );
   const given = Object.entries({ primary, 'primary-dark': primaryDark, ...others })
     .filter(([, value]) => value)
     // The function has other names for settings of two words: "label-font" is "labelFont" there.
@@ -152,8 +154,9 @@ export function applyBrand(
   try {
     const result = generateBrandTheme({ existingCss, preset, ...Object.fromEntries(given) });
     const { css, contrast, lightPrimary, darkPrimary } = result;
+    const start = css.indexOf(BRAND_THEME_START_MARKER);
     return {
-      css: css.slice(css.indexOf(BRAND_THEME_START_MARKER)),
+      css: start < 0 ? '' : css.slice(start),
       fontIds: result.fontImports?.map((address) => localFonts.get(address)!),
       message: '',
       parts: {
@@ -175,7 +178,7 @@ export function applyBrand(
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),
-        ...Object.fromEntries(Object.entries(others).filter(([, value]) => value)),
+        ...others,
       },
     };
   } catch (error) {

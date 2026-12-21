@@ -251,6 +251,10 @@ describe('app route template rendering', () => {
     const appShell = await adapter.render(appAppTemplate, SAMPLE_APP_VARS);
     assertStringIncludes(appClientTemplate, "import './assets/styles.css';");
     assertStringIncludes(appClientTemplate, "import './assets/design.css';");
+    assertStringIncludes(appShell, "from '@app/lib/theme/settings.ts'");
+    assertStringIncludes(appShell, '@layer theme, base, ns-chart, components, utilities;');
+    assertStringIncludes(appShell, '<ChartProvider settings={charts}>');
+    assertStringIncludes(appShell, '<IconProvider iconSet={ICON_SETS[icons]}>');
     assertStringIncludes(appShell, "<link rel='icon' href='data:,' />");
   });
 
@@ -278,8 +282,8 @@ describe('app route template rendering', () => {
         'RecordTable',
         'CapabilityEmpty',
         'data.totals.records.current',
-        "<ChartBlock variant='column' valueDisplay='interactive'",
-        "<ChartBlock variant='bar' class='workspace-status-chart'",
+        "<OverTime x='label' y='value'",
+        "<Ranking name='label' value='value'",
         'label: scaffoldStatuses[item.status].label, value: item.count',
         'developmentReferencesAvailable() &&',
         'href={appRoutes.design.href()}',

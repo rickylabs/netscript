@@ -164,12 +164,13 @@ import { define } from '@app/utils.ts';
 import { ChartScope } from '@netscript/charts';
 import { Partial } from '@netscript/fresh-runtime/runtime';
 import { chartOptions, days } from '@app/lib/charts.ts';
+import { charts } from '@app/lib/theme/settings.ts';
 import Sent from '@app/islands/Sent.tsx';
 export const config = { skipInheritedLayouts: true, skipAppWrapper: true };
 // The server renders this part without the app shell, so it needs the settings of the shell.
 export default define.page(function Details() {
   return <Partial name="details"><p>Deferred content arrived</p>
-    <ChartScope {...chartOptions}><Sent title="Deferred" days={days} /></ChartScope></Partial>;
+    <ChartScope settings={charts} {...chartOptions}><Sent title="Deferred" days={days} /></ChartScope></Partial>;
 });
 `,
   );
@@ -194,14 +195,12 @@ export default define.page(function Destination() {
  * Charts in a page, in islands, in a deferred part and on a page that a navigation opens. The app
  * shell sets a form and a text that differ from the defaults, so a chart that misses them is seen.
  */
-async function addCharts(app: string, mode: 'local' | 'jsr') {
-  await importPackage(app, mode, join(repository, 'packages/charts'), 'charts');
+async function addCharts(app: string) {
   await Deno.writeTextFile(
     join(app, 'lib/charts.ts'),
     `
 import type { ChartProviderProps } from '@netscript/charts';
 export const chartOptions: Omit<ChartProviderProps, 'children'> = {
-  settings: { forms: { time: 'bars' }, marks: 'hatch' },
   locale: 'de-CH',
   messages: { table: 'Werte als Tabelle' },
 };
@@ -221,15 +220,14 @@ export default function Sent({ title, days }: { title: string; days: { day: Date
   );
   const shell = join(app, 'routes/_app.tsx');
   const source = await Deno.readTextFile(shell);
-  assertStringIncludes(source, '<Component />');
+  // Keep the provider and settings that init wrote. Only the translations belong to this fixture.
+  const provider = '<ChartProvider settings={charts}';
+  assertEquals(source.match(/<ChartProvider\b/g)?.length, 1);
+  assertStringIncludes(source, provider);
   await Deno.writeTextFile(
     shell,
-    "import { ChartProvider } from '@netscript/charts';\n" +
-      "import { chartOptions } from '@app/lib/charts.ts';\n" +
-      source.replace(
-        '<Component />',
-        '<ChartProvider {...chartOptions}><Component /></ChartProvider>',
-      ),
+    "import { chartOptions } from '@app/lib/charts.ts';\n" +
+      source.replace(provider, provider + ' {...chartOptions}'),
   );
 }
 
@@ -325,6 +323,7 @@ async function exercise(
         'Plugin island',
         'Waiting for details',
         'data-core="true"',
+        'data-chart-marks="hatch"',
         'DeferComponent as ',
         'Counter as ',
         dev ? '/entrypoints/' + boot : 'fresh.boot-',
@@ -499,6 +498,8 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
       dir,
       '--app-name',
       'dashboard',
+      '--preset',
+      'ns2_studio-utility.chart-marks-hatch.chart-time-bars',
       '--db',
       'none',
       '--no-aspire',
@@ -517,6 +518,7 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     const imports = JSON.parse(await Deno.readTextFile(join(app, 'deno.json'))).imports;
     for (
       const name of [
+        '@netscript/charts',
         '@netscript/fresh',
         '@netscript/fresh/defer/island',
         '@netscript/fresh-runtime',
@@ -538,7 +540,7 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     );
     await addStylesheetPackage(root, app, mode);
     await extend(root, app, imports);
-    await addCharts(app, mode);
+    await addCharts(app);
     const files = [
       'main.ts',
       'client.ts',
