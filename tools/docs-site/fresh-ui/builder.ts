@@ -658,7 +658,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   // Take the preview to the relevant example without taking focus from the choices.
   q('[data-group="components"]').addEventListener('toggle', (event) => {
     const row = event.target as HTMLDetailsElement;
-    if (row.open && row.dataset.pick && !root.hasAttribute('data-finding')) {
+    if (!row.open && part && (!row.dataset.pick || part === row.dataset.pick)) {
+      part = undefined;
+      update();
+    } else if (row.open && row.dataset.pick && !root.hasAttribute('data-finding')) {
       part = row.dataset.pick;
       screen = 'components';
       update();
@@ -689,6 +692,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   });
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) post();
+    if (fromPreview(event, frame, 'ns-preview-form') && part === event.data.name) {
+      import('./form-samples.ts').then((m) => m.samples(root, frame, part));
+    }
     if (fromPreview(event, frame, 'ns-preview-failed')) {
       say('A part of the preview did not load. Check your connection and try again.');
     }

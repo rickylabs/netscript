@@ -1,3 +1,4 @@
+import { COMPONENT_FORMS } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
 import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
 import chartGoal from '../../../packages/charts/src/styles/goal.sheet.ts';
@@ -1167,4 +1168,67 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   expect(requests.some((url) => /\/catalog\.json(?:$|\?)/.test(url))).toBe(
     false,
   );
+});
+
+test('each component form stops at a closer wrapper and fits the phone card', async ({ page }) => {
+  await page.goto(
+    'assets/fresh-ui/screens/?component=components&theme=tactile&tabs=keys&dialogs=page',
+  );
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-form-tabs', 'keys');
+  const results = await page.evaluate((forms) => {
+    const root = document.documentElement;
+    const dialog = document.querySelector('.shop-stage')!;
+    const tools = document.querySelector('.shop-widget .shop-tools')!;
+    const overflow = [];
+    for (const dir of ['ltr', 'rtl']) {
+      root.dir = dir;
+      for (const tabs of forms.tabs) {
+        root.setAttribute('data-form-tabs', tabs);
+        for (const node of [dialog, tools]) {
+          if (node.scrollWidth > node.clientWidth + 1) overflow.push([dir, tabs, node.className]);
+        }
+      }
+    }
+    root.removeAttribute('data-form-tabs');
+    root.removeAttribute('data-form-dialogs');
+    // Use a probe in each compiled scope. Both a local choice and a return to the default
+    // must cut off the surrounding form without changing the element outside the wrapper.
+    const sheet = document.querySelector<HTMLLinkElement>('link[href$="forms.css"]')!.sheet!;
+    const scopes = Array.from(sheet.cssRules) as CSSScopeRule[];
+    const missed = [];
+    const outer = document.createElement('div');
+    const inner = document.createElement('div');
+    const outside = document.createElement('i');
+    const inside = document.createElement('i');
+    outside.className = inside.className = 'probe';
+    inner.append(inside);
+    outer.append(outside, inner);
+    document.body.append(outer);
+    const probe = (element: Element) => getComputedStyle(element).getPropertyValue('--probe');
+    for (const [key, values] of Object.entries(forms)) {
+      const attr = 'data-form-' + key;
+      for (const value of values) {
+        const scope = scopes.find((s) => s.start === '[' + attr + '="' + value + '"]');
+        if (!scope) {
+          missed.push([key, value, 'scope']);
+          continue;
+        }
+        scope.insertRule('.probe { --probe: ' + value + ' }');
+      }
+      for (const [i, value] of values.entries()) {
+        const other = values[(i + 1) % values.length];
+        outer.setAttribute(attr, value);
+        inner.setAttribute(attr, other);
+        if (probe(outside) !== value || probe(inside) !== other) missed.push([key, value, other]);
+        inner.setAttribute(attr, '');
+        if (probe(inside)) missed.push([key, value, 'reset']);
+      }
+      outer.removeAttribute(attr);
+      inner.removeAttribute(attr);
+    }
+    return { overflow, missed, count: scopes.length };
+  }, COMPONENT_FORMS);
+  expect(results).toEqual({ overflow: [], missed: [], count: 120 });
 });

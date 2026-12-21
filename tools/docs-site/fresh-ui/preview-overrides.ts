@@ -2,35 +2,17 @@ import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/
 import {
   type ComponentForms,
   FORM_RULES,
-  type FormName,
 } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
-
-/** Select the real example from the Components screen. Keep the keyboard in the builder. */
-const EXAMPLE: Readonly<Record<FormName, string>> = {
-  buttons: '.ns-btn',
-  fields: '.ns-input',
-  checks: '.ns-checkbox',
-  switches: '.ns-switch',
-  choices: '.ns-radio-group',
-  tabs: '.ns-toggle-group',
-  badges: '.ns-badge',
-  menus: '.ns-menu-items__content',
-  dialogs: '.ns-alert-dialog',
-  messages: '.ns-inline-notice',
-  paging: '.ns-pagination',
-  meters: '.ns-progress',
-  steps: '.ns-stepper',
-  dates: '.ns-calendar',
-  avatars: '.ns-avatar',
-  empty: '.ns-empty-state',
-  focus: '.shop-states .ns-btn',
-};
+import { example } from './form-examples.ts';
 
 export function showForm(name: string): void {
-  if (!Object.hasOwn(EXAMPLE, name)) return;
-  const target = document.querySelector('.shop-grid .shop-widget ' + EXAMPLE[name as FormName]);
-  if (name === 'focus') target?.setAttribute('data-state', 'focus');
-  target?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const target = example(document, name);
+  if (!target) return;
+  if (globalThis.frameElement?.hasAttribute('data-builder-frame')) {
+    parent.postMessage({ type: 'ns-preview-form', name }, location.origin);
+  }
+  if (name === 'focus') target.setAttribute('data-state', 'focus');
+  target.scrollIntoView({ block: 'center', behavior: 'instant' });
 }
 
 let loaded: Promise<void> | undefined;
@@ -55,6 +37,7 @@ function loadForms(): Promise<void> {
 async function applyForms(
   root: HTMLElement,
   settings: ComponentForms,
+  comparing: boolean,
   query?: URLSearchParams,
 ): Promise<void> {
   root.querySelector('.shop-states .ns-btn[data-state="focus"]')?.removeAttribute('data-state');
@@ -63,7 +46,7 @@ async function applyForms(
     return { name, value: value && values.includes(value) ? value : undefined };
   });
   const active = choices.some((choice) => choice.value);
-  if (active) await (loaded ??= loadForms());
+  if (active || comparing) await (loaded ??= loadForms());
   for (const { name, value } of choices) {
     const attr = 'data-form-' + name;
     if (value) root.setAttribute(attr, value);
@@ -112,7 +95,8 @@ export async function applyOverrides(
   fonts: HTMLLinkElement,
   preset: string,
   query: URLSearchParams,
-  { settings, brandCss, fontIds: localFonts }: {
+  { settings, brandCss, fontIds: localFonts, form }: {
+    form?: string;
     settings: ThemeSettings;
     brandCss?: string;
     fontIds?: readonly string[];
@@ -124,7 +108,7 @@ export async function applyOverrides(
     ? await (await import('./brand.ts')).brandTheme(preset, settings)
     : { css: '' };
   await Promise.all([
-    applyForms(root, settings, brandCss === undefined ? query : undefined),
+    applyForms(root, settings, !!form, brandCss === undefined ? query : undefined),
     applyFonts(fonts, fontIds),
   ]);
   return css;

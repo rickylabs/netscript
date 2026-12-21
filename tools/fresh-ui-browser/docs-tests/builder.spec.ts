@@ -1661,4 +1661,12 @@ test('component forms use native radio keys and keep focus visible in forced col
   await expect(sample).toHaveCSS('outline-width', '2px');
   await expect(sample).toHaveCSS('outline-style', 'solid');
   await expect(radios.nth(1)).toBeFocused();
+  const examples = row(page, 'focus').locator('iframe');
+  await expect(examples).toHaveCount(7);
+  await expect(examples.last()).toBeVisible();
+  for (const frame of await examples.all()) {
+    await expect(frame).toHaveAttribute('inert', '');
+    await expect(frame).toHaveAttribute('aria-hidden', 'true');
+    await expect(frame.contentFrame().locator('.ns-btn')).toHaveCSS('outline-width', '2px');
+  }
 });

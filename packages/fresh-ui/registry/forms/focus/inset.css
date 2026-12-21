@@ -1,6 +1,6 @@
 @scope ([data-form-focus='inset']) to ([data-form-focus]) {
   :scope :is(:focus-visible, [data-state='focus'], .ns-checkbox:focus-visible + .ns-checkbox__indicator, .ns-switch:focus-visible + .ns-switch__track) {
-    outline: 2px solid var(--ns-ring) !important;
+    outline: 2px solid currentColor !important;
     outline-offset: -3px !important;
   }
   @media (forced-colors: active) {
