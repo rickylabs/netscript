@@ -723,8 +723,6 @@ keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTim
 every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
 commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
 
-### Procedure cancellation and timeouts
-
 ### HEAD and compression
 
 A HEAD request to a GET procedure returns the status and headers without the body. An explicit
@@ -739,6 +737,8 @@ text. Observing changes in compressed size can reveal secrets in a BREACH attack
 To accept compressed requests, set `requestCompression: { maxBodySize: 1048576 }` on the
 handler. This example limits the decoded body to one MiB. A separate `withBodyLimit()` still
 limits bytes received over the network. Enable decoding on the service before updating clients.
+
+### Procedure cancellation and timeouts
 
 By default, a disconnected client aborts the procedure signal and closes its stream. Cancelling
 the response body also aborts the signal. Set `withRPC({ signalSync: false })` only if another

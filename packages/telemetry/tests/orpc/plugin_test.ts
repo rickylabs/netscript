@@ -529,6 +529,7 @@ Deno.test('TracingPlugin stays dormant at init when telemetry is disabled and ac
 Deno.test('verbose instrumentation configures trace injection and extraction independently', () => {
   const previous = getTracer();
   try {
+    new TracingPlugin({ traceDetail: 'compact', activeSpanProvider: () => undefined }).init({});
     for (const extract of [true, false]) {
       for (const inject of [false, true]) {
         new TracingPlugin({ propagation: { extract, inject }, activeSpanProvider: () => undefined })

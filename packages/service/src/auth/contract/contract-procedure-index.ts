@@ -57,7 +57,7 @@ export interface ProcedureIndex {
   find(request: ProcedurePolicyRequest): IndexedProcedure | undefined;
   /**
    * Returns an internal procedure whose OpenAPI path the request reaches with a method oRPC does
-   * not serve (HEAD, extension methods). Consulted only after real dispatch found nothing, so such
+   * not serve, even after HEAD falls back to GET. Consulted only after dispatch misses, so such
    * requests fail closed toward the internal procedure.
    */
   findInternalGuard(request: ProcedurePolicyRequest): IndexedProcedure | undefined;
@@ -149,7 +149,11 @@ export function bindProcedureIndex(
 
       // An RPC miss falls through to the OpenAPI handler, whose mount usually encloses RPC.
       const relative = stripMount(request.path, apiMount);
-      return relative === undefined ? undefined : restRoutes.match(request.method, relative)?.data;
+      if (relative === undefined) return undefined;
+      // HeadMethodHandlerPlugin tries an explicit HEAD route before repeating GET routing.
+      const match = restRoutes.match(request.method, relative);
+      return match?.data ??
+        (request.method === 'HEAD' ? restRoutes.match('GET', relative)?.data : undefined);
     },
 
     findInternalGuard(request: ProcedurePolicyRequest): IndexedProcedure | undefined {
