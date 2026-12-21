@@ -53,7 +53,10 @@ export function createServiceMcpRegistrar(
       ) {
         throw new TypeError('Expected an MCP server with registerTool().');
       }
-      await (prepared ??= catalog.resolve());
+      await (prepared ??= catalog.resolve().catch((error) => {
+        prepared = undefined;
+        throw error;
+      }));
       // Use a per-registration facade. The application can share its MCP server with other tools.
       const facade = {
         registerTool(name: string, config: unknown, call: Parameters<typeof boundedCall>[0]) {

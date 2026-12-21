@@ -52,12 +52,6 @@ export function anonymousTool(
 ): boolean {
   const auth = pipeline.auth;
   const contract = auth?.contractAuth;
-  if (auth?.hasNonContractAuthz) {
-    throw new ServiceMcpConfigError(
-      codes.NON_CONTRACT_AUTHZ_UNSUPPORTED,
-      'MCP needs a procedure authorizer.',
-    );
-  }
   if (contract) {
     if (!contract.policiesByPath.has(path)) {
       throw new ServiceMcpConfigError(

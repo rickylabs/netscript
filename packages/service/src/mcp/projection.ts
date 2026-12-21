@@ -66,103 +66,128 @@ export function projectTools(
   readonly anonymous: ReadonlySet<string>;
   resolve(): Promise<void>;
 } {
-  const tools = new Map<string, ServiceMcpToolInfo>();
-  const limits = new Map<string, NetScriptMcpMeta>();
-  const anonymous = new Set<string>();
-  const filter = createNetScriptMcpFilter(options);
-  const deferred: Array<() => Promise<void>> = [];
-  const target: Record<string, AnyRouter> = Object.create(null);
+  if (pipeline.auth?.hasNonContractAuthz) {
+    throw new ServiceMcpConfigError(
+      codes.NON_CONTRACT_AUTHZ_UNSUPPORTED,
+      'MCP needs a procedure authorizer.',
+    );
+  }
+  const eligible = createNetScriptMcpFilter({ allowDeprecated: options.allowDeprecated });
+  const visible = createNetScriptMcpFilter({
+    ...options,
+    principal: structuredClone(options.principal),
+  });
+  function stage() {
+    const names = new Set<string>();
+    const tools = new Map<string, ServiceMcpToolInfo>();
+    const limits = new Map<string, NetScriptMcpMeta>();
+    const anonymous = new Set<string>();
 
-  function leaf(procedure: AnyProcedure, path: string[]): AnyProcedure | undefined {
-    if (!isCanonicalLeaf(procedure, pipeline.serviceId, path)) {
-      throw new TypeError('Expected a canonical service procedure at ' + path.join('.'));
+    const deferred: Array<() => Promise<void>> = [];
+    const target: Record<string, AnyRouter> = Object.create(null);
+
+    function leaf(procedure: AnyProcedure, path: string[]): AnyProcedure | undefined {
+      if (!isCanonicalLeaf(procedure, pipeline.serviceId, path)) {
+        throw new TypeError('Expected a canonical service procedure at ' + path.join('.'));
+      }
+      if (!eligible(procedure, path)) return;
+      const tool = getMcpMeta(procedure)!;
+      const api = getOpenAPIMeta(procedure);
+      const key = path.join('.');
+      const isAnonymous = anonymousTool(pipeline, key, getAccessMeta(procedure));
+      const name = (options.toolPrefix ?? '') + (tool.name ?? api?.operationId ?? path.join('_'));
+      if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(name) || name in Object.prototype) {
+        throw new TypeError('Invalid MCP tool name for ' + key);
+      }
+      if (names.has(name)) throw new TypeError('Duplicate MCP tool name ' + name);
+      for (const cap of [tool.maxResultBytes, tool.maxProgressEvents]) {
+        if (cap !== undefined && (!Number.isSafeInteger(cap) || cap < 1)) {
+          throw new RangeError('Expected positive MCP limits for ' + name);
+        }
+      }
+      const inferred = api?.method ? hints[api.method] : undefined;
+      const annotations = inferred || tool.annotations
+        ? Object.freeze({ ...inferred, ...tool.annotations })
+        : undefined;
+      const info: ServiceMcpToolInfo = Object.freeze({
+        name,
+        procedurePath: Object.freeze(path),
+        title: tool.title ?? api?.summary,
+        description: tool.description ?? api?.description ?? api?.summary,
+        annotations,
+      });
+      // mcp.tool() can run before or after mcpMeta(). Never merge its untrusted overrides.
+      const projected = {
+        name,
+        title: info.title,
+        description: info.description,
+        annotations,
+        icons: structuredClone(tool.icons),
+        _meta: publicMetadata(tool),
+      };
+      // Count validated names even when a static principal cannot see a particular tool.
+      names.add(name);
+      if (!visible(procedure, path)) return;
+      const copy = new Procedure({
+        ...procedure['~orpc'],
+        meta: { ...procedure['~orpc'].meta, '~mcp/tool': projected },
+      });
+      if (isAnonymous) {
+        anonymous.add(key);
+        if (pipeline.auth?.authenticator && !pipeline.auth.contractAuth) {
+          markAnonymousMcpProcedure(copy);
+        }
+      }
+      tools.set(name, info);
+      limits.set(name, {
+        enabled: true,
+        maxResultBytes: tool.maxResultBytes,
+        maxProgressEvents: tool.maxProgressEvents,
+      });
+      return copy;
     }
-    if (!filter(procedure, path)) return;
-    const tool = getMcpMeta(procedure)!;
-    const api = getOpenAPIMeta(procedure);
-    const key = path.join('.');
-    const isAnonymous = anonymousTool(pipeline, key, getAccessMeta(procedure));
-    const name = (options.toolPrefix ?? '') + (tool.name ?? api?.operationId ?? path.join('_'));
-    if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(name) || name in Object.prototype) {
-      throw new TypeError('Invalid MCP tool name for ' + key);
-    }
-    if (tools.has(name)) throw new TypeError('Duplicate MCP tool name ' + name);
-    for (const cap of [tool.maxResultBytes, tool.maxProgressEvents]) {
-      if (cap !== undefined && (!Number.isSafeInteger(cap) || cap < 1)) {
-        throw new RangeError('Expected positive MCP limits for ' + name);
+
+    function visit(parent: Record<string, AnyRouter>, key: string, node: unknown, path: string[]) {
+      if (node instanceof Lazy) {
+        if (getWrappedProcedureServiceId(node) !== pipeline.serviceId) {
+          throw new TypeError('Unwrapped lazy router');
+        }
+        deferred.push(async () => visit(parent, key, (await unlazy(node)).default, path));
+      } else if (node instanceof Procedure) {
+        const projected = leaf(node, path);
+        if (projected) parent[key] = projected;
+      } else if (node && typeof node === 'object') {
+        const branch: Record<string, AnyRouter> = Object.create(null);
+        parent[key] = branch;
+        children(branch, node, path);
       }
     }
-    const inferred = api?.method ? hints[api.method] : undefined;
-    const annotations = inferred || tool.annotations
-      ? Object.freeze({ ...inferred, ...tool.annotations })
-      : undefined;
-    const info: ServiceMcpToolInfo = Object.freeze({
-      name,
-      procedurePath: Object.freeze(path),
-      title: tool.title ?? api?.summary,
-      description: tool.description ?? api?.description ?? api?.summary,
-      annotations,
-    });
-    // mcp.tool() can run before or after mcpMeta(). Never merge its untrusted overrides.
-    const projected = {
-      name,
-      title: info.title,
-      description: info.description,
-      annotations,
-      icons: structuredClone(tool.icons),
-      _meta: publicMetadata(tool),
-    };
-    const copy = new Procedure({
-      ...procedure['~orpc'],
-      meta: { ...procedure['~orpc'].meta, '~mcp/tool': projected },
-    });
-    if (isAnonymous) {
-      anonymous.add(key);
-      if (pipeline.auth?.authenticator && !pipeline.auth.contractAuth) {
-        markAnonymousMcpProcedure(copy);
+
+    function children(parent: Record<string, AnyRouter>, node: object, path: string[]) {
+      for (const [key, child] of Object.entries(node)) {
+        if (!key || key === '.' || key === '..' || key.includes('.') || key.includes('/')) {
+          throw new TypeError('Ambiguous MCP procedure path ' + key);
+        }
+        visit(parent, key, child, [...path, key]);
       }
     }
-    tools.set(name, info);
-    limits.set(name, {
-      enabled: true,
-      maxResultBytes: tool.maxResultBytes,
-      maxProgressEvents: tool.maxProgressEvents,
-    });
-    return copy;
+    children(target, root, []);
+    return { router: target, tools, limits, anonymous, deferred };
   }
 
-  function visit(parent: Record<string, AnyRouter>, key: string, node: unknown, path: string[]) {
-    if (node instanceof Lazy) {
-      if (getWrappedProcedureServiceId(node) !== pipeline.serviceId) {
-        throw new TypeError('Unwrapped lazy router');
-      }
-      deferred.push(async () => visit(parent, key, (await unlazy(node)).default, path));
-    } else if (node instanceof Procedure) {
-      const projected = leaf(node, path);
-      if (projected) parent[key] = projected;
-    } else if (node && typeof node === 'object') {
-      const branch: Record<string, AnyRouter> = Object.create(null);
-      parent[key] = branch;
-      children(branch, node, path);
-    }
-  }
-
-  function children(parent: Record<string, AnyRouter>, node: object, path: string[]) {
-    for (const [key, child] of Object.entries(node)) {
-      if (!key || key === '.' || key === '..' || key.includes('.') || key.includes('/')) {
-        throw new TypeError('Ambiguous MCP procedure path ' + key);
-      }
-      visit(parent, key, child, [...path, key]);
-    }
-  }
-  children(target, root, []);
+  // Keep the eager view stable while lazy loaders run. Discard the entire candidate
+  // on failure, including nested lazy work discovered during traversal.
+  const eager = stage();
   return {
-    router: target,
-    tools,
-    limits,
-    anonymous,
+    ...eager,
     async resolve() {
-      for (const load of deferred) await load();
+      if (!eager.deferred.length) return;
+      const pending = stage();
+      for (const load of pending.deferred) await load();
+      Object.assign(eager.router, pending.router);
+      for (const [name, tool] of pending.tools) eager.tools.set(name, tool);
+      for (const [name, limit] of pending.limits) eager.limits.set(name, limit);
+      for (const path of pending.anonymous) eager.anonymous.add(path);
     },
   };
 }

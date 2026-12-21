@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { accessMeta, baseContract } from '@netscript/contracts';
+import { createMemoryRateLimitStore } from '../src/rate-limit/mod.ts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import {
   createContractAuthorizer,
   createContractOverlayAuthorizer,
@@ -135,7 +136,7 @@ Deno.test('MCP counts binary siblings and cancels an unread stream on deadline',
       (await call(on, 'nested')).content[0].text,
       'TOOL_BINARY_RESULT_TOO_LARGE',
     );
-    assertEquals((await call(on, 'stalled')).isError, true);
+    assertEquals(JSON.parse((await call(on, 'stalled')).content[0].text).code, 'TIMEOUT');
     assert(cancelled);
     assert(!stream.locked);
   } finally {
@@ -256,4 +257,95 @@ Deno.test('MCP preserves nested procedures and stops dispatch when the service d
   }
   assertEquals((await call(catalog, 'nested_read')).isError, true);
   assertEquals(calls, 1);
+});
+
+Deno.test('MCP stops waiting on noncooperative unary work and releases late streams', async () => {
+  const late = Promise.withResolvers<ReadableStream>();
+  const cancelled = Promise.withResolvers<void>();
+  const service = await createService({
+    slow: tool.handler(() => late.promise),
+  }, { name: 'unary' }).withRPC().start();
+  try {
+    const catalog = createServiceMcpRegistrar(service, { timeoutMs: 70 });
+    const result = await call(catalog, 'slow');
+    assertEquals(JSON.parse(result.content[0].text).code, 'TIMEOUT');
+    late.resolve(
+      new ReadableStream({
+        cancel() {
+          cancelled.resolve();
+        },
+      }),
+    );
+    await cancelled.promise;
+  } finally {
+    await service.stop();
+  }
+});
+
+Deno.test('MCP bounds error data and rejects cyclic, deep and nested stream values', async () => {
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  let stopped = false;
+  const service = await createService({
+    bad: os.meta(mcpMeta({ enabled: true, maxResultBytes: 64 })).handler(() => {
+      throw new ORPCError('BAD_REQUEST', { message: 'bad', data: { private: 'x'.repeat(500) } });
+    }),
+    cyclic: tool.handler(() => cycle),
+    deep: tool.handler(() => ({ next: { next: { end: 1 } } })),
+    nested: tool.handler(() => ({
+      stream: new ReadableStream({
+        cancel() {
+          stopped = true;
+        },
+      }),
+    })),
+  }, { name: 'protected-output' }).withRPC().start();
+  try {
+    const catalog = createServiceMcpRegistrar(service, {
+      maxTraversalDepth: 2,
+      allowBinaryResults: true,
+    });
+    const error = await call(catalog, 'bad');
+    assertEquals(error.isError, true);
+    assertEquals(JSON.parse(error.content[0].text).data, { truncated: true });
+    assert(!error.content[0].text.includes('private'));
+    assert(new TextEncoder().encode(error.content[0].text).byteLength <= 64);
+    for (const name of ['cyclic', 'deep', 'nested']) {
+      const result = await call(catalog, name);
+      assertEquals(result.isError, true);
+      assertEquals(
+        JSON.parse(result.content[0].text).code,
+        name === 'nested' ? 'TOOL_BINARY_RESULT_DISABLED' : 'INTERNAL_SERVER_ERROR',
+      );
+    }
+    assert(stopped);
+  } finally {
+    await service.stop();
+  }
+});
+
+Deno.test('MCP infers destructive operations and charges the procedure rate limit once', async () => {
+  let count = 0;
+  const backing = createMemoryRateLimitStore();
+  const service = await createService({
+    remove: tool.meta(routeMeta({ method: 'DELETE', path: '/item' })).handler(() => ({ ok: true })),
+  }, { name: 'one-charge' }).withProcedureRateLimit({
+    store: {
+      consume(req) {
+        count++;
+        return backing.consume(req);
+      },
+    },
+    limit: 2,
+    windowMs: 60000,
+    key: () => 'item',
+  }).withRPC().start();
+  try {
+    const catalog = createServiceMcpRegistrar(service);
+    assertEquals(catalog.tools[0].annotations?.destructiveHint, true);
+    assertEquals((await call(catalog, 'remove')).structuredContent, { ok: true });
+    assertEquals(count, 1);
+  } finally {
+    await service.stop();
+  }
 });

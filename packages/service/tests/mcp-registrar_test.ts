@@ -5,7 +5,11 @@ import { mcp } from '@orpc/mcp';
 import { os } from '@orpc/server';
 import { McpServer } from '@modelcontextprotocol/server';
 import { createService } from '../mod.ts';
-import { createStaticCredentialAuthenticator } from '../src/auth/mod.ts';
+import {
+  createContractAuthorizer,
+  createContractOverlayAuthorizer,
+  createStaticCredentialAuthenticator,
+} from '../src/auth/mod.ts';
 import {
   createNetScriptMcpFilter,
   createServiceMcpRegistrar,
@@ -101,7 +105,10 @@ Deno.test('MCP rejects collisions, unsafe metadata, unsupported policy and inval
   ) {
     const service = await createService({ bad }, { name: 'badtool' }).withRPC().start();
     try {
-      const error = assertThrows(() => createServiceMcpRegistrar(service), ServiceMcpConfigError);
+      const error = assertThrows(
+        () => createServiceMcpRegistrar(service, { filterToolsForPrincipal: true }),
+        ServiceMcpConfigError,
+      );
       assertEquals(error.code, code);
     } finally {
       await service.stop();
@@ -110,7 +117,11 @@ Deno.test('MCP rejects collisions, unsafe metadata, unsupported policy and inval
   const service = await createService({ x: marked, y: duplicate }, { name: 'duplicated' }).withRPC()
     .start();
   try {
-    assertThrows(() => createServiceMcpRegistrar(service), TypeError, 'Duplicate');
+    assertThrows(
+      () => createServiceMcpRegistrar(service, { filterToolsForPrincipal: true }),
+      TypeError,
+      'Duplicate',
+    );
     assertThrows(() => createServiceMcpRegistrar(service, { maxResultBytes: NaN }), RangeError);
   } finally {
     await service.stop();
@@ -175,6 +186,84 @@ Deno.test('MCP resolves lazy branches before installing the first tool, includin
         assertEquals(seen, ['first', 'last']);
         assertEquals(registrar.tools.at(-1)?.procedurePath, ['later', 'second']);
       }
+    } finally {
+      await service.stop();
+    }
+  }
+});
+
+Deno.test('MCP retries a failed lazy catalog without publishing partial branches', async () => {
+  let attempts = 0;
+  const first = os.meta(enabled).handler(() => 1);
+  const service = await createService({
+    first,
+    b: os.lazy(() => Promise.resolve({ default: { next: first } })),
+    c: os.lazy(async () => {
+      await Promise.resolve();
+      if (++attempts === 1) throw new Error('transient');
+      return { default: { last: first } };
+    }),
+  }, { name: 'retry-lazy' }).withRPC().start();
+  try {
+    const catalog = createServiceMcpRegistrar(service);
+    const names: string[] = [];
+    const server = {
+      registerTool(name: string) {
+        names.push(name);
+      },
+    };
+    await assertRejects(() => catalog.register(server), Error, 'transient');
+    assertEquals(catalog.tools.map((tool) => tool.name), ['first']);
+    assertEquals([...catalog.mcpAnonymousPaths], ['first']);
+    assertEquals(names, []);
+    await catalog.register(server);
+    assertEquals(names, ['first', 'b_next', 'c_last']);
+    assertEquals(attempts, 2);
+  } finally {
+    await service.stop();
+  }
+});
+
+Deno.test('MCP validates service policy before filtering a static principal', async () => {
+  const unmarked = os.meta(enabled).handler(() => 1);
+  const scoped = os.meta(enabled).meta(accessMeta({
+    authentication: 'required',
+    authorization: { scopes: ['items:read'] },
+  })).handler(() => 1);
+  const fallback = {
+    authorize: () => ({ allow: true as const }),
+    authorizeMatch: () => ({ matched: false as const }),
+  };
+  const routes = { unmarked };
+  const failures = [
+    [
+      { late: os.lazy(() => Promise.resolve({ default: routes })) },
+      fallback,
+      MCP_ERROR_CODES.NON_CONTRACT_AUTHZ_UNSUPPORTED,
+    ],
+    [routes, createContractOverlayAuthorizer(routes), MCP_ERROR_CODES.OVERLAY_UNMARKED_FORBIDDEN],
+    [
+      routes,
+      createContractAuthorizer(routes, { fallback }),
+      MCP_ERROR_CODES.NON_PROCEDURE_FALLBACK,
+    ],
+    [routes, undefined, MCP_ERROR_CODES.UNDECLARED_ACCESS_POLICY],
+    [{ scoped }, undefined, MCP_ERROR_CODES.SCOPES_WITHOUT_AUTHZ],
+  ] as const;
+  for (const [router, authorizer, code] of failures) {
+    const builder = createService(router, { name: 'guard' }).withRPC().withAuthn({
+      authenticator: createStaticCredentialAuthenticator({
+        credentials: { a: { subject: 'user' } },
+      }),
+    });
+    if (authorizer) builder.withAuthz({ authorizer });
+    const service = await builder.start();
+    try {
+      const error = assertThrows(
+        () => createServiceMcpRegistrar(service, { filterToolsForPrincipal: true }),
+        ServiceMcpConfigError,
+      );
+      assertEquals(error.code, code);
     } finally {
       await service.stop();
     }

@@ -1,6 +1,6 @@
 import type { NetScriptMcpMeta } from '@netscript/contracts/mcp';
 import { ORPCError } from '@orpc/server';
-import { isAsyncIteratorObject, runWithSignal } from '@orpc/shared';
+import { isAsyncIteratorObject, runWithSignal, TimeoutError } from '@orpc/shared';
 import { MCP_DEFAULTS, MCP_ERROR_CODES as codes, type ServiceMcpOptions } from './types.ts';
 
 const encoder = new TextEncoder();
@@ -92,6 +92,7 @@ function inspect(value: unknown, limits: Limits) {
 }
 
 function checkedError(error: unknown, limits: Limits, max: number): unknown {
+  if (error instanceof TimeoutError) return new ORPCError('TIMEOUT', { cause: error });
   if (!(error instanceof ORPCError)) return error;
   inspect(error.data, limits);
   if (bytes(error.message) > max) {
@@ -112,7 +113,18 @@ export async function guardOutput(
 ): Promise<unknown> {
   const max = Math.min(limits.maxResultBytes, tool?.maxResultBytes ?? Infinity);
   try {
-    const value = await call();
+    let pending: Promise<unknown> | undefined;
+    const value = await runWithSignal(signal, () => pending = call()).catch((reason) => {
+      // An uncooperative handler can finish after the caller has gone away.
+      // Release any late output without waiting for the handler or its cleanup.
+      if (signal?.aborted) {
+        void pending?.then(async (late) => {
+          if (late instanceof ReadableStream) await late.cancel(reason);
+          else if (isAsyncIteratorObject(late)) await late.return?.();
+        }).catch(() => {});
+      }
+      throw reason;
+    });
     if (value instanceof ReadableStream) return await readStream(value, limits, signal);
     if (isAsyncIteratorObject(value)) {
       const maxEvents = Math.min(limits.maxProgressEvents, tool?.maxProgressEvents ?? Infinity);
@@ -146,14 +158,16 @@ interface ToolResult {
 }
 type Call = (args: unknown, ctx: { mcpReq: ToolRequest }) => Promise<ToolResult>;
 
-function oversized(): ToolResult {
+function oversized(isError = false): ToolResult {
   return {
     isError: true,
     content: [{
       type: 'text',
       text: JSON.stringify({
         code: codes.TOOL_RESULT_TOO_LARGE,
-        message: 'Tool result exceeds its byte budget.',
+        ...(isError
+          ? { data: { truncated: true } }
+          : { message: 'Tool result exceeds its byte budget.' }),
       }),
     }],
   };
@@ -186,10 +200,10 @@ export function boundedCall(call: Call, limits: Limits, tool: NetScriptMcpMeta):
     });
     const text = result.content[0]?.text;
     if (
-      !result.isError && text !== undefined &&
+      text !== undefined &&
       bytes(text) > Math.min(limits.maxResultBytes, tool.maxResultBytes ?? Infinity)
-    ) return oversized();
-    if (bytes(JSON.stringify(result)) > limits.maxWireResultBytes) return oversized();
+    ) return oversized(result.isError);
+    if (bytes(JSON.stringify(result)) > limits.maxWireResultBytes) return oversized(result.isError);
     return result;
   };
 }
