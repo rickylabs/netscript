@@ -46,8 +46,8 @@ export function createPostgresMigrationStore(
 }
 
 /**
- * Create a live PostgreSQL 18 `MigrationPort` combining W2's plan/hash orchestration with
- * W3's advisory-locked PostgreSQL `MigrationStore`.
+ * Create a live PostgreSQL 18 `MigrationPort` combining `@netscript/database-drizzle`'s
+ * plan and hash orchestration with the advisory-locked PostgreSQL `MigrationStore`.
  *
  * @param options Target, `migration_owner` connection, validated spaces and operator extension approvals.
  * @returns A `MigrationPort` with `AsyncDisposable` cleanup.

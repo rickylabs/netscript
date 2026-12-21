@@ -4,6 +4,9 @@ import { greaterThan, parse, parseRange, satisfies } from '@std/semver';
 interface LockedPackage {
   readonly integrity: string;
   readonly dependencies?: readonly string[];
+  readonly optionalDependencies?: readonly string[];
+  readonly optionalPeers?: readonly string[];
+  readonly [key: string]: unknown;
 }
 
 interface FixtureLock {
@@ -11,6 +14,43 @@ interface FixtureLock {
   readonly npm?: Readonly<Record<string, LockedPackage>>;
   readonly jsr?: Readonly<Record<string, LockedPackage>>;
   readonly remote?: Readonly<Record<string, string>>;
+}
+
+function qualifyNpmSection(
+  npm: Readonly<Record<string, LockedPackage>> | undefined,
+): Record<string, LockedPackage> {
+  if (!npm) return {};
+  const byName = new Map<string, string[]>();
+  for (const id of Object.keys(npm)) {
+    const versioned = npmVersion(id);
+    const name = versioned.slice(0, versioned.lastIndexOf('@'));
+    const entries = byName.get(name) ?? [];
+    entries.push(id);
+    byName.set(name, entries);
+  }
+  const qualifyEntry = (entry: string): string => {
+    const aliasSplit = entry.indexOf('@npm:');
+    if (aliasSplit > 0) {
+      const target = entry.slice(aliasSplit + 5);
+      return `${entry.slice(0, aliasSplit + 5)}${qualifyEntry(target)}`;
+    }
+    const rest = entry.startsWith('@') ? entry.slice(1) : entry;
+    if (rest.includes('@')) return entry;
+    const matches = byName.get(entry);
+    return matches?.length === 1 ? matches[0] : entry;
+  };
+  const qualified: Record<string, LockedPackage> = {};
+  for (const [id, pkg] of Object.entries(npm)) {
+    const next: Record<string, unknown> = { ...pkg };
+    for (const field of ['dependencies', 'optionalDependencies', 'optionalPeers'] as const) {
+      const list = pkg[field];
+      if (Array.isArray(list)) {
+        next[field] = list.map(qualifyEntry);
+      }
+    }
+    qualified[id] = next as LockedPackage;
+  }
+  return qualified;
 }
 
 /** Adapt consumer metadata and peer IDs while retaining only committed versions and integrities. */
@@ -29,9 +69,17 @@ export async function prepareLockedFixture(
   );
   const fixture = JSON.parse(await Deno.readTextFile(sourceLock));
   const combined = { ...rootLock, ...fixture };
-  for (const section of ['specifiers', 'npm', 'jsr', 'remote']) {
+  for (const section of ['specifiers', 'jsr', 'remote']) {
     combined[section] = { ...uiLock[section], ...rootLock[section], ...fixture[section] };
   }
+  // Qualify bare npm dependency names within each source lockfile before merging
+  // so multi-version merges (e.g. root effect@4.x + fixture effect@3.x) never
+  // rebind a bare dependency edge from one lockfile to another lockfile's major.
+  combined.npm = {
+    ...qualifyNpmSection(uiLock.npm),
+    ...qualifyNpmSection(rootLock.npm),
+    ...qualifyNpmSection(fixture.npm),
+  };
   const original = JSON.stringify(combined);
   const committed: FixtureLock = combined;
   const config = JSON.parse(await Deno.readTextFile(configPath));
