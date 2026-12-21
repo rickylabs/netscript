@@ -20,6 +20,7 @@ import {
 import {
   isNonLdapProgramError,
   LDAP_CAP_ACTIVE_DIRECTORY_OID,
+  LdapAuthorizationError,
   mapLdapError,
   type ResolvedLdapConfig,
 } from '../domain/mod.ts';
@@ -135,12 +136,17 @@ export async function runLdapHealthCheck(
       if (mapped instanceof DirectoryTimeout) {
         timeoutFailures += 1;
       }
+      const auth = mapped instanceof LdapAuthorizationError ? mapped : undefined;
       probes.push({
         name: host.probeName,
         status: 'fail',
+        errorCode: auth?.errorCode ?? mapped.code,
+        bindRejected: auth?.errorCode === 'bind_rejected',
+        circuitOpen: auth?.circuitOpen ?? false,
         message: mapped.reason,
         latencyMs: Math.max(0, Date.now() - startedWallMs),
       });
+      if (auth?.errorCode === 'bind_rejected') break;
     }
   }
 

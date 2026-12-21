@@ -15,8 +15,15 @@ import {
   removeModel,
 } from './ai-project.ts';
 
+import { compileAiProjectRegistries } from './sync-ai-project.ts';
+
 /** Extra command verbs exposed by the AI adapter. */
 export const aiCommands: readonly PluginCommandSpec[] = [
+  {
+    verb: 'sync',
+    description: 'Rebuild the generated tool and agent registries.',
+    run: async (_args, context) => ok(await compileAiProjectRegistries(context.workspaceRoot)),
+  },
   { verb: 'model', description: 'Add, remove, or list configured models.', run: runModel },
   { verb: 'provider', description: 'Add a model provider.', run: runProvider },
   { verb: 'mcp', description: 'Add or list MCP servers.', run: runMcp },
