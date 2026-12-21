@@ -43,3 +43,7 @@ Add the Archetype 2 note to the README during the final documentation pass.
 Slice 2 adds [server DTOs, wire conversion, browser emission and cursor paging](worklog.md#slice-2-dtos-and-cursor-paging).
 Refresh the public inventories, check the member simulation and require supervisor
 signoff on the integrated slice before continuing with hooks and telemetry.
+
+The [slice 2 reconciliation](worklog.md#slice-2-reconciliation) covers `6aff4b045`
+and `c9fae0146`. The only changes since regeneration are these run notes. Require
+independent signoff before the slice 2 push. The draft still carries slice 1.

@@ -158,3 +158,28 @@ precision choices, composite key requirement and bounds.
   targeted copy and `quality:gate` passed. The frozen DTO graph contains four local
   modules and imports ORM, PG core and Zod only. The browser consumes emitted Zod.
   The package and root versions, root catalog, locks and archived W0 inputs are intact.
+
+### Slice 2 reconciliation
+
+Slice implementation `6aff4b045` is based on `156c2fe23` with `next` `f341d149a`.
+The shared sync found no newer base. Regeneration in `c9fae0146` adds only the
+`./dto` subpath to the CLI inventory and one corresponding MCP row. The package
+tree is identical on both commits. The MCP corpus (49 packages, 431 paths),
+publish assets and Aspire parity checks passed. The member dry run passed with
+all 14 production TypeScript files and no tests. The frozen emitter graph has
+two local files and Zod, with no ORM or Kit imports.
+
+The supplemental `s2-node.mjs` consumer ran from a disposable git archive of
+`src/dto` and the emitter under an ESM package with the frozen preflight npm tree.
+Node 22.24.0 wrote the module and produced a cursor. Node 24.20.0 and Deno 2.9.8
+imported that module, replayed the cursor and generated the same token. All three
+checked a valid and invalid decimal, the wire round trip, CRUD exclusions, the
+UTF-8 sort key, query parameters and SQL. This covers the slice only. The six-path
+Node gate in slice 5 remains open.
+
+For the live PostgreSQL check, run `bash "$archive/s2-seek.sh" "$archive/s2-seek.ts"`
+from this worktree with executable temp storage. The wrapper uses the tracked W0
+fixture and disposes the cluster. The local archive is
+`/home/agent/projects/netscript/artifacts/2026-12-21-drizzle-w2/slice2`.
+All 24 checksums verified. The SHA-256 of `SHA256SUMS` is
+`59380078786e381bb4bca27a6e8c96f09f7f55f85ee2a59b7cae7a32d8f63139`.
