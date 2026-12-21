@@ -16,6 +16,8 @@ export interface ReferenceExpectation {
   readonly seededRecord?: string;
   /** Every value must occur in a visible table/detail cell, not a script or heading. */
   readonly seededFields?: readonly string[];
+  /** Column whose seeded row must show a localized date. */
+  readonly seededDateColumn?: string;
 }
 
 export interface ProbeAppReferenceOptions {
@@ -39,7 +41,8 @@ export const REFERENCE_EXPECTATIONS: readonly ReferenceExpectation[] = [
     path: '/records',
     markers: ['Records'],
     seededRecord: 'Seed User',
-    seededFields: ['Active', 'Archived', 'Created'],
+    seededFields: ['Active', 'Archived'],
+    seededDateColumn: 'Created',
   },
   {
     path: '/design/composition',
@@ -56,6 +59,27 @@ export const REFERENCE_EXPECTATIONS: readonly ReferenceExpectation[] = [
   },
 ];
 
+function cellText(markup: string): string {
+  return markup.replace(/<[^>]*>/g, '').trim();
+}
+
+function hasSeededDate(markup: string, record: string, column: string): boolean {
+  for (const [table] of markup.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)) {
+    const headers = [...table.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)];
+    const index = headers.findIndex((header) => cellText(header[1]) === column);
+    if (index === -1) continue;
+    for (const [row] of table.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)) {
+      const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) =>
+        cellText(cell[1])
+      );
+      // Intl.DateTimeFormat varies by locale. Require separated numeric date parts
+      // in the seed's own cell, excluding empty values and the invalid-date dash.
+      if (cells.includes(record) && /\p{Nd}\P{Nd}+\p{Nd}/u.test(cells[index] ?? '')) return true;
+    }
+  }
+  return false;
+}
+
 /** Assert semantic markers in browser-rendered DOM without depending on terminal or color output. */
 export function assertReferenceDom(
   dom: string,
@@ -66,11 +90,17 @@ export function assertReferenceDom(
   if (expectation.seededRecord) {
     const fields = [...markup.matchAll(/<(td|dd)\b[^>]*>([\s\S]*?)<\/\1>/gi)];
     for (const value of [expectation.seededRecord, ...(expectation.seededFields ?? [])]) {
-      if (!fields.some((field) => field[2].replace(/<[^>]*>/g, '').includes(value))) {
+      if (!fields.some((field) => cellText(field[2]).includes(value))) {
         throw new Error(
           `${viewport.name} reference probe ${expectation.path} did not render seeded record field ${value}`,
         );
       }
+    }
+    const column = expectation.seededDateColumn;
+    if (column && !hasSeededDate(markup, expectation.seededRecord, column)) {
+      throw new Error(
+        `${viewport.name} reference probe ${expectation.path} did not render a seeded date under ${column}`,
+      );
     }
   }
   for (const marker of expectation.markers) {

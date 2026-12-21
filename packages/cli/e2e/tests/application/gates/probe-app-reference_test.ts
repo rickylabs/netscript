@@ -23,7 +23,8 @@ const EXPECTED_REFERENCES = [
     path: '/records',
     markers: ['Records'],
     seededRecord: 'Seed User',
-    seededFields: ['Active', 'Archived', 'Created'],
+    seededFields: ['Active', 'Archived'],
+    seededDateColumn: 'Created',
   },
   { path: '/design/composition', markers: ['Composition', 'L0'] },
   {
@@ -36,6 +37,16 @@ const EXPECTED_REFERENCES = [
     markers: ['People', 'Service records', 'People summary'],
   },
 ] as const;
+
+function recordsTable(date = 'Dec 20, 2026', header = 'Created'): string {
+  return `<table>
+    <thead><tr><th>Name</th><th>Status</th><th><a>${header}<svg></svg></a></th></tr></thead>
+    <tbody>
+      <tr><td>Seed User</td><td><span>Active</span></td><td>${date}</td></tr>
+      <tr><td>Workspace setup</td><td>Archived</td><td>Dec 19, 2026</td></tr>
+    </tbody>
+  </table>`;
+}
 
 Deno.test('reference probe renders init and generated resources at desktop and mobile viewports', async () => {
   assertEquals(REFERENCE_VIEWPORTS, EXPECTED_VIEWPORTS);
@@ -53,10 +64,10 @@ Deno.test('reference probe renders init and generated resources at desktop and m
       if (!expectation) throw new Error(`unexpected URL: ${url}`);
       return Promise.resolve(
         `<html>${expectation.markers.join(' ')}${
-          expectation.seededRecord
-            ? `<table><tr><td>Seed User</td>${
-              (expectation.seededFields ?? []).map((value) => `<td>${value}</td>`).join('')
-            }</tr></table>`
+          expectation.path === '/records'
+            ? recordsTable()
+            : expectation.seededRecord
+            ? '<table><tr><td>Seed User</td></tr></table>'
             : ''
         }</html>`,
       );
@@ -130,11 +141,44 @@ Deno.test('seeded app proof rejects unavailable panels, empty successful shells 
       );
     }
     assertReferenceDom(
-      `<html>${expectation.markers.join(' ')}<dl><dd><span>Seed User</span></dd>${
-        (expectation.seededFields ?? []).map((value) => `<dd>${value}</dd>`).join('')
-      }</dl></html>`,
+      `<html>${expectation.markers.join(' ')}${
+        expectation.path === '/records'
+          ? recordsTable()
+          : '<dl><dd><span>Seed User</span></dd></dl>'
+      }</html>`,
       expectation,
       REFERENCE_VIEWPORTS[0],
+    );
+  }
+});
+
+Deno.test('records probe checks the localized date under Created on the seeded row', () => {
+  const expectation = REFERENCE_EXPECTATIONS.find((entry) => entry.path === '/records')!;
+  for (const date of ['Dec 20, 2026', '20.12.2026', '٢٠/١٢/٢٠٢٦']) {
+    assertReferenceDom(
+      '<h1>Records</h1>' + recordsTable(date),
+      expectation,
+      REFERENCE_VIEWPORTS[0],
+    );
+  }
+  for (
+    const invalid of [
+      recordsTable('', 'Created'),
+      recordsTable('—'),
+      recordsTable('Created'),
+      recordsTable('Dec 20, 2026', 'Updated'),
+      recordsTable('<script>Dec 20, 2026</script>'),
+    ]
+  ) {
+    assertThrows(
+      () =>
+        assertReferenceDom(
+          '<h1>Records Created</h1>' + invalid,
+          expectation,
+          REFERENCE_VIEWPORTS[0],
+        ),
+      Error,
+      'seeded date under Created',
     );
   }
 });
