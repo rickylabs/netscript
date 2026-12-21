@@ -9,6 +9,9 @@ export default define.page(function AppShell({ Component, state }) {
   return (
     <html
       lang='en'
+      {...Object.fromEntries(
+        Object.entries(preset.forms ?? {}).map(([name, value]) => [`data-form-${name}`, value]),
+      )}
       data-theme={preset.language}
       data-scheme={preset.scheme ?? 'dark'}
       data-default-scheme={preset.scheme}

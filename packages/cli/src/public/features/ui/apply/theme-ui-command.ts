@@ -1,3 +1,4 @@
+import { COMPONENT_FORMS, FORM_NAMES, type FormName } from '@netscript/fresh-ui/token-config';
 import type { BrandThemeInput } from '@netscript/fresh-ui/tokens';
 import { Command } from '@cliffy/command';
 import {
@@ -18,6 +19,11 @@ export interface UiThemeCommandDependencies {
 
 /** The settings of `ui:theme`, with the names of a theme code. The generator checks the values. */
 const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, string]>> = {
+  ...Object.fromEntries(
+    FORM_NAMES.map(
+      (name) => [name, ['form', `Form of ${name} (${COMPONENT_FORMS[name].join(', ')})`]],
+    ),
+  ) as Record<FormName, [string, string]>,
   primary: ['color', 'Brand color (opaque hex, CSS name, rgb(), hsl() or oklch())'],
   'primary-dark': [
     'color',
@@ -67,9 +73,9 @@ const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, 
   ],
 };
 
-// The parser supplies strings. Only the start mode is stored outside the stylesheet.
+// The parser supplies strings. Component forms and the start mode are separate from token settings.
 type ThemeFlags = Partial<
-  Record<Exclude<keyof BrandThemeInput, 'existingCss' | 'preset'> | 'scheme', string>
+  Record<Exclude<keyof BrandThemeInput, 'existingCss' | 'preset'> | 'scheme' | FormName, string>
 >;
 
 interface UiThemeCommandOptions extends ThemeFlags {
@@ -86,7 +92,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const command = new Command()
     .name('ui:theme')
     .description(
-      'Set colors, start mode, fonts, corners, density, shadows and borders. Check contrast against WCAG AA',
+      'Set colors, start mode, fonts, corners, density, shadows, borders and component forms. Check contrast against WCAG AA',
     );
   for (const [name, [value, description]] of Object.entries(SETTING_OPTIONS)) {
     command.option(`--${name} <${value}:string>`, description);
@@ -113,7 +119,8 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       const settings: UiThemeSettings = Object.fromEntries(
         names.map((name) => {
           const scale = name === 'corners' || name.endsWith('-corners') || name === 'radius';
-          const supplied = scale && (args.includes(`--${name}`) || args.includes(`--${name}=`));
+          const supplied = (scale || Object.hasOwn(COMPONENT_FORMS, name)) &&
+            (args.includes(`--${name}`) || args.includes(`--${name}=`));
           return [name, options[settingProperty(name)] ?? (supplied ? '' : undefined)];
         }),
       );
@@ -168,6 +175,8 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         ? result.brand.changedTokens.length > 0
           ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
           : `${mode} ${result.target} to the values of the theme.`
+        : result.formsChanged
+        ? `${mode} the component forms in ${result.presetTarget} and styles.css.`
         : result.changed
         ? `${mode} the start mode in ${result.presetTarget} to ${
           result.settings.scheme ?? 'device'
