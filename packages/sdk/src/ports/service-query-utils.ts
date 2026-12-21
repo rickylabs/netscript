@@ -111,7 +111,7 @@ export type ServiceProcedureInfiniteOptions<
     input: (pageParam: TPageParam) => TInput;
     /** Initial page parameter passed to the first query function call. */
     initialPageParam: TPageParam;
-    /** Additional key segments appended to the generated key. */
+    /** Override the generated key before applying contribution partitions. */
     queryKey?: readonly unknown[];
     /** Whether the query should run. */
     enabled?: boolean;
