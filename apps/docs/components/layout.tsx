@@ -5,7 +5,8 @@
  * another layout needs no change to a page.
  */
 import { Icon, IconProvider } from '@netscript/fresh-ui/primitives';
-import { NETSCRIPT_ICONS } from '@registry/lib/netscript-icons.ts';
+import { Card } from '@registry/components/ui/card.tsx';
+import { NETSCRIPT_ICONS, NETSCRIPT_MARKS } from '@registry/lib/netscript-icons.ts';
 import type { Code } from 'mdast';
 import type { ComponentChildren, VNode } from 'preact';
 import { findGroup } from '../content/contents.ts';
@@ -13,7 +14,7 @@ import { pageAddress } from '../content/links.ts';
 import type { Block, Page } from '../content/page.ts';
 import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
-import { CodeBlock } from './code/block.tsx';
+import { CodeBlock, WrapLines } from './code/block.tsx';
 import { GuideFilter, GuideGroup, GuidePath } from './guides.tsx';
 import { ProjectFiles } from './file-tree.tsx';
 import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from './frame.tsx';
@@ -66,7 +67,9 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && !page.builder && page.frontMatter.type !== 'home' && <PageBar page={page} />}
+      {page && !page.builder && page.frontMatter.type !== 'home' && (
+        <PageBar site={site} page={page} />
+      )}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
         <main aria-label='Documentation' data-pagefind-body='' id='main-content' tabIndex={-1}>
@@ -144,8 +147,17 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   if (page.frontMatter.type === 'home') return <HomePage page={page} />;
   if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
-  const path = page.blocks.find((b) => b.role === 'meta' && b.notes['system-path']);
-  const rows = readRows(path ? page.blocks.filter((b) => b !== path) : page.blocks);
+  const chapter = findGroup(site.contents, page.key)?.section.title === 'Architecture';
+  const chapterPath = chapter ? page.blocks.find((b) => b.role === 'meta') : undefined;
+  const paragraph = chapterPath?.nodes[0];
+  const link = paragraph?.type === 'paragraph' ? paragraph.children[0] : undefined;
+  const guidePath = !chapter
+    ? page.blocks.find((b) => b.role === 'meta' && b.notes['system-path'])
+    : undefined;
+  const removedPath = link?.type === 'link' ? chapterPath : guidePath;
+  const rows = readRows(
+    removedPath ? page.blocks.filter((b) => b !== removedPath) : page.blocks,
+  );
   const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
@@ -191,7 +203,16 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
         style={{ gridRow: `1 / ${nextTaken(1)}` }}
       >
         <PageSections page={page} />
-        {path && <GuidePath block={path} />}
+        {link?.type === 'link' && (
+          <Card class='system-path'>
+            <span>System path</span>
+            <strong>
+              <Markdown nodes={link.children} />
+            </strong>
+            <a href={link.url}>Open in System explorer ↗</a>
+          </Card>
+        )}
+        {guidePath && <GuidePath block={guidePath} />}
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
         <>
@@ -212,7 +233,22 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
                 src={row.blocks[0].preview}
               />
             )}
-            <RowContent {...row} guide={Boolean(path) || page.key === 'guides'} />
+            {chapter && row.blocks[0].role === 'next'
+              ? (
+                <nav class='chapter-next' aria-label='Next'>
+                  <Card interactive>
+                    <span>Next</span>
+                    <Markdown nodes={row.blocks[0].nodes} />
+                  </Card>
+                </nav>
+              )
+              : (
+                <RowContent
+                  {...row}
+                  chapter={chapter}
+                  guide={Boolean(guidePath) || page.key === 'guides'}
+                />
+              )}
           </div>
           {notes.length > 0 && (
             <div
@@ -260,7 +296,8 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
     ...row,
     wide: row.notes.length === 0 &&
       (columnsOf(row.blocks[0]) > 3 || isWideFigure(row.blocks[0]) ||
-        'drawing' in (row.blocks[0].part ?? {})),
+        (!!row.blocks[0].part && 'drawing' in row.blocks[0].part &&
+          row.blocks[0].part.drawing.name !== 'architecture')),
   }));
 }
 
@@ -324,7 +361,10 @@ function codeOf({ nodes: [node] }: Block): Code {
 }
 
 function RowContent(
-  { blocks, above, step, guide }: Pick<Row, 'blocks' | 'above' | 'step'> & { guide: boolean },
+  { blocks, above, step, chapter, guide }: Pick<Row, 'blocks' | 'above' | 'step'> & {
+    chapter: boolean;
+    guide: boolean;
+  },
 ): VNode {
   const [{ role, nodes, notes, part }, output] = blocks;
   if (role === 'section' && notes.mark && output) {
@@ -332,11 +372,13 @@ function RowContent(
   }
   if (CODE_ROLES.has(role)) {
     return (
-      <CodeBlock
-        node={codeOf(blocks[0])}
-        output={output && codeOf(output)}
-        choices={part && 'choices' in part ? part.choices : undefined}
-      />
+      <WrapLines.Provider value={chapter}>
+        <CodeBlock
+          node={codeOf(blocks[0])}
+          output={output && codeOf(output)}
+          choices={part && 'choices' in part ? part.choices : undefined}
+        />
+      </WrapLines.Provider>
     );
   }
   if (part && 'recovery' in part) {
@@ -358,6 +400,30 @@ function RowContent(
       </>
     );
   }
+  if (chapter && notes.layout === 'index' && nodes[0].type === 'list' && nodes[0].ordered) {
+    const marks = [
+      'contracts',
+      'plugins',
+      'jobs',
+      'agents',
+      'auth',
+      'desktop',
+      'telemetry',
+    ] as const;
+    return (
+      <ol class='chapter-map'>
+        {nodes[0].children.map(({ children: [line] }, i) => {
+          if (line.type !== 'paragraph') throw new Error('Expected a chapter link and label');
+          return (
+            <li key={i}>
+              <Icon iconSet={NETSCRIPT_MARKS} name={marks[i]} size={26} />
+              <Markdown nodes={line.children} />
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
   if (part && 'tree' in part) return <ProjectFiles tree={part.tree} />;
   if (part && 'related' in part) return <RelatedPages pages={part.related} guide={guide} />;
   return (
@@ -372,6 +438,15 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
   const place = findGroup(site.contents, page.key);
   if (!place || page.key === 'reference') return null;
   const { section, group } = place;
+  if (section.title === 'Architecture') {
+    const index = group.pages.findIndex((p) => p.key === page.key);
+    return (
+      <nav class='docs-breadcrumb' data-chapter='' aria-label='Breadcrumb'>
+        <a href={pageAddress(site.baseUrl, group.pages[0].key)}>{section.title}</a> /{' '}
+        {String(index + 1).padStart(2, '0')}
+      </nav>
+    );
+  }
   const guide = group.pages[0]?.key === 'guides';
   const number = group.pages.findIndex((p) => p.key === page.key) + 1;
   return (

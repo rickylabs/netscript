@@ -40,6 +40,7 @@ export function partsOf(page: Page): readonly string[] {
     ['facts', parts.has('facts')],
     ['order', drawings.has('order')],
     ['drawing', ['crash', 'placement', 'benchmark'].some((name) => drawings.has(name))],
+    ['architecture', page.key === 'architecture' || page.key.startsWith('architecture/')],
     ['home', isHome],
     ['../explorer', page.key === 'explore'],
     ['guides', page.key === 'guides' || page.blocks.some((b) => Boolean(b.notes['system-path']))],

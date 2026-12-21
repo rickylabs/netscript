@@ -1,13 +1,4 @@
-import {
-  type Context,
-  isSpanContextValid,
-  type Span,
-  type SpanOptions,
-  type SpanStatus,
-  trace,
-  type Tracer,
-  type TracerProvider,
-} from '@opentelemetry/api';
+import { isSpanContextValid, type Span, trace } from '@opentelemetry/api';
 
 // The listener captures the exact request/span pair before any user code can
 // install another span. A second dispatch of the same Request is a new hop.
@@ -53,55 +44,4 @@ export function claimNativeServer(request: Request): Span | 'unmanaged' | undefi
   if (!active || active.isRemote || !isSpanContextValid(active)) return;
   const incoming = request.headers.get('traceparent');
   return !incoming || incoming.slice(3, 35) === active.traceId ? 'unmanaged' : undefined;
-}
-
-// @hono/otel passes c.error to recordException and copies its message to
-// setStatus even when the route's error handler already returned a response.
-// Restrict only the middleware's callback argument. The active application
-// span, thrown value, c.error, response, headers and metrics stay untouched.
-function httpSpan(span: Span): Span {
-  return new Proxy(span, {
-    get(target, key) {
-      if (key === 'recordException') return () => {};
-      if (key === 'setStatus') {
-        return (status: SpanStatus) => target.setStatus({ code: status.code });
-      }
-      const field = Reflect.get(target, key);
-      return typeof field === 'function' ? field.bind(target) : field;
-    },
-  });
-}
-
-function compactHttpTracer(tracer: Tracer): Tracer {
-  return {
-    startSpan: (name, options, parent) => httpSpan(tracer.startSpan(name, options, parent)),
-    startActiveSpan<R>(
-      name: string,
-      options: SpanOptions | ((span: Span) => R),
-      parent?: Context | ((span: Span) => R),
-      callback?: (span: Span) => R,
-    ): R {
-      if (typeof options === 'function') {
-        return tracer.startActiveSpan(name, (s) => options(httpSpan(s)));
-      }
-      if (typeof parent === 'function') {
-        return tracer.startActiveSpan(name, options, (s) => parent(httpSpan(s)));
-      }
-      if (!callback || !parent) throw new TypeError('Missing span callback or context');
-      return tracer.startActiveSpan(name, options, parent, (s) => callback(httpSpan(s)));
-    },
-  };
-}
-
-/** Preserve Hono's instrumentation scope, propagation, timing and metrics. */
-export function compactHttpConfig(
-  options: { tracer?: Tracer; tracerProvider?: TracerProvider },
-): { getUrlFull: () => string; tracer?: Tracer; tracerProvider?: TracerProvider } {
-  const getUrlFull = () => '[redacted]';
-  if (options.tracer) return { getUrlFull, tracer: compactHttpTracer(options.tracer) };
-  const provider = options.tracerProvider ?? trace.getTracerProvider();
-  const tracerProvider: TracerProvider = {
-    getTracer: (...args) => compactHttpTracer(provider.getTracer(...args)),
-  };
-  return { getUrlFull, tracerProvider };
 }
