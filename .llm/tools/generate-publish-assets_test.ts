@@ -376,9 +376,22 @@ Deno.test('the publish check rejects fixed MCP identity versions in either packa
         "const info = { version: '0.0.10', name: 'netscript-" + name + "' };",
       );
       await assertRejects(() => checkMcpIdentityVersions(url), Error, 'generated package version');
+      for (const transport of ["{ type: 'http' }", 'stdio.stdioTransport({ env: {} })']) {
+        await Deno.writeTextFile(
+          file,
+          'createMCPClient({ transport: ' + transport +
+            ", name: 'netscript-ai', version: '0.0.1' });",
+        );
+        await assertRejects(
+          () => checkMcpIdentityVersions(url),
+          Error,
+          'generated package version',
+        );
+      }
       await Deno.writeTextFile(
         file,
-        "const info = { name: 'netscript-" + name + "', version: PACKAGE_VERSION };",
+        "const info = { name: 'netscript-" + name +
+          "', transport: { version: '1.0.0' }, version: PACKAGE_VERSION };",
       );
       await checkMcpIdentityVersions(url);
     }

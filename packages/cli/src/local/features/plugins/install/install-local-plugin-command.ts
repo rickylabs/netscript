@@ -60,7 +60,10 @@ export function createLocalPluginInstallCommand(
         dependencies.resolveProjectRoot,
         options.projectRoot,
       );
-      const pluginName = requireString('--name', options.name ?? defaultPluginName(kind));
+      const pluginName = requireString(
+        '--name',
+        options.name ?? defaultPluginName(options.jsrUrl ?? kind),
+      );
       const result = await installLocalPlugin({
         kind,
         pluginName,

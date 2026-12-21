@@ -130,8 +130,8 @@ processor. Both processes still require KV, and their background work runs indep
 web app.
 
 For a new project with no SQL database, use `--db none` when scaffolding and `--no-db` when
-installing each plugin. Workers and sagas declare streams as a composition dependency, so install
-it as well. This example also installs auth with its KV backend:
+installing each plugin. Workers, sagas and triggers require streams, so install
+it first. This example also installs auth with its KV backend.
 
 ```sh
 netscript init kv-only --db none --cache false --ci --yes

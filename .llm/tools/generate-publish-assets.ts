@@ -508,14 +508,22 @@ export async function checkMcpIdentityVersions(root: URL): Promise<void> {
         skip: [/(?:_test|\.test|\.generated)\.tsx?$/],
       })
     ) {
-      const text = await Deno.readTextFile(file.path);
-      for (const [object] of text.matchAll(/\{[^{}]*\}/g)) {
-        if (
-          /\bname['"]?\s*:\s*['"`]netscript(?:-[\w-]+)?['"`]/.test(object) &&
-          /\bversion['"]?\s*:\s*['"`]\d+\.\d+\.\d+/.test(object)
-        ) {
-          throw new Error(file.path + ' must use the generated package version for MCP.');
-        }
+      const frameworkName = /\bname['"]?\s*:\s*['"`]netscript(?:-[\w-]+)?['"`]/;
+      let sourceText = await Deno.readTextFile(file.path);
+      // Inspect each brace level separately. A transport (or a stdio factory argument)
+      // can itself be an object. Keep its version separate from the parent identity.
+      while (frameworkName.test(sourceText)) {
+        const outer = sourceText.replace(/\{[^{}]*\}/g, (object) => {
+          if (
+            frameworkName.test(object) &&
+            /\bversion['"]?\s*:\s*['"`]\d+\.\d+\.\d+/.test(object)
+          ) {
+            throw new Error(file.path + ' must use the generated package version for MCP.');
+          }
+          return ' ';
+        });
+        if (outer === sourceText) break;
+        sourceText = outer;
       }
     }
   }
