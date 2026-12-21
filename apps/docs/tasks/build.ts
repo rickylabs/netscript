@@ -5,76 +5,57 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
-import { pageSheets } from './benchmark-styles.ts';
-import { writePreviews } from './fresh-ui.ts';
-import { REPO_ROOT } from './options.ts';
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
-import {
-  aliases,
-  GENERATED_KEYS,
-  linkTarget,
-  pageAddress,
-  typesAddress,
-} from '../content/links.ts';
-import { writeAgentFiles } from './agent-files.ts';
+import { chartAssets } from './chart-assets.ts';
 import { assembleSite } from './assemble.ts';
-import { APP_ROOT, writeSite } from './app.ts';
+import { APP_ROOT } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
 import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
-const DIST_DIR = join(
-  APP_ROOT,
-  Deno.env.get('DOCS_SITE_MANIFEST') ? '.generated/manifest-preview' : 'dist',
-);
+const DIST_DIR = join(APP_ROOT, 'dist');
 const START_LIMIT_MS = 60_000;
 const PAGE_LIMIT_MS = 30_000;
 const STOP_LIMIT_MS = 5_000;
 
 const started = performance.now();
-const { site, reference, catalog, generated, compiled } = await assembleSite();
+await using compiled = await assembleSite();
+const { site, reference, root, manifest } = compiled;
+const url = (path: string) => resolveDocsUrl(site.baseUrl, path);
 await (await createBuilder({ root: APP_ROOT })).buildApp();
-
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
 await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
-const keys = site.pages.map((page) => page.key);
-const companions = new Set(compiled?.manifest.pages.map((p) => p.logicalUrl.slice(1, -1)));
-if (compiled) {
-  for (const key of companions) {
-    if (keys.includes(key)) continue;
-    const path = join(key, 'index.html');
-    await Deno.mkdir(join(DIST_DIR, key), { recursive: true });
-    await Deno.copyFile(join(compiled.root, path), join(DIST_DIR, path));
-  }
+// Pagefind owns its entire output directory. Never mix Lume's shards into the captured index.
+const files = [
+  ...manifest.assets.filter((a) => !a.logicalUrl.startsWith('/pagefind/')).map((a) =>
+    a.outputRelativePath
+  ),
+  ...[manifest.agentFiles.index, manifest.agentFiles.full, ...manifest.agentFiles.twins].map(
+    (path) => path.slice(1),
+  ),
+];
+for (const path of files) {
+  const dest = join(DIST_DIR, path);
+  await Deno.mkdir(dirname(dest), { recursive: true });
+  await Deno.copyFile(join(root, path), dest);
 }
-for (const key of GENERATED_KEYS) {
-  if (!keys.includes(key) && !companions.has(key)) {
-    throw new Error('Missing generated destination: ' + key);
-  }
-}
-const stylePage = await pageSheets(DIST_DIR, new URL(site.baseUrl).pathname, Boolean(compiled));
+const keys = [...site.pages.map((p) => p.logicalUrl.slice(1, -1)), 'explore', 'benchmarks'];
+if (new Set(keys).size !== keys.length) throw new Error('Duplicate Fresh route');
+const withoutSharedCharts = await chartAssets(DIST_DIR, site.baseUrl);
 await savePages(keys);
-for (const [from, to] of aliases) {
-  if (keys.includes(from)) throw new Error('Alias shadows a page: ' + from);
-  const address = pageAddress(site.baseUrl, to);
-  const hash = linkTarget(from, '', '').suffix;
-  const target = address + hash;
-  if (!keys.includes(to)) throw new Error('Missing target: ' + target);
-  await Deno.mkdir(join(DIST_DIR, from), { recursive: true });
+for (const { from, to, fragment } of manifest.redirects) {
+  const target = url(to + (fragment ? '#' + fragment : ''));
+  const dir = join(DIST_DIR, from);
+  await Deno.mkdir(dir, { recursive: true });
   await Deno.writeTextFile(
-    join(DIST_DIR, from, 'index.html'),
+    join(dir, 'index.html'),
     `<!doctype html><html lang="en"><meta charset="utf-8"><title>NetScript</title>` +
-      `<script>location.replace(${JSON.stringify(address)}+location.search+(location.hash||${
-        JSON.stringify(hash)
-      }))</script>` +
       `<meta http-equiv="refresh" content="0;url=${target}"><a href="${target}">Continue</a></html>`,
   );
 }
-await writePreviews(catalog, site, DIST_DIR);
-await copyAssets(join(REPO_ROOT, 'docs/site/assets/fonts'), join(DIST_DIR, 'assets/fonts'));
-
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
   const page = join(key, 'index.html');
@@ -82,7 +63,7 @@ for (const key of keys) {
   assertPageWeight(page, weight);
   if (key === 'benchmarks') {
     const data = await gzipSize(
-      await Deno.readFile(join(REPO_ROOT, 'docs/site/_plan/samples/benchmark-page/data.json')),
+      await Deno.readFile(join(APP_ROOT, 'content/benchmark-data.json')),
     );
     if (data > 20 * 1024) throw new Error('Benchmark data exceeds 20 KB with gzip.');
     console.log(
@@ -95,39 +76,35 @@ for (const key of keys) {
   }
 }
 
-const agentFiles = await writeAgentFiles(site, DIST_DIR, reference, generated);
-
-// Keep the ordinary capture, payload and Markdown gates above intact. The opt-in proof
-// supplies companion destinations from the same preview compile until the full route switch.
-if (compiled) {
-  const { root, slice, manifest } = compiled;
-  const paths = [
-    ...manifest.assets.filter((a) => !a.logicalUrl.startsWith('/pagefind/')).map((a) =>
-      a.outputRelativePath
-    ),
-    ...[manifest.agentFiles.index, manifest.agentFiles.full, ...manifest.agentFiles.twins].map(
-      (p) => p.slice(1),
-    ),
-  ];
-  for (const path of paths) {
-    const dest = join(DIST_DIR, path);
-    await Deno.mkdir(dirname(dest), { recursive: true });
-    await Deno.copyFile(join(root, path), dest);
-  }
-  const preview = await writeSite({ ...site, manifest: slice });
-  const sliceKeys = slice.pages.map((p) => p.logicalUrl.slice(1, -1));
-  await savePages(sliceKeys, true);
-  for (const key of sliceKeys) {
-    const path = join(key, 'index.html');
-    const weight = await weighPage(DIST_DIR, path, site.baseUrl);
-    console.log('Manifest capture', key || '/', weight);
-    assertPageWeight(path, weight);
-  }
-  await buildSearch(preview, DIST_DIR, manifest);
-} else {
-  await buildSearch(site, DIST_DIR);
+await buildSearch(manifest, DIST_DIR, reference);
+console.log(
+  `${keys.length} Fresh captures, ${manifest.redirects.length} redirects, ${files.length} compiler files (including ${manifest.agentFiles.twins.length} twins and both agent indexes). Maximum regular page bytes`,
+  heaviest,
+);
+if (Deno.env.get('DOCS_VERIFY_MANIFEST')) {
+  const check = new Deno.Command(Deno.execPath(), {
+    cwd: join(APP_ROOT, '../../docs/site'),
+    args: [
+      'test',
+      '--frozen',
+      '--allow-read',
+      '_plugins/manifest-fixture.ts',
+      '--',
+      compiled.file,
+      DIST_DIR,
+      '/web-layer/builders/',
+      '/quickstart/',
+      '/design-system/components/button/',
+      '/tutorials/chat/03-chat-ui/',
+      '/web-layer/fresh-ui/',
+      '/',
+      '/upgrade/',
+    ],
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+  if (!(await check.output()).success) throw new Error('Manifest comparison failed');
 }
-
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
 const styles = await measure(DIST_DIR, /\.css$/);
@@ -135,13 +112,11 @@ console.log(
   `Built ${keys.length} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
     `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}\n` +
     `  The most that one regular page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
-    `${kilobytes(heaviest.styles)} of styles with gzip, ${
-      kilobytes(heaviest.fonts)
-    } of fonts\n${agentFiles}`,
+    `${kilobytes(heaviest.styles)} of styles with gzip, ${kilobytes(heaviest.fonts)} of fonts`,
 );
 
 /** Request each page with its types from the built server, and write the answers. */
-async function savePages(keys: readonly string[], slice = false): Promise<void> {
+async function savePages(keys: readonly string[]): Promise<void> {
   const origin = `http://127.0.0.1:${freePort()}`;
   const server = new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', '--unstable-no-legacy-abort', './server/index.mjs'],
@@ -161,17 +136,9 @@ async function savePages(keys: readonly string[], slice = false): Promise<void> 
       const body = await requestPage(origin + address, PAGE_LIMIT_MS);
       const file = join(DIST_DIR, path);
       await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(
-        file,
-        path.endsWith('.html') ? stylePage(body, path, slice) : body,
-      );
+      await Deno.writeTextFile(file, withoutSharedCharts(body));
     };
-    for (const key of keys) await save(pageAddress(site.baseUrl, key), join(key, 'index.html'));
-    if (slice) return;
-    for (const { key, types } of site.pages) {
-      const address = typesAddress(site.baseUrl, key);
-      if (types) await save(address, address.slice(pageAddress(site.baseUrl, '').length));
-    }
+    for (const key of keys) await save(url('/' + (key ? key + '/' : '')), join(key, 'index.html'));
   } finally {
     stopped.catch(() => {});
     await stopProcess(server, STOP_LIMIT_MS);
@@ -189,7 +156,7 @@ async function waitForServer(origin: string): Promise<void> {
   const limit = AbortSignal.timeout(START_LIMIT_MS);
   while (!limit.aborted) {
     try {
-      await (await fetch(origin + pageAddress(site.baseUrl, ''), { signal: limit })).body?.cancel();
+      await (await fetch(origin + url('/'), { signal: limit })).body?.cancel();
       return;
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 100));

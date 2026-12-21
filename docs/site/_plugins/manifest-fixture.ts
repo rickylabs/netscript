@@ -1,3 +1,4 @@
+import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { DOMParser } from 'lume/deps/dom.ts';
@@ -132,9 +133,11 @@ for (const route of routes) {
     for (
       const selector of [
         '.docs-logo',
-        '[data-scope="app-shell"]',
+        route === '/' ? '.docs-wide' : '[data-scope="app-shell"]',
         '[data-side="bottom"]',
-        '[aria-label="On this page"]',
+        ...(record.headings.some((h) => h.level > 1 && h.id)
+          ? ['[aria-label="On this page"]']
+          : []),
         ...(route === '/'
           ? []
           : ['[aria-label="Breadcrumb"]', '[data-scope="sidebar"] a[aria-current="page"]']),
@@ -149,11 +152,15 @@ for (const route of routes) {
     }));
     deepStrictEqual(record.headings, headings);
     deepStrictEqual(
-      [...doc.querySelectorAll('.manifest-reader aside a[href^="#"]')].map((a) =>
-        a.getAttribute('href')
+      [...doc.querySelectorAll('.manifest-reader aside nav a')].map((a) => a.getAttribute('href')),
+      headings.filter((h) => h.level > 1 && h.id).map((h) =>
+        new URL(baseUrl).pathname + route.slice(1) + '#' + h.id
       ),
-      headings.filter((h) => h.level > 1 && h.id).map((h) => '#' + h.id),
     );
+    // Fresh places component examples in their own frame. Builder styles belong to /create/.
+    if (route.startsWith('/design-system/components/')) {
+      expected.querySelector('link[href$="/assets/fresh-ui/docs.css"]')?.remove();
+    }
     // Compare every element and attribute, normalizing only the presentation spans in TS fences.
     for (const tree of [actual, expected]) {
       for (
@@ -180,3 +187,75 @@ for (const route of routes) {
     );
   });
 }
+
+Deno.test('captured links, frames, redirects and every ranked result stay inside the mount', async () => {
+  const base = new URL(baseUrl);
+  const ids = new Map<string, Set<string>>();
+  const files = new Set<string>();
+  const targets = new Set<string>();
+  let attributes = 0;
+  const visit = async (dir: string) => {
+    for await (const file of Deno.readDir(join(dist, dir))) {
+      const name = join(dir, file.name);
+      if (file.isDirectory) {
+        await visit(name);
+        continue;
+      }
+      files.add(name);
+      if (!name.endsWith('.html')) continue;
+      const doc = parse(await Deno.readTextFile(join(dist, name)));
+      ids.set(name, new Set([...doc.querySelectorAll('[id]')].map((el) => el.id)));
+      const current = new URL(name, base);
+      for (
+        const el of doc.querySelectorAll(
+          '[href],[src],[data-preview-url],[data-charts],meta[http-equiv="refresh"]',
+        )
+      ) {
+        for (const attr of ['href', 'src', 'data-preview-url', 'data-charts', 'content']) {
+          const value = el.getAttribute(attr);
+          if (value === null) continue;
+          const url = new URL(
+            attr === 'content' ? value.replace(/^\d+;\s*url=/i, '') : value,
+            current,
+          );
+          if (url.origin !== base.origin) continue;
+          attributes++;
+          targets.add(url.href);
+        }
+      }
+    }
+  };
+  await visit('');
+  for (const { from, to, fragment } of redirects) {
+    const html = await Deno.readTextFile(join(dist, from, 'index.html'));
+    const dest = resolveDocsUrl(base, to + (fragment ? '#' + fragment : ''));
+    deepStrictEqual(
+      parse(html).querySelector('meta[http-equiv="refresh"]')?.getAttribute('content'),
+      '0;url=' + dest,
+    );
+  }
+  const hits: { url: string }[] = JSON.parse(await Deno.readTextFile(join(dist, 'search.json')));
+  for (const hit of hits) {
+    const url = new URL(hit.url, base);
+    deepStrictEqual(url.origin, base.origin);
+    targets.add(url.href);
+  }
+  for (const href of targets) {
+    const url = new URL(href);
+    assertInMount(url, base);
+    const path = decodeURIComponent(url.pathname.slice(base.pathname.length)) +
+      (url.pathname.endsWith('/') ? 'index.html' : '');
+    ok(files.has(path), 'Missing ' + href);
+    if (url.hash && ids.has(path)) {
+      ok(ids.get(path)!.has(decodeURIComponent(url.hash.slice(1))), 'Missing fragment ' + href);
+    }
+  }
+  console.log(
+    attributes,
+    'same-origin attributes,',
+    hits.length,
+    'search entries,',
+    targets.size,
+    'destinations, zero mount escapes',
+  );
+});

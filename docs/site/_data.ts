@@ -120,6 +120,7 @@ export const navLanes: NavLane[] = [
     items: [
       { href: '/why/', label: 'Why NetScript' },
       { href: '/quickstart/', label: 'Quickstart' },
+      { href: '/upgrade/', label: 'Upgrade' },
     ],
   },
   {

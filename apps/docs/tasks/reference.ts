@@ -1,15 +1,5 @@
-/**
- * Shows the reference that a build writes.
- *
- * Without an argument it counts the names without a description for each package. With the name of a
- * module or a command it prints that page.
- */
-import { writeCopy } from '../content/copies.ts';
-import { referencePages } from '../reference/pages.ts';
 import { reportPackages, writeReport } from '../reference/report.ts';
-import { readRecords } from './agent-files.ts';
-import { writeSite } from './app.ts';
-import { sourceAddress } from './options.ts';
+import { readRecords } from './app.ts';
 
 const [argument] = Deno.args;
 if (argument === '--help' || argument === '-h') {
@@ -30,14 +20,10 @@ if (!argument) {
   if (!report) fail(`"${Deno.args[1] ?? ''}" is no published package.`);
   console.log(report.withoutDescription.join('\n'));
 } else {
-  const site = await writeSite();
-  const page = referencePages(reference, {
-    baseUrl: site.baseUrl,
-    sourceUrl: sourceAddress(site.version),
-    pages: site.pages,
-  }).find(({ frontMatter: { title } }) => title === argument);
-  if (!page) fail(`"${argument}" is no module and no command.`);
-  console.log(writeCopy(page, site.baseUrl));
+  const record = reference.modules.find((m) => m.specifier === argument) ??
+    reference.commands.find((c) => c.command === argument);
+  if (!record) fail('Unknown module or command ' + argument);
+  console.log(JSON.stringify(record, null, 2));
 }
 
 function fail(message: string): never {

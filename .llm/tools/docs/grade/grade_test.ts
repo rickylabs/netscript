@@ -135,17 +135,14 @@ Deno.test('R1 Code compiles top-level, blockquoted, and list-nested TS blocks an
   assert(!parsed[0]!.message.includes('Some package warning'));
 });
 
-Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext headings, and fallback anchors', async () => {
+Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext headings, and site anchors', async () => {
   await withTempSite({
-    'docs/content/_data/planned-pages.json': JSON.stringify({
-      theme: '/theme-fallback/',
-    }),
     'docs/site/theme-fallback.md': '# Theme\n\n## Known heading\n\nText.\n',
     'docs/content/guides/jobs/run.md': VALID_GUIDE,
   }, async (root) => {
     // Setext heading must resolve #hello via shared headingId.
     const withSetext = VALID_GUIDE +
-      '\nHello\n=====\n\nSee [go](?path=test#hello), [relative](./run.md?x=y#hello), [fallback](/theme/?view=map#known-heading) and [Reference](/reference/?q=api).\n';
+      '\nHello\n=====\n\nSee [go](?path=test#hello), [relative](./run.md?x=y#hello), [fallback](/theme-fallback/?view=map#known-heading) and [Reference](/reference/?q=api).\n';
     const pass = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: withSetext,
@@ -156,7 +153,7 @@ Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext he
 
     // Single-quoted title link to missing page, missing same-file anchor, and missing fallback anchor must fail.
     const broken = VALID_GUIDE +
-      "\nSee [x](/missing/ 'go'), [Bad](./run.md?view=system#no-heading), and [Fallback](/theme/?path=demo#missing-fallback).\n";
+      "\nSee [x](/missing/ 'go'), [Bad](./run.md?view=system#no-heading), and [Fallback](/theme-fallback/?path=demo#missing-fallback).\n";
     const fail = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: broken,
@@ -171,18 +168,15 @@ Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext he
   });
 });
 
-Deno.test('R2 Links checks anchors against renderedAnchors in coverage.json for .vto and old-docs-only pages', async () => {
+Deno.test('R2 Links checks anchors against renderedAnchors in coverage.json for .vto and compiled pages', async () => {
   await withTempSite({
-    'docs/content/_data/planned-pages.json': JSON.stringify({
-      'start/create-a-project': '/quickstart/',
-      'guides/all-how-to': '/how-to/',
-    }),
+    'docs/site/how-to/index.md': '# How to\n',
     'docs/content/_data/coverage.json': JSON.stringify([
       {
         source: 'quickstart.vto',
         group: 0,
         to: 'page',
-        target: '/start/create-a-project/',
+        target: '/quickstart/',
         renderedAnchors: ['1-install-the-cli', 'troubleshooting'],
       },
       {
@@ -193,12 +187,11 @@ Deno.test('R2 Links checks anchors against renderedAnchors in coverage.json for 
     ]),
     'docs/site/quickstart.vto': '<h2>1. Install the CLI</h2>\n<h2>Troubleshooting</h2>\n',
     'docs/content/guides/a.md':
-      'See [ok](/start/create-a-project/#troubleshooting) and [ok2](/guides/all-how-to/#web-layer).\n',
+      'See [ok](/quickstart/#troubleshooting) and [ok2](/how-to/#web-layer).\n',
   }, async (root) => {
     const pass = await checkR2Links({
       file: 'docs/content/guides/a.md',
-      source:
-        'See [ok](/start/create-a-project/#troubleshooting) and [ok2](/guides/all-how-to/#web-layer).\n',
+      source: 'See [ok](/quickstart/#troubleshooting) and [ok2](/how-to/#web-layer).\n',
       contentDir: 'docs/content',
       repoRoot: root,
     });
@@ -206,8 +199,7 @@ Deno.test('R2 Links checks anchors against renderedAnchors in coverage.json for 
 
     const bad = await checkR2Links({
       file: 'docs/content/guides/a.md',
-      source:
-        'See [broken](/start/create-a-project/#does-not-exist) and [broken2](/guides/all-how-to/#missing-area).\n',
+      source: 'See [broken](/quickstart/#does-not-exist) and [broken2](/how-to/#missing-area).\n',
       contentDir: 'docs/content',
       repoRoot: root,
     });

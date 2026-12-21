@@ -1,29 +1,24 @@
-import './assets/fonts.css';
-import '@registry/theme/presets/netscript.css';
-// A component needs its styles and, if the theme has one, the file with the same name in
-// `@registry/styles/netscript/`, in this order.
-import '@registry/components/ui/surface-styles.css';
-import '@registry/components/ui/card.css';
-import '@registry/components/ui/alert-styles.css';
-import '@registry/components/ui/alert.css';
-import '@registry/components/ui/sheet.css';
-import '@registry/styles/netscript/surface-styles.css';
-import '@registry/styles/netscript/card.css';
-import '@registry/styles/netscript/sheet-styles.css';
-import './assets/docs.css';
-import './assets/frame.css';
-import './assets/header.css';
-import './assets/article.css';
-import './assets/code.css';
-import './assets/print.css';
-import './client/choices.ts';
-import './client/code.ts';
-import './client/home.ts';
-import './client/current-section.ts';
-import './client/guide-filter.ts';
-import './client/sheets.ts';
 import './client/theme.ts';
 import './client/open-search.ts';
-import { reference } from '../../tools/docs-site/fresh-ui/component-frame.ts';
-const example = document.querySelector<HTMLIFrameElement>('[data-example]');
-if (example) reference(example);
+document.documentElement.classList.add('enhanced');
+// Distinguish the document from the main landmark in a live component frame.
+if (document.querySelector('article iframe')) {
+  document.querySelector('main')?.setAttribute('aria-label', 'Documentation');
+}
+async function enhance(): Promise<void> {
+  const { enhanceStaticUi } = await import('@netscript/fresh-ui/interactive');
+  if (document.querySelector('.ns-code-block,.ns-tabbed,.ns-file-path')) {
+    const { prepareExamples, showType } = await import('./client/code.ts');
+    prepareExamples();
+    enhanceStaticUi(document, { onTypeCard: showType });
+  } else enhanceStaticUi(document);
+}
+// Wide tools need only the native menu until they reach a narrow viewport.
+const small = matchMedia('(max-width:1100px)');
+if (!document.querySelector('[data-benchmarks],[data-builder]') || small.matches) void enhance();
+else small.addEventListener('change', enhance, { once: true });
+document.addEventListener('click', (event) => {
+  if (event.target instanceof Element && event.target.closest('a')) {
+    event.target.closest('dialog')?.close();
+  }
+});
