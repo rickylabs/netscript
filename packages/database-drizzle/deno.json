@@ -7,7 +7,9 @@
     ".": "./mod.ts",
     "./dto": "./src/dto/mod.ts",
     "./hooks": "./src/hooks/mod.ts",
-    "./telemetry": "./src/telemetry/mod.ts"
+    "./telemetry": "./src/telemetry/mod.ts",
+    "./migrations": "./src/migrations/mod.ts",
+    "./control-plane": "./src/control-plane/mod.ts"
   },
   "imports": {
     "@netscript/database": "jsr:@netscript/database@0.0.12",
@@ -19,7 +21,7 @@
     "zod": "catalog:"
   },
   "tasks": {
-    "check": "deno check --unstable-kv ./mod.ts ./src/dto/mod.ts ./src/hooks/mod.ts ./src/telemetry/mod.ts",
+    "check": "deno check --unstable-kv ./mod.ts ./src/dto/mod.ts ./src/hooks/mod.ts ./src/telemetry/mod.ts ./src/migrations/mod.ts ./src/control-plane/mod.ts",
     "test": "deno test --allow-all --unstable-kv ./tests/",
     "lint": "deno lint",
     "fmt": "deno fmt --check"

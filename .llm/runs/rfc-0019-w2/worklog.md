@@ -362,3 +362,36 @@ embedded PostgreSQL distribution is `18.6.0-beta.19`. Its actual server
 reports `180006`. The member check and all 46 tests passed once more before
 recording this decision. The draft's thread gate reported zero unanswered.
 Only this run changes in the signoff commit. Proceed to slice 4.
+
+## Slice 4 migrations and Kit
+
+Bound W1 `MigrationPort` to a target-specific store and registered
+PostgreSQL spaces. Plan IDs qualify journal entries by namespace. The
+baseline binds catalogs, ordered journal prefixes, dependencies and
+extension approvals and decisions. Apply snapshots the input before
+awaiting, checks its digest and repeats the live review under the target
+lock before any writes. An uncertain acknowledgment stops execution and
+requests an independent read after releasing the lock.
+
+The shipped sagas migration remains one statement with all three
+`END IF;` clauses. A lone CR originally kept a line comment open through
+the next statement. The corrected lexer passes that regression and the
+nested comments, strings, placeholders and dollar tags. Migration tests
+exercise stale baselines, a waiting caller, simultaneous application,
+malformed journals, tampered plans, extension refusal and cancellation.
+The recording store counts writes and checks lock ownership.
+
+The [Kit findings](drift.md#kit-sdk-decisions-and-filter-scope) include
+the RC.6 push hints incompatibility. With the corrected wrapper a private
+PostgreSQL 18.6 cluster rejected public push at the input boundary,
+created `isolated.docs`, returned `no_changes` on repeat and staged
+four files on pull. The public table and its enum survived. No
+`public.docs` appeared and the pulled schema excluded the sibling.
+This experiment used the W0 cluster helper with a separate Deno
+workspace subprocess. The database URL traveled on standard input.
+
+An isolated Deno consumer type-checked a normalized pull and another
+loaded emitted SQL and digests without read permissions or SQL files.
+Node 22.24.0 and 24.20.0 exported a real table, generated two artifacts
+and checked the staged journal. Full six-entry consumption remains in
+slice 5.

@@ -83,3 +83,8 @@ Require supervisor approval on the revised slice before updating the draft.
 [Slice 3 signoff](slice-3-review.md) passed at `ca749f711`.
 Continue with the migration and Kit slice in [the approved plan](plan.md#ordered-commit-slices).
 Full W2 evaluation and hosted merge gates remain open.
+
+Slice 4 adds [the migration and Kit implementation](worklog.md#slice-4-migrations-and-kit).
+Read [the RC.6 push limitation](drift.md#kit-sdk-decisions-and-filter-scope)
+before using the SDK. Require supervisor review of the complete slice
+and its refreshed inventories. Keep #3197 in draft.

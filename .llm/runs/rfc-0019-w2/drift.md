@@ -94,3 +94,50 @@ still must return synchronously.
 Checking documentation examples with `deno test --doc --no-run` separately
 caught TS7030 in a veto example. Return undefined on the allowed branch.
 The example now follows the same strict compiler options as the consumer.
+
+## Slice 4
+
+### Kit SDK decisions and filter scope
+
+RC.6 declares `PushOptions.hints?: Hint[]` in `drizzle-kit/cli`. The runtime
+`pushParams` schema in `chunks/errors-CwHut8V4.js` accepts only optional
+strings. With `dialect: 'postgresql'`, a valid schema module, one
+`schemaFilter: 'isolated'` and a URL, both `hints: []` and an array with
+one explicit table rename returned `missing_required_params_error`. The
+offline reproducer `slice4/s4-push-rc6.ts` in the W2 evidence archive uses
+the preflight fixture and denies network access. The original live probe
+also failed with the empty array before creating a table.
+
+Omit hints entirely for push and reject them in its input contract. Never
+coerce the array to a string, retry with force, substitute table filters or
+fall back to public. Use generate for explicit create and rename decisions.
+An offline real Kit test requires `missing_hints`, supplies one decision
+and checks the emitted rename. Kit exposes `fixConflicts` on generate,
+which we pass only to a private copy of the migration tree. The live filter
+on push and pull is a single string in this SDK. The caller authenticates
+with a role scoped to that namespace. W6 must enforce its confirmation
+policy before live operations.
+
+### Module resolution
+
+A temporary schema with an ordinary PostgreSQL import worked under the
+W0 Deno fixture. Node failed to locate the ORM from scratch. Linking
+`node_modules` there worked in Node but the workspace Deno graph still
+refused an unmapped bare import. Resolve literal root, `pg-core`, `sql`
+and `relations` imports through the package with parser offsets. An early
+dynamic `import.meta.resolve` produced a JSR warning, so each resolution
+now has a literal argument that the publisher can rewrite. There are no
+module links in the stage. Schema source remains trusted executable code.
+The emitter returns ESM text and leaves all persistence to W6.
+
+### What the migration evidence covers
+
+The store contract assigns exclusive lock lifetime, catalog snapshots,
+privileged extension installation and atomic step plus journal commit
+to the physical adapter. W2 uses a recording store for orchestration. It
+rejects direct transaction control and extension-management statements
+in bundles. The lexer assumes PostgreSQL standard-conforming strings.
+It does not parse function bodies or establish trust in arbitrary SQL.
+The unknown-commit latch lives on the port instance and a fresh plan
+must cover the affected selection. W3 owns real storage and recovery
+across process boundaries.

@@ -2,16 +2,16 @@ import { decimalPattern, normalizeFields, type WireField, type WireFields } from
 
 type Form = { expression: string; type: string };
 
-function quote(text: string): string {
+export function quote(text: string): string {
   return JSON.stringify(text).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
 }
 
-function object(fields: WireFields): Form {
+function object(fields: WireFields, storage = false): Form {
   const entries = Object.entries(fields).map(([name, field]) => ({
     name: quote(name),
     optional: field.optional,
-    ...render(field),
+    ...render(field, storage),
   }));
   const shape = entries.map((e) => `${e.name}: ${e.expression}`).join(', ');
   const members = entries.map((e) => `readonly ${e.name}${e.optional ? '?' : ''}: ${e.type}`).join(
@@ -51,8 +51,9 @@ function scalar(field: WireField): Form {
   }
 }
 
-function render(field: WireField): Form {
+function render(field: WireField, storage = false): Form {
   let { expression, type } = scalar(field);
+  if (storage && (field.kind === 'date' || field.kind === 'timestamp')) type = 'Date';
   if (field.nullable) {
     expression += '.nullable()';
     type += ' | null';
@@ -69,9 +70,18 @@ export function emitDto(name: string, fields: WireFields): string {
   if (typeof name !== 'string' || !/^(?:schema|[A-Z][A-Za-z0-9]*Schema)$/.test(name)) {
     throw new TypeError('Invalid DTO schema name.');
   }
-  const { expression, type } = object(normalizeFields(fields));
+  return dtoHeader + dtoDeclaration(name, normalizeFields(fields));
+}
+
+export const dtoHeader: string = "import { z } from 'zod';\n";
+
+export function rowType(fields: WireFields): string {
+  return object(fields, true).type;
+}
+
+export function dtoDeclaration(name: string, fields: WireFields): string {
+  const { expression, type } = object(fields);
   return [
-    "import { z } from 'zod';",
     `export type ${name}Value = ${type};`,
     `export const ${name}: z.ZodType<${name}Value, ${name}Value> = ${expression};`,
     '',

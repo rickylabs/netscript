@@ -55,3 +55,20 @@ Both jobs in Pages run 50836220334 failed when `buildExplorer` enumerated
 by name. This preserves the missing-position failure, keeps the old MySQL
 adapter reference-only and requires 49 visible nodes. Coordinate both paths
 with the Docs lane. The CI workflow, thresholds and dependencies stay unchanged.
+
+### Slice 4 file layout
+
+Keep the approved public entries. Split the application code into
+`src/application/create-migration-port.ts`, `src/application/migration-baseline.ts`
+and `src/application/migration-extensions.ts`. Use `src/domain/migration-plan.ts`
+for input snapshots and canonical plan comparison. These files keep the
+coordination, journal and extension checks independently readable within the
+doctrine file limits. The application continues to depend only on domain,
+ports and the shared kernel. No separate root ORM dependency is required
+for the registration metadata subset.
+
+Separate Kit request validation in `src/control-plane/request.ts` from the
+temporary file boundary in `src/control-plane/files.ts`. The former snapshots
+explicit approvals and rename choices. The latter enforces one path policy
+for staged migration inputs, generated files and the pull normalizer.
+Neither loads the Kit SDK.
