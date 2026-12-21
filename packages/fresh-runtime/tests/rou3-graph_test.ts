@@ -81,7 +81,6 @@ function verifyOwners(graph: Graph): void {
     }
   }
   assertEquals(edges, {
-    '@orpc/openapi': ['rou3@0.7.12'],
     'better-call': ['rou3@0.9.2'],
     h3: ['rou3@1.0.0'],
     nitro: ['rou3@1.0.0'],
@@ -93,7 +92,7 @@ Deno.test('Fresh dev ignores the Deno npm cache and respects user watches', veri
 Deno.test('Fresh dev shares Preact across cache-only client imports', verifyDevPreact);
 Deno.test('Fresh dev SSR loads relative CommonJS files behind npm ESM wrappers', verifyDevCommonJs);
 
-Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {
+Deno.test('Fresh and Service graphs use only rou3 v1 after the OpenAPI upgrade', async () => {
   const service = await info('../../service/mod.ts');
   const runtime = await info('../mod.ts');
   const vite = await info('../src/entrypoints/vite.ts');
@@ -103,7 +102,7 @@ Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the
   assertEquals(directRouters(vite, 'fresh-runtime'), ['rou3@1.0.0']);
   const routes = (graph: Graph) =>
     [...reachable(graph)].filter((id) => id.startsWith('rou3@')).sort();
-  assertEquals(routes(service), ['rou3@0.7.12', 'rou3@1.0.0']);
+  assertEquals(routes(service), ['rou3@1.0.0']);
   assert([...reachable(service)].some((id) => id.startsWith('@orpc/openapi@')));
   assertEquals(routes(runtime), ['rou3@1.0.0']);
   assertEquals(routes(vite), ['rou3@1.0.0']);
