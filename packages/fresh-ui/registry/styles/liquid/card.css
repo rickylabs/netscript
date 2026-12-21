@@ -2,7 +2,7 @@
   --ns-component-card-padding: var(--ns-space-2);
   background: transparent;
   box-shadow: none;
-  border: 0;
+  border: var(--ns-frame, 0);
   border-radius: 0;
   & > :is(.ns-card__header, .ns-card__footer) {
     padding: var(--ns-space-2) var(--ns-space-1);

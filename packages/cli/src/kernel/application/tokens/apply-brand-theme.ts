@@ -1,4 +1,10 @@
-import { THEME_INITIAL_SCHEMES, THEME_SETTINGS } from '@netscript/fresh-ui/token-config';
+import {
+  BRAND_RADIUS_PRESETS,
+  radiusToCorners,
+  THEME_INITIAL_SCHEMES,
+  THEME_SETTINGS,
+  TOKEN_PRESETS,
+} from '@netscript/fresh-ui/token-config';
 import type { BrandThemeInput, BrandThemeResult } from '@netscript/fresh-ui/tokens';
 import { TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
 import type { UiConfig, UiThemeSettings } from '../../domain/ui/ui-config.ts';
@@ -56,6 +62,17 @@ export function settingProperty<Name extends string>(name: Name): SettingPropert
   >;
 }
 
+/** `--radius` is the earlier name of `--corners`, with three of its values. */
+function withCorners({ radius, ...settings }: UiThemeSettings): UiThemeSettings {
+  if (radius === undefined) return settings;
+  if (!BRAND_RADIUS_PRESETS.includes(radius)) {
+    throw new Error(
+      `Invalid --radius "${radius}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
+    );
+  }
+  return { corners: radiusToCorners(radius), ...settings };
+}
+
 /** The start mode has no token, so the stylesheet generator does not check it. */
 function startMode(scheme: string | undefined): 'light' | 'dark' | undefined {
   if (scheme === undefined || scheme === 'device') return;
@@ -81,6 +98,7 @@ async function syncAppPreset(
   wanted: {
     readonly fontImports?: readonly string[];
     readonly scheme?: 'light' | 'dark';
+    readonly density?: string;
     readonly preserveCss?: boolean;
   },
   fs: FileSystemPort,
@@ -88,14 +106,19 @@ async function syncAppPreset(
   if (!await fs.exists(path)) return false;
   const earlier = JSON.parse(await fs.readFile(path));
   const { fontImports: _fonts, scheme: _scheme, ...others } = earlier;
+  const density = wanted.preserveCss
+    ? earlier.density
+    : wanted.density ?? TOKEN_PRESETS.find(({ id }) => id === earlier.id)?.density;
   const fontImports = wanted.preserveCss ? earlier.fontImports : wanted.fontImports;
   const next = {
     ...others,
+    // Without a setting, the density of the theme comes back.
+    ...(density && (wanted.density || 'density' in earlier) ? { density } : {}),
     ...(wanted.scheme ? { scheme: wanted.scheme } : {}),
     ...(fontImports ? { fontImports } : {}),
   };
-  const same = JSON.stringify([earlier.scheme, earlier.fontImports]) ===
-    JSON.stringify([next.scheme, next.fontImports]);
+  const same = JSON.stringify([earlier.density, earlier.scheme, earlier.fontImports]) ===
+    JSON.stringify([next.density, next.scheme, next.fontImports]);
   if (!same) await fs.writeFile(path, `${JSON.stringify(next, null, 2)}\n`);
   return !same;
 }
@@ -143,7 +166,7 @@ export async function readAppThemeState(
       // The token build reports incomplete markers, and --force replaces them.
     }
   }
-  const { scheme: _scheme, ...cssSettings } = config.settings ?? {};
+  const { scheme: _scheme, ...cssSettings } = withCorners(config.settings ?? {});
   const hasCssSettings = themeCss !== undefined && Object.keys(cssSettings).length > 0;
   const settings: UiThemeSettings = {
     ...(hasCssSettings ? cssSettings : {}),
@@ -171,7 +194,7 @@ function resolvedSettings(
     THEME_SETTINGS.map((rule) => [rule.name, rule.initial]),
   );
   return Object.fromEntries(
-    [...initial.keys(), 'radius', 'font']
+    [...initial.keys(), 'font']
       .filter((name) => name in wanted)
       .map((name) => [name, values[settingProperty(name)]])
       .filter(([name, value]) => value !== undefined && value !== initial.get(String(name))),
@@ -263,7 +286,12 @@ export async function writeBrandTheme(
 
   const presetChanged = await syncAppPreset(
     presetPath,
-    { fontImports: brand.fontImports, scheme, preserveCss },
+    {
+      fontImports: brand.fontImports,
+      scheme,
+      density: brand.density,
+      preserveCss,
+    },
     fs,
   );
   const warnings = [
@@ -299,9 +327,12 @@ export async function applyBrandTheme(
   dependencies: ApplyBrandThemeDependencies,
 ): Promise<ApplyBrandThemeResult> {
   const { root, reset, dryRun = false, ...options } = input;
-  const given: UiThemeSettings = Object.fromEntries(
+  if (options.corners !== undefined && options.radius !== undefined) {
+    throw new Error('Choose either --corners or --radius, not both.');
+  }
+  const given = withCorners(Object.fromEntries(
     Object.entries(options).filter(([, value]) => value !== undefined),
-  );
+  ));
   if (Object.keys(given).length === 0 && !reset) {
     throw new Error(
       'Choose a setting or pass --reset. netscript ui:theme --help lists the settings.',

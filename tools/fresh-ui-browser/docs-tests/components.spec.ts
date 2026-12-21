@@ -208,7 +208,6 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   };
   expect(await computed()).toEqual(effective('studio-utility'));
   await pick(page, 'theme', 'studio-cloud');
-  await expect(page.locator('[data-current="accent"]')).toHaveText('Blue');
   await expect(page.locator('[data-preset-code]')).toHaveValue('ns2_studio-cloud');
   await expect(frame.locator('html')).toHaveAttribute('data-flavor', 'cloud');
   expect(await computed()).toEqual(effective('studio-cloud'));
@@ -544,28 +543,28 @@ test('a preview that gets ready during a color check receives a theme with its o
   for (const [theme, css] of states) expect(css).toEqual(blocks.get(theme));
 });
 
-test('builder facets, icons, screens and scheme drive the live preview', async ({ page }, info) => {
+test('builder icons, screens and scheme drive the live preview', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('create/');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   const root = page.frameLocator('[data-component-preview]').locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  // A property selects the closest theme and says so.
-  await pick(page, 'accent', 'Violet');
+  await pick(page, 'theme', 'studio-playful');
   await expect(checkedTheme(page)).toHaveValue('studio-playful');
-  await expect(page.locator('[data-builder-status]')).toHaveText(
-    'Studio Playful is the closest theme.',
-  );
   await expect(root).toHaveAttribute('data-preset', 'studio-playful');
-  await expect(page.locator('[data-builder] input[name="radius"]:checked')).toHaveValue('999px');
   // The icon set is live in the preview and carried by the code.
   await pick(page, 'icons', 'sharp');
   await expect(root).toHaveAttribute('data-icons', 'sharp');
   await expect(
     page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
   ).toHaveAttribute('stroke-linecap', 'square');
-  await expect(page.locator('[data-icon-step]').first()).toBeVisible();
+  // Choosing icons next to the preview leaves the settings panel closed.
+  const setup = page.locator('[data-command-for="new"] .ns-step');
+  await expect(setup).toBeVisible();
+  await expect(setup).toContainText('Set up the Sharp icons');
+  await openRow(page, 'icons');
+  await expect(page.locator('[data-group="icons"] [data-icon-step]')).toBeVisible();
   const code = await page.locator('[data-preset-code]').inputValue();
   expect(code).toBe('ns2_studio-playful.icons-sharp');
   await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));

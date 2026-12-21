@@ -1,8 +1,7 @@
+import { fromPreview } from './preview-message.ts';
+
 export const docsScheme = (): 'light' | 'dark' =>
   document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
-export const fromPreview = (event: MessageEvent, frame: HTMLIFrameElement, type: string): boolean =>
-  event.origin === location.origin && event.source === frame.contentWindow &&
-  event.data?.type === type;
 
 /** Component reference previews follow the docs scheme and grow to their content. */
 export function reference(frame: HTMLIFrameElement): void {

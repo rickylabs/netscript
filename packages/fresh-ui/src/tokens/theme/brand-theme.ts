@@ -4,12 +4,16 @@ import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { type AreaCssRule, deriveAreaRules, formatAreaCssRule } from './area-colors.ts';
 import { deriveBrandColors } from './brand-colors.ts';
 import {
-  BRAND_RADIUS_KNOBS,
   normalizeBrandFontStack,
   parseAreaSurface,
+  parseBorderOption,
   parseBrandColor,
   parseCatalogFontOption,
+  parseCornerOption,
+  parseDensityOption,
   parseErrorPalette,
+  parseLineOption,
+  parseShadowOption,
   parseSurfaceGray,
   parseSurfaceGround,
   parseSurfaceTint,
@@ -32,6 +36,14 @@ import {
   segmentTokensCss,
 } from './generated-blocks.ts';
 import { type ColorOfRole, correctRegisteredPairs } from './registered-pairs.ts';
+import {
+  deriveBorderDeclarations,
+  deriveCornerDeclarations,
+  deriveDensityDeclarations,
+  deriveFrameDeclarations,
+  deriveLineColors,
+  deriveShadowDeclarations,
+} from './shape-roles.ts';
 import { deriveSurfaceColors } from './surface-colors.ts';
 import {
   BRAND_RADIUS_PRESETS,
@@ -43,6 +55,7 @@ import {
   type CssContrastFailure,
   type CssTokenContrastReport,
   type CssTokenScheme,
+  radiusToCorners,
   type ThemeErrorPalette,
 } from './theme-contract.ts';
 
@@ -332,11 +345,32 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       `Invalid --radius "${input.radius}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
     );
   }
+  if (input.corners !== undefined && input.radius !== undefined) {
+    throw new Error('Choose either --corners or --radius, not both.');
+  }
   if (input.font !== undefined && input.body !== undefined) {
     throw new Error(
       'Choose either --body for a font of the catalog or --font for another font, not both.',
     );
   }
+  const corners = input.corners !== undefined
+    ? parseCornerOption(input.corners, '--corners')
+    : input.radius !== undefined
+    ? radiusToCorners(input.radius)
+    : undefined;
+  const cardCorners = input.cardCorners !== undefined
+    ? parseCornerOption(input.cardCorners, '--card-corners')
+    : undefined;
+  const buttonCorners = input.buttonCorners !== undefined
+    ? parseCornerOption(input.buttonCorners, '--button-corners')
+    : undefined;
+  const fieldCorners = input.fieldCorners !== undefined
+    ? parseCornerOption(input.fieldCorners, '--field-corners')
+    : undefined;
+  const density = input.density !== undefined ? parseDensityOption(input.density) : undefined;
+  const shadows = input.shadows !== undefined ? parseShadowOption(input.shadows) : undefined;
+  const borders = input.borders !== undefined ? parseBorderOption(input.borders) : undefined;
+  const lines = input.lines !== undefined ? parseLineOption(input.lines) : undefined;
   const fontStack = input.font !== undefined ? normalizeBrandFontStack(input.font) : undefined;
   const bodyFont = input.body !== undefined
     ? parseCatalogFontOption(input.body, '--body')
@@ -410,6 +444,10 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     const layer = layers[scheme];
     const current = () => ({ ...theme, ...layer.base, ...layer.oklch, ...layer.mix });
 
+    const themeRoles = Object.keys(resolved[scheme].nsTokens).filter((role) =>
+      Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
+      belongsToTheme(role, scheme, language)
+    );
     if (hasSurfaceChange) {
       const surfaces = deriveSurfaceColors({
         scheme,
@@ -417,10 +455,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         tint,
         ground,
         // A role that the application added to the stylesheet keeps its color.
-        roles: Object.keys(resolved[scheme].nsTokens).filter((role) =>
-          Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
-          belongsToTheme(role, scheme, language)
-        ),
+        roles: themeRoles,
         themeColor,
         referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
       });
@@ -451,10 +486,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         deriveErrorColors({
           scheme,
           palette,
-          roles: Object.keys(resolved[scheme].nsTokens).filter((role) =>
-            Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
-            belongsToTheme(role, scheme, language)
-          ),
+          roles: themeRoles,
           themeColor: hasSurfaceChange ? colorReader(neutral, scheme) : themeColor,
           referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
         });
@@ -472,11 +504,22 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         Object.assign(layer.oklch, errorColors.oklch);
       }
     }
-    for (
-      let pass = 0;
-      (color || hasSurfaceChange || errors !== undefined) && pass < MAX_REPAIR_PASSES;
-      pass++
-    ) {
+    if (lines) {
+      const lineColors = deriveLineColors({
+        scheme,
+        language,
+        lines,
+        gray,
+        tint,
+        roles: themeRoles,
+        currentColor: colorReader(current(), scheme),
+        referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
+      });
+      Object.assign(layer.base, lineColors.base);
+      Object.assign(layer.oklch, lineColors.oklch);
+    }
+    const recolored = Boolean(color || hasSurfaceChange || errors || lines);
+    for (let pass = 0; recolored && pass < MAX_REPAIR_PASSES; pass++) {
       const properties = current();
       const corrections = correctRegisteredPairs({
         scheme,
@@ -496,7 +539,47 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         });
       }
     }
-    if (input.radius) Object.assign(layers[scheme].base, BRAND_RADIUS_KNOBS[input.radius]);
+    if (shadows) {
+      const shadowDecls = deriveShadowDeclarations({
+        scheme,
+        language,
+        shadows,
+        gray,
+        tint,
+        theme,
+        currentColor: colorReader(current(), scheme),
+      });
+      Object.assign(layer.base, shadowDecls.base);
+      Object.assign(layer.oklch, shadowDecls.oklch);
+    }
+    if (corners || cardCorners || buttonCorners || fieldCorners) {
+      Object.assign(
+        layer.base,
+        deriveCornerDeclarations({
+          scheme,
+          language,
+          theme,
+          corners,
+          cardCorners,
+          buttonCorners,
+          fieldCorners,
+        }),
+      );
+    }
+    if (density) Object.assign(layer.base, deriveDensityDeclarations(density));
+    if (borders) Object.assign(layer.base, deriveBorderDeclarations(borders));
+    if (corners || cardCorners || shadows || borders || lines) {
+      const frames = deriveFrameDeclarations({
+        theme,
+        cardCorners: cardCorners ?? corners,
+        shadows,
+        borders,
+        lines,
+        currentColor: colorReader(current(), scheme),
+      });
+      for (const prop of Object.keys(frames)) delete layer.oklch[prop];
+      Object.assign(layer.base, frames);
+    }
     if (fontStack) {
       Object.assign(layers[scheme].base, {
         '--ns-font-sans': fontStack,
@@ -656,6 +739,14 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(similarErrors.length ? { similarErrors } : {}),
     ...(suggestedErrors ? { suggestedErrors } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
+    ...(corners ? { corners } : {}),
+    ...(cardCorners ? { cardCorners } : {}),
+    ...(buttonCorners ? { buttonCorners } : {}),
+    ...(fieldCorners ? { fieldCorners } : {}),
+    ...(density ? { density } : {}),
+    ...(shadows ? { shadows } : {}),
+    ...(borders ? { borders } : {}),
+    ...(lines ? { lines } : {}),
     ...(fontStack ? { font: fontStack } : {}),
     ...(bodyFont ? { body: bodyFont.id } : {}),
     ...(headingFont ? { heading: headingFont.id } : {}),

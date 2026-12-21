@@ -44,7 +44,7 @@ settings, undo, the choice of the command and the copy button.
 | `brand.ts`, `brand-panel.ts` | The check of the colors, and its result in the panel                                               |
 
 Every choice is a native radio group inside a `<details>` row, so the keyboard operates the panel
-without custom widgets. Theme cards carry their code, label and facets as data attributes, and their
+without custom widgets. Theme cards carry their code, label and values as data attributes, and their
 thumbnails read the resolved light and dark colors of the preset from inline `--sw-*` properties, and
 the corners, gaps, borders and hard shadow of its cards from `--th-*`. The
 default page and the link of a theme therefore need no catalog request.
@@ -58,8 +58,11 @@ default page and the link of a theme therefore need no catalog request.
   stores the colors in the catalog (`surface-samples.ts`). For each theme it also stores the choices
   that come closest to the grays of that theme. A lock needs them, because a theme has no such
   setting of its own.
+- **Shape.** Corners, density, shadows, borders and lines work in the same way. `shape-samples.ts`
+  makes their pictures with the functions that compute the theme, and finds the values that come
+  closest to each theme. A row shows the picture of the value in use.
 - **Locks and shuffle.** Shuffle draws a theme, a brand color and an icon set at random, and often a
-  gray, a tint and a page with them. A locked row
+  gray, a tint, a page, fonts and a shape with them. A locked row
   keeps the value that it shows, also when that value came from the theme or follows from the brand
   color. The lock writes it into the code as soon as another theme or brand color would change it.
   This holds for a theme card, shuffle, a theme id and an earlier `ns1_` code. A full theme code
@@ -71,9 +74,6 @@ default page and the link of a theme therefore need no catalog request.
   are one step.
   Light or dark, the screen and the width belong to the preview. They have no step, and a shared link
   leaves them out.
-- **Facets.** Color, corners, density and fonts are properties of the shipped themes. These
-  rows select the closest theme with the chosen value: the same design language first, then the most
-  matching facets. The theme code cannot hold these values on their own.
 - **Contrast.** "Check the contrast" measures the registered color pairs of the theme: text, focus
   ring and fills. The line then says how many of them have enough contrast, and the table below it
   shows each one with its minimum. The check loads when the reader opens it. `brand_test.ts` runs the

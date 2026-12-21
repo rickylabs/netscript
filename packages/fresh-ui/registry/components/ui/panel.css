@@ -14,7 +14,7 @@
 
 .ns-panel__header {
   padding: var(--ns-space-4) var(--ns-space-5);
-  border-bottom: 1px solid var(--ns-border);
+  border-bottom: var(--ns-border-width) solid var(--ns-border);
 }
 
 .ns-panel__body {
@@ -23,7 +23,7 @@
 
 .ns-panel__footer {
   padding: var(--ns-space-3) var(--ns-space-5);
-  border-top: 1px solid var(--ns-border);
+  border-top: var(--ns-border-width) solid var(--ns-border);
   background: color-mix(in srgb, var(--ns-surface) 86%, transparent);
 }
 

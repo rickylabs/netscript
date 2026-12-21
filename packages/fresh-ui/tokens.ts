@@ -74,12 +74,18 @@ export {
 } from './src/tokens/theme/font-catalog.ts';
 export {
   BRAND_RADIUS_PRESETS,
+  radiusToCorners,
   THEME_AREA_NAMES,
   THEME_AREA_SURFACES,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_INITIAL_SCHEMES,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
 } from './src/tokens/theme/theme-contract.ts';
 export type {
@@ -96,10 +102,15 @@ export type {
   RebuiltTokensPreserveResult,
   ThemeAreaName,
   ThemeAreaSurface,
+  ThemeBorderPreset,
+  ThemeCornerPreset,
+  ThemeDensityPreset,
   ThemeErrorPalette,
   ThemeGrayName,
   ThemeGroundPreset,
   ThemeInitialScheme,
+  ThemeLinePreset,
+  ThemeShadowPreset,
   ThemeTintLevel,
 } from './src/tokens/theme/theme-contract.ts';
 export {

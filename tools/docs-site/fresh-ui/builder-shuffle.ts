@@ -1,8 +1,14 @@
+import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 /** The shuffle button and its choices load on first use. */
 import {
   THEME_AREA_SURFACES,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import { ICON_LIBRARIES } from './catalog.ts';
@@ -29,10 +35,15 @@ export interface ShuffleChoices {
   /** Colors for the sidebar and the top bar. */
   readonly areas: readonly string[];
   readonly fonts: readonly FontSettings[];
+  readonly corners: readonly string[];
+  readonly densities: readonly string[];
+  readonly shadows: readonly string[];
+  readonly borders: readonly string[];
+  readonly lines: readonly string[];
   readonly icons: readonly string[];
 }
 
-/** Another theme with other colors, fonts and icons. Locked parts stay as they are. */
+/** Another theme with other colors, fonts, shapes and icons. Locked parts stay as they are. */
 export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,
@@ -57,12 +68,13 @@ export function shuffle(
   if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
   /** Some results have an own value, the others the one of the theme. */
   const sometimes = (
-    name: 'gray' | 'tint' | 'ground' | 'sidebar' | 'topbar',
+    name: ThemeSettingName,
     values: readonly string[],
     share: number,
   ) => {
     if (locks.has(name)) return;
-    next = withSetting(next, name, random() < share ? pick(values, look.settings[name]) : '');
+    const value = random() < share ? pick(values, look.settings[name]) : '';
+    next = changeSetting(next, name, value, locks, shown);
   };
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);
@@ -84,6 +96,14 @@ export function shuffle(
   for (const name of FONT_SETTINGS) {
     if (!locks.has(name)) next = withSetting(next, name, fonts?.[name]);
   }
+  sometimes('corners', choices.corners, 0.35);
+  // Buttons with other corners than the cards give some looks a character of their own.
+  sometimes('button-corners', choices.corners, 0.12);
+  for (const name of ['card-corners', 'field-corners'] as const) sometimes(name, [], 0);
+  sometimes('density', choices.densities, 0.25);
+  sometimes('shadows', choices.shadows, 0.25);
+  sometimes('borders', choices.borders, 0.15);
+  sometimes('lines', choices.lines, 0.15);
   if (!locks.has('icons')) {
     const icons = look.settings.icons ?? INITIAL_VALUES.icons;
     next = withSetting(next, 'icons', pick(choices.icons, icons));
@@ -107,6 +127,11 @@ export function shuffledLook(
     // The colors of the page are the start of most themes, so they would change nothing.
     areas: THEME_AREA_SURFACES.filter((surface) => surface !== 'page'),
     fonts: FONT_PAIRS,
+    corners: THEME_CORNER_PRESETS,
+    densities: THEME_DENSITY_PRESETS,
+    shadows: THEME_SHADOW_PRESETS,
+    borders: THEME_BORDER_PRESETS,
+    lines: THEME_LINE_PRESETS,
     icons: ICON_LIBRARIES.map(({ id }) => id),
   };
   for (let round = 0; round < 40; round++) {

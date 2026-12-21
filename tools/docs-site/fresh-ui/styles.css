@@ -4,7 +4,7 @@
 .ns-builder-intro h1 { margin-bottom: var(--ns-space-2); }
 .ns-builder-intro p { margin: 0; color: var(--ns-fg-subtle); }
 /* The first row takes the free height, so the preview stays in view while the settings scroll. */
-.ns-builder { display: grid; grid-template: 'settings stage' 1fr 'settings output' auto / 372px minmax(0, 1fr); gap: var(--ns-space-6) var(--ns-space-8); align-items: start; margin-block: var(--ns-space-6) var(--ns-space-10); }
+.ns-builder { display: grid; grid-template: 'settings stage' 1fr 'settings output' auto / 348px minmax(0, 1fr); gap: var(--ns-space-6) var(--ns-space-8); align-items: start; margin-block: var(--ns-space-6) var(--ns-space-10); }
 .ns-builder__panel { grid-area: settings; min-width: 0; isolation: isolate; }
 /* Keep the top of the preview beside the area choices, even when the command is tall. */
 .ns-builder:has(.ns-group[open] :is([data-pick='sidebar'], [data-pick='topbar'])[open]) { grid-template-areas: 'settings stage' '. output'; }
@@ -47,6 +47,9 @@
 .ns-builder button:disabled { cursor: progress; }
 .ns-builder button[aria-disabled='true'] { opacity: 0.55; cursor: default; }
 .ns-builder button[aria-disabled='true']:hover { background: none; }
+/* Keep a press distinct from hover and keyboard focus without moving the target. */
+.ns-builder :is(.ns-button, .ns-icon-button, .ns-text-button):not(:disabled, [aria-disabled='true']):active,
+.ns-builder :is(.ns-option, .ns-seg label):has(input:enabled):active { box-shadow: inset 0 0 0 2px currentColor; }
 .ns-builder textarea, .ns-builder input:not([type='radio'], [type='color'], [type='range']) { width: 100%; min-width: 0; margin: 0; padding: var(--ns-space-2) var(--ns-space-3); border: 1px solid var(--ns-input-border); border-radius: var(--ns-radius-input); background: var(--ns-bg); color: var(--ns-fg); font: var(--ns-text-sm) / var(--ns-leading-label) var(--ns-font-sans); }
 .ns-builder ::placeholder { color: var(--ns-muted-fg); opacity: 1; }
 .ns-builder input[aria-invalid='true'] { border-color: var(--ns-destructive-text); }
@@ -85,6 +88,9 @@
 /* An open group shows what is changed or locked in its rows. */
 .ns-group__count { flex: none; font-size: var(--ns-text-sm); }
 [open] > summary > .ns-group__count { display: none; }
+.ns-group[open] > summary { align-items: baseline; padding-block: var(--ns-space-3); }
+.ns-group[open] > summary > .ns-chevron { align-self: flex-start; margin-block-start: var(--ns-space-2); }
+.ns-group[open] > summary > .ns-group__values { white-space: normal; overflow-wrap: anywhere; }
 .ns-group__body { padding-bottom: var(--ns-space-4); }
 .ns-set { position: relative; }
 .ns-row { border-bottom: 1px solid var(--ns-border-subtle); }
@@ -117,6 +123,7 @@
 .ns-theme-card__name { overflow: hidden; font-size: var(--ns-text-sm); line-height: var(--ns-leading-label); text-overflow: ellipsis; white-space: nowrap; }
 .ns-theme-card:hover .ns-theme-card__name { text-decoration: underline; text-underline-offset: 3px; }
 .ns-theme-card:has(input:checked) .ns-theme-card__name, .ns-theme-more[data-selected] .ns-theme-card__name { font-weight: var(--ns-weight-strong); }
+.ns-theme-card:has(input:enabled):active .ns-thumb { outline: 2px solid var(--ns-fg); outline-offset: -3px; }
 /* The frame of the chosen theme lies on its picture, with a check in the corner. */
 .ns-theme-card:has(input:checked) .ns-thumb, .ns-theme-more[data-selected] .ns-thumb { position: relative; border-color: var(--ns-fg); box-shadow: 0 0 0 1px var(--ns-fg); }
 .ns-theme-card:has(input:checked) .ns-thumb::after, .ns-theme-more[data-selected] .ns-thumb::after { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; background: var(--ns-fg); content: ''; }
@@ -126,9 +133,6 @@
 .ns-choices:has(#ns-more-themes[hidden]) .ns-twin { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ns-more-themes { display: grid; gap: var(--ns-space-4); margin-top: var(--ns-space-4); }
 .ns-builder .ns-caption { margin-bottom: var(--ns-space-2); }
-.ns-facets { margin-top: var(--ns-space-2); }
-.ns-facets > summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--ns-muted-fg); font-size: var(--ns-text-sm); }
-.ns-facets > summary:hover { color: var(--ns-fg); }
 .ns-options { display: grid; gap: var(--ns-space-2); }
 .ns-option { position: relative; min-width: 0; border: 1px solid var(--ns-border-subtle); background: var(--ns-bg); cursor: pointer; }
 .ns-option:hover { border-color: var(--ns-border-hover); }
@@ -136,17 +140,17 @@
 /* The check of the chosen theme, also on every other choice. It lies on the sample, not on the name. */
 .ns-option:has(input:checked)::after { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; background: var(--ns-fg); content: ''; }
 .ns-option:has(input:checked)::before { position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 4px; inline-size: 9px; block-size: 5px; border: solid var(--ns-bg); border-width: 0 0 2px 2px; content: ''; transform: rotate(-45deg); }
-.ns-options--accent, .ns-options--radius, .ns-options--area { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ns-options--area, .ns-options--shadows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ns-options--pair, .ns-options--font { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ns-options--density, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ns-options--ground { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ns-options--density, .ns-options--borders, .ns-options--lines, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ns-options--ground, .ns-options--corners { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ns-option { display: grid; justify-items: center; align-content: start; gap: var(--ns-space-2); padding: var(--ns-space-2) var(--ns-space-1); font-size: var(--ns-text-caption); line-height: var(--ns-leading-label); text-align: center; }
+.ns-options--corners .ns-option { padding-block-start: var(--ns-space-4); }
 .ns-option__text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .ns-option--icons { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--ns-space-3); padding: var(--ns-space-2) var(--ns-space-3); text-align: start; }
 .ns-option--icons .ns-option__text { display: grid; gap: 1px; }
 .ns-option strong { font-weight: var(--ns-weight-strong); }
 .ns-option small { color: var(--ns-muted-fg); font-size: var(--ns-text-caption); line-height: var(--ns-leading-caption); }
-.ns-swatch { --t-pr: var(--sw-l-pr); width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--t-pr); }
 .ns-ramp { display: flex; width: 100%; height: 24px; border: 1px solid var(--ns-border-subtle); }
 .ns-ramp i { flex: 1; background: var(--step); }
 .ns-tint { width: 100%; height: 24px; border: 1px solid var(--ns-border-subtle); background: var(--tint); }
@@ -175,10 +179,28 @@
 input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice, var(--chip)); }
 .ns-builder[data-scheme='dark'] .ns-sample-color { --chip: var(--dark); }
 .ns-sample-color { --chip: var(--light); width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--chip); }
-.ns-corner { width: 26px; height: 26px; margin-top: var(--ns-space-1); border-top: 2px solid var(--ns-fg); border-left: 2px solid var(--ns-fg); border-top-left-radius: min(var(--corner), 20px); }
-.ns-density { display: grid; gap: var(--gap); width: 30px; padding-block: var(--ns-space-1); }
-.ns-density i { height: 3px; background: var(--ns-fg); }
-.ns-density[data-chunky] i { height: 5px; }
+/* One value of a shape setting, smaller than in an app: a corner, a card, a button, a field, three
+   rows, a card with a menu, a frame, or a card with two lines. */
+.ns-shape { position: relative; display: grid; place-content: center; width: 100%; height: 40px; }
+.ns-shape > * { box-sizing: border-box; }
+.ns-corner, .ns-shape[data-shape='borders'] i { width: 42px; height: 28px; border: 1.5px solid var(--ns-fg); }
+.ns-shape[data-shape='borders'] i { border-width: var(--v); }
+.ns-corner { border-radius: var(--v); }
+[data-shape='corners'] .ns-corner { width: 26px; height: 26px; border-width: 2px 0 0 2px; border-radius: var(--v) 0 0; }
+[data-shape='button-corners'] .ns-corner { height: 22px; background: var(--ns-fg); }
+[data-shape='field-corners'] .ns-corner { height: 22px; border-width: 1px; background: linear-gradient(var(--ns-muted-fg) 0 0) 8px / 14px 2px no-repeat; }
+.ns-shape[data-shape='density'] { gap: var(--v); }
+.ns-shape[data-shape='density'] i { width: 32px; height: var(--h); background: var(--ns-fg); }
+/* A shadow shows only on a light page, so these two keep one in dark mode. */
+.ns-shape:is([data-shape='shadows'], [data-shape='lines']) { background: var(--t-pg); }
+.ns-shape[data-shape='shadows'] i { grid-area: 1 / 1; width: 36px; height: 20px; background: var(--t-cd); box-shadow: var(--v); }
+.ns-shape[data-shape='shadows'] i:nth-child(2) { width: 16px; height: 14px; margin: 12px 0 0 28px; outline: 0.5px solid var(--t-cl); box-shadow: var(--m); }
+.ns-shape[data-shape='lines'] i { grid-area: 1 / 1; width: 46px; height: 1px; background: var(--r); }
+.ns-shape[data-shape='lines'] i:first-child { height: 28px; border: 1px solid var(--v); background: var(--t-cd); }
+.ns-shape[data-shape='lines'] i:nth-child(2) { margin-top: 9px; }
+.ns-shape[data-shape='lines'] i:nth-child(3) { margin-top: 18px; }
+.ns-chip.ns-chip--shape { inline-size: 24px; block-size: 20px; border: 0; background: none; }
+.ns-chip--shape .ns-shape { zoom: 0.5; }
 .ns-glyphs { display: flex; gap: var(--ns-space-2); color: var(--ns-fg); }
 .ns-glyphs svg { display: block; width: 22px; height: 22px; }
 /* Each font shows its own name. */
@@ -254,8 +276,8 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 /* Thumbnails: light by default, dark under the builder's preview scheme. The cards have the form of
    the theme: corners, gap, borders and a shadow without blur. */
 .ns-thumb { position: relative; --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-na: var(--sw-l-na); --t-k1: var(--sw-l-k1); --t-k2: var(--sw-l-k2); --t-k3: var(--sw-l-k3); --t-ln: var(--sw-l-ln); --t-fg: var(--sw-l-fg); --t-bd: var(--sw-l-bd); --t-pr: var(--sw-l-pr); --t-c1: var(--sw-l-c1); --t-c2: var(--sw-l-c2); --t-c3: var(--sw-l-c3); display: grid; grid-template-columns: 22% minmax(0, 1fr); aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--t-bd); background: var(--t-bg); }
-:root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-swatch, .ns-ground, .ns-areas, .ns-chip.ns-area),
-.ns-builder[data-scheme='dark'] :is(.ns-thumb, .ns-swatch, .ns-ground, .ns-areas, .ns-chip.ns-area) { --t-bg: var(--sw-d-bg); --t-sf: var(--sw-d-sf); --t-na: var(--sw-d-na); --t-k1: var(--sw-d-k1); --t-k2: var(--sw-d-k2); --t-k3: var(--sw-d-k3); --t-ln: var(--sw-d-ln); --t-fg: var(--sw-d-fg); --t-bd: var(--sw-d-bd); --t-pr: var(--sw-d-pr); --t-c1: var(--sw-d-c1); --t-c2: var(--sw-d-c2); --t-c3: var(--sw-d-c3); --t-pg: var(--sw-d-pg); --t-cd: var(--sw-d-cd); --t-cl: var(--sw-d-cl); }
+:root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-ground, .ns-areas, .ns-chip.ns-area),
+.ns-builder[data-scheme='dark'] :is(.ns-thumb, .ns-ground, .ns-areas, .ns-chip.ns-area) { --t-bg: var(--sw-d-bg); --t-sf: var(--sw-d-sf); --t-na: var(--sw-d-na); --t-k1: var(--sw-d-k1); --t-k2: var(--sw-d-k2); --t-k3: var(--sw-d-k3); --t-ln: var(--sw-d-ln); --t-fg: var(--sw-d-fg); --t-bd: var(--sw-d-bd); --t-pr: var(--sw-d-pr); --t-c1: var(--sw-d-c1); --t-c2: var(--sw-d-c2); --t-c3: var(--sw-d-c3); --t-pg: var(--sw-d-pg); --t-cd: var(--sw-d-cd); --t-cl: var(--sw-d-cl); }
 .ns-thumb__side { padding: 9px 2px; border-right: 1px solid var(--t-bd); background: var(--t-sf); }
 .ns-thumb__side i { display: block; height: 5px; border-radius: min(var(--th-r), 2px); background: var(--t-na); }
 .ns-thumb__main { display: grid; align-content: space-between; gap: 3px; min-width: 0; padding: 7% 8% 0; }
@@ -273,13 +295,48 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-thumb__chart i:nth-child(5) { height: 72%; background: var(--t-c3); }
 .ns-theme-more .ns-thumb { display: grid; grid-template-columns: none; place-items: center; border: 1px solid var(--ns-border-strong); background: var(--ns-bg); color: var(--ns-fg); font-size: var(--ns-text-sm); }
 
-/* Preview. On a wide screen the page inside is at least 1040 px wide and drawn smaller, so it shows
-   the desktop layout. The tangent divides two lengths into the scale. */
+/* Use the space beside each small preview for its name on wider screens. */
+@media (min-width: 1101px) {
+  .ns-theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-1) var(--ns-space-2); }
+  .ns-theme-card { grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: var(--ns-space-2); min-height: 46px; padding: 4px; border: 1px solid transparent; }
+  .ns-theme-card:has(input:checked) .ns-thumb::before, .ns-theme-card:has(input:checked) .ns-thumb::after { content: none; }
+  .ns-theme-more[aria-expanded='true'] { position: absolute; inset-block-start: 0; inset-inline-end: 40px; display: flex; min-height: 32px; padding: 0 var(--ns-space-2); color: var(--ns-fg-subtle); }
+  .ns-theme-more[aria-expanded='true'] .ns-thumb { display: none; }
+  .ns-theme-card .ns-thumb { width: 48px; height: 36px; }
+  .ns-theme-card .ns-thumb__main { padding-top: 4px; gap: 2px; }
+  .ns-theme-card .ns-thumb__title { height: 3px; }
+  .ns-theme-card .ns-thumb__kpis i { height: 8px; }
+  .ns-theme-card .ns-thumb__chart { height: 11px; gap: 2px; }
+  .ns-theme-card:hover { border-color: var(--ns-border-hover); }
+  .ns-theme-card:has(input:checked), .ns-theme-more[data-selected] { border-color: var(--ns-fg); box-shadow: -3px 3px var(--ns-fg); }
+  .ns-theme-card__name { white-space: normal; overflow-wrap: anywhere; }
+}
+/* Keep the chart and its list side by side, including with a wide sidebar. The tangent divides two lengths into the scale. */
 .ns-builder__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2) var(--ns-space-3); margin-bottom: var(--ns-space-3); }
 .ns-builder__toolbar > .ns-copy { margin-inline-start: auto; }
-.ns-builder__window { container-type: size; height: clamp(480px, calc(100dvh - var(--docs-topbar-height) - 88px), 900px); overflow: hidden; border: 1px solid var(--ns-border); background: var(--ns-surface); }
-.ns-builder__frame { --scale: min(0.8333, tan(atan2(100cqw, 1040px))); display: block; width: max(1040px, 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
+.ns-builder__window { container-type: size; height: clamp(424px, min(var(--window-height, 40vw), 100dvh - var(--docs-topbar-height) - 206px), 800px); overflow: hidden; border: 1px solid var(--ns-border); background: var(--ns-surface); }
+@media (min-width: 1101px) {
+  .ns-builder:is([data-density='chunky'], [data-density='airy']) { --window-height: 47.5vw; --desktop: 1440px; }
+  /* At actual size the app lays itself out in the available space, without a transform. */
+  .ns-builder[data-width='actual'] .ns-builder__frame { width: 100cqw; height: 100cqh; scale: 1; }
+  /* Leave all three quick controls in reach on a shorter laptop screen. */
+  .ns-builder__window { max-height: max(424px, 100dvh - 396px); }
+}
+.ns-builder__frame { --desktop-width: var(--desktop, 1360px); --scale: min(0.8333, tan(atan2(100cqw, var(--desktop-width)))); display: block; width: max(var(--desktop-width), 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
 .ns-builder[data-width='phone'] .ns-builder__frame { width: min(390px, 100cqw); height: 100cqh; margin-inline: auto; border-inline: 1px solid var(--ns-border); scale: 1; }
+
+/* Common settings stay next to the preview, including when their full group is closed. */
+.ns-quick { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: var(--ns-space-2) var(--ns-space-6); margin-top: var(--ns-space-6); font-size: var(--ns-text-sm); }
+.ns-quick > :is(label, div) { display: grid; min-width: 0; align-content: start; gap: var(--ns-space-1); font-weight: var(--ns-weight-strong); }
+.ns-quick .ns-select, .ns-quick .ns-color__row > input { min-height: 42px; }
+.ns-quick .ns-select > select { width: 100%; }
+.ns-quick input[type='color']::-webkit-color-swatch { border: 1px solid var(--ns-input-border); }
+.ns-quick input[type='color']::-moz-color-swatch { border: 1px solid var(--ns-input-border); }
+.ns-quick__parts { display: inline-flex; min-height: 28px; align-items: center; grid-column: 2 / -1; justify-self: start; color: inherit; text-underline-offset: 3px; }
+.ns-quick__contrast { min-height: 28px; grid-column: 1; justify-self: start; padding: 0; border: 0; background: none; color: var(--ns-fg-subtle); font: inherit; cursor: pointer; text-underline-offset: 3px; }
+.ns-quick__contrast:hover { text-decoration: underline; }
+.ns-quick__contrast[data-state='passed']::before { display: inline-block; width: 11px; height: 6px; margin: 0 10px 3px 2px; border: solid var(--ns-success-text); border-width: 0 0 2px 2px; transform: rotate(-45deg); content: ''; }
+.ns-quick__contrast[data-state='error'] { color: var(--ns-destructive-text); }
 
 /* The choices in the toolbar of the preview, for a screen on which the settings come later. */
 .ns-look { display: none; flex: 1 1 300px; min-width: 0; }
@@ -367,6 +424,9 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder__frame, .ns-builder[data-width='phone'] .ns-builder__frame { --scale: min(1, tan(atan2(100cqw, var(--inside)))); width: max(var(--inside), 100cqw); height: calc(100cqh / var(--scale)); margin: 0; border: 0; scale: var(--scale); }
   .ns-builder [data-seg='width'], .ns-builder__toolbar > .ns-copy { display: none; }
   .ns-look { display: flex; }
+  .ns-quick { margin-top: 0; }
+  .ns-quick .ns-select { min-height: 44px; }
+  .ns-quick__parts, .ns-quick__contrast { min-height: 44px; }
   .ns-builder__bar { display: flex; flex-wrap: wrap; justify-self: auto; align-self: auto; align-items: center; gap: var(--ns-space-2); bottom: 0; margin-inline: calc(var(--page) * -1); padding: var(--ns-space-2) var(--page) calc(var(--ns-space-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--ns-fg); background: var(--ns-bg); pointer-events: auto; }
   .ns-builder__bar > :not(.ns-builder__status) { display: flex; }
   .ns-builder__bar > .ns-copy { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
@@ -403,7 +463,7 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder__window { --hidden: min(var(--covered, 0px), max(0px, 100% - var(--kept) - var(--above, 0px))); flex: none; position: sticky; z-index: 1; top: calc(var(--docs-topbar-height) - var(--above, 0px)); clip-path: inset(0 0 var(--hidden) 0); }
   .ns-builder__window::after { position: absolute; inset-block-end: var(--hidden); inset-inline: 0; height: 1px; background: var(--ns-fg); content: ''; }
   /* The page already keeps 120 px free for its header, so this adds only the rest of the preview. */
-  .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); }
+  .ns-quick :is(input, button, select), .ns-builder__panel, .ns-builder__panel :is(details, summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4) - 120px); }
   /* The bar below covers this much. */
   html:has([data-builder]) { scroll-padding-block-end: 72px; }
 }
@@ -413,21 +473,28 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-builder-intro p { font-size: 16px; line-height: 24px; }
   .ns-component-index { columns: 1; }
   .ns-look { flex-basis: 100%; }
+  .ns-look__part { min-width: 44px; padding-inline: var(--ns-space-2); }
+  .ns-theme-link { grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--ns-space-2); padding-inline-end: var(--ns-space-2); }
+  .ns-theme-link strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ns-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-2) var(--ns-space-4); }
+  .ns-quick > div { grid-column: 1 / -1; }
+  .ns-quick__contrast { grid-row: 2; grid-column: 1 / -1; }
+  .ns-quick__parts { grid-column: 1 / -1; }
   .ns-theme-link__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ns-builder__toolbar > .ns-select { flex: 1 1 0; }
-  .ns-options--accent, .ns-options--radius { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ns-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* The font name of a changed row stands below its label, beside the buttons of the row. */
 @media (max-width: 430px) {
+  .ns-theme-link > .ns-thumb { display: none; }
+  .ns-theme-link { grid-template-columns: minmax(0, 1fr) auto; padding-inline-start: var(--ns-space-3); }
   .ns-set[data-changed]:has(> .ns-set__actions) > .ns-row > summary { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--ns-space-2); }
   .ns-set[data-changed]:has(> .ns-set__actions) > .ns-row > summary > .ns-row__value { grid-area: 2 / 1; }
   .ns-set[data-changed] > .ns-row > summary > .ns-chevron { grid-area: 1 / 2 / 3 / 3; align-self: center; }
 }
 @media (max-width: 389px) {
   .ns-panel-head [data-shuffle] > span, .ns-builder__bar > .ns-button > .ns-glyph { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ns-builder__bar > .ns-icon-button, .ns-theme-link > .ns-thumb { display: none; }
-  .ns-theme-link { grid-template-columns: minmax(0, 1fr) auto; padding-inline-start: var(--ns-space-3); }
+  .ns-builder__bar > .ns-icon-button { display: none; }
   .ns-builder__bar .ns-button, .ns-panel-head .ns-button { padding-inline: var(--ns-space-2); }
 }
