@@ -1,5 +1,8 @@
 import {
   BRAND_RADIUS_PRESETS,
+  COMPONENT_FORMS,
+  type ComponentForms,
+  componentForms,
   radiusToCorners,
   THEME_INITIAL_SCHEMES,
   THEME_SETTINGS,
@@ -18,13 +21,14 @@ import type { UiRegistryPathPort } from '../../ports/ui-registry-port.ts';
 import { createPathContainment, type PathContainment } from '../paths/path-containment.ts';
 import { readUiConfig, writeUiConfig } from '../ui/v2/config-lock.ts';
 import { planUiWrites } from '../ui/v2/ui-write-plan.ts';
+import { readAppPreferences } from './build-app-tokens.ts';
+import { syncFormStyles } from './form-styles.ts';
 import {
   chartChoices,
   iconLibrary,
   parseChartOptions,
   stageRuntimeSettings,
 } from './runtime-settings.ts';
-import { readStartMode } from './build-app-tokens.ts';
 import { assertTokenApp, resolveRecordedAppPreset } from './token-files.ts';
 
 /** Collaborators for applying brand theme knobs to a Fresh application. */
@@ -51,7 +55,8 @@ export interface ApplyBrandThemeResult {
   readonly changed: boolean;
   /** Metadata can change even when the stylesheet stays the same. */
   readonly cssChanged: boolean;
-  readonly presetChanges: readonly ('density' | 'scheme' | 'fontImports')[];
+  readonly formsChanged: boolean;
+  readonly presetChanges: readonly ('density' | 'scheme' | 'fontImports' | 'forms')[];
   readonly runtimeFile?: string;
   readonly icons: string;
   readonly presetTarget: string;
@@ -115,12 +120,13 @@ async function syncAppPreset(
     readonly scheme?: 'light' | 'dark';
     readonly density?: string;
     readonly preserveCss?: boolean;
+    readonly forms: ComponentForms;
   },
   fs: FileSystemPort,
 ): Promise<ApplyBrandThemeResult['presetChanges']> {
   if (!await fs.exists(path)) return [];
   const earlier = JSON.parse(await fs.readFile(path));
-  const { fontImports: _fonts, scheme: _scheme, ...others } = earlier;
+  const { fontImports: _fonts, scheme: _scheme, forms: _forms, ...others } = earlier;
   const density = wanted.preserveCss
     ? earlier.density
     : wanted.density ?? TOKEN_PRESETS.find(({ id }) => id === earlier.id)?.density;
@@ -129,10 +135,11 @@ async function syncAppPreset(
     ...others,
     // Without a setting, the density of the theme comes back.
     ...(density && (wanted.density || 'density' in earlier) ? { density } : {}),
+    ...(Object.keys(wanted.forms).length ? { forms: wanted.forms } : {}),
     ...(wanted.scheme ? { scheme: wanted.scheme } : {}),
     ...(fontImports ? { fontImports } : {}),
   };
-  const changes = (['density', 'scheme', 'fontImports'] as const).filter((field) =>
+  const changes = (['density', 'scheme', 'fontImports', 'forms'] as const).filter((field) =>
     JSON.stringify(earlier[field]) !== JSON.stringify(next[field])
   );
   if (changes.length) await fs.writeFile(path, `${JSON.stringify(next, null, 2)}\n`);
@@ -155,13 +162,6 @@ async function schemeWarning(
   return `routes/_app.tsx does not read the start mode yet. Expose the optional scheme from ${config.aliases.assets}/${TOKEN_PRESET_FILE} on the preset in ${config.aliases.lib}/theme.ts. Set data-default-scheme on <html> from the preset. Read it after the saved preference and before the device setting.`;
 }
 
-// Start mode and chart settings stay valid even when the stylesheet has no brand block.
-function cssSettings(settings: UiThemeSettings): UiThemeSettings {
-  return Object.fromEntries(
-    Object.entries(settings).filter(([key]) => key !== 'scheme' && !key.startsWith('chart-')),
-  );
-}
-
 /** Read the app's own theme settings. Those of the stylesheet count only while their block is in it. */
 export async function readAppThemeState(
   root: string,
@@ -175,9 +175,9 @@ export async function readAppThemeState(
     `${config.aliases.assets}/${TOKEN_PRESET_FILE}`,
   );
   // The record replaces a missing file. Whoever edits the file decides.
-  const scheme = await fs.exists(presetPath)
-    ? await readStartMode(presetPath, fs)
-    : startMode(config.settings?.scheme);
+  const { scheme, forms } = await fs.exists(presetPath)
+    ? await readAppPreferences(presetPath, fs)
+    : { scheme: startMode(config.settings?.scheme), forms: componentForms(config.settings ?? {}) };
   let themeCss: string | undefined;
   if (css.includes('netscript:brand-theme')) {
     const { stripBrandThemeBlock } = await import('@netscript/fresh-ui/tokens');
@@ -189,17 +189,27 @@ export async function readAppThemeState(
       // The token build reports incomplete markers, and --force replaces them.
     }
   }
-  const tokens = cssSettings(withCorners(config.settings ?? {}));
+  const tokens = tokenSettings(withCorners(config.settings ?? {}));
   const hasCssSettings = themeCss !== undefined && Object.keys(tokens).length > 0;
   const settings: UiThemeSettings = {
     ...(hasCssSettings ? tokens : {}),
     ...chartChoices(config.settings),
+    ...forms,
     ...(scheme ? { scheme } : {}),
   };
   return {
     ...(themeCss !== undefined ? { themeCss, unrecordedCss: !hasCssSettings } : {}),
     ...(Object.keys(settings).length > 0 ? { settings } : {}),
   };
+}
+
+/** The start mode, charts and component forms live outside the brand token block. */
+function tokenSettings(settings: UiThemeSettings): UiThemeSettings {
+  return Object.fromEntries(
+    Object.entries(settings).filter(([key]) =>
+      key !== 'scheme' && !key.startsWith('chart-') && !Object.hasOwn(COMPONENT_FORMS, key)
+    ),
+  );
 }
 
 /** The settings with the values that the stylesheet has now, in the order of a theme code. */
@@ -258,7 +268,9 @@ export async function writeBrandTheme(
   }
   const preset = await resolveRecordedAppPreset(root, fs, project, config.aliases.assets);
   const existingCss = await fs.readFile(path);
-  const tokens = cssSettings(wanted);
+  const tokens = tokenSettings(wanted);
+  const forms = componentForms(wanted);
+  const hasForms = Object.keys(forms).length > 0;
   const scheme = startMode(wanted.scheme);
   const brandInput: BrandThemeInput = {
     ...Object.fromEntries(
@@ -283,12 +295,12 @@ export async function writeBrandTheme(
     : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
   const presetTarget = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
   const { path: presetPath } = await project.resolve(presetTarget);
-  if ((brand.fontImports || brand.density || scheme) && !await fs.exists(presetPath)) {
+  if ((brand.fontImports || brand.density || scheme || hasForms) && !await fs.exists(presetPath)) {
     throw new Error(
-      `Missing ${presetTarget}, which holds the fonts, density and start mode of the app. Run \`netscript tokens build\` first.`,
+      `Missing ${presetTarget}, which holds the fonts, density, component forms and start mode of the app. Run \`netscript tokens build\` first.`,
     );
   }
-  const fontWarnings: string[] = [];
+  const appWarnings: string[] = [];
   if (brand.fontImports) {
     const source = async (file: string) => {
       const { path } = await project.resolve(file);
@@ -299,7 +311,7 @@ export async function writeBrandTheme(
     const loader = `${config.aliases.lib}/theme.ts`;
     const code = await source(loader);
     if (!/\.fontImports\b/.test(code)) {
-      fontWarnings.push(
+      appWarnings.push(
         /\bfontImports:\s*themeFontImports\(configured\.id\)/.test(code)
           ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
           : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`,
@@ -307,8 +319,16 @@ export async function writeBrandTheme(
     }
     const design = 'routes/(design)/design/(_shared)/theme.ts';
     if (/\bfontImports:\s*themeFontImports\(id\)/.test(await source(design))) {
-      fontWarnings.push(
+      appWarnings.push(
         `The design preview still uses the preset fonts. In ${design}, use id === configured.id ? configured.fontImports : themeFontImports(id) for fontImports.`,
+      );
+    }
+  }
+  if (hasForms) {
+    const shell = (await project.resolve('routes/_app.tsx')).path;
+    if (!await fs.exists(shell) || !(await fs.readFile(shell)).includes('data-form-')) {
+      appWarnings.push(
+        `Expose forms from ${presetTarget} on preset in ${config.aliases.lib}/theme.ts. In routes/_app.tsx set data-form-<name> on <html> for each entry in preset.forms.`,
       );
     }
   }
@@ -321,12 +341,13 @@ export async function writeBrandTheme(
       fontImports: brand.fontImports,
       scheme,
       density: brand.density,
+      forms,
       preserveCss,
     },
     fs,
   );
   const warnings = [
-    ...fontWarnings,
+    ...appWarnings,
     scheme && await schemeWarning(project, config, fs),
     brand.similarErrors &&
     `The brand and error colors may look alike in ${brand.similarErrors.join(' and ')} mode.` +
@@ -345,6 +366,7 @@ export async function writeBrandTheme(
         ? { ...tokens, ...(scheme ? { scheme } : {}) }
         : resolvedSettings(wanted, scheme, brand)),
       ...chartChoices(wanted),
+      ...forms,
     },
     brand,
   };
@@ -354,7 +376,8 @@ export async function writeBrandTheme(
  * Apply the settings of `ui:theme` to an application's `assets/tokens.css`, together with the ones
  * of earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
  * closest passing shade before any write. `assets/theme-preset.json` gets the addresses of the
- * chosen fonts, the density and the start mode. `components.json` records the settings and
+ * chosen fonts, density, start mode and component forms. The selected form sheets go into
+ * `assets/styles.css`. `components.json` records the settings and
  * `lib/theme/settings.ts` supplies the app's icon set and charts.
  */
 export async function applyBrandTheme(
@@ -396,11 +419,18 @@ export async function applyBrandTheme(
   };
 
   const plan = planUiWrites(root, fs);
-  const preserveCss = !reset && Object.keys(cssSettings(given)).length === 0;
+  const preserveCss = !reset && Object.keys(tokenSettings(given)).length === 0;
   const result = await writeBrandTheme(root, config, { ...earlier, ...given }, {
     ...dependencies,
     fs: plan.fs,
   }, preserveCss);
+  const project = await createPathContainment(root, { fs: plan.fs });
+  const formsChanged = await syncFormStyles(
+    project,
+    plan.fs,
+    config.aliases.assets,
+    componentForms(result.settings),
+  );
   const updated = { ...config, settings: result.settings };
   const runtimeFile = await stageRuntimeSettings(root, updated, plan.fs);
   if (!dryRun) {
@@ -417,7 +447,9 @@ export async function applyBrandTheme(
   }
   return {
     ...result,
-    ...(runtimeFile ? { runtimeFile, changed: true } : {}),
+    changed: result.changed || formsChanged || !!runtimeFile,
+    formsChanged,
+    ...(runtimeFile ? { runtimeFile } : {}),
     icons: config.iconLibrary,
     warnings,
     dryRun,

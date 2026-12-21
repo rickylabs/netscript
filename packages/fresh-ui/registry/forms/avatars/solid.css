@@ -1,0 +1,7 @@
+@scope ([data-form-avatars='solid']) to ([data-form-avatars]) {
+  :scope .ns-avatar[data-scope='avatar'][data-part='root'] {
+    border-radius: var(--ns-radius-sm);
+    background: var(--ns-primary);
+    color: var(--ns-primary-fg);
+  }
+}

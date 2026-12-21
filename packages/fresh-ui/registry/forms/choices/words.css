@@ -1,0 +1,13 @@
+@scope ([data-form-choices='words']) to ([data-form-choices]) {
+  :scope .ns-radio-group .ns-radio-group__option {
+    padding: var(--ns-space-2);
+    box-sizing: border-box;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  :scope .ns-radio-group .ns-radio-group__option:has(input:checked) [data-part='label'] {
+    color: var(--ns-primary-text);
+    text-decoration: underline 2px;
+    text-underline-offset: .25em;
+  }
+}

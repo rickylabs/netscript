@@ -1,0 +1,10 @@
+@scope ([data-form-empty='prompt']) to ([data-form-empty]) {
+  :scope .ns-empty-state[data-scope][data-part='root'] {
+    text-align: start;
+    border: var(--ns-border-width) solid var(--ns-border-control);
+    box-shadow: var(--ns-shadow-sm);
+  }
+  :scope .ns-empty-state[data-scope][data-part='root'] > [data-part='heading'] {
+    font-family: var(--ns-font-label);
+  }
+}

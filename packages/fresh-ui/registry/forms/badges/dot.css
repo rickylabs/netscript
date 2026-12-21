@@ -1,0 +1,41 @@
+/* Words with a point in the color of the state, without a frame. */
+@scope ([data-form-badges='dot']) to ([data-form-badges]) {
+  :scope .ns-badge[data-scope='badge'][data-variant] {
+    --ns-badge-mark: var(--ns-tone);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='muted']) {
+    --ns-badge-mark: var(--ns-tone-text);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) {
+    gap: var(--ns-space-1-5);
+    padding-inline: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--ns-fg);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) > .ns-badge__dot:not(.ns-badge__icon + *) {
+    display: block;
+    flex: none;
+    box-sizing: border-box;
+    inline-size: 8px;
+    block-size: 8px;
+    border: 2px solid var(--ns-badge-mark);
+    border-radius: 50%;
+    background: var(--ns-badge-mark);
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant][data-emphasis='outline'] > .ns-badge__dot:not(.ns-badge__icon + *) {
+    background: transparent;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant][data-emphasis='strong'] > .ns-badge__dot {
+    display: none;
+  }
+
+  :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) > .ns-badge__icon {
+    color: var(--ns-tone-text);
+  }
+}

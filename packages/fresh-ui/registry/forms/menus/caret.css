@@ -1,0 +1,16 @@
+@scope ([data-form-menus='caret']) to ([data-form-menus]) {
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']) {
+    padding-inline-end: var(--ns-space-5);
+    position: relative;
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    font-weight: var(--ns-weight-strong);
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true'])::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: var(--ns-space-2);
+    border-block: .3em solid transparent;
+    border-inline-start: .35em solid currentColor;
+  }
+}

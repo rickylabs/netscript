@@ -1,0 +1,17 @@
+@scope ([data-form-empty='disc']) to ([data-form-empty]) {
+  :scope .ns-empty-state[data-scope][data-part='root'] {
+    border: 0;
+    text-align: center;
+  }
+  :scope .ns-empty-state[data-scope][data-part='root']::before {
+    content: '';
+    display: block;
+    margin: 0 auto var(--ns-space-3);
+    inline-size: var(--ns-space-10);
+    block-size: var(--ns-space-10);
+    background: var(--ns-muted);
+    border-radius: 50%;
+    border: 2px solid var(--ns-border-strong);
+    box-shadow: inset 0 0 0 4px var(--ns-card);
+  }
+}

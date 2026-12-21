@@ -1,0 +1,12 @@
+@scope ([data-form-empty='rows']) to ([data-form-empty]) {
+  :scope .ns-empty-state[data-scope][data-part='root'] {
+    text-align: start;
+    border: 0;
+    border-radius: 0;
+    border-block: 1px solid var(--ns-border);
+  }
+  :scope .ns-empty-state[data-scope][data-part='root'] > [data-part='content'] {
+    border-block-start: 1px solid var(--ns-border);
+    padding-block-start: var(--ns-space-2);
+  }
+}

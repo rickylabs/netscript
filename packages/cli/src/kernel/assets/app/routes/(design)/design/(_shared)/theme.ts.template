@@ -21,7 +21,7 @@ export function designTheme(url: URL): AppTheme & { readonly id: PresetId } {
   const id = candidate as PresetId;
   return {
     id,
-    preset: manifest.presets[id],
+    preset: id === configured.id ? configured.preset : manifest.presets[id],
     label: themeLabel(id),
     fontImports: id === configured.id ? configured.fontImports : themeFontImports(id),
     previewStylesheet: id === configured.id ? undefined : `/presets/${id}.css`,

@@ -1,0 +1,23 @@
+@scope ([data-form-checks='inset']) to ([data-form-checks]) {
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox + .ns-checkbox__indicator {
+    box-shadow: inset 0 2px 3px color-mix(in srgb, var(--ns-fg) 18%, transparent);
+  }
+  :scope .ns-choice[data-scope='checkbox'] .ns-checkbox:checked + .ns-checkbox__indicator {
+    box-shadow: inset 0 0 0 2px var(--ns-card);
+    border-color: var(--ns-fg);
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input {
+    box-shadow: inset 0 2px 3px color-mix(in srgb, var(--ns-fg) 18%, transparent);
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked {
+    box-shadow: inset 0 0 0 2px var(--ns-card);
+    border-color: var(--ns-fg);
+  }
+  :scope .ns-radio-group .ns-radio-group__control > input:checked + [data-part='indicator'] {
+    border: 1px solid var(--ns-fg);
+  }
+  :scope .ns-choice[data-invalid='true'] .ns-checkbox + .ns-checkbox__indicator,
+  :scope .ns-radio-group[data-state='invalid'] .ns-radio-group__control > input {
+    border-color: var(--ns-destructive);
+  }
+}

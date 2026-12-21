@@ -1,0 +1,14 @@
+@scope ([data-form-paging='keys']) to ([data-form-paging]) {
+  :scope .ns-pagination .ns-pagination__key[data-type] {
+    border: var(--ns-border-width) solid var(--ns-border);
+    font-family: var(--ns-font-label);
+    box-shadow: var(--ns-shadow-control-x, 3px) var(--ns-shadow-control-y, 3px) 0 var(--ns-control-shadow-color);
+    border-radius: var(--ns-radius-sm);
+    &[data-type='page'] {
+      font-family: var(--ns-font-number);
+    }
+    &[aria-current='page'] {
+      box-shadow: none;
+    }
+  }
+}

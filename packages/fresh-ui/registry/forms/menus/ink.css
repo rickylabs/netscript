@@ -1,0 +1,12 @@
+@scope ([data-form-menus='ink']) to ([data-form-menus]) {
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']) {
+    border-radius: var(--ns-radius-control);
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']) {
+    background: var(--ns-fg);
+    color: var(--ns-bg);
+  }
+  :scope :is(.ns-menu-items__item, [role='option'][data-part='item']):is(:focus-visible, :hover, [aria-selected='true'], [aria-checked='true']):not(:disabled, [aria-disabled='true']):focus-visible {
+    outline-color: var(--ns-bg);
+  }
+}

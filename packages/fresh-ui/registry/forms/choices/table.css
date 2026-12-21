@@ -1,0 +1,20 @@
+@scope ([data-form-choices='table']) to ([data-form-choices]) {
+  :scope .ns-radio-group .ns-radio-group__option {
+    padding: var(--ns-space-2);
+    box-sizing: border-box;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  :scope .ns-radio-group .ns-radio-group__option {
+    border-block-end: var(--ns-border-width) solid var(--ns-border);
+  }
+  :scope .ns-radio-group .ns-radio-group__option:has(input:checked) {
+    background: var(--ns-muted);
+  }
+  :scope .ns-radio-group .ns-radio-group__option > [data-part='body'] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+    align-items: baseline;
+    gap: var(--ns-space-2);
+  }
+}

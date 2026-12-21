@@ -1,0 +1,17 @@
+@scope ([data-form-messages='dark']) to ([data-form-messages]) {
+  :scope :is(:is(.ns-alert, .ns-inline-notice)[data-scope][data-part='root'], .ns-toast, .ns-notification-item) {
+    background: var(--ns-fg);
+    color: var(--ns-bg);
+    border-color: transparent;
+    & :is([data-part='title'], [data-part='description'], [data-part='message'], [data-part='close'], .ns-toast__title, .ns-toast__description, time, .ns-btn[data-variant='link']) {
+      color: var(--ns-bg);
+    }
+    & :is(.ns-alert__icon, .ns-inline-notice__icon, .ns-btn[data-variant='ghost'], [data-part='close']:hover) {
+      color: var(--ns-bg);
+      background: transparent;
+    }
+    & :focus-visible {
+      outline-color: var(--ns-bg);
+    }
+  }
+}

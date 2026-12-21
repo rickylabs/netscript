@@ -1,0 +1,8 @@
+@scope ([data-form-empty='stack']) to ([data-form-empty]) {
+  :scope .ns-empty-state[data-scope][data-part='root'] {
+    text-align: center;
+    border: 0;
+    background: var(--ns-muted);
+    padding-block: var(--ns-space-8);
+  }
+}

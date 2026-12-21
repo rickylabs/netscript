@@ -1,0 +1,9 @@
+@scope ([data-form-paging='boxes']) to ([data-form-paging]) {
+  :scope .ns-pagination .ns-pagination__key[data-type] {
+    border: var(--ns-border-width) solid var(--ns-border-strong);
+    border-radius: 0;
+  }
+  :scope .ns-pagination .ns-pagination__key[data-type][aria-current='page'] {
+    border-color: var(--ns-primary-text);
+  }
+}

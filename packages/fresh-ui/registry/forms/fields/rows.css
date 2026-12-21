@@ -1,0 +1,101 @@
+/* Labels on the left, values on the right, and the fields of a group in one frame. */
+@scope ([data-form-fields='rows']) to ([data-form-fields], .ns-input-group > *) {
+  :scope :is(.ns-input, .ns-select, .ns-textarea, .ns-search, .ns-input-group)[data-scope][data-part='root']:where(:not(:focus, :focus-within)) {
+    border-color: var(--ns-input-border);
+    background-color: var(--ns-card);
+    box-shadow: none;
+  }
+
+  :scope :is(.ns-input, .ns-select, .ns-textarea, .ns-search, .ns-input-group)[data-scope][data-part='root']:where(:hover):where(:not(:focus, :focus-within)):not(:disabled) {
+    border-color: color-mix(in oklab, var(--ns-input-border), var(--ns-fg) 35%);
+  }
+
+  :scope :is(.ns-input, .ns-select, .ns-textarea)[data-scope][data-part='root'][data-invalid='true'],
+  :scope .ns-input-group[data-scope][data-part='root'][data-state='invalid'] {
+    border-color: var(--ns-destructive);
+  }
+
+  :scope :is(.ns-input, .ns-select, .ns-textarea)[data-scope][data-part='root']:disabled {
+    background-color: var(--ns-muted);
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) {
+    --ns-field-line: var(--ns-border-width) solid var(--ns-border);
+    grid-template-columns: minmax(6.5rem, 30%) minmax(0, 1fr) auto;
+    row-gap: 0;
+    border: var(--ns-border-width) solid var(--ns-input-border);
+    border-radius: min(var(--ns-radius-input), 12px);
+    background: var(--ns-card);
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)):focus-within {
+    position: relative;
+    z-index: 1;
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-label {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-items: start;
+    align-self: stretch;
+    min-block-size: 0;
+    margin: 0;
+    padding: calc((var(--ns-component-input-height) - 1lh) / 2) var(--ns-space-3) 0;
+    border-inline-end: var(--ns-field-line);
+    border-start-start-radius: calc(min(var(--ns-radius-input), 12px) - var(--ns-border-width));
+    border-end-start-radius: calc(min(var(--ns-radius-input), 12px) - var(--ns-border-width));
+    background: var(--ns-muted);
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control {
+    grid-column: 2 / -1;
+    min-block-size: 0;
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > :is([data-part='description'], [data-part='error-row']) {
+    grid-column: 2;
+    margin: 0;
+    padding: 0 var(--ns-space-3) var(--ns-space-2);
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > [data-part='counter'] {
+    grid-column: 3;
+    padding: 0 var(--ns-space-3) var(--ns-space-2);
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-group)[data-scope]:where(:not(:focus, :focus-within)),
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control > .ns-input-frame > .ns-input[data-scope]:where(:not(:focus, :focus-within)) {
+    border-color: transparent;
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-group)[data-scope],
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) > .ns-field__control > .ns-input-frame > .ns-input[data-scope] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    background-color: transparent;
+  }
+
+  :scope .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group))[data-state='invalid'] {
+    border-color: var(--ns-destructive);
+  }
+
+  /* Fields that follow each other in a group share their lines. */
+  :scope .ns-field-group > .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)):has(+ .ns-field) {
+    margin-block-end: calc(var(--ns-stack-gap) * -1 - var(--ns-border-width));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  :scope .ns-field-group > .ns-field + .ns-field:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea, .ns-input-frame, .ns-input-group)) {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  :scope .ns-field-group > .ns-field:has(+ .ns-field) > .ns-label {
+    border-end-start-radius: 0;
+  }
+
+  :scope .ns-field-group > .ns-field + .ns-field > .ns-label {
+    border-start-start-radius: 0;
+  }
+}

@@ -141,6 +141,54 @@ lines in tables are. The borders of fields stay visible with every value.
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.
 
+## Choose component forms
+
+A form changes how one group of components looks. For example, give buttons a raised lower
+edge and progress bars a measuring scale. In the [theme builder](/create/), open **Components**
+and choose **Buttons** and **Progress**. To make the same changes in your app, run
+
+```sh
+netscript ui:theme --buttons lip --meters ruler
+```
+
+On an unchanged Studio Utility app, `netscript ui:preset read` now prints
+`ns2_studio-utility.buttons-lip.meters-ruler`. You can use the same names and values in theme JSON.
+
+You can set charts and component forms together. For example, run
+`netscript ui:theme --chart time=bars --buttons lip` to show time series as bars and give buttons a
+raised edge. Changing the chart later keeps your button choice.
+
+| Flag | Forms |
+| --- | --- |
+| `--buttons` | `line`, `raised`, `soft`, `lip`, `outline`, `cell`, `under`, `keys` |
+| `--fields` | `box`, `raised`, `sunk`, `inside`, `rows`, `under`, `notch` |
+| `--checks` | `box`, `tint`, `inset`, `round`, `cross`, `pen`, `bracket` |
+| `--switches` | `pill`, `square`, `rocker`, `check`, `segment`, `hair`, `lamp` |
+| `--choices` | `rows`, `cards`, `joined`, `tiles`, `table`, `words`, `invert` |
+| `--tabs` | `box`, `line`, `folder`, `pills`, `cells`, `words`, `keys` |
+| `--badges` | `soft`, `outline`, `dot`, `tag`, `icon`, `bar`, `italic`, `bracket` |
+| `--menus` | `ink`, `inset`, `band`, `tiles`, `sheet`, `index`, `caret` |
+| `--dialogs` | `plain`, `footer`, `band`, `center`, `split`, `page`, `frame` |
+| `--messages` | `dark`, `card`, `block`, `tint`, `bar`, `rule`, `log` |
+| `--paging` | `plain`, `boxes`, `joined`, `round`, `field`, `folio`, `keys` |
+| `--meters` | `thin`, `round`, `thick`, `fat`, `ruler`, `hair`, `blocks` |
+| `--steps` | `bars`, `circles`, `arrows`, `pips`, `cells`, `numerals`, `marks` |
+| `--dates` | `squares`, `range`, `grid`, `rounds`, `load`, `type`, `bars` |
+| `--avatars` | `plain`, `round`, `solid`, `tone`, `serif`, `none` |
+| `--empty` | `text`, `stack`, `dashed`, `disc`, `rows`, `line`, `prompt` |
+| `--focus` | `offset`, `ring`, `edge`, `halo`, `inset`, `line`, `dash` |
+
+The CLI writes just the forms you chose to `assets/styles.css`, before your own styles. It records
+your choices in `components.json` and in the `forms` object in `assets/theme-preset.json`.
+`netscript tokens build` keeps them. `netscript ui:theme --reset` removes all your theme settings,
+including forms. To clear one choice, reset its row in the builder and apply the new theme code.
+
+New apps set an attribute such as `data-form-buttons="lip"` on `<html>`. If you maintain an older
+app, expose `preset.forms` in `lib/theme.ts` and set `data-form-<name>` for each entry on `<html>`
+in `routes/_app.tsx`. A closer wrapper takes precedence. For example, wrap a toolbar in
+`<div data-form-buttons="">` to keep the preset's buttons there. Browsers without CSS `@scope`
+keep the preset's styles.
+
 ## Choose fonts
 
 Four flags of `ui:theme` choose fonts from a catalog:
@@ -226,6 +274,7 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | `shadows` | `none`, `menus`, `soft`, `float`, `deep`, `offset`, or `block` | The shadows of the preset |
 | `borders` | `thin`, `medium`, or `thick` | The border width of the preset |
 | `lines` | `quiet`, `clear`, or `ink` | The lines of the preset |
+| [Component forms](#choose-component-forms), such as `buttons` and `meters` | One form per group | The style of the preset |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,

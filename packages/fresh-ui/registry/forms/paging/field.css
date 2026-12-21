@@ -1,0 +1,12 @@
+@scope ([data-form-paging='field']) to ([data-form-paging]) {
+  :scope .ns-pagination .ns-pagination__key[data-type] {
+    font-variant-numeric: tabular-nums;
+    border-color: transparent;
+  }
+  :scope .ns-pagination .ns-pagination__key[data-type][aria-current='page'] {
+    border: var(--ns-border-width) solid var(--ns-input-border);
+    background: var(--ns-card);
+    color: var(--ns-fg);
+    box-shadow: inset 0 2px 3px var(--ns-muted);
+  }
+}

@@ -1,0 +1,6 @@
+@scope ([data-form-messages='bar']) to ([data-form-messages]) {
+  :scope :is(:is(.ns-alert, .ns-inline-notice)[data-scope][data-part='root'], .ns-toast, .ns-notification-item) {
+    border-inline-start: 4px solid var(--ns-alert-rule, var(--ns-tone-text, var(--ns-notice-fg, var(--ns-primary-text))));
+    box-shadow: none;
+  }
+}

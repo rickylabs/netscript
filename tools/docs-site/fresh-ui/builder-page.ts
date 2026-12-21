@@ -39,6 +39,11 @@ import {
 } from './color-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
 import { previewAssets, type ReferencePage } from './render.ts';
+import {
+  FORM_NAMES,
+  FORM_RULES,
+  type FormName,
+} from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
 
 const e = escapeHtml;
@@ -220,10 +225,32 @@ export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]
   ],
   fonts: FONT_SETTINGS,
   shape: SHAPE_SETTINGS,
+  components: FORM_NAMES,
   icons: ['icons'],
   charts: CHART_RULES.map(({ name }) => name),
 };
 
+/** The word that follows a value in the header of its group, for example "Warm gray". */
+const VALUE_WORDS = {
+  color: {
+    gray: 'gray',
+    tint: 'tint',
+    ground: 'page',
+    sidebar: 'sidebar',
+    topbar: 'top bar',
+    errors: 'errors',
+  },
+  shape: {
+    corners: 'corners',
+    'card-corners': 'cards',
+    'button-corners': 'buttons',
+    'field-corners': 'fields',
+    density: 'spacing',
+    shadows: 'shadows',
+    borders: 'borders',
+    lines: 'lines',
+  },
+} as const;
 const FROM_THEME = 'Theme default';
 const USES = [
   { id: 'new', label: 'New app' },
@@ -558,9 +585,11 @@ function fontsGroup(preset: PresetChoice): string {
     const more = others && `<small>${others}</small>`;
     return `<label class="ns-option ns-option--pair" data-option title="${
       words.join(', ')
-    }"><input type="radio" name="pair" value="${index}" data-label="${
-      [...new Set([family(heading), family(body)])].join(', ')
-    }" data-words="${words.join(' ')} ${
+    }"><input type="radio" name="pair" value="${index}" data-fonts="${
+      e(JSON.stringify(pair))
+    }" data-label="${[...new Set([family(heading), family(body)])].join(', ')}" data-words="${
+      words.join(' ')
+    } ${
       KIND_LABELS[findCatalogFont(heading!)!.kind]
     }"><span class="ns-option__text"><strong data-font="${heading}">${
       family(heading)
@@ -778,6 +807,41 @@ function shapeGroup(samples: ComponentCatalog['shapes']): string {
           `<span class="ns-chip ns-chip--shape" data-shape-chip="${name}" aria-hidden="true"></span>`,
       },
     );
+  }).join('');
+}
+
+const FORM_LABELS: Readonly<Record<FormName, string>> = {
+  buttons: 'Buttons',
+  fields: 'Fields',
+  checks: 'Checks and radios',
+  switches: 'Switches',
+  choices: 'Choice lists',
+  tabs: 'Tabs',
+  badges: 'Badges',
+  menus: 'Menus',
+  dialogs: 'Dialogs',
+  messages: 'Messages',
+  paging: 'Page numbers',
+  meters: 'Progress',
+  steps: 'Steps',
+  dates: 'Calendar',
+  avatars: 'Avatars',
+  empty: 'Empty states',
+  focus: 'Focus ring',
+};
+
+/** Radio groups use the same order as the CLI flag help and theme JSON. */
+function componentGroup(): string {
+  return FORM_RULES.map(({ name, values }) => {
+    const title = FORM_LABELS[name];
+    const options = values.map((value) => {
+      const label = value.charAt(0).toUpperCase() + value.slice(1);
+      return `<label class="ns-option" data-option><input type="radio" name="${name}" value="${value}" data-label="${label}"><span class="ns-option__text">${label}</span></label>`;
+    }).join('');
+    return setting(name, title, FROM_THEME, choices('forms', title, options), {
+      own: true,
+      words: 'component forms ' + name,
+    });
   }).join('');
 }
 
@@ -1008,6 +1072,7 @@ export function builderPage(
     }) +
     group('fonts', 'Fonts', fontsGroup(preset), { values: FROM_THEME }) +
     group('shape', 'Shape', shapeGroup(catalog.shapes), { values: FROM_THEME }) +
+    group('components', 'Components', componentGroup()) +
     group('icons', 'Icons', iconsGroup(catalog), { values: icons.label }) +
     group('charts', 'Charts', chartsGroup(), { values: FROM_THEME }) +
     '</fieldset></form>' +
@@ -1050,7 +1115,9 @@ export function builderPage(
     edit_source: '/design-system/components.page.ts',
     content: previewAssets('builder') +
       '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose colors, fonts, shapes, icons and charts. Copy the command or download JSON.</p></div>' +
-      `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
+      `<div class="ns-builder" data-builder data-twin-ignore data-words="${
+        e(JSON.stringify(VALUE_WORDS))
+      }">${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${
         glyph('settings')

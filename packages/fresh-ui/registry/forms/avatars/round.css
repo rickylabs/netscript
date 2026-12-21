@@ -1,0 +1,6 @@
+@scope ([data-form-avatars='round']) to ([data-form-avatars]) {
+  :scope .ns-avatar[data-scope='avatar'][data-part='root'] {
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--ns-card);
+  }
+}

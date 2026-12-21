@@ -1,0 +1,17 @@
+@scope ([data-form-dates='load']) to ([data-form-dates]) {
+  :scope .ns-calendar button[data-part='day'][data-state] {
+    border-radius: var(--ns-radius-sm);
+    position: relative;
+  }
+  :scope .ns-calendar button[data-part='day'][data-state]:is([data-state='selected'], [aria-current], [data-amount])::after {
+    content: '';
+    position: absolute;
+    inset-block-end: 8%;
+    inset-inline: 0;
+    margin-inline: auto;
+    background: currentColor;
+    height: 3px;
+    width: 3px;
+    border-radius: 50%;
+  }
+}
