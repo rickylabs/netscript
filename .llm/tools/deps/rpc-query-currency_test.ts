@@ -11,15 +11,30 @@ Deno.test('RPC and query dependency floors qualify the canary.5 family together'
     assertEquals(config.catalog[`@tanstack/${name}`], '^5.108.4', name);
   }
   assertEquals(config.catalog.zod, '^4.6.7');
-  for (const path of ['packages/service/deno.json', 'packages/logger/deno.json']) {
+  const hono = 'jsr:@hono/hono@5.0.3';
+  assertEquals(config.scopes['./tools/docs-site/tour/'].hono, hono);
+  for (
+    const path of [
+      'packages/service/deno.json',
+      'packages/logger/deno.json',
+      'packages/plugin-sagas-core/deno.json',
+      'plugins/sagas/deno.json',
+      'plugins/streams/deno.json',
+      'plugins/triggers/deno.json',
+      'plugins/workers/deno.json',
+    ]
+  ) {
     const member = JSON.parse(await Deno.readTextFile(new URL(path, root)));
-    assertEquals(member.imports.hono, 'jsr:@hono/hono@4.13.23', path);
+    assertEquals(member.imports.hono, hono, path);
+    for (const [name, target] of Object.entries(member.imports)) {
+      if (name.startsWith('hono/')) assertEquals(target, hono + name.slice(4), path);
+    }
   }
   const telemetry = JSON.parse(
     await Deno.readTextFile(new URL('packages/telemetry/deno.json', root)),
   );
-  assertEquals(telemetry.imports.hono, 'jsr:@hono/hono@4.13.23');
-  assertEquals(telemetry.imports['hono/route'], 'jsr:@hono/hono@4.13.23/route');
+  assertEquals(telemetry.imports.hono, hono);
+  assertEquals(telemetry.imports['hono/route'], hono + '/route');
   assertEquals(telemetry.imports['@hono/otel'], undefined);
   assertEquals(
     telemetry.imports['@opentelemetry/semantic-conventions'],
