@@ -112,13 +112,14 @@ const view = <>
 });
 
 Deno.test('chart migration changes only a Fresh release exclusion and respects a workspace pin', () => {
+  const charts = netscriptJsrSpecifier('charts');
   for (
     const [pin, exclude, add] of [
-      [netscriptJsrSpecifier('charts'), ['jsr:@netscript/fresh'], true],
-      ['jsr:/@netscript/charts@1.0.0', ['jsr:@netscript/fresh-ui'], true],
-      ['jsr:@netscript/charts-custom@1.0.0', ['jsr:@netscript/fresh-ui'], false],
-      [netscriptJsrSpecifier('charts'), ['jsr:@netscript/fresh', 'jsr:@netscript/charts'], false],
-      [netscriptJsrSpecifier('charts'), ['npm:preact'], false],
+      [charts, ['jsr:@netscript/fresh'], true],
+      [charts.replace('jsr:', 'jsr:/'), ['jsr:@netscript/fresh-ui'], true],
+      [netscriptJsrSpecifier('charts-custom'), ['jsr:@netscript/fresh-ui'], false],
+      [charts, ['jsr:@netscript/fresh', 'jsr:@netscript/charts'], false],
+      [charts, ['npm:preact'], false],
       ['./packages/charts/mod.ts', ['jsr:@netscript/fresh'], false],
     ] as const
   ) {
@@ -135,6 +136,7 @@ Deno.test('chart migration changes only a Fresh release exclusion and respects a
     assertEquals(result.workspace.size, add ? 1 : 0);
     if (add) {
       const config = JSON.parse(result.workspace.get('deno.json')!);
+      assertEquals(config.imports['@netscript/charts'], pin);
       assertEquals(config.minimumDependencyAge.exclude, [...exclude, 'jsr:@netscript/charts']);
     }
   }
