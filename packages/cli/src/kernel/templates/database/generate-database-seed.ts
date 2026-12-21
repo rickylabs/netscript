@@ -28,12 +28,13 @@ export function generateDatabaseSeed(options: DatabaseSeedOptions): string {
   try {
     // Let the database assign IDs, including on engines with a separate identity sequence.
     // Seed only an empty table so a rerun preserves edits and never duplicates sample rows.
-    await client.$transaction(async (tx) => {
-      if (await tx.${delegateName}.count() > 0) return;
+    const inserted = await client.$transaction(async (tx) => {
+      if (await tx.${delegateName}.count() > 0) return 0;
       const data = createSampleRecords().toReversed().map((row) => ({
         ...row, createdAt: new Date(row.createdAt),
       }));
-      await tx.${delegateName}.createMany({ data });
+      const { count } = await tx.${delegateName}.createMany({ data });
+      return count;
     }, { isolationLevel: 'Serializable' });
     // Persist intent after successful writes; workers are not registered during DB CLI mode.
     const handoff = new URL('../../../.netscript/sample-seed.json', import.meta.url);
@@ -57,7 +58,11 @@ export function generateDatabaseSeed(options: DatabaseSeedOptions): string {
         if (!(error instanceof Deno.errors.NotFound)) throw error;
       });
     }
-    console.log('✅ Checked sample ${modelName} records (existing records preserved).');
+    if (inserted > 0) {
+      console.log('✅ Seeded ' + inserted + ' representative ${modelName} records.');
+    } else {
+      console.log('✅ Kept existing ${modelName} records. No sample rows added.');
+    }
   } finally {
     await db.disconnect();
   }`;

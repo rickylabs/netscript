@@ -51,16 +51,17 @@ Deno.test('emitted seed populates an empty table, preserves edits on rerun and d
   const databaseUrl = moduleUrl(`
     export const rows = new Map<number, {name: string}>();
     export let disconnects = 0;
-    let serial = Promise.resolve();
+    let serial: Promise<unknown> = Promise.resolve();
     export let fail = false;
     export function setFail(value = true) { fail = value; }
     export const db = {
-      getClient: async () => ({ $transaction: (run: (tx: unknown) => Promise<void>) => serial = serial.catch(() => {}).then(async () => {
+      getClient: async () => ({ $transaction: (run: (tx: unknown) => Promise<number>) => serial = serial.catch(() => {}).then(() => {
         if (fail) throw new Error('database failure');
-        await run({ shipment: {
+        return run({ shipment: {
           count: async () => rows.size,
           createMany: async ({data}: {data: {name: string}[]}) => {
             for (const row of data) rows.set(rows.size + 1, row);
+            return { count: data.length };
           }
         } });
       })}),

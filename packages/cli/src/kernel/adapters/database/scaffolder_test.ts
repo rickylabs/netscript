@@ -149,7 +149,7 @@ describe('DatabaseScaffolder', () => {
       'export const ProductUpdateInput = ProductCreateInput.partial();',
     );
     assertStringIncludes(seed, 'await tx.product.createMany(');
-    assertStringIncludes(seed, 'if (await tx.product.count() > 0) return;');
+    assertStringIncludes(seed, 'if (await tx.product.count() > 0) return 0;');
   });
 
   it('derives unique container database names for added engines', async () => {

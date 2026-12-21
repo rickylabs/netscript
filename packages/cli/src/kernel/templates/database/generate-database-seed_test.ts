@@ -11,11 +11,11 @@ import { generateDatabaseSeed } from './generate-database-seed.ts';
 await DEFAULT_TEMPLATE_REGISTRY.hydrate();
 
 describe('generateDatabaseSeed', () => {
-  it('generates a typed idempotent representative records for a known model', () => {
+  it('generates an idempotent seed for a known model and reports the inserted count', () => {
     const output = generateDatabaseSeed({ modelName: 'Product' });
 
-    assertStringIncludes(output, 'await tx.product.createMany(');
-    assertStringIncludes(output, 'if (await tx.product.count() > 0) return;');
+    assertStringIncludes(output, 'const { count } = await tx.product.createMany(');
+    assertStringIncludes(output, 'if (await tx.product.count() > 0) return 0;');
     assertStringIncludes(output, "'Seed Product'");
     assertStringIncludes(output, 'isolationLevel: ');
     assertEquals(output.includes('$queryRaw'), false);
