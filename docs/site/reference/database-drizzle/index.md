@@ -1,0 +1,149 @@
+---
+layout: layouts/base.vto
+title: '@netscript/database-drizzle'
+---
+
+# `@netscript/database-drizzle`
+
+Use Drizzle on the server to describe the tables your application owns. Generate
+a Zod schema for the browser and review SQL changes before applying them. The
+[database ports](../database/index.md) define how an adapter reaches the database.
+
+## Sub-path exports
+
+| Export | Entrypoint | Purpose |
+| --- | --- | --- |
+| `@netscript/database-drizzle` | `./mod.ts` | [Declare spaces and dependencies](#spaces). |
+| `@netscript/database-drizzle/dto` | `./src/dto/mod.ts` | [Validate values and page through rows](#requests-and-pages). |
+| `@netscript/database-drizzle/hooks` | `./src/hooks/mod.ts` | [Enforce query policy](#hooks). |
+| `@netscript/database-drizzle/telemetry` | `./src/telemetry/mod.ts` | [Measure PostgreSQL queries](#telemetry). |
+| `@netscript/database-drizzle/migrations` | `./src/migrations/mod.ts` | [Review and apply a plan](#migrations). |
+| `@netscript/database-drizzle/control-plane` | `./src/control-plane/mod.ts` | [Generate files and run Kit](#generation-and-kit). |
+
+## Spaces
+
+A target names one database. A space owns a schema or a table prefix inside it.
+Give each PostgreSQL space a schema with the same name. To adopt tables in `public`,
+set `adoptPublic: true` on a single space. A prefix alone grants no access control.
+Pass your application's two Drizzle schema modules to this function.
+
+```ts
+import { defineDbSpace, orderSpaces } from '@netscript/database-drizzle';
+
+function orderShop<C extends object, S extends object>(products: C, orders: S) {
+  const catalog = defineDbSpace('catalog', { schema: products });
+  const sales = defineDbSpace('sales', { schema: orders, dependsOn: ['catalog'] });
+  return orderSpaces([sales, catalog]);
+}
+```
+
+Here `catalog` comes first because `sales` references it. Declare each direct
+dependency. Ordering checks ownership, foreign keys and declared view sources.
+For a regular PostgreSQL view, enforce the caller's rights with `security_invoker`.
+For a materialized view, identify the unique index for concurrent refresh. The
+adapter must still verify the live grants and tenant filters.
+
+| Symbol | Purpose |
+| --- | --- |
+| `defineDbSpace`, `SpaceOptions`, `DbSpaceDescriptor` | Capture schema bindings, required extensions, views and journal entries. |
+| `SpaceDialect` | Select the ownership rules for the engine. |
+| `SpaceMigration` | Bundle an ID, SQL text and digest. |
+| `orderSpaces` | Reject missing dependencies and cycles. Choose the smallest available ID at each step. |
+| `defineView`, `ViewOptions`, `ViewDescriptor` | Bind a view to its validation schema and read policy. A view across tenants cannot grant tenant reads. |
+| `ViewSource` | Identify a source by owning space and physical relation name. |
+| `pgExtension`, `PgExtensionOptions`, `PgExtension` | Describe columns, helpers, validation and installation requirements. The operator approves installation separately. |
+
+## Requests and pages
+
+Use `/dto` on the server. In a browser, import the generated `dto.ts` file.
+Its only dependency is Zod. Send decimal strings to preserve precision. Use UTC
+dates and timestamps with millisecond precision. The server decodes these fields
+to `Date` at the top level and keeps their string representation inside JSON.
+
+| Symbol | Purpose |
+| --- | --- |
+| `crudSchemas`, `CrudSchemas`, `PatchSchema` | Derive a strict partial update from the create schema. `updateOmit` can repeat keys already excluded from creation. Missing keys never acquire field defaults. |
+| `wireCodec`, `WireCodec` | Decode a wire payload and encode a server row with the same rules. |
+| `WireField`, `WireFields` | Describe scalar fields, enums, arrays and nested objects. Give JSON fields an explicit shape. |
+| `cursorPage`, `CursorOptions`, `CursorPage` | Build a PostgreSQL seek predicate, sort expressions and a page limit. |
+
+Choose one to eight non-null columns from the same table, one direction and a
+limit from 1 to 1,000. Include a full primary key or unique constraint. For example,
+if the key is `(tenant_id, id)`, order by `created_at`, `tenant_id` and `id`.
+Timestamp comparisons truncate finer precision to milliseconds. Use an exact key
+to break ties. Pass the last row's native values to `next` in column order.
+Combine `where` with the caller's access predicates on every request, including
+the first page when `where` is undefined.
+
+## Hooks
+
+| Symbol | Purpose |
+| --- | --- |
+| `createDbHooks`, `DbHookRegistration`, `DbHooks` | Order named hooks using their `after` dependencies. |
+| `DbHookContext`, `DbQueryContext` | Identify the target and space. Query hooks also receive structural facts such as `hasWhere`. |
+| `DbQueryInterceptor` | Run synchronously. Return `false` from `beforeQuery` to deny a query before dispatch. |
+| `DbConnectionObserver` | Finish initialization before lending a connection. |
+| `DbTransactionObserver` | Observe an acknowledged commit or confirmed rollback. |
+| `DbMigrationObserver` | Check a migration before it runs and observe the durable result. |
+
+Await lifecycle observers. A rejected `onConnect` or `beforeMigrate` stops the
+operation. After completion, inspect the failed hook names returned by `observe`.
+An observer failure leaves the database outcome unchanged.
+
+## Telemetry
+
+| Symbol | Purpose |
+| --- | --- |
+| `instrument`, `DbTelemetryOptions`, `DbInstrumentation` | Register a tracer, meter, operations and an optional log callback for a target. |
+| `DbOperation`, `DbQueryScope` | Choose a registered operation and capture the parent context, row security state and transaction depth. |
+| `InstrumentedConnection` | Install one plugin per physical connection. Wrap the awaited query with `run` during an exclusive checkout. |
+| `DbQueryRecord` | Read a completion summary with a bounded error classification. |
+
+Keep raw SQL, parameter values and credentials out of registered operation names.
+Instrumentation omits query text and driver messages. Use `snapshotMetrics`
+for totals and await `shutdown` to drain work and flush the meter once.
+
+## Migrations
+
+Call `plan` with a target and review the returned changes. Pass that plan to
+`apply` with the reviewed `expectedDigest`. The port checks the plan again under
+the target lock. The storage adapter must commit each step with its journal entry.
+
+| Symbol | Purpose |
+| --- | --- |
+| `createMigrationPort`, `MigrationRegistration` | Bind approved extensions, spaces and a store to one PostgreSQL target. |
+| `MigrationPort`, `DbOperations` | Use the kernel interface and its plan, receipt and drift types. |
+| `MigrationSpace` | Select a space with its dependencies and migration history. |
+| `MigrationReader`, `MigrationState` | Read the catalog fingerprint and ordered journal without writing. |
+| `MigrationStore`, `MigrationSession`, `MigrationStep` | Hold the target lock while installing extensions and committing ordered statements. |
+| `ExtensionRequirement`, `ApprovedExtension` | Compare a requested extension with operator policy. Use `preProvisioned` to require an existing installation. |
+| `ExtensionState`, `ExtensionInstall` | Check privileges and resolve the selected version and schema. |
+| `migrationDigest` | Hash UTF-8 SQL with SHA-256 after converting CRLF to LF. |
+| `splitPostgresSql` | Split statements while preserving quoted text, comments and dollar-quoted bodies. |
+
+If you receive `db.migration.stale_plan`, inspect the current state and plan again.
+For `db.migration.digest_mismatch`, compare the bundle, journal and approved plan
+before proceeding. For `db.tx.unknown_commit_outcome`, inspect the durable journal
+and replan all affected spaces before retrying.
+
+## Generation and Kit
+
+| Symbol | Purpose |
+| --- | --- |
+| `emitDto`, `WireFields` | Generate a standalone Zod schema from the same field metadata as the server codec. |
+| `emitSpace`, `SpaceEmission`, `GeneratedSpace` | Return `space.generated.ts`, `dto.ts` and `migrations.generated.ts` as text in memory. |
+| `verifyEmission` | Reject missing, extra or changed generated text. |
+| `normalizePull`, `StagedFiles` | Normalize TypeScript module references in the files returned by a pull. |
+| `runKit`, `KitRequest`, `KitResult` | Run a PostgreSQL Kit operation in temporary storage and inspect the result before saving files. |
+| `KitDecision` | Supply an explicit creation or rename choice to `generate`. |
+
+Keep `schema.ts` beside the generated files. Give exported tables explicit
+type annotations for isolated declarations. If you enable `bindings`, export
+`extensions` and `views` from `bindings.ts`.
+
+Only run Kit with trusted schema source. Kit executes that code. Give it access
+to the environment and temporary files. For live `pull` and `push`, set `live: true`
+and allow network access to the database host. Use credentials restricted to
+the owned schema. A push changes the database and cannot target `public` or
+system schemas. If Kit reports `missing_hints`, resolve the choices with
+`generate`. This Kit preview rejects hint arrays on push.

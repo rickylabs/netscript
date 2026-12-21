@@ -379,7 +379,7 @@ archetypes.
 
 ## Archetype assignments for current packages
 
-Measured 2026-12-19. This table uses the same 49 top-level paths as the verdict table in
+Measured 2026-12-21. This table uses the same 50 top-level paths as the verdict table in
 [`10-codebase-verdict-and-handoff.md`](./10-codebase-verdict-and-handoff.md).
 
 | Path | Archetype |
@@ -396,6 +396,7 @@ Measured 2026-12-19. This table uses the same 49 top-level paths as the verdict 
 | `packages/contracts` | 1 — Small Contract |
 | `packages/cron` | 2 — Integration |
 | `packages/database` | 2 — Integration |
+| `packages/database-drizzle` | 2 — Integration |
 | `packages/devtools-core` | 1 — Small Contract |
 | `packages/directory-ldap` | 2 — Integration |
 | `packages/email` | 2 — Integration |

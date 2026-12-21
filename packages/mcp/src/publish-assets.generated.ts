@@ -249,6 +249,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/reference/config/index.md',
       'pages/reference/contracts/index.md',
       'pages/reference/cron/index.md',
+      'pages/reference/database-drizzle/index.md',
       'pages/reference/database/index.md',
       'pages/reference/devtools-core/index.md',
       'pages/reference/directory-ldap/index.md',
@@ -374,7 +375,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3933998,
-    documentCount: 353,
-    sha256: 'cb9a0a410af5a972681df9bdd8b9896715be47d07b1396b3b8fa9f8b3ffb0e68',
+    sourceBytes: 3943518,
+    documentCount: 354,
+    sha256: '2506c7592d81459fca89761f4753eb7bb2304c50534c2ae6e339db0994c85cab',
   };

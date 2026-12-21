@@ -9,7 +9,11 @@ test('each graph node selects one card with working documentation links', async 
   const graph = page.locator('.network a');
   const card = page.locator('main .preview');
   await expect(card).toHaveCount(1);
-  await expect(graph).toHaveCount(48);
+  await expect(graph).toHaveCount(49);
+  await expect(page.locator('.network a[aria-label="database-drizzle"]')).toHaveAttribute(
+    'href',
+    new URL('reference/database-drizzle/', preview).pathname,
+  );
   const targets = new Set<string>();
   for (const node of await graph.all()) {
     await node.locator('.halo').click();
