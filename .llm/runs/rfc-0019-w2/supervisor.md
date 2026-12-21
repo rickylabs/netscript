@@ -83,3 +83,21 @@ counts and check the new member by name. Preserve both task boundaries,
 non-publishable exclusions, conflict checks and copied-lock assertions.
 Integrate the simplified Explorer from #3200 and exercise the new node
 in its current browser suite. Do not change CI or the scanner.
+
+### Remaining CI fixtures
+
+The integrated review passed at `3b8fe68a0`. The hosted failures on the
+earlier head also require two standalone test fixture catalogs,
+`packages/fresh/tests/type-fixtures/streamdb-consumer-deno.json` and
+`packages/plugin-streams-core/tests/type-fixtures/producer-consumer-deno.json`.
+Both fail on the first W2 catalog key. Mirror the four entries already
+in the Expo fixture. Preserve each consumer's explicit imports.
+
+The W0 receipt binds the bytes of its graph test. Use the root
+`deno.json` test selector to route exactly that test through the
+mandatory `.llm/runs/rfc-0019-w2/graph_test.ts` bridge. Run all five
+original tests unchanged on the archived W0 public surface, require
+the exact successful suite count, and separately check the live
+workspace and each stage of adapter adoption. Verify discovery and
+negative controls. Keep W0, all workflows, shard logic, runtime files
+and frozen artifacts unchanged.

@@ -592,3 +592,32 @@ covers 41 files and has digest
 This includes the original report, pre-fix failures, replays, command
 results and scope check. The review-thread gate reported zero threads
 and zero unanswered items on the hosted head before the repair.
+
+## Remaining hosted shard failures
+
+Independent Helium implementation review passed on `3b8fe68a0`. Its
+report is in `implementation-eval-3b8fe68a0.md` in the W2 archive
+(SHA-256 `b0b94a6af4e84ac7f4c17489ada4d750bdb1974306e1591471c09d38618d4fa4`).
+The [original CI run](https://github.com/rickylabs/netscript/actions/runs/50860085445)
+on `a14877a62` ultimately recorded six test failures across five shards.
+Checked each downloaded test report against the digest in its gate receipt.
+The matrix aggregate reported the shard failures. Test 3 and both test 4
+failures matched the compiler assertions repaired with test 1.
+
+- Test 2 failed before the valid StreamDB headers example could compile.
+  Reproduced the same missing parser catalog entry in the separate producer
+  consumer. Mirrored the four W2 catalog keys already present in the Expo
+  fixture. The explicit telemetry import at 1.9.1 is unchanged. Both
+  standalone consumers now compile. The three invalid header shapes
+  still produce TS2322 and the tests reject import-resolution failures.
+- Test 5 ran the sealed W0 graph unit test with 49 publishable members.
+  The original assertion adds six. The workspace now includes the core,
+  so the projection adds only the five adapters. The [W2 graph tests](graph_test.ts)
+  run the unchanged W0 test file under its original inventory and test
+  the live workspace separately. See [the isolation rationale](drift.md#sealed-graph-replay).
+- The 50 focused tests across the affected suites passed, including the
+  bridge that requires all five archived cases. Both standalone consumers,
+  the 19 Fresh runtime and StreamDB tests, and 15 shard tests passed.
+  The shard selector found exactly one bridge and seven other W0 modules.
+  Temporary negative controls confirmed that filtering four cases, duplicating
+  a candidate or supplying an incorrect checksum each causes a test failure.

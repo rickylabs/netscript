@@ -190,3 +190,23 @@ PR #3200 replaced the old Explorer layouts with a single network.
 Preserve the new design and register the Drizzle position once. The
 browser test follows every node's card and links. It also checks the
 Drizzle node's reference URL directly, relative to the preview mount.
+
+## Sealed graph replay
+
+The W0 receipt hashes the original graph test, its implementation and
+inventory reader. Editing the old assumption in place would invalidate
+the archived evidence. The root test selector now excludes only that
+module from direct execution. CI discovers the W2 [graph test](graph_test.ts)
+in its place. It verifies the receipt and source hashes and materializes
+only the 48 names and 423 export paths captured in W0. Placeholder files
+satisfy the inventory reader's existence checks. The subprocess runs the
+original five tests against that surface using the frozen lock. A nonzero
+exit, missing report, failure, ignored test or unexpected count fails the
+bridge. No archived W0 input or observation changed. This is unit coverage
+of the historical inventory, not a new proof of registry publication.
+
+A second test exercises the real workspace, checks all six core paths
+and compares the candidate list to the exact union of live and missing
+members. It repeats the nonmutation and deterministic ordering checks
+with zero through six candidates present. The test-only selector leaves
+the deployable package graph and dependency pins unchanged.

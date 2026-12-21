@@ -12,6 +12,7 @@
   ],
   "test": {
     "exclude": [
+      ".llm/runs/rfc-0019-w0/graph_test.ts",
       "docs/site/_plan/samples/diagrams/"
     ]
   },
