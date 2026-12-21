@@ -7,7 +7,7 @@ import {
   defineSdkClientContribution,
   type ServiceClientTransport,
 } from '../../src/client/mod.ts';
-import { getServiceClientContributionRuntime } from '../../src/client/service-client.ts';
+import { getServiceClientContributionRuntime } from '../../src/internal/client-contributions/cache-policy.ts';
 import {
   clearInProcessServices,
   createInProcessServiceClient,

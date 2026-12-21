@@ -233,6 +233,14 @@ uses the unmodified region name as the native Preact key and does not rewrite se
 The always-current symbol list is
 [`deno doc jsr:@netscript/fresh@<version>`](https://jsr.io/@netscript/fresh/doc).
 
+### Scope queries to one server request
+
+Import `withSsrQueryClient` from `@netscript/fresh/query/ssr` in a loader. Pass the request's
+`signal` and an optional `deadlineMs` to stop outstanding queries when the visitor leaves or
+the deadline expires. Each callback gets a separate cache. Return the data you want to render
+before the callback exits and the helper clears the cache. For explicit resource management,
+use `await using client = createSsrQueryClient(options)`.
+
 ### Preserve server cache age during hydration
 
 When a loader supplies `initialData` to an island query, also pass the timestamp at which that
