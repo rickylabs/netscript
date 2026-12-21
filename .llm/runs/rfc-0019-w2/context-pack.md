@@ -14,3 +14,6 @@ the W2 workspace graph. Coordinate catalog and generated inventories with #3190.
 The first W2 review requested [five changes](worklog.md#plan-review-1). The revised
 plan includes all five. Require a fresh independent PASS. If this second plan
 evaluation fails, record the decision and escalate to the owner before another review.
+
+The [second independent evaluation](plan-eval.md) passed at `f652d0343`. Implementation
+can proceed in the approved order. The implementation gate remains open.
