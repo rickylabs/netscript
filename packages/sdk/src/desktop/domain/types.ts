@@ -150,7 +150,7 @@ export interface CreateDesktopServiceClientOptions<TContract extends ContractLik
   extends CreateDesktopBindClientPortOptions {
   /** Existing NetScript/oRPC contract used only for client type inference. */
   readonly contract: TContract;
-  /** Optional HTTP method adaptation validated before Desktop dispatch. */
+  /** Optional method selection and deadlines for Desktop requests and streams. */
   readonly transportPolicy?: SdkClientTransportPolicy;
 }
 

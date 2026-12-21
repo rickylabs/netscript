@@ -153,7 +153,8 @@ export function createTracedRpcFetch(
         } else if ('cache' in nextInit && nextInit.cache === undefined) {
           delete nextInit.cache;
         }
-        const resolvedSignal = context?.signal ?? preparedCall?.call.signal;
+        // The prepared signal combines the caller's signal with any configured deadline.
+        const resolvedSignal = preparedCall?.call.signal ?? context?.signal;
         if (resolvedSignal !== undefined) {
           nextInit.signal = resolvedSignal;
         } else if ('signal' in nextInit && nextInit.signal === undefined) {

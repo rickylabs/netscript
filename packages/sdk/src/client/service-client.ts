@@ -21,6 +21,7 @@ import {
   getSdkClientTransportFactory,
   type SdkClientTransportFactory,
 } from '../internal/client-transport-symbol.ts';
+import { withClientTimeouts } from '../internal/client-timeouts.ts';
 import { createOrpcProcedureMetadataPort } from '../internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../internal/transport-policy.ts';
 import type {
@@ -228,7 +229,7 @@ export function createServiceClient<
       }
     },
   };
-  const client = createORPCClient(statusLink) as ServiceClient<
+  const client = createORPCClient(withClientTimeouts(statusLink, transportPolicy)) as ServiceClient<
     TContract,
     ServiceClientContext & SdkClientContributionContext<TContributions>
   >;
