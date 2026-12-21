@@ -471,3 +471,42 @@ with 35 locked npm records. All 77 package tests, six entry checks,
 check reported zero findings. The new page requires complete export coverage
 without exceptions. See [drift](drift.md#slice-5) for supplemental check results.
 Recheck the full gates and generated inventories before supervisor review.
+
+### Slice 5 reconciliation
+
+`a3b6f01fe` contains the five consumer and contract tests, documentation,
+coverage and run notes. Regeneration at `6d45129d9336f132d536e48d0822affcd1231b72`
+changed only MCP prose and its provenance. Decoding all pages verified
+every length and digest. One reference page was added, and the database
+page and `llms.txt` gained links. The other 350 pages are identical.
+The bundle contains 353 documents with 3,940,421 source bytes. The package
+tree remains `af92ce917d3e9e61d87734e0ecdc05771c0e2ddc` through both commits.
+
+The local W2 archive's `slice5/SHA256SUMS` covers 47 files and hashes to
+`455f104e6e304f53b131d32a3f575b67367cc55a6e0033234396a10fe01eb591`.
+`s5final-reconcile` binds the 63 package files, reference pages, coverage
+checker and generated changes. `s5final-base` identifies the exact
+integration. `s5-take-next` records the initial refusal on uncommitted tests
+and `s5-gen` the successful retry on committed input.
+
+- `s5final-*` records the final 77 tests, six entries, wrappers, quality,
+  separate and combined doc lint, four Markdown examples and the Node and
+  Deno parity check. The Fresh production probe hydrated, produced all four
+  expected results and measured 28,545 bytes gzip with zero forbidden imports.
+  The control measured 28,561 bytes and the rejected derived schema measured
+  111,277 with 63 forbidden imports.
+- Both publication dry runs passed. Each listed the same 41 member files
+  including all six entries, excluding the test store and tests. The
+  workspace printed 28 warnings on other packages. No warning refers
+  to Drizzle. All 104 tracked Deno manifests and locks matched their
+  original checksums after each simulation. No package was published.
+- All five generated artifact checks, dependency checks, export coverage,
+  reference tests, docs accuracy, links, snippets, copy and tagline passed.
+  The built site resolved 54,263 internal links across 406 pages and 13
+  caveat markers. The MCP export corpus contains 437 paths and 12,352
+  symbols across 49 packages. See the supplemental README observations
+  in [drift](drift.md#slice-5). `s5more-diagnostics` includes informational
+  `Check` lines. Its five error locations all belong to other packages.
+- Zero unanswered threads on the draft. The full CLI runtime pass started
+  at `6d45129d9` on the project-local Docker daemon with cleanup enabled.
+  This is separate from the pending final implementation and hosted gates.

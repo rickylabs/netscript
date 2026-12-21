@@ -105,3 +105,8 @@ Final implementation and hosted gates remain open.
 consumer, isolation and declaration tests and complete reference. Integrated #3198.
 Run `take-next.sh "$PWD" again` on clean committed sources, reconcile the
 generated changes, verify both dry runs, and seek independent review before push.
+
+[Slice 5 reconciliation](worklog.md#slice-5-reconciliation) binds the package
+and generated evidence to `6d45129d9` on `4a15ae26d`. Await a fresh independent
+supervisor verdict before push. The CLI runtime pass and final implementation
+review are separate merge requirements.
