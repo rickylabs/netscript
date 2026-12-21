@@ -29,7 +29,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/cron": [".","./adapters","./ports","./testing"],
 
-  "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./commands/prisma","./connection-strings/postgres","./extensions","./pg-fast","./ports","./scripts","./testing","./tracing"],
+  "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./commands/prisma","./connection-strings/mssql","./connection-strings/mysql","./connection-strings/postgres","./contracts","./extensions","./pg-fast","./ports","./ports/operations","./runtime","./scripts","./testing","./tracing"],
 
   "@netscript/devtools-core": [".","./contracts/v1"],
 
