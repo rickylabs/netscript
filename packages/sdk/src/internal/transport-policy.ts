@@ -48,6 +48,7 @@ export interface ResolvedTransportPolicy {
   readonly streamingTimeout?: number;
   readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
   readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
+  readonly requestCompression?: SdkClientTransportPolicy['requestCompression'];
   /** Resolve one immutable decision for a logical call epoch. */
   readonly resolveCall: (
     path: readonly string[],
@@ -90,6 +91,7 @@ interface ValidatedTransportPolicy {
   readonly streamingTimeout?: number;
   readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
   readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
+  readonly requestCompression?: SdkClientTransportPolicy['requestCompression'];
   readonly method?: (
     options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0],
   ) => unknown;
@@ -100,11 +102,12 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
   if (
     !isRecord(value) ||
     Object.keys(value).some((key) =>
-      !['method', 'timeout', 'streamingTimeout', 'retryAfter', 'cookieJar'].includes(key)
+      !['method', 'timeout', 'streamingTimeout', 'retryAfter', 'cookieJar', 'requestCompression']
+        .includes(key)
     )
   ) {
     throw new TypeError(
-      'SDK transportPolicy accepts only method, timeout, streamingTimeout, retryAfter and cookieJar',
+      'SDK transportPolicy accepts only method, timeout, streamingTimeout, retryAfter, cookieJar and requestCompression',
     );
   }
   function duration(name: string, ms: unknown): number | undefined {
@@ -115,6 +118,24 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
       );
     }
     return ms;
+  }
+  const compression = value.requestCompression;
+  let requestCompression: SdkClientTransportPolicy['requestCompression'];
+  if (compression !== undefined) {
+    if (
+      !isRecord(compression) ||
+      Object.keys(compression).some((k) => k !== 'threshold' && k !== 'encoding')
+    ) {
+      throw new TypeError('requestCompression accepts threshold and encoding');
+    }
+    const { threshold = 1024, encoding = 'gzip' } = compression;
+    if (typeof threshold !== 'number' || !Number.isSafeInteger(threshold) || threshold < 0) {
+      throw new RangeError('requestCompression.threshold must be a non-negative safe integer');
+    }
+    if (encoding !== 'gzip' && encoding !== 'deflate' && encoding !== 'deflate-raw') {
+      throw new TypeError('Unsupported request compression encoding');
+    }
+    requestCompression = Object.freeze({ threshold, encoding });
   }
   const retry = value.retryAfter;
   let retryAfter: SdkClientTransportPolicy['retryAfter'];
@@ -151,6 +172,7 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
     : undefined;
   return Object.freeze({
     retryAfter,
+    requestCompression,
     cookieJar,
     timeout: duration('timeout', value.timeout),
     streamingTimeout: duration('streamingTimeout', value.streamingTimeout),
@@ -255,6 +277,7 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
   return Object.freeze({
     resolveCall,
     cookieJar: configuredPolicy.cookieJar,
+    requestCompression: configuredPolicy.requestCompression,
     retryAfter: configuredPolicy.retryAfter,
     timeout: configuredPolicy.timeout,
     streamingTimeout: configuredPolicy.streamingTimeout,

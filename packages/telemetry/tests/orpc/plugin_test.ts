@@ -1,4 +1,5 @@
-import { assertEquals, assertExists } from '@std/assert';
+import { assertEquals, assertExists, assertRejects, assertStrictEquals } from '@std/assert';
+import { getTracer, setTracer } from '@orpc/shared';
 import { COMMON_ERROR_STATUSES, ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -523,4 +524,45 @@ Deno.test('TracingPlugin stays dormant at init when telemetry is disabled and ac
     if (prevOtelDeno !== undefined) Deno.env.set('OTEL_DENO', prevOtelDeno);
     if (prevTelemetry !== undefined) Deno.env.set('NETSCRIPT_TELEMETRY_ENABLED', prevTelemetry);
   }
+});
+
+Deno.test('verbose instrumentation configures trace injection and extraction independently', () => {
+  const previous = getTracer();
+  try {
+    new TracingPlugin({ traceDetail: 'compact', activeSpanProvider: () => undefined }).init({});
+    for (const extract of [true, false]) {
+      for (const inject of [false, true]) {
+        new TracingPlugin({ propagation: { extract, inject }, activeSpanProvider: () => undefined })
+          .init({});
+        const tracer = getTracer();
+        assertExists(tracer);
+        assertEquals(typeof tracer.inject === 'function', inject);
+        assertEquals(typeof tracer.extract === 'function', extract);
+      }
+    }
+  } finally {
+    new TracingPlugin({
+      propagation: { inject: true, extract: true },
+      activeSpanProvider: () => undefined,
+    }).init({});
+    setTracer(previous);
+  }
+});
+
+Deno.test('verbose exception recording retains the original ORPCError and its cause', async () => {
+  const options: GenericHandlerOptions = {};
+  const span = new ActiveSpanRecorder();
+  const cause = new Error('internal failure');
+  const error = new ORPCError('SERVICE_UNAVAILABLE', { cause });
+  new TracingPlugin({ instrumentation: new FakeInstrumentation(), activeSpanProvider: () => span })
+    .init(options);
+  const thrown = await assertRejects(() =>
+    invokeInterceptor(options.clientInterceptors?.[0], {
+      path: ['get'],
+      next: () => Promise.reject(error),
+    })
+  );
+  assertStrictEquals(thrown, error);
+  assertStrictEquals(span.exceptions[0], error);
+  assertStrictEquals(error.cause, cause);
 });

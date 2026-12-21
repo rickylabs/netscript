@@ -13,11 +13,16 @@ async function unsafeModules(entry: URL): Promise<string[]> {
   if (!output.success) throw new Error(new TextDecoder().decode(output.stderr));
   const graph: InfoGraph = JSON.parse(new TextDecoder().decode(output.stdout));
   const unsafe = [];
+  // A checkout directory can itself be named after the feature under test.
+  const workspace = new URL('../../../../', import.meta.url).href;
   for (const module of graph.modules) {
-    if (/telemetry|opentelemetry|^node:/.test(module.specifier)) {
-      unsafe.push(module.specifier);
+    const specifier = module.specifier.startsWith(workspace)
+      ? module.specifier.slice(workspace.length)
+      : module.specifier;
+    if (/telemetry|opentelemetry|^node:/.test(specifier)) {
+      unsafe.push(specifier);
     } else if (module.local && /\bDeno\s*\./.test(await Deno.readTextFile(module.local))) {
-      unsafe.push(`${module.specifier} uses Deno APIs`);
+      unsafe.push(`${specifier} uses Deno APIs`);
     }
   }
   return unsafe.sort();
