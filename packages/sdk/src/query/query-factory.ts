@@ -4,7 +4,7 @@
  * @module
  */
 
-import { getServiceClientContributionRuntime } from '../client/service-client.ts';
+import { getServiceClientContributionRuntime } from '../internal/client-contributions/cache-policy.ts';
 import { createActionQueryKey } from '../ports/query-key.ts';
 import type { ProcedureInput, ProcedureOutput, QueryFactory } from '../ports/query-factory.ts';
 import type {

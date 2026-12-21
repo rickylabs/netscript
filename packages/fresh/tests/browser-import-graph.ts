@@ -60,11 +60,7 @@ function isBrowserUnsafeSpecifier(specifier: string): boolean {
   );
 }
 
-function findBrowserUnsafeEdges(graph: InfoGraph, allowRpcPath: boolean): BrowserUnsafeGraphReport {
-  // The SDK shares a pure URL helper with the service. Still traverse its dependencies.
-  const rpcPath = new URL('../../service/src/primitives/rpc-path.ts', import.meta.url).href;
-  const unsafe = (specifier: string) =>
-    !(allowRpcPath && specifier === rpcPath) && isBrowserUnsafeSpecifier(specifier);
+function findBrowserUnsafeEdges(graph: InfoGraph): BrowserUnsafeGraphReport {
   const bySpecifier = new Map(graph.modules.map((module) => [module.specifier, module]));
   const visited = new Set<string>();
   const queue = [...graph.roots];
@@ -75,7 +71,7 @@ function findBrowserUnsafeEdges(graph: InfoGraph, allowRpcPath: boolean): Browse
     if (visited.has(current)) continue;
     visited.add(current);
 
-    if (unsafe(current)) {
+    if (isBrowserUnsafeSpecifier(current)) {
       unsafeEdges.add(current);
     }
 
@@ -86,7 +82,7 @@ function findBrowserUnsafeEdges(graph: InfoGraph, allowRpcPath: boolean): Browse
       const next = dependency.code?.specifier;
       if (!next) continue;
 
-      if (unsafe(next)) {
+      if (isBrowserUnsafeSpecifier(next)) {
         unsafeEdges.add(`${current} -> ${next}`);
       }
       if (!visited.has(next)) {
@@ -101,14 +97,8 @@ function findBrowserUnsafeEdges(graph: InfoGraph, allowRpcPath: boolean): Browse
   };
 }
 
-export async function assertBrowserGraph(
-  entry: URL,
-  options: { allowRpcPath?: boolean } = {},
-): Promise<void> {
-  const { visitedCount, unsafeEdges } = findBrowserUnsafeEdges(
-    await readInfoGraph(entry),
-    options.allowRpcPath === true,
-  );
+export async function assertBrowserGraph(entry: URL): Promise<void> {
+  const { visitedCount, unsafeEdges } = findBrowserUnsafeEdges(await readInfoGraph(entry));
   assert(visitedCount > 0, `Expected non-empty runtime graph for ${entry.href}`);
   if (unsafeEdges.length > 0) {
     throw new Error(

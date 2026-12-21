@@ -9,5 +9,5 @@ for (
   ]
 ) {
   Deno.test(`query modules keep server dependencies out of the island graph at ${entry}`, () =>
-    assertBrowserGraph(new URL(entry, import.meta.url), { allowRpcPath: true }));
+    assertBrowserGraph(new URL(entry, import.meta.url)));
 }
