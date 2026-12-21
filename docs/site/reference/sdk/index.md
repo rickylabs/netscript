@@ -90,6 +90,9 @@ example. `isDefinedError` preserves declared members of a typed error union. An 
 
 You can also use `const [error, data, definedError, isSuccess] = await safe(promise)`.
 The third item holds the declared error object or `null`.
+A declared status gives the SDK error a numeric `status` even when the transport has no HTTP
+response. A response status takes precedence. Errors without either source can omit `status`.
+The oRPC v2 wire error itself omits this field.
 A bare promise has no statically reachable declared error. See
 [Bare promises and the defined-error arm](/services-sdk/sdk/#bare-promises-and-the-defined-error-arm).
 

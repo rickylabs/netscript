@@ -4,7 +4,12 @@
  * @module
  */
 
-import { isDefinedError as orpcIsDefinedError } from '@orpc/client';
+import {
+  cloneORPCError,
+  isDefinedError as orpcIsDefinedError,
+  ORPCError,
+  ResponseError,
+} from '@orpc/client';
 import type { SdkClientContributionId } from '../ports/sdk-client-contribution.ts';
 
 /** Stable failure codes emitted by SDK client contribution handling. */
@@ -93,7 +98,7 @@ export interface DefinedError<TCode extends string = string, TData = unknown> ex
   readonly defined: true;
   /** Stable contract error code. */
   readonly code: TCode;
-  /** HTTP status when the transport provides one. */
+  /** HTTP status from the transport or the declared contract error, when available. */
   readonly status?: number;
   /** Structured error payload. */
   readonly data: TData;
@@ -202,6 +207,31 @@ function readValidHttpStatus(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
     ? value
     : undefined;
+}
+
+/**
+ * Attach the response status locally without adding it to the v2 wire error.
+ * For transports without a response, a declared status still belongs to the contract.
+ */
+export function clientErrorWithStatus(
+  error: unknown,
+  contract: object,
+  path: readonly string[],
+): unknown {
+  if (error instanceof ResponseError) {
+    return Object.assign(error, { status: error.response.status });
+  }
+  if (!(error instanceof ORPCError)) return error;
+  let status = getErrorHttpStatus(error);
+  if (status === undefined && error.defined) {
+    let node: unknown = contract;
+    for (const key of [...path, '~orpc', 'errorMap', error.code, 'status']) {
+      if (!node || typeof node !== 'object' || !Object.hasOwn(node, key)) return error;
+      node = Reflect.get(node, key);
+    }
+    status = readValidHttpStatus(node);
+  }
+  return status === undefined ? error : Object.assign(cloneORPCError(error), { status });
 }
 
 function readDirectHttpStatus(value: object): number | undefined {

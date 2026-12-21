@@ -259,25 +259,29 @@ export type ServiceClientShape<
       };
     } ?
         | {
-          [K in keyof TErrorMap]-?: K extends string ? TErrorMap[K] extends object ? Error & {
-                // oRPC v2 identifies errors by this brand in native safe() and isDefinedError().
-                readonly name: 'ORPCError' & { __brand: 'ORPCError' };
-                readonly defined: true;
-                readonly code: K;
-                readonly status?: number;
-                readonly data: TErrorMap[K] extends { readonly data: infer Schema }
-                  ? [Schema] extends [undefined] ? undefined : ContractSchemaOutput<Schema>
-                  : undefined;
-                // Mirrors ORPCError#toJSON so oRPC's native safe()/isDefinedError narrow too.
-                toJSON(): {
-                  readonly defined: boolean;
+          [K in keyof TErrorMap]-?: K extends string ? TErrorMap[K] extends object ?
+                & Error
+                & {
+                  // oRPC v2 identifies errors by this brand in native safe() and isDefinedError().
+                  readonly name: 'ORPCError' & { __brand: 'ORPCError' };
+                  readonly defined: true;
                   readonly code: K;
-                  readonly message: string;
+
                   readonly data: TErrorMap[K] extends { readonly data: infer Schema }
                     ? [Schema] extends [undefined] ? undefined : ContractSchemaOutput<Schema>
                     : undefined;
-                };
-              }
+                  // Mirrors ORPCError#toJSON so oRPC's native safe()/isDefinedError narrow too.
+                  toJSON(): {
+                    readonly defined: boolean;
+                    readonly code: K;
+                    readonly message: string;
+                    readonly data: TErrorMap[K] extends { readonly data: infer Schema }
+                      ? [Schema] extends [undefined] ? undefined : ContractSchemaOutput<Schema>
+                      : undefined;
+                  };
+                }
+                & (TErrorMap[K] extends { readonly status: number } ? { readonly status: number }
+                  : { readonly status?: number })
             : never
             : never;
         }[keyof TErrorMap]

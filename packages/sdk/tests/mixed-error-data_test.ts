@@ -1,3 +1,6 @@
+import { createORPCErrorConstructorMap } from '@orpc/contract';
+import { ORPCError } from '@orpc/client';
+import { clientErrorWithStatus } from '../src/client/errors.ts';
 import { assert, assertEquals } from '@std/assert';
 import { implement } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -26,7 +29,7 @@ async function checkMixedErrors() {
     const error = result.error;
     if (error.code === 'ALREADY_MEMBER') {
       type _NoPayload = Assert<Equal<typeof error.data, undefined>>;
-      type _Status = Assert<Equal<typeof error.status, number | undefined>>;
+      type _Status = Assert<Equal<typeof error.status, number>>;
     } else if (error.code === 'EXPIRED') {
       type _ExplicitUndefined = Assert<Equal<typeof error.data, undefined>>;
       type _Json = Assert<Equal<ReturnType<typeof error.toJSON>['data'], undefined>>;
@@ -76,4 +79,25 @@ Deno.test('typed SDK retains status and data for a mixed declaration on v2 HTTP'
   } finally {
     globalThis.fetch = original;
   }
+});
+
+Deno.test('declared status fills a missing transport status without changing wire data', () => {
+  const nested = { members: contract };
+  const path = ['members', 'invite'];
+  const unknown = new ORPCError('ALREADY_MEMBER');
+  assertEquals(clientErrorWithStatus(unknown, nested, path), unknown);
+  const errors = createORPCErrorConstructorMap(inviteErrors.definitions);
+  const original = errors.ALREADY_MEMBER();
+  const local = clientErrorWithStatus(original, nested, path);
+  assert(local instanceof ORPCError);
+  assertEquals(Reflect.get(local, 'status'), 409);
+  assertEquals(local.defined, true);
+  assertEquals(local.toJSON(), original.toJSON());
+  assertEquals(Object.hasOwn(original, 'status'), false);
+  const mapped = errors.ALREADY_MEMBER({ cause: { response: { status: 412 } } });
+  const actual = clientErrorWithStatus(mapped, nested, path);
+  assert(actual instanceof ORPCError);
+  assertEquals(Reflect.get(actual, 'status'), 412);
+  const statusless = { invite: baseContract.errors({ ALREADY_MEMBER: { message: 'taken' } }) };
+  assertEquals(clientErrorWithStatus(original, statusless, ['invite']), original);
 });

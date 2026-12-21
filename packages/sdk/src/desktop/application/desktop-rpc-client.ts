@@ -3,7 +3,7 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/message-port';
 import { createDesktopBindClientPort } from '../adapters/bind-channel.ts';
 import { DESKTOP_RPC_JSON_SERIALIZERS } from '../adapters/orpc-serialization.ts';
-import { SdkClientContributionError } from '../../client/errors.ts';
+import { clientErrorWithStatus, SdkClientContributionError } from '../../client/errors.ts';
 import { getSdkClientContributionDiagnosticId } from '../../internal/client-contributions/contribution-diagnostic-id.ts';
 import { resolveTransportPolicy } from '../../internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../ports/client-link-factory.ts';
@@ -53,7 +53,11 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
   const link: ClientLinkPort<ServiceClientContext> = {
     async call(path, input, callOptions): Promise<unknown> {
       transportPolicy.resolveCall(path, input, callOptions.context);
-      return await rawLink.call(path, input, callOptions);
+      try {
+        return await rawLink.call(path, input, callOptions);
+      } catch (error) {
+        throw clientErrorWithStatus(error, options.contract, path);
+      }
     },
   };
   return createORPCClient<DesktopServiceClient<TContract>>(link);
