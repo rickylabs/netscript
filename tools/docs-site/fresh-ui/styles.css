@@ -141,7 +141,7 @@
 .ns-option:has(input:checked)::after { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; background: var(--ns-fg); content: ''; }
 .ns-option:has(input:checked)::before { position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 4px; inline-size: 9px; block-size: 5px; border: solid var(--ns-bg); border-width: 0 0 2px 2px; content: ''; transform: rotate(-45deg); }
 .ns-options--area, .ns-options--shadows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.ns-options--pair, .ns-options--font { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ns-options--pair, .ns-options--font, [data-group="charts"] .ns-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ns-options--forms, .ns-options--density, .ns-options--borders, .ns-options--lines, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ns-options--ground, .ns-options--corners { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ns-option { display: grid; justify-items: center; align-content: start; gap: var(--ns-space-2); padding: var(--ns-space-2) var(--ns-space-1); font-size: var(--ns-text-caption); line-height: var(--ns-leading-label); text-align: center; }
@@ -216,7 +216,6 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-builder[data-finding] .ns-fonts { max-height: none; }
 .ns-chip.ns-chip--font { display: grid; place-items: center; inline-size: 28px; block-size: 22px; background: var(--ns-bg); color: var(--ns-fg); font-size: 14px; line-height: 1; }
 
-.ns-builder .ns-icon-hint { margin-top: var(--ns-space-4); }
 /* Colors */
 .ns-chip { flex: none; inline-size: 18px; block-size: 18px; border: 1px solid var(--ns-input-border); background: var(--chip); }
 .ns-chip.ns-ground { width: 18px; height: 18px; padding: 5px 4px 0; border-color: var(--ns-input-border); background: var(--t-pg); }
@@ -367,8 +366,6 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 /* An option stays on one line where it fits. Only a longer one breaks. */
 .ns-terminal .ns-flag { display: inline-block; max-width: 100%; }
 .ns-builder .ns-terminal code { padding: 0; background: none; color: var(--ns-fg); font: var(--ns-text-sm) / var(--ns-leading-body) var(--ns-font-mono); }
-.ns-step { display: grid; gap: var(--ns-space-3); margin-top: var(--ns-space-1); }
-.ns-step > p, .ns-step-title { font-weight: var(--ns-weight-strong); }
 .ns-files { border-top: 1px solid var(--ns-border-subtle); font-size: var(--ns-text-sm); }
 .ns-files + .ns-files { margin-top: calc(var(--ns-space-3) * -1); }
 .ns-files > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--ns-space-2); min-height: 40px; }

@@ -154,6 +154,10 @@ netscript ui:theme --buttons lip --meters ruler
 On an unchanged Studio Utility app, `netscript ui:preset read` now prints
 `ns2_studio-utility.buttons-lip.meters-ruler`. You can use the same names and values in theme JSON.
 
+You can set charts and component forms together. For example, run
+`netscript ui:theme --chart time=bars --buttons lip` to show time series as bars and give buttons a
+raised edge. Changing the chart later keeps your button choice.
+
 | Flag | Forms |
 | --- | --- |
 | `--buttons` | `line`, `raised`, `soft`, `lip`, `outline`, `cell`, `under`, `keys` |

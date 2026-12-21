@@ -1,3 +1,4 @@
+import { runtimeSettings } from '../../tokens/runtime-settings.ts';
 import { UI_DEFAULT_THEME } from '../../../domain/ui/ui-config.ts';
 import { join } from '@std/path';
 import { toCamelCase } from '@std/text';
@@ -262,6 +263,7 @@ export async function writeNormalizedAppFiles(
   await write(join(designSharedDir, 'tokens.ts'), appDesignTokensLibTemplate);
   await write(join(designSharedDir, 'theme.ts'), appDesignThemeTemplate);
   await write(join(appDir, 'lib', 'theme.ts'), appThemeTemplate);
+  await write(join(appDir, 'lib', 'theme', 'settings.ts'), runtimeSettings(uiInstall.config));
   await write(
     join(designIslandsDir, 'FloatingSurfaceDemo.tsx'),
     appDesignFloatingSurfaceDemoTemplate,

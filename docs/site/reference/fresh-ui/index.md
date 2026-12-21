@@ -742,6 +742,8 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `parseThemeCode` / `formatThemeCode` | functions | Read and write a theme code such as `ns2_studio-cloud.primary-0f7a5a`: a preset id and the settings that differ from it. Equal choices give equal codes. Exported from `token-config`. |
 | `COMPONENT_FORMS` / `FORM_NAMES` / `FormName` / `ComponentForms` / `componentForms` | constants / types / function | The [forms of each component group](/web-layer/how-to/theme-your-app/#choose-component-forms), their names in theme code order and a function that selects and validates them. Exported from `token-config`. |
 | `THEME_SETTINGS` / `ThemeSettingRule` / `ThemeSettingName` | const array / interface / type | Every setting of a theme code in its order, with the values to choose from and the value that a code leaves out. Exported from `token-config`. |
+| `CHART_RULES` / `ChartChoices` | const array / type | The chart fields of a theme code and their allowed values, such as `chart-time` with `bars`. Exported from `token-config`. |
+| `chartSettings` | function | Converts those fields to settings for `ChartProvider`. For example, `chart-time-bars` sets `forms.time` to `bars`. Exported from `token-config`. |
 | `ThemeChoice` / `ThemeSettings` / `ThemeCodeError` | interfaces / class | A preset id with its settings, and the error for a code that cannot be read. Its message names the part and lists the values. Exported from `token-config`. |
 | `THEME_CODE_PREFIX` / `THEME_CODE_MAX_LENGTH` | consts | The first characters and the longest length of a theme code. Exported from `token-config`. |
 | `TOKEN_PRESETS` | const array | The registered language presets and their fixed Figma modes, density and optional Studio flavor. |

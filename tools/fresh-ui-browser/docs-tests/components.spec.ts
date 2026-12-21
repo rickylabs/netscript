@@ -1,7 +1,11 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { COMPONENT_FORMS } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
 import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
+import chartAxis from '../../../packages/charts/src/styles/axis.sheet.ts';
+import chartMarks from '../../../packages/charts/src/styles/marks.sheet.ts';
+import chartOverTime from '../../../packages/charts/src/styles/over-time.sheet.ts';
 import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
+import chartRanking from '../../../packages/charts/src/styles/ranking.sheet.ts';
 import chartGoal from '../../../packages/charts/src/styles/goal.sheet.ts';
 import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import { expect, type Response as BrowserResponse, test } from '@playwright/test';
@@ -70,6 +74,10 @@ test(
         'packages/charts/src/styles/figure.sheet.ts',
         'packages/charts/src/styles/goal.sheet.ts',
         'packages/charts/src/styles/trend.sheet.ts',
+        'packages/charts/src/styles/axis.sheet.ts',
+        'packages/charts/src/styles/marks.sheet.ts',
+        'packages/charts/src/styles/over-time.sheet.ts',
+        'packages/charts/src/styles/ranking.sheet.ts',
       ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
       'preview.css': ['tools/docs-site/fresh-ui/preview.css'],
@@ -96,7 +104,17 @@ test(
       const sheet = (module: string | { default: string }) =>
         typeof module === 'string' ? module : module.default;
       const source = asset.path === 'charts.css'
-        ? [chartBase, chartFigure, chartGoal, chartTrend].map(sheet).join('\n')
+        ? [
+          chartBase,
+          chartFigure,
+          chartGoal,
+          chartTrend,
+          chartAxis,
+          chartMarks,
+          chartOverTime,
+          chartRanking,
+        ]
+          .map(sheet).join('\n')
         : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
           '\n',
         );
@@ -565,12 +583,7 @@ test('builder icons, screens and scheme drive the live preview', async ({ page }
   await expect(
     page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
   ).toHaveAttribute('stroke-linecap', 'square');
-  // Choosing icons next to the preview leaves the settings panel closed.
-  const setup = page.locator('[data-command-for="new"] .ns-step');
-  await expect(setup).toBeVisible();
-  await expect(setup).toContainText('Set up the Sharp icons');
-  await openRow(page, 'icons');
-  await expect(page.locator('[data-group="icons"] [data-icon-step]')).toBeVisible();
+  await expect(page.locator('[data-icon-step]')).toHaveCount(0);
   const code = await page.locator('[data-preset-code]').inputValue();
   expect(code).toBe('ns2_studio-playful.icons-sharp');
   await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));
@@ -629,7 +642,9 @@ test(
         clippedKpis: [...document.querySelectorAll<HTMLElement>('.ns-stats-grid__value')]
           .filter((node) => node.scrollWidth > node.clientWidth)
           .map((node) => `${node.textContent?.trim()}:${node.scrollWidth}>${node.clientWidth}`),
-        truncatedBars: [...document.querySelectorAll<HTMLElement>('.ns-chart__label')]
+        truncatedBars: [
+          ...document.querySelectorAll<HTMLElement>('[data-chart=ranking] [data-part=name]'),
+        ]
           .filter((node) => node.scrollWidth > node.clientWidth)
           .map((node) => `${node.textContent?.trim()}:${node.scrollWidth}>${node.clientWidth}`),
       }));
@@ -821,13 +836,17 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await expect(root).toHaveAttribute('data-preview-live', 'true');
   expect(scripts.length).toBeGreaterThan(0);
   await expect(trends).toHaveCount(4);
+  // OverTime adds its keyboard control and readout only once the chart is interactive.
+  await expect(screen.locator('[data-chart=axes] input[data-part=keys]')).toHaveCount(1);
+  await expect(screen.locator('[data-chart=axes] [data-part=readout]')).toHaveCount(1);
   expect(
     await screen.evaluate((node, before) => ({
       kept: before.elements.every((el) => node.contains(el)),
       sameText: node.textContent === before.text,
-      added: node.querySelectorAll('*').length - before.elements.length,
+      added: Array.from(node.querySelectorAll('*')).filter((el) => !before.elements.includes(el))
+        .map((el) => el.getAttribute('data-part')),
     }), finished),
-  ).toEqual({ kept: true, sameText: true, added: 0 });
+  ).toEqual({ kept: true, sameText: true, added: ['keys', 'readout'] });
   await finished.dispose();
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
 

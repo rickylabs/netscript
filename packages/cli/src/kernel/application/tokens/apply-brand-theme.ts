@@ -10,7 +10,11 @@ import {
 } from '@netscript/fresh-ui/token-config';
 import type { BrandThemeInput, BrandThemeResult } from '@netscript/fresh-ui/tokens';
 import { TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
-import type { UiConfig, UiThemeSettings } from '../../domain/ui/ui-config.ts';
+import {
+  UI_DEFAULT_ICON_LIBRARY,
+  type UiConfig,
+  type UiThemeSettings,
+} from '../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { TokenEnginePort } from '../../ports/token-engine-port.ts';
 import type { UiRegistryPathPort } from '../../ports/ui-registry-port.ts';
@@ -19,6 +23,12 @@ import { readUiConfig, writeUiConfig } from '../ui/v2/config-lock.ts';
 import { planUiWrites } from '../ui/v2/ui-write-plan.ts';
 import { readAppPreferences } from './build-app-tokens.ts';
 import { syncFormStyles } from './form-styles.ts';
+import {
+  chartChoices,
+  iconLibrary,
+  parseChartOptions,
+  stageRuntimeSettings,
+} from './runtime-settings.ts';
 import { assertTokenApp, resolveRecordedAppPreset } from './token-files.ts';
 
 /** Collaborators for applying brand theme knobs to a Fresh application. */
@@ -31,6 +41,8 @@ export interface ApplyBrandThemeDependencies {
 /** Settings for `netscript ui:theme`, with the names of a theme code. */
 export interface ApplyBrandThemeInput extends UiThemeSettings {
   readonly root: string;
+  readonly icons?: string;
+  readonly chart?: readonly string[];
   /** Start from the theme instead of the settings that the app already has. */
   readonly reset?: boolean;
   readonly dryRun?: boolean;
@@ -44,6 +56,9 @@ export interface ApplyBrandThemeResult {
   /** Metadata can change even when the stylesheet stays the same. */
   readonly cssChanged: boolean;
   readonly formsChanged: boolean;
+  readonly presetChanges: readonly ('density' | 'scheme' | 'fontImports' | 'forms')[];
+  readonly runtimeFile?: string;
+  readonly icons: string;
   readonly presetTarget: string;
   /** Every setting that the app has now. */
   readonly settings: UiThemeSettings;
@@ -108,8 +123,8 @@ async function syncAppPreset(
     readonly forms: ComponentForms;
   },
   fs: FileSystemPort,
-): Promise<boolean> {
-  if (!await fs.exists(path)) return false;
+): Promise<ApplyBrandThemeResult['presetChanges']> {
+  if (!await fs.exists(path)) return [];
   const earlier = JSON.parse(await fs.readFile(path));
   const { fontImports: _fonts, scheme: _scheme, forms: _forms, ...others } = earlier;
   const density = wanted.preserveCss
@@ -124,11 +139,11 @@ async function syncAppPreset(
     ...(wanted.scheme ? { scheme: wanted.scheme } : {}),
     ...(fontImports ? { fontImports } : {}),
   };
-  const same =
-    JSON.stringify([earlier.density, earlier.scheme, earlier.fontImports, earlier.forms]) ===
-      JSON.stringify([next.density, next.scheme, next.fontImports, next.forms]);
-  if (!same) await fs.writeFile(path, `${JSON.stringify(next, null, 2)}\n`);
-  return !same;
+  const changes = (['density', 'scheme', 'fontImports', 'forms'] as const).filter((field) =>
+    JSON.stringify(earlier[field]) !== JSON.stringify(next[field])
+  );
+  if (changes.length) await fs.writeFile(path, `${JSON.stringify(next, null, 2)}\n`);
+  return changes;
 }
 
 /** What to write into an app from before the start mode, whose files a command never changes. */
@@ -174,10 +189,11 @@ export async function readAppThemeState(
       // The token build reports incomplete markers, and --force replaces them.
     }
   }
-  const cssSettings = tokenSettings(withCorners(config.settings ?? {}));
-  const hasCssSettings = themeCss !== undefined && Object.keys(cssSettings).length > 0;
+  const tokens = tokenSettings(withCorners(config.settings ?? {}));
+  const hasCssSettings = themeCss !== undefined && Object.keys(tokens).length > 0;
   const settings: UiThemeSettings = {
-    ...(hasCssSettings ? cssSettings : {}),
+    ...(hasCssSettings ? tokens : {}),
+    ...chartChoices(config.settings),
     ...forms,
     ...(scheme ? { scheme } : {}),
   };
@@ -187,10 +203,11 @@ export async function readAppThemeState(
   };
 }
 
+/** The start mode, charts and component forms live outside the brand token block. */
 function tokenSettings(settings: UiThemeSettings): UiThemeSettings {
   return Object.fromEntries(
     Object.entries(settings).filter(([key]) =>
-      key !== 'scheme' && !Object.hasOwn(COMPONENT_FORMS, key)
+      key !== 'scheme' && !key.startsWith('chart-') && !Object.hasOwn(COMPONENT_FORMS, key)
     ),
   );
 }
@@ -234,6 +251,7 @@ export async function writeBrandTheme(
     | 'target'
     | 'changed'
     | 'cssChanged'
+    | 'presetChanges'
     | 'presetTarget'
     | 'settings'
     | 'warnings'
@@ -277,12 +295,12 @@ export async function writeBrandTheme(
     : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
   const presetTarget = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
   const { path: presetPath } = await project.resolve(presetTarget);
-  if ((brand.fontImports || scheme || hasForms) && !await fs.exists(presetPath)) {
+  if ((brand.fontImports || brand.density || scheme || hasForms) && !await fs.exists(presetPath)) {
     throw new Error(
-      `Missing ${presetTarget}, which holds the fonts, component forms and start mode of the app. Run \`netscript tokens build\` first.`,
+      `Missing ${presetTarget}, which holds the fonts, density, component forms and start mode of the app. Run \`netscript tokens build\` first.`,
     );
   }
-  const fontWarnings: string[] = [];
+  const appWarnings: string[] = [];
   if (brand.fontImports) {
     const source = async (file: string) => {
       const { path } = await project.resolve(file);
@@ -293,7 +311,7 @@ export async function writeBrandTheme(
     const loader = `${config.aliases.lib}/theme.ts`;
     const code = await source(loader);
     if (!/\.fontImports\b/.test(code)) {
-      fontWarnings.push(
+      appWarnings.push(
         /\bfontImports:\s*themeFontImports\(configured\.id\)/.test(code)
           ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
           : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`,
@@ -301,7 +319,7 @@ export async function writeBrandTheme(
     }
     const design = 'routes/(design)/design/(_shared)/theme.ts';
     if (/\bfontImports:\s*themeFontImports\(id\)/.test(await source(design))) {
-      fontWarnings.push(
+      appWarnings.push(
         `The design preview still uses the preset fonts. In ${design}, use id === configured.id ? configured.fontImports : themeFontImports(id) for fontImports.`,
       );
     }
@@ -309,7 +327,7 @@ export async function writeBrandTheme(
   if (hasForms) {
     const shell = (await project.resolve('routes/_app.tsx')).path;
     if (!await fs.exists(shell) || !(await fs.readFile(shell)).includes('data-form-')) {
-      fontWarnings.push(
+      appWarnings.push(
         `Expose forms from ${presetTarget} on preset in ${config.aliases.lib}/theme.ts. In routes/_app.tsx set data-form-<name> on <html> for each entry in preset.forms.`,
       );
     }
@@ -317,7 +335,7 @@ export async function writeBrandTheme(
   const cssChanged = brand.css !== existingCss;
   if (cssChanged) await fs.writeFile(path, brand.css);
 
-  const presetChanged = await syncAppPreset(
+  const presetChanges = await syncAppPreset(
     presetPath,
     {
       fontImports: brand.fontImports,
@@ -329,9 +347,7 @@ export async function writeBrandTheme(
     fs,
   );
   const warnings = [
-    preserveCss &&
-    `${target} has settings that are not recorded in components.json. Changing the start mode or component forms keeps them. A theme code cannot include them until you record them with ui:theme.`,
-    ...fontWarnings,
+    ...appWarnings,
     scheme && await schemeWarning(project, config, fs),
     brand.similarErrors &&
     `The brand and error colors may look alike in ${brand.similarErrors.join(' and ')} mode.` +
@@ -340,11 +356,18 @@ export async function writeBrandTheme(
 
   return {
     target,
-    changed: cssChanged || presetChanged,
+    changed: cssChanged || presetChanges.length > 0,
     cssChanged,
+    presetChanges,
     presetTarget,
     warnings,
-    settings: { ...resolvedSettings(wanted, scheme, brand), ...forms },
+    settings: {
+      ...(preserveCss
+        ? { ...tokens, ...(scheme ? { scheme } : {}) }
+        : resolvedSettings(wanted, scheme, brand)),
+      ...chartChoices(wanted),
+      ...forms,
+    },
     brand,
   };
 }
@@ -353,21 +376,24 @@ export async function writeBrandTheme(
  * Apply the settings of `ui:theme` to an application's `assets/tokens.css`, together with the ones
  * of earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
  * closest passing shade before any write. `assets/theme-preset.json` gets the addresses of the
- * chosen fonts and the component forms. The selected sheets go into `assets/styles.css` and
- * `components.json` records the settings.
+ * chosen fonts, density, start mode and component forms. The selected form sheets go into
+ * `assets/styles.css`. `components.json` records the settings and
+ * `lib/theme/settings.ts` supplies the app's icon set and charts.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
   dependencies: ApplyBrandThemeDependencies,
 ): Promise<ApplyBrandThemeResult> {
-  const { root, reset, dryRun = false, ...options } = input;
+  const { root, reset, dryRun = false, icons, chart, ...options } = input;
   if (options.corners !== undefined && options.radius !== undefined) {
     throw new Error('Choose either --corners or --radius, not both.');
   }
   const given = withCorners(Object.fromEntries(
-    Object.entries(options).filter(([, value]) => value !== undefined),
+    Object.entries({ ...options, ...parseChartOptions(chart ?? []) }).filter(([, value]) =>
+      value !== undefined
+    ),
   ));
-  if (Object.keys(given).length === 0 && !reset) {
+  if (Object.keys(given).length === 0 && icons === undefined && !reset) {
     throw new Error(
       'Choose a setting or pass --reset. netscript ui:theme --help lists the settings.',
     );
@@ -381,6 +407,8 @@ export async function applyBrandTheme(
   const { fs } = dependencies;
   await assertTokenApp(root, fs);
   const config = await readUiConfig(root, fs);
+  if (icons !== undefined) config.iconLibrary = iconLibrary(icons);
+  else if (reset) config.iconLibrary = UI_DEFAULT_ICON_LIBRARY;
   const state = reset ? {} : await readAppThemeState(root, config, fs);
   const { font: earlierFont, body: earlierBody, ...others } = state.settings ?? {};
   // --font and --body set the same font, so the new one takes the place of the other.
@@ -391,7 +419,7 @@ export async function applyBrandTheme(
   };
 
   const plan = planUiWrites(root, fs);
-  const preserveCss = state.unrecordedCss && !Object.keys(tokenSettings(given)).length;
+  const preserveCss = !reset && Object.keys(tokenSettings(given)).length === 0;
   const result = await writeBrandTheme(root, config, { ...earlier, ...given }, {
     ...dependencies,
     fs: plan.fs,
@@ -403,16 +431,27 @@ export async function applyBrandTheme(
     config.aliases.assets,
     componentForms(result.settings),
   );
+  const updated = { ...config, settings: result.settings };
+  const runtimeFile = await stageRuntimeSettings(root, updated, plan.fs);
   if (!dryRun) {
-    await writeUiConfig(root, { ...config, settings: result.settings }, plan.fs);
+    await writeUiConfig(root, updated, plan.fs);
     await plan.commit(dependencies.paths);
   }
   const kept = Object.keys(earlier).filter((name) => !(name in given));
   const replacedUnrecorded = !!state.unrecordedCss && result.cssChanged;
+  const warnings = [...result.warnings];
+  if (preserveCss && state.unrecordedCss) {
+    warnings.push(
+      `${result.target} has settings that are not recorded in components.json. This change keeps them. A theme code cannot include them until you record them with ui:theme.`,
+    );
+  }
   return {
     ...result,
-    changed: result.changed || formsChanged,
+    changed: result.changed || formsChanged || !!runtimeFile,
     formsChanged,
+    ...(runtimeFile ? { runtimeFile } : {}),
+    icons: config.iconLibrary,
+    warnings,
     dryRun,
     kept,
     replacedUnrecorded,

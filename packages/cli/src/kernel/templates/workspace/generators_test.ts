@@ -44,6 +44,7 @@ Deno.test('generateDenoJson emits the expected root workspace shape in JSR mode'
 
   assertEquals(result.workspace, ['./contracts', './plugins', './aspire']);
   assertEquals(result.imports, {
+    '@netscript/charts': netscriptJsrSpecifier('charts'),
     '@netscript/config': netscriptJsrSpecifier('config'),
     '@netscript/contracts': netscriptJsrSpecifier('contracts'),
     '@netscript/kv': netscriptJsrSpecifier('kv'),
@@ -231,6 +232,7 @@ Deno.test('generateDenoJson emits shared plugin service-context imports in JSR m
     importMode: 'jsr',
   }));
   assertEquals(result.imports, {
+    '@netscript/charts': netscriptJsrSpecifier('charts'),
     '@netscript/config': netscriptJsrSpecifier('config'),
     '@netscript/contracts': netscriptJsrSpecifier('contracts'),
     '@netscript/kv': netscriptJsrSpecifier('kv'),

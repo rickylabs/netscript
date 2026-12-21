@@ -3,6 +3,7 @@ import {
   type ComponentForms,
   FORM_RULES,
 } from '../../../packages/fresh-ui/src/tokens/theme/component-forms.ts';
+import { STYLE_SETTINGS } from './catalog.ts';
 import { example } from './form-examples.ts';
 
 export function showForm(name: string): void {
@@ -104,7 +105,7 @@ export async function applyOverrides(
 ): Promise<string> {
   const { css, fontIds = [] } = brandCss !== undefined
     ? { css: brandCss, fontIds: localFonts }
-    : Object.keys(settings).length
+    : STYLE_SETTINGS.some((name) => name in settings)
     ? await (await import('./brand.ts')).brandTheme(preset, settings)
     : { css: '' };
   await Promise.all([

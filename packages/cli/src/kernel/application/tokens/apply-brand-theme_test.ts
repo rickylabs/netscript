@@ -705,7 +705,6 @@ Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
   await fs.writeFile('/app/assets/tokens.css', baseCss);
-  await fs.writeFile('/app/assets/theme-preset.json', initialPreset);
   const tokenEngine = new FreshUiTokenEngine();
   const run = async (...args: string[]): Promise<string> => {
     const lines: string[] = [];
@@ -716,6 +715,17 @@ Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned
     }).throwErrors().parse(args);
     return lines.join('\n');
   };
+
+  // Without the file that sets data-density, a mixed edit must not write just the charts or CSS.
+  await assertRejects(
+    () => run('--chart', 'time=bars', '--density', 'airy'),
+    Error,
+    'Missing assets/theme-preset.json',
+  );
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+  assertEquals(await fs.exists('/app/lib/theme/settings.ts'), false);
+  assertEquals(await fs.exists('/app/components.json'), false);
+  await fs.writeFile('/app/assets/theme-preset.json', initialPreset);
 
   // Applying shape settings without --density leaves theme-preset.json byte-for-byte unchanged.
   const withoutDensity = JSON.parse(

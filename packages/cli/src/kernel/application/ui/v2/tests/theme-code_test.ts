@@ -6,6 +6,7 @@ import {
   THEME_FONT_IDS,
   TOKEN_PRESETS,
 } from '@netscript/fresh-ui/token-config';
+import { createUiThemeCommand } from '../../../../../public/features/ui/apply/theme-ui-command.ts';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
@@ -146,7 +147,7 @@ Deno.test('init --preset applies a code with all frame settings and leaves plain
   await fs.writeFile('/workspace/apps/demo/deno.json', '{}');
   await fs.createDir('/workspace/apps/demo/routes');
   const code =
-    'ns2_studio-cloud.primary-0f7a5a.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp';
+    'ns2_studio-cloud.primary-0f7a5a.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp.chart-marks-ticks.chart-time-bars';
   await applyInitPreset(
     { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset: code },
     { fs, tokenEngine },
@@ -305,6 +306,92 @@ Deno.test('a block of an earlier ui:theme without a record is reported and not l
     kept: ['font'],
     replacedUnrecorded: false,
   });
+});
+
+Deno.test('chart and icon edits preserve unrecorded CSS and keep the warning on a preset switch', async () => {
+  const { deps, apply, read, css, config } = await app();
+  await applyBrandTheme({ root: '/app', body: 'figtree' }, deps);
+  const { settings: _settings, ...unrecorded } = await config();
+  await deps.fs.writeFile('/app/components.json', JSON.stringify(unrecorded));
+  const before = await css();
+  const preset = '/app/assets/theme-preset.json';
+  const fonts = await deps.fs.readFile(preset);
+  const update = await applyBrandTheme(
+    { root: '/app', icons: 'sharp', chart: ['marks=ticks'] },
+    deps,
+  );
+  assertEquals(update.replacedUnrecorded, false);
+  assertEquals(update.cssChanged, false);
+  assertEquals(await css(), before);
+  assertEquals(await deps.fs.readFile(preset), fonts);
+  const { code, notes } = await read();
+  assertStringIncludes(code, 'chart-marks-ticks');
+  assertStringIncludes(notes[0], 'brand settings that are not recorded');
+  await assertRejects(() => apply('tonal'), Error, '--force');
+  assertEquals(await css(), before);
+  await apply('ns2_tonal.chart-time-bars');
+  assertEquals(await read(), { code: 'ns2_tonal.chart-time-bars', notes: [] });
+});
+
+Deno.test('editing charts keeps colors, shape and start mode, and vice versa', async () => {
+  const { deps, apply, read, css } = await app();
+  const code =
+    'ns2_studio-cloud.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.corners-large.button-corners-round.density-airy.icons-sharp';
+  await apply(code);
+  const before = await css();
+  const update = await applyBrandTheme({ root: '/app', chart: ['time=bars'] }, deps);
+  assertEquals([update.cssChanged, update.presetChanges, update.warnings], [false, [], []]);
+  assertEquals(await css(), before);
+  assertEquals((await read()).code, code + '.chart-time-bars');
+  const path = '/app/lib/theme/settings.ts';
+  const runtime = await deps.fs.readFile(path);
+  const change = await applyBrandTheme({
+    root: '/app',
+    scheme: 'light',
+    sidebar: 'brand',
+    density: 'dense',
+  }, deps);
+  assertEquals(change.runtimeFile, undefined);
+  assertEquals(change.presetChanges, ['density', 'scheme']);
+  assertEquals(await deps.fs.readFile(path), runtime);
+  assertEquals(
+    (await read()).code,
+    'ns2_studio-cloud.sidebar-brand.topbar-brand.scheme-light.errors-magenta.corners-large.button-corners-round.density-dense.icons-sharp.chart-time-bars',
+  );
+});
+
+Deno.test('ui:theme reports font repairs, start mode and runtime edits independently', async () => {
+  const { deps } = await app();
+  const messages: string[] = [];
+  const run = (...args: string[]) =>
+    createUiThemeCommand({
+      installDependencies: deps,
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (message) => messages.push(message),
+    }).parse(args);
+  await run('--scheme', 'dark', '--body', 'inter', '--chart', 'time=bars');
+  assert(messages.some((line) => line.includes('start mode in assets/theme-preset.json to dark')));
+  assert(
+    messages.some((line) => line.includes('font stylesheet URLs in assets/theme-preset.json')),
+  );
+  assert(messages.some((line) => line.includes('lib/theme/settings.ts')));
+
+  const path = '/app/assets/theme-preset.json';
+  const { fontImports: _fonts, ...preset } = JSON.parse(await deps.fs.readFile(path));
+  await deps.fs.writeFile(path, JSON.stringify(preset));
+  await run('--body', 'inter', '--dry-run', '--json');
+  const json = JSON.parse(messages.at(-1)!);
+  assertEquals([json.cssChanged, json.presetChanged, json.presetChanges, json.runtimeFile], [
+    false,
+    true,
+    ['fontImports'],
+    undefined,
+  ]);
+  messages.length = 0;
+  await run('--body', 'inter');
+  assert(messages.some((line) => line.includes('font stylesheet URLs')));
+  assert(!messages.some((line) => line.includes('start mode')));
+  assertEquals(JSON.parse(await deps.fs.readFile(path)).scheme, 'dark');
 });
 
 Deno.test('a saved mode never masks an unrecorded block or drops it on a plain preset', async () => {
@@ -585,4 +672,141 @@ Deno.test('ui:theme merges, previews and clears forms without overwriting local 
   );
   assertEquals(await fs.readFile(styles), malformed);
   assertEquals((await read()).code, 'ns2_studio-cloud');
+});
+
+Deno.test('a theme code, ui:theme and ui:apply share one runtime module and one record', async () => {
+  const { deps, apply, read, config, css } = await app();
+  const { fs } = deps;
+  const runtime = async () => {
+    const source = await fs.readFile('/app/lib/theme/settings.ts');
+    const { icons, charts } = await import(
+      'data:application/typescript,' + encodeURIComponent(source)
+    );
+    return { icons, charts };
+  };
+  const defaults = { icons: 'lucide', charts: {} };
+  assertEquals(await runtime(), defaults);
+  const plain = await css();
+  const code =
+    'ns2_studio-utility.icons-sharp.chart-marks-ticks.chart-grid-none.chart-time-bars.chart-share-thin';
+  await apply(code);
+  assertEquals(await css(), plain);
+  assertEquals((await read()).code, code);
+  assertEquals((await config()).settings['chart-share'], 'thin');
+  const custom = {
+    icons: 'sharp',
+    charts: { marks: 'ticks', grid: 'none', forms: { time: 'bars', share: 'thin' } },
+  };
+  assertEquals(await runtime(), custom);
+  await apply('tonal');
+  assertEquals(await runtime(), custom);
+  await apply('ns2_bloom.chart-time-line', 'font');
+  assertEquals(await runtime(), custom);
+  const messages: string[] = [];
+  const run = (...args: string[]) =>
+    createUiThemeCommand({
+      installDependencies: deps,
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (message) => messages.push(message),
+    }).parse(args);
+  await run('--reset', '--dry-run');
+  assertEquals(await runtime(), custom);
+  await run(
+    '--icons',
+    'minimal',
+    '--chart',
+    'axis=inside',
+    '--chart',
+    'time=line',
+    '--chart',
+    'readout=flag',
+  );
+  assert(messages.includes('  icons: minimal'));
+  assert(messages.includes('  chart-time: line'));
+  assert(!messages.some((message) => message.includes('Updated 0 brand tokens')));
+  await run('--icons', 'sharp', '--dry-run', '--json');
+  const json = JSON.parse(messages.at(-1)!);
+  assertEquals([json.icons, json.settings['chart-time'], json.cssChanged], [
+    'sharp',
+    'line',
+    false,
+  ]);
+  await run('--primary', '#ad4312');
+  assertEquals(await runtime(), {
+    icons: 'minimal',
+    charts: {
+      marks: 'ticks',
+      axis: 'inside',
+      grid: 'none',
+      readout: 'flag',
+      forms: { time: 'line', share: 'thin' },
+    },
+  });
+  await run('--reset', '--chart', 'marks=ticks');
+  assert(messages.includes('Updated assets/tokens.css to the values of the theme.'));
+  assert(!messages.some((message) => message.includes('Updated 0 brand tokens')));
+  assertEquals(await runtime(), { icons: 'lucide', charts: { marks: 'ticks' } });
+  await run('--reset');
+  assertEquals(await runtime(), defaults);
+  await apply('ns2_tonal.chart-curve-step.chart-highlight-peak.chart-ranking-table');
+  assertEquals((await runtime()).charts, {
+    curve: 'step',
+    highlight: 'peak',
+    forms: { ranking: 'table' },
+  });
+  await apply('ns2_tonal');
+  assertEquals(await runtime(), defaults);
+});
+
+Deno.test('invalid chart choices and a collision in the lib alias leave the app untouched', async () => {
+  const { deps, config, apply } = await app();
+  const { fs } = deps;
+  const record = await config();
+  await fs.writeFile(
+    '/app/components.json',
+    JSON.stringify({ ...record, aliases: { ...record.aliases, lib: 'code' } }),
+  );
+  await fs.writeFile('/app/code/theme/settings.ts', 'export const own = true;');
+  const before = new Map(fs.getFiles());
+  assert(!UiThemeSettingsSchema.safeParse({ 'chart-time': 'ring' }).success);
+  await assertRejects(
+    () => applyBrandTheme({ root: '/app', chart: ['time=ring'] }, deps),
+    Error,
+    'Invalid --chart',
+  );
+  await assertRejects(() => apply('ns2_tonal.chart-readout-note'), Error, 'code/theme/settings.ts');
+  assertEquals(fs.getFiles(), before);
+});
+
+Deno.test('chart and component forms keep independent files through edits and reset', async () => {
+  const { deps, apply, read, css } = await app();
+  const root = '/app';
+  const runtime = () => deps.fs.readFile('/app/lib/theme/settings.ts');
+  const styles = () => deps.fs.readFile('/app/assets/styles.css');
+  const original = [await css(), await runtime(), await styles()];
+  const code = 'ns2_studio-utility.icons-sharp.chart-time-bars.buttons-lip';
+  await apply(code);
+  assertEquals(await read(), { code, notes: [] });
+  assertEquals(await css(), original[0]);
+  assertStringIncludes(await runtime(), "time: 'bars'");
+  const lip = await styles();
+  assertStringIncludes(lip, "[data-form-buttons='lip']");
+
+  const chart = await applyBrandTheme({ root, chart: ['time=line'] }, deps);
+  assertEquals([chart.cssChanged, chart.presetChanges, chart.formsChanged], [false, [], false]);
+  assertEquals(await styles(), lip);
+  const line = await runtime();
+  assertStringIncludes(line, "time: 'line'");
+
+  const buttons = await applyBrandTheme({ root, buttons: 'keys' }, deps);
+  assertEquals(buttons.runtimeFile, undefined);
+  assertEquals(buttons.presetChanges, ['forms']);
+  assertEquals(await runtime(), line);
+  assertStringIncludes(await styles(), "[data-form-buttons='keys']");
+  assertEquals((await read()).code, 'ns2_studio-utility.icons-sharp.chart-time-line.buttons-keys');
+  assertEquals(await css(), original[0]);
+
+  await applyBrandTheme({ root, reset: true }, deps);
+  assertEquals((await read()).code, 'ns2_studio-utility');
+  assertEquals([await css(), await runtime(), await styles()], original);
 });

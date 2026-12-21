@@ -31,6 +31,7 @@ import {
 } from './font-choices.ts';
 import { CORNER_SETTINGS, SHAPE_SETTINGS } from './shape-choices.ts';
 
+const isChart = (name: string): name is `chart-${string}` => name.startsWith('chart-');
 const SURFACES = ['gray', 'tint', 'ground'] as const;
 const AREAS = ['sidebar', 'topbar'] as const;
 /** Settings with one radio button for each value. */
@@ -75,6 +76,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const pairs = q<HTMLDetailsElement>('[data-pairs]');
   const pairsBody = q<HTMLElement>('[data-pairs-body]');
   const panel = settingsPanel(root);
+  const chartNames = all('[data-group="charts"] [data-setting]').map((row) =>
+    row.dataset.setting as ThemeSettingName
+  );
   const previewUrl = new URL(frame.src, location.href);
   const start: Look = { theme: DEFAULT_PRESET, settings: {} };
   let history = startHistory(start);
@@ -93,11 +97,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   /** A message stays until the next change, and at most some seconds. */
   let hiding: ReturnType<typeof setTimeout> | undefined;
-  const say = (message: string, time = 8_000, link?: HTMLAnchorElement): void => {
+  const say = (message: string, time = 8_000): void => {
     clearTimeout(hiding);
     status.textContent = message;
-    if (link) status.append(' ', link.cloneNode(true));
-    // A link in the message stays while the reader uses it.
     const hide = (): void => {
       if (status.matches(':hover, :focus-within')) hiding = setTimeout(hide, 1_000);
       else say('');
@@ -114,10 +116,14 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const themeColor = (theme: string, name: 'primary' | 'primary-dark'): string =>
     card(theme).dataset[name === 'primary' ? 'primary' : 'primaryDark']!;
   const iconsOf = (look: Look): string => look.settings.icons ?? DEFAULT_ICON_LIBRARY;
-  /** The settings that change the stylesheet: all but the icons and the start mode. */
-  const styleOf = (
-    { settings: { icons: _icons, scheme: _scheme, ...style } }: Look,
-  ): ThemeSettings => style;
+  const choicesOf = (
+    { settings: { icons: _icons, scheme: _scheme, ...settings } }: Look,
+    charts: boolean,
+  ): ThemeSettings =>
+    Object.fromEntries(
+      Object.entries(settings).filter(([key]) => isChart(key) === charts),
+    );
+  const styleOf = (look: Look): ThemeSettings => choicesOf(look, false);
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
 
   let jsonLink: ((code: string) => string) | undefined;
@@ -165,7 +171,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   /** What a setting shows now. Without an own value, some have none that another theme could take. */
   const shown: ShownValue = (name) => {
     const { look } = history;
-    if (name === 'icons' || name === 'scheme' || name === 'errors') return undefined;
+    if (name === 'icons' || name === 'scheme' || name === 'errors' || isChart(name)) {
+      return undefined;
+    }
     if (name === 'sidebar' || name === 'topbar' || forms.includes(name)) {
       return look.settings[name];
     }
@@ -481,9 +489,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (id !== renders) return;
     const { look } = history;
     const icons = iconsOf(look);
+    const charts = choicesOf(look, true);
+    const settings = { ...color.settings, ...charts };
     const custom = icons !== DEFAULT_ICON_LIBRARY;
     let own: { readonly code: string; readonly config: string } | undefined;
-    const extra = { ...(look.settings.scheme ? { scheme: look.settings.scheme } : {}) };
+    const extra = { ...charts, ...(look.settings.scheme ? { scheme: look.settings.scheme } : {}) };
     if (custom || Object.keys({ ...color.settings, ...extra }).length) {
       const module = await import('./preset.ts').catch(() => undefined);
       if (id !== renders) return;
@@ -518,12 +528,22 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     for (const name of forms) showOwn(look, name);
     q<HTMLSelectElement>('[data-choices="corners"]').value = look.settings.corners ?? '';
     showChoice('icons', icons);
+    for (const name of chartNames) {
+      const input = radio(name, charts[name] ?? '')!;
+      input.checked = true;
+      text(`[data-current="${name}"]`, input.dataset.label!);
+    }
+    text(
+      '[data-group-values="charts"]',
+      chartNames.filter((name) => charts[name]).map((name) =>
+        `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}`
+      ).join(', ') || FROM_THEME,
+    );
     showChoice('screen', screen);
     showChoice('mode', scheme());
     root.dataset.scheme = scheme();
     showChanges(look);
     const state = stateOf(look);
-    const settings = color.settings;
     settled = { ...state, settings, brandCss: color.css, fontIds: checked?.outcome.fontIds };
     post();
     const url = new URL(previewUrl);
@@ -533,20 +553,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     full.href = url.href;
     text('[data-written-preset]', `"preset": "${look.theme}"`);
     text('[data-written-skill]', `fresh-ui-theme-${look.theme}`);
-    const provider = `<IconProvider iconSet={ICON_SETS.${icons}}>`;
-    text(
-      '[data-preset-command="icons"]',
-      `import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';\n\n${provider}\n  …\n</IconProvider>`,
-    );
-    text('[data-written-icons]', iconLabel(icons));
-    for (const step of all('[data-icon-step]')) step.hidden = !custom;
-    text(
-      '[data-agent-icons]',
-      custom
-        ? `\n\nThen open apps/my-app-web/routes/_layout.tsx and wrap its content in ${provider}. ` +
-          'Import IconProvider and ICON_SETS from @netscript/fresh-ui/primitives.'
-        : '',
-    );
     const value = own?.code ?? data.code!;
     text('[data-written-config]', `"style": "${data.style ?? DEFAULT_STYLE}"${own?.config ?? ''}`);
     code.value = value;
@@ -586,12 +592,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         `${card(history.look.theme).dataset.label}. Brand color: ${
           current('primary')
         }. In dark mode: ${current('primary-dark')}. ${
-          OWN_VALUES.filter((name) => history.look.settings[name]).map((name) =>
+          [...OWN_VALUES, ...chartNames].filter((name) => history.look.settings[name]).map((name) =>
             `${q<HTMLElement>(`[data-lock="${name}"]`).dataset.title}: ${current(name)}. `
           ).join('')
-        }${checked?.outcome.errorWarning ?? ''} Icons: ${iconLabel(iconsOf(history.look))}${
-          iconsOf(history.look) === DEFAULT_ICON_LIBRARY ? '' : ', with one more step in your app'
-        }.`,
+        }${checked?.outcome.errorWarning ?? ''} Icons: ${iconLabel(iconsOf(history.look))}.`,
       );
     }, 500);
   };
@@ -676,7 +680,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     say('');
     if (name === 'theme') takeTheme(value);
     else if (name === 'pair') apply(withFonts(history.look, FONT_PAIRS[Number(value)]));
-    else if (['primary', ...OWN_VALUES, 'icons'].includes(name)) {
+    else if (isChart(name) || ['primary', ...OWN_VALUES, 'icons'].includes(name)) {
       // The preview shows the mode that a new visitor sees.
       if (name === 'scheme') explicitScheme = undefined;
       if (forms.includes(name as ThemeSettingName)) {
@@ -931,10 +935,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       }
       return say(status.dataset.noCopy!);
     }
-    const next = kind === 'command' && use !== 'agent' &&
-      iconsOf(history.look) !== DEFAULT_ICON_LIBRARY;
-    if (next) say('Copied. The icons need one more step.', 15_000, q('[data-icon-step] a'));
-    else say('Copied.');
+    say('Copied.');
     if (button.hasAttribute('data-copied')) return;
     const label = button.querySelector('[data-copy-label]');
     const before = label?.textContent;
