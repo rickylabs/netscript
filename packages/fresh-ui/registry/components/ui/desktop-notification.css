@@ -6,7 +6,7 @@
   padding: var(--ns-space-4);
   color: var(--ns-fg);
   background: var(--ns-surface);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-lg);
   box-shadow: var(--ns-shadow-sm);
 }
@@ -39,7 +39,7 @@
   font: inherit;
   font-weight: 600;
   background: transparent;
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-md);
   transition: background-color var(--ns-ease-fast);
 }

@@ -9,7 +9,7 @@
   gap: var(--ns-space-1-5);
   height: var(--ns-control-h-sm);
   padding-inline: var(--ns-space-2-5);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-md);
   background: var(--ns-surface);
   color: var(--ns-fg);
@@ -48,7 +48,7 @@
   gap: var(--ns-space-px);
   min-width: 14rem;
   padding: var(--ns-space-1);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-md);
   background: var(--ns-surface-raised);
   box-shadow: var(--ns-shadow-lg);

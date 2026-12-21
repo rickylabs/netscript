@@ -96,7 +96,9 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   const charts = await page.locator('[data-group=charts] [data-setting]').evaluateAll((rows) =>
     rows.map((row) => row.getAttribute('data-setting')!)
   );
-  for (const name of ['theme', ...others, ...fonts, 'icons', ...charts]) {
+  const parts = ['card-corners', 'button-corners', 'field-corners'];
+  const shape = ['corners', ...parts, 'density', 'shadows', 'borders', 'lines'];
+  for (const name of ['theme', ...others, ...fonts, ...shape, 'icons', ...charts]) {
     await openRow(page, name);
     await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
@@ -221,6 +223,11 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   const find = page.getByRole('searchbox', { name: 'Find a setting' });
   const result = page.locator('[data-find-result]');
   const theme = (id: string) => page.locator(`label:has(> input[name="theme"][value="${id}"])`);
+  const more = page.locator('[data-more-themes]');
+  if (page.viewportSize()!.width > 1100) {
+    await expect(page.locator('.ns-theme-card:visible input[name="theme"]')).toHaveCount(24);
+    await more.click();
+  }
   await find.fill('icon');
   await expect(result).toHaveText('1 setting found.');
   await expect(page.getByRole('radio', { name: /Sharp/ })).toBeVisible();
@@ -258,7 +265,6 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await expect(theme('studio-utility')).toBeVisible();
   await expect(theme('bloom')).toBeHidden();
   // The button of the list names the chosen theme that only the list shows.
-  const more = page.locator('[data-more-themes]');
   await expect(more).toHaveAccessibleName('Bloom. All themes');
   await expect(more).toContainText('Bloom');
   await more.click();
@@ -341,16 +347,46 @@ test('no option of a command breaks over two lines', async ({ page }) => {
   }
 });
 
+test('theme cards show focus, hover and press before committing a choice', async ({ page }) => {
+  const current = page.locator('.ns-theme-card:has(input:checked)');
+  const next = page.locator('.ns-theme-card:has(input[value="studio-cloud"])');
+  await page.keyboard.press('Tab');
+  await current.locator('input').focus();
+  await expect(current).toHaveCSS('outline-style', 'solid');
+  await next.hover();
+  await expect(next.locator('.ns-theme-card__name')).toHaveCSS('text-decoration-line', 'underline');
+  await page.mouse.down();
+  await expect(next.locator('.ns-thumb')).toHaveCSS('outline-style', 'solid');
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  await page.mouse.up();
+  await expect(code(page)).toHaveValue('ns2_studio-cloud');
+  await expect(next.locator('.ns-thumb')).toHaveCSS('outline-style', 'none');
+  await expect(next.locator('input')).toBeChecked();
+});
+
 test('every pair of colors can be listed without an own color', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   const list = page.locator('[data-pairs]');
-  // Nobody checked the colors yet, so the page does not say that they pass.
-  await expect(list.locator('[data-pairs-title]')).toHaveText('Check the contrast');
-  await expect(list.locator('> summary > .ns-glyph')).toBeHidden();
+  // The static result must agree with the live report, without loading Color.js on entry.
+  const quick = page.locator('[data-quick-contrast]');
+  const count = Number(
+    await page.locator('input[name="theme"]:checked').getAttribute('data-checked-pairs'),
+  );
+  expect(count).toBeGreaterThan(0);
+  const summary = `${count} of ${count} contrast pairs pass`;
+  await expect(quick).toHaveText(summary);
+  await expect(list.locator('> summary > .ns-glyph')).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      performance.getEntriesByType('resource')
+        .some(({ name }) => /\/brand-panel-[^/]+\.js$/.test(name))
+    ),
+  ).toBe(false);
   await list.locator('> summary').click();
   const rows = list.locator('tbody tr');
   await expect(rows.first()).toBeVisible();
+  await expect(quick).toHaveText(summary);
   expect(requests.some((url) => /\/brand-panel-[^/]+\.js$/.test(url))).toBe(true);
   // The roles with the same two colors open with the keyboard and on a touch screen too.
   const more = list.locator('tbody details').first();
@@ -379,14 +415,52 @@ test('every pair of colors can be listed without an own color', async ({ page })
 });
 
 test('the preview shows the desktop layout, and the command stays free', async ({ page }, info) => {
-  test.skip(!info.project.name.endsWith('1280'), 'A phone shows the layout of a phone.');
+  test.skip(info.project.name.endsWith('390'), 'A phone shows the layout of a phone.');
   const inside = () => preview(page).evaluate((html) => html.clientWidth);
   const frame = page.locator('[data-builder-frame]');
   const view = page.locator('.ns-builder__window');
-  expect(await inside()).toBeGreaterThanOrEqual(1040);
+  expect(await inside()).toBeGreaterThanOrEqual(1280);
+  const metrics = preview(page).locator('.ns-stats-grid__card');
+  await expect(metrics).toHaveCount(4);
+  expect(
+    await metrics.evaluateAll((cards) =>
+      new Set(cards.map((card) => card.getBoundingClientRect().top)).size
+    ),
+  ).toBe(1);
+  await pick(page, 'theme', 'studio-atelier');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-atelier');
+  await expect.poll(() =>
+    metrics.evaluateAll((cards) =>
+      new Set(cards.map((card) => card.getBoundingClientRect().top)).size
+    )
+  ).toBe(1);
+  // The metrics fit at a narrower width than the two panels underneath them.
+  const panels = preview(page).locator('.shop-grid > *');
+  await expect.poll(() =>
+    panels.evaluateAll((items) => {
+      const [chart, attention] = items.map((item) => item.getBoundingClientRect());
+      return !!attention && chart.top === attention.top && chart.right <= attention.left;
+    })
+  ).toBe(true);
+  // The tallest preset still leaves room for the quick controls on a laptop.
+  const quick = page.locator('[data-choices="corners"]');
+  const picker = (await quick.boundingBox())!;
+  expect(picker.y + picker.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   const [drawn, box] = [(await frame.boundingBox())!, (await view.boundingBox())!];
   expect(Math.abs(drawn.width - box.width)).toBeLessThanOrEqual(3);
   expect(Math.abs(drawn.height - box.height)).toBeLessThanOrEqual(3);
+  // Actual size is a view option. It has no effect on the theme code or edit history.
+  const preset = await code(page).inputValue();
+  await page.locator('label:has(> input[name="width"][value="actual"])').click();
+  await expect(frame).toHaveCSS('scale', '1');
+  expect(Math.abs(await inside() - box.width)).toBeLessThanOrEqual(3);
+  const sidebar = preview(page).locator('.ns-dashboard__sidebar').first();
+  await expect(sidebar).toHaveCSS('transition-duration', '0s');
+  if (await inside() <= 1024) await expect(sidebar).toBeHidden();
+  await expect(code(page)).toHaveValue(preset);
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-atelier');
+  await page.locator('label:has(> input[name="width"][value="desktop"])').click();
+  await expect.poll(inside).toBeGreaterThanOrEqual(1280);
   // A click lands on the right place although the page inside is drawn smaller.
   const inner = page.frameLocator('[data-component-preview]');
   await pointInPreview(page, inner.getByRole('link', { name: 'Components' }).first());
@@ -395,7 +469,7 @@ test('the preview shows the desktop layout, and the command stays free', async (
   await expect.poll(inside).toBeLessThanOrEqual(390);
   await expect(frame).toHaveCSS('scale', '1');
   // While a long panel scrolls, the preview stays in view and ends above the command.
-  await page.locator('[data-more-themes]').click();
+  await expect(page.locator('[data-more-themes]')).toHaveAttribute('aria-expanded', 'true');
   await openRow(page, 'primary');
   for (const y of [300, 700, 1100, 4000]) {
     await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
@@ -799,6 +873,182 @@ test(
     );
   },
 );
+
+test('a screen opens at its top while edits keep the place in the current screen', async ({ page }) => {
+  const root = preview(page);
+  await pick(page, 'screen', 'components');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await root.evaluate((html) =>
+    html.ownerDocument.defaultView!.scrollTo({ top: 1200, behavior: 'instant' })
+  );
+  await expect.poll(() => root.evaluate((html) => html.scrollTop)).toBeGreaterThan(800);
+  await page.locator('[data-choices="corners"]').selectOption('round');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.corners-round');
+  await expect.poll(() => root.evaluate((html) => html.scrollTop)).toBeGreaterThan(800);
+  await pick(page, 'screen', 'command');
+  await expect(root).toHaveAttribute('data-preview-ready', 'command');
+  await expect.poll(() => root.evaluate((html) => html.scrollTop)).toBe(0);
+  await expect(root.locator('.shop-command-layer input').first()).toBeInViewport();
+});
+
+test('quick settings follow edits, import, individual corner overrides and undo', async ({ page }) => {
+  const color = page.locator('#ns-quick-color');
+  const corners = page.locator('[data-choices="corners"]');
+  const icons = page.locator('[data-choices="icons"]');
+  await expect(color).toBeVisible();
+  await expect(color).toHaveAttribute('placeholder', /^#[0-9a-f]{6}$/);
+  await color.fill('bad color');
+  await color.press('Enter');
+  await expect(color).toHaveAttribute('aria-invalid', 'true');
+  await expect(color).toBeFocused();
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  await color.fill('#0f7a5a');
+  await color.press('Enter');
+  await expect(page.locator('[data-color-field="primary"]')).toHaveValue('#0f7a5a');
+  await expect(page.locator('[data-quick-contrast]')).toContainText('pairs pass');
+  await expect(color).toBeFocused();
+  await corners.selectOption('sharp');
+  await icons.selectOption('sharp');
+  await expect(code(page)).toHaveValue(
+    'ns2_studio-utility.primary-0f7a5a.corners-sharp.icons-sharp',
+  );
+  await pick(page, 'button-corners', 'round');
+  const overrides = page.locator('[data-quick-parts]');
+  await expect(overrides).toHaveText('1 corner override');
+  await corners.selectOption('');
+  await expect(code(page)).toHaveValue(
+    'ns2_studio-utility.primary-0f7a5a.button-corners-round.icons-sharp',
+  );
+  await expect(overrides).toBeVisible();
+  await overrides.click();
+  await expect(page.locator('[data-group="shape"]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-group][open]')).toHaveCount(1);
+  await page.locator('[data-undo]:visible').first().click();
+  await expect(corners).toHaveValue('sharp');
+  await openCode(
+    page,
+    JSON.stringify({
+      version: 2,
+      theme: 'bloom',
+      settings: { corners: 'small', icons: 'geometric' },
+    }),
+  );
+  await expect(color).toHaveValue('');
+  await expect(icons).toHaveValue('geometric');
+  await expect(corners).toHaveValue('small');
+  await expect(overrides).toBeHidden();
+  const search = page.locator('[data-find]');
+  await search.fill('density');
+  await expect(page.locator('[data-group="color"]')).toBeHidden();
+  await page.locator('[data-quick-contrast]').click();
+  await expect(search).toHaveValue('');
+  await expect(page.locator('[data-group][open]')).toHaveCount(1);
+  await expect(page.locator('[data-pairs]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-pairs] > summary')).toBeInViewport();
+});
+
+test('shape choices illustrate rounded corners inside square controls', async ({ page }) => {
+  for (const name of ['corners', 'card-corners', 'button-corners', 'field-corners']) {
+    await openRow(page, name);
+    const choices = row(page, name).locator('label[data-option]');
+    const round = choices.filter({ has: page.locator('input[value="round"]') });
+    const sharp = choices.filter({ has: page.locator('input[value="sharp"]') });
+    await expect(round).toHaveCSS('border-radius', '0px');
+    await expect(round.locator('.ns-corner')).toBeVisible();
+    await expect(round.locator('.ns-corner')).not.toHaveCSS('border-top-left-radius', '0px');
+    await expect(sharp.locator('.ns-corner')).toHaveCSS('border-top-left-radius', '0px');
+  }
+  for (const name of ['shadows', 'lines']) {
+    await openRow(page, name);
+    const sample = row(page, name).locator('label .ns-shape').first();
+    const card = sample.locator('i').first();
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS('border-radius', '0px');
+    const ground = await sample.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ground).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(card).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(card).not.toHaveCSS('background-color', ground);
+  }
+});
+
+test('corners, density, shadows, borders and lines change the parts of the preview', async ({ page }) => {
+  const styleOf = (selector: string, property: string) =>
+    preview(page).locator(selector).first()
+      .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
+  const shape = page.locator('[data-group-values="shape"]').first();
+  const button = '.ns-btn[data-variant="primary"], .ns-btn';
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await pick(page, 'corners', 'sharp');
+  await expect(row(page, 'card-corners').locator('[data-current="card-corners"]'))
+    .toHaveText('Same as Corners');
+  await expect.poll(() => styleOf(button, 'border-top-left-radius')).toBe('0px');
+  await pick(page, 'button-corners', 'round');
+  await expect.poll(() => styleOf(button, 'border-top-left-radius')).not.toBe('0px');
+  const height = await styleOf(button, 'block-size');
+  await pick(page, 'density', 'dense');
+  await expect(preview(page)).toHaveAttribute('data-density', 'dense');
+  await expect.poll(() => styleOf(button, 'block-size')).not.toBe(height);
+  await pick(page, 'shadows', 'none');
+  const card = '.ns-card:not(.ns-stats-grid__card)';
+  await expect.poll(() => styleOf(card, 'border-top-width')).toBe('0px');
+  await pick(page, 'lines', 'ink');
+  await expect.poll(() => styleOf(card, 'border-top-width')).toBe('1px');
+  await expect.poll(() => styleOf(card, 'border-top-color')).not.toBe('rgba(0, 0, 0, 0)');
+  const all =
+    'ns2_studio-cloud.corners-sharp.button-corners-round.density-dense.shadows-none.lines-ink';
+  await expect(code(page)).toHaveValue(all);
+  await expect(shape).toHaveText(
+    'Sharp corners, Round buttons, Dense spacing, No shadows, Ink lines',
+  );
+  await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
+  // The shared link opens the same look.
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(code(page)).toHaveValue(all);
+  await expect(preview(page)).toHaveAttribute('data-density', 'dense');
+  await expect.poll(() => styleOf(button, 'border-top-left-radius')).not.toBe('0px');
+  await expect(shape).toHaveText(
+    'Sharp corners, Round buttons, Dense spacing, No shadows, Ink lines',
+  );
+});
+
+test('Bloom and Liquid show clear lines around both figures and panels', async ({ page }) => {
+  const root = preview(page);
+  const figure = root.locator('.ns-stats-grid__card').first();
+  const panel = root.locator('.ns-card:not(.ns-stats-grid__card)').first();
+  for (const theme of ['bloom', 'liquid']) {
+    await openCode(page, `ns2_${theme}`);
+    await expect(root).toHaveAttribute('data-preset', theme);
+    for (const card of [figure, panel]) await expect(card).toHaveCSS('border-top-width', '0px');
+    await pick(page, 'lines', 'clear');
+    for (const card of [figure, panel]) {
+      await expect(card).toHaveCSS('border-top-width', '1px');
+      await expect(card).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    }
+  }
+});
+
+test('locked card corners stay sharp when the quick setting rounds the other parts', async ({ page }) => {
+  await openRow(page, 'card-corners');
+  await row(page, 'card-corners').hover();
+  await page.locator('[data-lock="card-corners"]').click();
+  await page.locator('[data-choices="corners"]').selectOption('round');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.corners-round.card-corners-sharp');
+  await expect(row(page, 'card-corners').locator('[data-current="card-corners"]'))
+    .toHaveText('Sharp');
+});
+
+test('a locked shape goes along to another theme', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  for (const name of ['shadows', 'density']) {
+    await openRow(page, name);
+    await row(page, name).hover();
+    await page.locator(`[data-lock="${name}"]`).click();
+  }
+  await pick(page, 'theme', 'studio-utility');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.density-comfortable.shadows-float');
+});
 
 test('brand areas replace translucent backgrounds with the selected colors', async ({ page }) => {
   for (const theme of ['bloom', 'cupertino', 'liquid', 'fluent']) {

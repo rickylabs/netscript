@@ -50,7 +50,7 @@ dialog[data-part='content'][data-side='right'] {
   width: min(520px, 92vw);
   height: 100vh;
   height: 100dvh;
-  border-left: 1px solid var(--ns-border-hover);
+  border-left: var(--ns-border-width) solid var(--ns-border-hover);
   border-radius: var(--ns-radius-xl) 0 0 var(--ns-radius-xl);
 }
 
@@ -71,7 +71,7 @@ dialog[data-part='content'][data-side='bottom'] {
   width: 100%;
   max-height: 85vh;
   max-height: 85dvh;
-  border-top: 1px solid var(--ns-border-hover);
+  border-top: var(--ns-border-width) solid var(--ns-border-hover);
   border-radius: var(--ns-radius-xl) var(--ns-radius-xl) 0 0;
 }
 
@@ -97,7 +97,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   justify-content: space-between;
   gap: var(--ns-space-3);
   padding: var(--ns-space-5) var(--ns-space-6);
-  border-bottom: 1px solid var(--ns-border);
+  border-bottom: var(--ns-border-width) solid var(--ns-border);
   position: sticky;
   top: 0;
   background: var(--ns-card);
@@ -113,7 +113,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   align-items: center;
   gap: var(--ns-space-3);
   padding: var(--ns-space-4) var(--ns-space-6);
-  border-top: 1px solid var(--ns-border);
+  border-top: var(--ns-border-width) solid var(--ns-border);
   position: sticky;
   bottom: 0;
   background: var(--ns-card);

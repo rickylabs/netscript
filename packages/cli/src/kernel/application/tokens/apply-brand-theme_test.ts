@@ -683,3 +683,114 @@ Deno.test('_app.tsx template THEME_INIT_SCRIPT respects visitor choice over sche
   assertEquals(evalInit({ osLight: true }), 'light');
   assertEquals(evalInit({ osLight: false }), 'dark');
 });
+
+Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned, preserves it on tokens build, and resets cleanly', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const baseCss = await loadPresetCss('studio-cloud');
+  const initialPreset = `${
+    JSON.stringify(
+      {
+        version: 2,
+        id: 'studio-cloud',
+        language: 'studio',
+        flavor: 'cloud',
+        density: 'comfortable',
+        sourceDensity: 'Comfortable',
+      },
+      null,
+      2,
+    )
+  }\n`;
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', baseCss);
+  await fs.writeFile('/app/assets/theme-preset.json', initialPreset);
+  const tokenEngine = new FreshUiTokenEngine();
+  const run = async (...args: string[]): Promise<string> => {
+    const lines: string[] = [];
+    await createUiThemeCommand({
+      installDependencies: { fs, tokenEngine },
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (line) => lines.push(line),
+    }).throwErrors().parse(args);
+    return lines.join('\n');
+  };
+
+  // Applying shape settings without --density leaves theme-preset.json byte-for-byte unchanged.
+  const withoutDensity = JSON.parse(
+    await run('--corners', 'large', '--button-corners', 'round', '--borders', 'thick', '--json'),
+  );
+  assertEquals(withoutDensity.settings.corners, 'large');
+  assertEquals(withoutDensity.settings['button-corners'], 'round');
+  assertEquals(withoutDensity.settings.borders, 'thick');
+  assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
+
+  // Applying --density updates density in theme-preset.json so <html data-density> matches.
+  const full = JSON.parse(
+    await run(
+      '--card-corners',
+      'sharp',
+      '--field-corners',
+      'small',
+      '--density',
+      'airy',
+      '--shadows',
+      'offset',
+      '--lines',
+      'ink',
+      '--json',
+    ),
+  );
+  assertEquals(full.settings.density, 'airy');
+  assertEquals(full.settings.shadows, 'offset');
+  assertEquals(full.settings.lines, 'ink');
+  assertEquals(full.contrast.failures, []);
+  assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).density, 'airy');
+
+  // tokens build preserves the brand block and the density in theme-preset.json.
+  await buildAppTokens({ root: '/app' }, { fs, tokenEngine });
+  assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).density, 'airy');
+
+  // Text output prints applied shape settings.
+  const textOut = await run('--borders', 'medium');
+  assertStringIncludes(textOut, 'corners: large');
+  assertStringIncludes(textOut, 'card-corners: sharp');
+  assertStringIncludes(textOut, 'button-corners: round');
+  assertStringIncludes(textOut, 'field-corners: small');
+  assertStringIncludes(textOut, 'density: airy');
+  assertStringIncludes(textOut, 'shadows: offset');
+  assertStringIncludes(textOut, 'borders: medium');
+  assertStringIncludes(textOut, 'lines: ink');
+
+  // --corners + --radius together is an error; invalid values list accepted values.
+  for (const corners of ['large', '']) {
+    await assertRejects(
+      () => run('--corners', corners, '--radius', 'soft'),
+      Error,
+      'Choose either --corners or --radius, not both.',
+    );
+  }
+  for (const name of ['corners', 'card-corners', 'button-corners', 'field-corners', 'radius']) {
+    const flag = `--${name}`;
+    await assertRejects(() => run(`${flag}=`), Error, `Invalid ${flag}`);
+    await assertRejects(() => run(flag, ''), Error, `Invalid ${flag}`);
+  }
+  await assertRejects(() => run('--corners', 'pill'), Error, 'sharp, small, medium, large, round');
+  await assertRejects(
+    () => run('--density', 'tight'),
+    Error,
+    'dense, compact, comfortable, chunky, airy',
+  );
+  await assertRejects(
+    () => run('--shadows', 'hard'),
+    Error,
+    'none, menus, soft, float, deep, offset, block',
+  );
+  await assertRejects(() => run('--borders', 'heavy'), Error, 'thin, medium, thick');
+  await assertRejects(() => run('--lines', 'bold'), Error, 'quiet, clear, ink');
+
+  // --reset restores theme-preset.json density and tokens.css byte-for-byte.
+  await run('--reset');
+  assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+});

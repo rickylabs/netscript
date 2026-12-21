@@ -196,6 +196,6 @@
   border-radius: var(--ns-radius-card);
   border-color: var(--ns-card-border);
   border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
-  box-shadow: none;
+  box-shadow: var(--ns-shadow-xs);
   background: var(--ns-card-bg);
 }

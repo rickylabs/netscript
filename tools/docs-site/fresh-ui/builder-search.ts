@@ -49,7 +49,6 @@ export function settingsSearch(root: HTMLElement, nameMore: () => void): () => v
   const more = q<HTMLButtonElement>('[data-more-themes]');
   const list = q<HTMLElement>('#ns-more-themes');
   const settings = all<HTMLElement>('[data-setting]');
-  const facets = q<HTMLDetailsElement>('[data-facets]');
   const options = (setting: HTMLElement) =>
     all<HTMLElement>('[data-option]', setting).map((option) => {
       const { value, dataset } = option.querySelector('input')!;
@@ -66,7 +65,7 @@ export function settingsSearch(root: HTMLElement, nameMore: () => void): () => v
     const found = findSettings(query, entries);
     const searching = query.length > 0;
     if (searching && !before) {
-      const open = [...groups, ...rows, facets].map((item) => [item, item.open] as const);
+      const open = [...groups, ...rows].map((item) => [item, item.open] as const);
       const { hidden } = list;
       before = () => {
         for (const [item, was] of open) item.open = was;
@@ -86,12 +85,8 @@ export function settingsSearch(root: HTMLElement, nameMore: () => void): () => v
     for (const part of all<HTMLElement>('[data-option-group]')) {
       part.hidden = !all('[data-option]:not([hidden])', part).length;
     }
-    facets.hidden = !all('[data-setting]:not([hidden])', facets).length;
     more.hidden = searching;
-    if (searching) {
-      facets.open = true;
-      list.hidden = false;
-    }
+    if (searching) list.hidden = false;
     for (const group of groups) {
       group.hidden = searching && !all('[data-setting]:not([hidden])', group).length;
       if (searching) group.open = true;

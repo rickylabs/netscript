@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ns-space-4);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-inline-start: var(--ns-space-1) solid var(--ns-primary);
   border-radius: var(--ns-radius-md);
   padding: var(--ns-space-3) var(--ns-space-4);
@@ -41,7 +41,7 @@
 
 .ns-desktop-update-prompt__action {
   flex: none;
-  border: 1px solid var(--ns-primary);
+  border: var(--ns-border-width) solid var(--ns-primary);
   border-radius: var(--ns-radius-sm);
   padding: var(--ns-space-2) var(--ns-space-3);
   background: var(--ns-primary);

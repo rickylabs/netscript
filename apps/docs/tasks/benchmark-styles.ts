@@ -2,9 +2,11 @@ import { join } from '@std/path';
 import { preprocessCSS, resolveConfig } from 'vite';
 import {
   assertBenchmarkHtml,
+  assertBuilderHtml,
   assertHomeHtml,
   shouldStripBenchmarkAtRule,
   shouldStripBenchmarkSelector,
+  shouldStripBuilderSelector,
   shouldStripHomeSelector,
 } from './benchmark-styles-policy.ts';
 import { FILE_TREE, shorten } from './page-styles.ts';
@@ -61,13 +63,14 @@ export async function pageSheets(
     themeConfig,
   );
   function sheetConfig(page: 'home' | 'benchmark' | 'builder' | 'architecture') {
-    const strip = page === 'benchmark'
-      ? shouldStripBenchmarkSelector
-      : page === 'architecture'
-      ? (selector: string) =>
+    const strip = {
+      architecture: (selector: string) =>
         /\.(?:ns-(?:alert|panel|inline-notice)|docs-(?:related|callout|step|table|note|replaces))\b/
-          .test(selector)
-      : shouldStripHomeSelector;
+          .test(selector),
+      benchmark: shouldStripBenchmarkSelector,
+      builder: shouldStripBuilderSelector,
+      home: shouldStripHomeSelector,
+    }[page];
     return resolveConfig({
       configFile: false,
       css: {
@@ -80,9 +83,7 @@ export async function pageSheets(
               }
             },
             Rule(rule) {
-              rule.selectors = rule.selectors.filter((selector) =>
-                !strip(selector) && !(page === 'builder' && selector.includes('.code-'))
-              );
+              rule.selectors = rule.selectors.filter((selector) => !strip(selector));
               if (!rule.selector) rule.remove();
             },
           }],
@@ -164,6 +165,7 @@ export async function pageSheets(
     let out = html;
     for (const sheet of chartSheets) out = out.replace(link(sheet.name), '');
     if (path === join('create', 'index.html')) {
+      assertBuilderHtml(html);
       const standalone = `<link rel="stylesheet" href="${base}assets/fresh-ui/docs.css">`;
       if (!out.includes(standalone)) throw new Error('Missing builder stylesheet');
       return out.replace(standalone, '').replace(link(docs.name), link('builder.css'));

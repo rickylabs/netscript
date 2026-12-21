@@ -226,7 +226,6 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   };
   expect(await computed()).toEqual(effective('studio-utility'));
   await pick(page, 'theme', 'studio-cloud');
-  await expect(page.locator('[data-current="accent"]')).toHaveText('Blue');
   await expect(page.locator('[data-preset-code]')).toHaveValue('ns2_studio-cloud');
   await expect(frame.locator('html')).toHaveAttribute('data-flavor', 'cloud');
   expect(await computed()).toEqual(effective('studio-cloud'));
@@ -562,21 +561,16 @@ test('a preview that gets ready during a color check receives a theme with its o
   for (const [theme, css] of states) expect(css).toEqual(blocks.get(theme));
 });
 
-test('builder facets, icons, screens and scheme drive the live preview', async ({ page }, info) => {
+test('builder icons, screens and scheme drive the live preview', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('create/');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   const root = page.frameLocator('[data-component-preview]').locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  // A property selects the closest theme and says so.
-  await pick(page, 'accent', 'Violet');
+  await pick(page, 'theme', 'studio-playful');
   await expect(checkedTheme(page)).toHaveValue('studio-playful');
-  await expect(page.locator('[data-builder-status]')).toHaveText(
-    'Studio Playful is the closest theme.',
-  );
   await expect(root).toHaveAttribute('data-preset', 'studio-playful');
-  await expect(page.locator('[data-builder] input[name="radius"]:checked')).toHaveValue('999px');
   // The icon set is live in the preview and carried by the code.
   await pick(page, 'icons', 'sharp');
   await expect(root).toHaveAttribute('data-icons', 'sharp');

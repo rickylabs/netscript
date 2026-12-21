@@ -1,4 +1,4 @@
-import { fromPreview, reference } from './component-frame.ts';
+import { fromPreview } from './preview-message.ts';
 import type {
   ThemeSettingName,
   ThemeSettings,
@@ -29,15 +29,45 @@ import {
   type FontSettingName,
   sameFonts,
 } from './font-choices.ts';
+import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
 
-const FACETS = ['accent', 'radius', 'density'] as const;
+const isChart = (name: string): name is `chart-${string}` => name.startsWith('chart-');
 const SURFACES = ['gray', 'tint', 'ground'] as const;
 const AREAS = ['sidebar', 'topbar'] as const;
 /** Settings with one radio button for each value. */
-const OWN_VALUES = [...SURFACES, ...AREAS, 'errors', 'scheme', ...FONT_SETTINGS] as const;
+const OWN_VALUES = [
+  ...SURFACES,
+  ...AREAS,
+  'errors',
+  'scheme',
+  ...FONT_SETTINGS,
+  ...SHAPE_SETTINGS,
+] as const;
+const CORNERS: ReadonlySet<string> = new Set(CORNER_SETTINGS);
+/** The word that follows a value in the header of its group, for example "Warm gray". */
+const VALUE_WORDS = {
+  color: {
+    gray: 'gray',
+    tint: 'tint',
+    ground: 'page',
+    sidebar: 'sidebar',
+    topbar: 'top bar',
+    errors: 'errors',
+  },
+  shape: {
+    corners: 'corners',
+    'card-corners': 'cards',
+    'button-corners': 'buttons',
+    'field-corners': 'fields',
+    density: 'spacing',
+    shadows: 'shadows',
+    borders: 'borders',
+    lines: 'lines',
+  },
+} as const;
 const FROM_THEME = 'Theme default';
 /**
- * The theme builder. Every theme, its code and its facets live in the static page, so a visit and
+ * The theme builder. Every theme, its code and its values live in the static page, so a visit and
  * the link of a theme need no catalog request. Only a code with own settings loads the codec.
  */
 async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<void> {
@@ -103,7 +133,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     charts: boolean,
   ): ThemeSettings =>
     Object.fromEntries(
-      Object.entries(settings).filter(([key]) => key.startsWith('chart-') === charts),
+      Object.entries(settings).filter(([key]) => isChart(key) === charts),
     );
   const styleOf = (look: Look): ThemeSettings => choicesOf(look, false);
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
@@ -148,12 +178,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   /** The value of a theme for a setting without its own one. */
   const ofTheme = (
     theme: string,
-    name: typeof SURFACES[number] | FontSettingName,
+    name: typeof SURFACES[number] | FontSettingName | ShapeSettingName,
   ): string => card(theme).getAttribute(`data-${name}`)!;
   /** What a setting shows now. Without an own value, some have none that another theme could take. */
   const shown: ShownValue = (name) => {
     const { look } = history;
-    if (name === 'icons' || name === 'scheme' || name === 'errors' || name.startsWith('chart-')) {
+    if (name === 'icons' || name === 'scheme' || name === 'errors' || isChart(name)) {
       return undefined;
     }
     if (name === 'sidebar' || name === 'topbar') return look.settings[name];
@@ -166,7 +196,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       );
     }
     if (name !== 'primary' && name !== 'primary-dark') {
-      return look.settings[name] ?? ofTheme(look.theme, name as typeof SURFACES[number]);
+      const corners = CORNERS.has(name) ? look.settings.corners : undefined;
+      return look.settings[name] ?? corners ?? ofTheme(look.theme, name);
     }
     const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
     const color = outcome?.[name === 'primary' ? 'light' : 'dark'];
@@ -178,12 +209,22 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const COLORS = ['primary', 'primary-dark'] as const;
   const colorField = (name: typeof COLORS[number]): HTMLInputElement =>
     q(`[data-color-field="${name}"]`);
+  const quickColor = q<HTMLInputElement>('#ns-quick-color');
+  const pickers = (name: typeof COLORS[number]) =>
+    all<HTMLInputElement>(
+      `[data-color-picker="${name}"]${name === 'primary' ? ', [data-quick-picker]' : ''}`,
+    );
   /** Text that is not a color stays in its field with the reason, until the next change. */
   const showMistake = (name: typeof COLORS[number], message: string): void => {
+    if (name === 'primary') {
+      quickColor.setAttribute('aria-invalid', String(!!message));
+      q('#ns-quick-error').textContent = message;
+    }
     colorField(name).setAttribute('aria-invalid', String(!!message));
     q(`[data-color-message="${name}"]`).textContent = message;
   };
   const showFields = (): void => {
+    quickColor.value = history.look.settings.primary ?? '';
     for (const name of COLORS) {
       colorField(name).value = history.look.settings[name] ?? '';
       showMistake(name, '');
@@ -191,20 +232,28 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   const loadColors = async () => colorPanel ??= await import('./brand-panel.ts');
 
-  /** What the check of all color pairs says. Nobody checked them before the first own color. */
-  const showCheck = (unavailable: boolean): void => {
-    const results = unavailable ? undefined : checked?.outcome.pairs;
-    const failed = results?.filter((pair) => !pair.passed).length;
-    pairs.dataset.state = unavailable ? 'unavailable' : !results ? '' : failed ? 'error' : 'passed';
+  /** The site build checks unedited themes. An edit or an open report has live results. */
+  const showCheck = (theme: string, unavailable: boolean): void => {
+    const results = checked?.outcome.pairs;
+    const total = results?.length ?? Number(card(theme).dataset.checkedPairs);
+    const failed = results?.filter((pair) => !pair.passed).length ?? 0;
+    pairs.dataset.state = unavailable ? 'unavailable' : !total ? '' : failed ? 'error' : 'passed';
+    const contrast = q<HTMLElement>('[data-quick-contrast]');
+    contrast.dataset.state = pairs.dataset.state;
+    contrast.textContent = unavailable
+      ? 'Contrast unavailable'
+      : !total
+      ? 'Check contrast'
+      : `${total - failed} of ${total} contrast pairs pass`;
     text(
       '[data-pairs-title]',
       unavailable
         ? 'The contrast could not be checked'
-        : !results
+        : !total
         ? 'Check the contrast'
         : failed
-        ? `${failed} of ${results.length} checked color pairs have too little contrast`
-        : `All ${results.length} checked color pairs have enough contrast`,
+        ? `${failed} of ${total} checked color pairs have too little contrast`
+        : `All ${total} checked color pairs have enough contrast`,
     );
   };
 
@@ -241,7 +290,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         colorPanel!.showPairs(pairsBody, checked.outcome, scheme());
       }
       const outcome = failed ? undefined : checked?.outcome;
-      showCheck(failed);
+      showCheck(theme, failed);
       for (
         const [name, value] of [['primary', outcome?.light], [
           'primary-dark',
@@ -253,7 +302,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         for (const chip of all(`[data-color-chip="${name}"]`)) {
           chip.style.setProperty('--chip', color);
         }
-        q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
+        for (const picker of pickers(name)) picker.value = color;
+        if (name === 'primary') {
+          quickColor.placeholder = q<HTMLInputElement>('[data-quick-picker]').value;
+        }
       }
       const { error, errorDark } = card(theme).dataset;
       const [own, ofCard] = scheme() === 'dark'
@@ -351,6 +403,26 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     q('[data-gray-own]').toggleAttribute('data-chosen', !named && !!look.settings.gray);
     q<HTMLElement>('[data-no-tint]').hidden = chroma !== '0';
   };
+  /** The shape settings. The picture in a row is the one of the value that shows. */
+  const showShape = (look: Look): void => {
+    root.dataset.density = shown('density');
+    const parts = CORNER_SETTINGS.filter((name) => name !== 'corners' && look.settings[name]);
+    const link = q<HTMLAnchorElement>('[data-quick-parts]');
+    link.hidden = !parts.length;
+    link.textContent = parts.length === 1
+      ? '1 corner override'
+      : `${parts.length} corner overrides`;
+    for (const name of SHAPE_SETTINGS) {
+      showOwn(look, name);
+      const picture = radio(name, shown(name)!)!.nextElementSibling!;
+      for (const chip of all(`[data-shape-chip="${name}"]`)) {
+        chip.replaceChildren(picture.cloneNode(true));
+      }
+      if (look.settings.corners && CORNERS.has(name) && !look.settings[name]) {
+        text(`[data-current="${name}"]`, 'Same as Corners');
+      }
+    }
+  };
   /** The sidebar, the top bar, the error color and the start mode. The pictures have the theme's colors. */
   const showAreas = (look: Look): void => {
     for (const name of [...AREAS, 'errors', 'scheme'] as const) showOwn(look, name);
@@ -388,9 +460,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           .filter(Boolean).join(', '),
       );
     }
-    const { primary, 'primary-dark': dark, gray, tint, ground, sidebar, topbar, errors } =
-      look.settings;
-    const mode = look.settings.scheme;
+    const { primary, 'primary-dark': dark } = look.settings;
+    /** The own values of a group in words. */
+    const inWords = (group: keyof typeof VALUE_WORDS): string[] =>
+      Object.entries(VALUE_WORDS[group]).flatMap(([name, word]) => {
+        const value = look.settings[name as ThemeSettingName];
+        return value ? [radio(name, value)?.dataset.header ?? `${current(name)} ${word}`] : [];
+      });
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
     const picture = card(look.theme).parentElement!.querySelector('.ns-thumb')!.cloneNode(true);
     q('.ns-theme-link > .ns-thumb').replaceWith(picture);
@@ -398,15 +474,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       '[data-group-values="color"]',
       [
         primary ? current('primary') : dark ? `Dark mode ${dark}` : '',
-        gray ? `${current('gray')} gray` : '',
-        tint ? `${current('tint')} tint` : '',
-        ground ? `${current('ground')} page` : '',
-        sidebar ? `${current('sidebar')} sidebar` : '',
-        topbar ? `${current('topbar')} top bar` : '',
-        errors ? `${current('errors')} errors` : '',
-        mode ? `Start mode: ${current('scheme')}` : '',
+        ...inWords('color'),
+        look.settings.scheme ? `Start mode: ${current('scheme')}` : '',
       ].filter(Boolean).join(', ') || FROM_THEME,
     );
+    text('[data-group-values="shape"]', inWords('shape').join(', ') || FROM_THEME);
     text('[data-group-values="fonts"]', ownFonts(look) || FROM_THEME);
     text('[data-group-values="icons"]', iconLabel(iconsOf(look)));
     const off = (selector: string, disabled: boolean): void => {
@@ -448,12 +520,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const data = selected.dataset;
     selected.checked = true;
     panel.nameTheme(selected);
-    for (const facet of FACETS) {
-      const value = data[facet] ?? '';
-      const input = radio(facet, value);
-      if (input) input.checked = true;
-      text(`[data-current="${facet}"]`, input?.dataset.label ?? value);
-    }
     const { primary, 'primary-dark': dark } = look.settings;
     text('[data-current="primary"]', color.settings.primary ?? primary ?? FROM_THEME);
     text(
@@ -467,6 +533,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     showAreas(look);
     if (checked) colorPanel!.showSamples(root, checked.outcome, scheme());
     showFonts(look);
+    showShape(look);
+    q<HTMLSelectElement>('[data-choices="corners"]').value = look.settings.corners ?? '';
     showChoice('icons', icons);
     for (const name of chartNames) {
       const input = radio(name, charts[name] ?? '')!;
@@ -586,6 +654,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   for (const list of all<HTMLSelectElement>('[data-choices]')) {
     list.addEventListener('change', () => {
+      if (list.dataset.choices === 'corners' && !list.value) return apply(change('corners', ''));
       const input = radio(list.dataset.choices!, list.value)!;
       input.checked = true;
       input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -607,7 +676,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     say('');
     if (name === 'theme') takeTheme(value);
     else if (name === 'pair') apply(withFonts(history.look, FONT_PAIRS[Number(value)]));
-    else if (name.startsWith('chart-') || ['primary', ...OWN_VALUES, 'icons'].includes(name)) {
+    else if (isChart(name) || ['primary', ...OWN_VALUES, 'icons'].includes(name)) {
       // The preview shows the mode that a new visitor sees.
       if (name === 'scheme') explicitScheme = undefined;
       apply(change(name as ThemeSettingName, value));
@@ -617,23 +686,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     } else if (name === 'mode') takeScheme(value as 'light' | 'dark');
     else if (name === 'width') root.dataset.width = value;
     else if (name === 'use') takeUse(value);
-    else if ((FACETS as readonly string[]).includes(name)) {
-      // A facet picks the closest shipped theme with that value: same design language first, then
-      // the most matching facets, then catalog order.
-      const { theme } = history.look;
-      const current = card(theme).dataset;
-      let best = theme;
-      let score = -1;
-      for (const candidate of themes) {
-        const data = candidate.dataset;
-        if (data[name] !== value) continue;
-        const points = (data.language === current.language ? 8 : 0) +
-          FACETS.filter((facet) => facet !== name && data[facet] === current[facet]).length;
-        if (points > score) [best, score] = [candidate.value, points];
-      }
-      takeTheme(best);
-      say(`${card(best).dataset.label} is the closest theme.`);
-    }
   });
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) post();
@@ -668,11 +720,23 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     apply(change(name, color));
   };
+  const enterQuickColor = (): void => {
+    colorField('primary').value = quickColor.value;
+    enterColor('primary').catch(fail);
+  };
+  quickColor.addEventListener('change', enterQuickColor);
+  quickColor.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') enterQuickColor();
+  });
   for (const name of COLORS) {
-    const picker = q<HTMLInputElement>(`[data-color-picker="${name}"]`);
-    picker.addEventListener('input', () => apply(change(name, picker.value), name));
-    picker.addEventListener('change', () => apply(change(name, picker.value)));
-    colorField(name).addEventListener('change', () => enterColor(name).catch(fail));
+    for (const picker of pickers(name)) {
+      picker.addEventListener('input', () => apply(change(name, picker.value), name));
+      picker.addEventListener('change', () => apply(change(name, picker.value)));
+    }
+    colorField(name).addEventListener('change', () => {
+      if (name === 'primary') quickColor.value = colorField(name).value;
+      enterColor(name).catch(fail);
+    });
   }
   // The check of all colors takes a moment, so the look follows when the slider stands still. All
   // moves from one press, of the pointer or of a key, are one step.
@@ -702,6 +766,12 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   for (const type of ['click', 'change', 'input', 'keydown']) {
     root.addEventListener(type, (event) => event.target !== hue && endSlide(), true);
   }
+  q('[data-quick-contrast]').addEventListener('click', () => {
+    panel.showGroup('color');
+    pairs.open = true;
+    pairs.querySelector('summary')!.focus();
+    pairs.scrollIntoView({ block: 'center' });
+  });
   pairs.addEventListener('toggle', () => pairs.open && update());
   // The list shows each font by its name, so the samples load when the reader opens it.
   q('[data-group="fonts"]').addEventListener('toggle', () => {
@@ -776,7 +846,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       control.disabled = locked;
     }
   };
-  const open = async (input: string | File): Promise<void> => {
+  const open = async (input: string | File, fromLink = false): Promise<void> => {
     // A code can need a module. A choice made while it loads would be lost.
     lockAll(true);
     try {
@@ -791,6 +861,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     // A change that the reader made in the meantime has its own message.
     if (id !== renders) return;
     showCodeError('');
+    // Navigation already announces the new settings. Keep the preview clear of the import notice.
+    if (fromLink && pairs.dataset.state !== 'unavailable') return say('');
     say(
       (jsonLink ? 'Theme opened.' : 'Theme code opened.') +
         (pairs.dataset.state === 'unavailable' ? ` ${status.dataset.noColor}` : ''),
@@ -811,7 +883,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   globalThis.addEventListener('hashchange', () => {
     const hash = location.hash;
     if (hash.startsWith('#theme=')) {
-      opening = opening.then(() => open(hash)).catch(fail);
+      opening = opening.then(() => open(hash, true)).catch(fail);
     } else if (previewFragment && /^#ns-(?:settings|preview|command|group-[a-z-]+)$/.test(hash)) {
       // An in-page jump has scrolled the page. Keep the theme when copying or reloading the link.
       globalThis.history.replaceState(null, '', previewFragment);
@@ -883,5 +955,5 @@ if (typeof document !== 'undefined') {
       const status = root.querySelector<HTMLElement>('[data-builder-status]')!;
       status.textContent = status.dataset.failed!;
     });
-  } else if (frame) reference(frame);
+  }
 }

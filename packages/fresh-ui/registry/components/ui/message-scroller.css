@@ -61,7 +61,7 @@
   inline-size: var(--ns-control-height-sm);
   block-size: var(--ns-control-height-sm);
   padding: 0;
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-control);
   background: var(--ns-bg);
   color: var(--ns-fg);

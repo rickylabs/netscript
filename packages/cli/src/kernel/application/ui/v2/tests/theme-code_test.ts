@@ -98,6 +98,8 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
       'ns2_liquid.gray-mist.ground-tinted',
       'ns2_studio-cloud.body-figtree.heading-newsreader',
       'ns2_studio-cloud.primary-0f7a5a.gray-sand.body-inter.heading-instrument-serif.label-font-space-mono.number-font-geist-mono.icons-sharp',
+      'ns2_studio-cloud.primary-0f7a5a.corners-sharp.button-corners-round.density-dense.shadows-block.lines-ink',
+      'ns2_studio-utility.corners-large.card-corners-round.field-corners-small.density-airy.shadows-offset.borders-thick.lines-clear.icons-sharp',
     ]
   ) {
     await apply(code);
@@ -110,7 +112,7 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
     const after = [await css(), await metadata(), (await config()).iconLibrary];
     assertEquals(after, before, `A token build keeps ${code}`);
   }
-  assertEquals(looks.size, 20, 'Every code is an own look');
+  assertEquals(looks.size, 22, 'Every code produces a distinct look');
 });
 
 Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
@@ -177,22 +179,22 @@ Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () 
 
   await theme({ primary: '#2563eb', gray: 'sand', tint: 'high', radius: 'soft' });
   const second = await theme({ 'primary-dark': '#93c5fd', ground: 'tinted' });
-  assertEquals(second.kept, ['primary', 'gray', 'tint', 'radius']);
+  assertEquals(second.kept, ['primary', 'gray', 'tint', 'corners']);
   assertEquals((await config()).settings, {
     primary: '#2563eb',
     'primary-dark': '#93c5fd',
     gray: 'sand',
     tint: 'high',
     ground: 'tinted',
-    radius: 'soft',
+    corners: 'large',
   });
   assertStringIncludes(await css(), '--ns-primary: #2563eb;');
   const { code, notes } = await read();
   assertEquals(
     code,
-    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted',
+    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.corners-large',
   );
-  assertEquals(notes, ['A code cannot hold the corner radius yet: soft.']);
+  assertEquals(notes, []);
 
   // Setting tint back to its initial value `medium` omits it from components.json and the code.
   await theme({ tint: 'medium' });
@@ -201,11 +203,11 @@ Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () 
     'primary-dark': '#93c5fd',
     gray: 'sand',
     ground: 'tinted',
-    radius: 'soft',
+    corners: 'large',
   });
   assertEquals(
     (await read()).code,
-    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.ground-tinted',
+    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.ground-tinted.corners-large',
   );
 
   const preview = await theme({ reset: true, dryRun: true });
@@ -325,9 +327,10 @@ Deno.test('chart and icon edits preserve unrecorded CSS and keep the warning on 
   assertEquals(await read(), { code: 'ns2_tonal.chart-time-bars', notes: [] });
 });
 
-Deno.test('editing charts keeps the recorded colors and start mode, and vice versa', async () => {
+Deno.test('editing charts keeps colors, shape and start mode, and vice versa', async () => {
   const { deps, apply, read, css } = await app();
-  const code = 'ns2_studio-cloud.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp';
+  const code =
+    'ns2_studio-cloud.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.corners-large.button-corners-round.density-airy.icons-sharp';
   await apply(code);
   const before = await css();
   const update = await applyBrandTheme({ root: '/app', chart: ['time=bars'] }, deps);
@@ -336,13 +339,18 @@ Deno.test('editing charts keeps the recorded colors and start mode, and vice ver
   assertEquals((await read()).code, code + '.chart-time-bars');
   const path = '/app/lib/theme/settings.ts';
   const runtime = await deps.fs.readFile(path);
-  const change = await applyBrandTheme({ root: '/app', scheme: 'light', sidebar: 'brand' }, deps);
+  const change = await applyBrandTheme({
+    root: '/app',
+    scheme: 'light',
+    sidebar: 'brand',
+    density: 'dense',
+  }, deps);
   assertEquals(change.runtimeFile, undefined);
-  assertEquals(change.presetChanges, ['scheme']);
+  assertEquals(change.presetChanges, ['density', 'scheme']);
   assertEquals(await deps.fs.readFile(path), runtime);
   assertEquals(
     (await read()).code,
-    'ns2_studio-cloud.sidebar-brand.topbar-brand.scheme-light.errors-magenta.icons-sharp.chart-time-bars',
+    'ns2_studio-cloud.sidebar-brand.topbar-brand.scheme-light.errors-magenta.corners-large.button-corners-round.density-dense.icons-sharp.chart-time-bars',
   );
 });
 
@@ -465,10 +473,61 @@ Deno.test('init --preset applies a code with fonts, writes exact fontImports, an
   );
 });
 
+Deno.test('init --preset and ui:apply with shape settings match ui:theme and keep plain apps unchanged', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/workspace/apps/shaped/deno.json', '{}');
+  await fs.createDir('/workspace/apps/shaped/routes');
+  const code =
+    'ns2_studio-cloud.primary-0f7a5a.corners-sharp.button-corners-round.density-airy.shadows-offset.borders-thick.lines-ink';
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'shaped', appName: 'shaped', preset: code },
+    { fs, tokenEngine },
+  );
+  assertEquals(await readAppThemeCode('/workspace/apps/shaped', fs), { code, notes: [] });
+  const shapedPreset = JSON.parse(
+    await fs.readFile('/workspace/apps/shaped/assets/theme-preset.json'),
+  );
+  assertEquals(shapedPreset.density, 'airy');
+
+  // Applying the same settings via ui:theme yields the exact same tokens.css.
+  const direct = await app('studio-cloud');
+  await applyBrandTheme(
+    {
+      root: '/app',
+      primary: '#0f7a5a',
+      corners: 'sharp',
+      'button-corners': 'round',
+      density: 'airy',
+      shadows: 'offset',
+      borders: 'thick',
+      lines: 'ink',
+    },
+    direct.deps,
+  );
+  assertEquals(
+    await fs.readFile('/workspace/apps/shaped/assets/tokens.css'),
+    await direct.css(),
+  );
+  assertEquals(await direct.read(), { code, notes: [] });
+
+  // An app with a legacy `radius` entry in components.json reads it as `corners`.
+  await fs.writeFile(
+    '/workspace/apps/shaped/components.json',
+    JSON.stringify({
+      ...JSON.parse(await fs.readFile('/workspace/apps/shaped/components.json')),
+      settings: { primary: '#0f7a5a', radius: 'default' },
+    }),
+  );
+  assertEquals(await readAppThemeCode('/workspace/apps/shaped', fs), {
+    code: 'ns2_studio-cloud.primary-0f7a5a.corners-medium',
+    notes: [],
+  });
+});
+
 Deno.test('a code that cannot be read changes nothing', async () => {
   const { deps, apply } = await app();
   const before = new Map(deps.fs.getFiles());
-  await assertRejects(() => apply('ns2_studio-cloud.corners-large'), Error, 'no setting "corners');
+  await assertRejects(() => apply('ns2_studio-cloud.unknown-large'), Error, 'no setting "unknown');
   await assertRejects(
     () => apply('HTTPS://example.com/create/?preset=ns2_studio-cloud.primary-red'),
     Error,

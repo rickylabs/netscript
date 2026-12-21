@@ -279,12 +279,13 @@ const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 /**
  * Builder choices for every shipped token preset, with resolved thumbnail colors.
  *
- * @param closestSurfaces Finds the gray, tint and page that come closest to a theme. The generator
- * passes it in, because it needs Color.js and the rights that Color.js asks for.
+ * @param closest Finds the settings that come closest to a theme. The generator passes it in, because
+ * it needs Color.js and the rights that Color.js asks for.
  */
 export async function presetChoices(
-  closestSurfaces?: typeof import('./surface-samples.ts').closestSurfaces,
-  paletteSamples?: typeof import('./surface-samples.ts').paletteSamples,
+  closest?:
+    & Pick<typeof import('./surface-samples.ts'), 'closestSurfaces' | 'paletteSamples'>
+    & Pick<typeof import('./shape-samples.ts'), 'closestShape'>,
 ): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
   return TOKEN_PRESETS.map((preset) => {
@@ -304,8 +305,9 @@ export async function presetChoices(
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
-      surfaces: closestSurfaces?.({ light: token, dark }),
+      surfaces: closest?.closestSurfaces({ light: token, dark }),
       radius: token('radius-control'),
+      shapeSettings: closest?.closestShape(token),
       fonts: {
         body: fontId(token('font-sans')),
         heading: fontId(token('font-heading')),
@@ -313,8 +315,8 @@ export async function presetChoices(
         'number-font': fontId(token('font-number')),
       },
       swatch: {
-        light: { ...presetSwatch(schemes.light), ...paletteSamples?.(token, 'light') },
-        dark: { ...presetSwatch(schemes.dark), ...paletteSamples?.(dark, 'dark') },
+        light: { ...presetSwatch(schemes.light), ...closest?.paletteSamples(token, 'light') },
+        dark: { ...presetSwatch(schemes.dark), ...closest?.paletteSamples(dark, 'dark') },
       },
       shape: presetShape(schemes.light),
     };
@@ -430,14 +432,28 @@ export async function generate(): Promise<ComponentCatalog> {
   ));
   // The check of a finished build imports this file without the rights that Color.js asks for.
   const { closestSurfaces, paletteSamples, surfaceSamples } = await import('./surface-samples.ts');
+  const { closestShape, shapeSamples } = await import('./shape-samples.ts');
+  // Keep the checker out of the first browser requests. Measure the same stylesheet that
+  // the full report reads when the reader opens it.
+  const { checkTokensCssContrast, assertTokensCssContrast } = await import(
+    '../../../packages/fresh-ui/src/tokens/theme/css-contrast.ts'
+  );
+  const presets = [];
+  for (const preset of await presetChoices({ closestSurfaces, closestShape, paletteSamples })) {
+    const css = await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/presets', preset.id + '.css'));
+    const report = checkTokensCssContrast(css, { preset: preset.id });
+    assertTokensCssContrast(report);
+    presets.push({ ...preset, checkedPairs: report.results.length });
+  }
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
     styleCssSources,
     components,
-    presets: await presetChoices(closestSurfaces, paletteSamples),
+    presets,
     icons: iconSamples(),
     surfaces: surfaceSamples(),
+    shapes: shapeSamples(),
   };
   await Deno.writeTextFile(join(OUTPUT, 'catalog.json'), JSON.stringify(catalog));
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));
@@ -528,10 +544,13 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
     '--deno-arg',
     `--import-map=${config}`,
   ]);
-  await Deno.writeTextFile(
-    join(OUTPUT, 'builder.ts'),
-    `import ${JSON.stringify(new URL('./builder.ts', import.meta.url).href)};`,
-  );
+  const pages = ['builder.ts', 'reference.ts'];
+  for (const page of pages) {
+    await Deno.writeTextFile(
+      join(OUTPUT, page),
+      `import ${JSON.stringify(new URL(page, import.meta.url).href)};`,
+    );
+  }
   // A fresh output directory prevents retired chunk files from entering the published inventory.
   const bundleDir = await Deno.makeTempDir({ prefix: 'fresh-ui-docs-' });
   try {
@@ -548,7 +567,7 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
       '--outdir',
       bundleDir,
       join(OUTPUT, 'preview.tsx'),
-      join(OUTPUT, 'builder.ts'),
+      ...pages.map((page) => join(OUTPUT, page)),
     ]);
     const files: string[] = [];
     await Deno.mkdir(join(OUTPUT, 'js'), { recursive: true });

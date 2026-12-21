@@ -23,6 +23,7 @@ import {
   type FontSettingName,
   sameFonts,
 } from './font-choices.ts';
+import { SHAPE_SETTINGS } from './shape-choices.ts';
 
 const utility: Look = { theme: 'studio-utility', settings: {} };
 const cloud: Look = { theme: 'studio-cloud', settings: {} };
@@ -44,12 +45,21 @@ const OF_THEME: Readonly<Record<string, string>> = {
   topbar: 'page',
   errors: 'red',
   scheme: 'device',
+  corners: 'large',
+  'card-corners': 'large',
+  'button-corners': 'round',
+  'field-corners': 'medium',
+  density: 'comfortable',
+  shadows: 'float',
+  borders: 'thin',
+  lines: 'quiet',
 };
 const shown = (look: Look) => (name: string): string | undefined =>
   name === 'icons' || name.startsWith('chart-')
     ? undefined
     : name in OF_THEME
-    ? look.settings[name as 'gray'] ?? OF_THEME[name]
+    ? look.settings[name as keyof Look['settings']] ??
+      (name.endsWith('-corners') ? look.settings.corners : undefined) ?? OF_THEME[name]
     : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
 const CHOICES = {
   themes: Object.keys(COLORS),
@@ -59,6 +69,11 @@ const CHOICES = {
   grounds: ['white', 'soft', 'paper'],
   areas: ['light', 'dark', 'brand'],
   fonts: FONT_PAIRS,
+  corners: ['sharp', 'medium', 'round'],
+  densities: ['dense', 'airy'],
+  shadows: ['none', 'soft', 'offset'],
+  borders: ['thin', 'thick'],
+  lines: ['quiet', 'ink'],
   icons: ['lucide', 'sharp', 'geometric'],
 };
 /** The same numbers in each run. */
@@ -219,6 +234,26 @@ Deno.test('another brand color leaves a locked color for dark mode alone', () =>
   assertEquals(change(both, '', 'primary-dark'), { 'primary-dark': '#eeeeee' });
 });
 
+Deno.test('each corner lock survives changing, resetting and shuffling Corners with the theme locked', () => {
+  const parts = ['card-corners', 'button-corners', 'field-corners'] as const;
+  for (const part of parts) {
+    const locks = new Set<PartName>(['theme', part]);
+    const edit = (look: Look, value: string) =>
+      changeSetting(look, 'corners', value, locks, shown(look));
+    const sharp = edit(cloud, 'sharp');
+    assertEquals(sharp.settings, { corners: 'sharp', [part]: OF_THEME[part] });
+    assertEquals(edit(sharp, 'small').settings[part], OF_THEME[part]);
+    const small = withSetting(cloud, 'corners', 'small');
+    assertEquals(edit(small, '').settings, { [part]: 'small' });
+    assertEquals(edit(cloud, ''), cloud);
+    const next = shuffle(cloud, locks, CHOICES, shown(cloud), () => 0);
+    assertEquals(next.settings.corners, 'sharp');
+    assertEquals(next.settings[part], OF_THEME[part]);
+  }
+});
+
+const SAME_RULE = ['topbar', 'errors', ...SHAPE_SETTINGS] as const;
+
 Deno.test('shuffle changes the look each time and leaves locked parts alone', () => {
   const start = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
   const parts: PartName[] = [
@@ -238,8 +273,8 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
   for (let mask = 0; mask < 2 ** parts.length; mask++) {
     const locks = new Set(parts.filter((_, index) => mask & (1 << index)));
     const all = locks.size === parts.length;
-    // Each of these follows the same rule, so one lock for the three keeps the number of runs low.
-    if (locks.has('sidebar')) locks.add('topbar').add('errors');
+    // Each of these follows the same rule, so one lock for all keeps the number of runs low.
+    if (locks.has('sidebar')) { for (const name of SAME_RULE) locks.add(name); }
     const random = numbers(mask + 1);
     let look = start;
     for (let round = 0; round < 12; round++) {
@@ -252,7 +287,7 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
         assertEquals(next.settings['primary-dark'] ?? shown(next)('primary-dark'), before);
       }
       for (
-        const name of ['gray', 'ground', 'sidebar', 'topbar', 'errors', ...FONT_SETTINGS] as const
+        const name of ['gray', 'ground', 'sidebar', ...SAME_RULE, ...FONT_SETTINGS] as const
       ) {
         if (!locks.has(name)) continue;
         const before = look.settings[name] ?? shown(look)(name);
@@ -278,6 +313,7 @@ Deno.test('shuffle can change the strength of a locked gray, if that is not lock
     'sidebar',
     'topbar',
     ...FONT_SETTINGS,
+    ...SHAPE_SETTINGS,
     'icons',
   ]);
   const random = numbers(3);
@@ -310,6 +346,25 @@ Deno.test('a pair sets every font, and shuffle takes only pairs or the fonts of 
     if (pair) own++;
   }
   assert(own > 60 && own < 150, `${own}`);
+});
+
+Deno.test('shuffle changes the shape of some looks, and corners of one part only for buttons', () => {
+  const random = numbers(5);
+  const counts: Record<string, number> = {};
+  let look = cloud;
+  for (let round = 0; round < 400; round++) {
+    look = shuffle(look, new Set(), CHOICES, shown(look), random);
+    for (const name of SHAPE_SETTINGS) {
+      if (look.settings[name]) counts[name] = (counts[name] ?? 0) + 1;
+    }
+  }
+  assertEquals(
+    Object.keys(counts).sort(),
+    ['borders', 'button-corners', 'corners', 'density', 'lines', 'shadows'],
+  );
+  for (const [name, count] of Object.entries(counts)) {
+    assert(count > 20 && count < 200, `${name} ${count}`);
+  }
 });
 
 Deno.test('search finds settings and values by the beginning of a word', () => {
