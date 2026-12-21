@@ -236,7 +236,9 @@ export function createQueryFactory<
     actionMethod.clientKey = (
       props?: ProcedureInput<TContract, typeof action>,
     ): readonly unknown[] => {
-      return props ? [resource, action, { input: props }] as const : [resource, action] as const;
+      return props !== undefined
+        ? [resource, action, { input: props }] as const
+        : [resource, action] as const;
     };
 
     factory[action] = actionMethod;

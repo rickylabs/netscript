@@ -25,6 +25,7 @@ factories and query utils from a single service map, so a component imports read
 | `@netscript/sdk/ports` | `./src/ports/mod.ts` | [Package-owned structural ports (upstream-type-free)](#ports-netscriptsdkports). |
 | `@netscript/sdk/presets` | `./src/presets/mod.ts` | [Browser-safe `defineServices` preset and its package-owned type closure](#composition-preset-defineservices). |
 | `@netscript/sdk/query` | `./src/query/mod.ts` | [Server-side cache-aware query factories](#server-side-query-factories-netscriptsdkquery). |
+| `@netscript/sdk/query-client/hydration` | `./src/query-client/hydration.ts` | [Hydration settings](#hydration-settings). |
 | `@netscript/sdk/query-client` | `./src/query-client/mod.ts` | [TanStack Query integration for browser/island code](#query-client-tanstack-integration-netscriptsdkquery-client). |
 | `@netscript/sdk/streams/collections` | `./src/client/stream-collection/mod.ts` | [DOM-independent TanStack DB entity materialization over injected fetch](#react-native-stream-collections). |
 | `@netscript/sdk/streams/react` | `./src/client/stream-react/mod.ts` | [React and React Native live-query hook](#react-native-stream-collections). |
@@ -386,6 +387,32 @@ Browser- and island-facing TanStack Query integration.
 | `ServiceQueryKeyOptions` | type alias | Query-key options for a single service procedure. |
 | `ServiceStreamedKeyOptions` | interface | Serializable streamed-query key options. |
 | `ServiceQueryClientContext` | type alias | Empty oRPC client context used by SDK-created service clients. |
+
+### Hydration settings
+
+Import the following symbols from `@netscript/sdk/query-client/hydration`.
+
+| Symbol | Kind | Use |
+| --- | --- | --- |
+| `QueryDataSerializerHandler` | interface | Identify, encode and validate one domain type. |
+| `defineQueryDataSerializerHandler` | function | Infer the encoder input from a type predicate. |
+| `QueryDataSerializerOptions` | interface | Supply named handlers and choose how to handle undefined properties. |
+| `SsrStreamingMode` | type alias | Select `'auto'`, `'server'`, `'client'` or `false`. |
+| `QueryClientHydrationConfig` | interface | Read the enabled flag and custom serialization settings. |
+| `getQueryClientHydrationConfig` | function | Read a NetScript query client's settings. Returns undefined for other clients. |
+
+Create one `createNetScriptQueryClient({ hydration: serializer })` per server request and use
+the same serializer in the browser. TanStack Query's `dehydrate` and `hydrate` use oRPC JSON
+to preserve typed values such as dates and big integers. Validate custom values on decode.
+
+For query keys, use `createServiceQueryUtils(client, { prefix: 'orders', serializer })`.
+The prefix is a single string before the procedure path. In `defineServices`, use `queryPrefix`
+and `querySerializer`. Clear persisted caches when upgrading from path arrays.
+
+With `ssrStreaming: 'auto'`, a new streamed query resolves to `[]` on connection during server
+rendering. A live query waits for one event. Both reopen when the component mounts in the
+browser. Force `'client'` for a browser-like Deno runtime. Use `false` to opt out of these
+defaults. Pass `settleOnFirstData: false` at the top level to collect a finite stream on the server.
 
 ## Collections (`@netscript/sdk/collections`)
 
