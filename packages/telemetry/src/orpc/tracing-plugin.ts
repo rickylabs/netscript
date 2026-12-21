@@ -275,7 +275,7 @@ export class TracingPlugin {
   >;
   private readonly errorStatusMap?: Readonly<Record<string, number>>;
   private readonly explicitInstrumentation?: { enable(): void };
-  private readonly instrumentationConfig?: ORPCInstrumentationConfig;
+  private readonly instrumentationConfig?: TracingPluginOptions['instrumentationConfig'];
   private readonly hasExplicitTelemetryHooks: boolean;
   private readonly activeSpanProvider: () => ActiveSpanLike | undefined;
 
