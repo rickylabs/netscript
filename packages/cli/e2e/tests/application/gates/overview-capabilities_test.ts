@@ -8,6 +8,8 @@ Deno.test('overview runtime assertion requires both real capability panels to be
     'workers',
     'streams',
   ]);
+  assertReadyCapabilities(panel('workers', 'unauthorized'), ['workers:unauthorized']);
+  assertThrows(() => assertReadyCapabilities(panel('workers', 'ready'), ['workers:unauthorized']));
   for (const state of ['installed-unwired', 'unavailable', 'empty', 'absent']) {
     assertThrows(() =>
       assertReadyCapabilities(panel('workers', state) + panel('streams', 'ready'), [

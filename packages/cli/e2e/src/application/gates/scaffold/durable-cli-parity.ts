@@ -6,8 +6,19 @@ if (!appHost) throw new Error('apphost argument is required');
 
 const workersUrls = await resolveResourceUrlsFromAppHost(appHost, 'workers-api');
 const sagasUrls = await resolveResourceUrlsFromAppHost(appHost, 'sagas-api');
-Deno.env.set('WORKERS_API_URL', firstResourceUrl(workersUrls, 'workers-api'));
-Deno.env.set('SAGAS_API_URL', firstResourceUrl(sagasUrls, 'sagas-api'));
+// CLI verbs must exercise the same scoped discovery as a managed backend.
+Deno.env.set(
+  'NETSCRIPT_INSTALLATION_SECRET_FILE',
+  Deno.cwd() + '/.data/aspire-secrets/installation.secret',
+);
+Deno.env.set('NETSCRIPT_PLUGIN_API_AUTH', 'workers-api,sagas-api');
+for (const [name, urls] of [['workers-api', workersUrls], ['sagas-api', sagasUrls]] as const) {
+  const url = new URL(firstResourceUrl(urls, name));
+  if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Expected local API.');
+  Deno.env.delete('services__' + name + '__https__0');
+  Deno.env.delete('services__' + name + '__http__0');
+  Deno.env.set('services__' + name + '__' + url.protocol.slice(0, -1) + '__0', url.origin);
+}
 
 const workersSpecifier = '@netscript/plugin-workers/cli';
 const sagasSpecifier = '@netscript/plugin-sagas/cli';
