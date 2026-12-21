@@ -60,8 +60,14 @@ export async function pageSheets(
     join(dir, 'benchmark-theme.css'),
     themeConfig,
   );
-  function sheetConfig(page: 'home' | 'benchmark' | 'builder') {
-    const strip = page === 'benchmark' ? shouldStripBenchmarkSelector : shouldStripHomeSelector;
+  function sheetConfig(page: 'home' | 'benchmark' | 'builder' | 'architecture') {
+    const strip = page === 'benchmark'
+      ? shouldStripBenchmarkSelector
+      : page === 'architecture'
+      ? (selector: string) =>
+        /\.(?:ns-(?:alert|panel|inline-notice)|docs-(?:related|callout|step|table|note|replaces))\b/
+          .test(selector)
+      : shouldStripHomeSelector;
     return resolveConfig({
       configFile: false,
       css: {
@@ -140,6 +146,15 @@ export async function pageSheets(
     await sheetConfig('builder'),
   );
   await Deno.writeTextFile(join(dir, 'builder.css'), shorten(removeUnusedValues(builder.code)));
+  const architecture = await preprocessCSS(
+    docs.css,
+    join(dir, 'architecture.css'),
+    await sheetConfig('architecture'),
+  );
+  await Deno.writeTextFile(
+    join(dir, 'architecture.css'),
+    removeUnusedValues(architecture.code, readers),
+  );
   const link = (file: string) => `<link rel="stylesheet" href="${base}assets/${file}"/>`;
   return (html, path) => {
     const benchmark = path === join('benchmarks', 'index.html');
@@ -160,6 +175,8 @@ export async function pageSheets(
           ? 'benchmarks.css'
           : homePage || path === join('explore', 'index.html')
           ? 'home.css'
+          : path.startsWith(join('architecture', '/'))
+          ? 'architecture.css'
           : docs.name,
       ),
     );

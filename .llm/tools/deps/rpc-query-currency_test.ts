@@ -18,7 +18,9 @@ Deno.test('RPC and query dependency floors qualify the canary.5 family together'
   const telemetry = JSON.parse(
     await Deno.readTextFile(new URL('packages/telemetry/deno.json', root)),
   );
-  assertEquals(telemetry.imports['@hono/otel'], 'jsr:@hono/otel@^1.4.0');
+  assertEquals(telemetry.imports.hono, 'jsr:@hono/hono@4.13.23');
+  assertEquals(telemetry.imports['hono/route'], 'jsr:@hono/hono@4.13.23/route');
+  assertEquals(telemetry.imports['@hono/otel'], undefined);
   assertEquals(
     telemetry.imports['@opentelemetry/semantic-conventions'],
     'npm:@opentelemetry/semantic-conventions@1.45.0',
