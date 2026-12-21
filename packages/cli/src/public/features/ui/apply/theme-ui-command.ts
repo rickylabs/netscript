@@ -112,7 +112,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       const args = command.getRawArgs();
       const settings: UiThemeSettings = Object.fromEntries(
         names.map((name) => {
-          const scale = name === 'corners' || name === 'radius';
+          const scale = name === 'corners' || name.endsWith('-corners') || name === 'radius';
           const supplied = scale && (args.includes(`--${name}`) || args.includes(`--${name}=`));
           return [name, options[settingProperty(name)] ?? (supplied ? '' : undefined)];
         }),

@@ -770,8 +770,11 @@ Deno.test('ui:theme applies shape flags, keeps theme-preset.json density aligned
       'Choose either --corners or --radius, not both.',
     );
   }
-  await assertRejects(() => run('--corners='), Error, 'Invalid --corners');
-  await assertRejects(() => run('--radius', ''), Error, 'Invalid --radius');
+  for (const name of ['corners', 'card-corners', 'button-corners', 'field-corners', 'radius']) {
+    const flag = `--${name}`;
+    await assertRejects(() => run(`${flag}=`), Error, `Invalid ${flag}`);
+    await assertRejects(() => run(flag, ''), Error, `Invalid ${flag}`);
+  }
   await assertRejects(() => run('--corners', 'pill'), Error, 'sharp, small, medium, large, round');
   await assertRejects(
     () => run('--density', 'tight'),
