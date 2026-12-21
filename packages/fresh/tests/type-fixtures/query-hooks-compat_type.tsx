@@ -9,6 +9,10 @@ import type { ServiceProcedureQueryResult } from '@netscript/sdk/query-client';
 import { createRouterUtils } from '@orpc/tanstack-query';
 import { createRouterClient, os } from '@orpc/server';
 
+type Assert<T extends true> = T;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true
+  : false;
+
 interface Order {
   id: string;
   at: Date;
@@ -40,10 +44,8 @@ export function QueryExamples({ sdk }: { sdk: ServiceProcedureQueryResult<Order>
     },
   });
   const value: Date | undefined = row.data?.at;
-  // @ts-expect-error A tagged SDK query requires the caller's query context.
-  typed.queryFn();
-  // @ts-expect-error Inference keeps Date rather than widening the decoded value.
-  const invalid: string = row.data!.at;
+  type _ContextRequired = Assert<Equal<Parameters<typeof typed.queryFn>['length'], 1>>;
+  type _DecodedDate = Assert<Equal<NonNullable<typeof row.data>['at'], Date>>;
   return (
     <p>
       {value?.toISOString()}
@@ -53,7 +55,6 @@ export function QueryExamples({ sdk }: { sdk: ServiceProcedureQueryResult<Order>
       {d.data.id}
       {stream.data?.[0]?.id}
       {live.data?.id}
-      {invalid}
     </p>
   );
 }

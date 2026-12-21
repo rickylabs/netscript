@@ -140,7 +140,7 @@ function getOpaqueInstanceId(obj: object): number {
 
 interface FingerprintSerializerHandler {
   condition(value: unknown): boolean;
-  serialize(value: never): unknown;
+  serialize(value: unknown): unknown;
 }
 
 // Compare snapshots from props and script tags by value while keeping distinct
@@ -185,7 +185,7 @@ function encodeCanonicalMutationValue(
             'handler',
             handlerKey,
             encodeCanonicalMutationValue(
-              handler.serialize(obj as never),
+              handler.serialize(obj),
               ancestors,
               activeHandlers,
             ),
