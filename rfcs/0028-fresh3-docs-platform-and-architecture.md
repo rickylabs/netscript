@@ -110,8 +110,10 @@ rewrite schedule, page quotas, mandatory block roles and instruction to remove `
 with RFC 0026.
 
 In [the NetScript Figma file](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26), retain `Cover`,
-`Brand`, `Foundations`, `Icons and marks`, `Components`, `Charts`, `Illustrations` and
-`Docs screens`. Archive only the `Screens` and `Illustrations` boards prefixed `Docs v2`.
+`Brand`, `Foundations`, `Icons and marks`, `Components`, `Charts`, `Illustrations`, `Docs screens`
+and `Workbench`. The two screen-by-screen Docs v2 boards (`Docs v2 · Screens` at `388:4355` and
+`Docs v2 · Illustrations` at `404:19408`) are archived under `─── Archive ───` at Figma checkpoint
+[`2435431802944411720`](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26/NetScript-Brand-Web-Documentation?version-id=2435431802944411720).
 Screen-by-screen coverage of the abandoned rewrite no longer gates implementation.
 
 ### Phase 1A. Shared components and theme selection
@@ -181,9 +183,13 @@ cards and mobile bottom sheets. The article must be readable before any island l
 Build the Pagefind index from the captured pages. Keep exact-name ranking in
 `apps/docs/client/rank.ts`, the query study and the export and command readers in
 `apps/docs/reference/read-reference.ts`. Remove search backfill. Fresh publishes the Markdown twins,
-`llms.txt` and `llms-full.txt` from the compiler output. System Explorer at `/explore/` reads this
-same compiled Markdown corpus, including Vento and generated pages. A filesystem scan of raw
-Markdown would miss both.
+`llms.txt` and `llms-full.txt` from the compiler output.
+
+Keep the interactive neuronal diagram at `/explore/` and simplify its interface. Remove the filter
+buttons and extra toolbar chrome so the graph opens a single preview card for the selected item.
+Every card action must link to a real documentation or reference page in the active mount, with zero
+dead buttons. System Explorer reads the compiled Markdown corpus from the same build, including
+Vento and generated pages. A filesystem scan of raw Markdown would miss both.
 
 Keep the tables and [method section](../docs/site/comparisons/benchmarks.page.ts) at
 `/comparisons/benchmarks/#method`. Retain the
@@ -267,10 +273,11 @@ Parity can reproduce a mistake shared by both builds. These checks still test th
 
 ### Phase 2. Documentation architecture in `docs/site/`
 
-After Phase 1C passes, reorganize the home page and top-level navigation around one application.
-Start with team members and invitations. Each step links to the existing tutorial, detailed guide,
-reference or System Explorer view that explains the next decision. Keep all existing deep links,
-guides, tutorials, reference pages and feature-lane CI checks.
+After Phase 1C passes, completely redesign the landing page (`/`) and reorganize top-level
+navigation around the maintainer's seven-page documentation architecture vision and one continuous
+application. Start with team members and invitations. Each step links to the existing tutorial,
+detailed guide, reference or System Explorer view that explains the next decision. Keep all existing
+deep links, guides, tutorials, reference pages and feature-lane CI checks.
 
 #### Maintainable software with AI-assisted development
 
