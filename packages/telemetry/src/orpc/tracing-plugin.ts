@@ -9,7 +9,7 @@
 
 // Pin oRPC's instrumentation peer in the published graph.
 import '@opentelemetry/instrumentation';
-import { type Span, SpanStatusCode, trace } from '@opentelemetry/api';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/opentelemetry';
 import type { Attributes, AttributeValue } from '../application/mod.ts';
 import { hasActiveGlobalTracerProvider } from '../adapters/otel/tracer-state.ts';
@@ -68,18 +68,60 @@ export interface TracingPluginOptions {
   /**
    * Optional upstream oRPC instrumentation config.
    */
-  instrumentationConfig?: ORPCInstrumentationConfig;
+  instrumentationConfig?: {
+    /** Whether to enable the instrumentation. */
+    enabled?: boolean;
+    /** Automatic OpenTelemetry context and span propagation. */
+    propagation?:
+      | boolean
+      | {
+        /** Read incoming trace context. Defaults to true. */
+        extract?: boolean;
+        /** Write outgoing trace context. Defaults to true. */
+        inject?: boolean;
+      };
+  };
 
   /**
    * Optional instrumentation instance for tests or custom composition roots.
    */
-  instrumentation?: Pick<ORPCInstrumentation, 'enable'>;
+  instrumentation?: {
+    /** Enable the instrumentation instance. */
+    enable(): void;
+  };
 
   /**
    * Optional active-span reader for tests. Production uses
    * `trace.getActiveSpan()`.
    */
-  activeSpanProvider?: () => Span | undefined;
+  activeSpanProvider?: () =>
+    | {
+      /** Set a single span attribute. */
+      setAttribute(
+        key: string,
+        value: string | number | boolean | string[] | number[] | boolean[],
+      ): unknown;
+      /** Set multiple span attributes. */
+      setAttributes(
+        attributes: Record<
+          string,
+          string | number | boolean | string[] | number[] | boolean[] | undefined
+        >,
+      ): unknown;
+      /** Set the span status. */
+      setStatus(status: { code: 0 | 1 | 2; message?: string }): unknown;
+      /** Add an event to the span. */
+      addEvent(
+        name: string,
+        attributes?: Record<
+          string,
+          string | number | boolean | string[] | number[] | boolean[] | undefined
+        >,
+      ): unknown;
+      /** Record an exception on the span. */
+      recordException(exception: Error): unknown;
+    }
+    | undefined;
 
   /**
    * Optional error-code to HTTP-status map used when thrown errors omit `.status`.
@@ -124,7 +166,11 @@ function toErrorLike(error: unknown): ErrorLike {
   return { message: String(error) };
 }
 
-function recordException(span: Span, error: unknown): void {
+type ActiveSpanLike = NonNullable<
+  ReturnType<NonNullable<TracingPluginOptions['activeSpanProvider']>>
+>;
+
+function recordException(span: ActiveSpanLike, error: unknown): void {
   span.recordException(error instanceof Error ? error : new Error(String(error)));
 }
 
@@ -160,11 +206,30 @@ function getOrCreateInstrumentation(
  * Register oRPC's first-party OpenTelemetry instrumentation.
  *
  * @param config - Optional upstream instrumentation config.
- * @returns The enabled instrumentation instance.
+ * @returns The enabled instrumentation handle.
  */
 export function registerORPCInstrumentation(
-  config?: ORPCInstrumentationConfig,
-): ORPCInstrumentation {
+  config?: {
+    /** Whether to enable the instrumentation. */
+    enabled?: boolean;
+    /** Automatic OpenTelemetry context and span propagation. */
+    propagation?:
+      | boolean
+      | {
+        /** Read incoming trace context. Defaults to true. */
+        extract?: boolean;
+        /** Write outgoing trace context. Defaults to true. */
+        inject?: boolean;
+      };
+  },
+): {
+  /** Enable the instrumentation. */
+  enable(): void;
+  /** Disable the instrumentation. */
+  disable(): void;
+  /** Report whether the instrumentation is enabled. */
+  isEnabled(): boolean;
+} {
   const instrumentation = getOrCreateInstrumentation(config);
   instrumentation.enable();
   scopeOrpcTracing();
@@ -209,10 +274,10 @@ export class TracingPlugin {
     >
   >;
   private readonly errorStatusMap?: Readonly<Record<string, number>>;
-  private readonly explicitInstrumentation?: Pick<ORPCInstrumentation, 'enable'>;
+  private readonly explicitInstrumentation?: { enable(): void };
   private readonly instrumentationConfig?: ORPCInstrumentationConfig;
   private readonly hasExplicitTelemetryHooks: boolean;
-  private readonly activeSpanProvider: () => Span | undefined;
+  private readonly activeSpanProvider: () => ActiveSpanLike | undefined;
 
   /**
    * Stable plugin name used by oRPC v2 `OrderablePlugin` ordering.

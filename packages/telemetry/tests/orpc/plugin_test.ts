@@ -10,6 +10,7 @@ import {
   type ErrorContext,
   ErrorHandlingPlugin,
   type GenericHandlerOptions,
+  registerORPCInstrumentation,
   TracingPlugin,
 } from '../../orpc.ts';
 import { context, SpanStatusCode, trace } from '@opentelemetry/api';
@@ -565,4 +566,70 @@ Deno.test('verbose exception recording retains the original ORPCError and its ca
   assertStrictEquals(thrown, error);
   assertStrictEquals(span.exceptions[0], error);
   assertStrictEquals(error.cause, cause);
+});
+
+Deno.test('registerORPCInstrumentation and TracingPlugin accept structural config and span shapes', async () => {
+  const previous = getTracer();
+  const handle = registerORPCInstrumentation({
+    enabled: true,
+    propagation: { extract: true, inject: false },
+  });
+  try {
+    assertEquals(typeof handle.enable, 'function');
+    assertEquals(typeof handle.disable, 'function');
+    assertEquals(typeof handle.isEnabled, 'function');
+    assertEquals(handle.isEnabled(), true);
+
+    const recordedAttrs: Record<string, unknown> = {};
+    const recordedEvents: string[] = [];
+    const recordedExceptions: Error[] = [];
+    let recordedStatus: { code: 0 | 1 | 2; message?: string } | undefined;
+
+    const options: GenericHandlerOptions = {};
+    new TracingPlugin({
+      serviceName: 'billing',
+      instrumentation: { enable: () => {} },
+      instrumentationConfig: { enabled: true, propagation: { extract: true, inject: false } },
+      activeSpanProvider: () => ({
+        setAttribute: (key, value) => {
+          recordedAttrs[key] = value;
+        },
+        setAttributes: (attrs) => {
+          Object.assign(recordedAttrs, attrs);
+        },
+        setStatus: (status) => {
+          recordedStatus = status;
+        },
+        addEvent: (name) => {
+          recordedEvents.push(name);
+        },
+        recordException: (exception) => {
+          recordedExceptions.push(exception);
+        },
+      }),
+    }).init(options);
+
+    await invokeInterceptor(options.routingInterceptors?.[1], {
+      next: () => Promise.resolve({ matched: true }),
+    });
+    await invokeInterceptor(options.clientInterceptors?.[0], {
+      path: ['v1', 'billing', 'charge'],
+      input: { invoiceId: 'inv-1' },
+      next: () => Promise.resolve({ ok: true }),
+    });
+
+    assertEquals(recordedAttrs['rpc.service'], 'billing');
+    assertEquals(recordedAttrs['rpc.method'], 'v1.billing.charge');
+    assertEquals(recordedAttrs['rpc.input_keys'], 'invoiceId');
+    assertEquals(recordedStatus?.code, SpanStatusCode.OK);
+    assertEquals(recordedEvents, ['rpc.procedure.start', 'rpc.procedure.success']);
+    assertEquals(recordedExceptions.length, 0);
+  } finally {
+    handle.disable();
+    new TracingPlugin({
+      propagation: { inject: true, extract: true },
+      activeSpanProvider: () => undefined,
+    }).init({});
+    setTracer(previous);
+  }
 });
