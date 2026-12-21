@@ -14,13 +14,13 @@ import { createHttpClientLink } from './http-client-link.ts';
 import {
   hasDirectOnlySdkClientContribution,
   resolveSdkClientCachePartition,
-  type SdkClientCachePartition,
   validateSdkClientContributions,
 } from '../internal/client-contributions/prepared-call.ts';
 import {
   getSdkClientTransportFactory,
   type SdkClientTransportFactory,
 } from '../internal/client-transport-symbol.ts';
+import { registerServiceClientContributionRuntime } from '../internal/client-contributions/cache-policy.ts';
 import { withClientTimeouts } from '../internal/client-timeouts.ts';
 import { createOrpcProcedureMetadataPort } from '../internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../internal/transport-policy.ts';
@@ -33,17 +33,6 @@ import type {
   ServiceUrlResolver,
 } from '../ports/service-client.ts';
 import type { SdkClientContributionContext } from '../ports/sdk-client-contribution.ts';
-
-/** Package-private cache policy attached to an SDK-created service client. */
-export interface ServiceClientContributionRuntime {
-  readonly directOnly: boolean;
-  readonly partition: (
-    procedurePath: readonly string[],
-    context: Readonly<Record<string, unknown>>,
-  ) => SdkClientCachePartition;
-}
-
-const contributionRuntimeByClient = new WeakMap<object, ServiceClientContributionRuntime>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -58,13 +47,6 @@ function resolveProcedureNode(contract: object, path: readonly string[]): unknow
     node = node[segment];
   }
   return node;
-}
-
-/** Read contribution cache policy for a client created by this package. */
-export function getServiceClientContributionRuntime(
-  client: object,
-): ServiceClientContributionRuntime | undefined {
-  return contributionRuntimeByClient.get(client);
 }
 
 function getTraceHeaders(): Record<string, string> {
@@ -239,7 +221,7 @@ export function createServiceClient<
     TContract,
     ServiceClientContext & SdkClientContributionContext<TContributions>
   >;
-  contributionRuntimeByClient.set(
+  registerServiceClientContributionRuntime(
     client,
     Object.freeze({
       directOnly: transportPolicy.cookieJar !== undefined ||

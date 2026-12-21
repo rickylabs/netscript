@@ -20,6 +20,7 @@ export const NETSCRIPT_WEB_RUNTIME_EXPORTS = {
     './ai',
     './ai/sandbox',
     './query',
+    './query/ssr',
     './interactive',
     './navigation',
     './vite',
