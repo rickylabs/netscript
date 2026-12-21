@@ -1,3 +1,4 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import { dirname, join } from '@std/path';
 import { previewAssets } from '../../../tools/docs-site/fresh-ui/assets.ts';
 import { builderPage } from '../../../tools/docs-site/fresh-ui/builder-page.ts';
@@ -5,18 +6,19 @@ import type { ComponentCatalog } from '../../../tools/docs-site/fresh-ui/catalog
 import type { Page } from '../content/page.ts';
 import { block, heading, paragraph } from '../reference/pages.ts';
 import type { Site } from '../content/site.ts';
+import { sourceAddress } from './options.ts';
 
 /** Rebase trusted generator markup for a site mounted below the domain root. */
 function rebase(html: string, site: Site): string {
   return html.replace(/(href|src|data-preview-url)="\/(?!\/)([^"]*)"/g, (_, attr, path: string) => {
-    const url = path === 'web-layer/how-to/theme-your-app/'
-      ? new URL('guides/ui/change-the-theme/', site.baseUrl).pathname
-      : path.startsWith('design-system/token-contract/')
-      ? new URL(
-        path,
-        site.baseUrl.endsWith('/preview/') ? new URL('../', site.baseUrl) : site.currentSiteUrl,
-      ).href
-      : new URL(site.baseUrl).pathname + path;
+    // The standalone app has no token-contract route. Link to the source of that
+    // section until this build serves its compiled page.
+    const url = path === 'design-system/token-contract/' && !site.manifest
+      ? sourceAddress(site.version) + 'docs/design-system/GUIDELINES.md#2-theme-architecture'
+      : resolveDocsUrl(
+        site.baseUrl,
+        path === 'web-layer/how-to/theme-your-app/' ? 'guides/ui/change-the-theme/' : path,
+      );
     return attr + '="' + url + '"';
   });
 }

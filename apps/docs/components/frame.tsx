@@ -318,7 +318,7 @@ export function Footer({ site, page }: FrameProps): VNode {
   );
 }
 
-function SearchButton(): VNode {
+export function SearchButton(): VNode {
   return (
     <button
       type='button'

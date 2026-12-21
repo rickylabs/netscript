@@ -6,6 +6,7 @@ import {
   type Boundary,
   type Entity,
   type Explorer,
+  guideUrl,
   layers,
   queries,
   readIndex,
@@ -167,7 +168,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
   }
   const inspect = (e: Boundary) => set({ ...clear, node: e.to, edge: edgeId(e) });
   const scenario = (id: string) => set({ ...clear, path: id, node: '', show: '' });
-  const guide = g.legacy + path.guide + '/';
+  const guide = guideUrl(g.legacy, path.guide);
   const guideTitle = g.shortcuts?.find((item) => item.href === guide)?.title ?? path.title;
   const matching = catalog.filter((e) => e.owner === m.id || e.consumers?.includes(m.id));
   const specials = matching.filter((e) => e.kind === 'Contribution' && e.owner === m.id);
@@ -718,7 +719,7 @@ export default function SystemExplorer({ graph: g }: { graph: Explorer }): preac
                       <p>{e.failure}</p>
                     </details>
                   ))}
-                  <a href={g.legacy + p.guide + '/'}>Open guide</a>
+                  <a href={guideUrl(g.legacy, p.guide)}>Open guide</a>
                 </details>
               ))}
               <h2>Explore the packages</h2>

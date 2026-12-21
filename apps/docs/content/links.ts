@@ -1,3 +1,4 @@
+import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import plan from '../../../docs/content/_data/planned-routes.json' with { type: 'json' };
 import { dirname, join, relative } from '@std/path/posix';
 import { lineOf, type Page, visit } from './page.ts';
@@ -110,12 +111,12 @@ export function resolveLinks(
 
 /** Path of a page on the host, with the base path of this site. */
 export function pageAddress(baseUrl: string, key: string): string {
-  return new URL(key ? `${key}/` : '', baseUrl).pathname;
+  return resolveDocsUrl(baseUrl, key ? `${key}/` : '/');
 }
 
 /** Address of the types that the code of a page loads when the reader opens them. */
 export function typesAddress(baseUrl: string, key: string): string {
-  return new URL(`types/${key || 'index'}.json`, baseUrl).pathname;
+  return resolveDocsUrl(baseUrl, `types/${key || 'index'}.json`);
 }
 
 /** Key of a page, from its address or from the path of its Markdown file in the content folder. */
