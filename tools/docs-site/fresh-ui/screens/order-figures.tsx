@@ -1,9 +1,10 @@
+import { Goal } from '@netscript/charts/goal';
 import { Trend } from '@netscript/charts/trend';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { IconButton } from '@app/components/ui/icon-button.tsx';
 import { Button } from '@app/components/ui/button.tsx';
 import { Card } from '@app/components/ui/card.tsx';
-import { FIGURES, money, type ShopFigure, WEEKS } from './shop.ts';
+import { FIGURES, money, REFUND_RATE, type ShopFigure, WEEKS } from './shop.ts';
 import { Figures } from './figures.tsx';
 
 const panel = (figure: ShopFigure) => 'weeks-' + figure.id;
@@ -45,11 +46,31 @@ function breakdown(figure: ShopFigure) {
     );
 }
 
+function orderSlots(figure: ShopFigure) {
+  const badge = breakdown(figure);
+  if (figure.id !== 'refund-rate') return { badge };
+  const limit = 2.5;
+  return {
+    badge,
+    detail: (
+      <>
+        {figure.detail}
+        <span class='shop-limit'>Limit {limit}%</span>
+      </>
+    ),
+    ticks: (
+      <div class='shop-refund' data-chart-marks='ticks'>
+        <Goal title='Refund limit' value={REFUND_RATE} goal={limit} form='ring' />
+      </div>
+    ),
+  };
+}
+
 /** The same weekly samples drive the small chart and its readable values. */
 export function OrderFigures() {
   return (
     <>
-      <Figures figures={FIGURES} action={breakdown} />
+      <Figures figures={FIGURES} slots={orderSlots} />
       {FIGURES.map((figure) => (
         <div
           key={figure.id}

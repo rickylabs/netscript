@@ -1,9 +1,9 @@
 ---
-type: overview
+type: utility
 title: System explorer
-status: planned
-task: Trace a request through the application
-when: You are choosing where to start in the documentation
+status: preview
+task: Trace calls, package imports and plugin contributions
+when: You need to see where a request crosses a process boundary
 ---
 
 <!-- role: title -->
@@ -12,15 +12,5 @@ when: You are choosing where to start in the documentation
 
 <!-- role: lede -->
 
-The interactive paths are on the documentation home page. Follow the SDK call from the web app to
-the service, then open the contract or the client reference.
-
-<!-- role: section -->
-
-## Related pages
-
-<!-- role: body -->
-
-- [Choose a path](/#system-explorer)
-- [Services and contracts](/architecture/services-and-contracts/)
-- [SDK client](/reference/sdk/client/)
+Follow an invitation from the form to the Members service. The SDK can call the same operation
+inside the web app or over HTTP. Select a connection to inspect its configuration and failure modes.

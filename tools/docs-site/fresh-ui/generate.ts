@@ -115,6 +115,7 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
     ),
     '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.11.3',
     zod: `npm:zod@${root.catalog.zod}`,
+    '@netscript/charts/goal': toFileUrl(join(ROOT, 'packages/charts/src/questions/goal.tsx')).href,
     '@netscript/charts/trend':
       toFileUrl(join(ROOT, 'packages/charts/src/questions/trend.tsx')).href,
     '@netscript/fresh-ui/interactive':
