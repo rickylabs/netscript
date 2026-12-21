@@ -216,7 +216,7 @@ export function createServiceClient<
       rpcPath,
       propagateTraceContext,
       getTraceHeaders,
-      contributions,
+      contributions: selected,
     });
 
   const statusLink: typeof link = {
