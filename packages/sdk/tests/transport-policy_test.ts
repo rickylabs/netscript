@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from '@std/assert';
-import { baseContract } from '@netscript/contracts';
+import { baseContract, policyMeta, routeMeta } from '@netscript/contracts';
 import {
   type ResolvedTransportPolicy,
   resolveTransportPolicy,
@@ -7,10 +7,10 @@ import {
 
 const contract = {
   cached: baseContract
-    .route({ method: 'GET', path: '/cached' })
-    .meta({ policy: { cache: 'force-cache' } }),
-  submitted: baseContract.route({ method: 'POST', path: '/submitted' }),
-  headed: baseContract.route({ method: 'HEAD', path: '/headed' }),
+    .meta(routeMeta({ method: 'GET', path: '/cached' }))
+    .meta(policyMeta({ cache: 'force-cache' })),
+  submitted: baseContract.meta(routeMeta({ method: 'POST', path: '/submitted' })),
+  headed: baseContract.meta(routeMeta({ method: 'HEAD', path: '/headed' })),
 };
 
 function resolveUnknown(options: unknown): ResolvedTransportPolicy {
@@ -88,7 +88,7 @@ Deno.test('transport policy rejects invalid paths, option fields, and method res
   assertThrows(
     () => resolveUnknown({ transportPolicy: { extra: true } }),
     TypeError,
-    'only the optional method override',
+    'accepts only method, timeout, streamingTimeout, retryAfter, cookieJar and requestCompression',
   );
   assertThrows(
     () => resolveUnknown({ transportPolicy: { method: 'GET' } }),

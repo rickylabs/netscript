@@ -16,7 +16,7 @@ export type DesktopRpcFrame = string | Uint8Array;
 /** Package-owned shape for an oRPC custom JSON-value serializer. */
 export interface DesktopRpcJsonSerializer {
   /** Serializer discriminator, unique within one RPC link/handler pair. */
-  readonly type: number;
+  readonly type: string;
   /** Return whether this serializer owns a procedure value. */
   condition(data: unknown): boolean;
   /** Convert an owned value to JSON-compatible data. */
@@ -150,7 +150,7 @@ export interface CreateDesktopServiceClientOptions<TContract extends ContractLik
   extends CreateDesktopBindClientPortOptions {
   /** Existing NetScript/oRPC contract used only for client type inference. */
   readonly contract: TContract;
-  /** Optional HTTP method adaptation validated before Desktop dispatch. */
+  /** Optional method selection and deadlines for Desktop requests and streams. */
   readonly transportPolicy?: SdkClientTransportPolicy;
 }
 

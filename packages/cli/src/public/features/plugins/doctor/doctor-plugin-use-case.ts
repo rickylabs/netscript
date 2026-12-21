@@ -49,9 +49,11 @@ import {
   SERVICE_ENTRYPOINT_RESOLVES_CHECK,
   workspaceChecksReport,
 } from './diagnostics/configured-plugin-checks.ts';
+import { missingPluginDependencies } from '../../../../kernel/adapters/plugin/plugin-reference-reconciler.ts';
 import { diagnosePlugin } from './diagnostics/plugin-manifest-checks.ts';
 import {
   aggregateStatus,
+  check,
   configErrorReports,
   isPluginDoctorReport,
   workspaceErrorReport,
@@ -178,6 +180,7 @@ export async function doctorPlugin(
     pluginSpecs.map((spec) => checkConfiguredModule(input.projectRoot, spec, dependencies)),
   );
   const browserTopologyReport = await diagnoseBrowserTopology(input.projectRoot, dependencies.fs);
+  const dependencyReport = await diagnoseDependencies(input.projectRoot, dependencies.fs);
   const serviceChecks = await checkServiceEntrypoints(input.projectRoot, dependencies);
   const runtimeRegistryReport = await diagnoseRuntimeRegistries(input.projectRoot, dependencies);
   const frontendHandshakeReport = await diagnoseFrontendHandshakes(input.projectRoot, dependencies);
@@ -224,6 +227,7 @@ export async function doctorPlugin(
       : undefined;
     return [
       browserTopologyReport,
+      dependencyReport,
       appHostReport,
       dockerReport,
       runtimeRegistryReport,
@@ -267,6 +271,7 @@ export async function doctorPlugin(
     : undefined;
   return [
     browserTopologyReport,
+    dependencyReport,
     appHostReport,
     dockerReport,
     runtimeRegistryReport,
@@ -278,6 +283,22 @@ export async function doctorPlugin(
     ...reports,
     unmatchedServiceReport,
   ].filter(isPluginDoctorReport);
+}
+
+async function diagnoseDependencies(
+  projectRoot: string,
+  fs: FileSystemPort,
+): Promise<PluginDoctorReport | undefined> {
+  try {
+    const missing = await missingPluginDependencies(projectRoot, fs);
+    if (!missing.length) return undefined;
+    const checks = missing.map((message, index) =>
+      check('plugin-dependency:' + index, 'Required plugin', 'error', message)
+    );
+    return { pluginName: 'workspace', status: aggregateStatus(checks), checks };
+  } catch (error) {
+    return workspaceErrorReport('plugin-dependency', 'Could not read plugin dependencies.', error);
+  }
 }
 
 async function diagnoseBrowserTopology(

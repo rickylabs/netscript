@@ -182,7 +182,6 @@ export function wrapDetachedAsyncIterator<T, TReturn = unknown, TNext = unknown>
     if (forceClosed || closeSignal?.aborted) {
       forceCloseIterator();
       throw new ORPCError('SERVICE_UNAVAILABLE', {
-        status: 503,
         message: 'Service closed before stream completed',
         data: { reason: 'service_stopping' },
       });
@@ -201,7 +200,6 @@ export function wrapDetachedAsyncIterator<T, TReturn = unknown, TNext = unknown>
         } else if (forceClosed || closeSignal?.aborted) {
           forceCloseIterator();
           throw new ORPCError('SERVICE_UNAVAILABLE', {
-            status: 503,
             message: 'Service closed before stream completed',
             data: { reason: 'service_stopping' },
           });

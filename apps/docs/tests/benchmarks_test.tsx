@@ -19,9 +19,11 @@ import { compareCopy } from '../content/compare-copies.ts';
 import { writeCopy } from '../content/copies.ts';
 import {
   assertBenchmarkHtml,
+  assertBuilderHtml,
   assertHomeHtml,
   shouldStripBenchmarkAtRule,
   shouldStripBenchmarkSelector,
+  shouldStripBuilderSelector,
   shouldStripHomeSelector,
 } from '../tasks/benchmark-styles-policy.ts';
 import { gzipSize } from '../tasks/page-weight.ts';
@@ -226,6 +228,33 @@ Deno.test('home styles keep shared navigation, code and drawings and guard omitt
   for (const name of ['ns-card', 'docs-article', 'docs-contents__groups', 'code-block__tabs']) {
     assert(shouldStripHomeSelector('.' + name));
     assertThrows(() => assertHomeHtml(`<div class="example ${name}">`));
+  }
+});
+
+Deno.test('builder styles keep the controls, contrast report and navigation', () => {
+  for (
+    const selector of [
+      '.ns-step',
+      '.ns-pair-table',
+      '.docs-sheet__head',
+      ':is(nav, .docs-table)',
+      '.ns-builder:not(.docs-body)',
+      '[data-shape="density"]',
+    ]
+  ) {
+    assertEquals(shouldStripBuilderSelector(selector), false, selector);
+  }
+  for (
+    const name of [
+      'docs-table',
+      'docs-figure__title',
+      'code-block',
+      'ns-component-index',
+      'ns-sheet__body',
+    ]
+  ) {
+    assert(shouldStripBuilderSelector('.' + name));
+    assertThrows(() => assertBuilderHtml(`<section class="example ${name}">`));
   }
 });
 

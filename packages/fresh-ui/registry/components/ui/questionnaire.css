@@ -6,7 +6,7 @@
   max-inline-size: 480px;
   box-sizing: border-box;
   padding: var(--ns-card-padding);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-input);
   background: var(--ns-card);
   color: var(--ns-fg);
@@ -46,7 +46,7 @@
   gap: var(--ns-control-gap);
   min-inline-size: 0;
   padding: var(--ns-space-2) var(--ns-control-padding-x);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-input);
   font-size: var(--ns-text-small);
   cursor: pointer;
@@ -114,7 +114,7 @@
   min-inline-size: 0;
   margin-block-start: var(--ns-space-2);
   padding: var(--ns-space-2);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-input);
   background: var(--ns-card);
   color: var(--ns-fg);

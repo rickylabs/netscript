@@ -1,8 +1,8 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { checkGeneratedFiles } from '../../../../.llm/tools/testing/check-generated-files.ts';
 import { assert, assertEquals, assertFalse, assertRejects } from '@std/assert';
 import { oc } from '@orpc/contract';
 import { z } from 'zod';
-import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import { createServiceClient, type SdkClientPrepareOptions } from '@netscript/sdk/client';
 import { createBearerSdkClientContribution } from './bearer-contribution.ts';
 
@@ -178,9 +178,9 @@ Deno.test('bearer cache policy remains caller-selected and non-secret', () => {
 
 Deno.test('bearer contribution makes its declared client context required', () => {
   const contract = {
-    session: oc.$meta<NetScriptProcedureMeta>({})
-      .route({ method: 'GET', path: '/session' })
-      .meta({ access: { authentication: 'required' } })
+    session: oc
+      .meta(routeMeta({ method: 'GET', path: '/session' }))
+      .meta(accessMeta({ authentication: 'required' }))
       .input(z.undefined())
       .output(z.object({ authenticated: z.boolean() })),
   };
@@ -233,6 +233,7 @@ Deno.test('public SDK retry and server authentication keep credentials undisclos
     JSON.stringify(otelTraceSpecifier)
   };
     import { oc } from '@orpc/contract';
+    import { accessMeta, routeMeta } from '@netscript/contracts';
     import { z } from 'zod';
     import { createBearerSdkClientContribution } from ${JSON.stringify(bearerModule.href)};
     import { createServiceClient } from ${JSON.stringify(sdkModule.href)};
@@ -255,8 +256,8 @@ Deno.test('public SDK retry and server authentication keep credentials undisclos
       credentials: { [credential]: { subject: 'service:test' } },
     });
     const contract = {
-      session: oc.$meta({}).route({ method: 'GET', path: '/session' })
-        .meta({ access: { authentication: 'required' } })
+      session: oc.meta(routeMeta({ method: 'GET', path: '/session' }))
+        .meta(accessMeta({ authentication: 'required' }))
         .input(z.undefined()).output(z.object({ authenticated: z.boolean() })),
     };
     let resolverCalls = 0;

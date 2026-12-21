@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { os } from '@orpc/server';
 import { z } from 'zod';
@@ -57,7 +58,7 @@ for (
   Deno.test(`rate-limit stage stops ${projection.name} before routing and body parsing`, async () => {
     let calls = 0;
     const router = os.router({
-      echo: os.route({ method: 'POST', path: '/echo' })
+      echo: os.meta(routeMeta({ method: 'POST', path: '/echo' }))
         .input(z.object({})).handler(() => {
           calls++;
           return { ok: true };
@@ -77,14 +78,20 @@ for (
     assertEquals(
       (await app.request(projection.path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+        },
         body: projection.body,
       })).status,
       200,
     );
     const rejected = await app.request(projection.path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body: 'invalid-json',
     });
     assertEquals(rejected.status, 429);

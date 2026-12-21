@@ -67,6 +67,57 @@ export const THEME_ERROR_PALETTES = ['orange', 'crimson', 'magenta'] as const;
 /** Error color palette accepted by `generateBrandTheme` and `ui:theme --errors`. */
 export type ThemeErrorPalette = typeof THEME_ERROR_PALETTES[number];
 
+/** Corner-radius scale accepted by `generateBrandTheme`, `ui:theme`, and theme codes. */
+export const THEME_CORNER_PRESETS = ['sharp', 'small', 'medium', 'large', 'round'] as const;
+
+/** Corner-radius scale for `--corners`, `--card-corners`, `--button-corners`, and `--field-corners`. */
+export type ThemeCornerPreset = typeof THEME_CORNER_PRESETS[number];
+
+/** Density levels accepted by `generateBrandTheme`, `ui:theme --density`, and theme codes. */
+export const THEME_DENSITY_PRESETS = [
+  'dense',
+  'compact',
+  'comfortable',
+  'chunky',
+  'airy',
+] as const;
+
+/** Density level for heights, paddings, and gaps. */
+export type ThemeDensityPreset = typeof THEME_DENSITY_PRESETS[number];
+
+/** Shadow styles accepted by `generateBrandTheme`, `ui:theme --shadows`, and theme codes. */
+export const THEME_SHADOW_PRESETS = [
+  'none',
+  'menus',
+  'soft',
+  'float',
+  'deep',
+  'offset',
+  'block',
+] as const;
+
+/** Shadow style for cards, controls, menus, and floating top bars. */
+export type ThemeShadowPreset = typeof THEME_SHADOW_PRESETS[number];
+
+/** Border-width presets accepted by `generateBrandTheme`, `ui:theme --borders`, and theme codes. */
+export const THEME_BORDER_PRESETS = ['thin', 'medium', 'thick'] as const;
+
+/** Border-width preset (`thin`: 1px, `medium`: 1.5px, `thick`: 2px). */
+export type ThemeBorderPreset = typeof THEME_BORDER_PRESETS[number];
+
+/** Line-contrast presets accepted by `generateBrandTheme`, `ui:theme --lines`, and theme codes. */
+export const THEME_LINE_PRESETS = ['quiet', 'clear', 'ink'] as const;
+
+/** Line-contrast preset for card borders and structural rules. */
+export type ThemeLinePreset = typeof THEME_LINE_PRESETS[number];
+
+/** Map legacy `--radius` names (`sharp`, `default`, `soft`) to canonical `--corners` names. */
+export function radiusToCorners(radius: BrandRadiusPreset): ThemeCornerPreset {
+  if (radius === 'default') return 'medium';
+  if (radius === 'soft') return 'large';
+  return 'sharp';
+}
+
 /** Delimiter opening the brand-knob override section in `assets/tokens.css`. */
 export const BRAND_THEME_START_MARKER = '/* netscript:brand-theme:start */';
 
@@ -176,8 +227,24 @@ export interface BrandThemeInput {
   readonly topbar?: ThemeAreaSurface;
   /** Optional hue for error and destructive roles (`orange`, `crimson`, or `magenta`). */
   readonly errors?: ThemeErrorPalette;
-  /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
+  /** Optional corner-radius scale (`sharp`, `default`, or `soft`). Alias of `corners`. */
   readonly radius?: BrandRadiusPreset;
+  /** Optional corner-radius scale for every corner role. Cannot be combined with `radius`. */
+  readonly corners?: ThemeCornerPreset;
+  /** Optional corner-radius scale for cards, dialogs, sheets, and menus. Wins over `corners`. */
+  readonly cardCorners?: ThemeCornerPreset;
+  /** Optional corner-radius scale for buttons, navigation items, tabs, and badges. Wins over `corners`. */
+  readonly buttonCorners?: ThemeCornerPreset;
+  /** Optional corner-radius scale for inputs, selects, and text areas. Wins over `corners`. */
+  readonly fieldCorners?: ThemeCornerPreset;
+  /** Optional density preset (`dense`, `compact`, `comfortable`, `chunky`, or `airy`). */
+  readonly density?: ThemeDensityPreset;
+  /** Optional shadow style (`none`, `menus`, `soft`, `float`, `deep`, `offset`, or `block`). */
+  readonly shadows?: ThemeShadowPreset;
+  /** Optional border width (`thin`, `medium`, or `thick`). */
+  readonly borders?: ThemeBorderPreset;
+  /** Optional contrast of card borders and rules (`quiet`, `clear`, or `ink`). */
+  readonly lines?: ThemeLinePreset;
   /** Optional sans-serif brand font family or CSS font stack (outside the catalog). */
   readonly font?: string;
   /** Optional catalog font id for body copy (`--body`). Cannot be combined with `font`. */
@@ -246,6 +313,22 @@ export interface BrandThemeResult {
   readonly suggestedErrors?: ThemeErrorPalette;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;
+  /** Applied corner-radius scale, when `--corners` or `--radius` was provided. */
+  readonly corners?: ThemeCornerPreset;
+  /** Applied card corner-radius scale, when `--card-corners` was provided. */
+  readonly cardCorners?: ThemeCornerPreset;
+  /** Applied button corner-radius scale, when `--button-corners` was provided. */
+  readonly buttonCorners?: ThemeCornerPreset;
+  /** Applied field corner-radius scale, when `--field-corners` was provided. */
+  readonly fieldCorners?: ThemeCornerPreset;
+  /** Applied density preset, when `--density` was provided. */
+  readonly density?: ThemeDensityPreset;
+  /** Applied shadow style, when `--shadows` was provided. */
+  readonly shadows?: ThemeShadowPreset;
+  /** Applied border width preset, when `--borders` was provided. */
+  readonly borders?: ThemeBorderPreset;
+  /** Applied line contrast preset, when `--lines` was provided. */
+  readonly lines?: ThemeLinePreset;
   /** Normalized sans-serif font stack, when `--font` was provided. */
   readonly font?: string;
   /** Applied catalog font id for body copy, when `--body` was provided. */
@@ -293,6 +376,8 @@ export interface RebuiltTokensPreserveResult {
   readonly preserved: boolean;
   /** The stylesheet addresses of the fonts that the preserved brand block chose from the catalog. */
   readonly fontImports?: readonly string[];
+  /** The density that the preserved brand block sets. */
+  readonly density?: ThemeDensityPreset;
   /** Actionable explanation when `ok` is false and `--force` is required to overwrite. */
   readonly reason?: string;
 }

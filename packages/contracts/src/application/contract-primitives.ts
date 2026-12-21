@@ -2,12 +2,10 @@ import { oc } from '@orpc/contract';
 import type {
   AnySchema,
   ContractBuilder,
-  ContractProcedureBuilderWithInputOutput,
-  ContractProcedureBuilderWithOutput,
+  ContractBuilderWithInputOutput,
+  ContractBuilderWithOutput,
   MergedErrorMap,
-  Schema,
 } from '@orpc/contract';
-import type { NetScriptProcedureMeta } from '../domain/procedure-meta.ts';
 import type { ContractObjectSchema } from '../domain/schema-types.ts';
 import type {
   ForbiddenError,
@@ -105,14 +103,6 @@ export const commonErrorMap: CommonErrorMap = {
 };
 
 /**
- * Metadata carried by {@link baseContract} and every route derived from it.
- *
- * The empty-record intersection is the exact public type produced by oRPC's metadata initializer.
- * NetScript owns {@link NetScriptProcedureMeta}; the upstream representation is not re-exported.
- */
-export type BaseContractMeta = NetScriptProcedureMeta & Record<never, never>;
-
-/**
  * NetScript-owned error map carried by every route built from {@link baseContract}.
  *
  * `baseContract` applies `.errors(...)`, so each route's error map is the base vocabulary merged
@@ -125,13 +115,12 @@ export type BaseContractErrors = MergedErrorMap<Record<never, never>, CommonErro
 /**
  * Common oRPC contract primitive with NetScript's standard error map applied.
  *
- * Built with the real oRPC **contract** builder (`oc`), initialized with the
- * NetScript-owned {@link BaseContractMeta}, and wired to NetScript's standard error map. Its error
+ * Built with the real oRPC **contract** builder (`oc`), wired to NetScript's standard error map. Its error
  * codes, HTTP statuses, message literals, and data schemas form the stable compatibility contract.
  * Because the internal map uses real Zod schemas,
  * `oc.errors(...)` type-checks with no cast — the builder's `~orpc` marker is genuinely typed rather
  * than erased to `any`. Every route composed from this value
- * (`baseContract.route(...).input(...).output(...)`) therefore carries its precise metadata,
+ * (`baseContract.meta(routeMeta(...)).input(...).output(...)`) therefore carries its precise metadata,
  * input/output schemas, and error map through to `implement<typeof contract>()`, so handler bodies
  * are type-checked against the contract.
  *
@@ -142,22 +131,17 @@ export type BaseContractErrors = MergedErrorMap<Record<never, never>, CommonErro
  *
  * @example
  * ```typescript
- * import { baseContract } from '@netscript/contracts';
+ * import { accessMeta, routeMeta, baseContract } from '@netscript/contracts';
  * import { z } from 'zod';
  *
  * export const listItems = baseContract
- *   .route({ method: 'GET', path: '/items' })
- *   .meta({ access: { authentication: 'required' } })
+ *   .meta(routeMeta({ method: 'GET', path: '/items' }))
+ *   .meta(accessMeta({ authentication: 'required' }))
  *   .input(z.object({ limit: z.number() }))
  *   .output(z.object({ items: z.array(z.unknown()) }));
  * ```
  */
-export const baseContract: ContractBuilder<
-  Schema<unknown, unknown>,
-  Schema<unknown, unknown>,
-  BaseContractErrors,
-  BaseContractMeta
-> = oc.$meta<NetScriptProcedureMeta>({}).errors(commonErrorMap);
+export const baseContract: ContractBuilder<BaseContractErrors> = oc.errors(commonErrorMap);
 
 /**
  * Concrete type of {@link baseContract} — the real oRPC contract builder with
@@ -169,7 +153,7 @@ export type BaseContract = typeof baseContract;
 
 /**
  * Sound type of a route built via
- * `baseContract.route(...).input(TIn).output(TOut)`.
+ * `baseContract.meta(routeMeta(...)).input(TIn).output(TOut)`.
  *
  * Parameterized on the input and output schemas so `typeof <inputConst>` and
  * `typeof <outputConst>` (each an explicitly-annotated Zod schema) flow through
@@ -179,7 +163,7 @@ export type BaseContract = typeof baseContract;
  *
  * @example
  * ```typescript
- * import { baseContract, type BaseContractRoute } from '@netscript/contracts';
+ * import { routeMeta, baseContract, type BaseContractRoute } from '@netscript/contracts';
  * import { z } from 'zod';
  *
  * const InputSchema = z.object({ id: z.string() });
@@ -187,43 +171,40 @@ export type BaseContract = typeof baseContract;
  *
  * const getItem: BaseContractRoute<typeof InputSchema, typeof OutputSchema> =
  *   baseContract
- *     .route({ method: 'GET', path: '/items/{id}' })
+ *     .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
  *     .input(InputSchema)
  *     .output(OutputSchema);
  * ```
  */
 export type BaseContractRoute<TIn extends AnySchema, TOut extends AnySchema> =
-  ContractProcedureBuilderWithInputOutput<
+  ContractBuilderWithInputOutput<
     TIn,
     TOut,
-    BaseContractErrors,
-    BaseContractMeta
+    BaseContractErrors
   >;
 
 /**
  * Sound type of an output-only route built via
- * `baseContract.route(...).output(TOut)` (no `.input(...)`).
+ * `baseContract.meta(routeMeta(...)).output(TOut)` (no `.input(...)`).
  *
- * The input schema defaults to the open `Schema<unknown, unknown>` the builder
+ * The input schema defaults to the initial `Schema<void, unknown>` the builder
  * carries before `.input(...)` is applied. This is the sound annotation for
  * routes that declare only an output schema (for example plugin `status` and
  * `health` routes); it superseded the former erasing procedure alias.
  *
  * @example
  * ```typescript
- * import { baseContract, type BaseContractOutputRoute } from '@netscript/contracts';
+ * import { routeMeta, baseContract, type BaseContractOutputRoute } from '@netscript/contracts';
  * import { z } from 'zod';
  *
  * const StatusSchema = z.object({ status: z.literal('ready') });
  *
  * const status: BaseContractOutputRoute<typeof StatusSchema> = baseContract
- *   .route({ method: 'GET', path: '/status' })
+ *   .meta(routeMeta({ method: 'GET', path: '/status' }))
  *   .output(StatusSchema);
  * ```
  */
-export type BaseContractOutputRoute<TOut extends AnySchema> = ContractProcedureBuilderWithOutput<
-  Schema<unknown, unknown>,
+export type BaseContractOutputRoute<TOut extends AnySchema> = ContractBuilderWithOutput<
   TOut,
-  BaseContractErrors,
-  BaseContractMeta
+  BaseContractErrors
 >;

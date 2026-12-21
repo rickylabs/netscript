@@ -69,15 +69,15 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-notifications-core": [".","./channels","./contract","./contracts/v1","./devtools","./discovery","./domain/delivery","./domain/target","./kv","./ports/providers","./ports/security","./ports/stores","./postgres","./sdk","./sdk/browser-push","./server","./testing"],
 
-  "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./services","./streams","./streams/server"],
+  "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
   "@netscript/plugin-sagas-core": [".","./abstracts","./adapters","./agent","./builders","./config","./contracts/v1","./discovery","./domain","./integration/commands","./integration/publisher","./integration/workers","./middleware","./ports","./presets","./runtime","./stores","./stores/backends","./streams","./telemetry","./testing","./transports"],
 
   "@netscript/plugin-streams": [".","./adapter-cli","./aspire","./cli","./e2e","./scaffold","./service","./services"],
 
-  "@netscript/plugin-streams-core": [".","./admin","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
+  "@netscript/plugin-streams-core": [".","./admin","./config","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
 
-  "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./plugin","./public","./runtime","./scaffold","./services","./streams","./streams/server"],
+  "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
   "@netscript/plugin-triggers-core": [".","./adapters","./builders","./config","./contracts/v1","./discovery","./domain","./ports","./public","./runtime","./stores","./telemetry","./testing"],
 
@@ -95,7 +95,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/runtime-config": ["."],
 
-  "@netscript/sdk": [".","./auto-update","./cache","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
+  "@netscript/sdk": [".","./auto-update","./cache","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./query-client/hydration","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
 
   "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./http","./internal-credential","./rate-limit","./rpc-path"],
 

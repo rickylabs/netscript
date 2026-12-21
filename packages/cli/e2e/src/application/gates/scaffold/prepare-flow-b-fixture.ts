@@ -64,14 +64,21 @@ const publishedImports = {
 const rootCatalog = (JSON.parse(
   await Deno.readTextFile(new URL('../../../../../../../deno.json', import.meta.url)),
 ) as { readonly catalog: Readonly<Record<string, string>> }).catalog;
+// Hono and its route helper must use the same internal match-result symbol.
+const telemetryImports = (JSON.parse(
+  await Deno.readTextFile(
+    new URL('../../../../../../../packages/telemetry/deno.json', import.meta.url),
+  ),
+) as { readonly imports: Readonly<Record<string, string>> }).imports;
 const sharedNpmImports = {
-  '@hono/otel': 'jsr:@hono/otel@^1.4.0',
-  '@opentelemetry/api': 'npm:@opentelemetry/api@^1.9.1',
-  '@opentelemetry/instrumentation': 'npm:@opentelemetry/instrumentation@0.223.2',
+  'hono': telemetryImports.hono,
+  'hono/route': telemetryImports['hono/route'],
+  '@opentelemetry/api': 'npm:@opentelemetry/api@^1.10.0',
+  '@opentelemetry/instrumentation': 'npm:@opentelemetry/instrumentation@0.302.0',
   '@opentelemetry/semantic-conventions': 'npm:@opentelemetry/semantic-conventions@1.45.0',
   '@orpc/client': `npm:@orpc/client@${rootCatalog['@orpc/client']}`,
   '@orpc/contract': `npm:@orpc/contract@${rootCatalog['@orpc/contract']}`,
-  '@orpc/otel': `npm:@orpc/otel@${rootCatalog['@orpc/otel']}`,
+  '@orpc/opentelemetry': `npm:@orpc/opentelemetry@${rootCatalog['@orpc/opentelemetry']}`,
   '@saga-bus/core': 'npm:@saga-bus/core@^0.2.2',
   '@tanstack/db': 'npm:@tanstack/db@0.15.2',
   'ioredis': 'npm:ioredis@^5.11.1',
@@ -239,7 +246,7 @@ export default flowBCompensationSaga;
 );
 const flowBJob = await Deno.readTextFile(flowBJobPath);
 const callbackImports = [
-  "import { UsersV1 } from '../../contracts/versions/v1/users.contract.ts';",
+  "import { UsersContractV1 } from '../../contracts/versions/v1/users.contract.ts';",
   "import { createServiceClient } from '@netscript/sdk/client';",
   "import { createSagaPublisher } from '@netscript/plugin-sagas/runtime';",
   "import type { SagaCorrelationKey } from '@netscript/plugin-sagas-core/domain';",
@@ -250,7 +257,7 @@ const callbackBody = [
   '  const flowBCorrelationId = context.correlationId ?? context.id;',
   "  await Deno.writeTextFile('.netscript/e2e/flow-b-correlation-id', flowBCorrelationId);",
   '  const channelClient = createServiceClient({',
-  '    contract: UsersV1,',
+  '    contract: UsersContractV1,',
   "    serviceName: 'users',",
   "    routerName: 'users',",
   '  });',

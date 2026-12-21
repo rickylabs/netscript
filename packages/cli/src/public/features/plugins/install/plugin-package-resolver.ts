@@ -100,3 +100,12 @@ function toResolvedPackageSpec(
     alias,
   };
 }
+
+/** Resolve an official alias or JSR package to its default workspace directory. */
+export function defaultPluginName(spec: string): string {
+  const name = spec.trim();
+  return Object.hasOwn(BARE_PLUGIN_PACKAGE_ALIASES, name.toLowerCase()) ||
+      name.startsWith('@') || name.startsWith('jsr:')
+    ? resolvePluginPackageSpec(name).packageName.replace(/^plugin-/, '')
+    : name;
+}

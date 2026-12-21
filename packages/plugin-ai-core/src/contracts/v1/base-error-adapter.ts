@@ -7,7 +7,7 @@
 import type { AnySchema, ErrorMap } from '@orpc/contract';
 import type { BasePluginErrorDefinition } from '@netscript/plugin/contract-base';
 
-type ContractErrorDefinition = NonNullable<ErrorMap[keyof ErrorMap]>;
+type ContractErrorDefinition = NonNullable<ErrorMap[keyof ErrorMap]> & { readonly status: number };
 
 function isRecord(value: unknown): value is Record<PropertyKey, unknown> {
   return value !== null && typeof value === 'object';

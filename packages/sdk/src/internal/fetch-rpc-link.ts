@@ -4,24 +4,32 @@
  * @module
  */
 
+import { listenAbort, runWithSignal } from '@orpc/shared';
 import type { ClientOptions } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import { ClientRetryPlugin, type ClientRetryPluginContext } from '@orpc/client/plugins';
+import {
+  CookieJar,
+  CookieJarLinkPlugin,
+  RequestCompressionLinkPlugin,
+  RetryAfterLinkPlugin,
+  RetryLinkPlugin,
+  type RetryLinkPluginContext,
+} from '@orpc/client/plugins';
 import { SpanNames } from '@netscript/telemetry/attributes';
 import { contextWithSpan, injectContext } from '@netscript/telemetry/context';
 import { getTracer, SpanKind, withSpan } from '@netscript/telemetry/tracer';
 import type { PreparedSdkClientCall } from './client-contributions/adapter-ports.ts';
 import {
-  stableV1PreparedCall,
-  type StableV1TransportContext,
-} from './client-contributions/stable-v1-adapter.ts';
+  orpcPreparedCall,
+  type OrpcTransportContext,
+} from './client-contributions/orpc-adapter.ts';
 import { createPartitionedDedupePlugin } from './partitioned-dedupe-plugin.ts';
-import type { ResolvedCallTransportPolicy, ResolvedTransportPolicy } from './transport-policy.ts';
+import type { ResolvedTransportPolicy } from './transport-policy.ts';
 import type { ClientLinkPort } from '../ports/client-link-factory.ts';
 
 type FetchRpcRuntimeClientContext =
-  & StableV1TransportContext<object>
-  & ClientRetryPluginContext;
+  & OrpcTransportContext<object>
+  & RetryLinkPluginContext;
 
 type FetchRpcRuntimeClientOptions = ClientOptions<FetchRpcRuntimeClientContext> & {
   readonly preparedCall?: PreparedSdkClientCall<object>;
@@ -59,22 +67,11 @@ function preparedCallFromOptions(
     readonly preparedCall?: PreparedSdkClientCall<object>;
   }>,
 ): PreparedSdkClientCall<object> {
-  const prepared = options.preparedCall ?? options.context?.[stableV1PreparedCall];
+  const prepared = options.preparedCall ?? options.context?.[orpcPreparedCall];
   if (prepared === undefined) {
     throw new TypeError('SDK Fetch RPC transport requires a resolved logical call');
   }
   return prepared;
-}
-
-function stableV1CodecMethod(
-  policy: ResolvedTransportPolicy,
-  call: ResolvedCallTransportPolicy,
-): 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' {
-  // Stable v1's declaration is narrower than Fetch's method space; the owned policy validates the
-  // actual NetScript method before this adapter invokes the codec callback.
-  const opaquePolicy: object = policy;
-  const method = Reflect.get(opaquePolicy, 'method');
-  return Reflect.apply(method, policy, [call]);
 }
 
 function resolveFetchRequestUrl(input: string | URL | Request): string {
@@ -118,9 +115,8 @@ function invokeTransportFetch(
 /**
  * Create the traced Fetch callback installed on oRPC's `RPCLink`.
  *
- * Accepts `string | URL | Request` inputs and merges `init?.headers` so both oRPC v1
- * (`Request`) and oRPC v2 (`string` URL + `init.headers`) preserve contributed and content-type
- * headers before W3C trace injection.
+ * Merge Fetch headers before W3C trace injection. oRPC passes a URL string and
+ * `init.headers`. Custom transports may also supply a Request.
  */
 export function createTracedRpcFetch(
   options: TracedRpcFetchOptions,
@@ -143,6 +139,11 @@ export function createTracedRpcFetch(
           for (const [key, value] of Object.entries(injected)) {
             headers.set(key, value);
           }
+        } else {
+          // The upstream tracing plugin can inject these before invoking fetch.
+          headers.delete('traceparent');
+          headers.delete('tracestate');
+          headers.delete('baggage');
         }
         // Disallow redirects on RPC calls so contributed credentials and trace headers cannot leak
         // across origins; placed after `...init` so upstream init options cannot override it.
@@ -151,16 +152,19 @@ export function createTracedRpcFetch(
           headers,
           redirect: 'error',
         };
-        const preparedCall = context?.[stableV1PreparedCall];
+        const preparedCall = context?.[orpcPreparedCall];
         const resolvedCache = context?.cache ?? preparedCall?.call.transportPolicy.cache;
-        if (context?.cache !== undefined) {
+        if (preparedCall?.call.transportPolicy.cookieScope) {
+          nextInit.cache = 'no-store';
+        } else if (context?.cache !== undefined) {
           nextInit.cache = context.cache;
         } else if (resolvedCache !== undefined && resolvedCache !== 'default') {
           nextInit.cache = resolvedCache;
         } else if ('cache' in nextInit && nextInit.cache === undefined) {
           delete nextInit.cache;
         }
-        const resolvedSignal = context?.signal ?? preparedCall?.call.signal;
+        // The prepared signal combines the caller's signal with any configured deadline.
+        const resolvedSignal = preparedCall?.call.signal ?? context?.signal;
         if (resolvedSignal !== undefined) {
           nextInit.signal = resolvedSignal;
         } else if ('signal' in nextInit && nextInit.signal === undefined) {
@@ -191,7 +195,7 @@ export function createFetchRpcClientLink({
   getTraceHeaders,
   fetch: transportFetch,
 }: FetchRpcClientLinkOptions): ClientLinkPort<
-  StableV1TransportContext<object>,
+  OrpcTransportContext<object>,
   PreparedSdkClientCall<object>
 > {
   const tracedFetch = createTracedRpcFetch({
@@ -200,24 +204,35 @@ export function createFetchRpcClientLink({
     transportFetch,
   });
 
+  const retry = transportPolicy.retryAfter;
+  const jars = new WeakMap<object, Map<string, CookieJar>>();
+  // beta.55 retries before decoding a lazy response. Only discard the body
+  // once the next attempt starts, since the last response belongs to the codec.
+  interface RetryAttempt {
+    started?: number;
+    pending?: ReadableStream;
+  }
+  const active = new WeakMap<PreparedSdkClientCall<object>, RetryAttempt>();
   const link: unknown = new RPCLink<FetchRpcRuntimeClientContext>({
     // Resolve lazily from the logical epoch descriptor rather than touching env at import time.
-    url: (options: FetchRpcRuntimeClientOptions) => {
-      const prepared = preparedCallFromOptions(options);
-      return new URL(prepared.call.transport.rpcPath, prepared.call.transport.origin).toString();
+    origin: (options) => preparedCallFromOptions(options).call.transport.origin.origin,
+    url: (options) => {
+      const { rpcPath } = preparedCallFromOptions(options).call.transport;
+      if (!rpcPath.startsWith('/')) throw new TypeError('RPC path must start with a slash');
+      return `/${rpcPath.slice(1)}`;
     },
-    method: (options: FetchRpcRuntimeClientOptions) =>
-      stableV1CodecMethod(
-        transportPolicy,
-        preparedCallFromOptions(options).call.transportPolicy,
-      ),
+    method: (options) =>
+      transportPolicy.method(preparedCallFromOptions(options).call.transportPolicy),
     fallbackMethod: transportPolicy.fallbackMethod,
-    maxUrlLength: transportPolicy.maxUrlLength,
+    // The v2 codec measures the relative URL. Our budget covers the entire URL.
+    maxUrlLength: (options) =>
+      transportPolicy.maxUrlLength -
+      preparedCallFromOptions(options).call.transport.origin.origin.length,
     headers: (options: FetchRpcRuntimeClientOptions) => {
       const prepared = preparedCallFromOptions(options);
       const headers: Record<string, string> = {
         ...prepared.contributedHeaders.values,
-        'Content-Type': 'application/json',
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
       };
 
       if (propagateTraceContext) {
@@ -235,21 +250,110 @@ export function createFetchRpcClientLink({
       return headers;
     },
     plugins: [
-      new ClientRetryPlugin<FetchRpcRuntimeClientContext>({
+      new RetryLinkPlugin<FetchRpcRuntimeClientContext>({
         default: {
           retry: 0,
         },
       }),
+      ...(transportPolicy.cookieJar
+        ? [
+          new CookieJarLinkPlugin<FetchRpcRuntimeClientContext>({
+            origin: (options) => preparedCallFromOptions(options).call.transport.origin.origin,
+            jar(options) {
+              const { transportPolicy, transport } = preparedCallFromOptions(options).call;
+              const scope = transportPolicy.cookieScope;
+              if (!scope) throw new TypeError('HTTP cookie jar requires an incoming request');
+              const stores = jars.get(scope) ?? new Map<string, CookieJar>();
+              jars.set(scope, stores);
+              const origin = transport.origin.origin;
+              const jar = stores.get(origin) ?? new CookieJar();
+              stores.set(origin, jar);
+              return jar;
+            },
+          }),
+        ]
+        : []),
+      ...(retry
+        ? [
+          new RetryAfterLinkPlugin<FetchRpcRuntimeClientContext>({
+            maxAttempts: retry.maxAttempts,
+            timeout(_response, options) {
+              const prepared = preparedCallFromOptions(options);
+              const deadline = prepared.call.deadline;
+              const started = active.get(prepared)?.started;
+              // The plugin compares its own elapsed transport time plus the proposed wait.
+              return deadline === undefined || started === undefined
+                ? retry.maxWaitMs
+                : Math.min(retry.maxWaitMs, deadline - started);
+            },
+            shouldRetry(response, options) {
+              // An explicit per-call retry policy owns the attempt count.
+              return options.request.method === 'GET' &&
+                preparedCallFromOptions(options).call.context.retry === undefined &&
+                (response.status === 429 || response.status === 503);
+            },
+          }),
+        ]
+        : []),
+      ...(transportPolicy.requestCompression
+        ? [
+          new RequestCompressionLinkPlugin<FetchRpcRuntimeClientContext>(
+            transportPolicy.requestCompression,
+          ),
+        ]
+        : []),
       createPartitionedDedupePlugin({
         transportPolicy,
         resolvePreparedCall: preparedCallFromOptions,
       }),
     ],
-    fetch: (request, init, meta) => tracedFetch(request, init, meta),
+    async fetch(request, init, meta) {
+      if (!retry) return await tracedFetch(request, init, meta);
+      const prepared = preparedCallFromOptions(meta);
+      const attempt = active.get(prepared);
+      if (!attempt) return await tracedFetch(request, init, meta);
+      attempt.started ??= Date.now();
+      const previous = attempt.pending;
+      attempt.pending = undefined;
+      if (previous && !previous.locked) {
+        previous.cancel().catch(() => {});
+      }
+      const response = await tracedFetch(request, init, meta);
+      if ((response.status === 429 || response.status === 503) && response.body) {
+        if (prepared.call.signal?.aborted) {
+          response.body.cancel(prepared.call.signal.reason).catch(() => {});
+          throw prepared.call.signal.reason;
+        }
+        attempt.pending = response.body;
+      }
+      return response;
+    },
   });
 
-  return link as ClientLinkPort<
-    StableV1TransportContext<object>,
+  const raw = link as ClientLinkPort<
+    OrpcTransportContext<object>,
     PreparedSdkClientCall<object>
   >;
+  if (!retry) return raw;
+  return {
+    async call(path, input, options) {
+      const prepared = preparedCallFromOptions({ preparedCall: options.preparedCall });
+      const { signal } = prepared.call;
+      const attempt: RetryAttempt = {};
+      active.set(prepared, attempt);
+      // beta.55 returns the last 429/503 if its sleep is aborted. Preserve
+      // the caller's reason and release the unread body before decoding.
+      const unlisten = listenAbort(signal, (reason) => {
+        if (attempt.pending && !attempt.pending.locked) {
+          attempt.pending.cancel(reason).catch(() => {});
+        }
+      });
+      try {
+        return await runWithSignal(signal, () => raw.call(path, input, options));
+      } finally {
+        unlisten();
+        active.delete(prepared);
+      }
+    },
+  };
 }

@@ -1,11 +1,12 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
-import { context, INVALID_SPAN_CONTEXT, ROOT_CONTEXT, trace } from '@opentelemetry/api';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
-import { getGlobalOtelConfig, setGlobalOtelConfig } from '@orpc/shared';
+import { context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
+import { getTracer, setTracer } from '@orpc/shared';
+import type { GenericHandlerOptions } from '../../src/orpc/_types.ts';
 import { TracingPlugin } from '../../orpc.ts';
 
 Deno.test('mixed-mode oRPC bypass preserves explicit parents and never ends the caller', async () => {
-  const previous = getGlobalOtelConfig();
+  const previous = getTracer();
   const manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
   const other = trace.setSpanContext(ROOT_CONTEXT, {
@@ -21,43 +22,37 @@ Deno.test('mixed-mode oRPC bypass preserves explicit parents and never ends the 
   });
   try {
     new TracingPlugin({ activeSpanProvider: () => undefined }).init({});
-    const handler = new TracingPlugin({
+    const parent = context.with(other, () => getTracer()!.getActiveSpan());
+    const handler: GenericHandlerOptions = {};
+    new TracingPlugin({
       traceDetail: 'compact',
       activeSpanProvider: () => undefined,
-    }).init({});
+    }).init(handler);
     await context.with(local, () =>
-      handler.rootInterceptors![0]!({
+      handler.routingInterceptors![0]!({
         next: async () => {
-          const bypass = getGlobalOtelConfig()!.tracer;
+          const bypass = getTracer()!;
           const active = trace.getActiveSpan()!;
-          const explicit = trace.getSpan(other)!;
-          assertEquals(bypass.startSpan('x', {}, other).spanContext(), explicit.spanContext());
-          await bypass.startActiveSpan('x', {}, other, async (s) => {
+          assertEquals(bypass.getActiveSpan(), undefined);
+          const ignored = bypass.startSpan('x');
+          ignored.updateName('ignored');
+          ignored.end();
+          await bypass.startActiveSpan('x', parent, async (span) => {
             await Promise.resolve();
-            assertStrictEquals(trace.getActiveSpan(), explicit);
-            assertEquals(s.spanContext(), explicit.spanContext());
-            assertStrictEquals(getGlobalOtelConfig()!.tracer, bypass);
+            assertStrictEquals(trace.getActiveSpan(), trace.getSpan(other));
+            assertStrictEquals(span, ignored);
+            assertEquals(getTracer()!.getActiveSpan(), undefined);
           });
           assertStrictEquals(trace.getActiveSpan(), active);
-          assertEquals(
-            bypass.startSpan('root', { root: true }, other).spanContext(),
-            INVALID_SPAN_CONTEXT,
-          );
-          bypass.startActiveSpan('root', { root: true }, other, (s) => {
-            assertEquals(s.spanContext(), INVALID_SPAN_CONTEXT);
-            assertEquals(trace.getActiveSpan(), undefined);
+          await bypass.startActiveSpan('y', undefined, async (span) => {
+            await Promise.resolve();
+            assertStrictEquals(trace.getActiveSpan(), active);
+            assertStrictEquals(span, ignored);
           });
-          assertStrictEquals(trace.getActiveSpan(), active);
-          bypass.startActiveSpan('x', (s) => assertEquals(s.spanContext(), active.spanContext()));
-          bypass.startActiveSpan(
-            'x',
-            {},
-            (s) => assertEquals(s.spanContext(), active.spanContext()),
-          );
         },
       }));
   } finally {
-    setGlobalOtelConfig(previous);
+    setTracer(previous);
     context.disable();
     manager.disable();
   }

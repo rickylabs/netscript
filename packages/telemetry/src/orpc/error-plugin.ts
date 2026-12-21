@@ -15,7 +15,7 @@
  */
 
 import { readRuntimeEnv } from '../config/runtime-env.ts';
-import { ORPCError } from '@orpc/client';
+import { ORPCError, TimeoutError } from '@orpc/client';
 import type { ValidationError } from '@orpc/contract';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
@@ -179,6 +179,7 @@ function classifyErrorWithStatus(
 ): ErrorClassification {
   const err = error as Error & { code?: string; status?: number };
 
+  if (error instanceof TimeoutError) return 'transient';
   const provider = prismaFailure(err);
   if (provider) return provider.status < 500 ? 'client' : 'server';
 
@@ -252,6 +253,9 @@ function resolveFailure(
   error: Error & { code?: string; status?: number },
   errorStatusMap?: Readonly<Record<string, number>>,
 ) {
+  if (error instanceof TimeoutError) {
+    return { code: 'GATEWAY_TIMEOUT', status: 504, message: 'Request timed out' };
+  }
   return prismaFailure(error) ?? {
     code: error.code || 'INTERNAL_SERVER_ERROR',
     status: resolveErrorHttpStatus(error, errorStatusMap) ?? 500,
@@ -264,13 +268,11 @@ function toORPCError(
   exposeInternal: boolean,
   { code, status, message }: ReturnType<typeof resolveFailure>,
 ): ORPCError<string, unknown> {
-  if (error instanceof ORPCError && isValidErrorHttpStatus(error.status)) return error;
+  if (error instanceof ORPCError && (error.defined || exposeInternal || status < 500)) return error;
   return new ORPCError(code, {
-    ...(error instanceof ORPCError ? { defined: error.defined } : {}),
-    status,
     message: !exposeInternal && status >= 500 ? 'Internal server error' : message ?? error.message,
     data: error.data,
-    cause: error.cause,
+    cause: error instanceof TimeoutError ? error : error.cause,
   });
 }
 
@@ -328,9 +330,9 @@ export class ErrorHandlingPlugin {
   readonly name: string = 'netscript-error-handling';
 
   /**
-   * Initialize before LoggingPlugin (900) even if callers register the logger first.
+   * Initialize before LoggingPlugin even if callers register the logger first.
    */
-  order = 890;
+  readonly before: readonly string[] = ['netscript-logging'];
 
   /**
    * Create an oRPC error handling plugin.
@@ -353,7 +355,8 @@ export class ErrorHandlingPlugin {
   /**
    * Initialize the plugin by adding interceptors to the handler options.
    */
-  init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
+  init<T extends object>(options: T): T {
+    const handlerOptions: GenericHandlerOptions = options;
     const {
       serviceName,
       logger: customLogger,
@@ -447,7 +450,7 @@ export class ErrorHandlingPlugin {
       }
     });
 
-    return handlerOptions;
+    return options;
   }
 }
 

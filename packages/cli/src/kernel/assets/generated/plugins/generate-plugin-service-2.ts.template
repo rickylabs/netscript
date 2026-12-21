@@ -5,6 +5,7 @@
  * plugin author to implement.
  */
 
+import { routeMeta } from '@netscript/contracts';
 import { os } from '@orpc/server';
 import { v1 } from '{{__slot1__}}';
 
@@ -22,7 +23,7 @@ export const {{__slot2__}}V1 = {
 };
 
 export const router = os.router({
-  v1: os.prefix('/v1').router({
+  v1: os.meta(routeMeta({ prefix: '/v1' })).router({
     // deno-lint-ignore no-explicit-any
     {{__slot6__}}: {{__slot7__}}V1 as any,
   }),

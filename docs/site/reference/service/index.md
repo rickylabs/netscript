@@ -86,6 +86,31 @@ const postResponse = await app.fetch(
 
 ## RPC, OpenAPI, and docs handlers
 
+### HEAD and compression
+
+A HEAD request to a GET procedure returns the status and headers without the body. An explicit
+OpenAPI HEAD route takes precedence. Native RPC callers still send `X-NetScript-RPC-Protocol`.
+Setting `allowGetRpc: false` disables the corresponding HEAD fallback on RPC.
+
+Enable `responseCompression: { threshold: 1024 }` on `withRPC()` to negotiate gzip or deflate
+for unary JSON responses of at least 1024 bytes. The handlers leave event streams uncompressed.
+Compression defaults to off. Keep it off on responses that mix secrets and attacker-controlled
+text. Observing changes in compressed size can reveal secrets in a BREACH attack.
+
+To accept compressed requests, set `requestCompression: { maxBodySize: 1048576 }` on the
+handler. This example limits the decoded body to one MiB. A separate `withBodyLimit()` still
+limits bytes received over the network. Enable decoding on the service before updating clients.
+
+### Procedure cancellation and timeouts
+
+The RPC and REST handlers synchronize the procedure signal with streaming responses. A client
+disconnect closes the stream. Cancelling a stream aborts its signal. Use `signalSync: false` to
+disable that behavior when another component owns cancellation.
+
+Set `timeout` on `withRPC()`, `createRPCHandler()` or `createOpenAPIHandler()` to bound the time
+until the procedure returns a result. Set `streamingTimeout` to limit the total lifetime of an open
+stream. Each option accepts whole milliseconds from 1 to 2147483647 and defaults to no deadline.
+
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
 | `createRPCHandler` | function | `function createRPCHandler<T extends ServiceRouter>(router: T, config?: RPCHandlerConfig): FetchHandler` | Creates an oRPC RPC handler for type-safe client communication. |
@@ -366,7 +391,7 @@ options: `StreamEndpointContract`, `StreamEndpointProtocol`, `StreamEndpointClie
 `@netscript/service/auth` is provider-agnostic. `.withAuthn()` turns a request into the
 service-owned `Principal`; `.withAuthz()` decides whether that principal may invoke the matched
 procedure. The primary policy source is the procedure's own
-`.meta({ access: { authentication, authorization? } })` declaration:
+`.meta(accessMeta({ authentication, authorization? }))` declaration:
 
 ```ts
 import { createService } from '@netscript/service';
@@ -493,7 +518,7 @@ path falls under an RPC mount or alias or matches a REST procedure path. Binding
 
 ### Internal procedures and the internal service credential
 
-`.meta({ access: { audience: 'internal' } })` restricts a procedure to service-to-service callers
+`.meta(accessMeta({ audience: 'internal' }))` restricts a procedure to service-to-service callers
 of the same installation: workers, sagas and triggers presenting the internal service credential.
 Both contract authorizers enforce it on the RPC projection and on the OpenAPI projection, including
 oRPC's default OpenAPI path (`POST <apiPath>/<router>/<procedure>`) when the contract declares no

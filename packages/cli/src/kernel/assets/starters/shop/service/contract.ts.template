@@ -1,6 +1,6 @@
 /** Shop contract, version 1. It is the boundary between the shop service and its callers. */
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 
 const id = z.int32().positive();
@@ -391,7 +391,7 @@ const internal = { access: { authentication: 'required', audience: 'internal' } 
 
 export const ShopContractV1 = {
   health: {
-    check: baseContract.route({ method: 'GET', path: '/shop/health' }).meta(open).output(z.object({
+    check: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/health' })).meta(accessMeta(open.access)).output(z.object({
       status: z.enum(['healthy', 'unhealthy', 'degraded']),
       service: z.string(),
       version: z.string(),
@@ -401,18 +401,18 @@ export const ShopContractV1 = {
   },
   account: {
     /** Send a code by email. A new address gets an account with the first sign-in. */
-    requestCode: baseContract.route({ method: 'POST', path: '/shop/account/code' }).meta(open)
+    requestCode: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/account/code' })).meta(accessMeta(open.access))
       .input(z.object({ email: EmailSchema })).output(z.object({ expiresInMinutes: count })),
-    signIn: baseContract.route({ method: 'POST', path: '/shop/account/session' }).meta(open)
+    signIn: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/account/session' })).meta(accessMeta(open.access))
       .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
       .output(z.object({ accessToken: z.string(), expiresAt: z.iso.datetime() })),
-    signOut: baseContract.route({ method: 'DELETE', path: '/shop/account/session' }).meta(signedIn)
+    signOut: baseContract.meta(routeMeta({ method: 'DELETE', path: '/shop/account/session' })).meta(accessMeta(signedIn.access))
       .output(z.object({ signedOut: z.literal(true) })),
-    get: baseContract.route({ method: 'GET', path: '/shop/account' }).meta(signedIn)
+    get: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/account' })).meta(accessMeta(signedIn.access))
       .output(AccountSchema),
   },
   catalogue: {
-    list: baseContract.route({ method: 'GET', path: '/shop/catalogue' }).meta(open)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/catalogue' })).meta(accessMeta(open.access))
       .input(CatalogueInputSchema)
       .output(z.object({
         data: z.array(CatalogueProductSchema),
@@ -420,50 +420,50 @@ export const ShopContractV1 = {
         /** Every category of the shop, also when a filter is set. */
         categories: z.array(z.string()),
       })),
-    get: baseContract.route({ method: 'GET', path: '/shop/catalogue/{slug}' }).meta(open)
+    get: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/catalogue/{slug}' })).meta(accessMeta(open.access))
       .input(z.object({ slug: z.string().max(200) })).output(CatalogueProductSchema),
   },
   checkout: {
     /** The present prices of a cart. A variant that does not exist any more is left out. */
-    price: baseContract.route({ method: 'POST', path: '/shop/cart/price' }).meta(open)
+    price: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/cart/price' })).meta(accessMeta(open.access))
       .input(z.object({ lines: CartSchema })).output(PricedCartSchema),
-    start: baseContract.route({ method: 'POST', path: '/shop/checkouts' }).meta(open)
+    start: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/checkouts' })).meta(accessMeta(open.access))
       .input(CheckoutInputSchema).output(z.object({ id })),
     /** Do one step. A step that cannot succeed answers with the problem, in words for customers. */
-    advance: baseContract.route({ method: 'POST', path: '/shop/checkouts/{id}/steps' })
-      .meta(internal)
+    advance: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/checkouts/{id}/steps' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({ id, step: CheckoutStepSchema, problem: z.string().max(500).optional() }))
       .output(z.object({ status: CheckoutStatusSchema, problem: z.string().nullable() })),
     /**
      * Take checkouts that stopped on their way, for example because the computer restarted.
      * The next call returns other ones first.
      */
-    unfinished: baseContract.route({ method: 'POST', path: '/shop/checkouts/unfinished' })
-      .meta(internal).output(z.object({ ids: z.array(id) })),
+    unfinished: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/checkouts/unfinished' }))
+      .meta(accessMeta(internal.access)).output(z.object({ ids: z.array(id) })),
   },
   purchases: {
     /**
      * Everybody who has the token can read the purchase, so a customer needs no account.
      * The token is a secret. It is not a part of the address, because addresses end up in logs.
      */
-    get: baseContract.route({ method: 'POST', path: '/shop/purchases/open' }).meta(open)
+    get: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/purchases/open' })).meta(accessMeta(open.access))
       .input(z.object({ token: z.string().max(100) })).output(PurchaseSchema),
     /** The purchases of the signed-in person, found by their email address. */
-    list: baseContract.route({ method: 'GET', path: '/shop/purchases' }).meta(signedIn)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/purchases' })).meta(accessMeta(signedIn.access))
       .output(z.array(PurchaseSchema)),
   },
   products: {
-    list: baseContract.route({ method: 'GET', path: '/shop/products' }).meta(staff)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/products' })).meta(accessMeta(staff.access))
       .input(ListInputSchema).output(z.object({ data: z.array(ProductSchema), total: count })),
-    get: baseContract.route({ method: 'GET', path: '/shop/products/{id}' }).meta(staff)
+    get: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/products/{id}' })).meta(accessMeta(staff.access))
       .input(z.object({ id })).output(ProductSchema),
-    create: baseContract.route({ method: 'POST', path: '/shop/products' }).meta(staff)
+    create: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/products' })).meta(accessMeta(staff.access))
       .input(NewProductSchema).output(ProductSchema),
-    update: baseContract.route({ method: 'PUT', path: '/shop/products/{id}' }).meta(staff)
+    update: baseContract.meta(routeMeta({ method: 'PUT', path: '/shop/products/{id}' })).meta(accessMeta(staff.access))
       .input(ProductChangeSchema).output(ProductSchema),
   },
   customers: {
-    list: baseContract.route({ method: 'GET', path: '/shop/customers' }).meta(staff)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/customers' })).meta(accessMeta(staff.access))
       .input(ListInputSchema)
       .output(z.object({
         data: z.array(CustomerSchema.extend({ orderCount: count })),
@@ -471,24 +471,24 @@ export const ShopContractV1 = {
       })),
   },
   orders: {
-    list: baseContract.route({ method: 'GET', path: '/shop/orders' }).meta(staff)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/orders' })).meta(accessMeta(staff.access))
       .input(OrderListInputSchema)
       .output(z.object({ data: z.array(OrderSchema), total: count })),
-    get: baseContract.route({ method: 'GET', path: '/shop/orders/{id}' }).meta(staff)
+    get: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/orders/{id}' })).meta(accessMeta(staff.access))
       .input(z.object({ id })).output(OrderDetailSchema),
     /** Return the payment of a paid or shipped order. Items that were not sent go back to stock. */
-    refund: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/refund' }).meta(staff)
+    refund: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/orders/{id}/refund' })).meta(accessMeta(staff.access))
       .input(z.object({ id })).output(OrderSchema),
   },
   reports: {
-    sales: baseContract.route({ method: 'GET', path: '/shop/reports/sales' }).meta(staff)
+    sales: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/reports/sales' })).meta(accessMeta(staff.access))
       .input(z.object({ days: ReportDaysSchema.default(30) })).output(SalesReportSchema),
-    attention: baseContract.route({ method: 'GET', path: '/shop/reports/attention' }).meta(staff)
+    attention: baseContract.meta(routeMeta({ method: 'GET', path: '/shop/reports/attention' })).meta(accessMeta(staff.access))
       .output(AttentionSchema),
   },
   fulfilment: {
-    advance: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/fulfilment' })
-      .meta(internal)
+    advance: baseContract.meta(routeMeta({ method: 'POST', path: '/shop/orders/{id}/fulfilment' }))
+      .meta(accessMeta(internal.access))
       .input(z.object({ id, step: OrderStepSchema }))
       .output(OrderSchema),
   },

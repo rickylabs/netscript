@@ -84,6 +84,9 @@ export function createQueryFactory<
   defaultOptions: QueryParams = {},
 ): QueryFactory<TContract, TContext, TKeySuffix> {
   const contributionRuntime = getServiceClientContributionRuntime(client);
+  if (contributionRuntime?.directOnly) {
+    throw new TypeError('A direct-only client cannot use shared query caches');
+  }
   const {
     staleTime: defaultStaleTime = DEFAULT_QUERY_STALE_TIME,
     cacheTime: defaultCacheTime = DEFAULT_QUERY_CACHE_TIME,
@@ -233,7 +236,9 @@ export function createQueryFactory<
     actionMethod.clientKey = (
       props?: ProcedureInput<TContract, typeof action>,
     ): readonly unknown[] => {
-      return props ? [resource, action, { input: props }] as const : [resource, action] as const;
+      return props !== undefined
+        ? [resource, action, { input: props }] as const
+        : [resource, action] as const;
     };
 
     factory[action] = actionMethod;

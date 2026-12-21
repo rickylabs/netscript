@@ -220,8 +220,8 @@ export async function addProtectedProbeProcedure(projectRoot: string): Promise<v
     source.replace(
       'export const UsersContractV1 = {',
       `export const UsersContractV1 = {
-  protected: baseContract.route({ method: 'GET', path: '/users/private' })
-    .meta({ access: { authentication: 'required', authorization: { scopes: ['users:read'] } } })
+  protected: baseContract.meta(routeMeta({ method: 'GET', path: '/users/private' }))
+    .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['users:read'] } }))
     .output(z.object({ ok: z.boolean() })),`,
     ),
   );

@@ -42,8 +42,7 @@ the same path end to end.
    dashboard at the URL Aspire prints.
 3. **Database.** `netscript db init`, `generate` and `seed` run the Prisma-on-Deno workflow,
    including every plugin's contributed schema. Run them only after Aspire is up.
-4. **Extend.** `netscript plugin install workers`, then `netscript generate plugins` so the
-   registry picks up the contribution.
+4. **Extend.** Install streams before workers, then run `netscript generate plugins` to update the registry.
 
 ```bash
 # Preview the whole scaffold plan without writing a file
@@ -53,7 +52,8 @@ netscript init my-app --dry-run
 netscript init my-app --db postgres --service --service-name users --yes
 
 # Extend the workspace, then regenerate the registry
-netscript plugin install workers --name workers
+netscript plugin install streams
+netscript plugin install workers
 netscript generate plugins
 ```
 

@@ -40,6 +40,7 @@ export const NETSCRIPT_WEB_RUNTIME_EXPORTS = {
     './presets',
     './query',
     './query-client',
+    './query-client/hydration',
     './streams',
     './streams/consumer',
     './telemetry',

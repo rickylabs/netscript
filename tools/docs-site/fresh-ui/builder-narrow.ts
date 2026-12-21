@@ -15,12 +15,13 @@ export function narrowLayout(root: HTMLElement, frame: HTMLIFrameElement): void 
   const narrow = matchMedia(NARROW);
   const settings = root.querySelector<HTMLElement>('#ns-settings')!;
   const view = root.querySelector<HTMLElement>('.ns-builder__view')!;
+  const quick = root.querySelector<HTMLElement>('.ns-quick')!;
   const shown = root.querySelector<HTMLElement>('.ns-builder__window')!;
   const measure = (): void => {
     if (!narrow.matches) return;
     const { bottom } = shown.getBoundingClientRect();
     // The settings cover the preview from below.
-    const covered = Math.max(0, bottom + GAP - settings.getBoundingClientRect().top);
+    const covered = Math.max(0, bottom + GAP - quick.getBoundingClientRect().top);
     shown.style.setProperty('--covered', `${covered}px`);
     // Show the navigation while choosing its colors. Other rows keep the page title in view.
     const title = frame.contentDocument?.querySelector('h1');

@@ -1,5 +1,5 @@
 import { type Context, context, type Span, SpanStatusCode } from '@opentelemetry/api';
-import { isAsyncIteratorObject, overlayProxy } from '@orpc/shared';
+import { isAsyncIteratorObject, wrapAsyncIterator } from '@orpc/shared';
 
 interface StreamOwner {
   readonly active: Context;
@@ -41,42 +41,13 @@ export class CompactRequest {
 // Bind outside oRPC's own iterator wrapper. Its first next() may happen after
 // the HTTP handler has returned, under a completely unrelated reader context.
 function bindIterator(iterator: AsyncIterableIterator<unknown>, owner: StreamOwner) {
-  let ended = false;
-  function finish(failed: boolean) {
-    if (ended) return;
-    ended = true;
-    if (failed) owner.span.setStatus({ code: SpanStatusCode.ERROR });
-    owner.span.end();
-  }
-  function invoke(action: () => Promise<IteratorResult<unknown>>) {
-    return context.with(owner.active, async () => {
-      try {
-        const result = await action();
-        if (result.done) finish(false);
-        return result;
-      } catch (error) {
-        finish(true);
-        throw error;
-      }
-    });
-  }
-  const wrapped: AsyncIterableIterator<unknown> = overlayProxy(iterator, {
-    [Symbol.asyncIterator]() {
-      return wrapped;
+  return wrapAsyncIterator(iterator, {
+    runWith: (run) => context.with(owner.active, run),
+    onError() {
+      owner.span.setStatus({ code: SpanStatusCode.ERROR });
     },
-    next: (...args: [] | [unknown]) => invoke(() => iterator.next(...args)),
-    return: (value?: unknown) =>
-      invoke(
-        async () => iterator.return ? await iterator.return(value) : { done: true, value },
-      ),
-    throw: (reason?: unknown) =>
-      invoke(async () => {
-        if (iterator.throw) return await iterator.throw(reason);
-        throw reason;
-      }),
-    async [Symbol.asyncDispose]() {
-      await this.return();
+    onFinish() {
+      owner.span.end();
     },
   });
-  return wrapped;
 }

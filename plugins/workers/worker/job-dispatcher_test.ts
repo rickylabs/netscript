@@ -35,7 +35,7 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
 import { createDefaultTaskExecutor } from '@netscript/plugin-workers-core/executor';
 import { getParentContextFromHeaders } from '@netscript/telemetry/context';
@@ -57,7 +57,7 @@ Deno.test('processWorkerJob skips completed duplicate redelivery without creatin
     kv,
     executionState,
     taskExecutor,
-    job: polyglotJob('send-email'),
+    job: { ...polyglotJob('send-email'), maxRetries: 5 },
   });
   const message: JobMessage = {
     jobId: 'send-email',
@@ -72,6 +72,7 @@ Deno.test('processWorkerJob skips completed duplicate redelivery without creatin
 
   assertEquals(taskExecutor.calls, 1);
   assertEquals(executionState.created.length, 1);
+  assertEquals(executionState.created[0]?.maxAttempts, 6);
   assertEquals(executionState.completed.map((entry) => entry.options.status), ['completed']);
 });
 

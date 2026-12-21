@@ -56,9 +56,9 @@ export interface ContractProcedureMetadata<
   TOutputSchema = unknown,
 > {
   /** Input validation schema for the procedure. */
-  readonly inputSchema?: TInputSchema;
+  readonly __TInputSchema?: { readonly type: TInputSchema };
   /** Output validation schema for the procedure. */
-  readonly outputSchema?: TOutputSchema;
+  readonly __TOutputSchema?: { readonly type: TOutputSchema };
 }
 
 /**
@@ -130,7 +130,7 @@ export type ProcedureOutputFromNode<TNode> = TNode extends ContractProcedureLike
  */
 export type ProcedureMetaFromNode<TNode> = TNode extends {
   readonly '~orpc': { readonly meta: infer TMeta };
-} ? TMeta
+} ? PropertyKey extends keyof TMeta ? import('@netscript/contracts').BaseContractMeta : TMeta
   : Record<never, never>;
 
 /**
@@ -170,10 +170,7 @@ export type SdkClientHttpMethod =
   | 'POST'
   | 'PUT'
   | 'PATCH'
-  | 'DELETE'
-  | 'OPTIONS'
-  | 'TRACE'
-  | 'CONNECT';
+  | 'DELETE';
 
 /** Immutable inputs supplied to a service-client HTTP method override. */
 export interface SdkClientTransportPolicyMethodOptions {
@@ -187,6 +184,26 @@ export interface SdkClientTransportPolicyMethodOptions {
 
 /** Narrow, upstream-neutral override for SDK-owned transport policy. */
 export interface SdkClientTransportPolicy {
+  /** Compress eligible HTTP request bodies. Off by default. */
+  readonly requestCompression?: {
+    /** Minimum bytes to compress. Defaults to 1024. */
+    readonly threshold?: number;
+    /** Compression format. Defaults to gzip. */
+    readonly encoding?: 'gzip' | 'deflate' | 'deflate-raw';
+  };
+  /** Honor Retry-After on HTTP GET responses with status 429 or 503. Disabled by default. */
+  readonly retryAfter?: {
+    /** Maximum attempts including the initial request. */
+    readonly maxAttempts: number;
+    /** Maximum elapsed milliseconds for scheduling another attempt. */
+    readonly maxWaitMs: number;
+  };
+  /** Select an incoming request as the identity for a private, per-origin HTTP cookie jar. */
+  readonly cookieJar?: () => Request;
+  /** Milliseconds until the call returns a result or a stream. Disabled by default. */
+  readonly timeout?: number;
+  /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */
+  readonly streamingTimeout?: number;
   /** Override the contract-derived HTTP method for one logical call. */
   readonly method?: (
     options: Readonly<SdkClientTransportPolicyMethodOptions>,
@@ -258,28 +275,33 @@ export type ServiceClientShape<
     ProcedureOutputFromNode<TContract>,
     TContract extends {
       readonly '~orpc': {
-        readonly errorMap: infer TErrorMap extends Record<
-          string,
-          { readonly data?: unknown } | undefined
-        >;
+        readonly errorMap: infer TErrorMap extends Record<string, object | undefined>;
       };
     } ?
         | {
-          [K in keyof TErrorMap]: K extends string
-            ? TErrorMap[K] extends { readonly data?: infer TDataSchema } ? Error & {
-                readonly defined: true;
-                readonly code: K;
-                readonly status: number;
-                readonly data: ContractSchemaOutput<TDataSchema>;
-                // Mirrors ORPCError#toJSON so oRPC's native safe()/isDefinedError narrow too.
-                toJSON(): {
-                  readonly defined: boolean;
+          [K in keyof TErrorMap]-?: K extends string ? TErrorMap[K] extends object ?
+                & Error
+                & {
+                  // oRPC v2 identifies errors by this brand in native safe() and isDefinedError().
+                  readonly name: 'ORPCError' & { __brand: 'ORPCError' };
+                  readonly defined: true;
                   readonly code: K;
-                  readonly status: number;
-                  readonly message: string;
-                  readonly data: ContractSchemaOutput<TDataSchema>;
-                };
-              }
+
+                  readonly data: TErrorMap[K] extends { readonly data: infer Schema }
+                    ? [Schema] extends [undefined] ? undefined : ContractSchemaOutput<Schema>
+                    : undefined;
+                  // Mirrors ORPCError#toJSON so oRPC's native safe()/isDefinedError narrow too.
+                  toJSON(): {
+                    readonly defined: boolean;
+                    readonly code: K;
+                    readonly message: string;
+                    readonly data: TErrorMap[K] extends { readonly data: infer Schema }
+                      ? [Schema] extends [undefined] ? undefined : ContractSchemaOutput<Schema>
+                      : undefined;
+                  };
+                }
+                & (TErrorMap[K] extends { readonly status: number } ? { readonly status: number }
+                  : { readonly status?: number })
             : never
             : never;
         }[keyof TErrorMap]
@@ -378,11 +400,11 @@ export interface CreateServiceClientOptions<
   /**
    * Compatibility-only request timeout in milliseconds. The value is accepted but ignored.
    *
-   * @deprecated Pass a per-call `AbortSignal` for cancellation instead. This option is a no-op and
+   * @deprecated Use `transportPolicy.timeout` or a per-call `AbortSignal`. This option is a no-op and
    * will be removed in a future major version.
    */
   timeout?: number;
-  /** Optional HTTP method adaptation resolved before client contributions compose. */
+  /** HTTP method selection and optional request and stream deadlines. */
   transportPolicy?: SdkClientTransportPolicy;
   /** Whether to propagate trace context headers automatically. */
   propagateTraceContext?: boolean;

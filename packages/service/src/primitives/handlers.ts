@@ -25,8 +25,21 @@
 import { env } from 'node:process';
 import { RPCHandler } from '@orpc/server/fetch';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
-import { CORSPlugin, ResponseHeadersPlugin } from '@orpc/server/plugins';
-import { experimental_ZodSmartCoercionPlugin as ZodSmartCoercionPlugin } from '@orpc/zod/zod4';
+import {
+  CORSHandlerPlugin,
+  type CORSHandlerPluginOptions,
+  GetMethodCsrfProtectionHandlerPlugin,
+  HeadMethodHandlerPlugin,
+  RequestCompressionHandlerPlugin,
+  RequestLimitHandlerPlugin,
+  ResponseCompressionHandlerPlugin,
+  ResponseHeadersHandlerPlugin,
+  SignalSyncHandlerPlugin,
+  TimeoutHandlerPlugin,
+} from '@orpc/server/plugins';
+import { ZodToJsonSchemaConverter } from '@orpc/zod';
+import { SmartCoercionHandlerPlugin } from '@orpc/json-schema';
+import { codecStatuses, handlerStatusMap } from './error-statuses.ts';
 import { createServiceLogger } from '@netscript/logger';
 import { LoggingPlugin } from '@netscript/logger/orpc';
 import { ErrorHandlingPlugin, TracingPlugin } from '@netscript/telemetry/orpc';
@@ -42,7 +55,13 @@ import type {
 import { openApiValidation, procedureErrors } from './openapi-validation.ts';
 import { isOrpcRouter } from './orpc-router.ts';
 import { type RawRequestContext, readJsonFast } from './request-json.ts';
-import { ProtocolGuardPluginV1 } from './rpc-protocol-guard.ts';
+import {
+  appendVaryToken,
+  ProtocolGuardHandlerPlugin,
+  RPC_PROTOCOL_HEADER,
+  RPC_PROTOCOL_HEADER_LOWER,
+  rpcMethods,
+} from './rpc-protocol-guard.ts';
 
 export { type RawRequestContext, readJsonFast };
 
@@ -54,6 +73,23 @@ export interface RPCHandlerConfig {
   serviceName?: string;
   /** Additional oRPC plugins */
   plugins?: ServiceHandlerPlugin[];
+  /** Compress eligible unary responses when the caller accepts gzip or deflate. Off by default. */
+  responseCompression?: {
+    /** Minimum payload bytes. Defaults to 1024. */
+    threshold?: number;
+  };
+  /** Accept compressed requests and enforce a decoded body limit. Off by default. */
+  requestCompression?: {
+    /** Maximum decoded request bytes, including for uncompressed requests. */
+    maxBodySize: number;
+  };
+  /** Process-wide oRPC trace propagation in verbose mode. Omitted directions default to true. */
+  propagation?: {
+    /** Read incoming trace context. */
+    extract?: boolean;
+    /** Write outgoing trace context. */
+    inject?: boolean;
+  };
   /** Enable request tracing (default: true) */
   tracing?: boolean;
   /** Compact creates one procedure span. Omission preserves verbose upstream instrumentation. */
@@ -70,24 +106,28 @@ export interface RPCHandlerConfig {
   debug?: boolean;
   /** Extra field-name fragments redacted from debug-mode RPC input logs (`LoggingPlugin`). */
   redactFields?: readonly string[];
-  /** Optional error-code to HTTP-status map forwarded to tracing, logging, and error-handling plugins. */
+  /** Override HTTP error statuses for codecs and telemetry. Include custom statuses from lazy routers. */
   errorStatusMap?: Readonly<Record<string, number>>;
   /**
-   * Enable oRPC `ResponseHeadersPlugin` so procedure middleware (such as
+   * Enable oRPC `ResponseHeadersHandlerPlugin` so procedure middleware (such as
    * `withProcedureRateLimit()`) can emit HTTP response headers like `Retry-After`
    * without breaking application-owned non-`Headers` `resHeaders` context fields.
    * Defaults to `false` unless opted in (enabled automatically by `ServiceBuilder`
    * when procedure rate limits are configured).
    */
   responseHeaders?: boolean;
+  /** Enable standalone CORS. Services using withCors() leave this off. */
+  cors?: boolean | CORSHandlerPluginOptions<object>;
+  /** Allow GET for declared GET and HEAD queries. Disable for SameSite=None cookies. */
+  allowGetRpc?: boolean;
+  /** Abort a streaming procedure when the consumer disconnects. Defaults to true. */
+  signalSync?: boolean;
+  /** Milliseconds until the call returns a result or a stream. Disabled by default. */
+  timeout?: number;
+  /** Maximum lifetime in milliseconds once a stream opens. Disabled by default. */
+  streamingTimeout?: number;
   /**
-   * Enable oRPC `CORSPlugin` on RPC and OpenAPI handlers (default: `true`).
-   * Pass `false` to skip redundant oRPC CORS processing when disabled or already
-   * handled by Hono `withCors()`.
-   */
-  cors?: boolean;
-  /**
-   * Enable oRPC `ZodSmartCoercionPlugin` in `createOpenAPIHandler` (default: `true`).
+   * Enable oRPC `SmartCoercionHandlerPlugin` in `createOpenAPIHandler` (default: `true`).
    * Pass `false` to bypass recursive smart coercion when request payloads already
    * match schema types directly.
    */
@@ -111,6 +151,54 @@ export interface RPCHandlerConfig {
 export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin[] {
   const plugins: ServiceHandlerPlugin[] = [];
 
+  if (
+    config.signalSync !== false &&
+    !config.plugins?.some((p) => p instanceof SignalSyncHandlerPlugin)
+  ) {
+    plugins.push(new SignalSyncHandlerPlugin<object>());
+  }
+  const { timeout, streamingTimeout } = config;
+  if (timeout !== undefined || streamingTimeout !== undefined) {
+    for (const [key, value] of Object.entries({ timeout, streamingTimeout })) {
+      if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > 2_147_483_647)) {
+        throw new RangeError(`${key} must be an integer between 1 and 2147483647 milliseconds`);
+      }
+    }
+    plugins.push(new TimeoutHandlerPlugin<object>({ timeout, streamingTimeout }));
+  }
+
+  if (config.requestCompression) {
+    const { maxBodySize } = config.requestCompression;
+    if (!Number.isSafeInteger(maxBodySize) || maxBodySize <= 0) {
+      throw new RangeError('requestCompression.maxBodySize must be a positive safe integer');
+    }
+    plugins.push(
+      new RequestCompressionHandlerPlugin<object>(),
+      new RequestLimitHandlerPlugin<object>({ maxBodySize }),
+    );
+  }
+  if (config.responseCompression) {
+    const { threshold = 1024 } = config.responseCompression;
+    if (!Number.isSafeInteger(threshold) || threshold < 0) {
+      throw new RangeError('responseCompression.threshold must be a non-negative safe integer');
+    }
+    plugins.push(new ResponseCompressionHandlerPlugin<object>({ threshold }), {
+      name: 'netscript-vary-encoding',
+      after: ['~response-compression'],
+      init(options) {
+        // Identity representations also vary when the client omits Accept-Encoding.
+        return {
+          ...options,
+          routingInterceptors: [async ({ next }) => {
+            const result = await next();
+            if (result.matched) appendVaryToken(result.response.headers, 'Accept-Encoding');
+            return result;
+          }, ...options.routingInterceptors ?? []],
+        };
+      },
+    });
+  }
+
   // Tracing plugin
   if (config.tracing !== false && config.serviceName) {
     plugins.push(
@@ -118,6 +206,7 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
         serviceName: config.serviceName,
         recordInputKeys: true,
         traceDetail: config.traceDetail,
+        propagation: config.propagation,
         errorStatusMap: config.errorStatusMap,
       }),
     );
@@ -147,17 +236,17 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
   }
 
   // Response headers plugin (enabled when opted in, e.g. by ServiceBuilder.withProcedureRateLimit()).
-  // Skip adding a second instance if the caller already supplied ResponseHeadersPlugin in config.plugins.
-  const hasCallerResponseHeadersPlugin = config.plugins?.some(
-    (plugin) => plugin instanceof ResponseHeadersPlugin,
+  // Skip adding a second instance if the caller already supplied ResponseHeadersHandlerPlugin in config.plugins.
+  const hasCallerResponseHeadersHandlerPlugin = config.plugins?.some(
+    (plugin) => plugin instanceof ResponseHeadersHandlerPlugin,
   ) ?? false;
-  if (config.responseHeaders === true && !hasCallerResponseHeadersPlugin) {
-    plugins.push(createSafeResponseHeadersPlugin());
+  if (config.responseHeaders === true && !hasCallerResponseHeadersHandlerPlugin) {
+    plugins.push(createSafeResponseHeadersHandlerPlugin());
   }
 
-  // CORS plugin (opt-out via cors: false)
-  if (config.cors !== false) {
-    plugins.push(new CORSPlugin());
+  // Standalone CORS is opt-in.
+  if (config.cors) {
+    plugins.push(new CORSHandlerPlugin(config.cors === true ? {} : config.cors));
   }
 
   // Add any custom plugins
@@ -199,17 +288,35 @@ export function createRPCHandler<T extends ServiceRouter>(
     throw new TypeError('Service router must be an object');
   }
 
+  const errorStatusMap = handlerStatusMap(router, config?.errorStatusMap);
+  const allowGet = config?.allowGetRpc !== false;
+  const allowMethods = rpcMethods(allowGet);
+  let cors = config?.cors;
+  if (
+    cors && typeof cors === 'object' && cors.allowHeaders &&
+    !cors.allowHeaders.some((key) => key.trim().toLowerCase() === RPC_PROTOCOL_HEADER_LOWER)
+  ) {
+    cors = { ...cors, allowHeaders: [...cors.allowHeaders, RPC_PROTOCOL_HEADER] };
+  }
+  const guard = new ProtocolGuardHandlerPlugin(router, { allowMethods });
   const plugins = [
-    new ProtocolGuardPluginV1(),
-    ...createRPCPlugins(config ?? {}),
+    guard,
+    new HeadMethodHandlerPlugin<object>(),
+    ...(cors ? [guard.preflight()] : []),
+    ...(allowGet ? [new GetMethodCsrfProtectionHandlerPlugin<object>()] : []),
+    ...createRPCPlugins({ ...config, cors, errorStatusMap }),
     procedureErrors(),
   ];
-  return new RPCHandler(router, { plugins });
+  return new RPCHandler(router, {
+    plugins,
+    allowMethods,
+    errorStatuses: codecStatuses(errorStatusMap),
+  });
 }
 
 /**
  * Creates an oRPC OpenAPI handler for REST-style API access.
- * Includes ZodSmartCoercionPlugin for automatic query string type coercion.
+ * Includes SmartCoercionHandlerPlugin for automatic query string type coercion.
  *
  * @example
  * ```typescript
@@ -239,16 +346,22 @@ export function createOpenAPIHandler<T extends ServiceRouter>(
     throw new TypeError('Service router must be an object');
   }
 
-  const plugins = [...createRPCPlugins(config ?? {})];
+  const errorStatusMap = handlerStatusMap(router, config?.errorStatusMap);
+  const plugins = createRPCPlugins({ ...config, errorStatusMap });
   if (config?.smartCoercion !== false) {
-    plugins.push(new ZodSmartCoercionPlugin());
+    plugins.push(new SmartCoercionHandlerPlugin({ converters: [new ZodToJsonSchemaConverter()] }));
   }
   const validation = config?.validationStatus === undefined
     ? undefined
     : openApiValidation(config.validationStatus);
   return new OpenAPIHandler(router, {
+    errorStatuses: codecStatuses(errorStatusMap),
     ...validation,
-    plugins: [...plugins, ...validation?.plugins ?? [procedureErrors()]],
+    plugins: [
+      new HeadMethodHandlerPlugin<object>(),
+      ...plugins,
+      ...validation?.plugins ?? [procedureErrors()],
+    ],
   });
 }
 
@@ -319,36 +432,21 @@ export function createErrorHandler(serviceName: string): ServiceErrorHandler {
 }
 
 type UpstreamResponseHeadersInitOptions = Parameters<
-  InstanceType<typeof ResponseHeadersPlugin>['init']
+  InstanceType<typeof ResponseHeadersHandlerPlugin>['init']
 >[0];
 
 type UpstreamRootInterceptor = NonNullable<
-  UpstreamResponseHeadersInitOptions['rootInterceptors']
+  UpstreamResponseHeadersInitOptions['routingInterceptors']
 >[number];
 
-interface StandardMatchedResult {
-  readonly matched: true;
-  readonly response: {
-    readonly headers: Record<string, string | string[] | undefined>;
-  };
-}
-
-/**
- * Wraps oRPC's `ResponseHeadersPlugin` so normal requests delegate directly to
- * upstream `context.resHeaders`, while requests whose caller context already
- * owns a non-`Headers` `resHeaders` property keep that value intact and channel
- * procedure-emitted headers (like `Retry-After`) through a private `Headers` slot.
- */
-function createSafeResponseHeadersPlugin(): ServiceHandlerPlugin {
-  const upstream = new ResponseHeadersPlugin();
+function createSafeResponseHeadersHandlerPlugin(): ServiceHandlerPlugin {
+  const upstream = new ResponseHeadersHandlerPlugin();
 
   return {
     name: 'netscript-response-headers',
-    init(handlerOptions: unknown): unknown {
-      if (!isUpstreamResponseHeadersInitOptions(handlerOptions)) return handlerOptions;
-      const captured: UpstreamResponseHeadersInitOptions = { rootInterceptors: [] };
-      upstream.init(captured);
-      const upstreamInterceptor = captured.rootInterceptors?.[0];
+    before: upstream.before,
+    init(handlerOptions) {
+      const upstreamInterceptor = upstream.init({}).routingInterceptors?.[0];
       if (!upstreamInterceptor) return handlerOptions;
 
       const safeInterceptor: UpstreamRootInterceptor = async (interceptorOptions) => {
@@ -367,7 +465,7 @@ function createSafeResponseHeadersPlugin(): ServiceHandlerPlugin {
           context: nextContext,
         });
 
-        if (!isStandardMatchedResult(result)) {
+        if (!result.matched) {
           return result;
         }
 
@@ -400,24 +498,10 @@ function createSafeResponseHeadersPlugin(): ServiceHandlerPlugin {
         };
       };
 
-      handlerOptions.rootInterceptors ??= [];
-      handlerOptions.rootInterceptors.push(safeInterceptor);
-      return handlerOptions;
+      return {
+        ...handlerOptions,
+        routingInterceptors: [safeInterceptor, ...handlerOptions.routingInterceptors ?? []],
+      };
     },
   };
-}
-
-function isUpstreamResponseHeadersInitOptions(
-  value: unknown,
-): value is UpstreamResponseHeadersInitOptions {
-  return typeof value === 'object' && value !== null;
-}
-
-function isStandardMatchedResult(value: unknown): value is StandardMatchedResult {
-  if (typeof value !== 'object' || value === null) return false;
-  if (Reflect.get(value, 'matched') !== true) return false;
-  const response = Reflect.get(value, 'response');
-  return typeof response === 'object' && response !== null &&
-    typeof Reflect.get(response, 'headers') === 'object' &&
-    Reflect.get(response, 'headers') !== null;
 }

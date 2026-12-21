@@ -45,10 +45,6 @@ export function isValidErrorHttpStatus(value: unknown): value is number {
 /**
  * Attach a root-level interceptor onto oRPC handler options.
  *
- * On oRPC v1 (`^1.16.6`), `StandardHandler` only executes `rootInterceptors` and
- * ignores `routingInterceptors`. Phase 2 (`0.1.0`) switches this single seam to
- * `routingInterceptors` when cutting over to oRPC v2.
- *
  * @param handlerOptions - Handler options passed into plugin `init()`.
  * @param interceptor - Root request interceptor to register.
  * @returns The handler options object for return-based plugin initialization.
@@ -57,14 +53,14 @@ export function attachRootHandlerInterceptor<TOptions extends GenericHandlerOpti
   handlerOptions: TOptions,
   interceptor: RootInterceptor,
 ): TOptions {
-  handlerOptions.rootInterceptors ??= [];
-  handlerOptions.rootInterceptors.push(interceptor);
+  handlerOptions.routingInterceptors ??= [];
+  handlerOptions.routingInterceptors.push(interceptor);
   return handlerOptions;
 }
 
 /**
- * Resolve a valid HTTP error status code (`400`–`599`) for a handler error across
- * oRPC v1 (`error.status`) and oRPC v2 (`error.code` + `errorStatusMap`).
+ * Resolve a valid HTTP error status code (`400`–`599`) from an explicit status
+ * or the oRPC error code and the configured status map.
  *
  * Checks:
  * 1. Explicit valid HTTP error status on `error.status` (`400`–`599` integer).

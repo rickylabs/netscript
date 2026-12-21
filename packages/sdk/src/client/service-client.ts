@@ -5,8 +5,11 @@
  */
 
 import { createORPCClient } from '@orpc/client';
+import { clientErrorWithStatus } from './errors.ts';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
 import { getTraceContext } from '@netscript/telemetry/context';
+import { createInternalCredentialSdkClientContribution } from './internal-credential-contribution.ts';
+import { isGuardedPluginApi } from '@netscript/service/internal-credential';
 import { createHttpClientLink } from './http-client-link.ts';
 import {
   hasDirectOnlySdkClientContribution,
@@ -18,7 +21,8 @@ import {
   getSdkClientTransportFactory,
   type SdkClientTransportFactory,
 } from '../internal/client-transport-symbol.ts';
-import { createStableV1ProcedureMetadataPort } from '../internal/client-contributions/stable-v1-adapter.ts';
+import { withClientTimeouts } from '../internal/client-timeouts.ts';
+import { createOrpcProcedureMetadataPort } from '../internal/client-contributions/orpc-adapter.ts';
 import { resolveTransportPolicy } from '../internal/transport-policy.ts';
 import type {
   ContractLike,
@@ -182,8 +186,20 @@ export function createServiceClient<
   const transportPolicy = resolveTransportPolicy(contract, {
     transportPolicy: transportPolicyOverride,
   });
-  const contributionTuple = validateSdkClientContributions(contributions ?? []);
-  const procedureMetadata = createStableV1ProcedureMetadataPort();
+  if (
+    resolvedTransport.kind !== 'http' &&
+    (transportPolicy.cookieJar || transportPolicy.retryAfter || transportPolicy.requestCompression)
+  ) {
+    throw new TypeError('cookieJar, retryAfter and requestCompression require the HTTP transport');
+  }
+  // Only default discovery can select an installation credential. A custom transport, URL
+  // resolver or explicit contribution tuple (including an empty one) owns its authentication.
+  const selected =
+    !transport && !resolveServiceUrl && !contributions && isGuardedPluginApi(serviceName)
+      ? [createInternalCredentialSdkClientContribution({ service: serviceName })] as const
+      : contributions;
+  const contributionTuple = validateSdkClientContributions(selected ?? []);
+  const procedureMetadata = createOrpcProcedureMetadataPort();
   const pathSegment = routerName ?? serviceName;
   const rpcPath = buildServiceRpcPath({
     routerName: pathSegment,
@@ -199,7 +215,7 @@ export function createServiceClient<
       propagateTraceContext,
       getTraceHeaders,
       resolveServiceUrl,
-      contributions,
+      contributions: selected,
     })
     : resolvedTransport.factory({
       transportPolicy,
@@ -207,17 +223,27 @@ export function createServiceClient<
       rpcPath,
       propagateTraceContext,
       getTraceHeaders,
-      contributions,
+      contributions: selected,
     });
 
-  const client = createORPCClient(link) as ServiceClient<
+  const statusLink: typeof link = {
+    async call(path, input, options) {
+      try {
+        return await link.call(path, input, options);
+      } catch (error) {
+        throw clientErrorWithStatus(error, contract, path);
+      }
+    },
+  };
+  const client = createORPCClient(withClientTimeouts(statusLink, transportPolicy)) as ServiceClient<
     TContract,
     ServiceClientContext & SdkClientContributionContext<TContributions>
   >;
   contributionRuntimeByClient.set(
     client,
     Object.freeze({
-      directOnly: hasDirectOnlySdkClientContribution(contributionTuple),
+      directOnly: transportPolicy.cookieJar !== undefined ||
+        hasDirectOnlySdkClientContribution(contributionTuple),
       partition: (
         procedurePath: readonly string[],
         context: Readonly<Record<string, unknown>>,

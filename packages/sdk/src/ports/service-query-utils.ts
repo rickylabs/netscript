@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { QueryClientPort } from './query-client.ts';
+import type { DataTag, QueryFunction } from '@tanstack/query-core';
 
 import type {
   ContractLike,
@@ -21,7 +21,7 @@ export type ServiceOperationType = 'query' | 'streamed' | 'live' | 'infinite' | 
 /** Serializable streamed-query key options. */
 export interface ServiceStreamedKeyOptions {
   /** How streamed chunks are handled when the query refetches. */
-  refetchMode?: 'append' | 'reset' | 'replace';
+  refetchMode?: 'append' | 'reset';
   /** Maximum chunks retained by the query result. */
   maxChunks?: number;
 }
@@ -54,10 +54,9 @@ export interface ServiceOperationKeyOptions<
 export type ServiceOperationKey<
   TInput,
   TType extends ServiceOperationType = ServiceOperationType,
-> = [
-  path: readonly string[],
-  options: ServiceOperationKeyOptions<TInput, TType>,
-];
+> =
+  | [path: readonly string[], options: ServiceOperationKeyOptions<TInput, TType>]
+  | [prefix: string, path: readonly string[], options: ServiceOperationKeyOptions<TInput, TType>];
 
 /** Query-key options for a single service procedure. */
 export type ServiceQueryKeyOptions<
@@ -73,7 +72,7 @@ export type ServiceQueryKeyOptions<
       input: TInput;
     })
   & {
-    /** Additional key segments appended to the generated key. */
+    /** Override the generated key before applying contribution partitions. */
     queryKey?: readonly unknown[];
   }
   & NonNullable<ServiceRequestRest<TContext>[0]>;
@@ -92,20 +91,9 @@ export type ServiceProcedureQueryOptions<
 /** Query options returned by a service procedure utility. */
 export interface ServiceProcedureQueryResult<TOutput> {
   /** Full query key tagged by the utility implementation. */
-  readonly queryKey: readonly unknown[];
-  /**
-   * Query function that invokes the service procedure with TanStack cancellation.
-   * Derive its context from the existing query-client port; ordinary queries
-   * do not require the infinite-query page parameter or direction.
-   */
-  readonly queryFn: (
-    context: Omit<
-      Parameters<
-        Exclude<NonNullable<Parameters<QueryClientPort['fetchQuery']>[0]['queryFn']>, symbol>
-      >[0],
-      'pageParam' | 'direction'
-    >,
-  ) => Promise<TOutput> | TOutput;
+  readonly queryKey: DataTag<readonly unknown[], TOutput, Error>;
+  /** Query function using the same data and error types as its key. */
+  readonly queryFn: QueryFunction<TOutput, DataTag<readonly unknown[], TOutput, Error>>;
   /** Whether the query should run. */
   readonly enabled?: boolean;
   /** Cache freshness window in milliseconds. */
@@ -123,7 +111,7 @@ export type ServiceProcedureInfiniteOptions<
     input: (pageParam: TPageParam) => TInput;
     /** Initial page parameter passed to the first query function call. */
     initialPageParam: TPageParam;
-    /** Additional key segments appended to the generated key. */
+    /** Override the generated key before applying contribution partitions. */
     queryKey?: readonly unknown[];
     /** Whether the query should run. */
     enabled?: boolean;
@@ -177,8 +165,10 @@ export type ServiceProcedureStreamedOptions<
   TInput,
   TContext extends object = Record<never, never>,
 > = ServiceProcedureQueryOptions<TInput, TContext> & {
+  /** Resolve on connection before pulling chunks. A fresh stream returns an empty array. */
+  settleOnFirstData?: boolean;
   /** Streamed-query function options. */
-  queryFnOptions?: ServiceStreamedKeyOptions;
+  fnOptions?: ServiceStreamedKeyOptions;
 };
 
 /** Live-query options returned by a service procedure utility. */
@@ -221,28 +211,31 @@ export interface ServiceProcedureQueryUtils<
     >
   ): ServiceProcedureQueryResult<TOutput>;
   /** Generate a full streamed-query key for this procedure. */
-  experimental_streamedKey(
+  streamedKey(
     ...options: ServiceOptionalInputRest<
       TInput,
       ServiceProcedureStreamedOptions<TInput, TContext>
     >
   ): readonly unknown[];
   /** Generate TanStack streamed-query options for this procedure. */
-  experimental_streamedOptions(
+  streamedOptions(
     ...options: ServiceOptionalInputRest<
       TInput,
       ServiceProcedureStreamedOptions<TInput, TContext>
     >
   ): ServiceProcedureStreamedResult<TOutput>;
   /** Generate a full live-query key for this procedure. */
-  experimental_liveKey(
+  liveKey(
     ...options: ServiceOptionalInputRest<TInput, ServiceQueryKeyOptions<TInput, TContext>>
   ): readonly unknown[];
   /** Generate TanStack live-query options for this procedure. */
-  experimental_liveOptions(
+  liveOptions(
     ...options: ServiceOptionalInputRest<
       TInput,
-      ServiceProcedureQueryOptions<TInput, TContext>
+      ServiceProcedureQueryOptions<TInput, TContext> & {
+        /** Resolve on the first event instead of waiting for the stream to close. */
+        settleOnFirstData?: boolean;
+      }
     >
   ): ServiceProcedureLiveResult<TOutput>;
   /** Generate a full infinite-query key for this procedure. */
@@ -251,7 +244,15 @@ export interface ServiceProcedureQueryUtils<
   ): readonly unknown[];
   /** Generate TanStack infinite-query options for this procedure. */
   infiniteOptions<TPageParam>(
-    options: ServiceProcedureInfiniteOptions<TInput, TPageParam, TContext>,
+    options: ServiceProcedureInfiniteOptions<TInput, TPageParam, TContext> & {
+      /** Return the next page parameter or stop pagination. */
+      getNextPageParam: (
+        lastPage: TOutput,
+        pages: TOutput[],
+        lastPageParam: TPageParam,
+        pageParams: TPageParam[],
+      ) => TPageParam | null | undefined;
+    },
   ): ServiceProcedureInfiniteResult<TOutput, TPageParam>;
   /** Generate a full mutation key for this procedure. */
   mutationKey(options?: { mutationKey?: readonly unknown[] }): readonly unknown[];

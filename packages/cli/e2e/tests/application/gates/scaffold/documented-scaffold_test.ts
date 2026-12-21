@@ -58,7 +58,8 @@ Deno.test('the runtime gate executes the real documented steps before any repair
     'netscript plugin doctor',
   ]);
   assert(commands[0].includes('--service'));
-  assertEquals(commands[3].slice(-2), ['--service', 'users']);
+  assertEquals(commands[2].slice(-2), ['--service', 'users']);
+  assertEquals(commands.slice(2, 4).map((words) => words[3]), ['streams', 'workers']);
   assert(commands[5].includes('--non-interactive'));
   assert(
     RUNTIME_GATES.indexOf(GATE.BEHAVIOR_DOCUMENTED_SCAFFOLD) >

@@ -117,7 +117,7 @@ Buttons keep the color in light mode. Where it has too little contrast, for exam
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
 yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
-light the page and the cards are. All three apply in light and dark mode. `--radius` sets the corners.
+light the page and the cards are. All three apply in light and dark mode.
 
 Use `--sidebar` and `--topbar` to set the colors of `SidebarShell` navigation and its top bar.
 `--errors` changes the color of error messages, invalid fields and delete buttons. The CLI warns
@@ -125,6 +125,18 @@ when a custom brand color resembles the error color.
 
 `--scheme` sets the start mode in `assets/theme-preset.json`. With JavaScript, saved preferences
 override the start mode. A visitor who selects the system setting follows the device on every visit.
+
+Use these flags to change shape and spacing.
+
+```sh
+netscript ui:theme --corners large --button-corners round --density airy --shadows offset --borders thick --lines ink
+```
+
+`--corners` sets how round all parts are. `--card-corners`, `--button-corners` and `--field-corners`
+change one of them. `--radius` is the earlier name of `--corners`. `--density` sets the height of
+controls and the space in and between parts. `--shadows` sets the shadows of cards, controls and
+menus. `--borders` sets the width of borders, and `--lines` how strong the borders of cards and the
+lines in tables are. The borders of fields stay visible with every value.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.
@@ -206,6 +218,14 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | `heading` | Font for page titles, such as `newsreader` | `body` where the preset has one font for both, otherwise the font of the preset |
 | `label-font` | Font for labels, such as `space-mono` | The same rule as `heading` |
 | `number-font` | Font for numbers in tables and charts, such as `geist-mono` | The same rule as `heading` |
+| `corners` | `sharp`, `small`, `medium`, `large`, or `round` | The corners of the preset |
+| `card-corners` | `sharp`, `small`, `medium`, `large`, or `round` | `corners`, otherwise the corners of the preset |
+| `button-corners` | `sharp`, `small`, `medium`, `large`, or `round` | `corners`, otherwise the corners of the preset |
+| `field-corners` | `sharp`, `small`, `medium`, `large`, or `round` | `corners`, otherwise the corners of the preset |
+| `density` | `dense`, `compact`, `comfortable`, `chunky`, or `airy` | The density of the preset |
+| `shadows` | `none`, `menus`, `soft`, `float`, `deep`, `offset`, or `block` | The shadows of the preset |
+| `borders` | `thin`, `medium`, or `thick` | The border width of the preset |
+| `lines` | `quiet`, `clear`, or `ink` | The lines of the preset |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,
@@ -215,7 +235,8 @@ A code replaces the brand settings of the app. A preset id keeps them, and the c
 their shades again for the new preset. It can do this for settings with a record in `components.json`.
 If `ui:apply` stops because there is no record, run `netscript ui:theme` with your settings first.
 
-A code does not hold `--radius` and `--font`. `ui:preset read` names them when the app has them.
+A code does not hold a custom `--font` stack. `ui:preset read` names it when the app has one, and
+prints an older `radius` entry in `components.json` as `corners`.
 
 The icon set is recorded in `components.json`. To draw it, wrap your layout in
 [`IconProvider`](/reference/fresh-ui/#icon-primitive).

@@ -308,7 +308,7 @@ Deno.test('S-B1 durable store factory: rejects ephemeral MemoryKvAdapter and :me
   assertEquals(devMem.durable, false);
 });
 
-Deno.test('S-B2/S-B4/S-H3/S-H4: all 28 oRPC v1 routes pass real Zod output schemas, auth, tenant pinning & fenced tests', async () => {
+Deno.test('S-B2/S-B4/S-H3/S-H4: all 28 version 1 routes pass real Zod output schemas, auth, tenant pinning & fenced tests', async () => {
   const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
   const kv = new MemoryKvAdapter();
   const stores = createKvNotificationStores(kv);

@@ -25,6 +25,7 @@ factories and query utils from a single service map, so a component imports read
 | `@netscript/sdk/ports` | `./src/ports/mod.ts` | [Package-owned structural ports (upstream-type-free)](#ports-netscriptsdkports). |
 | `@netscript/sdk/presets` | `./src/presets/mod.ts` | [Browser-safe `defineServices` preset and its package-owned type closure](#composition-preset-defineservices). |
 | `@netscript/sdk/query` | `./src/query/mod.ts` | [Server-side cache-aware query factories](#server-side-query-factories-netscriptsdkquery). |
+| `@netscript/sdk/query-client/hydration` | `./src/query-client/hydration.ts` | [Hydration settings](#hydration-settings). |
 | `@netscript/sdk/query-client` | `./src/query-client/mod.ts` | [TanStack Query integration for browser/island code](#query-client-tanstack-integration-netscriptsdkquery-client). |
 | `@netscript/sdk/streams/collections` | `./src/client/stream-collection/mod.ts` | [DOM-independent TanStack DB entity materialization over injected fetch](#react-native-stream-collections). |
 | `@netscript/sdk/streams/react` | `./src/client/stream-react/mod.ts` | [React and React Native live-query hook](#react-native-stream-collections). |
@@ -79,20 +80,21 @@ These symbols are available from the root export and the focused, browser-safe
 | `ProcedureInputFromNode`     | type alias | Input payload for a contract procedure node.                                                                                                      |
 | `ProcedureOutputFromNode`    | type alias | Output payload for a contract procedure node.                                                                                                     |
 | `DefinedError`               | interface  | Public shape of an oRPC defined error.                                                                                                            |
-| `SafeResult`                 | type alias | Result returned by `safe`; narrow with `isSuccess` first, then `isDefined` on failure.                                                            |
+| `SafeResult`                 | type alias | Result returned by `safe`. Narrow with `isSuccess` first, then `isDefined` on failure. The tuple is `[error, data, definedError, isSuccess]`.                                                            |
 | `SafeSuccess`                | type alias | Success branch returned by `safe`.                                                                                                                |
-| `SafeFailure`                | type alias | Failure branch returned by `safe`; after checking `isSuccess`, use `isDefined` to narrow the error.                                               |
+| `SafeFailure`                | type alias | Failure returned by `safe` when `isSuccess` is false. Use `isDefined` or the third tuple item to identify a declared failure and read its payload.                                               |
 
-Prefer the named discriminants: check `result.isSuccess` first, then `result.isDefined` on the
-failure before reading contract error codes and data. See
-[Safe error narrowing](/services-sdk/sdk/#safe-error-narrowing) for a service-client example.
-`isDefinedError` preserves defined members of an already typed error union; it does not infer
-contract errors from an arbitrary `unknown` value.
+Check `result.isSuccess` first, then `result.isDefined` on failure to read contract error codes
+and data. See [Safe error narrowing](/services-sdk/sdk/#safe-error-narrowing) for a service-client
+example. `isDefinedError` preserves declared members of a typed error union. An arbitrary
+`unknown` value carries no contract information.
 
-Tuple destructuring remains supported:
-`const [error, data, isDefined, isSuccess] = await safe(promise)`. Both forms describe the same
-result. A bare promise without contract error typing has no statically reachable defined-error arm;
-see
+You can also use `const [error, data, definedError, isSuccess] = await safe(promise)`.
+The third item holds the declared error object or `null`.
+A declared status gives the SDK error a numeric `status` even when the transport has no HTTP
+response. A response status takes precedence. Errors without either source can omit `status`.
+The oRPC v2 wire error itself omits this field.
+A bare promise has no statically reachable declared error. See
 [Bare promises and the defined-error arm](/services-sdk/sdk/#bare-promises-and-the-defined-error-arm).
 
 ### Client contributions (`SdkClientContribution`)
@@ -114,13 +116,14 @@ Every `SdkClientContribution` descriptor contains six required fields:
   (`{ headers?: Record<string, string> }`) for one logical request epoch.
 
 ```ts
+import { routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import { createServiceClient, defineSdkClientContribution } from '@netscript/sdk/client';
 import { z } from 'zod';
 
 const contract = {
   echo: oc
-    .route({ method: 'POST', path: '/echo' })
+    .meta(routeMeta({ method: 'POST', path: '/echo' }))
     .input(z.object({ message: z.string() }))
     .output(z.object({ echoed: z.string() })),
 };
@@ -239,6 +242,37 @@ contribution. Procedures declaring `authentication: 'none'` receive no credentia
 `direct-only`, so credentialed responses never enter a shared query cache. Non-loopback cleartext
 HTTP is refused unless `allowInsecureTransport` is set.
 
+### Compress HTTP requests
+
+After the service enables request decompression, set
+`transportPolicy.requestCompression` to `{ threshold: 1024, encoding: 'gzip' }` on the SDK
+client. The SDK compresses eligible bodies from 1024 bytes. You can also use `deflate` or
+`deflate-raw`. Compression defaults to off. If you restrict CORS request headers, allow
+`Content-Encoding` too.
+
+### Request and stream deadlines
+
+Set `transportPolicy.timeout` on `createServiceClient()` to limit the time until a result or stream
+arrives, including retries. Set `transportPolicy.streamingTimeout` to limit the lifetime of the open
+stream. Both options accept whole milliseconds from 1 to 2147483647 and default to no deadline.
+
+A client deadline rejects with `TimeoutError` from `@orpc/client`. A caller who aborts first keeps
+the original abort reason. The deprecated top-level `timeout` option remains inactive.
+
+### HTTP retries and server-side cookies
+
+For an HTTP client, set `transportPolicy.retryAfter` to `{ maxAttempts: 3, maxWaitMs: 2000 }`
+to retry GET requests when a 429 or 503 response supplies a `Retry-After` header. The first
+attempt counts toward the limit. The wait window controls when a retry can start. Set
+`transportPolicy.timeout` for a total deadline. An explicit `context.retry` takes precedence.
+
+In a Fresh loader, pass `transportPolicy: { cookieJar: () => request }` to `createServiceClient`.
+Return the same Fetch `Request` for all calls in that loader. The SDK keeps response cookies
+separate by client, request identity and destination origin. It does not copy incoming headers
+or set browser cookies. Calls with a jar use `no-store` and skip GET deduplication. Call the client
+directly. To protect each visitor’s data, `createQueryFactory` and `createServiceQueryUtils`
+reject clients with a cookie jar. Both options default to off and require HTTP.
+
 ## In-process service link (`@netscript/sdk/in-process`)
 
 Server/host-runtime subpath for dispatching typed oRPC calls directly to a mounted `ServiceApp` via
@@ -353,6 +387,32 @@ Browser- and island-facing TanStack Query integration.
 | `ServiceQueryKeyOptions` | type alias | Query-key options for a single service procedure. |
 | `ServiceStreamedKeyOptions` | interface | Serializable streamed-query key options. |
 | `ServiceQueryClientContext` | type alias | Empty oRPC client context used by SDK-created service clients. |
+
+### Hydration settings
+
+Import the following symbols from `@netscript/sdk/query-client/hydration`.
+
+| Symbol | Kind | Use |
+| --- | --- | --- |
+| `QueryDataSerializerHandler` | interface | Identify, encode and validate one domain type. |
+| `defineQueryDataSerializerHandler` | function | Infer the encoder input from a type predicate. |
+| `QueryDataSerializerOptions` | interface | Supply named handlers and choose how to handle undefined properties. |
+| `SsrStreamingMode` | type alias | Select `'auto'`, `'server'`, `'client'` or `false`. |
+| `QueryClientHydrationConfig` | interface | Read the enabled flag and custom serialization settings. |
+| `getQueryClientHydrationConfig` | function | Read a NetScript query client's settings. Returns undefined for other clients. |
+
+Create one `createNetScriptQueryClient({ hydration: serializer })` per server request and use
+the same serializer in the browser. TanStack Query's `dehydrate` and `hydrate` use oRPC JSON
+to preserve typed values such as dates and big integers. Validate custom values on decode.
+
+For query keys, use `createServiceQueryUtils(client, { prefix: 'orders', serializer })`.
+The prefix is a single string before the procedure path. In `defineServices`, use `queryPrefix`
+and `querySerializer`. Clear persisted caches when upgrading from path arrays.
+
+With `ssrStreaming: 'auto'`, a new streamed query resolves to `[]` on connection during server
+rendering. A live query waits for one event. Both reopen when the component mounts in the
+browser. Force `'client'` for a browser-like Deno runtime. Use `false` to opt out of these
+defaults. Pass `settleOnFirstData: false` at the top level to collect a finite stream on the server.
 
 ## Collections (`@netscript/sdk/collections`)
 
@@ -526,5 +586,5 @@ Available from the root export.
 ## Related guides
 
 - [Call services in process](/services-sdk/how-to/call-services-in-process/)
-- [Handle SDK errors and prepare for oRPC v2](/services-sdk/how-to/handle-sdk-errors/)
+- [Handle SDK errors with oRPC v2](/services-sdk/how-to/handle-sdk-errors/)
 - [Typed SDK & client](/services-sdk/sdk/)

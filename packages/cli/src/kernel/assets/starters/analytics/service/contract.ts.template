@@ -1,6 +1,6 @@
 /** Analytics contract, version 1. It is the boundary between the analytics service and its callers. */
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 
 const id = z.int32().positive();
@@ -367,7 +367,7 @@ const internal = { access: { authentication: 'required', audience: 'internal' } 
 
 export const AnalyticsContractV1 = {
   health: {
-    check: baseContract.route({ method: 'GET', path: '/analytics/health' }).meta(open).output(
+    check: baseContract.meta(routeMeta({ method: 'GET', path: '/analytics/health' })).meta(accessMeta(open.access)).output(
       z.object({
         status: z.enum(['healthy', 'unhealthy', 'degraded']),
         service: z.string(),
@@ -378,153 +378,153 @@ export const AnalyticsContractV1 = {
     ),
   },
   /** Take an event of a website. The answer is the same when the event does not count. */
-  collect: baseContract.route({ method: 'POST', path: '/analytics/collect' }).meta(open)
+  collect: baseContract.meta(routeMeta({ method: 'POST', path: '/analytics/collect' })).meta(accessMeta(open.access))
     .input(CollectInputSchema)
     .output(z.object({ received: z.literal(true) })),
   account: {
     /** Send a code by email. A new address gets an account with the first sign-in. */
-    requestCode: baseContract.route({ method: 'POST', path: '/analytics/account/code' }).meta(open)
+    requestCode: baseContract.meta(routeMeta({ method: 'POST', path: '/analytics/account/code' })).meta(accessMeta(open.access))
       .input(z.object({ email: EmailSchema })).output(z.object({ expiresInMinutes: count })),
-    signIn: baseContract.route({ method: 'POST', path: '/analytics/account/session' }).meta(open)
+    signIn: baseContract.meta(routeMeta({ method: 'POST', path: '/analytics/account/session' })).meta(accessMeta(open.access))
       .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
       .output(z.object({ accessToken: z.string(), expiresAt: z.iso.datetime() })),
-    signOut: baseContract.route({ method: 'DELETE', path: '/analytics/account/session' })
-      .meta(signedIn)
+    signOut: baseContract.meta(routeMeta({ method: 'DELETE', path: '/analytics/account/session' }))
+      .meta(accessMeta(signedIn.access))
       .output(z.object({ signedOut: z.literal(true) })),
-    get: baseContract.route({ method: 'GET', path: '/analytics/account' }).meta(signedIn)
+    get: baseContract.meta(routeMeta({ method: 'GET', path: '/analytics/account' })).meta(accessMeta(signedIn.access))
       .output(AccountSchema),
   },
   workspaces: {
-    get: baseContract.route({ method: 'GET', path: '/analytics/workspaces/{workspaceId}' })
-      .meta(signedIn)
+    get: baseContract.meta(routeMeta({ method: 'GET', path: '/analytics/workspaces/{workspaceId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id }))
       .output(WorkspaceDetailSchema),
-    create: baseContract.route({ method: 'POST', path: '/analytics/workspaces' })
-      .meta(signedIn)
+    create: baseContract.meta(routeMeta({ method: 'POST', path: '/analytics/workspaces' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ name: text(80) }))
       .output(WorkspaceDetailSchema),
-    rename: baseContract.route({ method: 'PUT', path: '/analytics/workspaces/{workspaceId}' })
-      .meta(signedIn)
+    rename: baseContract.meta(routeMeta({ method: 'PUT', path: '/analytics/workspaces/{workspaceId}' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, name: text(80) }))
       .output(WorkspaceDetailSchema),
   },
   members: {
-    list: baseContract.route({ method: 'GET', path: '/analytics/workspaces/{workspaceId}/members' })
-      .meta(signedIn)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/analytics/workspaces/{workspaceId}/members' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id }))
       .output(z.object({ data: z.array(MemberSchema) })),
-    changeRole: baseContract.route({
+    changeRole: baseContract.meta(routeMeta({
       method: 'PUT',
       path: '/analytics/workspaces/{workspaceId}/members/{userId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, userId: text(128), role: WorkspaceRoleSchema }))
       .output(MemberSchema),
-    remove: baseContract.route({
+    remove: baseContract.meta(routeMeta({
       method: 'DELETE',
       path: '/analytics/workspaces/{workspaceId}/members/{userId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, userId: text(128) }))
       .output(z.object({ removed: z.literal(true) })),
   },
   invitations: {
-    list: baseContract.route({
+    list: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/invitations',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id }))
       .output(z.object({ data: z.array(InvitationSchema) })),
     /** Invite an email address. Inviting it again renews its invitation. */
-    create: baseContract.route({
+    create: baseContract.meta(routeMeta({
       method: 'POST',
       path: '/analytics/workspaces/{workspaceId}/invitations',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({
         workspaceId: id,
         email: EmailSchema,
         role: WorkspaceRoleSchema.default('member'),
       }))
       .output(InvitationSchema),
-    revoke: baseContract.route({
+    revoke: baseContract.meta(routeMeta({
       method: 'DELETE',
       path: '/analytics/workspaces/{workspaceId}/invitations/{invitationId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, invitationId: id }))
       .output(z.object({ revoked: z.literal(true) })),
     /** Join a workspace. For anybody but the invited person, the invitation does not exist. */
-    accept: baseContract.route({
+    accept: baseContract.meta(routeMeta({
       method: 'POST',
       path: '/analytics/invitations/{invitationId}/accept',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ invitationId: id }))
       .output(WorkspaceDetailSchema),
   },
   sites: {
-    list: baseContract.route({ method: 'GET', path: '/analytics/workspaces/{workspaceId}/sites' })
-      .meta(signedIn)
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/analytics/workspaces/{workspaceId}/sites' }))
+      .meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id }))
       .output(z.object({ data: z.array(SiteSchema) })),
-    create: baseContract.route({
+    create: baseContract.meta(routeMeta({
       method: 'POST',
       path: '/analytics/workspaces/{workspaceId}/sites',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, name: text(80), domain: SiteDomainSchema }))
       .output(SiteSchema),
-    update: baseContract.route({
+    update: baseContract.meta(routeMeta({
       method: 'PUT',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id, name: text(80), domain: SiteDomainSchema }))
       .output(SiteSchema),
     /** Remove a site with its events, totals and funnels. */
-    remove: baseContract.route({
+    remove: baseContract.meta(routeMeta({
       method: 'DELETE',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id }))
       .output(z.object({ removed: z.literal(true) })),
   },
   events: {
     /** Store an event from the queue. An event that is already there changes nothing. */
-    store: baseContract.route({ method: 'POST', path: '/analytics/internal/events' })
-      .meta(internal)
+    store: baseContract.meta(routeMeta({ method: 'POST', path: '/analytics/internal/events' }))
+      .meta(accessMeta(internal.access))
       .input(QueuedEventSchema)
       .output(z.object({ stored: z.boolean() })),
-    list: baseContract.route({
+    list: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/events',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(EventListInputSchema)
       .output(EventListOutputSchema),
   },
   totals: {
     /** Build the totals of every changed day again, and delete the salts of old days. */
-    build: baseContract.route({ method: 'POST', path: '/analytics/internal/totals/build' })
-      .meta(internal)
+    build: baseContract.meta(routeMeta({ method: 'POST', path: '/analytics/internal/totals/build' }))
+      .meta(accessMeta(internal.access))
       .output(z.object({ rebuilt: count, deletedSalts: count })),
   },
   reports: {
-    sites: baseContract.route({
+    sites: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/reports/sites',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id }))
       .output(SiteFiguresSchema),
-    overview: baseContract.route({
+    overview: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/reports/overview',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id, days: ReportDaysSchema.default(30) }))
       .output(OverviewReportSchema),
-    live: baseContract.route({
+    live: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/reports/live',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id }))
       .output(LiveReportSchema),
-    funnel: baseContract.route({
+    funnel: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/reports/funnels/{funnelId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({
         workspaceId: id,
         siteId: id,
@@ -534,22 +534,22 @@ export const AnalyticsContractV1 = {
       .output(FunnelReportSchema),
   },
   funnels: {
-    list: baseContract.route({
+    list: baseContract.meta(routeMeta({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/funnels',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id }))
       .output(z.object({ data: z.array(FunnelSchema) })),
-    create: baseContract.route({
+    create: baseContract.meta(routeMeta({
       method: 'POST',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/funnels',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id, name: text(80), steps: FunnelStepsSchema }))
       .output(FunnelSchema),
-    update: baseContract.route({
+    update: baseContract.meta(routeMeta({
       method: 'PUT',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/funnels/{funnelId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({
         workspaceId: id,
         siteId: id,
@@ -558,10 +558,10 @@ export const AnalyticsContractV1 = {
         steps: FunnelStepsSchema,
       }))
       .output(FunnelSchema),
-    remove: baseContract.route({
+    remove: baseContract.meta(routeMeta({
       method: 'DELETE',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/funnels/{funnelId}',
-    }).meta(signedIn)
+    })).meta(accessMeta(signedIn.access))
       .input(z.object({ workspaceId: id, siteId: id, funnelId: id }))
       .output(z.object({ removed: z.literal(true) })),
   },

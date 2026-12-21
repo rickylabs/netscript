@@ -1,5 +1,11 @@
 import { assert, assertEquals } from 'jsr:@std/assert@^1';
-import { baseContract, type BaseContractErrors, type BaseContractMeta } from '@netscript/contracts';
+import {
+  accessMeta,
+  baseContract,
+  type BaseContractErrors,
+  policyMeta,
+  routeMeta,
+} from '@netscript/contracts';
 import {
   commandBaseContract,
   CommandConflictSchema,
@@ -30,7 +36,9 @@ type ExpectedCodes = BaseCodes | CommandCodes;
 
 type _ExactBaseCodes = Assert<Equal<keyof BaseContractErrors, BaseCodes>>;
 type _ExactCommandCodes = Assert<Equal<keyof CommandContractErrors, ExpectedCodes>>;
-type _BuilderMeta = Assert<Equal<typeof commandBaseContract['~orpc']['meta'], BaseContractMeta>>;
+type _BuilderMeta = Assert<
+  Equal<typeof commandBaseContract['~orpc']['meta'], Record<PropertyKey, unknown>>
+>;
 type _ConflictStatus = Assert<Equal<CommandContractErrors['COMMAND_CONFLICT']['status'], 409>>;
 type _ConflictMessage = Assert<
   Equal<
@@ -72,14 +80,16 @@ type _BaseServiceUnavailable = Assert<
 const inputSchema = z.object({ version: z.number().int() });
 const outputSchema = z.object({ updated: z.boolean() });
 const route: CommandContractRoute<typeof inputSchema, typeof outputSchema> = commandBaseContract
-  .route({ method: 'POST', path: '/items/update' })
-  .meta({ access: { authentication: 'required' }, policy: { cache: 'no-store' } })
+  .meta(routeMeta({ method: 'POST', path: '/items/update' }))
+  .meta(accessMeta({ authentication: 'required' }), policyMeta({ cache: 'no-store' }))
   .input(inputSchema).output(outputSchema);
 const outputRoute: CommandContractOutputRoute<typeof outputSchema> = commandBaseContract
   .output(outputSchema);
-type _RouteMeta = Assert<Equal<typeof route['~orpc']['meta'], BaseContractMeta>>;
+type _RouteMeta = Assert<Equal<typeof route['~orpc']['meta'], Record<PropertyKey, unknown>>>;
 type _RouteErrors = Assert<Equal<typeof route['~orpc']['errorMap'], CommandContractErrors>>;
-type _OutputRouteMeta = Assert<Equal<typeof outputRoute['~orpc']['meta'], BaseContractMeta>>;
+type _OutputRouteMeta = Assert<
+  Equal<typeof outputRoute['~orpc']['meta'], Record<PropertyKey, unknown>>
+>;
 type _OutputRouteErrors = Assert<
   Equal<typeof outputRoute['~orpc']['errorMap'], CommandContractErrors>
 >;
@@ -89,7 +99,7 @@ const rejectedBaseCode: keyof BaseContractErrors = 'COMMAND_CONFLICT';
 // @ts-expect-error TS2322: command errors have a closed code vocabulary.
 const rejectedCommandCode: keyof CommandContractErrors = 'NOT_DECLARED';
 // @ts-expect-error TS2322: metadata retains the live authentication literals.
-commandBaseContract.meta({ access: { authentication: 'sometimes' } });
+commandBaseContract.meta(accessMeta({ authentication: 'sometimes' }));
 const rejectedRetry: typeof CommandInProgressSchema['_output'] = {
   kind: 'in_progress',
   // @ts-expect-error TS2322: in-progress data requires retryable true.
@@ -193,6 +203,7 @@ Deno.test('command contracts opt in to exact errors and preserve route metadata'
     'VALIDATION_ERROR',
   ]);
   assertEquals(route['~orpc'].meta, {
+    '~openapi': { method: 'POST', path: '/items/update' },
     access: { authentication: 'required' },
     policy: { cache: 'no-store' },
   });

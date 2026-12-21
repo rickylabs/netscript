@@ -1,11 +1,11 @@
 ---
 layout: layouts/base.vto
-title: Host workers and streams services
+title: Host workers, sagas, triggers and streams
 templateEngine: [vento, md]
 order: 120
 ---
 
-# Host workers and streams services
+# Host workers, sagas, triggers and streams
 
 Use the singular `@netscript/plugin-workers/service` and `@netscript/plugin-streams/service`
 entrypoints when your host owns authentication, CORS or listener configuration. Imports are inert;
@@ -16,8 +16,38 @@ an ordinary `RunningService`. Keep the plural `./services` entrypoints for the e
 | -------------------- | ---------------------------------------------------------------------------------- |
 | Workers `./service`  | Inert import; `startWorkersService(context, options)` requires explicit auth.      |
 | Streams `./service`  | Inert import; `startStreamsService(options)` requires explicit auth.               |
-| Workers `./services` | Existing default factory and direct CLI bootstrap; authored public policy.         |
-| Streams `./services` | Existing start-on-import CLI entrypoint; authored public and wildcard CORS policy. |
+| Workers `./services` | The CLI starts the API with the project policy.         |
+| Streams `./services` | Import starts the API with the project policy. |
+
+## Project authentication
+
+When you enable the auth plugin, `workers-api`, `sagas-api`, `triggers-api` and `streams` require
+an active session bearer or a credential for that API. A request without either gets HTTP 401.
+The health probes remain public. A sender can still post to `/api/v1/webhooks/<path>` without a
+session. Configure the HMAC verifier on the webhook to check the signature.
+
+Aspire supplies the installation secret file to the backend processes. The default SDK client,
+saga publisher and stream producer use the credential for the API they discover. Keep the file
+out of the web app. A browser sends its session through the app. A custom URL resolver or client
+contribution must supply its own credentials.
+
+Without the auth plugin, the four APIs accept anonymous requests. In production, each API logs a
+warning at startup. To make one API public with auth enabled, set `ApiPublicReason` on its entry
+under `NetScript.Plugins` in `appsettings.json`. For example, add
+`"ApiPublicReason": "The gateway checks each request"` to `workers-api`. The API logs the reason
+at startup. A blank reason stops startup. Remove the setting to require authentication again.
+
+For a custom host, import `startSagasService` from `@netscript/plugin-sagas/service` or
+`startTriggersService` from `@netscript/plugin-triggers/service` and pass `auth` in the options.
+Both factories return a running service. If you use the synchronous `createTriggersService`
+builder from `./services` in a project with auth, pass the policy explicitly.
+
+Outside Aspire, supply `NETSCRIPT_PROJECT_ROOT`, `NETSCRIPT_INSTALLATION_SECRET_FILE` and
+`services__auth__http__0` to the APIs. Grant read access to the project settings, the auth
+module and the secret file. Give trusted callers the comma-separated API names in
+`NETSCRIPT_PLUGIN_API_AUTH` and discovery endpoints for those APIs. For example, use
+`services__streams__https__0` for a remote streams service. A stream proxy, administrator or
+custom CLI client needs its own authorization header.
 
 ## Start workers with the host context
 
@@ -119,8 +149,8 @@ opt-in.
 For an installation service identity, compose `createInternalCredentialAuthenticator` into the host
 policy with `service: 'workers'` and the provisioned installation-secret handle. Preserve an
 existing session/credential authenticator through `createCompositeAuthenticator` when needed. The
-host policy selects this adoption; the factory never installs an SDK credential contribution
-automatically.
+default discovery client uses the registration from Aspire. For a custom host, supply the
+contribution explicitly.
 
 Another backend uses the normal workers service reference and the existing SDK contribution:
 
@@ -150,14 +180,3 @@ its matching server policy; composing two owners is rejected rather than overwri
 Protected raw stream readers use their own explicit
 [reader headers](/durable-workflows/streams/#caller-provided-reader-headers); the SDK procedure
 contribution does not configure their credentials or browser bootstrap.
-
-## Adoption boundary
-
-The factories are additive. Existing plural entrypoints retain their authored public behavior,
-workers bootstrap and streams wildcard policy. For the deliberate health/CORS middleware migration,
-see [native service ordering](/reference/service/#pipeline-order).
-
-Sagas keeps its current context-taking entrypoint and KV/DB projection selection. Triggers keeps its
-current bootstrap and separate HMAC webhook ingress. These caller options currently apply to workers
-and streams; they do not migrate process supervision or introduce parameterized raw-route contract
-authorization. Continue to use the existing native ports and application authority for those tasks.

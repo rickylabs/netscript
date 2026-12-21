@@ -1,5 +1,6 @@
 /** Headless-browser acceptance probe for generated route-local island hydration. */
 
+import { isUsersListRequest } from '../service-client-browser-diagnostics.ts';
 import { dirname } from '@std/path';
 import {
   islandHydrationObservationExpression,
@@ -9,7 +10,6 @@ import type { IslandHydrationReceipt } from './island-receipts.ts';
 import { findBrowserExecutable, resolveProjectAppUrls } from './probe-app-reference.ts';
 
 const ISLAND_PATH = '/people';
-const LIST_PATH = '/api/rpc/v1/users/list';
 const QUERY_MODULE_PATH = '/@id/@netscript/fresh/query';
 const TIMEOUT_MS = 20_000;
 const BASELINE_CONFIRMATION_MS = 500;
@@ -154,7 +154,7 @@ async function interactWithHeadlessChromeForRefetch(
       const requestId = typeof params.requestId === 'string' ? params.requestId : undefined;
       if (
         method === 'Network.requestWillBeSent' && requestId &&
-        isUsersListUrl((params.request as { url?: unknown } | undefined)?.url)
+        isUsersListRequest(params.request)
       ) requestIds.add(requestId);
       else if (method === 'Network.responseReceived' && requestId && requestIds.has(requestId)) {
         const status = (params.response as { status?: unknown } | undefined)?.status;
@@ -432,15 +432,6 @@ async function waitForRequestCount(observe: () => RequestCounts, expected: numbe
     await delay(50);
   }
   throw new Error(`timed out waiting for users.list request count ${expected}`);
-}
-
-function isUsersListUrl(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  try {
-    return new URL(value).pathname === LIST_PATH;
-  } catch {
-    return false;
-  }
 }
 
 function reservePort(): number {

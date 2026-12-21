@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 import { RPCHandler } from '@orpc/server/fetch';
 import { createServiceClient } from '../../src/client/mod.ts';
@@ -11,7 +11,7 @@ import { MemoryCacheStore } from '../test-helpers.ts';
 Deno.test('query factories forward required bearer context through cached actions and query options', async () => {
   const received: Array<string | null> = [];
   const contract = {
-    echo: os.handler(({ input }: { input: unknown }) => input),
+    echo: os.input(inputType<unknown>()).handler(({ input }: { input: unknown }) => input),
   };
   const handler = new RPCHandler(contract);
   const server = Deno.serve({ port: 0, onListen: () => {} }, async (request) => {

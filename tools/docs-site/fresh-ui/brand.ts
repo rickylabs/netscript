@@ -1,8 +1,8 @@
 /**
- * A reader's own colors in the theme builder, from the function behind `netscript ui:theme`.
+ * A reader's own settings in the theme builder, from the function behind `netscript ui:theme`.
  *
- * The builder and the preview import this module with the first own color, gray, page or font, or with
- * the list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
+ * The builder and the preview import this module with the first setting that changes the stylesheet, or
+ * with the list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
  *
  * @module
  */
@@ -144,10 +144,10 @@ export function applyBrand(
     pairs: checkTokensCssContrast(existingCss, { preset }).results,
     settings: {},
   });
-  // The function has other names for settings of two words.
-  const { 'label-font': labelFont, 'number-font': numberFont, ...same } = others;
-  const given = Object.entries({ primary, primaryDark, ...same, labelFont, numberFont })
-    .filter(([, value]) => value);
+  const given = Object.entries({ primary, 'primary-dark': primaryDark, ...others })
+    .filter(([, value]) => value)
+    // The function has other names for settings of two words: "label-font" is "labelFont" there.
+    .map(([name, value]) => [name.replace(/-./g, (end) => end[1].toUpperCase()), value]);
   if (!given.length) return unchanged();
   try {
     const result = generateBrandTheme({ existingCss, preset, ...Object.fromEntries(given) });

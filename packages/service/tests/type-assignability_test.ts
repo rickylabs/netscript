@@ -1,5 +1,11 @@
 import { assertEquals } from '@std/assert';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import {
+  accessMeta,
+  baseContract,
+  getAccessMeta,
+  routeMeta,
+  SuccessSchema,
+} from '@netscript/contracts';
 import {
   AsyncContextRootCaptureError,
   createService,
@@ -95,14 +101,12 @@ Deno.test('public structural types are assignable through builder APIs', () => {
   };
   const policyContract = {
     readItem: baseContract
-      .route({ method: 'GET', path: '/items/{id}' })
+      .meta(routeMeta({ method: 'GET', path: '/items/{id}' }))
       .output(SuccessSchema)
-      .meta({
-        access: {
-          authentication: 'required',
-          authorization: { scopes: policy.requiredScopes, roles: policy.requiredRoles },
-        },
-      }),
+      .meta(accessMeta({
+        authentication: 'required',
+        authorization: { scopes: policy.requiredScopes, roles: policy.requiredRoles },
+      })),
   } satisfies ContractPolicyContract;
 
   const standaloneAuthorizer: AuthorizerPort = createScopeAuthorizer({ rules: [] });
@@ -163,13 +167,13 @@ Deno.test('public structural types are assignable through builder APIs', () => {
   assertEquals(typeof app.fetch, 'function');
   assertEquals(handlerContext.tenant, 'alpha');
   assertEquals(principal, undefined);
-  assertEquals(policyContract.readItem['~orpc'].meta.access?.authentication, 'required');
+  assertEquals(getAccessMeta(policyContract.readItem)?.authentication, 'required');
   assertEquals(
-    policyContract.readItem['~orpc'].meta.access?.authorization?.scopes,
+    getAccessMeta(policyContract.readItem)?.authorization?.scopes,
     policy.requiredScopes,
   );
   assertEquals(
-    policyContract.readItem['~orpc'].meta.access?.authorization?.roles,
+    getAccessMeta(policyContract.readItem)?.authorization?.roles,
     policy.requiredRoles,
   );
   assertEquals(policy.authentication, 'required');
@@ -200,19 +204,12 @@ Deno.test('FetchHandler mirror accepts oRPC-style handler result', async () => {
   }
 });
 
-Deno.test('ServiceHandlerPlugin accepts named return-based and void v1 plugins', () => {
-  const v2ReadyPlugin: ServiceHandlerPlugin = {
-    name: 'custom-v2-ready',
-    order: 100,
-    init: (options) => options,
-    initRuntimeAdapter: (options) => options,
+Deno.test('ServiceHandlerPlugin accepts named return-based v2 plugins', () => {
+  const plugin: ServiceHandlerPlugin = {
+    name: 'custom',
+    before: ['~tracing'],
+    init: (options) => ({ ...options, clientInterceptors: [] }),
   };
-  const v1VoidPlugin: ServiceHandlerPlugin = {
-    order: 200,
-    init: () => {},
-  };
-
-  assertEquals(v2ReadyPlugin.name, 'custom-v2-ready');
-  assertEquals(v2ReadyPlugin.init?.({ ok: true }, {}), { ok: true });
-  assertEquals(v1VoidPlugin.init?.({}, {}), undefined);
+  assertEquals(plugin.name, 'custom');
+  assertEquals(plugin.init?.({}), { clientInterceptors: [] });
 });

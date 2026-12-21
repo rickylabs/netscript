@@ -1,5 +1,5 @@
 /**
- * Closed oRPC v1 notifications plugin contract conforming to `R-PLUGIN-SEAM`
+ * Closed oRPC notifications plugin contract conforming to `R-PLUGIN-SEAM`
  * (`@netscript/plugin/contract-base`), `RFC 0012`, `RFC 0013`, and `--isolatedDeclarations`.
  *
  * Uses a closed object type alias (zero string index signature) so misspelled route names fail
@@ -8,14 +8,14 @@
  * @module
  */
 
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { oc } from '@orpc/contract';
 import type {
   AnySchema,
-  ContractProcedureBuilderWithInputOutput,
-  ContractProcedureBuilderWithOutput,
+  ContractBuilderWithInputOutput,
+  ContractBuilderWithOutput,
   ErrorMap,
   MergedErrorMap,
-  Schema,
 } from '@orpc/contract';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import { defineStreamEndpoint, type StreamEndpointContract } from '@netscript/contracts/streams';
@@ -79,7 +79,7 @@ import {
   RemoveSuppressionOutputSchema,
 } from './operator-schemas.ts';
 
-type ContractErrorDefinition = NonNullable<ErrorMap[keyof ErrorMap]>;
+type ContractErrorDefinition = NonNullable<ErrorMap[keyof ErrorMap]> & { readonly status: number };
 
 function toContractErrorDefinition(definition: BasePluginErrorDefinition): ContractErrorDefinition {
   return {
@@ -155,24 +155,21 @@ export const NOTIFICATIONS_ERROR_MAP: Readonly<{
   },
 };
 
-const baseContract = oc.$meta<NetScriptProcedureMeta>({}).errors(
+const baseContract = oc.errors(
   NOTIFICATIONS_ERROR_MAP satisfies ErrorMap,
 );
 
 type BaseErrors = MergedErrorMap<Record<never, never>, typeof NOTIFICATIONS_ERROR_MAP>;
 
-type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractProcedureBuilderWithInputOutput<
+type Route<TIn extends AnySchema, TOut extends AnySchema> = ContractBuilderWithInputOutput<
   TIn,
   TOut,
-  BaseErrors,
-  NetScriptProcedureMeta
+  BaseErrors
 >;
 
-type NotificationsDescribeRoute = ContractProcedureBuilderWithOutput<
-  Schema<unknown, unknown>,
-  NonNullable<BasePluginDescribeRoute['~orpc']['outputSchema']>,
-  BasePluginDescribeRoute['~orpc']['errorMap'],
-  NetScriptProcedureMeta
+type NotificationsDescribeRoute = ContractBuilderWithOutput<
+  NonNullable<BasePluginDescribeRoute['~orpc']['__TOutputSchema']>['type'],
+  BasePluginDescribeRoute['~orpc']['errorMap']
 >;
 
 const AUTH_NONE_META = {
@@ -215,11 +212,11 @@ const INTERNAL_TOPICS_META = {
 } as const satisfies NetScriptProcedureMeta;
 
 const describeRoute: NotificationsDescribeRoute = BASE_PLUGIN_CONTRACT_ROUTES.describe.meta(
-  AUTH_NONE_META,
+  accessMeta(AUTH_NONE_META.access),
 );
 
 /**
- * Closed oRPC v1 notifications contract shape (zero index signature so misspelled routes fail
+ * Closed oRPC notifications contract shape (zero index signature so misspelled routes fail
  * type-checking).
  */
 export type NotificationsContractDefinition = {
@@ -313,178 +310,178 @@ export type NotificationsContractDefinition = {
 export const notificationsContract: NotificationsContractDefinition = {
   describe: describeRoute,
   listInbox: baseContract
-    .route({ method: 'GET', path: '/inbox' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'GET', path: '/inbox' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(ListInboxInputSchema)
     .output(ListInboxOutputSchema),
   getInboxCounts: baseContract
-    .route({ method: 'GET', path: '/inbox/counts' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'GET', path: '/inbox/counts' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(EmptyInputSchema)
     .output(InboxCountsOutputSchema),
   markSeen: baseContract
-    .route({ method: 'POST', path: '/inbox/seen' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/seen' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(MarkIdsInputSchema)
     .output(AckOutputSchema),
   markRead: baseContract
-    .route({ method: 'POST', path: '/inbox/read' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/read' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(MarkIdsInputSchema)
     .output(AckOutputSchema),
   markUnread: baseContract
-    .route({ method: 'POST', path: '/inbox/unread' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/unread' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(MarkIdsInputSchema)
     .output(AckOutputSchema),
   markAllRead: baseContract
-    .route({ method: 'POST', path: '/inbox/read-all' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/read-all' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(EmptyInputSchema)
     .output(AckOutputSchema),
   archive: baseContract
-    .route({ method: 'POST', path: '/inbox/archive' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/archive' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(MarkIdsInputSchema)
     .output(AckOutputSchema),
   unarchive: baseContract
-    .route({ method: 'POST', path: '/inbox/unarchive' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/unarchive' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(MarkIdsInputSchema)
     .output(AckOutputSchema),
   snooze: baseContract
-    .route({ method: 'POST', path: '/inbox/snooze' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/snooze' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(SnoozeInputSchema)
     .output(InboxItemOutputSchema),
   unsnooze: baseContract
-    .route({ method: 'POST', path: '/inbox/unsnooze' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/unsnooze' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(IdInputSchema)
     .output(InboxItemOutputSchema),
   invokeAction: baseContract
-    .route({ method: 'POST', path: '/inbox/actions' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/inbox/actions' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(InvokeActionInputSchema)
     .output(InvokeActionOutputSchema),
   getPreferences: baseContract
-    .route({ method: 'GET', path: '/preferences' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'GET', path: '/preferences' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(EmptyInputSchema)
     .output(PreferencesOutputSchema),
   updatePreferences: baseContract
-    .route({ method: 'PATCH', path: '/preferences' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'PATCH', path: '/preferences' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(UpdatePreferencesInputSchema)
     .output(PreferencesOutputSchema),
   registerTarget: baseContract
-    .route({ method: 'POST', path: '/targets' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/targets' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(RegisterTargetInputSchema)
     .output(TargetBindingOutputSchema),
   listTargets: baseContract
-    .route({ method: 'GET', path: '/targets' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'GET', path: '/targets' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(EmptyInputSchema)
     .output(ListTargetsOutputSchema),
   revokeTarget: baseContract
-    .route({ method: 'POST', path: '/targets/revoke' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/targets/revoke' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(IdInputSchema)
     .output(RevokeBindingOutputSchema),
   sendTestTarget: baseContract
-    .route({ method: 'POST', path: '/targets/test' })
-    .meta(AUTH_REQUIRED_META)
+    .meta(routeMeta({ method: 'POST', path: '/targets/test' }))
+    .meta(accessMeta(AUTH_REQUIRED_META.access))
     .input(SendTestTargetInputSchema)
     .output(DeliveryOutcomeOutputSchema),
   capabilityTargetStatus: baseContract
-    .route({ method: 'POST', path: '/capability/targets/status' })
-    .meta(AUTH_NONE_META)
+    .meta(routeMeta({ method: 'POST', path: '/capability/targets/status' }))
+    .meta(accessMeta(AUTH_NONE_META.access))
     .input(CapabilityStatusInputSchema)
     .output(CapabilityStatusOutputSchema),
   capabilityTargetRegister: baseContract
-    .route({ method: 'POST', path: '/capability/targets/register' })
-    .meta(AUTH_NONE_META)
+    .meta(routeMeta({ method: 'POST', path: '/capability/targets/register' }))
+    .meta(accessMeta(AUTH_NONE_META.access))
     .input(CapabilityRegisterInputSchema)
     .output(TargetBindingOutputSchema),
   capabilityTargetRevoke: baseContract
-    .route({ method: 'POST', path: '/capability/targets/revoke' })
-    .meta(AUTH_NONE_META)
+    .meta(routeMeta({ method: 'POST', path: '/capability/targets/revoke' }))
+    .meta(accessMeta(AUTH_NONE_META.access))
     .input(CapabilityRevokeInputSchema)
     .output(RevokeBindingOutputSchema),
   operatorListLedger: baseContract
-    .route({ method: 'GET', path: '/operator/ledger' })
-    .meta(OPERATOR_INSPECT_META)
+    .meta(routeMeta({ method: 'GET', path: '/operator/ledger' }))
+    .meta(accessMeta(OPERATOR_INSPECT_META.access))
     .input(ListLedgerInputSchema)
     .output(ListLedgerOutputSchema),
   operatorSimulateWindow: baseContract
-    .route({ method: 'POST', path: '/operator/simulate-window' })
-    .meta(OPERATOR_INSPECT_META)
+    .meta(routeMeta({ method: 'POST', path: '/operator/simulate-window' }))
+    .meta(accessMeta(OPERATOR_INSPECT_META.access))
     .input(SimulateWindowInputSchema)
     .output(SimulateWindowOutputSchema),
   operatorSendTest: baseContract
-    .route({ method: 'POST', path: '/operator/send-test' })
-    .meta(OPERATOR_TEST_META)
+    .meta(routeMeta({ method: 'POST', path: '/operator/send-test' }))
+    .meta(accessMeta(OPERATOR_TEST_META.access))
     .input(OperatorSendTestInputSchema)
     .output(DeliveryOutcomeOutputSchema),
   operatorListSuppressions: baseContract
-    .route({ method: 'GET', path: '/operator/suppressions' })
-    .meta(OPERATOR_INSPECT_META)
+    .meta(routeMeta({ method: 'GET', path: '/operator/suppressions' }))
+    .meta(accessMeta(OPERATOR_INSPECT_META.access))
     .input(ListSuppressionsInputSchema)
     .output(ListSuppressionsOutputSchema),
   operatorRemoveSuppression: baseContract
-    .route({ method: 'POST', path: '/operator/suppressions/remove' })
-    .meta(OPERATOR_MANAGE_META)
+    .meta(routeMeta({ method: 'POST', path: '/operator/suppressions/remove' }))
+    .meta(accessMeta(OPERATOR_MANAGE_META.access))
     .input(RemoveSuppressionInputSchema)
     .output(RemoveSuppressionOutputSchema),
   operatorListProviderHolds: baseContract
-    .route({ method: 'GET', path: '/operator/holds' })
-    .meta(OPERATOR_INSPECT_META)
+    .meta(routeMeta({ method: 'GET', path: '/operator/holds' }))
+    .meta(accessMeta(OPERATOR_INSPECT_META.access))
     .input(ListProviderHoldsInputSchema)
     .output(ListProviderHoldsOutputSchema),
   operatorReleaseProviderHold: baseContract
-    .route({ method: 'POST', path: '/operator/holds/release' })
-    .meta(OPERATOR_MANAGE_META)
+    .meta(routeMeta({ method: 'POST', path: '/operator/holds/release' }))
+    .meta(accessMeta(OPERATOR_MANAGE_META.access))
     .input(ReleaseProviderHoldInputSchema)
     .output(ReleaseProviderHoldOutputSchema),
   operatorListQuarantinedIntents: baseContract
-    .route({ method: 'GET', path: '/operator/quarantined' })
-    .meta(OPERATOR_INSPECT_META)
+    .meta(routeMeta({ method: 'GET', path: '/operator/quarantined' }))
+    .meta(accessMeta(OPERATOR_INSPECT_META.access))
     .input(ListQuarantinedIntentsInputSchema)
     .output(ListQuarantinedIntentsOutputSchema),
   operatorReleaseQuarantinedIntent: baseContract
-    .route({ method: 'POST', path: '/operator/quarantined/release' })
-    .meta(OPERATOR_MANAGE_META)
+    .meta(routeMeta({ method: 'POST', path: '/operator/quarantined/release' }))
+    .meta(accessMeta(OPERATOR_MANAGE_META.access))
     .input(ReleaseQuarantinedIntentInputSchema)
     .output(OperatorIntentActionOutputSchema),
   operatorAbandonQuarantinedIntent: baseContract
-    .route({ method: 'POST', path: '/operator/quarantined/abandon' })
-    .meta(OPERATOR_MANAGE_META)
+    .meta(routeMeta({ method: 'POST', path: '/operator/quarantined/abandon' }))
+    .meta(accessMeta(OPERATOR_MANAGE_META.access))
     .input(AbandonQuarantinedIntentInputSchema)
     .output(OperatorIntentActionOutputSchema),
   operatorGetChannelHealth: baseContract
-    .route({ method: 'GET', path: '/operator/health' })
-    .meta(OPERATOR_INSPECT_META)
+    .meta(routeMeta({ method: 'GET', path: '/operator/health' }))
+    .meta(accessMeta(OPERATOR_INSPECT_META.access))
     .input(GetChannelHealthInputSchema)
     .output(GetChannelHealthOutputSchema),
   dispatch: baseContract
-    .route({ method: 'POST', path: '/dispatch' })
-    .meta(INTERNAL_SEND_META)
+    .meta(routeMeta({ method: 'POST', path: '/dispatch' }))
+    .meta(accessMeta(INTERNAL_SEND_META.access))
     .input(DispatchInputSchema)
     .output(DispatchOutputSchema),
   upsertTopic: baseContract
-    .route({ method: 'POST', path: '/topics' })
-    .meta(INTERNAL_TOPICS_META)
+    .meta(routeMeta({ method: 'POST', path: '/topics' }))
+    .meta(accessMeta(INTERNAL_TOPICS_META.access))
     .input(UpsertTopicInputSchema)
     .output(AckOutputSchema),
   subscribeTopic: baseContract
-    .route({ method: 'POST', path: '/topics/subscribe' })
-    .meta(INTERNAL_TOPICS_META)
+    .meta(routeMeta({ method: 'POST', path: '/topics/subscribe' }))
+    .meta(accessMeta(INTERNAL_TOPICS_META.access))
     .input(TopicMemberInputSchema)
     .output(AckOutputSchema),
   unsubscribeTopic: baseContract
-    .route({ method: 'POST', path: '/topics/unsubscribe' })
-    .meta(INTERNAL_TOPICS_META)
+    .meta(routeMeta({ method: 'POST', path: '/topics/unsubscribe' }))
+    .meta(accessMeta(INTERNAL_TOPICS_META.access))
     .input(TopicMemberInputSchema)
     .output(AckOutputSchema),
 };

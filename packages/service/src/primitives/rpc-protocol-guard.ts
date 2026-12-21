@@ -1,25 +1,15 @@
-/**
- * oRPC v1 server-side RPC protocol guard (`X-NetScript-RPC-Protocol`).
- *
- * Prepares oRPC v1 (`0.0.x`) RPC servers ahead of the `0.1.0` oRPC v2 cut-over:
- * - Allows headerless and `orpc-v1` requests (v1 SDKs remain header-neutral on `0.0.x`).
- * - Exempts `OPTIONS` preflights (and runs at `order = 0 < 9e6` inside v1 `CORSPlugin` so
- *   cross-origin browsers can read `426` rejections cleanly).
- * - Only guards matched RPC procedures (via `StandardRPCMatcher`), preserving fallthrough
- *   for overlapping OpenAPI or raw routes mounted under the same path prefix.
- * - Rejects any non-`orpc-v1` `X-NetScript-RPC-Protocol` value (for example `orpc-v2` or
- *   non-ASCII-whitespace-wrapped tokens) with HTTP `426` and a v2-compatible `ORPCError`
- *   JSON envelope omitting `"status"` (`defined: false`, `code: 'CLIENT_PROTOCOL_UNSUPPORTED'`).
- * - Appends `Vary: X-NetScript-RPC-Protocol` on matched RPC responses (including `426`).
- *
- * Mounted strictly on `createRPCHandler` (never `createOpenAPIHandler`).
- *
+/** Protocol negotiation for matched oRPC v2 calls, inside the CORS boundary.
  * @module
  */
-
-import { StandardRPCMatcher } from '@orpc/server/standard';
+import { getOpenAPIMeta } from '@orpc/openapi';
+import {
+  RPC_DEFAULT_ALLOW_METHODS,
+  RPCMatcher,
+  type RPCMatcherOptions,
+  type StandardHandlerOptions,
+} from '@orpc/server/standard';
 import type { ServiceHandlerPlugin } from '../types.ts';
-import { isOrpcRouter } from './orpc-router.ts';
+import { isOrpcRouter, type OrpcRouter } from './orpc-router.ts';
 
 /** Canonical RPC protocol negotiation header name. */
 export const RPC_PROTOCOL_HEADER = 'X-NetScript-RPC-Protocol';
@@ -27,42 +17,23 @@ export const RPC_PROTOCOL_HEADER = 'X-NetScript-RPC-Protocol';
 /** Canonical lowercase header name for case-insensitive lookup. */
 export const RPC_PROTOCOL_HEADER_LOWER = 'x-netscript-rpc-protocol';
 
-/** Protocol token accepted by oRPC v1 (`^1.16.6`) servers. */
-export const RPC_PROTOCOL_V1 = 'orpc-v1';
+/** Protocol token sent by the current SDK. */
+export const RPC_PROTOCOL_V2 = 'orpc-v2';
 
-interface StandardLikeRequest {
-  readonly method: string;
-  readonly url?: URL;
-  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
-}
-
-interface StandardLikeResponse {
-  readonly status: number;
-  readonly headers: Record<string, string | string[] | undefined>;
-  readonly body?: unknown;
-}
-
-interface StandardLikeHandleResult {
-  readonly matched: boolean;
-  readonly response?: StandardLikeResponse;
-}
-
-interface RootInterceptorOptions {
-  readonly request: StandardLikeRequest;
-  readonly prefix?: string;
-  next(): Promise<StandardLikeHandleResult>;
-}
-
-type RootInterceptor = (options: RootInterceptorOptions) => Promise<StandardLikeHandleResult>;
-
-interface RootInterceptorHandlerOptions {
-  rootInterceptors?: RootInterceptor[];
+/** Match the SDK's GET and HEAD query transport without exposing writes to GET. */
+export function rpcMethods(allowGet: boolean): RPCMatcherOptions['allowMethods'] {
+  if (!allowGet) return RPC_DEFAULT_ALLOW_METHODS;
+  return (method, procedure) => {
+    if (method !== 'GET') return RPC_DEFAULT_ALLOW_METHODS.includes(method);
+    const declared = getOpenAPIMeta(procedure)?.method;
+    return declared === 'GET' || declared === 'HEAD';
+  };
 }
 
 /**
  * Strip strictly HTTP optional whitespace (ASCII SP `0x20` and HTAB `0x09`, RFC 9110 §5.5).
  * Unlike `String.prototype.trim()`, this preserves non-ASCII whitespace such as `\u00a0`
- * so invalid protocol tokens are rejected verbatim rather than coerced to `orpc-v1`.
+ * so invalid protocol tokens are rejected verbatim rather than coerced to `orpc-v2`.
  */
 function trimHttpOws(value: string): string {
   return value.replace(/^[ \t]+|[ \t]+$/g, '');
@@ -90,34 +61,8 @@ function readHeaderCaseInsensitive(
   return trimHttpOws(raw);
 }
 
-function normalizePrefix(rawPrefix: string | undefined): string | undefined {
-  if (!rawPrefix) return undefined;
-  const stripped = rawPrefix.replace(/\/+$/, '');
-  return stripped.length === 0 ? undefined : stripped;
-}
-
-function extractRelativeRpcPathname(
-  requestPathname: string,
-  rawPrefix: string | undefined,
-): `/${string}` | undefined {
-  const prefix = normalizePrefix(rawPrefix);
-  if (prefix === undefined) {
-    return `/${requestPathname.replace(/^\/|\/$/g, '')}`;
-  }
-  if (requestPathname !== prefix && !requestPathname.startsWith(`${prefix}/`)) {
-    return undefined;
-  }
-  const remainder = requestPathname.slice(prefix.length);
-  return `/${remainder.replace(/^\/|\/$/g, '')}`;
-}
-
-function initRpcMatcher(router: unknown): StandardRPCMatcher | undefined {
-  if (!isOrpcRouter(router)) {
-    return undefined;
-  }
-  const matcher = new StandardRPCMatcher();
-  matcher.init(router);
-  return matcher;
+function isPath(value: string): value is `/${string}` {
+  return value.startsWith('/');
 }
 
 /**
@@ -133,19 +78,18 @@ export function createRpcPathMatcher(
     .filter((entry) => entry.length > 0)
     .map((entry) => (entry === '/' ? '/' : entry.replace(/\/+$/, '')));
 
-  const matcher = snapshotPrefixes.length > 0 ? initRpcMatcher(router) : undefined;
-  if (!matcher) {
+  if (!snapshotPrefixes.length || !isOrpcRouter(router)) {
     return () => Promise.resolve(false);
   }
 
+  const matcher = new RPCMatcher(router);
   return async (requestPath: string): Promise<boolean> => {
+    if (!isPath(requestPath)) return false;
     for (const prefix of snapshotPrefixes) {
-      const relative = extractRelativeRpcPathname(
-        requestPath,
-        prefix === '/' ? undefined : prefix,
-      );
-      if (relative === undefined) continue;
-      if (await matcher.match('OPTIONS', relative)) {
+      if (!isPath(prefix)) continue;
+      const mount = prefix === '/' ? undefined : prefix;
+      // Preflight tests a path only. POST is supported by every RPC procedure.
+      if (await matcher.match('POST', requestPath, mount)) {
         return true;
       }
     }
@@ -153,14 +97,15 @@ export function createRpcPathMatcher(
   };
 }
 
-function appendVaryToken(
+/** Add one negotiated variant without dropping CORS or protocol tokens. */
+export function appendVaryToken(
   headers: Record<string, string | string[] | undefined>,
   token: string,
 ): void {
   const targetLower = token.toLowerCase();
   let existingRaw: string | string[] | undefined = headers.vary;
 
-  // Normalize any mixed-case Vary keys into lowercase `vary` so `@orpc/server` `CORSPlugin`
+  // Normalize any mixed-case Vary keys into lowercase `vary` so `@orpc/server` `CORSHandlerPlugin`
   // and Fetch response conversion see a single merged header.
   for (const key of Object.keys(headers)) {
     if (key !== 'vary' && key.toLowerCase() === 'vary') {
@@ -195,93 +140,84 @@ function appendVaryToken(
   headers.vary = `${parts.join(', ')}, ${token}`;
 }
 
-/**
- * v1 RPC handler plugin enforcing fail-closed `426 CLIENT_PROTOCOL_UNSUPPORTED`
- * for mismatched `X-NetScript-RPC-Protocol` headers on matched RPC procedures
- * while keeping CORS outside and preserving fallthrough for non-RPC routes.
- */
-export class ProtocolGuardPluginV1 implements ServiceHandlerPlugin {
-  /** Stable plugin name for oRPC plugin ordering diagnostics. */
-  readonly name: string = 'netscript-rpc-protocol-guard-v1';
+/** Reject stale SDKs before decoding input and preserve fallthrough for other routes. */
+export class ProtocolGuardHandlerPlugin implements ServiceHandlerPlugin {
+  readonly name = 'netscript-rpc-protocol-guard';
+  readonly before: readonly string[] = ['~cors'];
+  readonly #matcher: RPCMatcher;
 
-  /**
-   * Run before `CORSPlugin` (`order = 9e6`) so `CORSPlugin.init()` unshifts its
-   * preflight and CORS-header interceptors outside this guard.
-   */
-  readonly order: number = 0;
+  constructor(router: OrpcRouter, options: RPCMatcherOptions) {
+    this.#matcher = new RPCMatcher(router, options);
+  }
 
-  /**
-   * Attach the v1 protocol guard onto `rootInterceptors` and return `handlerOptions`.
-   *
-   * On oRPC v1 (`^1.16.6`), `StandardHandler` only executes `rootInterceptors`.
-   * The `0.1.0` oRPC v2 cut-over replaces this with `ProtocolGuardHandlerPlugin`
-   * (`before: ['~cors']`) attached to `routingInterceptors`.
-   */
-  init(handlerOptions: unknown, router?: unknown): unknown {
-    const options = handlerOptions as RootInterceptorHandlerOptions;
-    const matcher = initRpcMatcher(router);
+  /** CORS ends preflight before the guard. Scope its response to the same RPC procedures. */
+  preflight(): ServiceHandlerPlugin {
+    return {
+      name: 'netscript-rpc-preflight',
+      after: ['~cors'],
+      init: (options) => ({
+        ...options,
+        routingInterceptors: [
+          async ({ request, prefix, next }) => {
+            if (request.method !== 'OPTIONS') return await next();
+            const pathname = request.url.split('?', 1)[0];
+            if (!isPath(pathname) || !(await this.#matcher.match('POST', pathname, prefix))) {
+              return { matched: false, response: undefined };
+            }
+            const result = await next();
+            if (result.matched) appendVaryToken(result.response.headers, RPC_PROTOCOL_HEADER);
+            return result;
+          },
+          ...options.routingInterceptors ?? [],
+        ],
+      }),
+    };
+  }
 
-    options.rootInterceptors ??= [];
-    options.rootInterceptors.push(async (interceptorOptions) => {
-      // Defense-in-depth: never reject CORS preflights even if CORSPlugin is absent.
-      if (interceptorOptions.request.method.toUpperCase() === 'OPTIONS') {
-        return await interceptorOptions.next();
-      }
-
-      const receivedProtocol = readHeaderCaseInsensitive(
-        interceptorOptions.request.headers,
-        RPC_PROTOCOL_HEADER_LOWER,
-      );
-
-      if (receivedProtocol !== undefined && receivedProtocol !== RPC_PROTOCOL_V1) {
-        if (matcher && interceptorOptions.request.url) {
-          const relativePath = extractRelativeRpcPathname(
-            interceptorOptions.request.url.pathname,
-            interceptorOptions.prefix,
-          );
-          if (
-            relativePath === undefined ||
-            !(await matcher.match(interceptorOptions.request.method, relativePath))
-          ) {
-            // Path does not match any RPC procedure — preserve fallthrough to overlapping
-            // OpenAPI or raw routes rather than returning a spurious 426.
-            return await interceptorOptions.next();
-          }
-        }
-
-        return {
-          matched: true,
-          response: {
-            status: 426,
-            headers: {
-              vary: RPC_PROTOCOL_HEADER,
-            },
-            // Plain object body is serialized as `application/json` by `@standard-server/fetch`.
-            // Deliberately omits `"status"` so oRPC v2 `RPCLink` decodes a genuine `ORPCError`
-            // rather than `MalformedResponseError`.
-            body: {
-              json: {
-                defined: false,
-                code: 'CLIENT_PROTOCOL_UNSUPPORTED',
-                message:
-                  `Unsupported RPC protocol '${receivedProtocol}' for this v1 server; expected '${RPC_PROTOCOL_V1}'.`,
-                data: {
-                  expectedProtocol: RPC_PROTOCOL_V1,
-                  receivedProtocol,
+  init(options: StandardHandlerOptions<object>): StandardHandlerOptions<object> {
+    return {
+      ...options,
+      routingInterceptors: [
+        ...options.routingInterceptors ?? [],
+        async ({ request, prefix, next }) => {
+          if (request.method === 'OPTIONS') return await next();
+          const protocol = readHeaderCaseInsensitive(request.headers, RPC_PROTOCOL_HEADER_LOWER);
+          if (protocol !== RPC_PROTOCOL_V2) {
+            const pathname = request.url.split('?', 1)[0];
+            if (
+              !isPath(pathname) ||
+              !(await this.#matcher.match(
+                request.method === 'HEAD' ? 'GET' : request.method,
+                pathname,
+                prefix,
+              ))
+            ) return await next();
+            const stale = protocol === undefined || protocol === 'orpc-v1';
+            // v1 decoders require an embedded status. v2 rejects that field.
+            return {
+              matched: true,
+              response: {
+                status: 426,
+                headers: { vary: RPC_PROTOCOL_HEADER },
+                body: {
+                  json: {
+                    defined: false,
+                    code: stale ? 'CLIENT_UPGRADE_REQUIRED' : 'CLIENT_PROTOCOL_UNSUPPORTED',
+                    ...(stale ? { status: 426 } : {}),
+                    message: stale
+                      ? 'Client RPC protocol is outdated; reload or upgrade.'
+                      : 'Unsupported RPC protocol.',
+                    data: { expectedProtocol: RPC_PROTOCOL_V2, receivedProtocol: protocol ?? null },
+                  },
                 },
               },
-            },
-          },
-        };
-      }
-
-      const result = await interceptorOptions.next();
-      if (result.matched && result.response) {
-        appendVaryToken(result.response.headers, RPC_PROTOCOL_HEADER);
-      }
-      return result;
-    });
-
-    return handlerOptions;
+            };
+          }
+          const result = await next();
+          if (result.matched) appendVaryToken(result.response.headers, RPC_PROTOCOL_HEADER);
+          return result;
+        },
+      ],
+    };
   }
 }

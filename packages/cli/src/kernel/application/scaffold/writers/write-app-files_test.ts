@@ -84,7 +84,7 @@ Deno.test('init preset and command-shaped planner render byte-identical canonica
       APP_VARS,
       templates,
     ),
-    renderResourceSlice(commandPlan, templates, canonicalRenderer, { amountUnit: 'minor' }),
+    renderResourceSlice(commandPlan, templates, canonicalRenderer, {}),
   ]);
 
   assertEquals(initPlan.input.variants, ['core', 'form', 'partial']);

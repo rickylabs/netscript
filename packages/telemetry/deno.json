@@ -26,16 +26,19 @@
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },
   "imports": {
-    "@hono/otel": "jsr:@hono/otel@^1.4.0",
     "@opentelemetry/semantic-conventions": "npm:@opentelemetry/semantic-conventions@1.45.0",
+    "@opentelemetry/semantic-conventions/incubating": "npm:@opentelemetry/semantic-conventions@1.45.0/incubating",
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
-    "@std/assert": "jsr:@std/assert@^1"
+    "@std/assert": "jsr:@std/assert@^1",
+    "hono": "jsr:@hono/hono@5.0.3",
+    "hono/route": "jsr:@hono/hono@5.0.3/route"
   },
   "publish": {
     "include": [
       "**/*.ts",
       "deno.json",
-      "README.md"
+      "README.md",
+      "THIRD_PARTY_NOTICES.md"
     ],
     "exclude": [
       "tests/",

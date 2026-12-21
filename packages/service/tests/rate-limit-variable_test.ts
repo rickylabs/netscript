@@ -1,5 +1,7 @@
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
-import { ORPCError } from '@orpc/server';
+import { createORPCErrorConstructorMap } from '@orpc/contract';
+import { z } from 'zod';
+import { ORPCError, os } from '@orpc/server';
 import { type KvStore, MemoryKvAdapter } from '@netscript/kv';
 import {
   createService,
@@ -62,7 +64,11 @@ const principal: Principal = {
   roles: [],
   scopes: [],
 };
-const invocation = { principal, procedurePath: ['read'], isRateLimitedDefined: true };
+const invocation = {
+  principal,
+  procedurePath: ['read'],
+  errors: createORPCErrorConstructorMap({ SERVICE_UNAVAILABLE: {}, RATE_LIMITED: {} }),
+};
 const stamp = { observedAt: 58_999, resetAt: 60_000 };
 function prepare(reserve: VariableWindowStore['reserve'], options: Partial<VariableOptions> = {}) {
   return prepareProcedureRateLimitStage({
@@ -151,7 +157,9 @@ Deno.test('only confirmed quota exhaustion produces a retry, including fractiona
       () => stage.enforce({ ...invocation, resHeaders }),
       ORPCError,
     );
-    assertEquals(error.status, 503);
+    assertEquals(error.code, 'SERVICE_UNAVAILABLE');
+    assertEquals(error.defined, true);
+    assertEquals(error.message, 'Quota service unavailable');
     assertEquals(resHeaders.get('retry-after'), null);
   }
   for (const [observedAt, expected] of [[58_999, 2], [59_999, 1]]) {
@@ -163,7 +171,7 @@ Deno.test('only confirmed quota exhaustion produces a retry, including fractiona
       () => stage.enforce({ ...invocation, resHeaders }),
       ORPCError,
     );
-    assertEquals(error.status, 429);
+    assertEquals(error.code, 'RATE_LIMITED');
     assertEquals(error.data, { limit: 10, retryAfter: expected });
     assertEquals(resHeaders.get('retry-after'), String(expected));
   }
@@ -191,7 +199,7 @@ Deno.test('invalid limits and UTF-8 identities are redacted before store IO', as
   ) {
     const stage = prepare(reserve, { limit: limit as () => number });
     const error = await assertRejects(() => stage.enforce(invocation), ORPCError);
-    assertEquals(error.status, 500);
+    assertEquals(error.code, 'INTERNAL_SERVER_ERROR');
     assert(!error.message.includes('secret'));
   }
   for (const bad of ['', '\ud800', 'é'.repeat(129), null, 42]) {
@@ -200,13 +208,13 @@ Deno.test('invalid limits and UTF-8 identities are redacted before store IO', as
         () => prepare(reserve).enforce({ ...invocation, principal: p as Principal }),
         ORPCError,
       );
-      assertEquals(error.status, 500);
+      assertEquals(error.code, 'INTERNAL_SERVER_ERROR');
     }
     const error = await assertRejects(
       () => prepare(reserve, { key: () => bad as string }).enforce(invocation),
       ORPCError,
     );
-    assertEquals(error.status, 500);
+    assertEquals(error.code, 'INTERNAL_SERVER_ERROR');
   }
   assertEquals(calls, 0);
   await prepare(reserve, { key: () => 'é'.repeat(128) }).enforce(invocation);
@@ -290,7 +298,7 @@ Deno.test('delayed reservations from skewed callers select the new store minute 
   assertEquals(results[0].status, 'fulfilled');
   const second = results[1];
   assert(second.status === 'rejected' && second.reason instanceof ORPCError);
-  assertEquals(second.reason.status, 429);
+  assertEquals(second.reason.code, 'RATE_LIMITED');
   assertEquals(second.reason.data.retryAfter, 60);
 });
 
@@ -339,4 +347,42 @@ Deno.test('maximal UTF-8 tuple fields retain their boundaries through the KV ada
     assert(chunks.every((part) => part instanceof Uint8Array && part.length <= 256));
   }
   assert(JSON.stringify(observed[0]) !== JSON.stringify(observed[1]));
+});
+
+Deno.test('production quotas preserve only declared outage messages through the HTTP codec', async () => {
+  const previous = Deno.env.get('DENO_ENV');
+  Deno.env.set('DENO_ENV', 'production');
+  try {
+    const router = {
+      declared: os.errors({ SERVICE_UNAVAILABLE: { data: z.object({ reason: z.string() }) } })
+        .handler(() => true),
+      undeclared: os.handler(() => true),
+    };
+    const app = createService(router, { name: 'quota' }).withProcedureRateLimit({
+      windowMs: 60_000,
+      anonymous: 10,
+      limit: () => 10,
+      store: {
+        supportsVariableFixedWindow: true,
+        reserve: () => Promise.reject(new Error('private storage detail')),
+      },
+    }).withRPC().build();
+    for (const path of ['declared', 'undeclared']) {
+      const response = await app.request('/api/' + path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      const body = await response.json();
+      assertEquals(response.status, 503);
+      assertEquals(
+        body.message,
+        path === 'declared' ? 'Quota service unavailable' : 'Internal server error',
+      );
+      assertEquals(JSON.stringify(body).includes('private storage detail'), false);
+    }
+  } finally {
+    if (previous === undefined) Deno.env.delete('DENO_ENV');
+    else Deno.env.set('DENO_ENV', previous);
+  }
 });

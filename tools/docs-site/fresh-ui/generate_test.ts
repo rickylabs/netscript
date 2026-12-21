@@ -24,7 +24,7 @@ import {
   writeThemeJson,
 } from '../../../packages/fresh-ui/theme.ts';
 import { readChoice, writeChoice } from './preset.ts';
-import { BUILDER_FACETS, builderPage, facetValue, SETTING_GROUPS } from './builder-page.ts';
+import { builderPage, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
 import {
   decodeUiPreset,
@@ -72,6 +72,13 @@ Deno.test('new registry items generate pages without a maintained page list', ()
   }, { name: 'theme', type: 'registry:theme' }]);
   assertEquals(items.map((i) => i.name), ['new-block', 'new-control']);
   const pages = referencePages(catalog);
+  const builder = builderPage(catalog).content;
+  assert(builder.includes('/js/builder.js'));
+  assert(!builder.includes('/js/reference.js'));
+  for (const page of pages.filter((page) => page.content.includes('data-component-preview'))) {
+    assert(page.content.includes('/js/reference.js'), page.url);
+    assert(!page.content.includes('/js/builder.js'), page.url);
+  }
   assert(
     pages.some((p) =>
       p.url === '/design-system/components/new-control/' &&
@@ -230,18 +237,13 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   const html = builderPage(catalog, { release: '0.0.0' }).content;
   assertBuilderCoverage(catalog, html);
   for (const preset of presets) {
-    // Each card carries its own code, label and facets, and both schemes resolve to real colors.
+    // Each card carries its own code, and both schemes resolve to real colors.
     const card = html.match(
       new RegExp(`<input type="radio" name="theme" value="${preset.id}"[^>]*>`),
     )?.[0];
     assert(card, `${preset.id} card`);
     assert(card.includes(`data-code="${preset.code}"`), `${preset.id} code`);
     assertEquals(decodeUiPreset(preset.code), { version: 2, theme: preset.id, settings: {} });
-    for (const { key } of BUILDER_FACETS) {
-      const value = facetValue(preset, key);
-      assert(value, `${preset.id} ${key}`);
-      assert(html.includes(`name="${key}" value="${value.replaceAll('&', '&amp;')}"`), value);
-    }
     for (const scheme of ['light', 'dark'] as const) {
       const swatch = preset.swatch![scheme];
       for (
@@ -253,6 +255,7 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
         assert(color && !color.includes('var('), `${preset.id} ${scheme} ${color}`);
       }
     }
+    assert(preset.radius && !preset.radius.includes('var('), `${preset.id} control radius`);
     // The thumbnail draws the cards in the form of the theme.
     const { radius, gap, border, start } = preset.shape!;
     assertEquals(border.length, 4, preset.id);
@@ -407,7 +410,7 @@ Deno.test('native deno doc provides actual optional props and closed union types
   );
 });
 
-Deno.test('browser metadata excludes docs, build-only facets and undisplayed tokens', () => {
+Deno.test('browser metadata excludes docs, build-only values and undisplayed tokens', () => {
   const runtime = presetCatalog({
     ...catalog,
     presets: [{
@@ -415,7 +418,17 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
       label: 'Studio Utility',
       group: 'studio',
       surfaces: { gray: 'neutral', tint: 'medium', ground: 'white' },
-      radius: '0px',
+      radius: '4px',
+      shapeSettings: {
+        corners: 'sharp',
+        'card-corners': 'sharp',
+        'button-corners': 'sharp',
+        'field-corners': 'sharp',
+        density: 'compact',
+        shadows: 'none',
+        borders: 'thin',
+        lines: 'clear',
+      },
       fonts: {
         body: 'host-grotesk',
         heading: 'host-grotesk',
@@ -432,7 +445,18 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
     }],
   });
   assertEquals(Object.keys(runtime), ['presets']);
-  for (const key of ['label', 'group', 'surfaces', 'radius', 'fonts', 'swatch', 'shape']) {
+  for (
+    const key of [
+      'label',
+      'group',
+      'surfaces',
+      'radius',
+      'shapeSettings',
+      'fonts',
+      'swatch',
+      'shape',
+    ]
+  ) {
     assert(!(key in runtime.presets[0]), key);
   }
   assertEquals(runtime.presets[0].values, {

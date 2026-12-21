@@ -15,6 +15,7 @@ import { PluginWorkspaceMutator } from '../../../../kernel/adapters/plugin/works
 import { Scaffolder } from '../../../../kernel/adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../../../../kernel/adapters/scaffold/template-adapter.ts';
 import { PluginKindRegistry } from '../../../../kernel/application/registries/plugin-kind-registry.ts';
+import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 import { resolveLocalPluginDescriptor } from '../install/install-plugin.ts';
 import { formatStarterWithProvenance, textArtifact } from '@netscript/plugin/adapter';
 import type { PluginFrontendStartersProbePort } from '../resource/contracts.ts';
@@ -351,6 +352,26 @@ export const example = defineExample({});`,
   }
 });
 
+Deno.test('plugin update workers without streams leaves the project unchanged', async () => {
+  const fixture = await createFixture(new RegistryEmitter(), 'workers', {});
+  try {
+    const path = join(fixture.root, 'appsettings.json');
+    const settings = JSON.parse(await Deno.readTextFile(path));
+    delete settings.NetScript.Plugins.streams;
+    await Deno.writeTextFile(path, JSON.stringify(settings));
+    const before = await snapshot(fixture.root);
+    await assertRejects(
+      () => fixture.command.parse(['workers']),
+      ScaffoldValidationError,
+      'Run `netscript plugin install streams` first.',
+    );
+    assertEquals(fixture.scaffoldCalls(), 0);
+    assertEquals(await snapshot(fixture.root), before);
+  } finally {
+    await Deno.remove(fixture.root, { recursive: true });
+  }
+});
+
 for (const order of [['streams', 'workers'], ['workers', 'streams']] as const) {
   Deno.test(`plugin update legacy workers and streams succeeds in ${order.join(' then ')} order with authored defineTask`, async () => {
     const root = await Deno.makeTempDir();
@@ -468,7 +489,7 @@ async function createFixture(
         NetScript: {
           Name: 'fixture-app',
           Services: {},
-          Plugins: {},
+          Plugins: kind === 'workers' ? { streams: { Enabled: true } } : {},
           BackgroundProcessors: {},
         },
       }) + '\n',

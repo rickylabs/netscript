@@ -8,7 +8,7 @@ import { resolveNetScriptImports } from '../../adapters/scaffold/import-resolver
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
 import type { PluginKindProvider, PluginScaffoldOptions } from '../../domain/plugin-kind.ts';
 
-const ORPC_SERVER_SPECIFIER = 'npm:@orpc/server@^1.17.3';
+const ORPC_SERVER_SPECIFIER = 'npm:@orpc/server@2.0.0-beta.55';
 const ZOD_SPECIFIER = 'npm:zod@^4.6.7';
 
 /**

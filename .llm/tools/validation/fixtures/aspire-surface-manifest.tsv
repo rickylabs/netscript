@@ -108,6 +108,7 @@ path	class	owner	disposition
 .llm/tools/validation/fixtures/aspire-surface-manifest.tsv	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/validation/fresh-ui-quality_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
+apps/docs/components/drawings/architecture.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/components/explorer.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/explorer-graph.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/content/explorer-paths.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
@@ -116,6 +117,7 @@ apps/docs/README.md	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.json	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search-study.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tasks/search.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/tests/architecture_test.tsx	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tests/read-site.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tests/site_test.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 CONTRIBUTING.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
@@ -132,7 +134,9 @@ docs/content/_data/baseline.json	doc:public-page	S11	prose sweep + #1000 termino
 docs/content/_data/coverage-owners.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/coverage.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/walks.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/architecture/ai-agents-and-interfaces.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/architecture/running-an-application.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/architecture/services-and-contracts.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/concepts/durability.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/ai/build-a-durable-chat.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/define-a-contract.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -1011,6 +1015,7 @@ packages/plugin/src/domain/constants.ts	package:other	S4	mention only (service d
 packages/plugin/src/kernel/assets/embedded.generated.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/kernel/assets/template-registry.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/presentation/run-child-health-process.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/plugin/src/service/presentation/plugin-api-auth.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/templates/skeleton/deno.json.template	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/templates/skeleton/docs/architecture.md.template	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/templates/skeleton/mod.ts.template	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected

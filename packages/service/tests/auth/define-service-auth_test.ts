@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assertEquals, assertRejects } from '@std/assert';
 import { os } from '@orpc/server';
 import { z } from 'zod';
@@ -11,7 +12,7 @@ function clientOrigin(hostname: string, port: number): string {
 }
 
 const router = os.router({
-  ping: os.route({ method: 'POST', path: '/ping' })
+  ping: os.meta(routeMeta({ method: 'POST', path: '/ping' }))
     .input(z.object({ value: z.string() }))
     .output(z.object({ value: z.string() }))
     .handler(({ input }) => ({ value: input.value })),
@@ -96,7 +97,10 @@ Deno.test('defineService explicit public opt-out leaves REST, RPC and health pub
     ) {
       const response = await running.app.request(path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+        },
         body: JSON.stringify(body),
       });
       assertEquals(response.status, 200, path);
@@ -170,7 +174,10 @@ Deno.test('defineService guarded policy enforces REST and RPC 401, 403, and 200 
       ] as const
     ) {
       for (const [token, status] of [[undefined, 401], ['write', 403], ['read', 200]] as const) {
-        const headers = new Headers({ 'content-type': 'application/json' });
+        const headers = new Headers({
+          ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+        });
         if (token) headers.set('authorization', `Bearer ${token}`);
         const response = await fetch(`${origin}${path}`, {
           method: 'POST',

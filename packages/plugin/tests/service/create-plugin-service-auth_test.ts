@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { implement, os } from '@orpc/server';
 import {
   type AuthenticatorPort,
@@ -15,10 +15,17 @@ import {
 } from '../../src/service/mod.ts';
 import { mountPluginContract } from '../../src/contract-base/mod.ts';
 
+function requestHeaders(path: string, token?: string): Headers {
+  const headers = new Headers();
+  if (path.startsWith('/api/rpc/')) headers.set('X-NetScript-RPC-Protocol', 'orpc-v2');
+  if (token) headers.set('authorization', 'Bearer ' + token);
+  return headers;
+}
+
 Deno.test('mounted contract authorizes assembled REST, RPC and compatibility RPC from procedure scopes', async () => {
   const definition = {
-    list: baseContract.route({ method: 'GET', path: '/items' }).output(SuccessSchema)
-      .meta({ access: { authentication: 'required', authorization: { scopes: ['sample:read'] } } }),
+    list: baseContract.meta(routeMeta({ method: 'GET', path: '/items' })).output(SuccessSchema)
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['sample:read'] } })),
   };
   const mount = { version: 'v1', namespace: 'sample' };
   const implementation = implement(definition);
@@ -41,7 +48,7 @@ Deno.test('mounted contract authorizes assembled REST, RPC and compatibility RPC
     for (const [token, status] of [['read', 200], ['write', 403]] as const) {
       const response = await app.request(path, {
         method,
-        headers: { authorization: `Bearer ${token}` },
+        headers: requestHeaders(path, token),
       });
       assertEquals(response.status, status, `${method} ${path} ${token}`);
       await response.arrayBuffer();
@@ -50,7 +57,7 @@ Deno.test('mounted contract authorizes assembled REST, RPC and compatibility RPC
 });
 
 const contract = {
-  list: baseContract.route({ method: 'GET', path: '/items' }).output(SuccessSchema),
+  list: baseContract.meta(routeMeta({ method: 'GET', path: '/items' })).output(SuccessSchema),
 };
 const events: string[] = [];
 const implemented = implement(contract);
@@ -104,7 +111,7 @@ Deno.test('plugin factory guards REST, RPC and raw routes independently of confi
       for (const [token, status] of [['', 401], ['write', 403], ['read', 200]] as const) {
         const response = await app.request(path, {
           method,
-          headers: token ? { authorization: `Bearer ${token}` } : {},
+          headers: requestHeaders(path, token),
         });
         assertEquals(response.status, status, `${method} ${path} with ${token || 'no credential'}`);
         await response.arrayBuffer();
@@ -150,7 +157,8 @@ Deno.test('plugin factory rejects RPC before entering its handler', async () => 
     ...config(),
     auth: { authn: { authenticator: recording } },
   }).build();
-  const response = await app.request('/api/rpc/v1/sample/list', { method: 'POST' });
+  const path = '/api/rpc/v1/sample/list';
+  const response = await app.request(path, { method: 'POST', headers: requestHeaders(path) });
   assertEquals(response.status, 401);
   await response.arrayBuffer();
   assertEquals(events, ['authenticate']);
@@ -169,7 +177,8 @@ Deno.test('plugin factory reports verifier failure as redacted unavailable', asy
       },
     },
   }).build();
-  const response = await app.request('/api/rpc/v1/sample/list', { method: 'POST' });
+  const path = '/api/rpc/v1/sample/list';
+  const response = await app.request(path, { method: 'POST', headers: requestHeaders(path) });
   assertEquals(response.status, 503);
   assertEquals((await response.text()).includes('sensitive-verifier-detail'), false);
 });

@@ -6,6 +6,7 @@ import {
   assertThrows,
 } from '@std/assert';
 
+import { isUsersListRequest } from '../../../src/application/gates/scaffold/service-client-browser-diagnostics.ts';
 import {
   probeIslandHydration,
   probeResourceQueryRefetch,
@@ -186,4 +187,13 @@ Deno.test('hydration probe fails closed and persists negative evidence when Chro
     'No supported headless Chrome/Chromium executable',
   );
   assertEquals(persisted, [{ islandHydrated: false, freshIslandElement: null }]);
+});
+
+Deno.test('refetch counts both GET and POST list calls but skips a protocol preflight', () => {
+  const url = 'https://api.example.test/api/rpc/v1/users/list?data=1';
+  const list = ['OPTIONS', 'GET', 'POST'].map((method) => ({ url, method }));
+  assertEquals(list.filter(isUsersListRequest), list.slice(1));
+  assertEquals([list[0], list[1], list[1]].filter(isUsersListRequest).length, 2);
+  assertFalse(isUsersListRequest({ url: url.replace('/list', '/listAll'), method: 'GET' }));
+  assertFalse(isUsersListRequest({ url: 'invalid', method: 'GET' }));
 });

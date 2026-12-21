@@ -1,7 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
 import { context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { getRootContext, isActiveContextRoot, withContext } from '../../context.ts';
 
 Deno.test('getRootContext and isActiveContextRoot distinguish clean root, active spans, and non-span values', () => {

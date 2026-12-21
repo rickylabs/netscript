@@ -254,7 +254,7 @@ export const xref: Record<string, XrefTarget> = {
   },
   'howto:handle-sdk-errors': {
     href: '/services-sdk/how-to/handle-sdk-errors/',
-    label: 'Handle SDK errors and prepare for oRPC v2',
+    label: 'Handle SDK errors with oRPC v2',
   },
   'howto:authorize-a-durable-stream': {
     href: '/durable-workflows/how-to/authorize-a-durable-stream/',

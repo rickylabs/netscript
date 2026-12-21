@@ -13,6 +13,7 @@
     "./runtime": "./src/runtime/mod.ts",
     "./scaffold": "./scaffold.ts",
     "./services": "./services/src/main.ts",
+    "./service": "./services/mod.ts",
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts"
   },
@@ -30,7 +31,7 @@
     "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
     "@std/assert": "jsr:@std/assert@^1",
     "@std/path": "jsr:@std/path@^1",
-    "hono": "jsr:@hono/hono@4.13.23",
+    "hono": "jsr:@hono/hono@5.0.3",
     "zod": "catalog:"
   },
   "tasks": {

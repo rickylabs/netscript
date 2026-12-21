@@ -1,0 +1,419 @@
+/* The chapters share the header, the raised page link and the code wells with the home page. */
+.docs-columns {
+  --docs-contents: 18.5rem;
+  --signal: var(--ns-depth-left-signal);
+  --rule: 1px solid var(--ns-depth-line);
+}
+.docs-contents {
+  border: 0;
+}
+.docs-contents__groups {
+  padding: 48px 0 32px 40px;
+}
+.docs-contents h2 {
+  padding: 0 12px 16px;
+  font-size: var(--ns-text-heading);
+}
+.docs-contents li {
+  margin: 5px 0;
+}
+.docs-contents a {
+  padding: 8px 12px;
+}
+:is(.docs-contents,.docs-menu__groups) [aria-current=page] {
+  --docs-left: var(--ns-depth-left-signal);
+  --docs-bottom: var(--ns-depth-bottom-signal);
+  border: 1px solid var(--ns-brand);
+  color: var(--ns-depth-left-signal);
+  background: var(--ns-depth-plate);
+  box-shadow: none;
+}
+.docs-menu__groups [aria-current=page] {
+  margin: 0 12px 6px;
+}
+.docs-menu__groups summary {
+  list-style: none;
+}
+.docs-menu__groups summary::-webkit-details-marker {
+  display: none;
+}
+.chapter-links {
+  border-top: var(--rule);
+  padding-top: 12px;
+}
+.chapter-links a {
+  color: var(--ns-fg);
+}
+main {
+  padding: 52px 56px;
+}
+.docs-article {
+  grid-template-columns: minmax(0,45rem) minmax(12rem,1fr);
+  column-gap: 48px;
+}
+.docs-article__sections {
+  position: sticky;
+  top: calc(var(--docs-header) + 24px);
+  align-self: start;
+}
+.docs-page-sections {
+  position: static;
+}
+.docs-section-links [aria-current] {
+  color: var(--signal);
+  border-color: currentColor;
+}
+.system-path,
+.chapter-next .ns-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 18px;
+  border: 1px solid var(--ns-depth-edge);
+  background: var(--ns-depth-plate);
+}
+.system-path {
+  margin-top: 32px;
+  gap: 12px;
+}
+.system-path span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  background: var(--signal);
+}
+.system-path a,
+.chapter-next a,
+[data-chapter] a {
+  color: var(--signal);
+  text-decoration: none;
+}
+.system-path a {
+  font-size: var(--ns-text-body);
+  font-weight: var(--ns-weight-label);
+}
+[data-chapter],
+.chapter-next span,
+.system-path span,
+.diagram-heading span,
+.chapter-map > li {
+  font: 400 12px/20px var(--ns-font-mono);
+  text-transform: uppercase;
+  color: var(--ns-muted-fg);
+}
+[data-chapter] {
+  color: var(--signal);
+  margin-bottom: 12px;
+  word-spacing: 16px;
+}
+.docs-lede,
+.docs-body > * {
+  max-width: none;
+}
+.docs-section,
+.docs-next {
+  margin-top: 44px;
+  padding-top: 32px;
+  border-top: var(--rule);
+}
+.docs-section[data-space=head] {
+  margin-top: 26px;
+}
+.docs-section + .docs-body {
+  margin-top: 12px;
+}
+.docs-row[data-space=object] {
+  margin-top: 20px;
+}
+.docs-body .chapter-map:not([role]),
+.chapter-next ul:not([role]) {
+  padding: 0;
+  list-style: none;
+}
+.chapter-map {
+  counter-reset: chapter;
+}
+.chapter-map > li {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  counter-increment: chapter;
+  padding: 22px 0;
+  border-bottom: var(--rule);
+  text-transform: none;
+  color: var(--signal);
+}
+.chapter-map > li::before {
+  content: counter(chapter,decimal-leading-zero);
+  min-width: 20px;
+}
+.chapter-map svg {
+  color: var(--ns-fg);
+}
+.chapter-map li:first-child {
+  --ns-mark-left: var(--signal);
+  --ns-mark-bottom: var(--ns-depth-bottom-signal);
+}
+@media (min-width:1200px) {
+  .chapter-map {
+    margin: 32px 5% 32px 9%;
+    position: relative;
+  }
+  .chapter-map::before {
+    content: '';
+    position: absolute;
+    left: -26px;
+    inset-block: 36px;
+    border-left: 2px solid var(--ns-depth-line);
+  }
+  .chapter-map > li {
+    position: relative;
+    padding-block: 24px;
+  }
+  .chapter-map a::before {
+    content: '';
+    position: absolute;
+    left: -30px;
+    width: 10px;
+    height: 10px;
+    top: calc(50% - 5px);
+    background: currentColor;
+  }
+  .chapter-map li:first-child a::before {
+    background: var(--signal);
+  }
+}
+.chapter-map > li::after,
+.chapter-next a::after {
+  content: ' →';
+}
+.chapter-map > li a {
+  flex: 1;
+  font: var(--ns-weight-label) var(--ns-text-heading)/26px var(--ns-font-sans);
+  color: var(--ns-fg);
+  text-decoration: none;
+}
+.docs-article a:hover {
+  text-decoration: underline;
+}
+.docs-next {
+  padding-top: 14px;
+}
+.chapter-next a {
+  font-weight: var(--ns-weight-label);
+}
+.docs-figure {
+  container-type: inline-size;
+  color: var(--ns-muted-fg);
+  font-size: 14px;
+  line-height: 22px;
+}
+.architecture-diagram.docs-raised {
+  padding: 22px;
+  border: 1px solid var(--ns-depth-edge);
+  background: var(--ns-depth-plate);
+}
+.docs-figure:has(.diagram-heading) {
+  border: 1px solid var(--ns-depth-well-edge);
+  padding: 16px 25px 18px;
+  background: var(--ns-depth-well);
+  box-shadow: inset 0 3px var(--ns-depth-wall-top), inset -3px 0 var(--ns-depth-wall-right);
+}
+.diagram-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: var(--rule);
+  margin-bottom: 20px;
+  color: var(--ns-fg);
+  font-size: var(--ns-text-heading);
+  font-weight: var(--ns-weight-heading);
+}
+[data-figure=plugin-install] .diagram-heading {
+  margin-bottom: 0;
+}
+.diagram-heading span {
+  color: var(--signal);
+  white-space: nowrap;
+  word-spacing: 6px;
+}
+.architecture-diagram svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  fill: var(--ns-muted-fg);
+  font-size: 14px;
+}
+.diagram-mono,
+.task-details,
+.task-runtimes span {
+  font: 400 12px/18px var(--ns-font-mono);
+  font-variant-ligatures: none;
+}
+.architecture-diagram [data-size=phone] {
+  display: none;
+}
+.task-runtimes {
+  display: flex;
+  align-items: center;
+}
+.task-runtimes svg {
+  width: 32%;
+  flex: none;
+}
+.task-runtimes div {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 16px clamp(10px,2.7cqi,18px);
+  width: min(68%,414px);
+}
+.task-runtimes span {
+  padding: 7px 0;
+  text-align: center;
+  color: var(--ns-fg);
+  border: 1px solid var(--ns-depth-edge);
+  background: var(--ns-depth-plate);
+}
+.task-runtimes [data-active] {
+  --docs-left: var(--signal);
+  --docs-bottom: var(--ns-depth-bottom-signal);
+  color: var(--signal);
+  border-color: var(--ns-brand);
+}
+.task-details {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 24px 20px;
+  margin-top: 22px;
+  padding: 16px 0 4px;
+  border-top: var(--rule);
+  font-size: 13px;
+  color: var(--ns-fg);
+}
+.task-details dt {
+  text-transform: uppercase;
+  color: var(--signal);
+}
+@container (width < 560px) {
+  .architecture-diagram [data-size=phone] {
+    display: block;
+    max-width: 24rem;
+    margin: auto;
+  }
+  .architecture-diagram [data-size=desktop] {
+    display: none;
+  }
+  [data-figure=plugin-install] .diagram-heading {
+    margin-bottom: 20px;
+  }
+  .task-runtimes {
+    display: block;
+  }
+  .task-runtimes svg {
+    width: 100%;
+  }
+  .task-runtimes div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    max-width: 320px;
+    width: 100%;
+    margin: auto;
+  }
+  .task-runtimes span {
+    padding-inline: min(4cqi,12px);
+  }
+  .task-details {
+    grid-template-columns: auto;
+    gap: 12px;
+  }
+  .task-details dd + dt {
+    margin-top: 12px;
+  }
+}
+@media (max-width:1199px) {
+  .docs-article__sections {
+    position: static;
+  }
+  .system-path {
+    margin-top: 20px;
+  }
+  .docs-page-bar {
+    padding: 12px var(--docs-page);
+    border: 0;
+  }
+  .docs-sheet-link--sections {
+    border: 1px solid var(--ns-depth-control);
+    background: var(--ns-depth-plate);
+    padding-inline: 12px;
+    color: var(--ns-fg);
+  }
+  .docs-columns {
+    --docs-contents: 16rem;
+  }
+  main {
+    padding: 20px;
+  }
+  .docs-figure:has(.diagram-heading) {
+    padding: 16px;
+  }
+}
+@media (max-width:767px) {
+  .chapter-map > li {
+    gap: 8px;
+  }
+  .chapter-map svg {
+    display: none;
+  }
+  .diagram-heading {
+    font-size: 15px;
+    gap: 12px;
+  }
+}
+@media (forced-colors: active), print {
+  .architecture-diagram svg {
+    --ns-fg: CanvasText;
+    --ns-muted-fg: CanvasText;
+    --ns-bg: Canvas;
+    --ns-depth-plate: Canvas;
+    --ns-depth-well: Canvas;
+    --ns-depth-line: GrayText;
+    --ns-depth-edge: CanvasText;
+    --ns-depth-control: CanvasText;
+    --ns-depth-wall-top: CanvasText;
+    --ns-depth-wall-right: CanvasText;
+    --ns-depth-left-quiet: GrayText;
+    --ns-depth-bottom-quiet: GrayText;
+    --ns-plot-next-left: Highlight;
+    --ns-depth-left-signal: Highlight;
+    --ns-depth-bottom-signal: Highlight;
+    --ns-brand: Highlight;
+  }
+  .task-runtimes [data-active] {
+    outline: 2px solid;
+    outline-offset: 2px;
+    font-weight: bold;
+  }
+}
+@media print {
+  .docs-columns {
+    color-scheme: light;
+    --signal: CanvasText;
+    color: CanvasText;
+  }
+  .docs-figure,
+  .docs-body ol {
+    break-inside: avoid;
+  }
+  .docs-figure,
+  .docs-figure :is(div,span,dl),
+  .architecture-diagram svg {
+    --ns-depth-left-signal: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
+}

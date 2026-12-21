@@ -195,8 +195,8 @@ Deno.test('procedure inputs are derived independently from divergent real schema
   const source = serviceClientConsumerSource('file:///probe/service-client-runtime-probe.ts');
   assertStringIncludes(source, 'deriveProcedureInput<UsersListInput>');
   assertStringIncludes(source, 'deriveProcedureInput<PaymentsListInput>');
-  assertStringIncludes(source, "usersContract.list['~orpc'].inputSchema");
-  assertStringIncludes(source, "paymentsContract.list['~orpc'].inputSchema");
+  assertStringIncludes(source, "usersContract.list['~orpc'].inputSchemas?.[0]");
+  assertStringIncludes(source, "paymentsContract.list['~orpc'].inputSchemas?.[0]");
   assertEquals(source.includes('const input ='), false);
 });
 

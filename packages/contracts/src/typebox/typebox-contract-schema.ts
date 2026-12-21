@@ -82,7 +82,7 @@ export interface TypeBoxOpenApiConverter {
   /** Match schemas carrying `'~standard'.vendor === 'typebox'`. */
   condition(schema: unknown): boolean;
   /** Convert matched TypeBox contract schema into an OpenAPI JSON Schema tuple. */
-  convert(schema: unknown, options: unknown): [boolean, Record<string, unknown>];
+  convert(schema: unknown, direction: 'input' | 'output'): [Record<string, unknown>, boolean];
 }
 
 function unescapeJsonPointerSegment(segment: string): string {
@@ -510,8 +510,8 @@ export function createTypeBoxOpenApiConverter(): TypeBoxOpenApiConverter {
         isObjectRecord(schema['~standard']) &&
         schema['~standard'].vendor === 'typebox';
     },
-    convert(schema: unknown): [boolean, Record<string, unknown>] {
-      return [true, extractTypeBoxJsonSchema(schema) ?? {}];
+    convert(schema: unknown): [Record<string, unknown>, boolean] {
+      return [extractTypeBoxJsonSchema(schema) ?? {}, false];
     },
   };
 }

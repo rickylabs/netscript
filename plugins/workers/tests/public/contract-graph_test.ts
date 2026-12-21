@@ -1,4 +1,5 @@
-import { assertEquals } from '@std/assert';
+import { z } from 'zod';
+import { assert, assertEquals } from '@std/assert';
 import type { implement } from '@orpc/server';
 import {
   createWorkersContract,
@@ -32,8 +33,8 @@ type SchemaOutput<TSchema> = TSchema extends {
   : never;
 
 type TriggerSchemas = WorkersContractRouteSchemas<'triggerJob', Payloads>;
-type TriggerInput = SchemaInput<NonNullable<TriggerSchemas['inputSchema']>>;
-type TriggerOutput = SchemaOutput<NonNullable<TriggerSchemas['outputSchema']>>;
+type TriggerInput = SchemaInput<NonNullable<TriggerSchemas['__TInputSchema']>['type']>;
+type TriggerOutput = SchemaOutput<NonNullable<TriggerSchemas['__TOutputSchema']>['type']>;
 
 const validInput: TriggerInput = { id: 'email', payload: { to: 'a@example.com' } };
 const invalidInput: TriggerInput = {
@@ -82,10 +83,12 @@ Deno.test('public workers route schemas preserve concrete Zod methods and defaul
   const route: CoreRoute<'getJob'> = workersContract.getJob;
   const schemas: WorkersContractRouteSchemas<'getJob'> = route['~orpc'];
   const coreSchemas: CoreSchemas<'getJob'> = schemas;
-  assertEquals(coreSchemas.inputSchema?.shape.id.parse('job-1'), 'job-1');
+  const schema = coreSchemas.inputSchemas?.[0];
+  assert(schema instanceof z.ZodObject);
+  assertEquals(schema.shape.id.parse('job-1'), 'job-1');
   // @ts-expect-error The id schema stays a Zod string schema, not an erased structural validator.
   const invalidMinimum: Parameters<
-    NonNullable<typeof coreSchemas.inputSchema>['shape']['id']['min']
+    NonNullable<typeof coreSchemas.__TInputSchema>['type']['shape']['id']['min']
   >[0] = 'one';
   void invalidMinimum;
 });
@@ -93,7 +96,9 @@ Deno.test('public workers route schemas preserve concrete Zod methods and defaul
 Deno.test('public workers graph preserves literal payload and handler inference', () => {
   const contract: WorkersContract<Payloads> = createWorkersContract<Payloads>();
   const route: WorkersContractRoute<'triggerJob', Payloads> = contract.triggerJob;
-  assertEquals(route['~orpc'].inputSchema?.parse(validInput), validInput);
+  const schema = route['~orpc'].inputSchemas?.[0];
+  assert(schema && 'parse' in schema && typeof schema.parse === 'function');
+  assertEquals(schema.parse(validInput), validInput);
   const handler = workersContractV1.$context<{ service: string }>().triggerJob.handler(
     ({ input, context }) => {
       const id: string | undefined = input.id;
@@ -128,7 +133,9 @@ Deno.test('public workers implementer preserves the complete upstream binding su
   });
   // @ts-expect-error Procedure outputs retain their exact boolean field type.
   configured.triggerJob.handler(({ input }) => ({ jobId: input.id ?? 'job', triggered: 'yes' }));
-  type GetJobInput = SchemaInput<NonNullable<WorkersContractRouteSchemas<'getJob'>['inputSchema']>>;
+  type GetJobInput = SchemaInput<
+    NonNullable<WorkersContractRouteSchemas<'getJob'>['__TInputSchema']>['type']
+  >;
   // @ts-expect-error Known route inputs retain the concrete string id.
   const invalid: GetJobInput = { id: 7 };
   void invalid;

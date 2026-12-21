@@ -13,6 +13,9 @@ agent loop, embeddings) is [`@netscript/ai`](/reference/ai/), the durable-chat r
 [`@netscript/plugin-ai-core`](/reference/plugin-ai-core/). The scaffolders emit typed userland glue
 that imports those dependencies directly.
 
+**The chat starter is unauthenticated.** [Protect the chat route](#protect-the-chat-route)
+before you make it available to other users.
+
 ## Sub-path exports
 
 | Export | Entrypoint | Purpose |
@@ -97,10 +100,8 @@ console.log(aiAdapterPlugin.resources?.map((resource) => resource.name));
 ## Contract (`@netscript/plugin-ai/contracts`)
 
 Re-exports the `/v1/ai` oRPC contract owned by `@netscript/plugin-ai-core/contracts/v1`, so a host
-binds the AI plugin against one pinned contract. The generated stream route imports
-`createAiRouter`, `aiContractV1` and `AiRouterImplementation` from `@netscript/plugin-ai-core`,
-implements the contract with `createAiRouter(...)`, and exports the bound `aiRouter` and
-`aiRouteContract` (`aiContractV1`) for host integration and tests.
+binds the AI plugin against one pinned contract. The chat starter only serves its own POST route.
+Use `createAiRouter` and `aiContractV1` from `@netscript/plugin-ai-core` to mount a full router.
 
 Route paths are relative; the `/v1/ai` prefix is applied where the service host mounts the router.
 
@@ -263,8 +264,8 @@ framework source.
 | `ai/tools/echo.ts` | `toolResource` | Starter Standard-Schema tool over `@netscript/ai/tools`. |
 | `ai/agents/assistant.ts` | `agentResource` | Starter bounded agent loop over `@netscript/ai/agent`. |
 | `ai/routes/chat.tsx` | `chatRouteScaffolder` | Thin Fresh chat page route mounting `ChatIsland`. |
-| `ai/islands/ChatIsland.tsx` | `chatRouteScaffolder` | Hydrated chat island posting `{ sessionId, message }` to `/api/ai/chat-stream` and rendering streamed SSE chunks (works without `@netscript/plugin-streams`). |
-| `ai/routes/api/ai/chat-stream.ts` | `chatRouteScaffolder` | In-process POST API route: validates `{ sessionId?, message, model? }`, runs the workspace agent loop directly (no HTTP forwarding and no streams service required), streams `AgentChunk` SSE frames, and binds the `/v1/ai` router. |
+| `ai/islands/ChatIsland.tsx` | `chatRouteScaffolder` | Hydrated chat island posting `{ message }` to `/api/ai/chat-stream` and rendering streamed SSE chunks (works without `@netscript/plugin-streams`). |
+| `ai/routes/api/ai/chat-stream.ts` | `chatRouteScaffolder` | In-process POST API route: validates `{ message, model? }`, runs the workspace agent loop directly (no HTTP forwarding and no streams service required), streams `AgentChunk` SSE frames. |
 | `ai/components/ui/chat-markdown.tsx` | `chatRouteScaffolder` | Self-contained app-owned Markdown renderer used by `ChatIsland`. |
 
 The opt-in thread store adds one more file:
@@ -332,22 +333,45 @@ for await (const chunk of loop.run({
 The generated `routes/api/ai/chat-stream.ts` (landed under `<app>/routes/api/ai/chat-stream.ts` by
 `netscript plugin resource add ai chat-route --app <target>`, or `ai/routes/api/ai/chat-stream.ts`
 during headless install) runs the workspace agent loop directly inside the Fresh server with no
-HTTP gateway hop and no `@netscript/plugin-streams` requirement. It validates the shared request
-body (`{ sessionId?, message: { role: "user", text }, model? }`), defaults `model` to
-`DEFAULT_CHAT_MODEL`, ignores any extra client-supplied transcript fields, streams `AgentChunk`
-Server-Sent Events (`text/event-stream`), and threads `request.signal` into `loop.stop()` so client
-cancellation stops generation mid-stream:
+HTTP gateway hop and no `@netscript/plugin-streams` requirement. The route accepts a single turn in the form
+`{ message: { role: "user", text }, model? }`. The island displays earlier turns locally.
+The server sends only the current prompt to the agent. It ignores extra transcript fields and
+keeps no session history. A request over 64 KiB returns HTTP 413 before JSON parsing.
+Choose a `provider:model-id` from `AI_MODELS` in `ai/models.ts`. The starter uses one provider.
+If you omit the model, request an unknown model or choose another provider, it uses
+`DEFAULT_CHAT_MODEL`. Cancelling the response stream stops the agent loop.
+
+### Protect the chat route
+
+**The starter is unauthenticated.** Anyone who can reach it can spend your provider budget and
+invoke the tools you register. Install `@netscript/plugin-auth` and configure
+[browser sign-in](/identity-access/auth/) before exposing the route. For an app under
+`apps/web`, replace the generated handler in `routes/api/ai/chat-stream.ts` with this guard.
+Set `APP_ORIGIN` to your public origin, including the scheme and port.
 
 ```ts
-import { handleChatRequest } from "./routes/api/ai/chat-stream.ts";
+import { handleBrowserAuth } from "../../../../../auth/bff.ts";
 
-export function handler(ctx: { req: Request }): Promise<Response> {
-  return handleChatRequest(ctx.req);
+export async function handler({ req }: ChatStreamRouteContext): Promise<Response> {
+  if (req.headers.get("origin") !== Deno.env.get("APP_ORIGIN")) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const lookup = new Request(req.url, { headers: req.headers });
+  const session = await handleBrowserAuth(lookup, "session");
+  if (!session.ok) return session;
+  if ((await session.json()).authenticated !== true) {
+    return new Response("Sign in first", { status: 401 });
+  }
+  return handleChatRequest(req);
 }
 ```
 
+When a workspace import fails, inspect the server logs. Run `netscript plugin ai sync` from
+the project root to rebuild the agent and tool registries under `.netscript/generated/plugin-ai/`.
+It preserves your edits under `ai/`.
+
 The generated chat island (`islands/ChatIsland.tsx`, mounted by `routes/chat.tsx`) posts
-`{ sessionId: "default", message: { role: "user", text } }` directly to `/api/ai/chat-stream`,
+`{ message: { role: "user", text } }` directly to `/api/ai/chat-stream`,
 streams SSE `text`/`error`/`done` frames into `ChatMarkdown`, and shows a **Stop** button while
 streaming that aborts the in-flight request. No streams environment variables are required at
 startup. If you later want multi-tab durable replay sessions backed by `@netscript/plugin-streams`,

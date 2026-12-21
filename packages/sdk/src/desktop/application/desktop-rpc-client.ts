@@ -1,9 +1,11 @@
+import { RPCSerializer } from '@orpc/client';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/message-port';
 import { createDesktopBindClientPort } from '../adapters/bind-channel.ts';
 import { DESKTOP_RPC_JSON_SERIALIZERS } from '../adapters/orpc-serialization.ts';
-import { SdkClientContributionError } from '../../client/errors.ts';
+import { clientErrorWithStatus, SdkClientContributionError } from '../../client/errors.ts';
 import { getSdkClientContributionDiagnosticId } from '../../internal/client-contributions/contribution-diagnostic-id.ts';
+import { withClientTimeouts } from '../../internal/client-timeouts.ts';
 import { resolveTransportPolicy } from '../../internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../ports/client-link-factory.ts';
 import type {
@@ -21,7 +23,7 @@ export function createDesktopRpcLink(
   const clientPort = createDesktopBindClientPort(options);
   return new RPCLink<ServiceClientContext>({
     port: clientPort.port,
-    customJsonSerializers: DESKTOP_RPC_JSON_SERIALIZERS,
+    serializer: new RPCSerializer({ handlers: DESKTOP_RPC_JSON_SERIALIZERS }),
   });
 }
 
@@ -32,6 +34,11 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
   const transportPolicy = resolveTransportPolicy(options.contract, {
     transportPolicy: options.transportPolicy,
   });
+  if (
+    transportPolicy.cookieJar || transportPolicy.retryAfter || transportPolicy.requestCompression
+  ) {
+    throw new TypeError('cookieJar, retryAfter and requestCompression require the HTTP transport');
+  }
   if (Object.prototype.hasOwnProperty.call(options, 'contributions')) {
     const property = Object.getOwnPropertyDescriptor(options, 'contributions');
     const contributions = property !== undefined && 'value' in property
@@ -50,10 +57,16 @@ export function createDesktopServiceClient<TContract extends ContractLike>(
     invoke: options.invoke,
   });
   const link: ClientLinkPort<ServiceClientContext> = {
-    call(path, input, callOptions): Promise<unknown> {
+    async call(path, input, callOptions): Promise<unknown> {
       transportPolicy.resolveCall(path, input, callOptions.context);
-      return rawLink.call(path, input, callOptions);
+      try {
+        return await rawLink.call(path, input, callOptions);
+      } catch (error) {
+        throw clientErrorWithStatus(error, options.contract, path);
+      }
     },
   };
-  return createORPCClient<DesktopServiceClient<TContract>>(link);
+  return createORPCClient<DesktopServiceClient<TContract>>(
+    withClientTimeouts(link, transportPolicy),
+  );
 }

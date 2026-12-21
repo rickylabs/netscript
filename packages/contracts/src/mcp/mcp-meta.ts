@@ -225,19 +225,20 @@ function cloneMcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMeta {
  * `access` and `policy`.
  *
  * @param incoming MCP tool exposure configuration for the procedure.
- * @returns A plain metadata object `{ mcp }` ready to pass to `.meta(...)`.
+ * @returns A metadata plugin ready to pass to `.meta(...)`.
  * @example
  * ```ts
- * import { baseContract } from '@netscript/contracts';
+ * import { routeMeta, baseContract } from '@netscript/contracts';
  * import { mcpMeta } from '@netscript/contracts/mcp';
  *
  * const route = baseContract
- *   .route({ method: 'GET', path: '/orders/{id}' })
+ *   .meta(routeMeta({ method: 'GET', path: '/orders/{id}' }))
  *   .meta(mcpMeta({ enabled: true, name: 'orders_get', maxResultBytes: 32_768 }));
  * ```
  */
-export function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta } {
-  return { mcp: cloneMcpMeta(incoming) };
+export function mcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMetaPlugin {
+  const mcp = cloneMcpMeta(incoming);
+  return { name: 'mcp', init: (meta) => ({ ...meta, mcp }) };
 }
 
 /**

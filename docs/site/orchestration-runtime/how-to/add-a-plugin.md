@@ -63,7 +63,8 @@ randomized port (>= 49152).
 `streams`) or a published package specifier. Add an official plugin by alias:
 
 ```bash
-netscript plugin install workers --name workers
+netscript plugin install streams
+netscript plugin install workers
 ```
 
 Repeat with the alias of each plugin you need. The package forms also work, for example
@@ -81,8 +82,8 @@ start command, which detaches so the database commands run in the same terminal:
 ```sh
 netscript init activity-demo --db postgres --service --service-name users --app-name dashboard --ci --yes --no-git
 cd activity-demo
-netscript plugin install workers --name workers --samples
 netscript plugin install streams --name streams --samples --service users
+netscript plugin install workers --name workers --samples
 aspire restore --apphost aspire/apphost.mts --non-interactive --nologo
 aspire start --apphost aspire/apphost.mts --isolated --non-interactive --nologo
 netscript db init --name init
@@ -106,7 +107,7 @@ flag preserves it; links added directly to `appsettings.json` remain under your 
   caption: "netscript plugin install — options",
   columns: ["Option", "What it does"],
   rows: [
-    ["<code>--name &lt;name&gt;</code>", "Plugin workspace and config key, for example <code>workers</code>."],
+    ["<code>--name &lt;name&gt;</code>", "Optional workspace and config key. The default is the official plugin name, for example <code>workers</code> for <code>worker</code>."],
     ["<code>--service &lt;name&gt;</code>", "Link an enabled application service to this plugin's API; for Activity, select the record service when installing streams."],
     ["<code>--project-root &lt;path&gt;</code>", "Target a workspace other than the current directory."],
     ["<code>--port &lt;port&gt;</code>", "Override the plugin service port."],
@@ -129,8 +130,8 @@ processor. Both processes still require KV, and their background work runs indep
 web app.
 
 For a new project with no SQL database, use `--db none` when scaffolding and `--no-db` when
-installing each plugin. Workers and sagas declare streams as a composition dependency, so install
-it as well. This example also installs auth with its KV backend:
+installing each plugin. Workers, sagas and triggers require streams, so install
+it first. This example also installs auth with its KV backend.
 
 ```sh
 netscript init kv-only --db none --cache false --ci --yes

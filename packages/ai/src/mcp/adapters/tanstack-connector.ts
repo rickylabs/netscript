@@ -1,4 +1,5 @@
 import { AiError } from '../../contracts/errors.ts';
+import { AI_PACKAGE_VERSION } from '../../package-metadata.generated.ts';
 import type {
   McpClientConnection,
   McpClientConnector,
@@ -56,7 +57,7 @@ export function createTanstackHttpConnector(): McpClientConnector {
         },
         prefix: config.serverId,
         name: 'netscript-ai',
-        version: '0.0.1',
+        version: AI_PACKAGE_VERSION,
       }),
       options.signal,
       closeClient,
@@ -82,7 +83,7 @@ export function createTanstackStdioConnector(): McpClientConnector {
         }),
         prefix: config.serverId,
         name: 'netscript-ai',
-        version: '0.0.1',
+        version: AI_PACKAGE_VERSION,
       }),
       options.signal,
       closeClient,

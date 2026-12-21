@@ -5,7 +5,7 @@
   width: 100%;
   max-width: 18rem;
   padding: var(--ns-space-1-5) var(--ns-space-3);
-  border: 1px solid var(--ns-border);
+  border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-md);
   background: var(--ns-surface);
   color: var(--ns-muted-fg);

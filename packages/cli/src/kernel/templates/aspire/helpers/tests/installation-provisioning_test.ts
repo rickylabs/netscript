@@ -1,4 +1,5 @@
 /** Focused execution of the generated credential carrier against the builder port. */
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { dirname, join } from '@std/path';
 import { os } from '@orpc/server';
@@ -12,7 +13,6 @@ import {
 } from '@netscript/service/auth';
 import { createInternalCredentialSdkClientContribution } from '@netscript/sdk/client';
 import type { NetScriptConfig } from '@netscript/aspire/types';
-import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import { writeGeneratedHelperFixture } from './generated-helper-fixture.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../application/registries/template-registry.ts';
 import {
@@ -58,6 +58,7 @@ interface GeneratedAppHost {
 
 async function generatedCarrier(
   use: (resources: Resource[], file: string) => Promise<void>,
+  guard = false,
 ): Promise<void> {
   const root = await Deno.makeTempDir();
   const previous = Deno.env.get('NETSCRIPT_INSTALLATION_SECRET_FILE');
@@ -68,6 +69,17 @@ async function generatedCarrier(
       ...EMPTY_CONFIG,
       Services: { orders: { ...MINIMAL_SERVICE, HealthCheckPath: false } },
       Plugins: {
+        ...(guard
+          ? {
+            auth: { ...PLUGIN_WITH_REFS, ServiceReferences: [], PluginReferences: [] },
+            streams: {
+              ...PLUGIN_WITH_REFS,
+              ServiceReferences: [],
+              PluginReferences: [],
+              ApiPublicReason: 'Public test feed',
+            },
+          }
+          : {}),
         'workers-api': {
           ...PLUGIN_WITH_REFS,
           ServiceReferences: [],
@@ -152,7 +164,7 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
     await module.createNetScriptAppHost(builder, configPath);
     assertEquals(
       resources.map((resource) => resource.environment.NETSCRIPT_INSTALLATION_SECRET_FILE),
-      Array(5).fill(secretFile),
+      Array(guard ? 7 : 5).fill(secretFile),
       'generated backend resources must receive the provisioned installation credential file reference',
     );
     assertEquals(parameters.length, 1);
@@ -162,8 +174,10 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
       secret: true,
     });
     assertEquals(resources.map((resource) => resource.name).sort(), [
+      ...(guard ? ['auth'] : []),
       'orders',
       'sagas',
+      ...(guard ? ['streams'] : []),
       'triggers',
       'workers',
       'workers-api',
@@ -173,10 +187,24 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
         resource.environment.NETSCRIPT_INSTALLATION_SECRET_FILE,
         secretFile,
       );
-      assert(resource.permissions.includes(`--allow-read=./config,${secretFile}`));
       assert(
-        resource.permissions.includes(
-          '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE',
+        resource.permissions.some((value) =>
+          value.startsWith(`--allow-read=./config,${secretFile}`)
+        ),
+      );
+      if (resource.name === 'workers-api' || resource.name === 'streams') {
+        assert(
+          resource.permissions.some((value) =>
+            value.includes('appsettings.json') && value.includes('service.ts')
+          ),
+        );
+        assert(resource.permissions.some((value) => value.includes('services__auth__http__0')));
+      }
+      assert(
+        resource.permissions.some((value) =>
+          value.startsWith(
+            '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE,NETSCRIPT_PLUGIN_API_AUTH',
+          )
         ),
       );
       assert(!JSON.stringify(resource).includes(parameters[0].value));
@@ -203,15 +231,15 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
     const secret = await loadInstallationSecret({
       path: resources[0].environment.NETSCRIPT_INSTALLATION_SECRET_FILE,
     });
-    const procedure = os.$meta<NetScriptProcedureMeta>({});
+    const procedure = os;
     const router = {
       internal: {
-        sync: procedure.route({ method: 'POST', path: '/internal/sync' }).meta({
-          access: { audience: 'internal' },
-        }).handler(() => ({ synced: true })),
+        sync: procedure.meta(routeMeta({ method: 'POST', path: '/internal/sync' })).meta(
+          accessMeta({ audience: 'internal' }),
+        ).handler(() => ({ synced: true })),
       },
       public: {
-        ping: procedure.route({ method: 'POST', path: '/ping' }).handler(
+        ping: procedure.meta(routeMeta({ method: 'POST', path: '/ping' })).handler(
           () => ({ pong: true }),
         ),
       },
@@ -279,6 +307,7 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
             method: 'POST',
             headers: {
               'content-type': 'application/json',
+              ...(path.includes('/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
               ...(token ? { authorization: token } : {}),
             },
             body: path.includes('/rpc/') ? '{"json":{}}' : '{}',
@@ -316,7 +345,10 @@ Deno.test('provisioned internal calls reject anonymous, wrong, user-session and 
         (await app.fetch(
           new Request(`http://localhost${path}`, {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: {
+              'content-type': 'application/json',
+              ...(path.includes('/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+            },
             body: path.includes('/rpc/') ? '{"json":{}}' : '{}',
           }),
         )).status,
@@ -387,3 +419,15 @@ Deno.test('documented internal recipe executes in the generated carrier project 
       'negative control must fail on anonymous access, not an unrelated startup error',
     );
   }));
+
+Deno.test('AppHost wires the verifier and advertises only guarded plugin APIs to backend clients', () =>
+  generatedCarrier((resources) => {
+    for (const resource of resources) {
+      assertEquals(resource.environment.NETSCRIPT_PLUGIN_API_AUTH, 'workers-api');
+      assertEquals(
+        resource.environment.services__auth__http__0,
+        resource.name === 'workers-api' ? 'http://localhost:1' : undefined,
+      );
+    }
+    return Promise.resolve();
+  }, true));

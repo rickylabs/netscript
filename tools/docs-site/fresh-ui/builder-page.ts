@@ -23,47 +23,27 @@ import {
 } from './catalog.ts';
 import {
   AREA_CHOICES,
+  BORDER_CHOICES,
   BRAND_CHOICES,
+  CORNER_CHOICES,
+  DENSITY_CHOICES,
   ERROR_CHOICES,
   GRAY_CHOICES,
   GROUND_CHOICES,
+  LINE_CHOICES,
   SCHEME_CHOICES,
+  SHADOW_CHOICES,
   type SurfaceChoice,
   TINT_CHOICES,
 } from './color-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
-import { PREVIEW_ASSETS, type ReferencePage } from './render.ts';
+import { previewAssets, type ReferencePage } from './render.ts';
+import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
 
 const e = escapeHtml;
 const code = (value: string): string => `<code>${e(value)}</code>`;
 
-/** Properties of the shipped themes, for a reader who looks for a theme by one of them. */
-export const BUILDER_FACETS = [
-  { key: 'accent', label: 'Main color', words: 'accent' },
-  { key: 'radius', label: 'Corners', words: 'radius rounded' },
-  { key: 'density', label: 'Density', words: 'spacing size' },
-] as const;
-type FacetKey = typeof BUILDER_FACETS[number]['key'];
-
-const DENSITY_ORDER = ['Dense', 'Compact', 'Comfortable', 'Airy', 'Chunky'];
-const DENSITY_GAP: Readonly<Record<string, string>> = {
-  Dense: '2px',
-  Compact: '3px',
-  Comfortable: '5px',
-  Airy: '7px',
-  Chunky: '5px',
-};
-
-/** The value a preset contributes to one facet. */
-export function facetValue(preset: PresetChoice, key: FacetKey): string {
-  if (key === 'accent') return preset.accent;
-  if (key === 'radius') return preset.radius ?? preset.values['radius-control'] ?? '';
-  return preset.sourceDensity ?? preset.density;
-}
-
 const label = (preset: PresetChoice): string => preset.label ?? preset.id;
-const facetLabel = (key: FacetKey, value: string): string =>
-  key !== 'radius' ? value : parseFloat(value) >= 999 ? 'Pill' : value === '0px' ? 'Square' : value;
 
 /** Short names of the thumbnail colors. The stylesheet reads them as `--sw-<scheme>-<name>`. */
 const SWATCH_NAMES: Readonly<Record<keyof PresetSwatch, string>> = {
@@ -216,48 +196,6 @@ function setting(
 const choices = (key: string, legend: string, body: string): string =>
   `<fieldset class="ns-choices"><legend class="ns-sr-only">${legend}</legend><div class="ns-options ns-options--${key}">${body}</div></fieldset>`;
 
-/** One representative preset per facet value; Studio themes first, then catalog order. */
-function representatives(
-  presets: readonly PresetChoice[],
-  key: FacetKey,
-): Map<string, PresetChoice> {
-  const result = new Map<string, PresetChoice>();
-  const ordered = [
-    ...presets.filter((p) => p.language === 'studio'),
-    ...presets.filter((p) => p.language !== 'studio'),
-  ];
-  for (const preset of ordered) {
-    const value = facetValue(preset, key);
-    if (value && !result.has(value)) result.set(value, preset);
-  }
-  const values = [...result.keys()];
-  if (key === 'radius') values.sort((a, b) => parseFloat(a) - parseFloat(b));
-  if (key === 'density') {
-    values.sort((a, b) => DENSITY_ORDER.indexOf(a) - DENSITY_ORDER.indexOf(b));
-  }
-  return new Map(values.map((value) => [value, result.get(value)!]));
-}
-
-function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked: boolean): string {
-  const caption = facetLabel(key, value);
-  const input = `<input type="radio" name="${key}" value="${e(value)}" data-label="${e(caption)}"${
-    checked ? ' checked' : ''
-  }>`;
-  let visual = '';
-  if (key === 'accent') {
-    visual = `<span class="ns-swatch"${styled(swatchVars(preset.swatch, ['primary']))}></span>`;
-  } else if (key === 'radius') {
-    visual = `<span class="ns-corner" style="--corner:${e(value)}"></span>`;
-  } else {
-    visual = `<span class="ns-density" style="--gap:${DENSITY_GAP[value] ?? '4px'}"${
-      value === 'Chunky' ? ' data-chunky' : ''
-    }><i></i><i></i><i></i></span>`;
-  }
-  return `<label class="ns-option ns-option--${key}" data-option>${input}${visual}<span class="ns-option__text">${
-    e(caption)
-  }</span></label>`;
-}
-
 /** Settings of the theme code that a reader can change one by one, by group. */
 export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]>> = {
   color: [
@@ -272,6 +210,7 @@ export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]
     'scheme',
   ],
   fonts: FONT_SETTINGS,
+  shape: SHAPE_SETTINGS,
   icons: ['icons'],
 };
 
@@ -293,6 +232,8 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
     }"${preset.style ? ` data-style="${e(preset.style)}"` : ''} data-language="${
       e(preset.language)
     }" data-words="${e(`${label(preset)} ${preset.id} ${preset.accent}`)}"${
+      preset.checkedPairs ? ` data-checked-pairs="${preset.checkedPairs}"` : ''
+    }${
       preset.swatch
         ? ` data-primary="${e(preset.swatch.light.primary)}" data-primary-dark="${
           e(preset.swatch.dark.primary)
@@ -301,11 +242,9 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         }"`
         : ''
     }${
-      Object.entries({ ...preset.surfaces, ...preset.fonts })
+      Object.entries({ ...preset.surfaces, ...preset.fonts, ...preset.shapeSettings })
         .map(([name, value]) => ` data-${name}="${value}"`).join('')
-    }${BUILDER_FACETS.map(({ key }) => ` data-${key}="${e(facetValue(preset, key))}"`).join('')}>${
-      thumb(preset)
-    }<span class="ns-theme-card__name">${
+    }>${thumb(preset)}<span class="ns-theme-card__name">${
       e(label(preset)).replace(
         /^Studio /,
         `<span class="${names.has(label(preset).slice(7)) ? 'ns-twin' : 'ns-sr-only'}">$&</span>`,
@@ -317,13 +256,6 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
   })).filter(({ cards }) => cards.length);
   const [first, ...others] = groups;
   const more = others.reduce((sum, { cards }) => sum + cards.length, 0);
-  const facets = BUILDER_FACETS.map(({ key, label: title, words }) => {
-    const value = facetValue(current, key);
-    const options = [...representatives(presets, key)].map(([option, preset]) =>
-      facetOption(key, option, preset, option === value)
-    ).join('');
-    return setting(key, title, facetLabel(key, value), choices(key, title, options), { words });
-  }).join('');
   return '<div class="ns-set" data-setting="theme" data-words="Theme preset style start"><fieldset class="ns-choices"><legend class="ns-sr-only">Theme</legend>' +
     `<div data-option-group><div class="ns-set__head"><p class="ns-caption">${first.title}</p><span class="ns-set__actions">${
       lockButton('theme', 'Theme')
@@ -333,12 +265,13 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         : ''
     }</div></div><div class="ns-more-themes" id="ns-more-themes" hidden>${
       others.map(({ title, cards }) =>
-        `<div data-option-group><p class="ns-caption">${title}</p><div class="ns-theme-grid">${
-          cards.map(card).join('')
-        }</div></div>`
+        `<div data-option-group><p class="ns-caption">${title}${
+          cards.some(({ id }) => id === 'glass')
+            ? ' · Glass and Liquid use solid cards.'
+            : ''
+        }</p><div class="ns-theme-grid">${cards.map(card).join('')}</div></div>`
       ).join('')
-    }</div></fieldset></div>` +
-    `<details class="ns-facets" data-facets><summary>Browse by style<span class="ns-chevron" aria-hidden="true"></span></summary><p class="ns-caption">Choose a style to find the closest theme. Your own settings stay.</p>${facets}</details>`;
+    }</div></fieldset></div>`;
 }
 
 const COLOR_OF = { light: 'primary', dark: 'primary-dark' } as const;
@@ -377,7 +310,7 @@ function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces'])
     'Brand color',
     'light',
     choices('brand', 'Brand color', swatches),
-    'Buttons keep your color. Links, the focus ring and the text on buttons take a shade with enough contrast.',
+    'Buttons keep your color. Links, bars in the revenue chart, the focus ring and text on buttons use shades with enough contrast.',
   ) +
     field(
       'primary-dark',
@@ -669,6 +602,139 @@ function fontsGroup(preset: PresetChoice): string {
   ) + rows;
 }
 
+const SHAPE_ROWS: Readonly<
+  Record<
+    ShapeSettingName,
+    {
+      readonly title: string;
+      readonly words: string;
+      readonly use: string;
+      readonly choices: readonly SurfaceChoice[];
+    }
+  >
+> = {
+  corners: {
+    title: 'Corners',
+    words: 'radius rounded square',
+    use:
+      'This is the Corners setting below the preview. The next three rows override it for cards, buttons and fields.',
+    choices: CORNER_CHOICES,
+  },
+  'card-corners': {
+    title: 'Card corners',
+    words: 'radius rounded square dialog',
+    use: 'Cards, dialogs and other large parts.',
+    choices: CORNER_CHOICES,
+  },
+  'button-corners': {
+    title: 'Button corners',
+    words: 'radius rounded square pill badge tab navigation',
+    use: 'Buttons, badges, tabs and the entries of the sidebar.',
+    choices: CORNER_CHOICES,
+  },
+  'field-corners': {
+    title: 'Field corners',
+    words: 'radius rounded square input select checkbox',
+    use: 'Fields and checkboxes. A checkbox is never round, so nobody takes it for a radio button.',
+    choices: CORNER_CHOICES,
+  },
+  density: {
+    title: 'Density',
+    words: 'spacing size height space',
+    use: 'The height of buttons, fields and table rows, and the space around them.',
+    choices: DENSITY_CHOICES,
+  },
+  shadows: {
+    title: 'Shadows',
+    words: 'depth elevation flat',
+    use:
+      'Menus gives a shadow only to menus and dialogs. Offset and Block have a hard edge without blur.',
+    choices: SHADOW_CHOICES,
+  },
+  borders: {
+    title: 'Borders',
+    words: 'width stroke outline',
+    use: 'The width of borders. Screens with a low resolution show Medium like Thin.',
+    choices: BORDER_CHOICES,
+  },
+  lines: {
+    title: 'Lines',
+    words: 'contrast rules dividers outline table',
+    use: 'How dark the borders of cards and the lines in tables are. Fields keep a clear border.',
+    choices: LINE_CHOICES,
+  },
+};
+/** How the header of the group names a value that does not read well before the word "shadows". */
+const SHADOW_NAMES: Readonly<Record<string, string>> = {
+  none: 'No shadows',
+  menus: 'Shadows on menus',
+};
+
+/** What one value of a shape setting looks like. */
+function shapePicture(
+  name: ShapeSettingName,
+  id: string,
+  samples: ComponentCatalog['shapes'],
+): string {
+  const corners = samples?.corners[id];
+  const density = samples?.density[id];
+  const shadow = samples?.shadows[id];
+  const line = samples?.lines[id];
+  const surface = samples?.surface;
+  // The pictures are smaller than the parts, and so are their corners.
+  const small = (size = 0, share: number): string => `${Math.round(size * share * 10) / 10}px`;
+  const vars = {
+    corners: [`--v:${small(corners?.card, 0.75)}`],
+    'card-corners': [`--v:${small(corners?.card, 0.45)}`],
+    'button-corners': [`--v:${small(Math.min(18, corners?.button ?? 0), 0.6)}`],
+    'field-corners': [`--v:${small(corners?.field, 0.6)}`],
+    density: [
+      `--v:${small(density?.gap, 0.45)}`,
+      `--h:${small((density?.height ?? 0) - 20, 0.25)}`,
+    ],
+    shadows: [`--v:${shadow?.card}`, `--m:${shadow?.menu}`],
+    borders: [`--v:${small(samples?.borders[id], 2)}`],
+    lines: [`--v:${line?.border}`, `--r:${line?.rule}`],
+  }[name];
+  if (surface && (name === 'shadows' || name === 'lines')) {
+    vars.push(`--t-pg:${surface.bg}`, `--t-cd:${surface.card}`);
+    if (name === 'shadows') vars.push(`--t-cl:${surface.border}`);
+  }
+  const parts = (CORNER_SETTINGS as readonly string[]).includes(name)
+    ? '<span class="ns-corner"></span>'
+    : '<i></i>'.repeat(name === 'borders' ? 1 : name === 'shadows' ? 2 : 3);
+  return `<span class="ns-shape" data-shape="${name}"${
+    styled(vars)
+  } aria-hidden="true">${parts}</span>`;
+}
+
+/** Corners, space, shadows and lines: one row for each setting. */
+function shapeGroup(samples: ComponentCatalog['shapes']): string {
+  return SHAPE_SETTINGS.map((name) => {
+    const { title, words, use, choices: values } = SHAPE_ROWS[name];
+    const options = values.map(({ id, label }) =>
+      `<label class="ns-option" data-option><input type="radio" name="${name}" value="${id}" data-label="${label}" data-words="${label}"${
+        name === 'shadows' && SHADOW_NAMES[id] ? ` data-header="${SHADOW_NAMES[id]}"` : ''
+      }>${shapePicture(name, id, samples)}<span class="ns-option__text">${label}</span></label>`
+    ).join('');
+    const columns = (CORNER_SETTINGS as readonly string[]).includes(name) ? 'corners' : name;
+    return setting(
+      name,
+      title,
+      FROM_THEME,
+      `<div class="ns-color">${
+        choices(columns, title, options)
+      }<p class="ns-hint">${use}</p></div>`,
+      {
+        own: true,
+        words,
+        visual:
+          `<span class="ns-chip ns-chip--shape" data-shape-chip="${name}" aria-hidden="true"></span>`,
+      },
+    );
+  }).join('');
+}
+
 /** A group with one setting shows its choices at once. */
 function iconsGroup(catalog: ComponentCatalog): string {
   const options = ICON_LIBRARIES.map((set) =>
@@ -714,6 +780,19 @@ const choiceList = (name: string, legend: string, items: readonly Choice[]): str
   `<span class="ns-select"><select data-choices="${name}" aria-label="${legend}" data-builder-lock disabled>${
     items.map(({ id, label }) => `<option value="${id}">${e(label)}</option>`).join('')
   }</select><span class="ns-chevron" aria-hidden="true"></span></span>`;
+
+/** The same three settings stay within reach while the desktop preview follows the panel. */
+const quickSettings = '<div class="ns-quick" role="group" aria-label="Quick settings">' +
+  '<div><label for="ns-quick-color">Brand color</label><div class="ns-color__row">' +
+  '<input type="color" data-quick-picker aria-label="Choose a brand color" data-builder-lock disabled>' +
+  '<input type="text" id="ns-quick-color" aria-describedby="ns-quick-error" maxlength="128" autocomplete="off" spellcheck="false" data-builder-lock disabled>' +
+  '</div><p class="ns-color__message" data-tone="error" id="ns-quick-error" role="status"></p></div>' +
+  `<label>Corners${
+    choiceList('corners', 'Corners', [{ id: '', label: FROM_THEME }, ...CORNER_CHOICES])
+  }</label>` +
+  `<label>Icons${choiceList('icons', 'Icons', ICON_LIBRARIES)}</label>` +
+  '<button type="button" class="ns-quick__contrast" data-quick-contrast data-builder-lock disabled>Check contrast</button>' +
+  '<a class="ns-quick__parts" href="#ns-group-shape" data-choose="shape" data-quick-parts hidden></a></div>';
 
 const copyButton = (kind: string, title: string): string =>
   `<button type="button" class="ns-button" data-copy="${kind}" data-builder-lock disabled>${
@@ -883,6 +962,7 @@ export function builderPage(
       values: FROM_THEME,
     }) +
     group('fonts', 'Fonts', fontsGroup(preset), { values: FROM_THEME }) +
+    group('shape', 'Shape', shapeGroup(catalog.shapes), { values: FROM_THEME }) +
     group('icons', 'Icons', iconsGroup(catalog), { values: icons.label }) +
     '</fieldset></form>' +
     '<details class="ns-keys"><summary>Keyboard shortcuts<span class="ns-chevron" aria-hidden="true"></span></summary><dl><div><dt><kbd>R</kbd></dt><dd>Shuffle</dd></div><div><dt><kbd>D</kbd></dt><dd>Light or dark preview</dd></div><div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div><div><dt><kbd>Shift</kbd> + <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div></dl><p class="ns-hint">They work when the focus is in the builder, outside a text field.</p></details>' +
@@ -897,7 +977,7 @@ export function builderPage(
       e(label(preset))
     }</strong></span><span class="ns-chevron" aria-hidden="true"></span></a><a class="ns-look__part" href="#ns-group-color" data-choose="color" title="Color">${
       chip(preset, 'light')
-    }<span class="ns-sr-only">Color: <span data-group-values="color">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-fonts" data-choose="fonts" title="Fonts"><span aria-hidden="true">Ag</span><span class="ns-sr-only">Fonts: <span data-group-values="fonts">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-icons" data-choose="icons" title="Icons"><span><span class="ns-sr-only">Icons: </span><span data-group-values="icons">${
+    }<span class="ns-sr-only">Color: <span data-group-values="color">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-fonts" data-choose="fonts" title="Fonts"><span aria-hidden="true">Ag</span><span class="ns-sr-only">Fonts: <span data-group-values="fonts">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-shape" data-choose="shape" title="Shape"><span class="ns-chip ns-chip--shape" data-shape-chip="corners" aria-hidden="true"></span><span class="ns-sr-only">Shape: <span data-group-values="shape">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-icons" data-choose="icons" title="Icons"><span><span class="ns-sr-only">Icons: </span><span data-group-values="icons">${
       e(icons.label)
     }</span></span></a></div>` +
     segmented('screen', 'Preview screen', SCREENS) +
@@ -908,12 +988,13 @@ export function builderPage(
     ]) +
     segmented('width', 'Preview width', [
       { id: 'desktop', label: 'Desktop preview', glyph: 'desktop' },
+      { id: 'actual', label: '100%' },
       { id: 'phone', label: 'Phone preview', glyph: 'phone' },
     ]) +
     `<a class="ns-icon-button" data-full-page href="${previewSrc}" target="_blank" rel="noopener" aria-label="Open the preview in a new tab" title="Open in a new tab">${
       glyph('open')
     }</a>${copyCommand}</div>` +
-    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Acme preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
+    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Acme preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div>${quickSettings}</section>`;
 
   return {
     url: '/create/',
@@ -921,8 +1002,8 @@ export function builderPage(
     layout: 'layouts/base.vto',
     order: 2,
     edit_source: '/design-system/components.page.ts',
-    content: PREVIEW_ASSETS +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, colors, fonts and icons. Then copy a command or a prompt for your agent.</p></div>' +
+    content: previewAssets('builder') +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, edit its colors, type and shape, then copy the command or download JSON.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${

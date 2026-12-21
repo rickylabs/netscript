@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assertEquals } from '@std/assert';
 import { implement, os } from '@orpc/server';
 import { Hono } from 'hono';
@@ -9,11 +10,11 @@ import { wireRpc } from '../src/builder/service-rpc.ts';
 
 const contract = {
   search: os
-    .route({ method: 'GET', path: '/items' })
+    .meta(routeMeta({ method: 'GET', path: '/items' }))
     .input(z.object({ limit: z.number().int() }))
     .output(z.object({ limit: z.number().int() })),
   echo: os
-    .route({ method: 'POST', path: '/items' })
+    .meta(routeMeta({ method: 'POST', path: '/items' }))
     .input(z.object({ count: z.number().int() }))
     .output(z.object({ count: z.number().int() })),
 };
@@ -24,7 +25,7 @@ const router = implemented.router({
   echo: implemented.echo.handler(({ input }) => ({ count: input.count })),
 });
 
-Deno.test('wireRpc keeps CORSPlugin and ZodSmartCoercionPlugin enabled by default and honors opt-outs', async () => {
+Deno.test('wireRpc defaults to smart coercion and requires explicit CORS', async () => {
   const defaultApp = new Hono();
   wireRpc(defaultApp, router, 'catalog', () => ({}));
 
@@ -35,7 +36,7 @@ Deno.test('wireRpc keeps CORSPlugin and ZodSmartCoercionPlugin enabled by defaul
       'access-control-request-method': 'GET',
     },
   });
-  assertEquals(defaultPreflight.headers.get('access-control-allow-origin'), 'https://example.com');
+  assertEquals(defaultPreflight.headers.get('access-control-allow-origin'), null);
 
   const coercedRes = await defaultApp.request('/api/items?limit=15');
   assertEquals(coercedRes.status, 200);
@@ -67,10 +68,13 @@ Deno.test('wireRpc keeps CORSPlugin and ZodSmartCoercionPlugin enabled by defaul
 });
 
 Deno.test('createRPCHandler, createOpenAPIHandler, and ServiceBuilder.withRPC accept cors and smartCoercion opt-outs', async () => {
-  const rpcDefault = createRPCHandler(router, { serviceName: 'catalog' });
+  const rpcWithCors = createRPCHandler(router, {
+    serviceName: 'catalog',
+    cors: { origin: 'https://example.com' },
+  });
   const rpcOptOut = createRPCHandler(router, { serviceName: 'catalog', cors: false });
 
-  const defaultPreflight = await rpcDefault.handle(
+  const defaultPreflight = await rpcWithCors.handle(
     new Request('http://localhost/api/rpc/echo', {
       method: 'OPTIONS',
       headers: {
@@ -90,6 +94,7 @@ Deno.test('createRPCHandler, createOpenAPIHandler, and ServiceBuilder.withRPC ac
       method: 'POST',
       headers: {
         origin: 'https://example.com',
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
         'content-type': 'application/json',
       },
       body: JSON.stringify({ json: { count: 3 } }),

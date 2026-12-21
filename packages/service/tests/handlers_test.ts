@@ -1,3 +1,6 @@
+import { codecStatuses, handlerStatusMap } from '../src/primitives/error-statuses.ts';
+import { openapi } from '@orpc/openapi';
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assertEquals } from '@std/assert';
 import { os } from '@orpc/server';
 import { Hono } from 'hono';
@@ -45,7 +48,7 @@ interface RpcContextBuilder {
 Deno.test('createOpenAPIHandler coerces a docs-shaped numeric query parameter', async () => {
   const router = os.router({
     board: os
-      .route({ method: 'GET', path: '/issues/board' })
+      .meta(routeMeta({ method: 'GET', path: '/issues/board' }))
       .input(z.object({ cycleId: z.number() }))
       .output(z.object({ cycleId: z.number() }))
       .handler(({ input }) => ({ cycleId: input.cycleId })),
@@ -84,36 +87,34 @@ Deno.test('createOpenAPIHandler coerces a docs-shaped numeric query parameter', 
 Deno.test('createOpenAPISpec projects distinct access declarations without rewriting operations', async () => {
   const router = os.router({
     publicStatus: os
-      .route({ method: 'GET', path: '/status/public' })
+      .meta(routeMeta({ method: 'GET', path: '/status/public' }))
       .output(z.object({ ok: z.boolean() }))
-      .meta({ access: { authentication: 'none' } })
+      .meta(accessMeta({ authentication: 'none' }))
       .handler(() => ({ ok: true })),
     requiredStatus: os
-      .route({
+      .meta(routeMeta({
         method: 'GET',
         path: '/status/required',
         operationId: 'status.required.custom',
-        spec: (operation) => ({
-          ...operation,
-          summary: 'Preserved required summary',
-          'x-user-field': 'preserved',
-        }),
-      })
+      }))
+      .meta(openapi.spec((operation) => ({
+        ...operation,
+        summary: 'Preserved required summary',
+        'x-user-field': 'preserved',
+      })))
       .output(z.object({ ok: z.boolean() }))
-      .meta({
-        access: {
-          authentication: 'required',
-          authorization: { scopes: ['status:read'], roles: ['operator'] },
-        },
-      })
+      .meta(accessMeta({
+        authentication: 'required',
+        authorization: { scopes: ['status:read'], roles: ['operator'] },
+      }))
       .handler(() => ({ ok: true })),
     optionalStatus: os
-      .route({ method: 'GET', path: '/status/optional' })
+      .meta(routeMeta({ method: 'GET', path: '/status/optional' }))
       .output(z.object({ ok: z.boolean() }))
-      .meta({ access: { authentication: 'optional' } })
+      .meta(accessMeta({ authentication: 'optional' }))
       .handler(() => ({ ok: true })),
     unspecifiedStatus: os
-      .route({ method: 'GET', path: '/status/unspecified' })
+      .meta(routeMeta({ method: 'GET', path: '/status/unspecified' }))
       .output(z.object({ ok: z.boolean() }))
       .handler(() => ({ ok: true })),
   });
@@ -199,7 +200,7 @@ Deno.test('createErrorHandler returns production-safe error response', async () 
 
 Deno.test('OpenAPI compact input gives route parameters precedence over query parameters', async () => {
   const router = os.router({
-    user: os.route({ method: 'GET', path: '/users/{id}' })
+    user: os.meta(routeMeta({ method: 'GET', path: '/users/{id}' }))
       .input(z.object({ id: z.string() }))
       .output(z.object({ id: z.string() }))
       .handler(({ input }) => input),
@@ -215,7 +216,7 @@ Deno.test('OpenAPI compact input gives route parameters precedence over query pa
 
 Deno.test('OpenAPI preserves Zod 4.6 numeric and string constraints', async () => {
   const router = os.router({
-    bounded: os.route({ method: 'GET', path: '/bounded' })
+    bounded: os.meta(routeMeta({ method: 'GET', path: '/bounded' }))
       .input(z.object({ count: z.number().min(0).max(23).int(), name: z.string().min(2).max(8) }))
       .output(z.boolean())
       .handler(() => true),
@@ -241,7 +242,12 @@ Deno.test('createRPCPlugins exposes named return-based plugins and forwards erro
   const names = plugins.map((plugin) => plugin.name).filter((name): name is string =>
     Boolean(name)
   );
-  assertEquals(names, ['netscript-tracing', 'netscript-error-handling', 'netscript-logging']);
+  assertEquals(names, [
+    '~signal-sync',
+    'netscript-tracing',
+    'netscript-error-handling',
+    'netscript-logging',
+  ]);
 
   const router = os.router({
     locked: os.handler(() => {
@@ -260,7 +266,7 @@ Deno.test('createRPCPlugins exposes named return-based plugins and forwards erro
   const lockedResult = await handler.handle(
     new Request('http://localhost/api/rpc/locked', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'X-NetScript-RPC-Protocol': 'orpc-v2' },
       body: JSON.stringify({ json: {} }),
     }),
     { prefix: '/api/rpc' },
@@ -272,7 +278,7 @@ Deno.test('createRPCPlugins exposes named return-based plugins and forwards erro
   const unknownResult = await handler.handle(
     new Request('http://localhost/api/rpc/unknown', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'X-NetScript-RPC-Protocol': 'orpc-v2' },
       body: JSON.stringify({ json: {} }),
     }),
     { prefix: '/api/rpc' },
@@ -280,4 +286,36 @@ Deno.test('createRPCPlugins exposes named return-based plugins and forwards erro
   assertEquals(unknownResult.matched, true);
   assertEquals(unknownResult.response?.status, 500);
   await unknownResult.response?.body?.cancel();
+});
+
+Deno.test('codec error statuses preserve built-ins and support ordinary object inspection', () => {
+  const statuses = codecStatuses(handlerStatusMap({ foo: os.handler(() => true) }));
+  assertEquals(String(statuses), '[object Object]');
+  assertEquals(Object.hasOwn(statuses, 'toString'), false);
+  assertEquals(Object.hasOwn(statuses, Symbol.toPrimitive), false);
+  assertEquals(statuses.PAYLOAD_TOO_LARGE, 413);
+  assertEquals(statuses.TOO_MANY_REQUESTS, 429);
+  assertEquals(Object.hasOwn(statuses, 'UNMAPPED_ERROR'), true);
+  assertEquals(statuses.UNMAPPED_ERROR, 500);
+});
+
+Deno.test('OpenAPI projects prefixed QUERY access and the service status overrides', async () => {
+  const query = os
+    .meta(routeMeta({ method: 'QUERY', prefix: '/plugin', path: '/items' }))
+    .meta(accessMeta({ authentication: 'required', authorization: { roles: ['operator'] } }))
+    .meta(openapi.spec((operation) => ({ ...operation, operationId: 'listFromPlugin' })))
+    .errors({ ORDER_LOCKED: {} })
+    .handler(({ errors }) => {
+      throw errors.ORDER_LOCKED();
+    });
+  const app = createService({ query }, { name: 'orders' })
+    .withRPC({ errorStatusMap: { ORDER_LOCKED: 409 } })
+    .withOpenAPI().build();
+  const spec = await (await app.request('/api/openapi.json')).json();
+  const operation = spec.paths['/plugin/items'].query;
+  assertEquals(operation.operationId, 'listFromPlugin');
+  assertEquals(operation.security, [{ bearerAuth: [] }]);
+  assertEquals(operation['x-netscript-roles'], ['operator']);
+  assertEquals(Object.hasOwn(operation.responses, '409'), true);
+  assertEquals(Object.hasOwn(operation.responses, '500'), false);
 });

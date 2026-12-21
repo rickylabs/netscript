@@ -10,6 +10,7 @@ import {
   assertStringIncludes,
 } from 'jsr:@std/assert@^1';
 import { dirname, fromFileUrl, join, resolve } from '@std/path';
+import { isBuiltin } from 'node:module';
 import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
@@ -959,7 +960,7 @@ describe('public install plugin flow', () => {
     const projectRoot = await Deno.makeTempDir();
     const workersRoot = repoPath('plugins/workers');
     try {
-      await writeRealProjectFiles(projectRoot);
+      await installOfficialPlugins(projectRoot, ['streams']);
       await Deno.writeTextFile(
         join(projectRoot, 'netscript.config.ts'),
         "export default { name: 'install-order', databases: {config: []}, plugins: [] };\n",
@@ -1054,7 +1055,7 @@ describe('public install plugin flow', () => {
     const projectRoot = await Deno.makeTempDir();
     const workersRoot = repoPath('plugins/workers');
     try {
-      await writeRealProjectFiles(projectRoot);
+      await installOfficialPlugins(projectRoot, ['streams']);
       const fs = new DenoFileSystem();
       const templateAdapter = new StringTemplateAdapter(fs);
       const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -1133,7 +1134,7 @@ describe('public install plugin flow', () => {
     const projectRoot = await Deno.makeTempDir();
     const sagasRoot = repoPath('plugins/sagas');
     try {
-      await writeRealProjectFiles(projectRoot);
+      await installOfficialPlugins(projectRoot, ['streams']);
       const fs = new DenoFileSystem();
       const templateAdapter = new StringTemplateAdapter(fs);
       const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -1193,7 +1194,7 @@ describe('public install plugin flow', () => {
     const projectRoot = await Deno.makeTempDir();
     const sagasRoot = repoPath('plugins/sagas');
     try {
-      await writeRealProjectFiles(projectRoot);
+      await installOfficialPlugins(projectRoot, ['streams']);
       const fs = new DenoFileSystem();
       const templateAdapter = new StringTemplateAdapter(fs);
       const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -1272,7 +1273,7 @@ describe('public install plugin flow', () => {
     const projectRoot = await Deno.makeTempDir();
     const triggersRoot = repoPath('plugins/triggers');
     try {
-      await writeRealProjectFiles(projectRoot);
+      await installOfficialPlugins(projectRoot, ['streams']);
       const fs = new DenoFileSystem();
       const templateAdapter = new StringTemplateAdapter(fs);
       const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -1333,7 +1334,7 @@ describe('public install plugin flow', () => {
     const projectRoot = await Deno.makeTempDir();
     const triggersRoot = repoPath('plugins/triggers');
     try {
-      await writeRealProjectFiles(projectRoot);
+      await installOfficialPlugins(projectRoot, ['streams']);
       const fs = new DenoFileSystem();
       const templateAdapter = new StringTemplateAdapter(fs);
       const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -1540,11 +1541,11 @@ describe('public install plugin flow', () => {
     }
   });
 
-  it('reconciles dependency-derived plugin references independently of install order', async () => {
+  it('reconciles dependency-derived plugin references independently of dependent install order', async () => {
     const forwardRoot = await Deno.makeTempDir();
     const reverseRoot = await Deno.makeTempDir();
     try {
-      const forward = await installOfficialPlugins(forwardRoot, ['workers', 'sagas', 'streams']);
+      const forward = await installOfficialPlugins(forwardRoot, ['streams', 'workers', 'sagas']);
       const reverse = await installOfficialPlugins(reverseRoot, ['streams', 'sagas', 'workers']);
 
       assertEquals(forward, reverse);
@@ -2052,7 +2053,8 @@ async function installOfficialPluginWithoutSamples(
   projectRoot: string,
   pluginName: 'workers' | 'sagas' | 'triggers' | 'streams',
 ): Promise<void> {
-  await writeRealProjectFiles(projectRoot);
+  if (pluginName === 'streams') await writeRealProjectFiles(projectRoot);
+  else await installOfficialPlugins(projectRoot, ['streams']);
   const fs = new DenoFileSystem();
   const templateAdapter = new StringTemplateAdapter(fs);
   const scaffolder = new Scaffolder(templateAdapter, fs);
@@ -2122,6 +2124,8 @@ async function assertGeneratedImportsResolve(
         );
         continue;
       }
+      // Deno resolves explicit Node built-ins without import-map entries.
+      if (specifier.startsWith('node:') && isBuiltin(specifier)) continue;
       const importKey = rootImportKey(specifier);
       assert(
         memberImports[importKey] !== undefined || rootImports[importKey] !== undefined,

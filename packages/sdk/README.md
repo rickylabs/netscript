@@ -335,6 +335,7 @@ contributions, response-cache partitioning, W3C tracing, abort propagation, and 
 
 ```ts
 import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { createService } from '@netscript/service';
 import { createServiceClient } from '@netscript/sdk/client';
@@ -348,7 +349,7 @@ import { z } from 'zod';
 
 const ordersContract = {
   get: oc
-    .route({ method: 'GET' })
+    .meta(routeMeta({ method: 'GET' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string(), status: z.string() })),
 };
@@ -458,6 +459,7 @@ and Linux apply on relaunch.
 | `./discovery`        | `getServiceUrl`, `resolveServiceUrlFromSources`, `getPostgresConnection`, …       |
 | `./in-process`       | `createInProcessTransport`, `createInProcessServiceClient`, registries, snapshot  |
 | `./query`            | `createQueryFactory`, `createQueryFactories`, `createCompositeQuery`              |
+| `./query-client/hydration` | `defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig` |
 | `./query-client`     | `createNetScriptQueryClient`, `createServiceQueryUtils`, `createKvCachePersister` |
 | `./cache`            | `KvCacheStore`, `cacheQuery`, explicit cache-provider wiring                      |
 | `./collections`      | `createQueryCollection` — live client-side collections                            |
@@ -479,6 +481,67 @@ NetScript procedure metadata through one SDK-owned policy decision. Use the opti
 POST-only transport. Request contributions receive procedure path, metadata, input, their context
 projection, signal, and the resolved destination; they never receive the HTTP method or control
 retry, deduplication, tracing, fetch, or link plugins.
+
+### Compress HTTP requests
+
+After the service enables request decompression, set
+`transportPolicy.requestCompression` to `{ threshold: 1024, encoding: 'gzip' }` on the SDK
+client. The SDK compresses eligible bodies from 1024 bytes. You can also use `deflate` or
+`deflate-raw`. Compression defaults to off. If you restrict CORS request headers, allow
+`Content-Encoding` too.
+
+### Set request and stream deadlines
+
+Pass `transportPolicy: { timeout: 5000, streamingTimeout: 60000 }` to `createServiceClient` to
+allow five seconds for the first result and one minute for an open stream. The first deadline
+covers preparation, retries and backoff. The stream deadline starts when the call returns an
+iterator or a readable stream. Events do not restart it.
+
+Both settings are optional. Use whole milliseconds from 1 to 2147483647. A deadline rejects
+with `TimeoutError` from `@orpc/client`. If you cancel first, the call keeps your abort reason.
+The deprecated top-level `timeout` option has no effect.
+
+### Retry a read after a server delay
+
+Set `transportPolicy.retryAfter` to `{ maxAttempts: 3, maxWaitMs: 2000 }` to allow up to three
+HTTP GET attempts. The first request counts. On a 429 or 503 response, the SDK honors a
+`Retry-After` delay or date only if the next attempt fits inside the two-second window. Use
+`transportPolicy.timeout` to bound the entire call, including the last response. An explicit
+per-call `context.retry` policy takes precedence, including `retry: 0`.
+
+### Keep session cookies private to one request
+
+In a Fresh loader, create the client inside the request handler. Pass
+`transportPolicy: { cookieJar: () => request }` with the incoming Fetch `Request`. A sign-in
+call can then set a cookie for later calls through that client. For a non-browser test, create a
+new `Request` for each test session.
+
+The SDK uses the request object as an identity. It never copies its headers. Each HTTP origin
+has a separate cookie jar, even for cookies with a shared parent domain. These calls bypass
+GET deduplication and use `cache: 'no-store'`. Call the client directly. Both
+`createQueryFactory` and `createServiceQueryUtils` reject cookie-scoped clients to prevent
+sharing cached responses across requests. The adapter does not forward cookies to the browser. Both HTTP features are off by default.
+
+## Hydrate a query cache
+
+Create a separate `createNetScriptQueryClient()` for each server request. It installs oRPC JSON
+defaults for TanStack Query's `dehydrate` and `hydrate`. Use the same settings in the browser.
+Dates, sets and big integers retain their types after a JSON round trip. Before returning a
+snapshot, exclude data the visitor must not receive. Clear the server cache after serialization.
+
+For a domain type, define a handler with `defineQueryDataSerializerHandler` from
+`@netscript/sdk/query-client/hydration`. Validate the value in `deserialize`. Pass the same
+handler map as `hydration: { handlers }` to both query clients and `serializer: { handlers }`
+to `createServiceQueryUtils`. Use `querySerializer` for a service in `defineServices`.
+
+Replace the path array with a single `prefix` string. In `defineServices`, replace
+`queryPath` with `queryPrefix`. The default is the service map key. Clear persisted query
+caches when changing key formats.
+
+By default, `streamedOptions()` returns an empty array on connection during server rendering.
+Use `liveOptions()` to wait for the first event. The browser reopens both on mount. Set
+`ssrStreaming: 'client'` in a browser-like Deno runtime or `ssrStreaming: false` to opt out.
+Pass `settleOnFirstData: false` on a finite stream to wait for all chunks on the server.
 
 ## Service URL resolution
 

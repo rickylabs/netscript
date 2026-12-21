@@ -40,7 +40,27 @@ const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, 
   heading: ['font', 'Font of the headings, for example newsreader'],
   'label-font': ['font', 'Font of labels, badges and small titles'],
   'number-font': ['font', 'Font of data and numbers'],
-  radius: ['scale', 'Corner radius scale (sharp, default, or soft)'],
+  corners: ['scale', 'How round all parts are (sharp, small, medium, large, or round)'],
+  'card-corners': ['scale', 'Corners of cards, dialogs, sheets and menus (default: --corners)'],
+  'button-corners': [
+    'scale',
+    'Corners of buttons, navigation items, tabs and badges (default: --corners)',
+  ],
+  'field-corners': [
+    'scale',
+    'Corners of input fields, selects and text areas (default: --corners)',
+  ],
+  density: [
+    'level',
+    'Height of controls and the space around them (dense, compact, comfortable, chunky, or airy)',
+  ],
+  shadows: [
+    'style',
+    'Shadows of cards, buttons and menus (none, menus, soft, float, deep, offset, or block)',
+  ],
+  borders: ['width', 'Width of borders (thin: 1px, medium: 1.5px, or thick: 2px)'],
+  lines: ['contrast', 'How strong the lines of cards and tables are (quiet, clear, or ink)'],
+  radius: ['scale', 'Earlier name of --corners (sharp, default, or soft)'],
   font: [
     'family',
     'Another font for everything, as a family or a CSS font stack. The app loads it itself',
@@ -66,7 +86,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const command = new Command()
     .name('ui:theme')
     .description(
-      'Set colors, start mode, fonts and corner radius. Check color contrast against WCAG AA',
+      'Set colors, start mode, fonts, corners, density, shadows and borders. Check contrast against WCAG AA',
     );
   for (const [name, [value, description]] of Object.entries(SETTING_OPTIONS)) {
     command.option(`--${name} <${value}:string>`, description);
@@ -87,8 +107,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         app: options.app,
       });
       const names = Object.keys(SETTING_OPTIONS) as (keyof UiThemeSettings)[];
+      // Cliffy omits empty string arguments. Preserve an explicitly empty scale so the
+      // generator can reject it, including when both names for corners were passed.
+      const args = command.getRawArgs();
       const settings: UiThemeSettings = Object.fromEntries(
-        names.map((name) => [name, options[settingProperty(name)]]),
+        names.map((name) => {
+          const scale = name === 'corners' || name.endsWith('-corners') || name === 'radius';
+          const supplied = scale && (args.includes(`--${name}`) || args.includes(`--${name}=`));
+          return [name, options[settingProperty(name)] ?? (supplied ? '' : undefined)];
+        }),
       );
       const result = await applyBrandTheme(
         { root, ...settings, reset: options.reset, dryRun: options.dryRun },
@@ -120,7 +147,6 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               labelFont: result.brand.labelFont,
               numberFont: result.brand.numberFont,
               fontImports: result.brand.fontImports,
-              radius: result.brand.radius,
               font: result.brand.font,
               adjustments: result.brand.adjustments,
               contrast: {

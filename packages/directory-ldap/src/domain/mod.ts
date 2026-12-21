@@ -36,9 +36,10 @@ export {
   type ResolvedLdapHost,
 } from './config-types.ts';
 
-export { resolveLdapConfig } from './config.ts';
+export { resolveLdapConfig, validateCaPem } from './config.ts';
 export {
   isLdapBaseDnMisconfigurationError,
   isNonLdapProgramError,
+  LdapAuthorizationError,
   mapLdapError,
 } from './errors.ts';

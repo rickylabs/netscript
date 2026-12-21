@@ -4,6 +4,7 @@ import type {
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
+import { SHAPE_SETTINGS, type ShapeSettings } from './shape-choices.ts';
 
 /** Build-time metadata; previews and visible examples share the same JSX expression. */
 export interface ComponentPage {
@@ -81,10 +82,14 @@ export interface PresetChoice {
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
+  /** Build-only count of passing contrast pairs in both modes of the unedited theme. */
+  readonly checkedPairs?: number;
   /** Build-only: the settings that come closest to the gray and the page of the theme. */
   readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
-  /** Resolved control radius, for example `0px` or `999px`. */
+  /** Resolved control radius for comparing the preview with the full catalog. */
   readonly radius?: string;
+  /** Build-only: the settings that come closest to the shape of the theme. */
+  readonly shapeSettings?: Required<ShapeSettings>;
   /** Build-only: the font that the theme has for each font setting, by its id in the catalog. */
   readonly fonts?: Required<FontSettings>;
   /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
@@ -104,6 +109,23 @@ export interface ComponentCatalog {
   /** Build-time icon picker samples keyed by icon set id. */
   readonly icons?: Readonly<Record<string, readonly string[]>>;
   readonly surfaces?: SurfaceSamples;
+  readonly shapes?: ShapeSamples;
+}
+
+/** Build-time measures and colors of the shape settings, from the theme function. Sizes are in px. */
+export interface ShapeSamples {
+  /** The neutral light surface used to derive and show shadows and lines in either mode. */
+  readonly surface: { readonly bg: string; readonly card: string; readonly border: string };
+  readonly corners: Readonly<
+    Record<string, { readonly card: number; readonly button: number; readonly field: number }>
+  >;
+  /** Height of a button, and the gap between two parts. */
+  readonly density: Readonly<Record<string, { readonly height: number; readonly gap: number }>>;
+  /** Shadows of a small card and a small menu, as CSS. */
+  readonly shadows: Readonly<Record<string, { readonly card: string; readonly menu: string }>>;
+  readonly borders: Readonly<Record<string, number>>;
+  /** Colors of the border of a card and of a line in it. */
+  readonly lines: Readonly<Record<string, { readonly border: string; readonly rule: string }>>;
 }
 
 /** Build-time pictures of the gray and page settings, with real colors of the theme function. */
@@ -151,6 +173,7 @@ export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons' | 'schem
   'topbar',
   'errors',
   ...FONT_SETTINGS,
+  ...SHAPE_SETTINGS,
 ];
 
 /** Acme screens rendered by the builder preview, each loaded on demand. */
@@ -197,9 +220,11 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
   return {
     presets: catalog.presets.map((
       {
+        checkedPairs: _checkedPairs,
         swatch: _swatch,
         shape: _shape,
         radius: _radius,
+        shapeSettings: _shapeSettings,
         fonts: _fonts,
         label: _label,
         group: _group,

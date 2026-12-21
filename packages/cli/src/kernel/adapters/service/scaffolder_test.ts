@@ -293,7 +293,7 @@ Deno.test('shared contract scaffolder creates service contracts and aggregates v
       ),
       Deno.writeTextFile(
         join(compileRoot, 'stubs', 'contracts.ts'),
-        'export const baseContract = { route: (_route: unknown) => ({ meta(_meta: unknown) { return this; }, output: <T>(schema: T): T => schema }) };\n',
+        'export const accessMeta = (access: unknown) => ({ access });\nexport const routeMeta = (route: unknown) => ({ route });\nexport const baseContract = { meta(_meta: unknown) { return this; }, output: <T>(schema: T): T => schema };\n',
       ),
       Deno.writeTextFile(
         join(compileRoot, 'stubs', 'crud.ts'),

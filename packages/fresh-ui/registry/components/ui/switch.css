@@ -4,7 +4,7 @@
   height: 1.35rem;
   align-items: center;
   padding-inline: 2px;
-  border: 1px solid var(--ns-input-border);
+  border: var(--ns-border-width) solid var(--ns-input-border);
   border-radius: var(--ns-radius-full);
   background: var(--ns-muted);
   transition:

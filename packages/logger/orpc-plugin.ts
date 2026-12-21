@@ -73,7 +73,7 @@ export interface LoggingHandlerOptions {
   /** Root-level interceptors attached to the handler. */
   clientInterceptors?: LoggingInterceptor[];
   /** Request-level interceptors attached to the handler. */
-  rootInterceptors?: LoggingInterceptor[];
+  routingInterceptors?: LoggingInterceptor[];
 }
 
 /**
@@ -209,7 +209,7 @@ export class LoggingPlugin {
   /**
    * Initialize after the error handler so failure records use its status and warning policy.
    */
-  order = 900;
+  readonly after: readonly string[] = ['netscript-error-handling'];
 
   /**
    * Creates a new oRPC logging plugin.
@@ -245,7 +245,8 @@ export class LoggingPlugin {
    * @param handlerOptions - Mutable oRPC handler configuration.
    * @returns The initialized handler options.
    */
-  init(handlerOptions: LoggingHandlerOptions, _router?: unknown): LoggingHandlerOptions {
+  init<T extends object>(options: T): T {
+    const handlerOptions: LoggingHandlerOptions = options;
     const { debug, levels, logInputKeys, maxInputKeys, skipPaths, serviceName, errorStatusMap } =
       this.options;
     const logger = this.logger;
@@ -265,8 +266,14 @@ export class LoggingPlugin {
       // fields on arbitrary throws cannot change the HTTP response.
       const mapped = typeof project === 'function' ? project(error ?? err) : undefined;
       const wire = mapped ?? (error instanceof ORPCError ? error : undefined);
-      const status = wire?.status ?? 500;
       const raw = wire?.code ?? 'INTERNAL_SERVER_ERROR';
+      const status = mapped?.status ??
+        (errorStatusMap && Object.hasOwn(errorStatusMap, raw) &&
+            isValidErrorHttpStatus(errorStatusMap[raw])
+          ? errorStatusMap[raw]
+          : Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, raw)
+          ? DEFAULT_ORPC_ERROR_STATUS_MAP[raw]
+          : 500);
       const code = typeof raw === 'string' && (Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, raw) ||
           (errorStatusMap && Object.hasOwn(errorStatusMap, raw) &&
             isValidErrorHttpStatus(errorStatusMap[raw])))
@@ -400,7 +407,7 @@ export class LoggingPlugin {
     attachRootHandlerInterceptor(handlerOptions, rootInterceptor);
     handlerOptions.clientInterceptors ??= [];
     handlerOptions.clientInterceptors.push(clientInterceptor);
-    return handlerOptions;
+    return options;
   }
 }
 
@@ -620,17 +627,13 @@ function isValidErrorHttpStatus(value: unknown): value is number {
 
 /**
  * Attach a root-level interceptor onto oRPC handler options.
- *
- * On oRPC v1 (`^1.16.6`), `StandardHandler` only executes `rootInterceptors` and
- * ignores `routingInterceptors`. Phase 2 (`0.1.0`) flips this single seam to
- * `routingInterceptors` when cutting over to oRPC v2.
  */
 function attachRootHandlerInterceptor<TOptions extends LoggingHandlerOptions>(
   handlerOptions: TOptions,
   interceptor: RootLoggingInterceptor,
 ): TOptions {
-  handlerOptions.rootInterceptors ??= [];
-  handlerOptions.rootInterceptors.push(interceptor);
+  handlerOptions.routingInterceptors ??= [];
+  handlerOptions.routingInterceptors.push(interceptor);
   return handlerOptions;
 }
 

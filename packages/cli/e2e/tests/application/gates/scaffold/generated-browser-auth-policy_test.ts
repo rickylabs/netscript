@@ -103,7 +103,7 @@ export const define = createDefine();`,
           `import { createSampleRecords } from './sample-records.ts';
 import type { listQuery } from './domain/user.ts';
 const sample = createSampleRecords()[0];
-const user = { ...sample, id: 1, createdAt: new Date(sample.createdAt), updatedAt: new Date(sample.updatedAt) };
+const user = { ...sample, id: 1, createdAt: new Date(sample.createdAt) };
 const client = { user: {
   findMany: (_query: ReturnType<typeof listQuery>) => Promise.resolve([user]),
   count: (_query: { where: { status?: string } }) => Promise.resolve(1),
@@ -118,8 +118,8 @@ export const db = { getClient: () => Promise.resolve(client) };`,
         await write(
           `${prefix}schemas.ts`,
           `import { z } from 'zod';
-// Match the generated Prisma model's timestamps, including committed activity time.
-export const UserSchema = z.object({ id: z.number(), name: z.string(), createdAt: z.date(), updatedAt: z.date() });
+// Match the generated Prisma model's neutral fields.
+export const UserSchema = z.object({ id: z.number(), name: z.string(), createdAt: z.date(), status: z.string() });
 export const UserCreateInput = z.object({ name: z.string() });
 export const UserUpdateInput = UserCreateInput.partial();`,
         );
@@ -157,13 +157,14 @@ export type * from './contract.ts';`,
               .replaceAll("'@database'", JSON.stringify(local('database.ts'))),
           );
         }
-        const privateProcedure = `import { baseContract } from '@netscript/contracts';
+        const privateProcedure =
+          `import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
-const privateContract = { denied: baseContract.route({ method: 'POST', path: '/denied' })
-  .meta({ access: { authentication: 'required', authorization: { scopes: ['fixture:denied'] } } })
-  .output(z.object({ ok: z.boolean() })), protected: baseContract.route({ method: 'GET', path: '/private' })
-  .meta({ access: { authentication: 'required' } }).output(z.object({ ok: z.boolean() })) };
+const privateContract = { denied: baseContract.meta(routeMeta({ method: 'POST', path: '/denied' }))
+  .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['fixture:denied'] } }))
+  .output(z.object({ ok: z.boolean() })), protected: baseContract.meta(routeMeta({ method: 'GET', path: '/private' }))
+  .meta(accessMeta({ authentication: 'required' })).output(z.object({ ok: z.boolean() })) };
 const protectedProcedure = implement(privateContract).protected.handler(() => ({ ok: true }));
 const deniedProcedure = implement(privateContract).denied.handler(() => { throw new Error('Denied handler ran'); });\n`;
         await write(
@@ -271,7 +272,9 @@ const deniedProcedure = implement(privateContract).denied.handler(() => { throw 
         const actual: Record<string, number> = {};
         const expectedStatuses: Record<string, number> = {};
         const probe = async (path: string, expected: number, init?: RequestInit) => {
-          const response = await fetch(`${origin}${path}`, init);
+          const headers = new Headers(init?.headers);
+          if (path.startsWith('/api/rpc/')) headers.set('X-NetScript-RPC-Protocol', 'orpc-v2');
+          const response = await fetch(`${origin}${path}`, { ...init, headers });
           await response.body?.cancel();
           assertEquals(response.status, expected, path);
           const key = `${path}:${expected}`;

@@ -249,9 +249,11 @@ async function exercise(
     const license = await fetch(origin + '/THIRD_PARTY_NOTICES.txt');
     assertEquals(license.status, 200);
     assertEquals(await license.text(), notices);
+    const rpcHeaders = { 'X-NetScript-RPC-Protocol': 'orpc-v2' };
     if (split) {
       const missing = await fetch(origin + '/api/rpc/v1/orders/list', {
         method: 'POST',
+        headers: rpcHeaders,
         body: '{}',
       });
       await missing.body?.cancel();
@@ -268,7 +270,11 @@ async function exercise(
       const input = { limit: 1, offset: 0 };
       const result = await fetch(origin + prefix + '/list', {
         method: 'POST',
-        headers: { origin: allowed, 'content-type': 'application/json' },
+        headers: {
+          origin: allowed,
+          'content-type': 'application/json',
+          ...(rpc ? rpcHeaders : {}),
+        },
         body: JSON.stringify(rpc ? { json: input } : input),
       });
       const text = await result.text();
@@ -281,7 +287,7 @@ async function exercise(
     }
     const oversized = await fetch(origin + '/api/rpc/v1/orders/list', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...rpcHeaders, 'content-type': 'application/json' },
       body: new Uint8Array(1024 * 1024 + 1),
     });
     const rejected = await oversized.json();

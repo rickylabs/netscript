@@ -139,7 +139,7 @@
                 <pre tabindex="0"
                   aria-label="contract.ts"><span>const</span> ordersContract = {
   get: baseContract
-    .<b>meta</b>({ access: { authentication: <i>'required'</i> } })
+    .<b>meta</b>(accessMeta({ authentication: <i>'required'</i> }))
     .<b>input</b>(z.<b>object</b>({
       id: z.<b>string</b>(),
       region: z.<b>string</b>(),
@@ -428,7 +428,7 @@ store.processMessage({
           <div class="sources" aria-label="Order permissions">
             <div data-file="orders.ts">
               <pre tabindex="0" aria-label="orders.ts">import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { createCrudContract } from '@netscript/contracts/crud';
 
 const Order = z.object({
@@ -448,11 +448,11 @@ const ordersCrud = createCrudContract({
 const ordersContract = {
   ...ordersCrud,
   confirm: baseContract
-    .route({ method: 'POST', path: '/orders/{id}/confirm' })
-    .meta({ access: {
+    .meta(routeMeta({ method: 'POST', path: '/orders/{id}/confirm' }))
+    .meta(accessMeta({
       authentication: 'required',
       authorization: { roles: ['operator'] },
-    } })
+    }))
     .input(z.object({ id: z.string() }))
     .output(Order),
 };</pre>

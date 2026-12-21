@@ -32,6 +32,7 @@ for (const projection of ['rest', 'rpc'] as const) {
       {
         method: 'POST',
         headers: {
+          ...(projection === 'rpc' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
           'x-forwarded-proto': 'https',
           cookie: started.headers.getSetCookie()[0].split(';')[0],

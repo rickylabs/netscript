@@ -501,6 +501,68 @@ function createContractFallbackRenderer(schema: FreshUiA2uiComponentSchema): A2u
   };
 }
 
+const renderFreshStepper: A2uiComponentRenderer = (props, ctx) => {
+  const steps: unknown = ctx.readDynamicValue(props.steps);
+  const descriptions = ctx.readDynamicValue(props.description) !== false;
+  const connectors = ctx.readDynamicValue(props.connector) !== false;
+  const orientation = readStringProp(props, 'orientation', ctx) === 'vertical'
+    ? 'vertical'
+    : 'horizontal';
+  const items = Array.isArray(steps)
+    ? steps.filter((item): item is Record<string, unknown> =>
+      typeof item === 'object' && item !== null && !Array.isArray(item)
+    )
+    : [];
+  const current = items.findIndex((item) => readStringProp(item, 'status', ctx) === 'current');
+  return h(
+    'ol',
+    {
+      class: 'ns-stepper',
+      role: 'list',
+      'data-a2ui-component': 'Stepper',
+      ...dp('stepper', 'root', { 'data-orientation': orientation }),
+      ...extractAccessibilityProps(ctx),
+    },
+    items.map((item, index) => {
+      const rawStatus = readStringProp(item, 'status', ctx);
+      const status = index === current
+        ? 'current'
+        : rawStatus === 'complete' || rawStatus === 'error'
+        ? rawStatus
+        : 'upcoming';
+      const description = descriptions && readStringProp(item, 'description', ctx);
+      const duration = readStringProp(item, 'duration', ctx);
+      return h(
+        'li',
+        {
+          key: readStringProp(item, 'id', ctx) || index,
+          ...dp('stepper', 'step', { 'data-status': status }),
+          'aria-current': status === 'current' ? 'step' : undefined,
+        },
+        h(
+          'span',
+          dp('stepper', 'indicator', { 'aria-hidden': 'true' }),
+          status === 'complete'
+            ? h(Icon, { name: 'check' })
+            : status === 'error'
+            ? h(Icon, { name: 'x' })
+            : index + 1,
+        ),
+        h(
+          'span',
+          dp('stepper', 'body'),
+          h('span', dp('stepper', 'title'), readStringProp(item, 'title', ctx)),
+          h('span', { class: 'ns-stepper__sr' }, '(' + status + ')'),
+          description && h('span', dp('stepper', 'description'), description),
+          duration && h('span', dp('stepper', 'duration'), duration),
+        ),
+        connectors && index < items.length - 1 &&
+          h('span', dp('stepper', 'connector', { 'aria-hidden': 'true' })),
+      );
+    }),
+  );
+};
+
 const BESPOKE_FRESH_UI_RENDERERS: Readonly<Record<string, A2uiComponentRenderer>> = Object.freeze({
   Alert: renderFreshAlert,
   Avatar: renderFreshAvatar,
@@ -524,6 +586,7 @@ const BESPOKE_FRESH_UI_RENDERERS: Readonly<Record<string, A2uiComponentRenderer>
   SectionDivider: renderFreshSeparator,
   Separator: renderFreshSeparator,
   StatsGrid: renderFreshStatsGrid,
+  Stepper: renderFreshStepper,
   Table: renderFreshTable,
   ToolCallCard: renderFreshToolCallCard,
 });

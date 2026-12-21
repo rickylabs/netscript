@@ -1,3 +1,4 @@
+import { policyMeta, routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { oc } from '@orpc/contract';
 import { implement } from '@orpc/server';
@@ -50,17 +51,17 @@ async function waitWithTimeout<T>(
 
 const getContract = {
   readItem: oc
-    .route({ method: 'GET' })
+    .meta(routeMeta({ method: 'GET' }))
     .input(z.object({ id: z.string(), hold: z.boolean().optional() }))
     .output(z.object({ id: z.string(), sequence: z.number() })),
   readNoStoreMeta: oc
-    .route({ method: 'GET' })
-    .meta({ policy: { cache: 'no-store' } })
+    .meta(routeMeta({ method: 'GET' }))
+    .meta(policyMeta({ cache: 'no-store' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string(), sequence: z.number() })),
   readForceCache: oc
-    .route({ method: 'GET' })
-    .meta({ policy: { cache: 'force-cache' } })
+    .meta(routeMeta({ method: 'GET' }))
+    .meta(policyMeta({ cache: 'force-cache' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string(), sequence: z.number() })),
 };

@@ -17,7 +17,7 @@ const aligned: ZodAlignmentInput = {
       'zod@4.4.3': {},
     },
   }),
-  orpcImports: [{ path: 'packages/example/mod.ts', specifier: '@orpc/zod/zod4' }],
+  orpcImports: [{ path: 'packages/example/mod.ts', specifier: '@orpc/zod' }],
 };
 
 Deno.test('zod alignment accepts npm v4 plus the documented residual v3 boundary', () => {
@@ -75,10 +75,10 @@ Deno.test('zod alignment rejects an AI or MCP package resolving through v3', () 
   assertEquals(report.findings.some((finding) => finding.code === 'PEER_CLUSTER'), true);
 });
 
-Deno.test('zod alignment rejects the oRPC compatibility root surface', () => {
+Deno.test('zod alignment rejects the removed oRPC v1 Zod subpath', () => {
   const report = analyzeZodAlignment({
     ...aligned,
-    orpcImports: [{ path: 'packages/example/mod.ts', specifier: '@orpc/zod' }],
+    orpcImports: [{ path: 'packages/example/mod.ts', specifier: '@orpc/zod/zod4' }],
   });
   assertEquals(report.findings[0]?.code, 'ORPC_SURFACE');
 });

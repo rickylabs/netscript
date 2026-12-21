@@ -165,3 +165,13 @@ function pushBounded<T>(entries: T[], entry: T): void {
   entries.push(entry);
   if (entries.length > EVENT_LIMIT) entries.shift();
 }
+
+/** Count procedure calls only. Cross-origin protocol headers can cause a separate OPTIONS preflight. */
+export function isUsersListRequest(request: unknown): boolean {
+  if (
+    request === null || typeof request !== 'object' || Reflect.get(request, 'method') === 'OPTIONS'
+  ) return false;
+  const url = Reflect.get(request, 'url');
+  if (typeof url !== 'string') return false;
+  return URL.parse(url)?.pathname === '/api/rpc/v1/users/list';
+}

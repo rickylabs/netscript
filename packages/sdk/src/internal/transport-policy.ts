@@ -4,12 +4,8 @@
  * @module
  */
 
-import {
-  type AnyContractRouter as ORPCAnyContractRouter,
-  inferRPCMethodFromContractRouter,
-  isContractProcedure,
-} from '@orpc/contract';
-import { createStableV1ProcedureMetadataPort } from './client-contributions/stable-v1-adapter.ts';
+import { type AnyContractRouter as ORPCAnyContractRouter, ProcedureContract } from '@orpc/contract';
+import { createOrpcProcedureMetadataPort } from './client-contributions/orpc-adapter.ts';
 import type { SdkClientProcedureDescriptor } from '../ports/sdk-client-contribution.ts';
 import type {
   ContractLike,
@@ -23,6 +19,8 @@ export type SdkClientPolicyCache = 'no-store' | 'default' | 'force-cache';
 
 /** One immutable transport decision for a logical SDK call epoch. */
 export interface ResolvedCallTransportPolicy {
+  /** Opaque identity for this request's cookie store. */
+  readonly cookieScope?: object;
   /** Normalized contract procedure shared with contribution preparation. */
   readonly procedure: SdkClientProcedureDescriptor;
   /** Final contract-derived or explicitly overridden HTTP method. */
@@ -31,7 +29,7 @@ export interface ResolvedCallTransportPolicy {
   readonly cache: SdkClientPolicyCache;
 }
 
-/** One immutable cache-group descriptor consumed by the stable-v1 adapter. */
+/** One immutable cache-group descriptor consumed by the RPC adapter. */
 export interface ResolvedTransportCacheGroup<
   TCache extends 'force-cache' | 'default',
 > {
@@ -39,28 +37,33 @@ export interface ResolvedTransportCacheGroup<
   readonly cache: TCache;
   /** Return whether one resolved call belongs to this group. */
   readonly condition: (call: ResolvedCallTransportPolicy) => boolean;
-  /** Stable-v1 interceptor context projected for the selected group. */
+  /** RPC interceptor context projected for the selected group. */
   readonly context: TCache extends 'force-cache' ? Readonly<{ cache: 'force-cache' }>
     : Readonly<Record<never, never>>;
 }
 
 /** Package-private transport policy consumed by every SDK client transport. */
 export interface ResolvedTransportPolicy {
+  readonly timeout?: number;
+  readonly streamingTimeout?: number;
+  readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
+  readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
+  readonly requestCompression?: SdkClientTransportPolicy['requestCompression'];
   /** Resolve one immutable decision for a logical call epoch. */
   readonly resolveCall: (
     path: readonly string[],
     input: unknown,
     context: Readonly<ServiceClientContext>,
   ) => ResolvedCallTransportPolicy;
-  /** Project the final HTTP method for the stable-v1 codec. */
+  /** Project the final HTTP method for the RPC codec. */
   readonly method: (call: ResolvedCallTransportPolicy) => SdkClientHttpMethod;
-  /** Stable-v1 URL-overflow method owned by NetScript. */
+  /** RPC URL-overflow method owned by NetScript. */
   readonly fallbackMethod: 'POST';
-  /** Stable-v1 maximum encoded GET URL length owned by NetScript. */
+  /** RPC maximum encoded GET URL length owned by NetScript. */
   readonly maxUrlLength: 2083;
   /** Return whether one resolved call may be deduplicated. */
   readonly dedupePredicate: (call: ResolvedCallTransportPolicy) => boolean;
-  /** Ordered stable-v1 cache group descriptors. */
+  /** Ordered RPC cache group descriptors. */
   readonly cacheGroups: readonly [
     ResolvedTransportCacheGroup<'force-cache'>,
     ResolvedTransportCacheGroup<'default'>,
@@ -73,9 +76,6 @@ const HTTP_METHODS: ReadonlySet<string> = new Set([
   'PUT',
   'PATCH',
   'DELETE',
-  'OPTIONS',
-  'TRACE',
-  'CONNECT',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -87,6 +87,11 @@ function isSdkClientHttpMethod(value: unknown): value is SdkClientHttpMethod {
 }
 
 interface ValidatedTransportPolicy {
+  readonly timeout?: number;
+  readonly streamingTimeout?: number;
+  readonly retryAfter?: SdkClientTransportPolicy['retryAfter'];
+  readonly cookieJar?: SdkClientTransportPolicy['cookieJar'];
+  readonly requestCompression?: SdkClientTransportPolicy['requestCompression'];
   readonly method?: (
     options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0],
   ) => unknown;
@@ -94,9 +99,69 @@ interface ValidatedTransportPolicy {
 
 function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPolicy> {
   if (value === undefined) return Object.freeze({});
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== 'method')) {
-    throw new TypeError('SDK transportPolicy must contain only the optional method override');
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some((key) =>
+      !['method', 'timeout', 'streamingTimeout', 'retryAfter', 'cookieJar', 'requestCompression']
+        .includes(key)
+    )
+  ) {
+    throw new TypeError(
+      'SDK transportPolicy accepts only method, timeout, streamingTimeout, retryAfter, cookieJar and requestCompression',
+    );
   }
+  function duration(name: string, ms: unknown): number | undefined {
+    if (ms === undefined) return;
+    if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 1 || ms > 2_147_483_647) {
+      throw new RangeError(
+        `SDK transportPolicy.${name} must be an integer between 1 and 2147483647 milliseconds`,
+      );
+    }
+    return ms;
+  }
+  const compression = value.requestCompression;
+  let requestCompression: SdkClientTransportPolicy['requestCompression'];
+  if (compression !== undefined) {
+    if (
+      !isRecord(compression) ||
+      Object.keys(compression).some((k) => k !== 'threshold' && k !== 'encoding')
+    ) {
+      throw new TypeError('requestCompression accepts threshold and encoding');
+    }
+    const { threshold = 1024, encoding = 'gzip' } = compression;
+    if (typeof threshold !== 'number' || !Number.isSafeInteger(threshold) || threshold < 0) {
+      throw new RangeError('requestCompression.threshold must be a non-negative safe integer');
+    }
+    if (encoding !== 'gzip' && encoding !== 'deflate' && encoding !== 'deflate-raw') {
+      throw new TypeError('Unsupported request compression encoding');
+    }
+    requestCompression = Object.freeze({ threshold, encoding });
+  }
+  const retry = value.retryAfter;
+  let retryAfter: SdkClientTransportPolicy['retryAfter'];
+  if (retry !== undefined) {
+    if (
+      !isRecord(retry) || typeof retry.maxAttempts !== 'number' ||
+      !Number.isSafeInteger(retry.maxAttempts) || retry.maxAttempts < 1 ||
+      Object.keys(retry).some((k) => k !== 'maxAttempts' && k !== 'maxWaitMs')
+    ) {
+      throw new TypeError('retryAfter requires a positive integer maxAttempts and maxWaitMs');
+    }
+    const maxWaitMs = duration('retryAfter.maxWaitMs', retry.maxWaitMs);
+    if (maxWaitMs === undefined) throw new TypeError('retryAfter requires maxWaitMs');
+    retryAfter = Object.freeze({ maxAttempts: retry.maxAttempts, maxWaitMs });
+  }
+  const select = value.cookieJar;
+  if (select !== undefined && typeof select !== 'function') {
+    throw new TypeError('cookieJar must be a function returning the current Request');
+  }
+  const cookieJar = select === undefined ? undefined : (): Request => {
+    const request = Reflect.apply(select, value, []);
+    if (!(request instanceof Request)) {
+      throw new TypeError('cookieJar must return the current Request');
+    }
+    return request;
+  };
   const candidate = value.method;
   if (candidate !== undefined && typeof candidate !== 'function') {
     throw new TypeError('SDK transportPolicy.method must be a function');
@@ -105,17 +170,24 @@ function validateTransportPolicy(value: unknown): Readonly<ValidatedTransportPol
     ? (options: Parameters<NonNullable<SdkClientTransportPolicy['method']>>[0]): unknown =>
       Reflect.apply(candidate, value, [options])
     : undefined;
-  return Object.freeze({ ...(method === undefined ? {} : { method }) });
+  return Object.freeze({
+    retryAfter,
+    requestCompression,
+    cookieJar,
+    timeout: duration('timeout', value.timeout),
+    streamingTimeout: duration('streamingTimeout', value.streamingTimeout),
+    ...(method === undefined ? {} : { method }),
+  });
 }
 
 function isOrpcContractRouter(value: unknown): value is ORPCAnyContractRouter {
-  if (isContractProcedure(value)) return true;
+  if (value instanceof ProcedureContract) return true;
   if (!isRecord(value) || '~orpc' in value) return false;
   const children = Object.values(value);
   return children.length > 0 && children.every(isOrpcContractRouter);
 }
 
-function resolveProcedureNode(contract: object, path: readonly string[]): unknown {
+function resolveProcedureNode(contract: object, path: readonly string[]) {
   let node: unknown = contract;
   for (const segment of path) {
     if (!isRecord(node) || !(segment in node)) {
@@ -123,7 +195,7 @@ function resolveProcedureNode(contract: object, path: readonly string[]): unknow
     }
     node = node[segment];
   }
-  if (!isContractProcedure(node)) {
+  if (!(node instanceof ProcedureContract)) {
     throw new TypeError(`Service client path is not a procedure: ${path.join('.')}`);
   }
   return node;
@@ -151,8 +223,8 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
     throw new TypeError('Service client contracts must contain oRPC contract procedures');
   }
   const configuredPolicy = validateTransportPolicy(options.transportPolicy);
-  const describeProcedure = createStableV1ProcedureMetadataPort();
-  const inferMethod = inferRPCMethodFromContractRouter(contract);
+  const describeProcedure = createOrpcProcedureMetadataPort();
+  const scopes = new WeakMap<Request, object>();
 
   const resolveCall = (
     path: readonly string[],
@@ -161,17 +233,29 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
   ): ResolvedCallTransportPolicy => {
     const procedureNode = resolveProcedureNode(contract, path);
     const procedure = describeProcedure.describe(procedureNode, path);
-    const inferredMethod = inferMethod({}, path);
+    // Keep Desktop and browser links independent of the OpenAPI server and schema runtime.
+    const route: unknown = procedureNode['~orpc'].meta['~openapi'];
+    const declaredMethod = isRecord(route) ? route.method : undefined;
+    const inferredMethod = declaredMethod === 'HEAD'
+      ? 'GET'
+      : isSdkClientHttpMethod(declaredMethod)
+      ? declaredMethod
+      : 'POST';
     const method = configuredPolicy.method?.(
       Object.freeze({ procedure, input, inferredMethod }),
     ) ?? inferredMethod;
     if (!isSdkClientHttpMethod(method)) {
       throw new TypeError(`SDK transportPolicy.method returned an invalid HTTP method: ${method}`);
     }
+    // Never place the incoming Request or its credentials on the prepared call.
+    const request = configuredPolicy.cookieJar?.();
+    const cookieScope = request && (scopes.get(request) ?? {});
+    if (request && cookieScope) scopes.set(request, cookieScope);
     return Object.freeze({
+      ...(cookieScope && { cookieScope }),
       procedure,
       method,
-      cache: resolveCache(context, procedure),
+      cache: cookieScope ? 'no-store' : resolveCache(context, procedure),
     });
   };
 
@@ -192,6 +276,11 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
 
   return Object.freeze({
     resolveCall,
+    cookieJar: configuredPolicy.cookieJar,
+    requestCompression: configuredPolicy.requestCompression,
+    retryAfter: configuredPolicy.retryAfter,
+    timeout: configuredPolicy.timeout,
+    streamingTimeout: configuredPolicy.streamingTimeout,
     method: (call: ResolvedCallTransportPolicy): SdkClientHttpMethod => call.method,
     fallbackMethod: 'POST',
     maxUrlLength: 2083,

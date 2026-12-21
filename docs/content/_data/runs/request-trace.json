@@ -1,0 +1,35 @@
+{
+  "traceId": "02eb0bad2cdb6bb7afd8c86f6091566f",
+  "spans": [
+    {
+      "service": "dashboard",
+      "request": "GET /orders",
+      "start": "1797799110542577807",
+      "end": "1797799110607494026"
+    },
+    {
+      "service": "dashboard",
+      "request": "GET /reserve",
+      "start": "1797799110561665627",
+      "end": "1797799110607059110"
+    },
+    {
+      "service": "orders",
+      "request": "GET /reserve",
+      "start": "1797799110564215735",
+      "end": "1797799110605899352"
+    },
+    {
+      "service": "orders",
+      "request": "GET /stock",
+      "start": "1797799110583651338",
+      "end": "1797799110605421074"
+    },
+    {
+      "service": "inventory",
+      "request": "GET /stock",
+      "start": "1797799110585990180",
+      "end": "1797799110604203217"
+    }
+  ]
+}

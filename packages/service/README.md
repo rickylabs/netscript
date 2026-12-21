@@ -335,10 +335,10 @@ const authenticator = createStaticCredentialAuthenticator({
 });
 
 // OrdersContractV1 declares procedure-local metadata such as:
-// .meta({ access: {
+// .meta(accessMeta({
 //   authentication: 'required',
 //   authorization: { scopes: ['orders:read'], roles: ['service'] },
-// } })
+// }))
 const authorizer = createContractAuthorizer(OrdersContractV1);
 
 const running = await createService(router, { name: 'orders', version: '1.0.0' })
@@ -722,6 +722,32 @@ a live receipt namespace. HTTP accepts one visible ASCII token without commas. M
 keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTimeoutMs` and
 every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
 commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
+
+### HEAD and compression
+
+A HEAD request to a GET procedure returns the status and headers without the body. An explicit
+OpenAPI HEAD route takes precedence. Native RPC callers still send `X-NetScript-RPC-Protocol`.
+Setting `allowGetRpc: false` disables the corresponding HEAD fallback on RPC.
+
+Enable `responseCompression: { threshold: 1024 }` on `withRPC()` to negotiate gzip or deflate
+for unary JSON responses of at least 1024 bytes. The handlers leave event streams uncompressed.
+Compression defaults to off. Keep it off on responses that mix secrets and attacker-controlled
+text. Observing changes in compressed size can reveal secrets in a BREACH attack.
+
+To accept compressed requests, set `requestCompression: { maxBodySize: 1048576 }` on the
+handler. This example limits the decoded body to one MiB. A separate `withBodyLimit()` still
+limits bytes received over the network. Enable decoding on the service before updating clients.
+
+### Procedure cancellation and timeouts
+
+By default, a disconnected client aborts the procedure signal and closes its stream. Cancelling
+the response body also aborts the signal. Set `withRPC({ signalSync: false })` only if another
+component manages this coordination.
+
+Use `withRPC({ timeout: 5000, streamingTimeout: 60000 })` to give the procedure five seconds
+to return a result and a stream one minute to finish. Both limits are optional. Set them in whole
+milliseconds from 1 to 2147483647. The same limits apply to RPC and REST requests. Pass the
+procedure signal to database and network calls so work can stop when the signal aborts.
 
 ### Validate OpenAPI mutations
 

@@ -37,7 +37,8 @@ compensation, the undo of an already-applied step, a declared place in the model
 | The config-time companion, `defineSagaConfig` | `@netscript/plugin-sagas-core/config` |
 | The durable runtime factory `createDurableSagaRuntime` and the HTTP publisher `createSagaPublisher` | `@netscript/plugin-sagas/runtime` |
 
-Add the plugin with `netscript plugin install @netscript/plugin-sagas`. It installs at
+Install streams with `netscript plugin install streams`, then add sagas with
+`netscript plugin install @netscript/plugin-sagas`. It installs at
 `plugins/sagas/`, and `netscript.config.ts` references it as `./plugins/sagas/mod.ts`. For
 local-source contributor samples inside the NetScript monorepo, run
 `deno run -A packages/cli/bin/netscript-dev.ts plugin install saga --name sagas --samples`.

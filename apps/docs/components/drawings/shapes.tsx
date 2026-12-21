@@ -62,19 +62,23 @@ interface Place {
 
 export interface BoxProps extends Place {
   readonly side: keyof typeof SIDES;
+  /** Size of the two 45-degree returns, in drawing units. */
+  readonly depth?: number;
   readonly fill: string;
   readonly stroke?: string;
 }
 
 /** A raised shape: its face with a side at the left and one below. */
-export function Box({ x, y, width, height, side, fill, stroke }: BoxProps): VNode {
+export function Box({ x, y, width, height, side, fill, stroke, depth = 4 }: BoxProps): VNode {
   const [left, bottom] = SIDES[side];
+  const gap = depth / 4;
   const inset = stroke ? 0.5 : 0;
   return (
     <>
-      <path d={`M${x - 1} ${y}v${height}l-4 4v${-height}z`} fill={left} />
-      <path d={`M${x} ${y + height + 1}h${width}l-4 4h${-width}z`} fill={bottom} />
+      <path d={`M${x - gap} ${y}v${height}l-${depth} ${depth}v${-height}z`} fill={left} />
+      <path d={`M${x} ${y + height + gap}h${width}l-${depth} ${depth}h${-width}z`} fill={bottom} />
       <rect
+        rx='0'
         x={x + inset}
         y={y + inset}
         width={width - 2 * inset}
@@ -87,11 +91,22 @@ export function Box({ x, y, width, height, side, fill, stroke }: BoxProps): VNod
 }
 
 /** A shape that lies lower than the page. */
-export function Well({ x, y, width, height }: Place): VNode {
+export function Well({ x, y, width, height, depth = 1 }: Place & { depth?: number }): VNode {
   return (
     <>
-      <rect x={x} y={y} width={width} height={height} fill={COLOURS.well} />
-      <path d={`M${x} ${y + 0.5}h${width - 0.5}v${height - 0.5}`} stroke={COLOURS.wall} />
+      <rect rx='0' x={x} y={y} width={width} height={height} fill={COLOURS.well} />
+      {depth > 1 && (
+        <path
+          d={`M${x + 0.5} ${y}v${height - 0.5}h${width - 0.5}`}
+          fill='none'
+          stroke='var(--ns-depth-well-edge)'
+        />
+      )}
+      <path d={`M${x} ${y}h${width}l-${depth} ${depth}H${x}z`} fill={COLOURS.wall} />
+      <path
+        d={`M${x + width} ${y}v${height}h-${depth}V${y + depth}z`}
+        fill={depth === 1 ? COLOURS.wall : 'var(--ns-depth-wall-right)'}
+      />
     </>
   );
 }

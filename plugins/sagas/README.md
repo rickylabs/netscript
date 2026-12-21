@@ -244,6 +244,7 @@ console.log(sagasPlugin.name); // "@netscript/plugin-sagas"
 | `./cli`       | The saga command group (`list`, `inspect`, `add-saga`, `publish`, …) |
 | `./runtime`   | The saga execution runtime composition                               |
 | `./public`    | The typed orchestration surface hosts re-export                      |
+| `./service` | Start the API with `startSagasService` and a host-supplied authentication policy. |
 | `./services`  | The Aspire-discovered Saga API service composition (`sagas-api`)     |
 | `./streams`   | Durable-stream factory for saga entities                             |
 | `./aspire`    | The saga Aspire contribution for the AppHost                         |

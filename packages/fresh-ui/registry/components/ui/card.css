@@ -16,7 +16,7 @@
 
 .ns-card__header {
   padding: var(--ns-space-5) var(--ns-space-6);
-  border-bottom: 1px solid var(--ns-border);
+  border-bottom: var(--ns-border-width) solid var(--ns-border);
 }
 
 .ns-card__body {
@@ -25,7 +25,7 @@
 
 .ns-card__footer {
   padding: var(--ns-space-4) var(--ns-space-6);
-  border-top: 1px solid var(--ns-border);
+  border-top: var(--ns-border-width) solid var(--ns-border);
   background: color-mix(in srgb, var(--ns-card) 78%, var(--ns-surface));
 }
 
@@ -82,12 +82,12 @@
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='card'][data-part='root'][data-variant='default'] {
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
   & [data-scope='card'][data-part='root'][data-interactive='true']:hover {
     border-color: var(--ns-border-strong);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-sm);
   }
 
   & [data-scope='card'][data-part='root']:focus-visible {

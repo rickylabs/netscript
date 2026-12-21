@@ -1,7 +1,7 @@
 // This fixture is copied into generated local-source workspaces whose root
 // import map does not own CLI-E2E-only dependencies. Keep the fixture portable
 // instead of leaking its bare specifier into scaffold type checks.
-import { os } from 'npm:@orpc/server@^1.17.3';
+import { os, type as inputType } from 'npm:@orpc/server@2.0.0-beta.55';
 import { FIXTURE_VERSION, REMOTE_SERVICE_ENV, RENDERER_EVIDENCE_ENV } from './constants.ts';
 
 /** Response crossing remote HTTP, native RPC, and the renderer acknowledgement. */
@@ -46,13 +46,15 @@ export const desktopFixtureRouter = os.router({
       if (typeof value !== 'string') throw new TypeError('Remote fixture value is missing.');
       return { source: baseUrl.origin, value, version: FIXTURE_VERSION };
     }),
-    acknowledge: os.handler(async ({ input }): Promise<RemoteProbeEvidence> => {
-      const evidence = parseProbeEvidence(input);
-      await Deno.writeTextFile(
-        requiredEnvironment(RENDERER_EVIDENCE_ENV),
-        `${JSON.stringify(evidence)}\n`,
-      );
-      return evidence;
-    }),
+    acknowledge: os.input(inputType<RemoteProbeEvidence>()).handler(
+      async ({ input }): Promise<RemoteProbeEvidence> => {
+        const evidence = parseProbeEvidence(input);
+        await Deno.writeTextFile(
+          requiredEnvironment(RENDERER_EVIDENCE_ENV),
+          `${JSON.stringify(evidence)}\n`,
+        );
+        return evidence;
+      },
+    ),
   },
 });

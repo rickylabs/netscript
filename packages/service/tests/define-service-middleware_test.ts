@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assertEquals } from '@std/assert';
 import { os } from '@orpc/server';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { createStaticCredentialAuthenticator } from '../src/auth/static-credenti
 
 const router = os.router({
   ping: os
-    .route({ method: 'POST', path: '/ping' })
+    .meta(routeMeta({ method: 'POST', path: '/ping' }))
     .input(z.object({ value: z.string() }))
     .output(z.object({ value: z.string() }))
     .handler(({ input }) => ({ value: input.value })),
@@ -54,7 +55,11 @@ Deno.test('defineService middleware runs in order after logging and before auth 
       seen.length = 0;
       const response = await fetch(`${origin}${path}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer token' },
+        headers: {
+          ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+          authorization: 'Bearer token',
+        },
         body: JSON.stringify(body),
       });
       assertEquals(response.status, 200, path);
@@ -107,7 +112,11 @@ Deno.test('defineService middleware rejections keep CORS headers and run before 
     // A request the middleware passes reaches authentication.
     const unauthenticated = await fetch(`${origin}/api/rpc/ping`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'https://app.example' },
+      headers: {
+        'X-NetScript-RPC-Protocol': 'orpc-v2',
+        'content-type': 'application/json',
+        origin: 'https://app.example',
+      },
       body: JSON.stringify({ json: { value: 'x' } }),
     });
     assertEquals(unauthenticated.status, 401);

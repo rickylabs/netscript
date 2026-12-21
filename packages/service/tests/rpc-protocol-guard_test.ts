@@ -1,11 +1,12 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertFalse, assertNotEquals } from '@std/assert';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { createOpenAPIHandler, createRPCHandler, createService } from '../mod.ts';
 import {
-  ProtocolGuardPluginV1,
+  ProtocolGuardHandlerPlugin,
   RPC_PROTOCOL_HEADER,
-  RPC_PROTOCOL_V1,
+  RPC_PROTOCOL_V2,
 } from '../src/primitives/rpc-protocol-guard.ts';
 
 function test(name: string, fn: Deno.TestDefinition['fn']): void {
@@ -17,7 +18,7 @@ const hostileOrigin = 'https://hostile.example';
 
 const router = os.router({
   ping: os.handler(() => ({ ok: true })),
-  status: os.route({ method: 'GET', path: '/status' }).handler(() => ({ ok: true })),
+  status: os.meta(routeMeta({ method: 'GET', path: '/status' })).handler(() => ({ ok: true })),
 });
 
 function varyTokens(response: Response): string[] {
@@ -28,16 +29,18 @@ function varyTokens(response: Response): string[] {
     .sort();
 }
 
-test('ProtocolGuardPluginV1 metadata and standalone createRPCHandler 200/426/OPTIONS behavior', async () => {
-  const plugin = new ProtocolGuardPluginV1();
-  assertEquals(plugin.name, 'netscript-rpc-protocol-guard-v1');
-  assertEquals(plugin.order, 0);
+test('ProtocolGuardHandlerPlugin metadata and standalone createRPCHandler 200/426/OPTIONS behavior', async () => {
+  const plugin = new ProtocolGuardHandlerPlugin(router, {});
+  assertEquals(plugin.name, 'netscript-rpc-protocol-guard');
+  assertEquals(plugin.before, ['~cors']);
   const manualOptions = {};
-  assertEquals(plugin.init(manualOptions), manualOptions);
+  assertEquals(plugin.init(manualOptions).routingInterceptors?.length, 1);
 
-  const handler = createRPCHandler(router);
+  const handler = createRPCHandler(router, {
+    cors: { origin: allowedOrigin, allowHeaders: ['Content-Type'] },
+  });
 
-  // 1. OPTIONS preflight is never rejected and echoes requested protocol header under v1 CORSPlugin.
+  // 1. OPTIONS preflight is never rejected and echoes requested protocol header with explicit CORS.
   const preflight = await handler.handle(
     new Request('http://localhost/api/rpc/ping', {
       method: 'OPTIONS',
@@ -58,10 +61,20 @@ test('ProtocolGuardPluginV1 metadata and standalone createRPCHandler 200/426/OPT
       ?.toLowerCase()
       .includes(RPC_PROTOCOL_HEADER.toLowerCase()),
   );
+  assertEquals(varyTokens(preflight.response), ['origin', 'x-netscript-rpc-protocol']);
   await preflight.response.arrayBuffer();
 
-  // 2. Headerless and explicit orpc-v1 requests succeed with Vary: X-NetScript-RPC-Protocol + Origin.
-  for (const protocolHeader of [undefined, RPC_PROTOCOL_V1]) {
+  const unknown = await handler.handle(
+    new Request('http://localhost/api/rpc/missing', {
+      method: 'OPTIONS',
+      headers: { origin: allowedOrigin },
+    }),
+    { prefix: '/api/rpc' },
+  );
+  assertEquals(unknown.matched, false);
+
+  // 2. Explicit orpc-v2 requests succeed with Vary: X-NetScript-RPC-Protocol + Origin.
+  for (const protocolHeader of [RPC_PROTOCOL_V2]) {
     const headers = new Headers({
       origin: allowedOrigin,
       'content-type': 'application/json',
@@ -84,9 +97,9 @@ test('ProtocolGuardPluginV1 metadata and standalone createRPCHandler 200/426/OPT
     assertEquals(await ok.response.json(), { json: { ok: true } });
   }
 
-  // 3. Mismatched protocol headers (orpc-v2, orpc-v3, blank) fail closed with CORS-wrapped 426
+  // 3. Mismatched protocol headers (orpc-v3, blank) fail closed with CORS-wrapped 426
   //    and a v2-compatible ORPCError JSON envelope omitting "status".
-  for (const receivedProtocol of ['orpc-v2', 'orpc-v3', '']) {
+  for (const receivedProtocol of ['orpc-v3', '']) {
     const rejected = await handler.handle(
       new Request('http://localhost/api/rpc/ping', {
         method: 'POST',
@@ -112,26 +125,26 @@ test('ProtocolGuardPluginV1 metadata and standalone createRPCHandler 200/426/OPT
     assertEquals(payload.json.code, 'CLIENT_PROTOCOL_UNSUPPORTED');
     assertFalse('status' in payload.json, 'v2 ORPCError wire envelope must omit status');
     assertEquals(payload.json.data, {
-      expectedProtocol: RPC_PROTOCOL_V1,
+      expectedProtocol: RPC_PROTOCOL_V2,
       receivedProtocol,
     });
   }
 });
 
-test('ProtocolGuardPluginV1 exempts OPTIONS as defense-in-depth even without CORSPlugin', async () => {
+test('ProtocolGuardHandlerPlugin exempts OPTIONS as defense-in-depth even without CORSHandlerPlugin', async () => {
   const bareHandler = new RPCHandler(router, {
-    plugins: [new ProtocolGuardPluginV1()],
+    plugins: [new ProtocolGuardHandlerPlugin(router, {})],
   });
   const optionsResult = await bareHandler.handle(
     new Request('http://localhost/api/rpc/ping', {
       method: 'OPTIONS',
       headers: {
-        [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+        [RPC_PROTOCOL_HEADER]: 'orpc-v1',
       },
     }),
     { prefix: '/api/rpc' },
   );
-  // Without CORSPlugin, OPTIONS bypasses the protocol guard rather than returning 426.
+  // Without CORSHandlerPlugin, OPTIONS bypasses the protocol guard rather than returning 426.
   assertNotEquals(optionsResult.response?.status, 426);
   await optionsResult.response?.arrayBuffer();
 
@@ -141,7 +154,7 @@ test('ProtocolGuardPluginV1 exempts OPTIONS as defense-in-depth even without COR
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+        [RPC_PROTOCOL_HEADER]: 'orpc-v1',
       },
       body: '{}',
     }),
@@ -152,20 +165,21 @@ test('ProtocolGuardPluginV1 exempts OPTIONS as defense-in-depth even without COR
   await postResult.response.arrayBuffer();
 });
 
-test('createOpenAPIHandler does not mount ProtocolGuardPluginV1', async () => {
+test('createOpenAPIHandler does not mount ProtocolGuardHandlerPlugin', async () => {
   const openApi = createOpenAPIHandler(router);
   const result = await openApi.handle(
     new Request('http://localhost/api/status', {
       headers: {
         origin: allowedOrigin,
-        [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+        [RPC_PROTOCOL_HEADER]: 'orpc-v1',
       },
     }),
     { prefix: '/api' },
   );
   assert(result.matched && result.response);
   assertEquals(result.response.status, 200);
-  assertEquals(varyTokens(result.response), ['origin']);
+  assertEquals(varyTokens(result.response), []);
+  assertEquals(result.response.headers.get('access-control-allow-origin'), null);
   assertEquals(await result.response.json(), { ok: true });
 });
 
@@ -198,6 +212,7 @@ test('withCors scopes X-NetScript-RPC-Protocol preflight allowHeaders strictly t
       },
     });
     assertEquals(res.status, 204);
+    assert(varyTokens(res).includes('x-netscript-rpc-protocol'));
     assertEquals(res.headers.get('access-control-allow-origin'), allowedOrigin);
     assertEquals(
       res.headers.get('access-control-allow-headers'),
@@ -230,13 +245,13 @@ test('withCors scopes X-NetScript-RPC-Protocol preflight allowHeaders strictly t
     await res.arrayBuffer();
   }
 
-  // Allowed origin hitting RPC with orpc-v2 receives authoritative CORS headers + merged Vary + 426 JSON.
+  // Allowed origin hitting RPC with orpc-v1 receives authoritative CORS headers + merged Vary + 426 JSON.
   const allowed426 = await app.request('/custom/rpc/ping', {
     method: 'POST',
     headers: {
       origin: allowedOrigin,
       'content-type': 'application/json',
-      [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+      [RPC_PROTOCOL_HEADER]: 'orpc-v1',
     },
     body: '{}',
   });
@@ -246,16 +261,16 @@ test('withCors scopes X-NetScript-RPC-Protocol preflight allowHeaders strictly t
   assertEquals(allowed426.headers.get('access-control-expose-headers'), 'X-Trace');
   assertEquals(varyTokens(allowed426), ['origin', 'x-netscript-rpc-protocol']);
   const body = await allowed426.json() as { json: Record<string, unknown> };
-  assertEquals(body.json.code, 'CLIENT_PROTOCOL_UNSUPPORTED');
-  assertFalse('status' in body.json);
+  assertEquals(body.json.code, 'CLIENT_UPGRADE_REQUIRED');
+  assertEquals(body.json.status, 426);
 
-  // Disallowed origin hitting RPC with orpc-v2 gets no ACAO (native withCors strips oRPC reflection).
+  // Disallowed origin hitting RPC with orpc-v1 gets no ACAO (native withCors strips oRPC reflection).
   const hostile426 = await app.request('/legacy/rpc/ping', {
     method: 'POST',
     headers: {
       origin: hostileOrigin,
       'content-type': 'application/json',
-      [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+      [RPC_PROTOCOL_HEADER]: 'orpc-v1',
     },
     body: '{}',
   });
@@ -264,11 +279,11 @@ test('withCors scopes X-NetScript-RPC-Protocol preflight allowHeaders strictly t
   assertEquals(varyTokens(hostile426), ['origin', 'x-netscript-rpc-protocol']);
   await hostile426.arrayBuffer();
 
-  // OpenAPI route under same service is untouched by ProtocolGuardPluginV1.
+  // OpenAPI route under same service is untouched by ProtocolGuardHandlerPlugin.
   const openApiRes = await app.request('/api/status', {
     headers: {
       origin: allowedOrigin,
-      [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+      [RPC_PROTOCOL_HEADER]: 'orpc-v1',
     },
   });
   assertEquals(openApiRes.status, 200);
@@ -321,7 +336,7 @@ test('overlapping OpenAPI and raw routes under the RPC prefix preserve fallthrou
   const overlappingRouter = os.router({
     ping: os.handler(() => ({ ok: true })),
     restUnderRpcPrefix: os
-      .route({ method: 'GET', path: '/rpc/rest-only' })
+      .meta(routeMeta({ method: 'GET', path: '/rpc/rest-only' }))
       .handler(() => ({ source: 'openapi' })),
   });
 
@@ -334,7 +349,7 @@ test('overlapping OpenAPI and raw routes under the RPC prefix preserve fallthrou
     .route('get', '/api/rpc/raw-only', (c) => c.json({ source: 'raw' }))
     .build();
 
-  // Overlapping OpenAPI and raw routes under /api/rpc/* keep 200 fallthrough even with orpc-v2
+  // Overlapping OpenAPI and raw routes under /api/rpc/* keep 200 fallthrough even with orpc-v1
   // and never gain X-NetScript-RPC-Protocol on preflight allowHeaders or Vary.
   for (
     const [path, expectedSource] of [
@@ -357,7 +372,7 @@ test('overlapping OpenAPI and raw routes under the RPC prefix preserve fallthrou
       method: 'GET',
       headers: {
         origin: allowedOrigin,
-        [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+        [RPC_PROTOCOL_HEADER]: 'orpc-v1',
       },
     });
     assertEquals(response.status, 200);
@@ -382,7 +397,7 @@ test('overlapping OpenAPI and raw routes under the RPC prefix preserve fallthrou
     headers: {
       origin: allowedOrigin,
       'content-type': 'application/json',
-      [RPC_PROTOCOL_HEADER]: 'orpc-v2',
+      [RPC_PROTOCOL_HEADER]: 'orpc-v1',
     },
     body: '{}',
   });
@@ -425,7 +440,11 @@ test('mutating caller rpcAliases after withRPC/build does not move preflight all
 
   const mountedPost = await app.request('/legacy/rpc/ping', {
     method: 'POST',
-    headers: { origin: allowedOrigin, 'content-type': 'application/json' },
+    headers: {
+      origin: allowedOrigin,
+      'content-type': 'application/json',
+      [RPC_PROTOCOL_HEADER]: RPC_PROTOCOL_V2,
+    },
     body: '{}',
   });
   assertEquals(mountedPost.status, 200);
@@ -433,23 +452,27 @@ test('mutating caller rpcAliases after withRPC/build does not move preflight all
 
   const unmountedPost = await app.request('/new/rpc/ping', {
     method: 'POST',
-    headers: { origin: allowedOrigin, 'content-type': 'application/json' },
+    headers: {
+      origin: allowedOrigin,
+      'content-type': 'application/json',
+      [RPC_PROTOCOL_HEADER]: RPC_PROTOCOL_V2,
+    },
     body: '{}',
   });
   assertEquals(unmountedPost.status, 404);
   await unmountedPost.arrayBuffer();
 });
 
-test('ProtocolGuardPluginV1 rejects Unicode whitespace around protocol tokens and preserves exact rejected value', async () => {
+test('ProtocolGuardHandlerPlugin rejects Unicode whitespace around protocol tokens and preserves exact rejected value', async () => {
   const handler = createRPCHandler(router);
 
-  // Standard ASCII HTTP OWS (SP/HTAB) around orpc-v1 is normalized by Fetch/HTTP and accepted.
+  // Standard ASCII HTTP OWS (SP/HTAB) around orpc-v2 is normalized by Fetch/HTTP and accepted.
   const asciiOws = await handler.handle(
     new Request('http://localhost/api/rpc/ping', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        [RPC_PROTOCOL_HEADER]: ' \torpc-v1\t ',
+        [RPC_PROTOCOL_HEADER]: ' \torpc-v2\t ',
       },
       body: '{}',
     }),
@@ -479,7 +502,59 @@ test('ProtocolGuardPluginV1 rejects Unicode whitespace around protocol tokens an
       json: { code: string; data: { expectedProtocol: string; receivedProtocol: string } };
     };
     assertEquals(payload.json.code, 'CLIENT_PROTOCOL_UNSUPPORTED');
-    assertEquals(payload.json.data.expectedProtocol, RPC_PROTOCOL_V1);
+    assertEquals(payload.json.data.expectedProtocol, RPC_PROTOCOL_V2);
     assertEquals(payload.json.data.receivedProtocol, invalidToken);
   }
+});
+
+test('Missing and v1 protocols receive the legacy 426 envelope before input decoding', async () => {
+  const handler = createRPCHandler(router);
+  for (const receivedProtocol of [null, 'orpc-v1']) {
+    const headers = new Headers({ 'content-type': 'application/json' });
+    if (receivedProtocol) headers.set(RPC_PROTOCOL_HEADER, receivedProtocol);
+    const result = await handler.handle(
+      new Request('https://example.test/rpc/ping?x=1', {
+        method: 'POST',
+        headers,
+        body: '{',
+      }),
+      { prefix: '/rpc' },
+    );
+    assert(result.matched);
+    assertEquals(result.response.status, 426);
+    assertEquals(varyTokens(result.response), ['x-netscript-rpc-protocol']);
+    assertEquals(await result.response.json(), {
+      json: {
+        code: 'CLIENT_UPGRADE_REQUIRED',
+        defined: false,
+        status: 426,
+        message: 'Client RPC protocol is outdated; reload or upgrade.',
+        data: { expectedProtocol: RPC_PROTOCOL_V2, receivedProtocol },
+      },
+    });
+  }
+});
+
+test('GET requires a declared query, respects the server opt-out and protects browser navigations', async () => {
+  const handler = createRPCHandler(router);
+  const headers = { [RPC_PROTOCOL_HEADER]: RPC_PROTOCOL_V2 };
+  const request = (path: string, extra = {}) =>
+    new Request('https://example.test/rpc/' + path, { headers: { ...headers, ...extra } });
+  const options = { prefix: '/rpc' } as const;
+  assertEquals((await handler.handle(request('ping'), options)).matched, false);
+  const postOnly = createRPCHandler(router, { allowGetRpc: false });
+  assertEquals((await postOnly.handle(request('status'), options)).matched, false);
+  const query = await handler.handle(request('status'), options);
+  assertEquals(query.response?.status, 200);
+  await query.response?.arrayBuffer();
+  const navigation = await handler.handle(
+    request('status', {
+      'sec-fetch-site': 'cross-site',
+      'sec-fetch-mode': 'navigate',
+      'sec-fetch-dest': 'document',
+    }),
+    options,
+  );
+  assertEquals(navigation.response?.status, 403);
+  await navigation.response?.arrayBuffer();
 });

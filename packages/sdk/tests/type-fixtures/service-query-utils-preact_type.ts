@@ -46,7 +46,9 @@ export function consumerAssertions(): void {
     Equal<Parameters<typeof options.queryFn>[0]['client'], QueryClient>
   >;
   type TanStackContext = Assert<
-    QueryFunctionContext extends Parameters<typeof options.queryFn>[0] ? true : false
+    QueryFunctionContext<typeof options.queryKey> extends Parameters<typeof options.queryFn>[0]
+      ? true
+      : false
   >;
 
   const securedUtils = createServiceQueryUtils(securedClient);

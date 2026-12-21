@@ -481,7 +481,7 @@ export const billingService = createPluginService(billingRouter, {
   provider secret. A missing or rejected session returns `401`; an unreachable auth service returns
   `503`.
 - **Authorization.** `createContractAuthorizer` reads the scopes each procedure declares, for
-  example `.meta({ access: { authentication: 'required', authorization: { scopes: ['billing:read'] } } })`
+  example `.meta(accessMeta({ authentication: 'required', authorization: { scopes: ['billing:read'] } }))`
   on the contract route. A session without that scope returns `403`. Pass the same
   `PluginContractMount` to router assembly and to `mountPluginContract` so REST paths and RPC keys
   line up.
