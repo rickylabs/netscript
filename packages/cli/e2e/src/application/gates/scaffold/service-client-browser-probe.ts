@@ -4,9 +4,9 @@ import {
   type BrowserPageEventEvidence,
   createBrowserPageDiagnosticsCollector,
   type FailedNetworkRequestEvidence,
+  isUsersListRequest,
 } from './service-client-browser-diagnostics.ts';
 
-const LIST_PATH = '/api/rpc/v1/users/list';
 const UPDATE_PATH = '/api/rpc/v1/users/update';
 const TIMEOUT_MS = 20_000;
 const BROWSER_VERSION_TIMEOUT_MS = 5_000;
@@ -303,9 +303,8 @@ export async function collectBrowserRefetchEvidence(
       pageDiagnostics.observe(event);
       const { method, params } = event;
       if (method === 'Network.requestWillBeSent') {
-        const request = params.request as { url?: string } | undefined;
         const requestId = params.requestId;
-        if (typeof requestId === 'string' && isRpcPath(request?.url, LIST_PATH)) {
+        if (typeof requestId === 'string' && isUsersListRequest(params.request)) {
           listRequestIds.add(requestId);
         }
       } else if (method === 'Network.loadingFinished' && typeof params.requestId === 'string') {

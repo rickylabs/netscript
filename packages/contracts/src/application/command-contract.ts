@@ -23,6 +23,7 @@ export type CommandContractErrors = MergedErrorMap<BaseContractErrors, CommandEr
  *
  * @example
  * ```ts
+ * import { accessMeta } from '@netscript/contracts';
  * import { commandBaseContract } from '@netscript/contracts/commands';
  * import { z } from 'zod';
  * const update = commandBaseContract
