@@ -530,6 +530,14 @@ TypeScript auth typestate.
 The generated `bearerAuth` component is `{ type: 'http', scheme: 'bearer' }`. Optional remains
 visible in documentation even though the first runtime adapter rejects it at construction.
 
+## Register service procedures as MCP tools
+
+Mark a procedure with `.meta(mcpMeta({ enabled: true }))` from `@netscript/contracts/mcp`.
+Import `createServiceMcpRegistrar` from `@netscript/service/mcp` and pass it the result of
+`await service.start()`. Call `await registrar.register(server)` on your MCP server before
+connecting its transport. The registrar preserves the procedure's access checks and stops serving
+calls when the service stops. Tool metadata is public. Keep credentials in the per-call context.
+
 ## API at a glance
 
 | Entry    | What it gives you                                                                                                                                                                                                    |

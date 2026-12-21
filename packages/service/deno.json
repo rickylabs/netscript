@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./mod.ts",
+    "./mcp": "./src/mcp/mod.ts",
     "./auth": "./src/auth/mod.ts",
     "./rpc-path": "./src/primitives/rpc-path.ts",
     "./http": "./src/primitives/request-json.ts",
@@ -15,7 +16,7 @@
     "./rate-limit": "./src/rate-limit/mod.ts"
   },
   "tasks": {
-    "check": "deno check --unstable-kv ./mod.ts commands.ts commands-testing.ts commands-relay.ts ./src/auth/internal-credential/mod.ts ./src/primitives/request-json.ts ./src/rate-limit/mod.ts",
+    "check": "deno check --unstable-kv ./mod.ts commands.ts commands-testing.ts commands-relay.ts ./src/auth/internal-credential/mod.ts ./src/primitives/request-json.ts ./src/rate-limit/mod.ts ./src/mcp/mod.ts",
     "test": "deno test --allow-all ./tests/",
     "lint": "deno lint",
     "fmt": "deno fmt --check",

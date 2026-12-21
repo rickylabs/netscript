@@ -66,6 +66,15 @@ export type {
 };
 
 const WRAPPED_PROCEDURE_SERVICE = new WeakMap<object, symbol>();
+// Only the registrar can designate a projected copy. RPC and REST retain the original leaf.
+const ANONYMOUS_MCP_PROCEDURES = new WeakSet<object>();
+
+/** Marks an authn-only procedure copy with explicit anonymous access for MCP dispatch. */
+export function markAnonymousMcpProcedure(copy: object): void {
+  ANONYMOUS_MCP_PROCEDURES.add(copy);
+}
+
+const CANONICAL_PIPELINES = new WeakMap<object, ProcedurePipelineConfig>();
 const CANONICAL_LEAF_PATH = new WeakMap<object, readonly string[]>();
 const PIPELINE_MIDDLEWARE_SERVICE = new WeakMap<AnyMiddleware, symbol>();
 
@@ -231,7 +240,21 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
     }
   };
 
-  return walkValue(router, []) as TRouter;
+  const wrapped = walkValue(router, []) as TRouter;
+  if (!isAliasMode) CANONICAL_PIPELINES.set(wrapped, config);
+  return wrapped;
+}
+
+/** Identifies the service policy bound to a canonical router before transport projection. */
+export function canonicalPipeline(router: object): ProcedurePipelineConfig | undefined {
+  return CANONICAL_PIPELINES.get(router);
+}
+
+/** Checks ownership and the original mount path before a transport clones the leaf. */
+export function isCanonicalLeaf(leaf: object, serviceId: symbol, path: readonly string[]): boolean {
+  const canonical = CANONICAL_LEAF_PATH.get(leaf);
+  return canonical !== undefined && WRAPPED_PROCEDURE_SERVICE.get(leaf) === serviceId &&
+    path.length === canonical.length && path.every((part, i) => part === canonical[i]);
 }
 
 /** Reports whether a procedure leaf was already wrapped by a NetScript service pipeline. */
@@ -274,7 +297,13 @@ function createProcedurePipelineMiddleware(
         const canonicalPath = CANONICAL_LEAF_PATH.get(procedure) ?? path;
 
         let verifiedPrincipal = candidatePrincipal;
-        if (authConfig) {
+        if (
+          authConfig?.authenticator && !authConfig.contractAuth &&
+          !authConfig.hasNonContractAuthz &&
+          ANONYMOUS_MCP_PROCEDURES.has(procedure)
+        ) {
+          verifiedPrincipal = undefined;
+        } else if (authConfig) {
           const authOutcome = await enforceProcedureAuth(authConfig, {
             procedure,
             errors,
