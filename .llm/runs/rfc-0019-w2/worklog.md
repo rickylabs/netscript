@@ -122,3 +122,11 @@ The local archive's `slice1-recheck/SHA256SUMS` covers 20 files, including the f
 regressions before repair. Its SHA-256 is
 `28c10ea88eddc4e337e7e23f26a1c652be8ef7c197de5b7b2420416be86bc98b`.
 Only the planning checkpoint is on the draft PR at this stage.
+
+### Slice 1 signoff
+
+The [independent supervisor recheck](slice-1-review.md) passed at `b404232ee`
+on `next` `f341d149a`. The reviewer verified all five repairs and the 20 evidence
+checksums. This commit archives the read-only supervisor's decision verbatim.
+It changes only this run. Slice 2 can proceed. The full W2 evaluation, hosted
+checks and merge gates remain open.

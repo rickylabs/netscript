@@ -35,3 +35,7 @@ Slice 1 [integrated #3190](worklog.md#slice-1-reconciliation-with-3190) at
 `e3c4f2cb3` with inventories regenerated in `c540ba119`. The local slice gates
 passed. Obtain independent supervisor signoff for this repair before pushing
 the implementation, recording its evidence on the draft and starting slice 2.
+
+The [slice 1 supervisor verdict](slice-1-review.md) is PASS at `b404232ee`.
+Continue with [slice 2](plan.md#ordered-commit-slices) on the same draft.
+Add the Archetype 2 note to the README during the final documentation pass.
