@@ -9,7 +9,7 @@
   border: var(--ns-border-width) solid var(--ns-border);
   border-radius: var(--ns-radius-badge);
   background: var(--ns-card);
-  color: var(--ns-muted-fg);
+  color: var(--ns-fg);
   font-family: var(--ns-font-mono);
   font-size: var(--ns-text-caption);
   line-height: 1;
@@ -23,6 +23,9 @@
   background: transparent;
   border-color: var(--ns-inverse-fg);
   color: var(--ns-inverse-fg);
+}
+.ns-keycap-group {
+  flex-wrap: wrap;
 }
 .ns-keycap-group,
 .ns-keycap-group__key {

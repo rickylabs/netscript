@@ -1,9 +1,3 @@
-/* Layout primitives sourced from the playground design-system seed. */
-
-/* Host-environment independence: registry components are designed against
-   border-box sizing. Hosts with a Tailwind/modern-normalize preflight already
-   provide it globally; this scoped rule guarantees it for ns-* elements in
-   hosts without any reset, without rewriting host globals. */
 [class*='ns-'],
 [class*='ns-']::before,
 [class*='ns-']::after {
@@ -308,7 +302,6 @@
 }
 
 .ns-page-header h1 {
-  /* A long word fits on a phone. */
   font-size: min(var(--ns-text-4xl), 12vw);
   overflow-wrap: anywhere;
   font-weight: 700;
@@ -391,7 +384,6 @@
   min-height: 100dvh;
   background: var(--ns-bg);
   color: var(--ns-fg);
-  /* A theme with a wide margin keeps less of it on a small screen. */
   --ns-page-gutter: min(var(--ns-page-padding-x), max(1.5rem, 5vw));
   /* A top bar with round corners floats inside the frame of the theme. */
   --ns-topbar-inset: min(var(--ns-frame-inset, 0px), var(--ns-topbar-radius, 0px) * 99);
@@ -540,7 +532,6 @@ summary.ns-dashboard__nav-group-label {
   color: var(--ns-fg);
   font-weight: 600;
 }
-/* The current page has the surface of the theme, with a distance to the edge of the sidebar. */
 :where(:root[data-theme]:not([data-theme='ns-one'], [data-theme='light'], [data-theme='dark'])) {
   & .ns-dashboard__nav-item:is([aria-current='page'], [data-state='selected']) {
     background: var(--ns-nav-active);
@@ -560,7 +551,10 @@ summary.ns-dashboard__nav-group-label {
   opacity: 0.5;
   cursor: default;
 }
-.ns-dashboard__nav-item[data-level='2'] {
+.ns-dashboard__nav-list .ns-dashboard__nav-list {
+  padding-inline-start: var(--ns-space-3);
+}
+.ns-dashboard__nav-item[data-level='2']:where(:not(.ns-dashboard__nav-list .ns-dashboard__nav-list *)) {
   padding-inline-start: calc(var(--ns-control-padding-x-sm) + 24px);
 }
 .ns-dashboard__nav-item:focus-visible,
@@ -733,6 +727,12 @@ summary.ns-dashboard__nav-group-label {
   color: var(--ns-muted-fg);
 }
 
+ol.ns-breadcrumb {
+  flex-wrap: wrap;
+}
+.ns-breadcrumb__link:focus-visible {
+  outline: 2px solid var(--ns-ring);
+}
 .ns-breadcrumb__item {
   display: flex;
   align-items: center;
@@ -760,7 +760,7 @@ summary.ns-dashboard__nav-group-label {
   color: var(--ns-fg);
   font-weight: 600;
   max-width: 30ch;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   overflow: hidden;
   text-overflow: ellipsis;
   padding: var(--ns-space-0-5) var(--ns-space-1-5);
@@ -863,13 +863,11 @@ summary.ns-dashboard__nav-group-label {
   }
 }
 
-/* Navigation in one row with the top bar. */
 @media (min-width: 1025px) {
   .ns-dashboard[data-sidebar-presentation='top'][data-layout] {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: 'sidebar topbar' 'main main';
   }
-  /* One surface draws the bar behind both halves. */
   .ns-dashboard[data-sidebar-presentation='top']::before {
     content: '';
     grid-area: 1 / 1 / 2 / -1;
@@ -950,12 +948,7 @@ summary.ns-dashboard__nav-group-label {
   border-top: 1px solid var(--ns-border);
 }
 
-/* ------------------------------------------------------------------ *
- * App shell — 3-pane workspace layout (nav │ main │ context rail).
- * Token-driven; dims from --ns-app-nav/-rail, --ns-topbar-h,
- * --ns-shell-content. Collapse panes with [data-nav='off'] /
- * [data-rail='off']; rail folds < 1024px, nav < 640px.
- * ------------------------------------------------------------------ */
+/* Three-pane app shell. */
 
 .ns-app {
   display: grid;
@@ -995,7 +988,6 @@ summary.ns-dashboard__nav-group-label {
   }
 }
 
-/* Left rail shell: sticky full-height column, scrollable body. */
 .ns-nav {
   position: sticky;
   top: 0;
@@ -1038,7 +1030,6 @@ summary.ns-dashboard__nav-group-label {
   border-top: 1px solid var(--ns-border);
 }
 
-/* Center column: sticky topbar + scroll region + centered padded body. */
 .ns-main {
   display: flex;
   flex-direction: column;
@@ -1060,7 +1051,6 @@ summary.ns-dashboard__nav-group-label {
   padding: var(--ns-space-8) var(--ns-space-8) var(--ns-space-16);
 }
 
-/* Session (chat) column: scroll region above a docked composer. */
 .ns-session {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -1081,7 +1071,6 @@ summary.ns-dashboard__nav-group-label {
   padding: var(--ns-space-4) var(--ns-space-6) var(--ns-space-5);
 }
 
-/* Secondary sticky topbar (in-column, distinct from the page .ns-topbar). */
 .ns-topbar2 {
   position: sticky;
   top: 0;
@@ -1113,7 +1102,6 @@ summary.ns-dashboard__nav-group-label {
   flex-shrink: 0;
 }
 
-/* Small layout utilities. */
 .ns-divider-y {
   align-self: stretch;
   width: 1px;
@@ -1135,14 +1123,12 @@ summary.ns-dashboard__nav-group-label {
   color: var(--ns-muted-fg);
 }
 
-/* Message-thread stack: vertical rhythm for a list of messages. */
 .ns-thread {
   display: flex;
   flex-direction: column;
   gap: var(--ns-space-6);
 }
 
-/* One-shot entrance for streamed/appended content. */
 .ns-fade-in {
   animation: ns-fade-in var(--ns-ease-normal);
 }
@@ -1169,7 +1155,6 @@ summary.ns-dashboard__nav-group-label {
   opacity: 1;
 }
 :root:where([data-theme='liquid'], [data-theme='macos-27']) {
-  /* The content of a window is lighter than the cards and the sidebar on it. */
   background: var(--ns-card);
 
   & body {
@@ -1181,7 +1166,6 @@ summary.ns-dashboard__nav-group-label {
   }
 }
 
-/* Tabs take their shape from the tab roles of the theme. */
 [data-part='list']:where([data-scope='tabs']) {
   display: flex;
   gap: max(0px, var(--ns-tabs-gap, var(--ns-space-1)));
@@ -1239,7 +1223,6 @@ summary.ns-dashboard__nav-group-label {
   font-weight: var(--ns-weight-strong);
 }
 
-/* Fluent marks the chosen tab with a short line below it, or before it in a column. */
 :root:where([data-theme='fluent'], [data-theme='fluent-2-web']) [data-part='trigger']:where([data-scope='tabs'])[data-state='active'] {
   background:
     linear-gradient(var(--ns-marker), var(--ns-marker)) 50% 100% / var(--ns-space-4) 3px no-repeat,
@@ -1292,7 +1275,6 @@ summary.ns-dashboard__nav-group-label {
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='top-bar'][data-part='root'] {
     min-height: var(--ns-topbar-height);
     height: auto;
@@ -1365,7 +1347,7 @@ summary.ns-dashboard__nav-group-label {
     border-radius: var(--ns-nav-radius);
   }
 
-  & [data-scope='sidebar'][data-part='nav-item'][data-level='2'] {
+  & [data-scope='sidebar'][data-part='nav-item'][data-level='2']:where(:not(.ns-dashboard__nav-list .ns-dashboard__nav-list *)) {
     --ns-nav-start: calc(var(--ns-control-padding-x-sm) + var(--ns-space-3) +
       var(--ns-size-icon-md) + var(--ns-control-gap));
   }
@@ -1450,7 +1432,6 @@ summary.ns-dashboard__nav-group-label {
       background: transparent;
     }
   }
-  /* Locked Utility selection markers use the existing spacing scale. */
   & [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'],[data-state='selected'])::before {
     content: '';
     position: absolute;
@@ -1506,5 +1487,11 @@ summary.ns-dashboard__nav-group-label {
     & .ns-dashboard__sidebar[data-collapsible='icon'] [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'], [data-state='selected'])::before {
       content: none;
     }
+  }
+}
+
+@media (scripting: none) {
+  [role='tabpanel'][data-scope='tabs'][hidden] {
+    display: block;
   }
 }

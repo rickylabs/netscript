@@ -202,6 +202,38 @@ Style Dictionary. Presets fix their own geometry. Studio Utility is the default 
 Studio Utility is available as `theme-studio-utility` in the registry. The
 three-tier source and extension guide is [tokens/README.md](tokens/README.md).
 
+## Select styles at build time
+
+Pass every component that can appear after a click or route change. The result includes both
+schemes, the preset's component style and the selected forms. Keep the theme, flavor, scheme and
+form attributes that the app puts on the page. List the tokens read outside the registry in
+`readers`. If you omit `parts`, each component keeps all its parts.
+
+```ts
+import { buildRegistryCss } from '@netscript/fresh-ui/css';
+
+const css = buildRegistryCss({
+  theme: 'studio-utility',
+  components: ['card', 'button', 'alert'],
+  parts: { card: [], alert: ['body', 'title', 'description'] },
+  readers: ['--ns-icon-stroke-width'],
+});
+```
+
+For a custom theme, pass the result of `readThemeJson` from `@netscript/fresh-ui/theme` as
+`theme`. Write the returned CSS to your build output. It contains the registry styles and
+tokens. Load your own base styles and fonts separately.
+
+## Enhance server-rendered components
+
+Render `Sheet.Disclosure` with `label`, `side="bottom"` and its content, or use
+`Dialog.Disclosure` for a centered dialog. Both use a native disclosure before script runs.
+Include `sheet-styles` for docking and scroll locking. Call `enhanceStaticUi(container)` from
+`@netscript/fresh-ui/interactive` on a server-rendered container outside hydrated islands.
+It also connects tab lists and copy buttons. Pass `{ onTypeCard(id, anchor, event) { … } }`
+as the second argument to handle a `CodeBlock.Token` with a `typeCard` ID on hover, focus or tap.
+Call the returned function before replacing the container.
+
 ## Component contracts
 
 ### Document section navigation

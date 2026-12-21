@@ -42,8 +42,22 @@ function ComboboxContent({ children, ...props }: ComboboxContentProps): VNode {
   return <div {...combobox.getContentProps(props)}>{children as ComponentChildren}</div>;
 }
 
-function ComboboxItem({ children, value, ...props }: ComboboxItemProps): VNode {
+function ComboboxItem(item: ComboboxItemProps): VNode {
   const combobox = useComboboxContext('Combobox.Item');
+  if (item.href !== undefined) {
+    const { children, value, href, ...props } = item;
+    return (
+      <a
+        {...combobox.getItemProps<HTMLAnchorElement>(value, props)}
+        href={href}
+        role='option'
+        tabIndex={-1}
+      >
+        {children as ComponentChildren}
+      </a>
+    );
+  }
+  const { children, value, ...props } = item;
   return <div {...combobox.getItemProps(value, props)}>{children as ComponentChildren}</div>;
 }
 

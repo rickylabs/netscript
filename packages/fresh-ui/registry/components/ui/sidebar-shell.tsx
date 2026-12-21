@@ -3,7 +3,12 @@ import { cn } from '../../lib/cn.ts';
 import type { ComponentResult, Renderable } from '../../lib/public-types.ts';
 import { SidebarNavigation } from '../../lib/sidebar-navigation.tsx';
 import type { SidebarNavSection } from '../../lib/sidebar-navigation.tsx';
-export type { SidebarNavItem, SidebarNavSection } from '../../lib/sidebar-navigation.tsx';
+export type {
+  SidebarNavEntry,
+  SidebarNavFolder,
+  SidebarNavItem,
+  SidebarNavSection,
+} from '../../lib/sidebar-navigation.tsx';
 
 /**
  * One app/sidebar/topbar family rendered as useful server markup.

@@ -8,6 +8,7 @@
     ".": "./mod.ts",
     "./a2ui": "./src/a2ui/mod.ts",
     "./ai/render-ui": "./src/ai/render-ui.tsx",
+    "./css": "./css.ts",
     "./desktop": "./desktop.ts",
     "./interactive": "./interactive.ts",
     "./mcp-apps": "./src/mcp-apps/mod.ts",
