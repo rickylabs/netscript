@@ -425,11 +425,13 @@ export function createSsrQueryClient(
     dispose,
     [Symbol.asyncDispose]: dispose,
   };
-  ssrClientRegistry.set(adapter, {
+  const internal = {
     queryClient: qc,
     serializer: options.serializer,
     isDisposed: () => disposed,
-  });
+  };
+  ssrClientRegistry.set(adapter, internal);
+  ssrClientRegistry.set(qc, internal);
   return adapter;
 }
 

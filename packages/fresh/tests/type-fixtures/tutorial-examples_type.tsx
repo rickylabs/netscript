@@ -61,11 +61,7 @@ const ordersQueryUtils = {
   },
 };
 
-// Mock Query Client Creator
-function createNetScriptQueryClient() {
-  return getIslandQueryClient();
-}
-import { getIslandQueryClient } from '@netscript/fresh/query';
+import { createSsrQueryClient } from '@netscript/fresh/query/ssr';
 
 // Preact stubs
 function OrdersTable(
@@ -181,7 +177,7 @@ const ordersPage = definePage()
     });
   })
   .withResource('dehydratedQuery', async (ctx) => {
-    const queryClient = createNetScriptQueryClient();
+    await using queryClient = createSsrQueryClient({ signal: ctx.signal });
     const queryOptions = ordersQueryUtils.list.queryOptions({
       limit: ctx.search.limit,
       offset: ctx.search.offset,

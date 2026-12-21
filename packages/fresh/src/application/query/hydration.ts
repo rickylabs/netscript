@@ -11,6 +11,11 @@
  * @module
  */
 
+import { type RPCJsonSerialization, RPCJsonSerializer } from '@orpc/client';
+import { createHydrationOptions } from '@orpc/tanstack-query';
+import { getQueryClientHydrationConfig } from '@netscript/sdk/query-client/hydration';
+import { ssrClientRegistry } from '../query-ssr/_internal.ts';
+import type { HydrateFromDehydratedOptions } from '../query-ssr/hydration-codec.ts';
 import { dehydrate, hydrate } from '@tanstack/query-core';
 import type {
   DehydratedState as TanStackDehydratedState,
@@ -22,48 +27,189 @@ import type { DehydratedState, IslandQueryClient } from './query-types.ts';
 type TanStackDehydratedMutation = TanStackDehydratedState['mutations'][number];
 type TanStackDehydratedQuery = TanStackDehydratedState['queries'][number];
 
-/**
- * Dehydrate a QueryClient into a serializable state object.
- *
- * Call this on the server after prefetching queries, then pass the
- * dehydrated state as props to an island for client-side hydration.
- *
- * @param queryClient - The server-side QueryClient with prefetched data.
- * @returns Serializable dehydrated state.
- */
-export function dehydrateQueryClient(queryClient: IslandQueryClient): DehydratedState {
-  return dehydrate(queryClient) as DehydratedState;
+const codec = 'orpc-rpc-json-v2';
+const builtins = ['undefined', 'bigint', 'date', 'nan', 'infinity', 'url', 'set', 'map'];
+
+function hydrationOptions(settings: HydrateFromDehydratedOptions['serializer']) {
+  const tags = new Set(builtins);
+  for (const [tag, handler] of Object.entries(settings?.handlers ?? {})) {
+    if (!tag.trim()) throw new TypeError('Expected a nonempty serializer name');
+    if (handler === undefined) tags.delete(tag);
+    else {
+      if (
+        typeof handler?.condition !== 'function' || typeof handler.serialize !== 'function' ||
+        typeof handler.deserialize !== 'function'
+      ) throw new TypeError('Invalid serializer ' + tag);
+      tags.add(tag);
+    }
+  }
+  return { tags, ...createHydrationOptions({ serializer: new RPCJsonSerializer(settings) }) };
 }
 
-/**
- * Hydrate a client-side QueryClient from a server-dehydrated state.
- *
- * Call this on the client inside an island to restore server-prefetched
- * queries into the shared island QueryClient.
- *
- * @param queryClient - The client-side QueryClient to hydrate.
- * @param dehydratedState - State from `dehydrateQueryClient()`.
- */
+/** Serialize successful queries for an island. Request clients never expose mutations. */
+export function dehydrateQueryClient(
+  queryClient:
+    | IslandQueryClient
+    | (
+      & Pick<
+        IslandQueryClient,
+        'fetchQuery' | 'getQueryData' | 'setQueryData' | 'cancelQueries' | 'clear'
+      >
+      & AsyncDisposable
+      & {
+        readonly signal: AbortSignal;
+        dispose(): Promise<void>;
+      }
+    ),
+  options: NonNullable<Parameters<typeof hydrateFromDehydrated>[2]> & {
+    /** Include public query metadata. */
+    readonly includeMeta?: boolean;
+    /** Include paused mutations outside request-scoped clients. */
+    readonly includeMutations?: boolean;
+  } = {},
+): DehydratedState {
+  const request = ssrClientRegistry.get(queryClient);
+  if (!request && !('getQueryCache' in queryClient)) {
+    throw new TypeError('Expected a query client created by TanStack or createSsrQueryClient');
+  }
+  if (request?.isDisposed()) throw new DOMException('Disposed SSR query client', 'AbortError');
+  if (request && options.includeMutations) {
+    throw new TypeError('SSR clients cannot dehydrate mutations');
+  }
+  const client = request?.queryClient ?? queryClient as IslandQueryClient;
+  const config = options.serializer ?? request?.serializer ??
+    getQueryClientHydrationConfig(client)?.serializer;
+  const { mutations, queries } = dehydrate(client, {
+    ...hydrationOptions(config).dehydrate,
+    shouldDehydrateQuery: (query) =>
+      query.state.status === 'success' && query.state.data !== undefined,
+    ...(request || options.includeMutations === false
+      ? { shouldDehydrateMutation: () => false }
+      : {}),
+  });
+  return {
+    codec,
+    mutations,
+    queries: queries.map((query) => {
+      const clean = {
+        ...query,
+        state: {
+          ...query.state,
+          error: null,
+          fetchFailureReason: null,
+          fetchFailureCount: 0,
+          errorUpdateCount: 0,
+          errorUpdatedAt: 0,
+        },
+      };
+      if (!options.includeMeta) delete clean.meta;
+      return clean;
+    }),
+  };
+}
+
+/** Validate and decode the complete snapshot before touching either cache. */
+export function prepareDehydratedState(
+  client: IslandQueryClient,
+  state: unknown,
+  serializer?: HydrateFromDehydratedOptions['serializer'],
+): TanStackDehydratedState {
+  if (!isPlainRecord(state) || state.codec !== codec) {
+    throw new TypeError('Expected an orpc-rpc-json-v2 dehydrated state');
+  }
+  const normalized = toMutableDehydratedState(state);
+  const { tags, hydrate: { deserializeData } } = hydrationOptions(
+    serializer ?? getQueryClientHydrationConfig(client)?.serializer,
+  );
+  for (const [index, query] of normalized.queries.entries()) {
+    const data = query.state.data;
+    if (data === undefined && query.state.status !== 'success') continue;
+    if (
+      !isPlainRecord(data) || !Object.hasOwn(data, 'json') ||
+      data.meta !== undefined && !Array.isArray(data.meta) ||
+      Object.keys(data).some((key) => key !== 'json' && key !== 'meta')
+    ) {
+      throw new TypeError('Invalid oRPC payload at query index ' + index);
+    }
+    for (const item of data.meta ?? []) {
+      if (
+        !Array.isArray(item) || !tags.has(item[0]) ||
+        item.slice(1).some((part) =>
+          typeof part !== 'string' && !(Number.isSafeInteger(part) && part >= 0)
+        )
+      ) {
+        throw new TypeError(
+          'Missing or disabled serializer or invalid path at query index ' + index,
+        );
+      }
+    }
+    try {
+      query.state.data = deserializeData(data as RPCJsonSerialization);
+    } catch (cause) {
+      throw new TypeError('Invalid serialized data at query index ' + index, { cause });
+    }
+  }
+  return normalized;
+}
+
+/** Apply already decoded values without running the client's default serializer twice. */
+export function applyPreparedState(
+  client: IslandQueryClient,
+  prepared: TanStackDehydratedState,
+): void {
+  hydrate(client, prepared, { defaultOptions: { deserializeData: (data: unknown) => data } });
+}
+
+/** Restore a snapshot produced by dehydrateQueryClient, with the same named handlers. */
 export function hydrateFromDehydrated(
   queryClient: IslandQueryClient,
   dehydratedState: DehydratedState,
+  options?: {
+    /** Custom JSON serializer handlers structurally identical to `QueryDataSerializerOptions`. */
+    readonly serializer?: {
+      /** Named handlers extending, overriding, or disabling built-in oRPC handlers. */
+      readonly handlers?: Readonly<
+        Record<
+          string,
+          | {
+            /** Runtime predicate identifying values handled by this serializer. */
+            condition(value: unknown): boolean;
+            /** Encode a matched value into JSON-compatible data. */
+            serialize(value: never): unknown;
+            /** Validate wire data and reconstruct the original value. */
+            deserialize(serialized: unknown): unknown;
+            /** Skip recursive traversal of serialized output when `true`. */
+            readonly isTerminal?: boolean;
+          }
+          | undefined
+        >
+      >;
+      /** Omit object properties whose value is `undefined`. Default: `true`. */
+      readonly omitUndefinedProperties?: boolean;
+    };
+  },
 ): void {
-  hydrate(queryClient, toMutableDehydratedState(dehydratedState));
+  applyPreparedState(
+    queryClient,
+    prepareDehydratedState(queryClient, dehydratedState, options?.serializer),
+  );
 }
 
-function toMutableDehydratedState(state: DehydratedState): TanStackDehydratedState {
+function toMutableDehydratedState(
+  state: Readonly<Record<string, unknown>>,
+): TanStackDehydratedState {
   if (!Array.isArray(state.mutations) || !Array.isArray(state.queries)) {
     throw new TypeError('Invalid dehydrated state: mutations and queries must be arrays');
   }
   return {
-    mutations: state.mutations.map((mutation, index) => {
+    mutations: Array.from(state.mutations, (mutation, index) => {
       const normalized = normalizeDehydratedMutation(mutation);
       if (!normalized) {
         throw new TypeError(`Invalid dehydrated mutation at index ${index}`);
       }
       return normalized;
     }),
-    queries: state.queries.map((query, index) => {
+    queries: Array.from(state.queries, (query, index) => {
       const normalized = normalizeDehydratedQuery(query);
       if (!normalized) {
         throw new TypeError(`Invalid dehydrated query at index ${index}`);

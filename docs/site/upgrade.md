@@ -35,6 +35,14 @@ request and an island interaction against that build. The
 [RFC 0017](https://github.com/rickylabs/netscript/blob/next/rfcs/0017-fresh3-unified-web-runtime.md)
 describes the unified runtime.
 
+If you store [query snapshots](/web-layer/query-bridge/#dehydrate-or-props), regenerate them
+with `dehydrateQueryClient()` from `@netscript/fresh/query`. Fresh now requires the
+`orpc-rpc-json-v2` codec. Register the same custom serializers on the server and in the island.
+
+`getIslandQueryClient()` now throws on the server. During rendering, call `useQueryClient()`
+inside `QueryIsland`. In a loader, create a client for each request with `createSsrQueryClient()`
+from `@netscript/fresh/query/ssr`.
+
 ## Charts
 
 Run `netscript ui:migrate charts --project-root apps/dashboard --dry-run`, then apply the reviewed

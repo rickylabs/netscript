@@ -1,7 +1,9 @@
 {
-  "extends": "../../deno.json",
   "imports": {
     "@tanstack/query-core": "npm:@tanstack/query-core@5.104.1",
-    "@tanstack/react-db": "npm:@tanstack/react-db@0.1.95"
+    "@tanstack/react-db": "npm:@tanstack/react-db@0.1.95",
+    "@orpc/client": "npm:@orpc/client@2.0.0-beta.55",
+    "@orpc/tanstack-query": "npm:@orpc/tanstack-query@2.0.0-beta.55",
+    "@netscript/sdk/query-client/hydration": "../../../sdk/src/query-client/hydration.ts"
   }
 }

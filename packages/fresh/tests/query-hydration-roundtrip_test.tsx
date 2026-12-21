@@ -269,7 +269,13 @@ Deno.test('query hydration restores omitted query error twins and sibling query'
   }).catch(() => undefined);
 
   const wireState = roundTripThroughHydrationScript(
-    dehydrate(serverClient, { shouldDehydrateQuery: () => true }),
+    {
+      codec: 'orpc-rpc-json-v2',
+      ...dehydrate(serverClient, {
+        shouldDehydrateQuery: () => true,
+        serializeData: (json) => ({ json }),
+      }),
+    },
   );
   const wireFailedQuery = wireState.queries.find((query) =>
     isRecord(query) && Array.isArray(query.queryKey) &&

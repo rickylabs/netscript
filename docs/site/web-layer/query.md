@@ -383,13 +383,9 @@ Inside an island, `useQueryClient()` returns the active `QueryClient` provided
 by `<QueryIsland>`.
 
 > [!NOTE]
-> During SSR, each `<QueryIsland>` render gets its own isolated `QueryClient`
-> and never reads or writes a module-level singleton. Hydrate or seed render
-> data through `useQueryClient()` inside the island rather than calling
-> `getIslandQueryClient()`, which returns an isolated throwaway client on the
-> server. On the server, sibling islands share no cache, so each island seeds
-> its own `initialData`; a per-request shared client across sibling islands is a
-> separate piece of work.
+> `getIslandQueryClient()` throws on the server. Use `useQueryClient()` inside a
+> `QueryIsland` or `HydrationBoundary` to read the current render's cache. Each
+> top-level provider creates an isolated client for the render.
 
 ## API summary
 
@@ -414,7 +410,7 @@ Query subpath (`@netscript/fresh/query`):
 | `useIslandSuspenseQuery`     | Suspense variant of the island query.                    |
 | `useLiveQuery`               | Run an island live query through the query surface.      |
 | `useLiveSuspenseQuery`       | Suspense variant of the live query.                      |
-| `getIslandQueryClient`       | Get (or create) the browser island `QueryClient` (throwaway client on SSR). |
+| `getIslandQueryClient`       | Get the shared browser client. Throws on the server. |
 | `useQueryClient`             | Return the active island QueryClient handle.             |
 | `resetIslandQueryClient`     | Reset the island QueryClient singleton (testing).        |
 | `useIsFetching` / `useIsMutating` | Count active island queries / mutations.            |
