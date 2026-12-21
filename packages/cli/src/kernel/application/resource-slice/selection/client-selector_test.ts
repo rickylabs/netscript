@@ -99,7 +99,10 @@ Deno.test('generate resource client selection does not apply the ui:add list-con
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile(`${APP_ROOT}/lib/catalog.ts`, queryModule('catalog'));
   const contract = '/workspace/shop/contracts/versions/v1/catalog.contract.ts';
-  await fs.writeFile(contract, 'export const CatalogContractV1 = { health: oc.meta(routeMeta({})) };\n');
+  await fs.writeFile(
+    contract,
+    'export const CatalogContractV1 = { health: oc.meta(routeMeta({})) };\n',
+  );
 
   const expected = {
     serviceName: 'catalog',
