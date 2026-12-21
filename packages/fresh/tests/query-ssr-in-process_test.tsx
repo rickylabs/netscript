@@ -8,7 +8,8 @@ import {
 import { createNetScriptQueryClient, createServiceQueryUtils } from '@netscript/sdk/query-client';
 import { createService } from '@netscript/service';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
-import { implement } from '@orpc/server';
+import { implement, os } from '@orpc/server';
+import { QueryObserver } from '@tanstack/query-core';
 import { z } from 'zod';
 import { dehydrateQueryClient, hydrateFromDehydrated } from '../src/application/query/mod.ts';
 import { withSsrQueryClient } from '../src/application/query-ssr/mod.ts';
@@ -123,5 +124,57 @@ Deno.test('cancelling a Fresh loader aborts its in-process procedure before disp
     });
   } finally {
     clearTimeout(guard);
+  }
+});
+
+Deno.test('hydrated live queries reconnect on mount even when the first SSR value is fresh', async () => {
+  let calls = 0;
+  const contract = {
+    watch: os.handler(async function* () {
+      const epoch = ++calls;
+      yield epoch * 10;
+      yield epoch * 10 + 1;
+    }),
+  };
+  const serviceName = 'ticks';
+  const rpcPath = buildServiceRpcPath({ routerName: serviceName });
+  const app = createService(contract, { name: serviceName }).withRPC({ rpcPath }).build();
+  const client = createInProcessServiceClient({
+    contract,
+    serviceName,
+    app,
+    rootSnapshot: captureInProcessRootSnapshot(),
+    propagateTraceContext: false,
+  });
+  const live = createServiceQueryUtils(client, { prefix: 'ticks' }).watch.liveOptions();
+  const snapshot = await withSsrQueryClient(async (qc) => {
+    assertEquals(await qc.fetchQuery(live), 10);
+    return JSON.stringify(dehydrateQueryClient(qc));
+  });
+  const target = createNetScriptQueryClient({ retry: false });
+  const next = createServiceQueryUtils(client, { prefix: 'ticks', ssrStreaming: 'client' })
+    .watch.liveOptions();
+  try {
+    hydrateFromDehydrated(target, JSON.parse(snapshot));
+    assertEquals(target.getQueryData(next.queryKey), 10);
+    const observer = new QueryObserver(target, { ...next, staleTime: Infinity });
+    const received = Promise.withResolvers<number | undefined>();
+    const guard = setTimeout(
+      () => received.reject(new Error('Live query did not reconnect')),
+      5000,
+    );
+    const unsubscribe = observer.subscribe((result) => {
+      if (result.isError) received.reject(result.error);
+      if (result.fetchStatus === 'idle') received.resolve(result.data);
+    });
+    try {
+      assertEquals(await received.promise, 21);
+      assertEquals(calls, 2);
+    } finally {
+      clearTimeout(guard);
+      unsubscribe();
+    }
+  } finally {
+    target.clear();
   }
 });
