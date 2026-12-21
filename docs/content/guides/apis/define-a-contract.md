@@ -33,14 +33,14 @@ A contract operation is the typed description of one HTTP call: path, input, res
 ## Add the operation to the contract
 
 <!-- role: body -->
-Add `invite` to `MembersContractV1`.
+Import `routeMeta` and `accessMeta` from `@netscript/contracts`. Add `invite` to `MembersContractV1`.
 
 <!-- role: code -->
 <!-- file: contracts/versions/v1/members.contract.ts | focus: lines 4 to 9 | point at: ALREADY_MEMBER -->
 ```ts
 invite: baseContract
-  .route({ method: 'POST', path: '/members/invitations' })
-  .meta({ access: { authentication: 'none' } })
+  .meta(routeMeta({ method: 'POST', path: '/members/invitations' }))
+  .meta(accessMeta({ authentication: 'none' }))
   .errors({
     ALREADY_MEMBER: {
       status: 409,
@@ -58,14 +58,12 @@ invite: baseContract
 `'none'` makes the operation public, so the check below runs without a session. Require a session and a role before you deploy:
 
 <!-- role: code -->
-<!-- file: contracts/versions/v1/members.contract.ts | focus: line 4 | point at: admin -->
+<!-- file: contracts/versions/v1/members.contract.ts | focus: line 3 | point at: admin -->
 ```ts
-.meta({
-  access: {
-    authentication: 'required',
-    authorization: { roles: ['admin'] },
-  },
-})
+.meta(accessMeta({
+  authentication: 'required',
+  authorization: { roles: ['admin'] },
+}))
 ```
 
 <!-- role: margin-note -->

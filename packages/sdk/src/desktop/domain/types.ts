@@ -16,7 +16,7 @@ export type DesktopRpcFrame = string | Uint8Array;
 /** Package-owned shape for an oRPC custom JSON-value serializer. */
 export interface DesktopRpcJsonSerializer {
   /** Serializer discriminator, unique within one RPC link/handler pair. */
-  readonly type: number;
+  readonly type: string;
   /** Return whether this serializer owns a procedure value. */
   condition(data: unknown): boolean;
   /** Convert an owned value to JSON-compatible data. */

@@ -252,11 +252,12 @@ Deno.test('dependency and ordering diagnostics name the offending descriptor', (
   }
 });
 
-Deno.test('reserved trace header declarations identify the offending descriptor', () => {
+Deno.test('reserved protocol and trace header declarations identify the offending descriptor', () => {
   for (
     const [contributionId, headerName] of [
       ['test:traceparent', 'traceparent'],
       ['test:tracestate', 'tracestate'],
+      ['test:protocol', 'x-netscript-rpc-protocol'],
       ['test:traceparent-case', 'Traceparent'],
     ] as const
   ) {

@@ -5,7 +5,7 @@
  */
 
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { baseContract, routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 
 export const {{__slot2__}}StatusSchemaV1 = z.object({
@@ -21,7 +21,7 @@ export type {{__slot4__}}StatusV1 = z.infer<typeof {{__slot5__}}StatusSchemaV1>;
 
 export const {{__slot6__}}Contract = {
   status: baseContract
-    .route({ method: 'GET', path: '/{{__slot7__}}/status' })
+    .meta(routeMeta({ method: 'GET', path: '/{{__slot7__}}/status' }))
     .output({{__slot8__}}StatusSchemaV1),
 };
 

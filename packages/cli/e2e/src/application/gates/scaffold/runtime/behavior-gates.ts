@@ -413,6 +413,7 @@ export function createRuntimeBehaviorGates(
       (context) =>
         pluginExchangeCommand(context, 'auth', '/api/rpc/v1/auth/signout', {
           method: 'POST',
+          headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2' },
           expectStatus: 401,
         }),
     ),

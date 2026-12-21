@@ -63,7 +63,7 @@ export async function addServiceHandler(
     const escapedLeaf = leaf.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (new RegExp(`\\b${escapedLeaf}\\s*:`).test(contractSource)) {
       throw new ScaffoldValidationError(
-        `Procedure "${request.procedure}" appears in ${contractPath}, but its route/builder shape could not be inspected statically (for example, an imported group or a helper without an inline .route(...) call).`,
+        `Procedure "${request.procedure}" appears in ${contractPath}, but its route/builder shape could not be inspected statically (for example, an imported group or a helper without an inline .meta(routeMeta(...)) call).`,
       );
     }
     throw new ScaffoldValidationError(

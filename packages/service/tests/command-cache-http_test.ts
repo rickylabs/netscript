@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals } from '@std/assert';
 import { ORPCError, os } from '@orpc/server';
 import { MemoryKvAdapter } from '@netscript/kv';
@@ -13,7 +14,9 @@ import { context, invocation, policy } from './_fixtures/binding.ts';
 const options = { namespace: 'notes-v1', ttlMs: 30000 };
 Deno.test('response headers emit once with or without quotas and preserve caller-owned fields', async () => {
   for (const quota of [false, true]) {
-    const route = os.$context<{ resHeaders?: Headers }>().route({ method: 'GET', path: '/read' })
+    const route = os.$context<{ resHeaders?: Headers }>().meta(
+      routeMeta({ method: 'GET', path: '/read' }),
+    )
       .handler(({ context }) => {
         context.resHeaders!.append('X-Cache', 'HIT');
         return 'ok';
@@ -30,7 +33,9 @@ Deno.test('response headers emit once with or without quotas and preserve caller
     const app = builder.withRPC({ responseHeaders: true }).build();
     const response = await app.request('/api/read');
     assertEquals([response.status, response.headers.get('x-cache')], [200, 'HIT']);
-    const custom = os.$context<{ resHeaders: string }>().route({ method: 'GET', path: '/custom' })
+    const custom = os.$context<{ resHeaders: string }>().meta(
+      routeMeta({ method: 'GET', path: '/custom' }),
+    )
       .handler(({ context }) => context.resHeaders);
     const other = createService({ custom }, { name: 'custom' }).withContext(() => ({
       resHeaders: 'preserved',
@@ -48,11 +53,13 @@ Deno.test('read cache errors are redacted 503s only for known reasons, null and 
   const cache = createReadCache<string>(Object.assign(new MemoryKvAdapter(), fills), options);
   const key = cache.key('tenant', '1');
   let loads = 0;
-  const read = os.$context<{ resHeaders?: Headers }>().route({ method: 'GET', path: '/read' })
+  const read = os.$context<{ resHeaders?: Headers }>().meta(
+    routeMeta({ method: 'GET', path: '/read' }),
+  )
     .handler(async ({ context, signal }) => {
       const { value, hit } = await cache.read(key, () => {
         loads++;
-        if (loads === 2) throw new ORPCError('CONFLICT', { status: 409, message: 'origin' });
+        if (loads === 2) throw new ORPCError('CONFLICT', { message: 'origin' });
         return Promise.resolve(null);
       }, { signal });
       if (value === null) throw new ORPCError('NOT_FOUND');
@@ -60,7 +67,7 @@ Deno.test('read cache errors are redacted 503s only for known reasons, null and 
       return value;
     });
   const fail = (reason: string) =>
-    os.route({ method: 'GET', path: `/fail-${reason}` }).handler(() => {
+    os.meta(routeMeta({ method: 'GET', path: `/fail-${reason}` })).handler(() => {
       if (reason === 'storage') throw new ReadCacheUnavailable(reason);
       throw Object.assign(new Error('internal detail'), { code: 'READ_CACHE_UNAVAILABLE', reason });
     });
@@ -89,7 +96,7 @@ Deno.test('read cache errors are redacted 503s only for known reasons, null and 
     assertEquals(loads, 3);
     const rpc = await app.request('/api/rpc/storage', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2', 'content-type': 'application/json' },
       body: '{"json":{}}',
     });
     assertEquals([rpc.status, (await rpc.json()).json.code], [503, 'SERVICE_UNAVAILABLE']);
@@ -124,7 +131,9 @@ Deno.test({
       entered.resolve();
       return paused.promise;
     });
-    const read = os.$context<{ resHeaders?: Headers }>().route({ method: 'GET', path: '/read' })
+    const read = os.$context<{ resHeaders?: Headers }>().meta(
+      routeMeta({ method: 'GET', path: '/read' }),
+    )
       .handler(async ({ context, signal }) => {
         const { value, hit } = await reader.read(
           key,

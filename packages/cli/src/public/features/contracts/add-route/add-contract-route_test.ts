@@ -24,7 +24,9 @@ export const OrdersV1 = implement(OrdersContractV1);
     version: 'v1',
     projectRoot: '/app',
   }, fs);
-  assertStringIncludes(await fs.readFile(path), ".route({ method: 'POST', path: '/orders' })");
+  const source = await fs.readFile(path);
+  assertStringIncludes(source, "import { routeMeta } from '@netscript/contracts';");
+  assertStringIncludes(source, ".meta(routeMeta({ method: 'POST', path: '/orders' }))");
   const inspection = await inspectContract('orders', 'v1', '/app', fs);
   assertEquals(inspection.procedures[0].name, 'createOrder');
   assertEquals(inspection.procedures[0].output, 'z.object({ id: z.number() })');

@@ -30,9 +30,20 @@ that doesn't match is rejected before your code runs, and the same contract type
 | `baseContract` | const | `const baseContract: BaseContract` | Common oRPC contract primitive with NetScript's standard error map applied. |
 | `BaseContract` | type alias | `type BaseContract = typeof baseContract` | Common oRPC contract primitive with NetScript's standard error map applied. |
 | `BaseContractErrors` | type alias | `type BaseContractErrors = MergedErrorMap<Record<never, never>, CommonErrorMap>` | NetScript-owned name for the exact standard error map carried by every base route. Its error codes, HTTP statuses, message literals, and data schemas are the stable compatibility contract. |
-| `BaseContractMeta` | type alias | `type BaseContractMeta = NetScriptProcedureMeta & Record<never, never>` | NetScript-owned exact metadata slot carried by the base builder. Compatibility evolves through additive optional readonly fields on `NetScriptProcedureMeta`. |
-| `BaseContractRoute` | type alias | `type BaseContractRoute<TIn, TOut> = ContractProcedureBuilderWithInputOutput<...>` | Sound type of a route built via baseContract.route(...).input(TIn).output(TOut). |
-| `BaseContractOutputRoute` | type alias | `type BaseContractOutputRoute<TOut> = ContractProcedureBuilderWithOutput<...>` | Sound type of an output-only route built via baseContract.route(...).output(TOut) (no .input(...)). |
+| `BaseContractMeta` | interface | `interface BaseContractMeta extends NetScriptProcedureMeta` | Metadata shared by contract plugins. |
+| `ContractRoute` | interface | `interface ContractRoute` | The HTTP method, path, prefix and OpenAPI operation details. |
+| `ContractMetaCarrier` | interface | `interface ContractMetaCarrier` | A procedure that exposes resolved metadata. |
+| `ContractMetaPlugin` | interface | `interface ContractMetaPlugin<TName>` | A named metadata plugin accepted by a procedure builder. |
+| `routeMeta` | const | `routeMeta(value: ContractRoute)` | Declare the HTTP operation with `.meta(routeMeta(value))`. |
+| `getRouteMeta` | const | `getRouteMeta(procedure)` | Read the HTTP operation. |
+| `accessMeta` | const | `accessMeta(value)` | Set authentication and authorization requirements. |
+| `getAccessMeta` | const | `getAccessMeta(procedure)` | Read the access requirements. |
+| `policyMeta` | const | `policyMeta(value)` | Declare the cache policy. |
+| `getPolicyMeta` | const | `getPolicyMeta(procedure)` | Read the cache policy. |
+| `ContractErrorDefinition` | interface | `interface ContractErrorDefinition` | A status from 400 to 599 with an optional message and data schema. |
+| `defineContractErrors` | function | `defineContractErrors(definitions)` | Return typed definitions for the builder and an HTTP error status map for a handler. |
+| `BaseContractRoute` | type alias | `type BaseContractRoute<TIn, TOut> = ContractBuilderWithInputOutput<...>` | Sound type of a route built via baseContract.meta(routeMeta(...)).input(TIn).output(TOut). |
+| `BaseContractOutputRoute` | type alias | `type BaseContractOutputRoute<TOut> = ContractBuilderWithOutput<...>` | Sound type of an output-only route built via baseContract.meta(routeMeta(...)).output(TOut) (no .input(...)). |
 | `NetScriptAuthenticationRequirement` | type alias | `type NetScriptAuthenticationRequirement = "none" \| "optional" \| "required"` | NetScript-owned authentication vocabulary used by procedure metadata. Existing literals remain stable; metadata capabilities evolve through additive optional readonly fields. |
 | `NetScriptProcedureAudience` | type alias | `type NetScriptProcedureAudience = "internal"` | Caller audience a procedure is restricted to. `"internal"` admits only service-to-service callers presenting the internal service credential. |
 | `NetScriptProcedureMeta` | interface | `interface NetScriptProcedureMeta` | NetScript-owned semantic procedure metadata, independent of the upstream contract-library representation. Consumers treat absent fields as unspecified; compatibility evolves through additive optional readonly fields. |
@@ -43,20 +54,18 @@ that doesn't match is rejected before your code runs, and the same contract type
 with `.meta()`; don't create a second policy object keyed by a router name or URL.
 
 ```ts
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, routeMeta, baseContract } from '@netscript/contracts';
 import { z } from 'zod';
 
 export const readOrder = baseContract
-  .route({ method: 'GET', path: '/orders/{id}' })
-  .meta({
-    access: {
-      authentication: 'required',
-      authorization: {
-        scopes: ['orders:read'],
-        roles: ['operator'],
-      },
+  .meta(routeMeta({ method: 'GET', path: '/orders/{id}' }))
+  .meta(accessMeta({
+    authentication: 'required',
+    authorization: {
+      scopes: ['orders:read'],
+      roles: ['operator'],
     },
-  })
+  }))
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }));
 ```
@@ -356,7 +365,7 @@ descriptors built with `defineMcpUiResource`.
 | `NetScriptMcpMetaPlugin` | interface | `interface NetScriptMcpMetaPlugin` | Structural metadata plugin contract with `name: 'mcp'` and wholesale replace `init(meta)`. |
 
 ```typescript
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, routeMeta, baseContract } from '@netscript/contracts';
 import {
   defineA2uiResource,
   defineMcpUiResource,
@@ -380,8 +389,8 @@ export const previewResource = defineA2uiResource({
 });
 
 export const getOrder = baseContract
-  .route({ method: 'GET', path: '/orders/{id}', summary: 'Fetch an order by ID' })
-  .meta({ access: { authentication: 'required', authorization: { scopes: ['orders:read'] } } })
+  .meta(routeMeta({ method: 'GET', path: '/orders/{id}', summary: 'Fetch an order by ID' }))
+  .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
   .meta(mcpMeta({
     enabled: true,
     name: 'orders_get',
@@ -402,7 +411,7 @@ Schema, contract, validated input, typed Prisma execution and response metadata.
 
 ```typescript
 import { z } from 'zod';
-import { baseContract, type BaseContractRoute } from '@netscript/contracts';
+import { routeMeta, baseContract, type BaseContractRoute } from '@netscript/contracts';
 import {
   paginatedQuery,
   PaginationInputSchema,
@@ -412,7 +421,7 @@ import {
 const UserSchema = z.object({ id: z.number(), name: z.string() });
 
 export const listUsersContract = baseContract
-  .route({ method: 'GET', path: '/users' })
+  .meta(routeMeta({ method: 'GET', path: '/users' }))
   .input(PaginationInputSchema)
   .output(createPaginatedOutput(UserSchema));
 
@@ -428,7 +437,7 @@ For infinite scroll, or pagination that doesn't need total pages.
 
 ```typescript
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { routeMeta, baseContract } from '@netscript/contracts';
 import {
   offsetPaginatedQuery,
   OffsetPaginationInputSchema,
@@ -437,7 +446,7 @@ import {
 const UserSchema = z.object({ id: z.number(), name: z.string() });
 
 export const listUsersOffsetContract = baseContract
-  .route({ method: 'GET', path: '/users/offset' })
+  .meta(routeMeta({ method: 'GET', path: '/users/offset' }))
   .input(OffsetPaginationInputSchema)
   .output(z.object({
     data: z.array(UserSchema),
@@ -457,7 +466,7 @@ For large datasets and active feeds.
 
 ```typescript
 import { z } from 'zod';
-import { baseContract } from '@netscript/contracts';
+import { routeMeta, baseContract } from '@netscript/contracts';
 import {
   cursorPaginatedQuery,
   CursorPaginationInputSchema,
@@ -466,7 +475,7 @@ import {
 const UserSchema = z.object({ id: z.number(), name: z.string() });
 
 export const listUsersCursorContract = baseContract
-  .route({ method: 'GET', path: '/users/cursor' })
+  .meta(routeMeta({ method: 'GET', path: '/users/cursor' }))
   .input(CursorPaginationInputSchema)
   .output(z.object({
     data: z.array(UserSchema),

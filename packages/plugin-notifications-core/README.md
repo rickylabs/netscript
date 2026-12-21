@@ -12,7 +12,7 @@ notifications, full-spectrum push delivery, and composable In-App Inbox integrat
 browser-safe notification contracts (`./contract`), server-only projections and action handlers
 (`./server`), generation-fenced push endpoints and bindings (`./domain/target`), pure-`Temporal`
 quiet/staffed-hours TTL clamping (`./domain/delivery`), six backend-agnostic Store Ports +
-unit-of-work (`./ports/stores`), `@netscript/kv` reference stores (`./kv`), closed oRPC v1 contracts
+unit-of-work (`./ports/stores`), `@netscript/kv` reference stores (`./kv`), closed v1 notification contracts on oRPC 2
 (`./contracts/v1`), browser SDK (`./sdk`), DevTools read-panel builders (`./devtools`), and a
 conformance testing kit including the RFC 8291 Appendix A vector (`./testing`).
 
@@ -62,7 +62,7 @@ export const notifications = defineNotificationContract({
 | `./ports/providers`  | Non-bivariant `PushProviderAdapter`, `registerPushProvider`, `NotificationClockPort`                          |
 | `./ports/security`   | Authority, revocation, capability proof, schedule, presence, URL allowlist & redaction                        |
 | `./channels`         | Structural Layer 2 email/SMS channel bridges (`createEmailChannelAdapter`, `asEmailSuppressionHook`)          |
-| `./contracts/v1`     | Closed 36-procedure oRPC v1 notifications contract & operator delivery-problem schemas (`R-PLUGIN-SEAM`)      |
+| `./contracts/v1`     | Closed v1 notifications contract with 36 oRPC procedures & operator delivery-problem schemas (`R-PLUGIN-SEAM`)      |
 | `./kv`               | Portable `@netscript/kv` store adapter (`MemoryKvAdapter`, Deno KV, Redis) with channel stores & `healthCheck` |
 | `./postgres`         | PostgreSQL store & rate-budget adapter (`createPostgresNotificationStores`, `createPostgresNotificationRateBudget`) |
 | `./sdk`              | Browser-safe client + `createPluginInboxDataSource` (SSE, `pollFallbackIntervalMs`, Broadcast)                |

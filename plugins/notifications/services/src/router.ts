@@ -1,5 +1,5 @@
 /**
- * Contract-bound oRPC v1 router implementing all 28 procedures of
+ * Contract-bound version 1 router implementing all 28 procedures of
  * `@netscript/plugin-notifications-core/contracts/v1` (`S-B2`, `S-B4`, `S-H3`, `S-H4`).
  *
  * Every procedure's input, output, and error envelope is checked at compile time and runtime

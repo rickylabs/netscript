@@ -3,7 +3,7 @@ export function inventory(read) {
   const groups = {
     'API and data': 'contracts sdk service database prisma-adapter-mysql kv',
     'AI and tools': 'ai plugin-ai plugin-ai-core mcp',
-    'Web and UI': 'fresh fresh-ui fresh-ui-themes charts plugin-frontend-core',
+    'Web and UI': 'fresh fresh-runtime fresh-ui fresh-ui-themes charts plugin-frontend-core',
     'Identity':
       'plugin-auth plugin-auth-core auth-better-auth auth-kv-oauth auth-workos directory-ldap plugin-directory-core',
     'Delivery': 'plugin-notifications plugin-notifications-core email sms push-webpush push-fcm',

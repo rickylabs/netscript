@@ -81,6 +81,7 @@ Deno.test({
             method: 'POST',
             headers: {
               'content-type': 'application/json',
+              'X-NetScript-RPC-Protocol': 'orpc-v2',
               authorization: 'Bearer ' + token,
             },
             body: '{"json":{}}',

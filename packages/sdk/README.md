@@ -335,6 +335,7 @@ contributions, response-cache partitioning, W3C tracing, abort propagation, and 
 
 ```ts
 import { oc } from '@orpc/contract';
+import { routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { createService } from '@netscript/service';
 import { createServiceClient } from '@netscript/sdk/client';
@@ -348,7 +349,7 @@ import { z } from 'zod';
 
 const ordersContract = {
   get: oc
-    .route({ method: 'GET' })
+    .meta(routeMeta({ method: 'GET' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string(), status: z.string() })),
 };

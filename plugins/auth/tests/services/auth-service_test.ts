@@ -1,6 +1,7 @@
 import { ORPCError } from '@orpc/server';
 import { assert, assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@^1';
 import {
+  type ErrorContext,
   ErrorHandlingPlugin,
   type GenericHandlerOptions,
 } from '../../../../packages/telemetry/src/orpc/mod.ts';
@@ -397,7 +398,7 @@ async function assertProcedureEnvelope(
   assertEquals(error.data, expected.data);
 
   const handlerOptions: GenericHandlerOptions = {};
-  const logs: unknown[] = [];
+  const logs: ErrorContext[] = [];
   new ErrorHandlingPlugin({
     serviceName: 'auth',
     exposeInternalErrors: true,
@@ -422,9 +423,10 @@ async function assertProcedureEnvelope(
     error.message,
   );
   assertEquals(mapped.code, expected.code);
-  assertEquals(mapped.status, expected.status);
+  assertEquals(Object.hasOwn(mapped.toJSON(), 'status'), false);
   assertEquals(mapped.data, expected.data);
   assertEquals(logs.length, 1);
+  assertEquals(logs[0].status, expected.status);
 }
 
 function fakeBackend(name = 'kv-oauth'): AuthBackendPort {

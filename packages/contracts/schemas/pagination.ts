@@ -3,14 +3,14 @@
  *
  * @example
  * ```typescript
- * import { baseContract } from '@netscript/contracts';
+ * import { routeMeta, baseContract } from '@netscript/contracts';
  * import { PaginationInputSchema, createPaginatedOutput } from '@netscript/contracts/query';
  * import { z } from 'zod';
  *
  * const UserSchema = z.object({ id: z.number(), name: z.string() });
  *
  * const usersListContract = baseContract
- *   .route({ method: 'GET', path: '/users' })
+ *   .meta(routeMeta({ method: 'GET', path: '/users' }))
  *   .input(PaginationInputSchema)
  *   .output(createPaginatedOutput(UserSchema));
  * ```

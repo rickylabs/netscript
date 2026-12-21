@@ -34,6 +34,7 @@ for (const path of ['/api/v1/auth/signout', '/api/rpc/v1/auth/signout', '/api/rp
       const response = await fetch(`${service.baseUrl}${path}`, {
         method: 'POST',
         headers: {
+          ...(rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
           ...(authenticated ? { cookie: '__Host-ns_session=alice:a' } : {}),
         },
@@ -52,7 +53,11 @@ for (const path of ['/api/v1/auth/signout', '/api/rpc/v1/auth/signout', '/api/rp
     for (const token of ['alice:a', 'alice:b', 'bob:c']) assertEquals(await me(token), true);
     const response = await fetch(`${service.baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: '__Host-ns_session=alice:a' },
+      headers: {
+        ...(rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+        cookie: '__Host-ns_session=alice:a',
+      },
       body: JSON.stringify(rpc ? { json: { everywhere: true } } : { everywhere: true }),
     });
     const body = await response.json();
@@ -63,7 +68,11 @@ for (const path of ['/api/v1/auth/signout', '/api/rpc/v1/auth/signout', '/api/rp
     assertEquals(await me('bob:c'), true);
     const again = await fetch(`${service.baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: '__Host-ns_session=alice:b' },
+      headers: {
+        ...(rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+        cookie: '__Host-ns_session=alice:b',
+      },
       body: JSON.stringify(rpc ? { json: {} } : {}),
     });
     await again.body?.cancel();

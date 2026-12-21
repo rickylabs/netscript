@@ -49,6 +49,7 @@ needs only the read path, the `list` procedure:
 
 ```ts
 // contracts/versions/v1/orders.contract.ts (the read path the dashboard uses)
+import { routeMeta } from '@netscript/contracts';
 import { z } from 'zod';
 import { baseContract } from '../../shared.ts';
 
@@ -70,7 +71,7 @@ export const OrdersSchemaV1 = z.object({
 
 export const ordersContract = {
   list: baseContract
-    .route({ method: 'GET' })
+    .meta(routeMeta({ method: 'GET' }))
     .input(z.object({
       limit: z.number().int().positive(),
       offset: z.number().int().nonnegative(),
@@ -90,7 +91,7 @@ Two ideas:
 
 1. **Schemas first.** Zod objects describe the input and the output. They are both runtime
    validation and the TypeScript types used everywhere else.
-2. **`baseContract.route({ method }).input(...).output(...)`** declares *what* the procedure accepts
+2. **`baseContract.meta(routeMeta({ method })).input(...).output(...)`** declares *what* the procedure accepts
    and returns; the contract has no handler body. `baseContract` is the scaffold's shared base that
    pre-declares common errors (`NOT_FOUND`, `VALIDATION_ERROR` and others).
 

@@ -13,21 +13,7 @@
  * @module
  */
 
-import {
-  type AnyMiddleware,
-  type AnyProcedure,
-  type AnyRouter,
-  createAccessibleLazyRouter,
-  enhanceRouter,
-  getHiddenRouterContract,
-  getLazyMeta,
-  isLazy,
-  isProcedure,
-  lazy,
-  os,
-  setHiddenRouterContract,
-  unlazy,
-} from '@orpc/server';
+import { type AnyMiddleware, type AnyProcedure, Lazy, os, Procedure, unlazy } from '@orpc/server';
 import { getActiveContext } from '@netscript/telemetry';
 import type { PreparedProcedureRateLimitStage } from '../rate-limit/middleware/procedure-rate-limit.ts';
 import {
@@ -41,23 +27,21 @@ import {
 import type { ServiceRouter } from '../types.ts';
 import { enforceProcedureAuth, type ProcedureAuthConfig } from './procedure-auth.ts';
 import {
-  attachHiddenContract,
   combineAbortSignals,
   CORRELATION_REQUEST_ID_SYMBOL,
   createProcedurePipelineCache,
   createRequestId,
-  hasContractError,
   HTTP_REQUEST_METADATA_SYMBOL,
   type HttpRequestMetadata,
   isAuthnSideEffectsLike,
   isPrincipalLike,
   PIPELINE_EXECUTED_SYMBOL,
+  preserveRouterMetadata,
   PROCEDURE_RESPONSE_HEADERS_SYMBOL,
   type ProcedurePipelineCache,
   type ProcedurePipelineConfig,
   type ProcedurePipelineContext,
   procedureQuotaIdentity,
-  readHiddenContract,
   readRequestId,
   SERVICE_PIPELINE_ERROR_CODES,
   ServicePipelineConfigError,
@@ -88,7 +72,7 @@ const PIPELINE_MIDDLEWARE_SERVICE = new WeakMap<AnyMiddleware, symbol>();
 /**
  * Wraps every oRPC procedure leaf in `router` with NetScript's procedure pipeline.
  *
- * Preserves hidden contract references (`getHiddenRouterContract`), supports lazy
+ * Preserves contract metadata, supports lazy
  * router branches, scopes canonical wrappers by mount path so shared leaves mounted
  * at multiple paths never inherit another path's policy, binds unambiguous flat
  * `rpcRouter` aliases to their single canonical wrapper, and throws
@@ -123,7 +107,12 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
   };
 
   const wrapLeaf = (leaf: AnyProcedure, path: readonly string[]): AnyProcedure => {
-    const ownerService = WRAPPED_PROCEDURE_SERVICE.get(leaf);
+    // oRPC augments lazy router leaves by cloning them. The ordered middleware
+    // survives the clone and retains ownership even when leaf identity changes.
+    const ownerService = WRAPPED_PROCEDURE_SERVICE.get(leaf) ??
+      leaf['~orpc'].orderedMiddlewares.map(({ middleware }) =>
+        PIPELINE_MIDDLEWARE_SERVICE.get(middleware)
+      ).find((owner) => owner !== undefined);
     if (ownerService === config.serviceId) {
       return leaf;
     }
@@ -144,17 +133,13 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
     }
 
     const cached = getCached(leaf, pathKey);
-    if (cached && isProcedure(cached)) {
+    if (cached instanceof Procedure) {
       return cached;
     }
 
-    const enhanced = enhanceRouter(leaf, {
-      middlewares: [middleware],
-      errorMap: {},
-      dedupeLeadingMiddlewares: false,
-    });
     const wrappedLeaf = wrapProcedureHandlerBoundary(
-      enhanced,
+      leaf,
+      middleware,
       config.serviceId,
       config.lifecycle,
     );
@@ -176,7 +161,7 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
   };
 
   const walkValue = (value: unknown, path: readonly string[]): unknown => {
-    if (isLazy(value)) {
+    if (value instanceof Lazy) {
       const ownerService = WRAPPED_PROCEDURE_SERVICE.get(value);
       if (ownerService === config.serviceId) {
         return value;
@@ -195,24 +180,22 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
         return cached;
       }
 
-      const laziedMeta = getLazyMeta(value);
-      const hiddenContract = readHiddenContract(value);
-      const wrappedLazy = lazy(async () => {
-        const { default: resolved } = await unlazy(value);
-        const wrapped = walkValue(resolved, path);
-        const unwrapped = await unlazy(wrapped);
-        return { default: unwrapped.default as AnyRouter };
-      }, laziedMeta);
-      const accessible = createAccessibleLazyRouter(wrappedLazy);
-      const finalLazy = hiddenContract !== undefined
-        ? attachHiddenContract(accessible, hiddenContract)
-        : accessible;
+      const finalLazy = preserveRouterMetadata(
+        new Lazy({
+          ...value['~orpc'],
+          async loader() {
+            const { default: resolved } = await unlazy(value);
+            return await unlazy(walkValue(resolved, path));
+          },
+        }),
+        value,
+      );
       WRAPPED_PROCEDURE_SERVICE.set(finalLazy, config.serviceId);
       setCached(value, pathKey, finalLazy);
       return finalLazy;
     }
 
-    if (isProcedure(value)) {
+    if (value instanceof Procedure) {
       return wrapLeaf(value, path);
     }
 
@@ -242,14 +225,7 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
           configurable: true,
         });
       }
-      const hiddenContract = getHiddenRouterContract(node as AnyRouter);
-      if (hiddenContract !== undefined) {
-        return setHiddenRouterContract(wrapped as AnyRouter, hiddenContract) as Record<
-          string,
-          unknown
-        >;
-      }
-      return wrapped;
+      return preserveRouterMetadata(wrapped, node);
     } finally {
       activeAncestors.delete(node);
     }
@@ -270,7 +246,7 @@ function createProcedurePipelineMiddleware(
   lifecycle: ServiceLifecycleTracker | undefined,
 ): AnyMiddleware {
   const middleware: AnyMiddleware = os.$context<ProcedurePipelineContext>().middleware(
-    async ({ context, path, procedure, signal, next }) => {
+    async ({ context, path, procedure, signal, errors, next }) => {
       const executed = context[PIPELINE_EXECUTED_SYMBOL];
       if (executed?.has(serviceId)) {
         return await next();
@@ -301,6 +277,7 @@ function createProcedurePipelineMiddleware(
         if (authConfig) {
           const authOutcome = await enforceProcedureAuth(authConfig, {
             procedure,
+            errors,
             path: canonicalPath,
             candidatePrincipal,
             headers: context.headers,
@@ -326,7 +303,6 @@ function createProcedurePipelineMiddleware(
             : context.resHeaders instanceof Headers
             ? context.resHeaders
             : undefined;
-          const isRateLimitedDefined = hasContractError(procedure, 'RATE_LIMITED');
 
           for (const stage of rateLimitStages) {
             await stage.enforce({
@@ -346,10 +322,7 @@ function createProcedurePipelineMiddleware(
               signal: effectiveSignal,
               resHeaders,
               logger: httpMeta?.logger,
-              isRateLimitedDefined,
-              isUnauthorizedDefined: stage.variable && hasContractError(procedure, 'UNAUTHORIZED'),
-              isServiceUnavailableDefined: stage.variable &&
-                hasContractError(procedure, 'SERVICE_UNAVAILABLE'),
+              errors,
             });
           }
         }
@@ -402,7 +375,7 @@ function createProcedurePipelineMiddleware(
 
 function countServiceMiddlewares(procedure: AnyProcedure, serviceId: symbol): number {
   let count = 0;
-  for (const mw of procedure['~orpc'].middlewares) {
+  for (const { middleware: mw } of procedure['~orpc'].orderedMiddlewares) {
     if (PIPELINE_MIDDLEWARE_SERVICE.get(mw) === serviceId) {
       count += 1;
     }

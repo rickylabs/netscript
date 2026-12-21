@@ -1,3 +1,4 @@
+import { accessMeta, routeMeta } from '@netscript/contracts';
 import { assert, assertEquals } from '@std/assert';
 import { oc } from '@orpc/contract';
 import { implement } from '@orpc/server';
@@ -20,13 +21,13 @@ import { defineServices } from '../../src/presets/mod.ts';
 
 const boundaryContract = {
   echo: oc
-    .route({ method: 'GET' })
-    .meta({ access: { authentication: 'required' } })
+    .meta(routeMeta({ method: 'GET' }))
+    .meta(accessMeta({ authentication: 'required' }))
     .input(z.object({ text: z.string() }))
     .output(z.object({ text: z.string(), length: z.number(), appId: z.string() })),
   echoPost: oc
-    .route({ method: 'POST' })
-    .meta({ access: { authentication: 'required' } })
+    .meta(routeMeta({ method: 'POST' }))
+    .meta(accessMeta({ authentication: 'required' }))
     .input(z.object({ text: z.string() }))
     .output(z.object({ text: z.string(), appId: z.string() })),
 };

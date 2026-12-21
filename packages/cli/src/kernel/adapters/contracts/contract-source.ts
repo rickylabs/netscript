@@ -16,7 +16,7 @@ export const CONTRACT_HTTP_METHODS = [
   'PATCH',
   'DELETE',
   'HEAD',
-  'OPTIONS',
+  'QUERY',
 ] as const;
 
 /** HTTP method accepted by `contract add-route`. */
@@ -121,7 +121,7 @@ export function appendContractRoute(
   const leafIndent = `${baseIndent}${'  '.repeat(missingGroups.length)}`;
   const routeLines = [
     `${leafIndent}${leaf}: ${resolvedBuilder}`,
-    `${leafIndent}  .route({ method: '${method}', path: '${escapedPath}' })`,
+    `${leafIndent}  .meta(routeMeta({ method: '${method}', path: '${escapedPath}' }))`,
     `${leafIndent}  .input(${input})`,
     `${leafIndent}  .output(${output}),`,
   ].join('\n');
@@ -132,7 +132,9 @@ export function appendContractRoute(
     entry = `${indent}${missingGroups[i]}: {\n${entry}\n${indent}},`;
   }
 
-  return insertIntoObjectLiteral(source, currentOpen, currentClose, entry);
+  const updated = insertIntoObjectLiteral(source, currentOpen, currentClose, entry);
+  if (isIdentifierDeclaredInSource(source, 'routeMeta')) return updated;
+  return `import { routeMeta } from '@netscript/contracts';\n${updated}`;
 }
 
 /**
@@ -183,9 +185,9 @@ function parseProcedureExpression(
   expr: string,
   qualifiedName: string,
 ): ContractProcedure | undefined {
-  const routeCall = /\.\s*route\s*\(/.exec(expr);
+  const routeCall = /\.\s*(?:meta\s*\(\s*routeMeta|route)\s*\(/.exec(expr);
   if (!routeCall) return undefined;
-  const openParen = expr.indexOf('(', routeCall.index);
+  const openParen = routeCall.index + routeCall[0].length - 1;
   let closeParen: number;
   try {
     closeParen = findMatchingDelimiter(expr, openParen, '(', ')');
@@ -227,7 +229,7 @@ function detectNeighbourBuilder(
 }
 
 function extractRootBuilder(expr: string): string | undefined {
-  if (!/\.\s*route\s*\(/.test(expr)) return undefined;
+  if (!/\.\s*(?:meta\s*\(\s*routeMeta|route)\s*\(/.test(expr)) return undefined;
   const match = expr.match(/^([A-Za-z_$][\w$]*)\s*\./);
   return match?.[1];
 }

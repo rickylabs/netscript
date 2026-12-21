@@ -138,6 +138,7 @@ This example composes an auth-shaped application contribution with the SDK's non
 contribution:
 
 ```ts
+import { routeMeta } from '@netscript/contracts';
 import {
   createLocaleSdkClientContribution,
   defineSdkClientContribution,
@@ -147,7 +148,7 @@ import { oc } from '@orpc/contract';
 import { z } from 'zod';
 
 const accountsContract = {
-  profile: oc.route({ method: 'GET' })
+  profile: oc.meta(routeMeta({ method: 'GET' }))
     .input(z.object({}))
     .output(z.object({ id: z.string(), displayName: z.string() })),
 };
@@ -340,13 +341,13 @@ successful result. On the defined branch, `data` is inferred from the schema reg
 selected `code`; it is neither an open property bag nor `any`.
 
 ```ts
-import { baseContract } from '@netscript/contracts';
+import { routeMeta, baseContract } from '@netscript/contracts';
 import { createServiceClient, safe } from '@netscript/sdk/client';
 import { z } from 'zod';
 
 const usersContract = {
   getById: baseContract
-    .route({ method: 'GET', path: '/users/{id}' })
+    .meta(routeMeta({ method: 'GET', path: '/users/{id}' }))
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string(), name: z.string() })),
 };
@@ -387,7 +388,7 @@ codes through `getErrorHttpStatus(error)` from `@netscript/sdk/client` instead o
 (which returns an integer `100`–`599` or `undefined` on response-less transports and stays
 compatible with oRPC v2). Both HTTP and in-process SDK links also refuse HTTP redirects so
 contributed credentials and trace headers cannot leak across origins. See
-[Handle SDK errors and prepare for oRPC v2](/services-sdk/how-to/handle-sdk-errors/) for
+[Handle SDK errors with oRPC v2](/services-sdk/how-to/handle-sdk-errors/) for
 `getErrorHttpStatus()`, the `X-NetScript-RPC-Protocol` readiness signal, and the redirect guard.
 
 ### Bare promises and the defined-error arm

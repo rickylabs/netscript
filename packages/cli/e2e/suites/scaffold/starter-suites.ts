@@ -91,7 +91,17 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         gates.start,
         'Start the documented Aspire runtime',
         GATE_PHASE.RUNTIME,
-        () => ['deno', 'task', 'aspire:start'],
+        // The assistant selects a hosted model whenever it inherits a provider key.
+        // Unset these only in the Deno task shell that starts its AppHost.
+        () =>
+          suite.starter === 'assistant'
+            ? [
+              'deno',
+              'task',
+              '--eval',
+              'unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_OAUTH_TOKEN OPENAI_API_KEY OPENROUTER_API_KEY && deno task aspire:start',
+            ]
+            : ['deno', 'task', 'aspire:start'],
         (context) => context.project.projectRoot,
       ),
       commandGate(gates.walkthrough, suite.walkthrough, GATE_PHASE.BEHAVIOR, (context) => [

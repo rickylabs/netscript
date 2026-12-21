@@ -35,7 +35,7 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^3.2.0';
 import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
 import { createDefaultTaskExecutor } from '@netscript/plugin-workers-core/executor';
 import { getParentContextFromHeaders } from '@netscript/telemetry/context';

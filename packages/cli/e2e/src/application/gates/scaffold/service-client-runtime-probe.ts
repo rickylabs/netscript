@@ -150,11 +150,11 @@ import { paymentsContract, paymentsQueries } from './payments.ts';
 type UsersListInput = Parameters<typeof usersQueries.list.key>[0];
 type PaymentsListInput = Parameters<typeof paymentsQueries.list.key>[0];
 const usersInput = deriveProcedureInput<UsersListInput>(
-  usersContract.list['~orpc'].inputSchema,
+  usersContract.list['~orpc'].inputSchemas?.[0],
   'users.list',
 );
 const paymentsInput = deriveProcedureInput<PaymentsListInput>(
-  paymentsContract.list['~orpc'].inputSchema,
+  paymentsContract.list['~orpc'].inputSchemas?.[0],
   'payments.list',
 );
 const usersServerKey = usersQueries.list.key(usersInput);

@@ -8,7 +8,8 @@
  *
  * Usage: `<origin> <serviceName> <mode>` where mode is `resolver` or `default`.
  */
-import { os } from '@orpc/server';
+import { routeMeta } from '@netscript/contracts';
+import { os, type as inputType } from '@orpc/server';
 import { createServiceClient } from '../../../src/client/service-client.ts';
 
 interface EchoOutput {
@@ -19,9 +20,11 @@ const [origin, serviceName, mode] = Deno.args;
 Reflect.deleteProperty(globalThis, 'Deno');
 
 const contract = {
-  echo: os.route({ method: 'POST', path: '/echo' }).handler(
-    ({ input }: { input: unknown }): EchoOutput => ({
-      echoed: (input as { readonly message: string }).message,
+  echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).input(
+    inputType<{ readonly message: string }>(),
+  ).handler(
+    ({ input }): EchoOutput => ({
+      echoed: input.message,
     }),
   ),
 };

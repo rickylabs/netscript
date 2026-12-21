@@ -37,7 +37,7 @@ function external(key) {
   // Resolve the declarations used by the examples, including UI types.
   if (
     !pkg ||
-    !/^(preact|zod|@standard-schema\/spec|@orpc\/(shared|client|server|contract|standard-server|tanstack-query))$/
+    !/^(preact|zod|@standard-schema\/spec|@standard-server\/(core|shared)|@orpc\/(shared|client|server|contract|tanstack-query))$/
       .test(pkg)
   ) return;
   const root = npm.get(pkg);
@@ -126,7 +126,8 @@ for (const [, pkg] of bundle.matchAll(/^\/\/ .*?registry\.npmjs\.org\/((?:@[^/]+
 }
 const browser =
   transformSync(bundle, { loader: 'ts', format: 'iife', minify: true, target: 'es2022' }).code;
-if (browser.includes('node:') || browser.includes(Deno.cwd())) {
+// Check quoted module specifiers. The OpenAPI router also uses an object key named node.
+if (/['"`]node:/.test(browser) || browser.includes(Deno.cwd())) {
   throw Error('Non-browser dependency in example');
 }
 function publish(path, source) {

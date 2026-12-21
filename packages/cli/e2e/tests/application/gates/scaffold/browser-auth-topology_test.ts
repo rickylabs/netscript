@@ -3,7 +3,7 @@ import { resolve, toFileUrl } from '@std/path';
 import { MemoryKvAdapter } from '@netscript/kv';
 import { createService } from '@netscript/service';
 import { createAuthServiceAuthenticator } from '@netscript/plugin-auth-core/authenticator';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { implement } from '@orpc/server';
 import { z } from 'zod';
 import type { ContractLike, ServiceClient } from '@netscript/sdk/client';
@@ -15,8 +15,8 @@ import { renderTemplateAssetSync } from '../../../../../src/kernel/adapters/temp
 import { TEMPLATE_KEYS } from '../../../../../src/kernel/assets/manifest.ts';
 
 const contract = {
-  read: baseContract.route({ method: 'GET', path: '/read' })
-    .meta({ access: { authentication: 'required' } }).output(
+  read: baseContract.meta(routeMeta({ method: 'GET', path: '/read' }))
+    .meta(accessMeta({ authentication: 'required' })).output(
       z.object({ accepted: z.boolean() }),
     ),
 };
@@ -222,7 +222,7 @@ Deno.test('generated BFF session distinguishes rejected credentials from an auth
 
 Deno.test('generated BFF public plugin reads accept anonymous calls while guarded defaults remain required', async () => {
   const publicContract = {
-    read: baseContract.route({ method: 'GET', path: '/read' }).output(
+    read: baseContract.meta(routeMeta({ method: 'GET', path: '/read' })).output(
       z.object({ accepted: z.boolean() }),
     ),
   };

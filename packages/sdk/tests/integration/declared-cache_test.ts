@@ -1,11 +1,16 @@
 import { assert, assertEquals } from '@std/assert';
 import { implement, ORPCError } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { createService } from '@netscript/service';
 import { ReadCacheUnavailable } from '@netscript/kv/singleflight';
 import { buildServiceRpcPath } from '@netscript/service/rpc-path';
 import { z } from 'zod';
-import { createServiceClient, isDefinedError, safe } from '../../src/client/mod.ts';
+import {
+  createServiceClient,
+  getErrorHttpStatus,
+  isDefinedError,
+  safe,
+} from '../../src/client/mod.ts';
 import {
   captureInProcessRootSnapshot,
   createInProcessServiceClient,
@@ -13,8 +18,8 @@ import {
 import { resetInProcessRootSnapshotForTest } from '../../src/in-process/root-snapshot.ts';
 
 const contract = {
-  ping: baseContract.route({ method: 'POST', path: '/ping' })
-    .meta({ access: { authentication: 'none' } }).output(z.string()),
+  ping: baseContract.meta(routeMeta({ method: 'POST', path: '/ping' }))
+    .meta(accessMeta({ authentication: 'none' })).output(z.string()),
 };
 const api = implement(contract);
 const serviceName = 'cache';
@@ -50,7 +55,7 @@ Deno.test('read cache outage is a declared SDK error over HTTP and in process', 
         assert(!result.isSuccess && result.error instanceof ORPCError);
         results.push([
           result.error.code,
-          result.error.status,
+          getErrorHttpStatus(result.error),
           isDefinedError(result.error),
           result.error.data,
         ]);

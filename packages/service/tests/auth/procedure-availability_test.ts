@@ -1,7 +1,7 @@
 import { assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import { assertType, type IsExact } from '@std/testing/types';
 import { implement, os } from '@orpc/server';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import {
   createContractAuthorizer,
   createService,
@@ -22,12 +22,14 @@ const authenticator = createStaticCredentialAuthenticator({
 });
 const headers = { authorization: 'Bearer reader' };
 const contract = {
-  current: baseContract.route({ method: 'GET', path: '/v2/items' }).output(SuccessSchema)
-    .meta({ access: { authentication: 'required', authorization: { scopes: ['items:read'] } } }),
-  public: baseContract.route({ method: 'GET', path: '/public' }).output(SuccessSchema)
-    .meta({ access: { authentication: 'none' } }),
-  internal: baseContract.route({ method: 'POST', path: '/internal' }).output(SuccessSchema)
-    .meta({ access: { authentication: 'required', audience: 'internal' } }),
+  current: baseContract.meta(routeMeta({ method: 'GET', path: '/v2/items' })).output(SuccessSchema)
+    .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['items:read'] } })),
+  public: baseContract.meta(routeMeta({ method: 'GET', path: '/public' })).output(SuccessSchema)
+    .meta(accessMeta({ authentication: 'none' })),
+  internal: baseContract.meta(routeMeta({ method: 'POST', path: '/internal' })).output(
+    SuccessSchema,
+  )
+    .meta(accessMeta({ authentication: 'required', audience: 'internal' })),
 };
 const implemented = implement(contract);
 const router = os.router({
@@ -151,7 +153,11 @@ Deno.test('procedure availability: retirement cannot shadow current scopes, publ
       error: 'FORBIDDEN',
       message: 'authz.missing-scope:items:read',
     });
-    const allowed = await app.request(path, { headers });
+    const allowed = await app.request(path, {
+      headers: path.startsWith('/rest/')
+        ? headers
+        : { ...headers, 'X-NetScript-RPC-Protocol': 'orpc-v2' },
+    });
     assertEquals(allowed.status, 200);
     await allowed.body?.cancel();
   }

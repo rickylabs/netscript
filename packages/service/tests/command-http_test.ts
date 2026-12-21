@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { implement, ORPCError, os, ValidationError } from '@orpc/server';
 import { z } from 'zod';
@@ -24,22 +25,22 @@ const note = id.extend({ author: z.int().positive(), text: z.string() });
 type Note = z.infer<typeof note>;
 type Id = z.infer<typeof id>;
 const api = implement({
-  edit: commandBaseContract.route({
+  edit: commandBaseContract.meta(routeMeta({
     method: 'PATCH',
     path: '/notes/{id}',
     inputStructure: 'detailed',
-  })
+  }))
     .errors({ UNKNOWN_AUTHOR: { status: 422, message: 'Unknown author' } })
     .input(
       z.object({ params, body: z.strictObject({ author: z.int().positive(), text: z.string() }) })
         .transform(({ params, body }) => ({ ...params, ...body })),
     ).output(note),
-  remove: commandBaseContract.route({
+  remove: commandBaseContract.meta(routeMeta({
     method: 'DELETE',
     path: '/notes/{id}',
     inputStructure: 'detailed',
     successStatus: 204,
-  })
+  }))
     .input(z.object({ params, body: z.undefined() }).transform(({ params }) => params)).output(
       z.void(),
     ),
@@ -72,7 +73,7 @@ function fixture(auth = true) {
         payload: { id, author, text },
         codec: jsonCodec(note),
       });
-      if (author === 99) throw new ORPCError('UNKNOWN_AUTHOR', { status: 422 });
+      if (author === 99) throw new ORPCError('UNKNOWN_AUTHOR', {});
       if (author === 98) throw new Error('private database message');
       assertEquals(tenant, 'alpha');
       return Promise.resolve({ id, author, text });
@@ -275,23 +276,31 @@ Deno.test('custom context cannot inject a principal, replace HTTP key or shadow 
 Deno.test('validationStatus affects OpenAPI input only, preserves native envelopes and business and output errors', async () => {
   for (const validationStatus of [undefined, 400, 422] as const) {
     const router = {
-      echo: os.route({ method: 'POST', path: '/echo' }).input(
+      echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).input(
         z.union([z.string(), z.array(z.string())]),
       ).handler(({ input }) => input),
-      business: os.route({ method: 'POST', path: '/business' }).handler(() => {
+      chained: os.meta(routeMeta({ method: 'POST', path: '/chained' }))
+        .input(z.object({ id: z.string() }))
+        .input(z.object({ page: z.number() }))
+        .handler(({ input }) => input),
+      domain: os.meta(routeMeta({ method: 'POST', path: '/domain' })).handler(() => {
+        throw new ORPCError('VALIDATION_ERROR', { message: 'domain validation' });
+      }),
+      business: os.meta(routeMeta({ method: 'POST', path: '/business' })).handler(() => {
         throw new ORPCError('BAD_REQUEST', { message: 'domain' });
       }),
-      nested: os.route({ method: 'POST', path: '/nested' }).input(z.string()).handler(() => {
-        const issues = [{ message: 'rejected' }];
-        throw new ORPCError('BAD_REQUEST', {
-          message: 'nested domain rule',
-          data: { issues },
-          cause: new ValidationError({ message: 'rejected', issues, data: 'other' }),
-        });
-      }),
-      output: os.route({ method: 'POST', path: '/output' }).output(z.string().min(2)).handler(() =>
-        ''
+      nested: os.meta(routeMeta({ method: 'POST', path: '/nested' })).input(z.string()).handler(
+        () => {
+          const issues = [{ message: 'rejected' }];
+          throw new ORPCError('BAD_REQUEST', {
+            message: 'nested domain rule',
+            data: { issues },
+            cause: new ValidationError({ message: 'rejected', issues, invalidData: 'other' }),
+          });
+        },
       ),
+      output: os.meta(routeMeta({ method: 'POST', path: '/output' })).output(z.string().min(2))
+        .handler(() => ''),
     };
     const app = createService(router, { name: 'validation' }).withRPC({
       validationStatus,
@@ -300,7 +309,10 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
     const post = async (path: string, body: string) => {
       const response = await app.request('/api/' + path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          ...(path.startsWith('rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+          'content-type': 'application/json',
+        },
         body,
       });
       return { status: response.status, body: await response.json() };
@@ -313,8 +325,18 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
       if (validationStatus) assertEquals(result.body, { code: 'VALIDATION_ERROR' });
       else assertEquals(result.body.code, 'BAD_REQUEST');
     }
+    const chained = await post('chained', '{"id":"a","page":"invalid"}');
+    assertEquals(chained.status, validationStatus ?? 400);
+    if (validationStatus) assertEquals(chained.body, { code: 'VALIDATION_ERROR' });
+    else assertEquals(chained.body.code, 'BAD_REQUEST');
     const rpc = await post('rpc/echo', '{"json":false}');
     assertEquals([rpc.status, rpc.body.json.code], [400, 'BAD_REQUEST']);
+    const domain = await post('domain', '{}');
+    assertEquals([domain.status, domain.body.code, domain.body.message], [
+      422,
+      'VALIDATION_ERROR',
+      'domain validation',
+    ]);
     const business = await post('business', '{}');
     assertEquals([business.status, business.body.code, business.body.message], [
       400,
@@ -358,7 +380,8 @@ Deno.test('HTTP disconnect aborts the command, a connected server deadline yield
       },
     });
     const route = implement({
-      cancel: commandBaseContract.route({ method: 'POST', path: '/cancel' }).input(id).output(id),
+      cancel: commandBaseContract.meta(routeMeta({ method: 'POST', path: '/cancel' })).input(id)
+        .output(id),
     }).$context<ServiceHandlerContext>();
     const app = createService({
       cancel: route.cancel.handler(
@@ -379,7 +402,10 @@ Deno.test('HTTP disconnect aborts the command, a connected server deadline yield
       const result = fetch('http://127.0.0.1:' + server.addr.port + '/api/cancel', {
         method: 'POST',
         body: '{"id":1}',
-        headers: { 'content-type': 'application/json', 'idempotency-key': 'request-key-0001' },
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': 'request-key-0001',
+        },
         signal: controller.signal,
       }).catch((error: unknown) => error);
       await Promise.race([

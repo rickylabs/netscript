@@ -9,7 +9,7 @@ next: { label: "6 · Deploy", href: "/tutorials/workspace/06-deploy/" }
 # Protect routes with authz
 
 In this chapter you guard the `workspace` service's member list. You declare the members procedure
-once with `baseContract.route(...).meta({ access: ... })`, so its HTTP method, path, input and output
+once with `baseContract.meta(routeMeta(...)).meta(accessMeta(...))`, so its HTTP method, path, input and output
 schemas and authorization requirements live on the contract value that the service and its clients
 share. `createContractAuthorizer()` turns that declaration into the service builder's
 `.withAuthn()` / `.withAuthz()` middleware, and the route **fails closed**: no credential returns
@@ -73,7 +73,7 @@ placeholder; the default service REST mount adds `/api` at runtime.
 ```ts
 // contracts/versions/v1/workspace.contract.ts
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, routeMeta, baseContract } from '@netscript/contracts';
 import { z } from 'zod';
 
 const MembersInput = z.object({
@@ -99,13 +99,11 @@ const MembersOutput = z.object({
 
 export const WorkspaceContractV1 = {
   members: baseContract
-    .route({ method: 'GET', path: '/workspace/{workspace}/members' })
-    .meta({
-      access: {
-        authentication: 'required',
-        authorization: { scopes: ['workspace:read'] },
-      },
-    })
+    .meta(routeMeta({ method: 'GET', path: '/workspace/{workspace}/members' }))
+    .meta(accessMeta({
+      authentication: 'required',
+      authorization: { scopes: ['workspace:read'] },
+    }))
     .input(MembersInput)
     .output(MembersOutput),
 };
@@ -113,7 +111,7 @@ export const WorkspaceContractV1 = {
 export const WorkspaceV1 = implement(WorkspaceContractV1);
 ```
 
-The `.meta({ access: ... })` block is the guard's source of truth. It uses the
+The `.meta(accessMeta(...))` block is the guard's source of truth. It uses the
 `NetScriptProcedureMeta.access` vocabulary: `authentication` is `none`, `optional` or `required`, and
 `authorization` may declare readonly `scopes` and `roles`. There is no separate path-policy map to
 keep in sync with the route.
@@ -121,7 +119,7 @@ keep in sync with the route.
 {{ comp.apiTable({
   caption: "@netscript/contracts — procedure access metadata",
   rows: [
-    { name: ".meta({ access })", type: "NetScriptProcedureMeta", desc: "Stores access policy on the procedure that owns the route and schemas." },
+    { name: ".meta(accessMeta(access))", type: "NetScriptProcedureMeta", desc: "Stores access policy on the procedure that owns the route and schemas." },
     { name: "authentication", type: "'none' | 'optional' | 'required'", desc: "Declares whether the operation is public, optional-auth, or authenticated." },
     { name: "authorization.scopes", type: "readonly string[]", desc: "Every declared scope must be present on the authenticated Principal." },
     { name: "authorization.roles", type: "readonly string[]", desc: "Every declared role must be present on the authenticated Principal." }
@@ -419,7 +417,7 @@ The typed SDK calls and the Step 4 app handler verify the service policy through
 return typed member data:
 
 - [ ] `contracts/versions/v1/workspace.contract.ts` exports `WorkspaceContractV1` with typed input,
-      output, and `.meta({ access: ... })` requiring `workspace:read`.
+      output, and `.meta(accessMeta(...))` requiring `workspace:read`.
 - [ ] `services/workspace/src/auth.ts` defines the authenticator and constructs the authorizer from
       `WorkspaceContractV1`.
 - [ ] The `workspace` service implements `WorkspaceV1.members`, calls `.withRPC()`, and applies

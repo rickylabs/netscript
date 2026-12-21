@@ -34,6 +34,7 @@ async function status(path: string, token?: string): Promise<number> {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      ...(path.includes('/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     body: path.includes('/rpc/') ? '{"json":{}}' : '{}',

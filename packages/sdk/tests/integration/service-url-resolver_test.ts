@@ -1,6 +1,7 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { createORPCClient } from '@orpc/client';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { createService } from '../../../service/mod.ts';
 import { createHttpClientLink } from '../../src/client/http-client-link.ts';
 import { createServiceClient } from '../../src/client/service-client.ts';
@@ -26,7 +27,9 @@ interface ChildResult {
 
 function createRouter() {
   return {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).input(
+      inputType<{ message: string }>(),
+    ).handler(
       ({ input }: { input: unknown }): EchoOutput => ({
         echoed: (input as { readonly message: string }).message,
       }),

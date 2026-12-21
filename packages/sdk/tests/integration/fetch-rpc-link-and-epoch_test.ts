@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { AsyncIteratorClass, withEventMeta } from '@orpc/client';
 import { os } from '@orpc/server';
@@ -5,10 +6,10 @@ import { defineSdkClientContribution } from '../../src/client/sdk-client-contrib
 import type { PreparedSdkClientCall } from '../../src/internal/client-contributions/adapter-ports.ts';
 import { createPreparedOutboundHeadersPort } from '../../src/internal/client-contributions/prepared-call.ts';
 import {
-  createStableV1ClientLink,
-  type StableV1ResolvedEpoch,
-  type StableV1TransportContext,
-} from '../../src/internal/client-contributions/stable-v1-adapter.ts';
+  createOrpcClientLink,
+  type OrpcResolvedEpoch,
+  type OrpcTransportContext,
+} from '../../src/internal/client-contributions/orpc-adapter.ts';
 import { createTracedRpcFetch } from '../../src/internal/fetch-rpc-link.ts';
 import { resolveTransportPolicy } from '../../src/internal/transport-policy.ts';
 import type { ClientLinkPort } from '../../src/ports/client-link-factory.ts';
@@ -16,7 +17,7 @@ import type { SdkClientTransportDescriptor } from '../../src/ports/sdk-client-co
 
 function createContract() {
   return {
-    echo: os.route({ method: 'POST', path: '/echo' }).handler(
+    echo: os.meta(routeMeta({ method: 'POST', path: '/echo' })).handler(
       ({ input }: { input: unknown }) => input,
     ),
   };
@@ -121,13 +122,13 @@ Deno.test('createTracedRpcFetch preserves init.headers for string and URL inputs
   ]);
 });
 
-Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins retries, and re-resolves on reconnect', async () => {
+Deno.test('createOrpcClientLink resolveEpoch resolves before prepare, pins retries, and re-resolves on reconnect', async () => {
   const contract = createContract();
   const transportPolicy = resolveTransportPolicy(contract);
 
   // 1. Throwing resolveEpoch fails before contribution preparation runs.
   let prepareCallsBeforeFailure = 0;
-  const failBeforePrepare = createStableV1ClientLink({
+  const failBeforePrepare = createOrpcClientLink({
     transportPolicy,
     preparation: createPreparedOutboundHeadersPort([
       defineSdkClientContribution()({
@@ -166,7 +167,7 @@ Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins r
   const makeUnaryLink = (
     target: 'app-1' | 'app-2',
     failFirst: boolean,
-  ): ClientLinkPort<StableV1TransportContext<object>, PreparedSdkClientCall<object>> => ({
+  ): ClientLinkPort<OrpcTransportContext<object>, PreparedSdkClientCall<object>> => ({
     call(_path, input, options) {
       callsByTarget.push({
         target,
@@ -187,7 +188,7 @@ Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins r
     'app-2': makeUnaryLink('app-2', false),
   };
 
-  const retryClientLink = createStableV1ClientLink({
+  const retryClientLink = createOrpcClientLink({
     transportPolicy,
     preparation: createPreparedOutboundHeadersPort([
       defineSdkClientContribution()({
@@ -203,7 +204,7 @@ Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins r
         },
       }),
     ]),
-    resolveEpoch: (): StableV1ResolvedEpoch => ({
+    resolveEpoch: (): OrpcResolvedEpoch => ({
       transport: Object.freeze({
         kind: 'http' as const,
         origin: new URL('https://orders.in-process.localhost'),
@@ -249,7 +250,7 @@ Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins r
 
   const streamLinks: Record<
     'app-1' | 'app-2',
-    ClientLinkPort<StableV1TransportContext<object>, PreparedSdkClientCall<object>>
+    ClientLinkPort<OrpcTransportContext<object>, PreparedSdkClientCall<object>>
   > = {
     'app-1': {
       call(_path, _input, options) {
@@ -304,7 +305,7 @@ Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins r
     },
   };
 
-  const streamClientLink = createStableV1ClientLink({
+  const streamClientLink = createOrpcClientLink({
     transportPolicy,
     preparation: createPreparedOutboundHeadersPort([
       defineSdkClientContribution()({
@@ -319,7 +320,7 @@ Deno.test('createStableV1ClientLink resolveEpoch resolves before prepare, pins r
         },
       }),
     ]),
-    resolveEpoch: (): StableV1ResolvedEpoch => ({
+    resolveEpoch: (): OrpcResolvedEpoch => ({
       transport: Object.freeze({
         kind: 'http' as const,
         origin: new URL('https://orders.in-process.localhost'),
@@ -389,7 +390,7 @@ Deno.test('createTracedRpcFetch preserves init.signal and init.cache when SDK co
   v2Controller.abort(new Error('v2-cancelled'));
   assertEquals(captured[0].signal?.aborted, true);
 
-  // 2. oRPC v1 Request call without context.signal must omit `signal` key on init so adapters can
+  // 2. A Request call without context.signal must omit `signal` key on init so adapters can
   //    fall back to `request.signal` without seeing `{ signal: undefined }`.
   const reqController = new AbortController();
   await tracedFetch(
@@ -424,7 +425,7 @@ Deno.test('createTracedRpcFetch preserves init.signal and init.cache when SDK co
   assertEquals(captured[2].signal, ctxController.signal);
 });
 
-Deno.test('createStableV1ClientLink with zero contributions re-resolves target on real shared RPCLink stream reconnect', async () => {
+Deno.test('createOrpcClientLink with zero contributions re-resolves target on real shared RPCLink stream reconnect', async () => {
   const { createFetchRpcClientLink } = await import('../../src/internal/fetch-rpc-link.ts');
   const contract = createContract();
   const transportPolicy = resolveTransportPolicy(contract);
@@ -432,11 +433,11 @@ Deno.test('createStableV1ClientLink with zero contributions re-resolves target o
 
   const firstStream = [
     'event: message\nid: ev-1\ndata: {"json":{"app":"app-1","seq":1}}\n\n',
-    'event: error\ndata: {"json":{"defined":false,"code":"INTERNAL_SERVER_ERROR","status":500,"message":"drop"}}\n\n',
+    'event: error\ndata: {"json":{"defined":false,"code":"INTERNAL_SERVER_ERROR","message":"drop"}}\n\n',
   ].join('');
   const secondStream = [
     'event: message\nid: ev-2\ndata: {"json":{"app":"app-2","seq":2}}\n\n',
-    'event: done\ndata: {"json":null}\n\n',
+    'event: close\ndata: {"json":null}\n\n',
   ].join('');
 
   const observed: Array<{ readonly app: string; readonly lastEventId: string | null }> = [];
@@ -471,10 +472,10 @@ Deno.test('createStableV1ClientLink with zero contributions re-resolves target o
     'app-2': makeSharedLink('app-2', secondStream),
   };
 
-  const clientLink = createStableV1ClientLink({
+  const clientLink = createOrpcClientLink({
     transportPolicy,
     preparation: createPreparedOutboundHeadersPort([]),
-    resolveEpoch: (): StableV1ResolvedEpoch => {
+    resolveEpoch: (): OrpcResolvedEpoch => {
       resolveEpochCount += 1;
       return {
         transport: Object.freeze({

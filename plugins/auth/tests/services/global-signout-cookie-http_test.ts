@@ -34,6 +34,7 @@ for (const transport of transports) {
     const response = await fetch(`${service.baseUrl}${transport.path}`, {
       method: 'POST',
       headers: {
+        ...(transport.rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
         'content-type': 'application/json',
         'x-forwarded-proto': 'https',
         cookie: `__Host-ns_session=${caller.id}`,
@@ -86,6 +87,7 @@ for (const transport of transports) {
       const response = await fetch(`${service.baseUrl}${transport.path}`, {
         method: 'POST',
         headers: {
+          ...(transport.rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
           'content-type': 'application/json',
           'x-forwarded-proto': 'https',
           authorization: `Bearer ${caller.id}`,

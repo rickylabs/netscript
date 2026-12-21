@@ -71,6 +71,7 @@ Deno.test('direct RPC and REST retain standalone service context and server span
           authorization: 'Bearer alice',
           'content-type': 'application/json',
         });
+        if (isRpc) headers.set('X-NetScript-RPC-Protocol', 'orpc-v2');
         if (propagated) headers.set('traceparent', '00-' + traceId + '-' + parent + '-01');
         const input = { id: 'direct' };
         const body = JSON.stringify(isRpc ? { json: input } : input);

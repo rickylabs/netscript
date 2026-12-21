@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { implement } from '@orpc/server';
-import { baseContract, SuccessSchema } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta, SuccessSchema } from '@netscript/contracts';
 import { createContractAuthorizer, createService, type ServiceApp } from '../../mod.ts';
 import {
   type ContractPolicyContract,
@@ -15,7 +15,7 @@ import {
 
 /**
  * Route-precedence regressions: oRPC selects a static OpenAPI route over a parameter route over a
- * wildcard, and matches the undecoded pathname. Authorization must reach the procedure oRPC
+ * wildcard, and normalizes encoded unreserved characters. Authorization must reach the procedure oRPC
  * actually executes, whatever order the contract declares the overlapping procedures in.
  */
 
@@ -49,8 +49,8 @@ const SCENARIOS: readonly Scenario[] = [
     probes: [
       { path: '/api/items/admin', reaches: 'internal-static' },
       { path: '/api/items/42', reaches: 'public-param' },
-      // Undecoded `%61dmin` is not the static segment `admin`: oRPC runs the parameter route.
-      { path: '/api/items/%61dmin', reaches: 'public-param' },
+      // The v2 matcher normalizes encoded unreserved characters before lookup.
+      { path: '/api/items/%61dmin', reaches: 'internal-static' },
     ],
   },
   {
@@ -62,8 +62,8 @@ const SCENARIOS: readonly Scenario[] = [
     probes: [
       { path: '/api/items/public', reaches: 'public-static' },
       { path: '/api/items/42', reaches: 'internal-param' },
-      // Decoding would select the public static route; oRPC runs the internal parameter route.
-      { path: '/api/items/p%75blic', reaches: 'internal-param' },
+      // The normalized path runs the static procedure.
+      { path: '/api/items/p%75blic', reaches: 'public-static' },
     ],
   },
   {
@@ -75,8 +75,8 @@ const SCENARIOS: readonly Scenario[] = [
     probes: [
       { path: '/api/files/admin/keys', reaches: 'internal-static' },
       { path: '/api/files/a/b/c', reaches: 'public-wildcard' },
-      // Undecoded `%61dmin` misses the static route, so oRPC runs the public wildcard.
-      { path: '/api/files/%61dmin/keys', reaches: 'public-wildcard' },
+      // Encoded unreserved characters resolve to the same static procedure.
+      { path: '/api/files/%61dmin/keys', reaches: 'internal-static' },
     ],
   },
   {
@@ -108,9 +108,11 @@ interface Harness {
 }
 
 function procedureFor(spec: RouteSpec, unmarkedPublic: boolean) {
-  const route = baseContract.route({ method: spec.method, path: spec.path }).output(SuccessSchema);
-  if (spec.kind === 'internal') return route.meta({ access: { audience: 'internal' } });
-  return unmarkedPublic ? route : route.meta({ access: { authentication: 'none' } });
+  const route = baseContract.meta(routeMeta({ method: spec.method, path: spec.path })).output(
+    SuccessSchema,
+  );
+  if (spec.kind === 'internal') return route.meta(accessMeta({ audience: 'internal' }));
+  return unmarkedPublic ? route : route.meta(accessMeta({ authentication: 'none' }));
 }
 
 function harness(
@@ -222,14 +224,18 @@ for (const scenario of SCENARIOS) {
 Deno.test('same-route procedures with different access are rejected at construction', () => {
   // oRPC would pick between these by router key order, which the contract cannot see.
   const ambiguous = {
-    open: baseContract.route({ method: 'POST', path: '/jobs/{id}' }).output(SuccessSchema)
-      .meta({ access: { authentication: 'none' } }),
-    sealed: baseContract.route({ method: 'POST', path: '/jobs/{jobId}' }).output(SuccessSchema)
-      .meta({ access: { audience: 'internal' } }),
+    open: baseContract.meta(routeMeta({ method: 'POST', path: '/jobs/{id}' })).output(SuccessSchema)
+      .meta(accessMeta({ authentication: 'none' })),
+    sealed: baseContract.meta(routeMeta({ method: 'POST', path: '/jobs/{jobId}' })).output(
+      SuccessSchema,
+    )
+      .meta(accessMeta({ audience: 'internal' })),
   };
   const consistent = {
-    a: baseContract.route({ method: 'POST', path: '/jobs/{id}' }).output(SuccessSchema),
-    b: baseContract.route({ method: 'POST', path: '/jobs/{jobId}' }).output(SuccessSchema),
+    a: baseContract.meta(routeMeta({ method: 'POST', path: '/jobs/{id}' })).output(SuccessSchema),
+    b: baseContract.meta(routeMeta({ method: 'POST', path: '/jobs/{jobId}' })).output(
+      SuccessSchema,
+    ),
   };
 
   for (const factory of Object.values(AUTHORIZERS)) {
@@ -308,75 +314,49 @@ Deno.test('raw routes resolve by the path Hono dispatches and cannot shadow defa
   assertEquals(served, 2);
 });
 
-Deno.test('a raw route never overrides the procedure oRPC actually dispatches', async () => {
+Deno.test('a raw route overlapping a normalized procedure fails at registration', async () => {
   const secret = await createInstallationSecret(new Uint8Array(32).fill(9));
-  const credential = await deriveInternalCredential(secret, SERVICE);
-  // The undecoded segment `%70ublic` is a distinct oRPC route from the raw route's `public`, so
-  // the declarations do not overlap, yet Hono decodes `/api/items/%70ublic` to the raw route.
+  // In v2 the encoded route and the raw route resolve to the same path.
   const contract = {
-    sync: baseContract.route({ method: 'POST', path: '/items/%70ublic' }).output(SuccessSchema)
-      .meta({ access: { audience: 'internal' } }),
+    sync: baseContract.meta(routeMeta({ method: 'POST', path: '/items/%70ublic' })).output(
+      SuccessSchema,
+    )
+      .meta(accessMeta({ audience: 'internal' })),
   };
   const executed: string[] = [];
   const implemented = implement(contract);
-  const app = createService(
-    implemented.router({
-      sync: implemented.sync.handler(() => {
-        executed.push('internal');
-        return { success: true };
-      }),
-    }),
-    { name: SERVICE },
-  )
-    .withRPC()
-    .withAuthn({
-      authenticator: createCompositeAuthenticator([
-        createInternalCredentialAuthenticator({ secret, service: SERVICE }),
-        createStaticCredentialAuthenticator({
-          credentials: { [USER_TOKEN]: { subject: 'user:alice' } },
+  assertThrows(
+    () =>
+      createService(
+        implemented.router({
+          sync: implemented.sync.handler(() => {
+            executed.push('internal');
+            return { success: true };
+          }),
         }),
-      ]),
-    })
-    .withAuthz({
-      authorizer: createContractAuthorizer(contract, {
-        rawRoutes: [{ path: '/api/items/public', authentication: 'required' }],
-      }),
-    })
-    .route('all', '/api/items/public', () => {
-      executed.push('raw');
-      return new Response('raw');
-    })
-    .build();
-
-  const cases = [
-    // oRPC dispatches the encoded POST to the internal procedure: its policy governs.
-    ['POST', '/api/items/%70ublic', undefined, 401, []],
-    ['POST', '/api/items/%70ublic', USER_TOKEN, 403, []],
-    ['POST', '/api/items/%70ublic', credential, 200, ['internal']],
-    // oRPC serves no GET there, so Hono dispatches to the raw route: the raw policy governs.
-    ['GET', '/api/items/%70ublic', undefined, 401, []],
-    ['GET', '/api/items/%70ublic', USER_TOKEN, 200, ['raw']],
-    // The genuine raw path keeps the raw-route behaviour.
-    ['POST', '/api/items/public', undefined, 401, []],
-    ['POST', '/api/items/public', USER_TOKEN, 200, ['raw']],
-  ] as const;
-
-  for (const [method, path, bearer, status, ran] of cases) {
-    executed.length = 0;
-    const response = await app.request(path, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
-      },
-      ...(method === 'POST' ? { body: '{}' } : {}),
-    });
-    await response.body?.cancel();
-    const label = bearer === USER_TOKEN ? 'session' : bearer ? 'credential' : 'anonymous';
-    assertEquals(
-      { status: response.status, executed: [...executed] },
-      { status, executed: [...ran] },
-      `${method} ${path} as ${label}`,
-    );
-  }
+        { name: SERVICE },
+      )
+        .withRPC()
+        .withAuthn({
+          authenticator: createCompositeAuthenticator([
+            createInternalCredentialAuthenticator({ secret, service: SERVICE }),
+            createStaticCredentialAuthenticator({
+              credentials: { [USER_TOKEN]: { subject: 'user:alice' } },
+            }),
+          ]),
+        })
+        .withAuthz({
+          authorizer: createContractAuthorizer(contract, {
+            rawRoutes: [{ path: '/api/items/public', authentication: 'required' }],
+          }),
+        })
+        .route('all', '/api/items/public', () => {
+          executed.push('raw');
+          return new Response('raw');
+        })
+        .build(),
+    Error,
+    'raw route overlaps the contract projection: /api/items/public',
+  );
+  assertEquals(executed, []);
 });

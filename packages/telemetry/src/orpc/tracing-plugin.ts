@@ -7,19 +7,14 @@
  * @module
  */
 
-// Keep oRPC's open-ended peer on the API 1.9-compatible SDK line in the published graph.
+// Pin oRPC's instrumentation peer in the published graph.
 import '@opentelemetry/instrumentation';
 import { type Span, SpanStatusCode, trace } from '@opentelemetry/api';
-import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/otel';
+import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/opentelemetry';
 import type { Attributes, AttributeValue } from '../application/mod.ts';
 import { hasActiveGlobalTracerProvider } from '../adapters/otel/tracer-state.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
-import {
-  installCompactTracing,
-  installFetchScope,
-  scopeOrpcTracing,
-  withVerboseDetail,
-} from './compact-tracing.ts';
+import { installCompactTracing, scopeOrpcTracing, withVerboseDetail } from './compact-tracing.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
   attachRootHandlerInterceptor,
@@ -140,6 +135,8 @@ function getOrCreateInstrumentation(
   config?: ORPCInstrumentationConfig,
 ): ORPCInstrumentation {
   sharedInstrumentation ??= new ORPCInstrumentation(config);
+  // A service can be built after the host replaces its global tracer provider.
+  sharedInstrumentation.setTracerProvider(trace.getTracerProvider());
   return sharedInstrumentation;
 }
 
@@ -161,7 +158,7 @@ export function registerORPCInstrumentation(
 /**
  * TracingPlugin for oRPC handlers.
  *
- * The plugin delegates span creation and lifecycle to `@orpc/otel`
+ * The plugin delegates span creation and lifecycle to `@orpc/opentelemetry`
  * `ORPCInstrumentation`. Its interceptors only enrich the active upstream span:
  * - `rpc.system`: Always "orpc"
  * - `rpc.service`: The service name
@@ -203,9 +200,9 @@ export class TracingPlugin {
   readonly name: string = 'netscript-tracing';
 
   /**
-   * Plugin order - run early to set attributes before other processing.
+   * Wrap the built-in tracing interceptor in the selected detail scope.
    */
-  order = 1000;
+  readonly after: readonly string[] = ['~tracing'];
 
   /**
    * Create an oRPC tracing plugin.
@@ -231,27 +228,20 @@ export class TracingPlugin {
       hasActiveGlobalTracerProvider();
   }
 
-  /** Bind the request's trace detail through Fetch response construction. */
-  initRuntimeAdapter(options: unknown): void {
-    installFetchScope(
-      options,
-      this.options.traceDetail === 'compact',
-      () => this.#isTracingActive(),
-    );
-  }
-
   /**
    * Initialize the plugin by registering upstream instrumentation and adding
    * NetScript attribute interceptors to the handler options.
    */
-  init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
+  init<T extends object>(options: T): T {
+    const handlerOptions: GenericHandlerOptions = options;
     if (this.options.traceDetail === 'compact') {
-      return installCompactTracing(
+      installCompactTracing(
         handlerOptions,
         this.options.serviceName,
         this.options.attributePrefix,
         () => this.#isTracingActive(),
       );
+      return options;
     }
     let instrumentationEnabled = false;
     const ensureInstrumentationEnabled = (): void => {
@@ -272,6 +262,11 @@ export class TracingPlugin {
     const { serviceName, recordInputKeys, maxInputKeys, attributePrefix } = this.options;
     const errorStatusMap = this.errorStatusMap;
 
+    handlerOptions.routingInterceptors ??= [];
+    handlerOptions.routingInterceptors.unshift(({ next }) => {
+      if (this.#isTracingActive()) ensureInstrumentationEnabled();
+      return withVerboseDetail(next);
+    });
     attachRootHandlerInterceptor(handlerOptions, (options) => {
       if (!this.#isTracingActive()) {
         return options.next();
@@ -370,7 +365,7 @@ export class TracingPlugin {
       })();
     });
 
-    return handlerOptions;
+    return options;
   }
 }
 

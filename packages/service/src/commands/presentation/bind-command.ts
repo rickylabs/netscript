@@ -52,7 +52,7 @@ function propagateCancellation(signal?: AbortSignal): never {
   ) {
     throw signal.reason;
   }
-  throw new ORPCError('GATEWAY_TIMEOUT', { status: 504 });
+  throw new ORPCError('GATEWAY_TIMEOUT');
 }
 
 function commandFailure<Errors>(
@@ -77,8 +77,7 @@ function commandFailure<Errors>(
   }
   if (
     error instanceof ORPCError && (error.defined ||
-      (procedure && Object.hasOwn(procedure['~orpc'].errorMap, error.code) &&
-        Reflect.get(procedure['~orpc'].errorMap, error.code)?.status === error.status))
+      (procedure && Object.hasOwn(procedure['~orpc'].errorMap, error.code)))
   ) throw error;
   throw new ORPCError('INTERNAL_SERVER_ERROR');
 }

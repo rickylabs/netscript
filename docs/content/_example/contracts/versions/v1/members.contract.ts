@@ -5,7 +5,7 @@
  */
 
 import { implement } from '@orpc/server';
-import { baseContract } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
 import { createCrudContract } from '@netscript/contracts/crud';
 import { z } from 'zod';
 import { MemberCreateInput, MemberSchema, MemberUpdateInput } from '@database/zod';
@@ -71,11 +71,11 @@ const demoCrud = createCrudContract({
 // .meta() drops CRUD's phantom __netscriptSchemas and narrowed ~orpc schema types.
 // Restore those unchanged input/output refinements after changing only access metadata.
 export const MembersCrudContractV1 = {
-  list: demoCrud.list.meta({ access: { authentication: 'none' } }) as typeof demoCrud.list,
-  getById: demoCrud.getById.meta({ access: { authentication: 'none' } }) as typeof demoCrud.getById,
-  create: demoCrud.create.meta({ access: { authentication: 'none' } }) as typeof demoCrud.create,
-  update: demoCrud.update.meta({ access: { authentication: 'none' } }) as typeof demoCrud.update,
-  delete: demoCrud.delete.meta({ access: { authentication: 'none' } }) as typeof demoCrud.delete,
+  list: demoCrud.list.meta(accessMeta({ authentication: 'none' })) as typeof demoCrud.list,
+  getById: demoCrud.getById.meta(accessMeta({ authentication: 'none' })) as typeof demoCrud.getById,
+  create: demoCrud.create.meta(accessMeta({ authentication: 'none' })) as typeof demoCrud.create,
+  update: demoCrud.update.meta(accessMeta({ authentication: 'none' })) as typeof demoCrud.update,
+  delete: demoCrud.delete.meta(accessMeta({ authentication: 'none' })) as typeof demoCrud.delete,
 };
 
 /**
@@ -88,25 +88,25 @@ export const MembersContractV1 = {
   // Access metadata describes guarded posture. An explicit service-wide public opt-out
   // skips those guards: session returns 200 with authenticated: false without a principal.
   session: baseContract
-    .route({ method: 'POST', path: '/members/session' })
-    .meta({ access: { authentication: 'required' } })
+    .meta(routeMeta({ method: 'POST', path: '/members/session' }))
+    .meta(accessMeta({ authentication: 'required' }))
     .output(z.object({ authenticated: z.boolean() })),
   health: {
     check: baseContract
-      .route({ method: 'GET', path: '/members/health' })
-      .meta({ access: { authentication: 'none' } })
+      .meta(routeMeta({ method: 'GET', path: '/members/health' }))
+      .meta(accessMeta({ authentication: 'none' }))
       .output(MembersHealthSchemaV1),
   },
   ...MembersCrudContractV1,
   invite: baseContract
-    .route({ method: 'POST', path: '/members/invitations' })
-    .meta({ access: { authentication: 'required', authorization: { roles: ['admin'] } } })
+    .meta(routeMeta({ method: 'POST', path: '/members/invitations' }))
+    .meta(accessMeta({ authentication: 'required', authorization: { roles: ['admin'] } }))
     .errors({ ALREADY_MEMBER: { status: 409, data: z.object({ name: z.string() }) } })
     .input(z.object({ email: z.email() }))
     .output(z.object({ id: z.string(), email: z.email() })),
   getById: baseContract
-    .route({ method: 'GET', path: '/members/{id}' })
-    .meta({ access: { authentication: 'none' } })
+    .meta(routeMeta({ method: 'GET', path: '/members/{id}' }))
+    .meta(accessMeta({ authentication: 'none' }))
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ id: z.string(), name: z.string(), email: z.string() })),
 };

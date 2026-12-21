@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse, assertRejects, assertThrows } from '@std/assert';
-import { os } from '@orpc/server';
+import { os, type as inputType } from '@orpc/server';
 import { createLocaleSdkClientContribution } from '../src/client/locale-contribution.ts';
 import { defineSdkClientContribution } from '../src/client/sdk-client-contribution.ts';
 import { SdkClientContributionError } from '../src/client/errors.ts';
@@ -12,7 +12,7 @@ import {
 import type { SdkClientLogicalCall } from '../src/internal/client-contributions/adapter-ports.ts';
 
 const contract = {
-  echo: os.handler(({ input }: { input: unknown }) => input),
+  echo: os.input(inputType<unknown>()).handler(({ input }: { input: unknown }) => input),
 };
 
 function logicalCall(

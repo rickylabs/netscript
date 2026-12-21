@@ -61,6 +61,7 @@ export async function checkGeneratedAuthCase(
     case GATE.BEHAVIOR_AUTH_RPC_UNAUTHENTICATED:
       await probeExchange([context.authUrl], '/api/rpc/v1/auth/signout', {
         method: 'POST',
+        headers: { 'X-NetScript-RPC-Protocol': 'orpc-v2' },
         expectStatus: 401,
       });
       break;
@@ -81,6 +82,7 @@ export async function checkGeneratedAuthCase(
           redirect: 'manual',
           signal: AbortSignal.timeout(5_000),
           headers: {
+            ...(rpc ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
             authorization: 'Bearer ' + context.caller,
             'content-type': 'application/json',
           },
@@ -115,7 +117,10 @@ async function assertUsers(baseUrl: string, token: string | undefined, expectSta
     await probeExchange([baseUrl], path, {
       method: 'GET',
       expectStatus,
-      headers: token === undefined ? {} : { authorization: 'Bearer ' + token },
+      headers: {
+        ...(path.startsWith('/api/rpc/') ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        ...(token === undefined ? {} : { authorization: 'Bearer ' + token }),
+      },
     });
   }
 }

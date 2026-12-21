@@ -5,9 +5,8 @@ export const reloadRouter: {
   ping: Procedure<
     Record<never, never>,
     Record<never, never>,
-    Schema<unknown, unknown>,
+    Schema<void, unknown>,
     Schema<string, string>,
-    Record<never, never>,
     Record<never, never>
   >;
 } = os.router({

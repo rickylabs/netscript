@@ -1,3 +1,4 @@
+import { routeMeta } from '@netscript/contracts';
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { os } from '@orpc/server';
 import { Hono } from 'hono';
@@ -10,7 +11,7 @@ const CHUNK = 256;
 
 const router = os.router({
   echo: os
-    .route({ method: 'POST', path: '/echo' })
+    .meta(routeMeta({ method: 'POST', path: '/echo' }))
     .input(z.object({ data: z.string() }))
     .output(z.object({ length: z.number() }))
     .handler(({ input }) => ({ length: input.data.length })),
@@ -84,7 +85,10 @@ for (const projection of PROJECTIONS) {
   Deno.test(`body limit accepts a ${projection.name} body under the limit`, async () => {
     const response = await limitedApp().request(projection.path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body: projection.encode('a'.repeat(LIMIT / 2)),
     });
 
@@ -98,6 +102,7 @@ for (const projection of PROJECTIONS) {
     const response = await limitedApp().request(projection.path, {
       method: 'POST',
       headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
         'content-type': 'application/json',
         'content-length': String(new TextEncoder().encode(payload).byteLength),
       },
@@ -113,7 +118,10 @@ for (const projection of PROJECTIONS) {
     const { body, pulledBytes } = countingStream(totalChunks);
     const response = await limitedApp().request(projection.path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+      },
       body,
       duplex: 'half',
     } as RequestInit);
@@ -147,7 +155,11 @@ for (const projection of PROJECTIONS) {
 
     try {
       const url = `${clientOrigin(running.addr.hostname, running.addr.port)}${projection.path}`;
-      const headers = { 'content-type': 'application/json', origin: 'https://app.example' };
+      const headers = {
+        ...(projection.name === 'RPC' ? { 'X-NetScript-RPC-Protocol': 'orpc-v2' } : {}),
+        'content-type': 'application/json',
+        origin: 'https://app.example',
+      };
 
       const under = await fetch(url, {
         method: 'POST',
@@ -252,7 +264,10 @@ Deno.test('body limit runs after authentication so anonymous callers get 401 fir
 
   const authenticated = await app.request('/api/echo', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: 'Bearer token' },
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer token',
+    },
     body: oversized,
   });
   assertEquals(authenticated.status, 413);

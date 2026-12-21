@@ -335,10 +335,10 @@ const authenticator = createStaticCredentialAuthenticator({
 });
 
 // OrdersContractV1 declares procedure-local metadata such as:
-// .meta({ access: {
+// .meta(accessMeta({
 //   authentication: 'required',
 //   authorization: { scopes: ['orders:read'], roles: ['service'] },
-// } })
+// }))
 const authorizer = createContractAuthorizer(OrdersContractV1);
 
 const running = await createService(router, { name: 'orders', version: '1.0.0' })

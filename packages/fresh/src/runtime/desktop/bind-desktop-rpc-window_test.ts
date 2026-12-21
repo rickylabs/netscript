@@ -1,5 +1,5 @@
 import { assertEquals, assertInstanceOf, assertRejects, assertThrows } from '@std/assert';
-import { ORPCError, os } from '@orpc/server';
+import { ORPCError, os, type as inputType } from '@orpc/server';
 import { createDesktopServiceClient } from '@netscript/sdk/desktop';
 import type { DESKTOP_BIND_OPERATIONS } from '@netscript/sdk/desktop';
 import { bindDesktopRpcWindow } from './bind-desktop-rpc-window.ts';
@@ -164,7 +164,7 @@ Deno.test('Desktop binding rejects an empty custom binding name before registrat
 Deno.test('Fresh binding round-trips typed strings and Uint8Array then closes once', async () => {
   const window = new TestDesktopWindow();
   const router = os.router({
-    echo: os.handler(({ input }) => ({ value: String(input) })),
+    echo: os.input(inputType<string>()).handler(({ input }) => ({ value: String(input) })),
     bytes: os.handler(() => new Uint8Array([8, 4, 2, 1])),
   });
   const binding = bindDesktopRpcWindow({
@@ -244,7 +244,8 @@ Deno.test('procedure failures cross the Fresh binding as typed oRPC errors', asy
   assertInstanceOf(error, Error);
   assertInstanceOf(error, ORPCError);
   assertEquals(error.message, 'desktop procedure failed');
-  assertEquals(error.name, 'Error');
+  assertEquals(error.name, 'ORPCError');
+  assertEquals(error.code, 'BAD_REQUEST');
   assertEquals(typeof error.stack, 'string');
   await binding.close();
 });
