@@ -1,4 +1,4 @@
-/* Numbered tabs with a separate key for each label. */
+/* Numbered tabs. */
 @scope ([data-form-tabs='keys']) to ([data-form-tabs]) {
   :scope :is([data-scope='tabs'][data-part='list'], .ns-toggle-group[data-scope='toggle-group']:not([data-variant='segmented']), .ns-toggle-group[data-variant='segmented'] > [data-part='track']) {
     display: flex;
@@ -50,7 +50,7 @@
 
   :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true']) {
     background: var(--ns-primary-subtle);
-    color: var(--ns-primary-text);
+    color: var(--ns-fg);
   }
 
   :scope :is([data-scope='tabs'][data-part='trigger'], .ns-toggle-group[data-scope] .ns-toggle[data-scope='toggle'][data-part='root']):is([data-state='active'], [data-selected='true'])::before {

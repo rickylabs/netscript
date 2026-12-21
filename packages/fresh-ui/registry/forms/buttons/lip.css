@@ -1,4 +1,4 @@
-/* A thick lower edge. A press takes it away. */
+/* The lower edge disappears on press. */
 @scope ([data-form-buttons='lip']) to ([data-form-buttons]) {
   :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
     --ns-btn-lip: var(--ns-border-strong);
@@ -16,7 +16,7 @@
   :scope .ns-btn[data-size][data-variant='secondary'] {
     --ns-btn-lip: var(--ns-primary-text);
     background: var(--ns-primary-subtle);
-    color: var(--ns-primary-text);
+    color: color-mix(in oklab, var(--ns-primary-text) 68%, var(--ns-fg));
   }
 
   :scope .ns-btn[data-size][data-variant='primary'] {

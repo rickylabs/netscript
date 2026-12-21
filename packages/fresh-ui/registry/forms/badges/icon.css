@@ -1,17 +1,9 @@
-/* The sign of the state stands in a round field before the words. */
+/* A round status icon before the label. */
 @scope ([data-form-badges='icon']) to ([data-form-badges]) {
-  :scope .ns-badge[data-scope='badge'][data-variant] {
-    --ns-badge-mark: var(--ns-tone);
-  }
-
-  :scope .ns-badge[data-scope='badge'][data-variant]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='muted']) {
-    --ns-badge-mark: var(--ns-tone-text);
-  }
-
   :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) {
     border-color: transparent;
     background: var(--ns-tone-subtle);
-    color: var(--ns-tone-text);
+    color: color-mix(in oklab, var(--ns-tone-text) 80%, var(--ns-fg));
   }
 
   :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']):not([data-emphasis='outline'])[data-variant='muted'] {

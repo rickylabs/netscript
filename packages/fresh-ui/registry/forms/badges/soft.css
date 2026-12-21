@@ -3,7 +3,7 @@
   :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']) {
     border-color: transparent;
     background: var(--ns-tone-subtle);
-    color: var(--ns-tone-text);
+    color: color-mix(in oklab, var(--ns-tone-text) 80%, var(--ns-fg));
   }
 
   :scope .ns-badge[data-scope='badge'][data-variant]:not([data-emphasis='strong']):not([data-emphasis='outline'])[data-variant='muted'] {

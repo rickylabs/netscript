@@ -1,4 +1,4 @@
-/* Plain buttons for work with the keyboard. `data-shortcut` shows the key of a button. */
+/* Show keyboard shortcuts on the buttons. */
 @scope ([data-form-buttons='keys']) to ([data-form-buttons]) {
   :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
     font-family: var(--ns-font-label, var(--ns-font-mono));
@@ -14,11 +14,11 @@
   }
 
   :scope .ns-btn[data-size][data-variant='secondary'] {
-    color: var(--ns-primary-text);
+    color: color-mix(in oklab, var(--ns-primary-text) 68%, var(--ns-fg));
   }
 
   :scope .ns-btn[data-size][data-variant='destructive'] {
-    color: var(--ns-destructive-text);
+    color: color-mix(in oklab, var(--ns-destructive-text) 68%, var(--ns-fg));
   }
 
   :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']):hover:not(:disabled):not([aria-disabled='true']) {

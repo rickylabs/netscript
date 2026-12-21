@@ -1256,3 +1256,26 @@ test('dark notices and selected tab counts retain readable text', async ({ page 
     expect(violations, theme).toEqual([]);
   }
 });
+
+test('tinted labels and pressed actions stay readable on NS One', async ({ page }) => {
+  await page.goto(
+    'assets/fresh-ui/screens/?component=components&theme=ns-one&buttons=soft&badges=icon&tabs=keys',
+  );
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(root).toHaveAttribute('data-preset', 'ns-one');
+  await expect(root).toHaveAttribute('data-form-buttons', 'soft');
+  const action = page.locator('.shop-grid .ns-btn[data-variant="destructive"]:enabled').first();
+  await expect(action).toBeVisible();
+  const check = () =>
+    new AxeBuilder({ page }).include('.shop-grid').withRules(['color-contrast']).analyze();
+  expect((await check()).violations).toEqual([]);
+  await action.hover();
+  await page.mouse.down();
+  try {
+    expect((await check()).violations).toEqual([]);
+  } finally {
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+});

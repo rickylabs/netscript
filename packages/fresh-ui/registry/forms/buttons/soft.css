@@ -15,13 +15,13 @@
   :scope .ns-btn[data-size][data-variant='secondary'] {
     --ns-btn-fill: var(--ns-primary-subtle);
     background: var(--ns-btn-fill);
-    color: var(--ns-primary-text);
+    color: color-mix(in oklab, var(--ns-primary-text) 68%, var(--ns-fg));
   }
 
   :scope .ns-btn[data-size][data-variant='destructive'] {
     --ns-btn-fill: var(--ns-destructive-subtle);
     background: var(--ns-btn-fill);
-    color: var(--ns-destructive-text);
+    color: color-mix(in oklab, var(--ns-destructive-text) 68%, var(--ns-fg));
   }
 
   :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary'], [data-variant='destructive']):hover:not(:disabled):not([aria-disabled='true']) {

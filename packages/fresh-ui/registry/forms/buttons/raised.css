@@ -1,4 +1,4 @@
-/* Lies above the page: a fine edge, a soft shadow and light on the upper edge of a filled button. */
+/* A shadow below and a highlight above. */
 @scope ([data-form-buttons='raised']) to ([data-form-buttons]) {
   :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
     border-color: color-mix(in srgb, var(--ns-fg) 14%, transparent);
@@ -12,7 +12,7 @@
   }
 
   :scope .ns-btn[data-size][data-variant='secondary'] {
-    color: var(--ns-primary-text);
+    color: color-mix(in oklab, var(--ns-primary-text) 68%, var(--ns-fg));
   }
 
   :scope .ns-btn[data-size]:is([data-variant='outline'], [data-variant='secondary']):hover:not(:disabled):not([aria-disabled='true']) {

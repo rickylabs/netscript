@@ -1,4 +1,4 @@
-/* Only the line: the page shows through every button but the main one. */
+/* Outline secondary actions. */
 @scope ([data-form-buttons='outline']) to ([data-form-buttons]) {
   :scope .ns-btn[data-size]:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
     box-shadow: none;
@@ -12,12 +12,12 @@
   }
 
   :scope .ns-btn[data-size][data-variant='secondary'] {
-    color: var(--ns-primary-text);
+    color: color-mix(in oklab, var(--ns-primary-text) 68%, var(--ns-fg));
     border-color: var(--ns-primary-text);
   }
 
   :scope .ns-btn[data-size][data-variant='destructive'] {
-    color: var(--ns-destructive-text);
+    color: color-mix(in oklab, var(--ns-destructive-text) 68%, var(--ns-fg));
     border-color: var(--ns-destructive-text);
   }
 
