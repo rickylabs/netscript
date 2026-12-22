@@ -1,10 +1,15 @@
 import type { TriggerId } from './ids.ts';
 import type { TriggersErrorCode } from './constants.ts';
 
+/** Terminal trigger event status persisted alongside a settled idempotency key. */
+export type TriggerIdempotencyTerminalStatus = 'completed' | 'dlq' | 'deferred';
+
 /** Options for constructing a `TriggerDeduplicatedError`. */
 export type TriggerDeduplicatedErrorOptions = Readonly<{
   /** Whether the duplicate key was already completed rather than actively leased. */
   alreadyCompleted?: boolean;
+  /** Terminal status recorded when the key settled (`'completed' | 'dlq' | 'deferred'`). */
+  terminalStatus?: TriggerIdempotencyTerminalStatus;
 }>;
 
 /** Constructor options for `TriggersError`. */
@@ -117,6 +122,9 @@ export class TriggerDeduplicatedError extends TriggersError {
   /** Whether the key has already completed (`false` indicates an active in-flight lease). */
   readonly alreadyCompleted?: boolean;
 
+  /** Terminal status recorded when the duplicate key settled (`'completed' | 'dlq' | 'deferred'`). */
+  readonly terminalStatus?: TriggerIdempotencyTerminalStatus;
+
   /** Create an error for a duplicate idempotency key. */
   constructor(idempotencyKey: string, options?: TriggerDeduplicatedErrorOptions) {
     super(`Trigger event deduplicated: ${idempotencyKey}`, {
@@ -126,6 +134,7 @@ export class TriggerDeduplicatedError extends TriggersError {
     this.name = 'TriggerDeduplicatedError';
     this.idempotencyKey = idempotencyKey;
     this.alreadyCompleted = options?.alreadyCompleted;
+    this.terminalStatus = options?.terminalStatus;
   }
 }
 

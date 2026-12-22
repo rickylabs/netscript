@@ -20,11 +20,17 @@ export type TriggerRecoveryLoopOptions = Readonly<{
   signal: AbortSignal;
   intervalMs: number;
   periodic: boolean;
+  /** Optional sink invoked when a sweep pass fails (transient storage errors do not abort the loop). */
+  onSweepError?: (error: unknown) => void;
 }>;
+
+function isRecoverableStatus(status: TriggerEvent['status']): boolean {
+  return status === 'pending' || status === 'in-flight';
+}
 
 /** Sweep pending/in-flight events once, reclaiming any whose prior lease expired. */
 export async function sweepPendingTriggerEvents(
-  options: Omit<TriggerRecoveryLoopOptions, 'intervalMs' | 'periodic'>,
+  options: Omit<TriggerRecoveryLoopOptions, 'intervalMs' | 'periodic' | 'onSweepError'>,
 ): Promise<void> {
   if (options.definitions.size === 0 || options.signal.aborted) {
     return;
@@ -42,22 +48,29 @@ export async function sweepPendingTriggerEvents(
     if (options.signal.aborted) return;
     const definition = options.definitions.get(event.triggerId);
     if (definition === undefined || options.activeEventIds.has(event.id)) return;
+    const latest = await options.eventStore.load(event.id);
+    if (latest === undefined || !isRecoverableStatus(latest.status)) return;
     try {
-      const result = await options.process(event, definition);
-      await options.eventStore.updateStatus(event.id, result.status, {
+      const result = await options.process(latest, definition);
+      await options.eventStore.updateStatus(latest.id, result.status, {
         actionsDispatched: result.actionsDispatched,
         recovered: true,
       });
-      await publishRecoveredEvent(options, event, result.status);
+      await publishRecoveredEvent(options, latest, result.status);
     } catch (error) {
       if (options.signal.aborted) return;
       if (error instanceof TriggerDeduplicatedError) {
-        if (error.alreadyCompleted === true) {
-          await options.eventStore.updateStatus(event.id, 'completed', {
+        if (error.alreadyCompleted !== false) {
+          const current = await options.eventStore.load(latest.id);
+          if (current === undefined || !isRecoverableStatus(current.status)) {
+            return;
+          }
+          const settledStatus = error.terminalStatus ?? 'completed';
+          await options.eventStore.updateStatus(latest.id, settledStatus, {
             deduplicated: true,
             idempotencyKey: error.idempotencyKey,
           });
-          await publishRecoveredEvent(options, event, 'completed');
+          await publishRecoveredEvent(options, latest, settledStatus);
         }
         // If alreadyCompleted is false, another process or a not-yet-expired lease
         // holds the key; leave the event pending until the lease completes or expires.
@@ -66,10 +79,10 @@ export async function sweepPendingTriggerEvents(
       if (error instanceof TriggersError && error.code === 'TRIGGER_VALIDATION_FAILED') {
         return;
       }
-      await options.eventStore.updateStatus(event.id, 'failed', {
+      await options.eventStore.updateStatus(latest.id, 'failed', {
         error: error instanceof Error ? error.message : String(error),
       });
-      await publishRecoveredEvent(options, event, 'failed');
+      await publishRecoveredEvent(options, latest, 'failed');
     }
   }));
 }
@@ -79,7 +92,12 @@ export async function runTriggerRecoveryLoop(
   options: TriggerRecoveryLoopOptions,
 ): Promise<void> {
   while (!options.signal.aborted) {
-    await sweepPendingTriggerEvents(options);
+    try {
+      await sweepPendingTriggerEvents(options);
+    } catch (error) {
+      if (options.signal.aborted) return;
+      options.onSweepError?.(error);
+    }
     if (!options.periodic) return;
     try {
       await sleepWithAbort(options.intervalMs, options.signal);

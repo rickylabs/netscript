@@ -26,6 +26,7 @@ import type {
 } from '@netscript/plugin-triggers-core/ports';
 import {
   createTriggerProcessor,
+  type LoggerPort,
   runTriggerRecoveryLoop,
 } from '@netscript/plugin-triggers-core/runtime';
 import {
@@ -80,26 +81,18 @@ export type RuntimeTriggerProcessorOptions = Readonly<{
   activeClaimTtlMs?: number;
   /** Interval in milliseconds for sweeping uncompleted pending/in-flight events (`0` disables). */
   recoverySweepIntervalMs?: number;
+  /** Optional structured logger for runtime processor and recovery sweep diagnostics. */
+  logger?: LoggerPort;
 }>;
 
 const TRIGGER_CONCURRENCY_ENV = 'TRIGGER_CONCURRENCY';
 
 function resolveTriggerConcurrencyLimit(explicit: number | undefined): number {
-  if (explicit !== undefined) {
-    if (!Number.isInteger(explicit) || explicit < 1) {
-      throw TriggersError.validationFailed('Trigger concurrency must be a positive integer.');
-    }
-    return explicit;
-  }
-  const raw = Deno.env.get(TRIGGER_CONCURRENCY_ENV)?.trim();
-  if (!raw) {
-    return DEFAULT_TRIGGER_CONCURRENCY_LIMIT;
-  }
-  const parsed = Number(raw);
+  const raw = explicit === undefined ? Deno.env.get(TRIGGER_CONCURRENCY_ENV)?.trim() : undefined;
+  const parsed = explicit ?? (raw ? Number(raw) : DEFAULT_TRIGGER_CONCURRENCY_LIMIT);
   if (!Number.isInteger(parsed) || parsed < 1) {
-    throw TriggersError.validationFailed(
-      `${TRIGGER_CONCURRENCY_ENV} must be a positive integer, got "${raw}".`,
-    );
+    const label = explicit === undefined ? `${TRIGGER_CONCURRENCY_ENV} ("${raw}")` : 'concurrency';
+    throw TriggersError.validationFailed(`Trigger ${label} must be a positive integer.`);
   }
   return parsed;
 }
@@ -129,6 +122,7 @@ export async function createRuntimeTriggerProcessor(
       await dispatchTriggerAction(action, event, definition, queue, deferScheduler);
     },
     eventSubscription: options.eventSubscription,
+    logger: options.logger,
     now: options.clock === undefined ? undefined : () => options.clock?.now() ?? new Date(),
     defaultConcurrencyLimit,
   });
@@ -149,6 +143,7 @@ export async function createRuntimeTriggerProcessor(
     })),
     options.eventSubscription,
     options.recoverySweepIntervalMs,
+    options.logger,
   );
 }
 
@@ -205,6 +200,7 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
     eventStore?: TriggerEventStorePort,
     eventSubscription?: TriggerEventSubscriptionPort,
     recoverySweepIntervalMs?: number,
+    logger?: LoggerPort,
   ) {
     this.#processor = processor;
     this.#scheduler = scheduler;
@@ -217,9 +213,10 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
     }).catch((error) => {
       if (!this.#controller.signal.aborted) this.#runError = error;
     });
+    const logSweep = (eventName: string, error: unknown): void => {
+      logger?.warn(eventName, { error: error instanceof Error ? error.message : String(error) });
+    };
     const sweepIntervalMs = recoverySweepIntervalMs ?? DEFAULT_TRIGGER_RECOVERY_SWEEP_INTERVAL_MS;
-    // When an injected test clock is supplied without an explicit sweep interval,
-    // run only the startup recovery pass so synchronous test clocks cannot spin.
     const periodicSweep = clock === undefined || recoverySweepIntervalMs !== undefined;
     this.#sweepRun = this.#eventStore !== undefined && sweepIntervalMs > 0
       ? runTriggerRecoveryLoop({
@@ -232,8 +229,9 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
         signal: this.#controller.signal,
         intervalMs: sweepIntervalMs,
         periodic: periodicSweep,
+        onSweepError: (error) => logSweep('trigger.recovery.sweep_failed', error),
       }).catch((error) => {
-        if (!this.#controller.signal.aborted) this.#runError = error;
+        if (!this.#controller.signal.aborted) logSweep('trigger.recovery.loop_failed', error);
       })
       : Promise.resolve();
   }
@@ -254,8 +252,23 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
 
   async stop(options?: TriggerProcessorStopOptions): Promise<void> {
     this.#controller.abort();
-    await Promise.all([this.#run, this.#sweepRun]);
-    await this.#processor.stop(options);
+    const drainTimeoutMs = options?.drainTimeoutMs;
+    const stopAll = Promise.allSettled([this.#run, this.#sweepRun, this.#processor.stop(options)]);
+    if (drainTimeoutMs === undefined) {
+      await stopAll;
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        stopAll,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, drainTimeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   async #replay(record: TriggerDeferRecord): Promise<void> {

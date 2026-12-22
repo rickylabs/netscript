@@ -16,6 +16,7 @@ import {
   type TriggerEventId,
   type TriggerEventStatus,
   type TriggerId,
+  type TriggerIdempotencyTerminalStatus,
   type TriggerKind,
   type TriggerPayload,
 } from '@netscript/plugin-triggers-core/domain';
@@ -213,6 +214,13 @@ export function createDrizzlePostgresTriggerEventStore(
   };
 }
 
+function toTerminalStatus(state: unknown): TriggerIdempotencyTerminalStatus | undefined {
+  if (state === 'completed' || state === 'dlq' || state === 'deferred') {
+    return state;
+  }
+  return undefined;
+}
+
 /** Create a typed Drizzle PostgreSQL 18 `TriggerIdempotencyPort` over `ns_triggers.trigger_idempotency`. */
 export function createDrizzlePostgresTriggerIdempotency(
   space: TriggersPostgresSpaceHandle,
@@ -220,6 +228,7 @@ export function createDrizzlePostgresTriggerIdempotency(
 ): DrizzlePostgresTriggerIdempotency {
   const activeClaimTtlMs = options.activeClaimTtlMs ?? DEFAULT_ACTIVE_CLAIM_TTL_MS;
   const nowFn = options.now ?? (() => new Date());
+  const ownedTokens = new Map<string, string>();
 
   return {
     activeClaimTtlMs,
@@ -249,6 +258,7 @@ export function createDrizzlePostgresTriggerIdempotency(
       const key = `${input.event.triggerId}:${source}:${rawKey}`;
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
+      const token = crypto.randomUUID();
 
       const inserted = await space.execute((drizzleDb) =>
         drizzleDb
@@ -256,6 +266,7 @@ export function createDrizzlePostgresTriggerIdempotency(
           .values({
             key,
             state: 'claimed',
+            ownerToken: token,
             expiresAt,
             createdAt: now,
             updatedAt: now,
@@ -264,6 +275,7 @@ export function createDrizzlePostgresTriggerIdempotency(
             target: triggerIdempotency.key,
             set: {
               state: 'claimed',
+              ownerToken: token,
               expiresAt,
               updatedAt: now,
             },
@@ -273,6 +285,7 @@ export function createDrizzlePostgresTriggerIdempotency(
       );
 
       if (inserted.length === 1) {
+        ownedTokens.set(key, token);
         return { claimed: true, key, source };
       }
 
@@ -284,41 +297,78 @@ export function createDrizzlePostgresTriggerIdempotency(
           .limit(1)
       );
       const existing = existingRows[0];
-      const alreadyCompleted = existing?.state === 'completed' &&
-        (!(existing.expiresAt instanceof Date) || existing.expiresAt.getTime() > now.getTime());
-      return { claimed: false, key, source, alreadyCompleted };
+      const terminalStatus = toTerminalStatus(existing?.state);
+      const alreadyCompleted = terminalStatus !== undefined &&
+        (!(existing?.expiresAt instanceof Date) || existing.expiresAt.getTime() > now.getTime());
+      return alreadyCompleted
+        ? { claimed: false, key, source, alreadyCompleted: true, terminalStatus }
+        : { claimed: false, key, source, alreadyCompleted: false };
     },
 
-    async markCompleted(key: string, ttlMs: number): Promise<void> {
+    async markCompleted(
+      key: string,
+      ttlMs: number,
+      terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+    ): Promise<void> {
+      const token = ownedTokens.get(key);
+      ownedTokens.delete(key);
+      if (token === undefined) {
+        return;
+      }
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + ttlMs);
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .update(triggerIdempotency)
-          .set({ state: 'completed', expiresAt, updatedAt: now })
-          .where(eq(triggerIdempotency.key, key));
+          .set({ state: terminalStatus, ownerToken: null, expiresAt, updatedAt: now })
+          .where(and(
+            eq(triggerIdempotency.key, key),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ));
       });
     },
 
     async release(key: string): Promise<void> {
+      const token = ownedTokens.get(key);
+      ownedTokens.delete(key);
+      if (token === undefined) {
+        return;
+      }
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .delete(triggerIdempotency)
-          .where(and(eq(triggerIdempotency.key, key), eq(triggerIdempotency.state, 'claimed')));
+          .where(and(
+            eq(triggerIdempotency.key, key),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ));
       });
     },
 
     async renew(key: string): Promise<boolean> {
+      const token = ownedTokens.get(key);
+      if (token === undefined) {
+        return false;
+      }
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
       const updated = await space.execute((drizzleDb) =>
         drizzleDb
           .update(triggerIdempotency)
           .set({ expiresAt, updatedAt: now })
-          .where(and(eq(triggerIdempotency.key, key), eq(triggerIdempotency.state, 'claimed')))
+          .where(and(
+            eq(triggerIdempotency.key, key),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ))
           .returning({ key: triggerIdempotency.key })
       );
-      return updated.length === 1;
+      if (updated.length !== 1) {
+        ownedTokens.delete(key);
+        return false;
+      }
+      return true;
     },
   };
 }

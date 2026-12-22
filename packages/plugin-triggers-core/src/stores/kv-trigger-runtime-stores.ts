@@ -6,6 +6,7 @@ import {
   type TriggerEvent,
   type TriggerEventId,
   type TriggerEventStatus,
+  type TriggerIdempotencyTerminalStatus,
 } from '../domain/mod.ts';
 import type {
   TriggerDlqEntry,
@@ -126,6 +127,7 @@ type ActiveClaimRecord = Readonly<{
 type CompletedClaimRecord = Readonly<{
   completedAt: string;
   expiresAt?: number;
+  terminalStatus?: TriggerIdempotencyTerminalStatus;
 }>;
 
 /** KV-backed three-tier idempotency store with renewable active leases. */
@@ -160,7 +162,12 @@ export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
 
     const completedEntry = await this.#kv.get<CompletedClaimRecord>(completedKey);
     if (isLiveRecord(completedEntry?.value, nowMs)) {
-      return { ...resolved, claimed: false, alreadyCompleted: true };
+      return {
+        ...resolved,
+        claimed: false,
+        alreadyCompleted: true,
+        terminalStatus: completedEntry?.value.terminalStatus ?? 'completed',
+      };
     }
 
     const activeEntry = await this.#kv.get<ActiveClaimRecord>(activeKey);
@@ -191,7 +198,14 @@ export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
     }
     const racedCompleted = await this.#kv.get<CompletedClaimRecord>(completedKey);
     const alreadyCompleted = isLiveRecord(racedCompleted?.value, this.#now().getTime());
-    return { ...resolved, claimed: false, alreadyCompleted };
+    return alreadyCompleted
+      ? {
+        ...resolved,
+        claimed: false,
+        alreadyCompleted: true,
+        terminalStatus: racedCompleted?.value.terminalStatus ?? 'completed',
+      }
+      : { ...resolved, claimed: false, alreadyCompleted: false };
   }
 
   /** Extend an owned active claim lease while the handler is running. */
@@ -223,12 +237,25 @@ export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
     return result.ok;
   }
 
-  /** Mark an idempotency key as completed for the supplied TTL. */
-  async markCompleted(key: string, ttlMs: number): Promise<void> {
+  /** Mark an owned idempotency key as settled for the supplied TTL without clobbering a newer lease. */
+  async markCompleted(
+    key: string,
+    ttlMs: number,
+    terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+  ): Promise<void> {
+    const token = this.#ownedTokens.get(key);
     this.#ownedTokens.delete(key);
+    const activeKey = this.#activeKey(key);
+    const activeEntry = await this.#kv.get<ActiveClaimRecord>(activeKey);
+    if (
+      activeEntry?.value && activeEntry.value.token !== undefined &&
+      activeEntry.value.token !== token
+    ) {
+      return;
+    }
     const now = this.#now();
     const nowMs = now.getTime();
-    const mutations: AtomicMutation[] = [{ type: 'delete', key: this.#activeKey(key) }];
+    const mutations: AtomicMutation[] = [{ type: 'delete', key: activeKey }];
     mutations.push(
       ttlMs > 0
         ? {
@@ -237,12 +264,16 @@ export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
           value: {
             completedAt: now.toISOString(),
             expiresAt: nowMs + ttlMs,
+            terminalStatus,
           } satisfies CompletedClaimRecord,
           expireIn: ttlMs,
         }
         : { type: 'delete', key: this.#completedKey(key) },
     );
-    await requireAtomic(this.#kv)([], mutations);
+    await requireAtomic(this.#kv)(
+      [{ key: activeKey, versionstamp: activeEntry?.versionstamp ?? null }],
+      mutations,
+    );
   }
 
   /** Release an owned active idempotency claim without disturbing a newer lease holder. */
@@ -358,7 +389,21 @@ function requireAtomic(kv: KvStore): NonNullable<KvStore['atomic']> {
   if (!kv.atomic) {
     throw new Error('Trigger KV runtime store requires atomic compare-and-swap support.');
   }
-  return kv.atomic.bind(kv);
+  const atomic = kv.atomic.bind(kv);
+  return async (checks, mutations) => {
+    for (let attempt = 1;; attempt += 1) {
+      try {
+        return await atomic(checks, mutations);
+      } catch (error) {
+        const isLocked = error instanceof Error &&
+          error.message.toLowerCase().includes('database is locked');
+        if (!isLocked || attempt >= 5) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, attempt * 10));
+      }
+    }
+  };
 }
 
 function matchesEvent(event: TriggerEvent, options: TriggerEventListOptions): boolean {

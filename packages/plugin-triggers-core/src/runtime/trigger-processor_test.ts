@@ -283,6 +283,141 @@ Deno.test('TriggerProcessor renews active idempotency leases while a handler run
   }
 });
 
+Deno.test('TriggerProcessor keeps renewing active leases during stop() drain so peers cannot double-run', async () => {
+  await using kv = new MemoryKvAdapter();
+  const idempotency = new KvTriggerIdempotencyStore({ kv, activeTtlMs: 120 });
+  const peerIdempotency = new KvTriggerIdempotencyStore({ kv, activeTtlMs: 120 });
+  const processor = new TriggerProcessor({
+    idempotency,
+    dlq: new MemoryDlq(),
+    leaseRenewalIntervalMs: 30,
+  });
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const event = webhookEvent({ idempotencyKey: 'drain-renew-1' });
+  const definition = defineWebhook(
+    async () => {
+      started.resolve();
+      await release.promise;
+      return [];
+    },
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+
+  const running = processor.process(event, definition);
+  await started.promise;
+  const stopping = processor.stop();
+  // Wait longer than activeTtlMs while stop() is actively draining the handler.
+  await new Promise((resolve) => setTimeout(resolve, 210));
+  const peerClaimedDuringDrain = (await peerIdempotency.resolveKey({ event })).claimed;
+  release.resolve();
+  const result = await running;
+  await stopping;
+
+  assertEquals(result.status, 'completed');
+  assertEquals(peerClaimedDuringDrain, false);
+});
+
+Deno.test('TriggerProcessor continues renewing leases after a transient renew() rejection', async () => {
+  let renewAttempts = 0;
+  let leaseExpiresAt = Date.now() + 120;
+  const idempotency: TriggerIdempotencyPort = {
+    activeClaimTtlMs: 120,
+    resolveKey(input) {
+      if (Date.now() < leaseExpiresAt && renewAttempts > 0) {
+        return Promise.resolve({
+          claimed: false,
+          key: input.event.idempotencyKey ?? 'k',
+          source: 'caller',
+          alreadyCompleted: false,
+        });
+      }
+      leaseExpiresAt = Date.now() + 120;
+      return Promise.resolve({
+        claimed: true,
+        key: input.event.idempotencyKey ?? 'k',
+        source: 'caller',
+      });
+    },
+    renew() {
+      renewAttempts += 1;
+      if (renewAttempts === 1) {
+        return Promise.reject(new Error('transient-store-hiccup'));
+      }
+      leaseExpiresAt = Date.now() + 120;
+      return Promise.resolve(true);
+    },
+    markCompleted: () => Promise.resolve(),
+    release: () => Promise.resolve(),
+  };
+
+  const processor = new TriggerProcessor({
+    idempotency,
+    dlq: new MemoryDlq(),
+    leaseRenewalIntervalMs: 30,
+  });
+  const event = webhookEvent({ idempotencyKey: 'transient-renew-1' });
+  const definition = defineWebhook(
+    async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      return [];
+    },
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+
+  try {
+    const result = await processor.process(event, definition);
+    assertEquals(result.status, 'completed');
+    assertEquals(renewAttempts >= 3, true);
+    assertEquals(Date.now() < leaseExpiresAt, true);
+  } finally {
+    await processor.stop();
+  }
+});
+
+Deno.test('TriggerProcessor does not emit trigger:started for deduplicated events and preserves dlq terminalStatus', async () => {
+  await using kv = new MemoryKvAdapter();
+  const idempotency = new KvTriggerIdempotencyStore({ kv });
+  const published: string[] = [];
+  const processor = new TriggerProcessor({
+    idempotency,
+    dlq: new MemoryDlq(),
+    eventSubscription: {
+      publish: (msg) => {
+        published.push(msg.type);
+        return Promise.resolve();
+      },
+      subscribe: () => (async function* () {})(),
+    },
+  });
+  const event = webhookEvent({ idempotencyKey: 'dlq-status-1' });
+  const definition = defineWebhook(
+    () => Promise.reject(TriggersError.nonRetryable('permanent failure')),
+    { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+  );
+
+  try {
+    const first = await processor.process(event, definition);
+    assertEquals(first.status, 'dlq');
+    assertEquals(published, ['trigger:started']);
+
+    let duplicateError: unknown;
+    try {
+      await processor.process(event, definition);
+    } catch (error) {
+      duplicateError = error;
+    }
+    assertEquals(duplicateError instanceof TriggerDeduplicatedError, true);
+    const dedup = duplicateError as TriggerDeduplicatedError;
+    assertEquals(dedup.alreadyCompleted, true);
+    assertEquals(dedup.terminalStatus, 'dlq');
+    // Deduplicated call must not publish a second trigger:started event.
+    assertEquals(published, ['trigger:started']);
+  } finally {
+    await processor.stop();
+  }
+});
+
 class MemoryIdempotency implements TriggerIdempotencyPort {
   readonly completed: string[] = [];
   readonly released: string[] = [];

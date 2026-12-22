@@ -1,4 +1,7 @@
-import { DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS } from '../domain/mod.ts';
+import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
+  type TriggerIdempotencyTerminalStatus,
+} from '../domain/mod.ts';
 import type {
   TriggerIdempotencyClaim,
   TriggerIdempotencyKeyInput,
@@ -6,10 +9,14 @@ import type {
 } from '../ports/mod.ts';
 
 type LeaseEntry = Readonly<{ expiresAt: number }>;
+type CompletedLeaseEntry = Readonly<{
+  expiresAt: number;
+  terminalStatus: TriggerIdempotencyTerminalStatus;
+}>;
 
 /** In-memory idempotency store with caller/header/hash key precedence and renewable leases. */
 export class MemoryTriggerIdempotencyStore implements TriggerIdempotencyPort {
-  readonly #completed = new Map<string, LeaseEntry>();
+  readonly #completed = new Map<string, CompletedLeaseEntry>();
   readonly #active = new Map<string, LeaseEntry>();
   readonly #now: () => Date;
   readonly #activeTtlMs: number;
@@ -28,8 +35,14 @@ export class MemoryTriggerIdempotencyStore implements TriggerIdempotencyPort {
   async resolveKey(input: TriggerIdempotencyKeyInput): Promise<TriggerIdempotencyClaim> {
     const resolved = await resolveKey(input);
     this.#deleteExpired();
-    if (this.#completed.has(resolved.key)) {
-      return { ...resolved, claimed: false, alreadyCompleted: true };
+    const completed = this.#completed.get(resolved.key);
+    if (completed !== undefined) {
+      return {
+        ...resolved,
+        claimed: false,
+        alreadyCompleted: true,
+        terminalStatus: completed.terminalStatus,
+      };
     }
     if (this.#active.has(resolved.key)) {
       return { ...resolved, claimed: false, alreadyCompleted: false };
@@ -46,11 +59,18 @@ export class MemoryTriggerIdempotencyStore implements TriggerIdempotencyPort {
     return Promise.resolve(true);
   }
 
-  /** Mark a key as completed for the TTL window. */
-  markCompleted(key: string, ttlMs: number): Promise<void> {
+  /** Mark a key as settled for the TTL window, recording its terminal status. */
+  markCompleted(
+    key: string,
+    ttlMs: number,
+    terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+  ): Promise<void> {
     this.#active.delete(key);
     if (ttlMs > 0) {
-      this.#completed.set(key, { expiresAt: this.#now().getTime() + ttlMs });
+      this.#completed.set(key, {
+        expiresAt: this.#now().getTime() + ttlMs,
+        terminalStatus,
+      });
     } else {
       this.#completed.delete(key);
     }

@@ -117,12 +117,20 @@ Deno.test('KvTriggerIdempotencyStore reclaims expired active leases and fences s
   const reclaimed = await secondHolder.resolveKey({ event });
   assertEquals(reclaimed.claimed, true);
 
-  // Stale holder's late release/renew must not disturb the new lease holder.
+  // Stale holder's late release/renew/markCompleted must not disturb the new lease holder.
   assertEquals(await firstHolder.renew(initial.key), false);
   await firstHolder.release(initial.key);
+  await firstHolder.markCompleted(initial.key, 60_000, 'completed');
   const stillHeld = await firstHolder.resolveKey({ event });
   assertEquals(stillHeld.claimed, false);
   assertEquals(stillHeld.alreadyCompleted, false);
+
+  // New holder settling as 'dlq' persists terminalStatus across subsequent lookups.
+  await secondHolder.markCompleted(reclaimed.key, 60_000, 'dlq');
+  const settled = await firstHolder.resolveKey({ event });
+  assertEquals(settled.claimed, false);
+  assertEquals(settled.alreadyCompleted, true);
+  assertEquals(settled.terminalStatus, 'dlq');
 });
 
 Deno.test('KvTriggerDlqStore enqueues, lists, filters, and replays entries with MemoryKvAdapter', async () => {

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
   DEFAULT_TRIGGER_BACKOFF_MULTIPLIER,
   DEFAULT_TRIGGER_CIRCUIT_BREAKER_COOLDOWN_MS,
   DEFAULT_TRIGGER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
@@ -13,6 +12,7 @@ import {
   type TriggerContext,
   type TriggerDefinition,
   type TriggerEvent,
+  type TriggerIdempotencyTerminalStatus,
   TriggerKindNotImplementedError,
   type TriggerKnownKind,
   type TriggerRetryPolicy,
@@ -28,6 +28,7 @@ import type {
   TriggerProcessResult,
 } from '../ports/mod.ts';
 import { type LoggerPort, NoopLogger } from './logger.ts';
+import { startTriggerLeaseRenewal } from './trigger-lease-renewal.ts';
 
 type RunnableTriggerDefinition = TriggerDefinition<string, TriggerEvent, TriggerContext>;
 
@@ -132,7 +133,19 @@ export class TriggerProcessor implements TriggerProcessorPort {
       await drain;
       return;
     }
-    await Promise.race([drain, delay(options.drainTimeoutMs)]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        drain,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, options.drainTimeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   async #processTracked(
@@ -144,11 +157,6 @@ export class TriggerProcessor implements TriggerProcessorPort {
       // Pass the same resolved caller policy to the claim, handler and downstream actions.
       event = { ...event, idempotencyKey: definitionKey };
     }
-    await this.#eventSubscription?.publish({
-      type: 'trigger:started',
-      timestamp: this.#now().toISOString(),
-      event,
-    });
     const claim = await this.#idempotency.resolveKey({
       event,
       requestHeaders: event.requestHeaders,
@@ -159,8 +167,16 @@ export class TriggerProcessor implements TriggerProcessorPort {
         eventId: event.id,
         idempotencyKey: claim.key,
       });
-      throw TriggersError.deduplicated(claim.key, { alreadyCompleted: claim.alreadyCompleted });
+      throw TriggersError.deduplicated(claim.key, {
+        alreadyCompleted: claim.alreadyCompleted,
+        terminalStatus: claim.terminalStatus,
+      });
     }
+    await this.#eventSubscription?.publish({
+      type: 'trigger:started',
+      timestamp: this.#now().toISOString(),
+      event,
+    });
     if (claim.source === 'payload-hash') {
       this.#logger.warn('trigger.idempotency.payload_hash_fallback', {
         triggerId: event.triggerId,
@@ -168,7 +184,12 @@ export class TriggerProcessor implements TriggerProcessorPort {
       });
     }
 
-    const stopLeaseRenewal = this.#startLeaseRenewal(claim.key);
+    const stopLeaseRenewal = startTriggerLeaseRenewal({
+      idempotency: this.#idempotency,
+      key: claim.key,
+      intervalMs: this.#leaseRenewalIntervalMs,
+      logger: this.#logger,
+    });
     try {
       const result = await this.#withConcurrency(
         event,
@@ -176,7 +197,13 @@ export class TriggerProcessor implements TriggerProcessorPort {
         () => this.#processWithRetry(event, definition),
       );
       await stopLeaseRenewal();
-      await this.#idempotency.markCompleted(claim.key, resolveDedupTtl(definition));
+      const terminalStatus: TriggerIdempotencyTerminalStatus =
+        result.status === 'dlq' || result.status === 'deferred' ? result.status : 'completed';
+      await this.#idempotency.markCompleted(
+        claim.key,
+        resolveDedupTtl(definition),
+        terminalStatus,
+      );
       return result;
     } catch (error) {
       await stopLeaseRenewal();
@@ -279,57 +306,6 @@ export class TriggerProcessor implements TriggerProcessorPort {
         }
       }
     }
-  }
-
-  #startLeaseRenewal(key: string): () => Promise<void> {
-    const renew = this.#idempotency.renew;
-    if (typeof renew !== 'function') {
-      return () => Promise.resolve();
-    }
-    const leaseTtlMs = this.#idempotency.activeClaimTtlMs ?? DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
-    const intervalMs = this.#leaseRenewalIntervalMs ??
-      Math.max(100, Math.floor(leaseTtlMs / 3));
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let inFlight: Promise<void> | undefined;
-
-    const schedule = (): void => {
-      if (stopped || this.#stopping) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        if (stopped || this.#stopping) return;
-        inFlight = Promise.resolve()
-          .then(() => renew.call(this.#idempotency, key))
-          .then(
-            (renewed) => {
-              inFlight = undefined;
-              if (renewed && !stopped && !this.#stopping) {
-                schedule();
-              }
-            },
-            (error) => {
-              inFlight = undefined;
-              this.#logger.warn('trigger.idempotency.renew_failed', {
-                idempotencyKey: key,
-                error: errorMessage(error),
-              });
-            },
-          );
-      }, intervalMs);
-    };
-
-    schedule();
-
-    return async () => {
-      stopped = true;
-      if (timer !== undefined) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      if (inFlight !== undefined) {
-        await inFlight;
-      }
-    };
   }
 
   #assertCircuitClosed(definition: RunnableTriggerDefinition): void {

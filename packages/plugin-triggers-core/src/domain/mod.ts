@@ -39,7 +39,11 @@ export type {
   TriggersErrorCode,
 } from './constants.ts';
 export type { JobDefinition, JobId } from '@netscript/plugin-workers-core';
-export type { TriggerDeduplicatedErrorOptions, TriggersErrorOptions } from './errors.ts';
+export type {
+  TriggerDeduplicatedErrorOptions,
+  TriggerIdempotencyTerminalStatus,
+  TriggersErrorOptions,
+} from './errors.ts';
 export type { TriggerEventId, TriggerId, WebhookId } from './ids.ts';
 export type { CronExpression, ScheduledTriggerSpec } from './scheduled-spec.ts';
 export type {
