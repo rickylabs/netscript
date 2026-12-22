@@ -14,10 +14,14 @@ import {
   selectDbOperationExecutor,
 } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import { DbWorkspaceResolver } from '../../../../kernel/adapters/database/workspace-resolver.ts';
+import {
+  readProcessEnv,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import type { DrizzleDbVerb } from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
 import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { DbOperation } from '../../../../kernel/domain/db-engine.ts';
 import { executeDrizzleCliVerb } from './drizzle-cli-runtime.ts';
+import { assertGovernedDbPolicy } from './governed-db-policy.ts';
 
 /** Common options for database operation commands. */
 export interface DbOperationCommandOptions {
@@ -44,6 +48,18 @@ export interface DbOperationCommandOptions {
 
   /** Run directly in the database workspace without starting or contacting Aspire (`validate`/`generate` only). */
   readonly offline?: boolean;
+
+  /** Expected migration plan SHA-256 digest (`migrate` / `deploy`). */
+  readonly expectedDigest?: string;
+
+  /** Expected credential-free physical target fingerprint (`migrate` / `deploy` / `seed`). */
+  readonly expectedTarget?: string;
+
+  /** Resolve read-only credentials first and apply read-only session posture (`status`). */
+  readonly readOnly?: boolean;
+
+  /** Fail closed if no dedicated read-only connection URL is configured (`status`). */
+  readonly requireReadOnly?: boolean;
 }
 
 /** Host hooks required by DB operation presentation commands. */
@@ -92,6 +108,36 @@ export class DbOperationCommand extends CliCommand<CliffyCommand> {
         { default: false },
       );
     }
+    if (this.operation === 'deploy' || this.operation === 'migrate') {
+      command
+        .option(
+          '--expected-digest <digest:string>',
+          'Approved migration plan SHA-256 digest required before applying',
+        )
+        .option(
+          '--expected-target <target:string>',
+          'Approved credential-free physical target fingerprint',
+        );
+    }
+    if (this.operation === 'seed') {
+      command.option(
+        '--expected-target <target:string>',
+        'Approved credential-free physical target fingerprint',
+      );
+    }
+    if (this.operation === 'status') {
+      command
+        .option(
+          '--read-only',
+          'Prefer read-only database credentials and read-only session posture',
+          { default: false },
+        )
+        .option(
+          '--require-read-only',
+          'Fail closed unless a dedicated read-only database credential is configured',
+          { default: false },
+        );
+    }
     return command.action(
       async (options: DbOperationCommandOptions): Promise<void> => {
         const code = await runDbOperation(
@@ -114,10 +160,11 @@ export function createDbOperationCommand(
   return new DbOperationCommand(operation, description, dependencies).define();
 }
 
-const DRIZZLE_DIRECT_VERBS = new Set<DrizzleDbVerb>([
+const DRIZZLE_DIRECT_VERBS = new Set<string>([
   'plan',
   'generate',
   'migrate',
+  'deploy',
   'push',
   'check',
   'status',
@@ -128,6 +175,11 @@ const DRIZZLE_DIRECT_VERBS = new Set<DrizzleDbVerb>([
   'doctor',
   'studio',
 ]);
+
+function mapPolicyVerb(operation: DbOperation): string {
+  if (operation === 'resolve-applied' || operation === 'resolve-rolled-back') return 'resolve';
+  return operation;
+}
 
 function parseMode(raw: string | undefined): DbExecutionMode | undefined {
   if (raw === undefined) return undefined;
@@ -141,6 +193,14 @@ export async function runDbOperation(
   options: DbOperationCommandOptions & { readonly migrationName?: string },
   dependencies: DbOperationCommandDependencies,
 ): Promise<number> {
+  assertGovernedDbPolicy({
+    path: ['db', mapPolicyVerb(operation)],
+    env: readProcessEnv(),
+    url: options.url,
+    expectedDigest: options.expectedDigest,
+    expectedTarget: options.expectedTarget,
+  });
+
   const projectRoot = resolve(options.projectRoot ?? dependencies.cwd());
   const mode = parseMode(options.mode);
   const targetArg = options.target ?? options.db;
@@ -152,10 +212,14 @@ export async function runDbOperation(
   const selected = target.kind === 'single' ? target.database : target.databases[0];
   if (
     selected?.driver === 'drizzle' &&
-    DRIZZLE_DIRECT_VERBS.has(operation as DrizzleDbVerb)
+    DRIZZLE_DIRECT_VERBS.has(operation)
   ) {
+    const drizzleVerb: DrizzleDbVerb = operation === 'deploy'
+      ? 'migrate'
+      : (operation as DrizzleDbVerb);
     const res = await executeDrizzleCliVerb({
-      verb: operation as DrizzleDbVerb,
+      verb: drizzleVerb,
+      policyVerb: operation,
       projectRoot,
       target: selected.configKey,
       migrationName: options.migrationName,
@@ -163,6 +227,10 @@ export async function runDbOperation(
       tool: options.tool,
       url: options.url,
       json: options.json,
+      expectedDigest: options.expectedDigest,
+      expectedTarget: options.expectedTarget,
+      readOnly: options.readOnly,
+      requireReadOnly: options.requireReadOnly,
     });
     return res.exitCode;
   }

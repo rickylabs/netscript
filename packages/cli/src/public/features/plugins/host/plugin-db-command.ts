@@ -7,12 +7,20 @@
 import { Command } from '@cliffy/command';
 import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import { emitPluginDbSpace } from '../../../../kernel/application/database/emit-plugin-db-space.ts';
+import {
+  confinePathInsideRoot,
+  readProcessEnv,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { executePluginSpaceEmit } from '../../../../kernel/adapters/database/drizzle/plugin-emit-adapter.ts';
 import {
   DB_CLI_EXIT_CODES,
   DbCliExitError,
 } from '../../../../kernel/domain/errors/db-cli-exit-codes.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
+import {
+  assertGovernedDbPolicy,
+  isGovernedDbPolicyActive,
+} from '../../db/operations/governed-db-policy.ts';
 
 /** Dependencies for `netscript plugin db`. */
 export interface PluginDbCommandDependencies {
@@ -43,11 +51,31 @@ export function createPluginDbCommand(deps: PluginDbCommandDependencies): Cliffy
     })
     .option('--json', 'Emit a single machine-readable JSON document', { default: false })
     .action(async (options: PluginDbEmitOptions): Promise<void> => {
+      const env = readProcessEnv();
+      const policyArgs: string[] = [];
+      if (options.verify === true) policyArgs.push('--verify');
+      if (options.json === true) policyArgs.push('--json');
+      assertGovernedDbPolicy({
+        path: ['plugin', 'db', 'emit'],
+        args: policyArgs,
+        env,
+      });
+
+      const rootDir = deps.cwd();
+      let pluginRoot = options.plugin ?? rootDir;
+      let emissionPath = options.emission;
+      if (isGovernedDbPolicyActive(env)) {
+        pluginRoot = await confinePathInsideRoot(rootDir, pluginRoot);
+        if (emissionPath !== undefined) {
+          emissionPath = await confinePathInsideRoot(rootDir, emissionPath);
+        }
+      }
+
       const outcome = await emitPluginDbSpace(
         {
-          pluginRoot: options.plugin ?? deps.cwd(),
+          pluginRoot,
           dialect: options.dialect ?? 'postgres',
-          emissionPath: options.emission,
+          emissionPath,
           verify: options.verify === true,
         },
         { execute: executePluginSpaceEmit },

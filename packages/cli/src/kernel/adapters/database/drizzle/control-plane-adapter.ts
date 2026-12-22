@@ -43,6 +43,110 @@ export {
 } from './catalog-matcher.ts';
 export { runDrizzleTursoSync as runDrizzleSync } from './dialect-port-loader.ts';
 
+/** Read the current process environment via kernel adapter boundary. */
+export function readProcessEnv(): Readonly<Record<string, string | undefined>> {
+  return Deno.env.toObject();
+}
+
+/** Resolve and confine a candidate path inside `rootDir` using canonical realpaths. */
+export async function confinePathInsideRoot(
+  rootDir: string,
+  candidatePath: string,
+): Promise<string> {
+  const realRoot = await Deno.realPath(resolve(rootDir));
+  const resolvedCandidate = resolve(realRoot, candidatePath);
+  let realCandidate: string;
+  try {
+    realCandidate = await Deno.realPath(resolvedCandidate);
+  } catch {
+    const parent = await Deno.realPath(dirname(resolvedCandidate));
+    realCandidate = join(parent, basename(resolvedCandidate));
+  }
+  const normalizedRoot = realRoot.endsWith('/') ? realRoot : `${realRoot}/`;
+  if (realCandidate !== realRoot && !realCandidate.startsWith(normalizedRoot)) {
+    throw new DbError('db.policy.denied', { target: candidatePath });
+  }
+  return realCandidate;
+}
+
+/** Derive a deterministic, credential-free physical target fingerprint for approval binding. */
+export function computePhysicalTargetFingerprint(
+  engine: DbEngine,
+  connectionUrl?: string,
+  fallbackTarget = 'main',
+): string {
+  const trimmed = connectionUrl?.trim();
+  if (!trimmed) return `${engine}://${fallbackTarget}`;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
+      const host = parsed.hostname.toLowerCase();
+      const port = parsed.port ? `:${parsed.port}` : '';
+      const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
+      return `${scheme}://${host}${port}${path}`;
+    } catch {
+      return `${engine}://${fallbackTarget}`;
+    }
+  }
+  if (trimmed.includes('=') && trimmed.includes(';')) {
+    const fields = new Map<string, string>();
+    for (const part of trimmed.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim().toLowerCase();
+      const value = part.slice(eq + 1).trim();
+      if (key && value) fields.set(key, value);
+    }
+    const rawHost = fields.get('host') ?? fields.get('server') ?? fields.get('data source') ??
+      fallbackTarget;
+    const hostParts = rawHost.split(',');
+    const host = (hostParts[0] ?? fallbackTarget).toLowerCase();
+    const port = fields.get('port') ?? hostParts[1]?.trim();
+    const database = fields.get('database') ?? fields.get('initial catalog') ?? fallbackTarget;
+    return `${engine}://${host}${port ? `:${port}` : ''}/${database}`;
+  }
+  const stripped = trimmed.replace(/^file:/, '');
+  return `${engine}://${stripped}`;
+}
+
+/** Apply database-level read-only session posture where supported by the connection URL. */
+export function applyReadOnlyConnectionPosture(
+  engine: DbEngine,
+  normalizedUrl: string,
+): string {
+  if (engine !== 'postgres') return normalizedUrl;
+  try {
+    const parsed = new URL(normalizedUrl);
+    const existing = parsed.searchParams.get('options') ?? '';
+    if (!existing.includes('default_transaction_read_only')) {
+      const next = existing.trim().length > 0
+        ? `${existing.trim()} -c default_transaction_read_only=on`
+        : '-c default_transaction_read_only=on';
+      parsed.searchParams.set('options', next);
+    }
+    return parsed.toString();
+  } catch {
+    return normalizedUrl;
+  }
+}
+
+function assertStageRelativePath(relPath: string): void {
+  if (
+    relPath.length === 0 ||
+    relPath.includes('\0') ||
+    relPath.includes('\\') ||
+    relPath.startsWith('/') ||
+    /^[a-zA-Z]:/.test(relPath)
+  ) {
+    throw new DbError('db.policy.denied', { target: relPath });
+  }
+  const segments = relPath.split('/');
+  if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    throw new DbError('db.policy.denied', { target: relPath });
+  }
+}
+
 async function readTextIfExists(path: string): Promise<string | undefined> {
   try {
     return await Deno.readTextFile(path);
@@ -71,6 +175,8 @@ export interface DrizzleCliContext {
   readonly cdcEnabled: boolean;
   readonly writerCount: number;
   readonly defaultTableName: string;
+  readonly physicalTarget: string;
+  readonly usedReadOnlyUrl: boolean;
   readonly connectionUrl?: string;
   readonly syncUrl?: string;
   readonly authToken?: string;
@@ -99,6 +205,8 @@ export async function readDrizzleCliContext(options: {
   readonly projectRoot: string;
   readonly target?: string;
   readonly url?: string;
+  readonly readOnly?: boolean;
+  readonly requireReadOnly?: boolean;
 }): Promise<DrizzleCliContext> {
   const projectRoot = resolve(options.projectRoot);
   const env = Deno.env.toObject();
@@ -182,12 +290,33 @@ export async function readDrizzleCliContext(options: {
     } catch { /* keep default */ }
   }
 
-  const connectionUrl = options.url ??
-    env[`ConnectionStrings__${target}`] ??
-    env[drizzleTargetEnvKey(target)] ??
-    env.DATABASE_URL;
+  const readonlyEnvKey = drizzleTargetEnvKey(target).replace(/_URI$/, '_READONLY_URI');
+  const readOnlyUrl = env[`ConnectionStrings__${target}__ReadOnly`] ??
+    env[readonlyEnvKey] ??
+    env.NETSCRIPT_DB_READONLY_URL;
+  let usedReadOnlyUrl = false;
+  let connectionUrl: string | undefined;
+  if (options.url !== undefined) {
+    connectionUrl = options.url;
+  } else if (options.readOnly || options.requireReadOnly) {
+    if (readOnlyUrl) {
+      connectionUrl = readOnlyUrl;
+      usedReadOnlyUrl = true;
+    } else if (roleScoped || options.requireReadOnly) {
+      throw new DbError('db.policy.denied', { target });
+    } else {
+      connectionUrl = env[`ConnectionStrings__${target}`] ??
+        env[drizzleTargetEnvKey(target)] ??
+        env.DATABASE_URL;
+    }
+  } else {
+    connectionUrl = env[`ConnectionStrings__${target}`] ??
+      env[drizzleTargetEnvKey(target)] ??
+      env.DATABASE_URL;
+  }
   const syncUrl = (syncUrlEnv ? env[syncUrlEnv] : undefined) ?? env.TURSO_DATABASE_URL;
   const authToken = (authTokenEnv ? env[authTokenEnv] : undefined) ?? env.TURSO_AUTH_TOKEN;
+  const physicalTarget = computePhysicalTargetFingerprint(engine, connectionUrl, target);
 
   return {
     projectRoot,
@@ -200,6 +329,8 @@ export async function readDrizzleCliContext(options: {
     cdcEnabled,
     writerCount,
     defaultTableName,
+    physicalTarget,
+    usedReadOnlyUrl,
     connectionUrl,
     syncUrl,
     authToken,
@@ -250,6 +381,7 @@ export async function runDrizzleCheck(options: {
   readonly syncUrl?: string;
   readonly authToken?: string;
   readonly live: boolean;
+  readonly readOnly?: boolean;
   readonly connectionUrl?: string;
   readonly includePluginSpaces?: readonly string[];
 }): Promise<{
@@ -257,9 +389,16 @@ export async function runDrizzleCheck(options: {
   readonly exitCode: 0 | 4;
   readonly mode: 'offline' | 'live';
   readonly target: string;
+  readonly physicalTarget: string;
   readonly offlineReport: Awaited<ReturnType<typeof inspectDrizzleWorkspace>>;
   readonly changedSpaces: readonly string[];
 }> {
+  const engine = inferEngine(options.workspaceDir, options.engine);
+  const physicalTarget = computePhysicalTargetFingerprint(
+    engine,
+    options.connectionUrl,
+    options.target,
+  );
   const offlineReport = await inspectDrizzleWorkspace({
     projectRoot: options.projectRoot,
     target: options.target,
@@ -270,6 +409,7 @@ export async function runDrizzleCheck(options: {
       exitCode: offlineReport.exitCode,
       mode: 'offline',
       target: options.target,
+      physicalTarget,
       offlineReport,
       changedSpaces: [],
     };
@@ -277,7 +417,6 @@ export async function runDrizzleCheck(options: {
   if (!options.connectionUrl) {
     throw new DbError('db.connection.unavailable', { target: options.target });
   }
-  const engine = inferEngine(options.workspaceDir, options.engine);
   const loaded = await loadWorkspaceSpaces(options.workspaceDir, {
     engine,
     includePluginSpaces: options.includePluginSpaces,
@@ -289,10 +428,14 @@ export async function runDrizzleCheck(options: {
       expectedBySpace.set(item.space.namespace, item.expectedCatalog);
     }
   }
+  const normalizedUrl = await normalizeConnectionForEngine(engine, options.connectionUrl);
+  const effectiveUrl = options.readOnly
+    ? applyReadOnlyConnectionPosture(engine, normalizedUrl)
+    : normalizedUrl;
   await using port = await createMigrationPortForEngine({
     engine,
     target: options.target,
-    connectionUrl: options.connectionUrl,
+    connectionUrl: effectiveUrl,
     spaces: loaded.map((l) => l.space),
     matchesCatalog: buildMatchesCatalogCallback(expectedBySpace, engine),
     ...(engine === 'turso'
@@ -310,6 +453,7 @@ export async function runDrizzleCheck(options: {
     exitCode: ok ? 0 : 4,
     mode: 'live',
     target: options.target,
+    physicalTarget,
     offlineReport,
     changedSpaces: report.changedSpaces,
   };
@@ -323,14 +467,24 @@ export async function runDrizzlePlan(options: {
   readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
   readonly syncUrl?: string;
   readonly authToken?: string;
+  readonly readOnly?: boolean;
   readonly connectionUrl: string;
 }) {
   const engine = inferEngine(options.workspaceDir, options.engine);
   const loaded = await loadWorkspaceSpaces(options.workspaceDir, { engine });
+  const normalizedUrl = await normalizeConnectionForEngine(engine, options.connectionUrl);
+  const effectiveUrl = options.readOnly
+    ? applyReadOnlyConnectionPosture(engine, normalizedUrl)
+    : normalizedUrl;
+  const physicalTarget = computePhysicalTargetFingerprint(
+    engine,
+    options.connectionUrl,
+    options.target,
+  );
   await using port = await createMigrationPortForEngine({
     engine,
     target: options.target,
-    connectionUrl: options.connectionUrl,
+    connectionUrl: effectiveUrl,
     spaces: loaded.map((l) => l.space),
     ...(engine === 'turso'
       ? {
@@ -340,7 +494,26 @@ export async function runDrizzlePlan(options: {
       }
       : {}),
   });
-  return await port.plan(options.target);
+  const plan = await port.plan(options.target);
+  const sqlByQualifiedId = new Map<string, { readonly spaceId: string; readonly sql: string }>();
+  for (const item of loaded) {
+    for (const migration of item.space.migrations) {
+      sqlByQualifiedId.set(`${item.space.namespace}.${migration.id}`, {
+        spaceId: item.space.id,
+        sql: migration.sql,
+      });
+    }
+  }
+  const statements = plan.migrations.map((migration) => {
+    const entry = sqlByQualifiedId.get(migration.id);
+    return {
+      spaceId: entry?.spaceId ?? migration.id.split('.')[0] ?? 'app',
+      id: migration.id,
+      digest: migration.digest,
+      sql: entry?.sql ?? '',
+    };
+  });
+  return { ...plan, physicalTarget, statements };
 }
 
 /** Apply planned migrations under the engine's advisory/exclusive lock. */
@@ -351,9 +524,19 @@ export async function runDrizzleMigrate(options: {
   readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
   readonly syncUrl?: string;
   readonly authToken?: string;
+  readonly expectedDigest?: string;
+  readonly expectedTarget?: string;
   readonly connectionUrl: string;
 }) {
   const engine = inferEngine(options.workspaceDir, options.engine);
+  const physicalTarget = computePhysicalTargetFingerprint(
+    engine,
+    options.connectionUrl,
+    options.target,
+  );
+  if (options.expectedTarget !== undefined && options.expectedTarget !== physicalTarget) {
+    throw new DbError('db.policy.denied', { target: options.target });
+  }
   const loaded = await loadWorkspaceSpaces(options.workspaceDir, { engine });
   await using port = await createMigrationPortForEngine({
     engine,
@@ -369,8 +552,11 @@ export async function runDrizzleMigrate(options: {
       : {}),
   });
   const plan = await port.plan(options.target);
-  const receipt = await port.apply(plan);
-  return { plan, receipt, schemas: loaded.map((l) => l.space.id) };
+  const receipt = await port.apply(
+    plan,
+    options.expectedDigest !== undefined ? { expectedDigest: options.expectedDigest } : {},
+  );
+  return { plan, receipt, physicalTarget, schemas: loaded.map((l) => l.space.id) };
 }
 
 /** Reset registered spaces cleanly via owner transaction (dev-only). */
@@ -545,33 +731,60 @@ export async function runDrizzlePull(options: {
   readonly engine?: DbEngine;
   readonly authToken?: string;
   readonly spaceId: string;
+  readonly stageDir?: string;
+  readonly readOnly?: boolean;
   readonly connectionUrl: string;
-}): Promise<KitResult & { readonly filesWritten?: readonly string[] }> {
+}): Promise<
+  KitResult & {
+    readonly physicalTarget: string;
+    readonly filesWritten?: readonly string[];
+    readonly staged?: boolean;
+  }
+> {
   const engine = inferEngine(options.workspaceDir, options.engine);
+  const normalizedUrl = await normalizeConnectionForEngine(engine, options.connectionUrl);
+  const effectiveUrl = options.readOnly
+    ? applyReadOnlyConnectionPosture(engine, normalizedUrl)
+    : normalizedUrl;
+  const physicalTarget = computePhysicalTargetFingerprint(
+    engine,
+    options.connectionUrl,
+    options.target,
+  );
   const result = await runKit({
     operation: 'pull',
     dialect: engine,
     live: true,
-    url: await normalizeConnectionForEngine(engine, options.connectionUrl),
+    url: effectiveUrl,
     ...(options.authToken ? { authToken: options.authToken } : {}),
     space: options.spaceId,
   });
-  if (result.status !== 'ok') return result;
+  if (result.status !== 'ok') return { ...result, physicalTarget };
   const normalized = normalizePull(result.files);
-  const outRoot = join(
-    resolve(options.workspaceDir),
-    'spaces',
-    options.spaceId,
-    'pulled',
-  );
+  const outRoot = options.stageDir !== undefined
+    ? resolve(options.stageDir)
+    : join(resolve(options.workspaceDir), 'spaces', options.spaceId, 'pulled');
+  await Deno.mkdir(outRoot, { recursive: true });
+  const realOutRoot = await Deno.realPath(outRoot);
   const filesWritten: string[] = [];
   for (const [relPath, text] of Object.entries(normalized)) {
-    const dest = join(outRoot, relPath);
+    assertStageRelativePath(relPath);
+    const dest = resolve(realOutRoot, relPath);
+    const normalizedRoot = realOutRoot.endsWith('/') ? realOutRoot : `${realOutRoot}/`;
+    if (!dest.startsWith(normalizedRoot)) {
+      throw new DbError('db.policy.denied', { target: relPath });
+    }
     await Deno.mkdir(dirname(dest), { recursive: true });
     await Deno.writeTextFile(dest, text);
-    filesWritten.push(dest);
+    filesWritten.push(options.stageDir !== undefined ? relPath : dest);
   }
-  return { ...result, files: normalized, filesWritten };
+  return {
+    ...result,
+    physicalTarget,
+    files: normalized,
+    filesWritten,
+    staged: options.stageDir !== undefined,
+  };
 }
 
 /** Generate staged migration SQL via Drizzle Kit and persist SQL + `migrations.generated.ts`. */
