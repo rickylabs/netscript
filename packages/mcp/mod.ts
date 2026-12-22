@@ -136,6 +136,17 @@ export type {
   DbRuntimeMetricSample,
 } from './src/ports/db-metrics-snapshot-port.ts';
 export {
+  detectDbBottleneckRecommendations,
+  summarizeDbRuntimeMetrics,
+} from './src/domain/db/db-bottleneck-remediation.ts';
+export type {
+  BottleneckOperationSnapshot,
+  DbBottleneckRecommendation,
+  DbBottleneckRecommendationKind,
+  DbRuntimeMetricsSummary,
+} from './src/domain/db/db-bottleneck-remediation.ts';
+export { formatDbOperationLabel } from './src/application/telemetry-aggregation.ts';
+export {
   DbPolicyBoundary,
   parseSignedApprovalInput,
 } from './src/application/db/db-policy-boundary.ts';

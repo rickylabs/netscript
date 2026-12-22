@@ -282,7 +282,7 @@ export function createMcpCliServer(options: McpCliOptions = {}): McpServer {
         warnEvidence,
       ),
       analyze_db_bottlenecks: withReceipt(
-        createAnalyzeDbBottlenecksFlow(snapshot),
+        createAnalyzeDbBottlenecksFlow(snapshot, Date.now, options.dbMetrics),
         evidence,
         'mcp analyze_db_bottlenecks',
         warnEvidence,

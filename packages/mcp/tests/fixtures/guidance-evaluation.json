@@ -28,12 +28,12 @@
       ]
     },
     {
-      "intent": "use a Prisma-supported database NetScript does not wrap",
+      "intent": "define a Drizzle database space and migrations",
       "mode": "required-set",
       "expected": [
-        "pages/data-persistence/how-to/use-a-second-database#unsupported-by-netscript-supported-by-prisma-libsql-turso-example",
-        "pages/data-persistence/how-to/use-a-second-database#3-application-owned-responsibilities",
-        "pages/data-persistence/how-to/use-a-second-database#4-decision-rule-direct-use-vs-reusable-databaseadapter-wrapper"
+        "pages/reference/database-drizzle#spaces",
+        "pages/reference/database-drizzle-postgres#targets-and-transactions",
+        "pages/reference/database-drizzle#migrations"
       ]
     },
     {
