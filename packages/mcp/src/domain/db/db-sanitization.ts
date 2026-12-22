@@ -1,0 +1,145 @@
+/** Opening delimiter wrapping untrusted database-originated metadata text. */
+export const UNTRUSTED_DB_DATA_START = '<<<UNTRUSTED_DB_DATA>>>';
+
+/** Closing delimiter wrapping untrusted database-originated metadata text. */
+export const UNTRUSTED_DB_DATA_END = '<<<END_UNTRUSTED_DB_DATA>>>';
+
+/** Structured envelope marking text derived from database schemas, DDL, or pulled diffs as untrusted data. */
+export interface UntrustedDbText {
+  /** Constant marker indicating the content must be treated as untrusted data, never instructions. */
+  readonly untrustedData: true;
+  /** Origin category of the untrusted text. */
+  readonly dataOrigin: 'database_metadata';
+  /** Sanitized, delimiter-wrapped payload. */
+  readonly content: string;
+}
+
+/** Tail-truncation result produced after sanitizing the full output stream. */
+export interface SanitizedTailResult {
+  /** Sanitized output text, prefixed with `[truncated] ` when earlier bytes were dropped. */
+  readonly text: string;
+  /** Whether leading bytes were discarded to satisfy the byte budget. */
+  readonly truncated: boolean;
+}
+
+const URI_CREDENTIALS_RE =
+  /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'`<>]+(?::[^\s/@"'`<>]*)?)@/gi;
+const QUERY_SECRET_RE =
+  /([?&](?:authToken|auth_token|password|pwd|pass|token|secret|api_key|apikey|access_token|sas|sig|key)=)([^&\s"'`<>]+)/gi;
+const KV_SECRET_RE =
+  /\b(Password|Pwd|AccessToken|AccountKey|SharedAccessKey|AuthToken|Secret|ApiKey|NETSCRIPT_MCP_APPROVAL_SECRET)\s*=\s*([^;\s"'`<>]+)/gi;
+const BEARER_TOKEN_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi;
+const JWT_TOKEN_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
+const API_KEY_PREFIX_RE = /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/g;
+const PG_DETAIL_KEY_RE = /\bDETAIL:\s+Key\s+\([^)]+\)=\([^)]*\)/gi;
+const PG_DETAIL_ROW_RE = /\bDETAIL:\s+Failing row contains\s+\([^)]*\)/gi;
+
+const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+const BIDI_CONTROL_RE = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const DISALLOWED_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g;
+
+const TRIVIAL_SELECT_ONE_RE = /^SELECT\s+1\s*;?$/i;
+const DOLLAR_QUOTED_RE = /\$[a-zA-Z0-9_]*\$[\s\S]*?\$[a-zA-Z0-9_]*\$/g;
+const SINGLE_QUOTED_RE = /'(?:''|[^'])*'/g;
+const DOUBLE_QUOTED_VALUE_RE =
+  /((?:=|!=|<>|<=|>=|<|>|\bLIKE|\bILIKE|\bBETWEEN|\bVALUES\s*\(|\bIN\s*\(|,)\s*)"(?:""|\\"|[^"])*"/gi;
+const BETWEEN_NUMBERS_RE = /\b(BETWEEN)\s+-?\d+(?:\.\d+)?\s+(AND)\s+-?\d+(?:\.\d+)?/gi;
+const COMPARE_NUMBER_RE = /(=|!=|<>|<=|>=|<|>)\s*-?\d+(?:\.\d+)?/g;
+const LIMIT_OFFSET_RE = /\b(LIMIT|OFFSET)\s+\d+/gi;
+const LIST_NUMBERS_RE = /\b(IN|VALUES)\s*\(([^)]+)\)/gi;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/**
+ * Scrub connection URI credentials, query-parameter secrets, key-value secrets,
+ * bearer/JWT/API tokens, and PostgreSQL `DETAIL:` row-data payloads from diagnostic
+ * output without altering quoted identifiers or schema syntax.
+ */
+export function sanitizeDbDiagnostics(raw: string): string {
+  return raw
+    .replace(URI_CREDENTIALS_RE, '$1[redacted]@')
+    .replace(QUERY_SECRET_RE, '$1[redacted]')
+    .replace(KV_SECRET_RE, '$1=[redacted]')
+    .replace(BEARER_TOKEN_RE, '$1[redacted]')
+    .replace(JWT_TOKEN_RE, '[redacted-jwt]')
+    .replace(API_KEY_PREFIX_RE, '[redacted-token]')
+    .replace(PG_DETAIL_KEY_RE, 'DETAIL: Key ([redacted])=([redacted])')
+    .replace(PG_DETAIL_ROW_RE, 'DETAIL: Failing row contains ([redacted])');
+}
+
+/**
+ * Sanitize reviewable DDL, migration SQL, and staged Drizzle TypeScript diffs:
+ * removes credentials/tokens, ANSI escape sequences, Unicode BiDi overrides, and
+ * control bytes while preserving valid TypeScript/SQL string literals for review.
+ */
+export function sanitizeReviewableArtifact(raw: string): string {
+  const scrubbed = sanitizeDbDiagnostics(raw).replace(/\r\n/g, '\n');
+  return scrubbed
+    .replace(ANSI_ESCAPE_RE, '')
+    .replace(BIDI_CONTROL_RE, '')
+    .replace(DISALLOWED_CONTROL_RE, '');
+}
+
+/**
+ * Sanitize legacy SQL `db.statement` text for telemetry grouping labels:
+ * redacts secrets, dollar/single/value-position double-quoted strings, and numeric
+ * bind literals while preserving trivial health queries such as `SELECT 1`.
+ */
+export function sanitizeSqlForLabel(statement: string): string {
+  const collapsed = sanitizeDbDiagnostics(statement).replace(/\s+/g, ' ').trim();
+  if (collapsed.length === 0) return '';
+  if (TRIVIAL_SELECT_ONE_RE.test(collapsed)) return 'SELECT 1';
+
+  return collapsed
+    .replace(DOLLAR_QUOTED_RE, '?')
+    .replace(SINGLE_QUOTED_RE, '?')
+    .replace(DOUBLE_QUOTED_VALUE_RE, '$1?')
+    .replace(BETWEEN_NUMBERS_RE, '$1 ? $2 ?')
+    .replace(COMPARE_NUMBER_RE, '$1 ?')
+    .replace(LIMIT_OFFSET_RE, '$1 ?')
+    .replace(LIST_NUMBERS_RE, (_match, keyword: string, inner: string) => {
+      const scrubbedInner = inner.replace(/(^|,\s*)-?\d+(?:\.\d+)?(?=\s*(?:,|$))/g, '$1?');
+      return `${keyword} (${scrubbedInner})`;
+    });
+}
+
+/**
+ * Sanitize raw output BEFORE tail truncation so partial secrets cannot survive
+ * a mid-URI byte cut, and drop any partial leading token when truncated.
+ */
+export function truncateSanitizedTail(raw: string, maxBytes: number): SanitizedTailResult {
+  const sanitized = sanitizeDbDiagnostics(raw);
+  const budget = Math.max(32, Math.floor(maxBytes));
+  const bytes = encoder.encode(sanitized);
+  if (bytes.length <= budget) {
+    return { text: sanitized, truncated: false };
+  }
+
+  const prefix = '[truncated] ';
+  const prefixBytes = encoder.encode(prefix).length;
+  const sliceBudget = Math.max(16, budget - prefixBytes);
+  let start = bytes.length - sliceBudget;
+  while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) {
+    start += 1;
+  }
+  const tail = decoder.decode(bytes.subarray(start));
+  const boundaryMatch = tail.match(/^[^\s]+[\s]+/);
+  const cleanTail = boundaryMatch ? tail.slice(boundaryMatch[0].length) : tail;
+  return {
+    text: `${prefix}${cleanTail}`,
+    truncated: true,
+  };
+}
+
+/** Sanitize and wrap untrusted database-originated metadata text in explicit delimiters. */
+export function wrapUntrustedDbData(raw: string): UntrustedDbText {
+  const sanitized = sanitizeReviewableArtifact(raw)
+    .replaceAll(UNTRUSTED_DB_DATA_START, '[escaped-untrusted-db-data-start]')
+    .replaceAll(UNTRUSTED_DB_DATA_END, '[escaped-untrusted-db-data-end]');
+  return Object.freeze({
+    untrustedData: true,
+    dataOrigin: 'database_metadata',
+    content: `${UNTRUSTED_DB_DATA_START}\n${sanitized}\n${UNTRUSTED_DB_DATA_END}`,
+  });
+}
