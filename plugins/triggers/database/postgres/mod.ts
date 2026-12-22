@@ -2,7 +2,7 @@
  * @module @netscript/plugin-triggers/database/postgres
  *
  * Compiled PostgreSQL 18 Drizzle database space (`ns_triggers`), event store,
- * idempotency store, DLQ store, and W4 Realtime dispatch handler for `@netscript/plugin-triggers`.
+ * idempotency store, DLQ store, and Drizzle Realtime dispatch handler for `@netscript/plugin-triggers`.
  *
  * @example
  * ```ts
@@ -181,7 +181,7 @@ export function createDrizzlePostgresTriggerDlq(
   return createDlqImpl(space as TriggersPostgresSpaceHandle, options);
 }
 
-/** Create a W4 Drizzle Realtime trigger handler keyed idempotently on `(event.pk, lsn)`. */
+/** Create a Drizzle Realtime trigger handler keyed idempotently on `(event.pk, lsn)`. */
 export function createRealtimeTriggerHandler<
   TEvent extends RealtimeTriggerRowEvent = RealtimeTriggerRowEvent,
 >(

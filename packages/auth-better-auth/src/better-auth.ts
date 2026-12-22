@@ -51,7 +51,7 @@ export type BetterAuthPrismaClient = object;
 export type NetscriptBetterAuthOptions =
   | NetscriptBetterAuthDrizzleOptions
   | {
-    /** Consumer-owned Prisma client (transitional; removed in W9). */
+    /** Consumer-owned Prisma client (transitional; slated for removal once Drizzle migration completes). */
     readonly prisma: BetterAuthPrismaClient;
     /** Prisma provider name passed to better-auth's first-party Prisma adapter. */
     readonly provider: BetterAuthPrismaProvider;

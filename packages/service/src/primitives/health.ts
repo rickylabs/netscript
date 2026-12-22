@@ -60,7 +60,7 @@ export interface HealthCheckAdapterOptions {
   readonly signal?: AbortSignal;
 }
 
-/** Type guard identifying a W1 `DbHealthPort` (`checkHealth()`). */
+/** Type guard identifying a `DbHealthPort` (`checkHealth()`). */
 export function isDbHealthPort(value: unknown): value is DbHealthPort {
   return typeof value === 'object' && value !== null &&
     typeof Reflect.get(value, 'checkHealth') === 'function';

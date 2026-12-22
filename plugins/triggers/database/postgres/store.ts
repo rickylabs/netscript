@@ -1,5 +1,5 @@
 /**
- * Typed Drizzle PostgreSQL 18 stores and W4 Realtime handler for `ns_triggers`.
+ * Typed Drizzle PostgreSQL 18 stores and Drizzle Realtime handler for `ns_triggers`.
  *
  * Implements {@link TriggerEventStorePort}, {@link TriggerIdempotencyPort},
  * {@link TriggerDlqPort}, and an idempotent `(event.pk, lsn)` Drizzle Realtime

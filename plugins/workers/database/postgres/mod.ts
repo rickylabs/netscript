@@ -2,7 +2,7 @@
  * @module @netscript/plugin-workers/database/postgres
  *
  * Compiled PostgreSQL 18 Drizzle database space (`ns_workers`), job storage,
- * worker idempotency store, and W4 Realtime enqueue handler for `@netscript/plugin-workers`.
+ * worker idempotency store, and Drizzle Realtime enqueue handler for `@netscript/plugin-workers`.
  *
  * @example
  * ```ts
@@ -148,7 +148,7 @@ export function createDrizzlePostgresWorkerIdempotency(
   return createIdempotencyImpl(space as WorkersPostgresSpaceHandle, options);
 }
 
-/** Create a W4 Drizzle Realtime worker enqueue handler keyed idempotently on `(event.pk, lsn)`. */
+/** Create a Drizzle Realtime worker enqueue handler keyed idempotently on `(event.pk, lsn)`. */
 export function createRealtimeWorkerEnqueueHandler<
   TEvent extends RealtimeWorkerRowEvent = RealtimeWorkerRowEvent,
 >(

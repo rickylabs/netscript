@@ -1,5 +1,5 @@
 /**
- * Typed Drizzle PostgreSQL 18 stores and W4 Realtime handler for `ns_workers`.
+ * Typed Drizzle PostgreSQL 18 stores and Drizzle Realtime handler for `ns_workers`.
  *
  * Implements {@link JobStoragePort}, {@link WorkerIdempotencyPort}, and an
  * idempotent `(event.pk, lsn)` Drizzle Realtime job enqueue bridge.
