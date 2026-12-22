@@ -45,8 +45,9 @@ export const handler = define.handlers({
 });
 ```
 
-`ctx.render(vnode, init)` takes a `ResponseInit`, so status and headers are one object literal. The
-costs appear as the app grows:
+`ctx.render(vnode, init)` takes a `ResponseInit` plus an optional `stream?: boolean` flag (routes can
+also set `export const config = { stream: true }`), so status, headers, and streaming are one object
+literal. The costs appear as the app grows:
 
 - **Shaping a response changes the module's shape.** A `define.page()` that needs one header must
   become a `define.handlers({ GET })` that renders explicitly.
@@ -78,7 +79,7 @@ As a table:
 | --- | --- |
 | neither headers, status, nor streaming | `handler` is `undefined`; Fresh renders `default` |
 | `withHeader()` and/or `withStatus()` | a `GET` handler that calls `ctx.render(page, { headers, status })` |
-| `withStreaming()` | a `GET` handler returning a streaming `Response`, carrying the headers and status too |
+| `withStreaming()` | a `GET` handler that calls `ctx.render(page, { headers, status, stream: !ctx.isPartial })` inside a Fresh `App` (or `createStreamingResponse()` standalone) |
 | any of the above **plus** an explicit `withHandler('GET')` | a throw at `build()` |
 
 The three error messages, verbatim:
