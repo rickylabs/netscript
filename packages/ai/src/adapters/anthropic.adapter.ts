@@ -52,15 +52,10 @@ const SUPPORTED_ANTHROPIC_MODEL_OPTION_KEYS = new Set<string>([
 
 /**
  * Bundled models that have no `off` entry in `ANTHROPIC_MODEL_REASONING` and
- * run without thinking when `thinking` is omitted from the Messages request.
+ * run without thinking when `thinking` is omitted from the Messages request
+ * (Opus 4.5–4.8 and Sonnet 4.6).
  */
-const OMIT_THINKING_ON_OFF_MODELS = new Set<string>([
-  'claude-opus-4-5',
-  'claude-opus-4-6',
-  'claude-sonnet-4-6',
-  'claude-opus-4-7',
-  'claude-opus-4-8',
-]);
+const OMIT_THINKING_ON_OFF_RE = /^claude-(?:opus-4-[5-8]|sonnet-4-6)$/;
 
 /** Matches Claude models with native adaptive thinking (4.6+ and 5.x). */
 const ADAPTIVE_THINKING_RE = /opus-4-[6-9]|sonnet-4-[6-9]|opus-5|sonnet-5|fable-5|mythos-5/;
@@ -77,22 +72,11 @@ const DEFAULT_REASONING_BUDGETS: Readonly<Record<Exclude<ReasoningEffort, 'off'>
 
 const MIN_THINKING_BUDGET = 1_024;
 
-/** Bundled models whose upstream reasoning table supports budget-based thinking. */
-const BUDGET_CAPABLE_MODELS = new Set<string>([
-  'claude-opus-4-5',
-  'claude-opus-4-6',
-  'claude-sonnet-4-5',
-  'claude-sonnet-4-6',
-  'claude-haiku-4-5',
-]);
+/** Bundled models whose upstream reasoning table supports budget-based thinking (4.5 and 4.6). */
+const BUDGET_CAPABLE_RE = /^claude-(?:(?:opus|sonnet)-4-[56]|haiku-4-5)$/;
 
 /** Bundled models whose upstream reasoning table supports native `'off'` -> `disabled`. */
-const NATIVE_DISABLED_ON_OFF_MODELS = new Set<string>([
-  'claude-sonnet-4-5',
-  'claude-haiku-4-5',
-  'claude-sonnet-5',
-  'claude-haiku-5-5',
-]);
+const NATIVE_DISABLED_ON_OFF_RE = /^claude-(?:(?:sonnet|haiku)-4-5|sonnet-5|haiku-5-5)$/;
 
 /** Strip a trailing `-YYYYMMDD` snapshot suffix for capability/reasoning lookups. */
 function canonicalAnthropicModelId(model: ModelId): string {
@@ -117,7 +101,7 @@ function usesBudgetThinking(
   canonical: string,
   budgetTokens: number | undefined,
 ): boolean {
-  if (!BUDGET_CAPABLE_MODELS.has(canonical)) return false;
+  if (!BUDGET_CAPABLE_RE.test(canonical)) return false;
   return !ADAPTIVE_THINKING_RE.test(canonical) || budgetTokens !== undefined;
 }
 
@@ -153,10 +137,9 @@ export function anthropicGenerationModelOptions(
  * `chat({ reasoning })` option for bundled Anthropic models.
  *
  * - Models whose upstream table lacks an `off` tier but run without thinking
- *   when omitted (`claude-opus-4-5`, `claude-opus-4-6`, `claude-sonnet-4-6`,
- *   `claude-opus-4-7`, `claude-opus-4-8`) return `undefined` for `'off'` so
- *   thinking is not accidentally clamped up to `'low'`.
- * - `claude-opus-5` returns `undefined` for `'off'` here and receives
+ *   when omitted (Opus 4.5–4.8 and Sonnet 4.6) return `undefined` for `'off'`
+ *   so thinking is not accidentally clamped up to `'low'`.
+ * - Opus 5 returns `undefined` for `'off'` here and receives
  *   `thinking: { type: 'disabled' }` via {@linkcode createAnthropicWrapFetch}.
  * - Budget-thinking models clamp `budgetTokens` below `maxTokens` (or drop
  *   reasoning when `maxTokens <= 1024`) so `max_tokens` is never silently raised
@@ -178,7 +161,7 @@ export function anthropicReasoningOption(
   if (reasoning.level === 'off') {
     if (
       canonical !== undefined &&
-      (OMIT_THINKING_ON_OFF_MODELS.has(canonical) || canonical === 'claude-opus-5')
+      (OMIT_THINKING_ON_OFF_RE.test(canonical) || canonical === 'claude-opus-5')
     ) {
       return undefined;
     }
@@ -213,8 +196,8 @@ export function anthropicReasoningOption(
  * - Rejects non-default sampling (`temperature`, `top_p`, `top_k`) on Claude
  *   4.7+/5.x models (`rejectsSampling`).
  * - Rejects forced tool choice (`any` / `required` / named `tool`) on models
- *   that forbid forced tools (`rejectsForcedTool`) and on budget-thinking models
- *   when reasoning is active on the turn.
+ *   that forbid forced tools (`rejectsForcedTool`) and on any turn where
+ *   thinking (budget or adaptive) is active.
  */
 export function validateAnthropicModelOptions(
   options: Readonly<Record<string, unknown>>,
@@ -300,9 +283,9 @@ function isThinkingActive(
   if (reasoning.level === 'off') {
     // Models that omit or disable thinking on `'off'` leave thinking inactive.
     if (
-      OMIT_THINKING_ON_OFF_MODELS.has(canonical) ||
+      OMIT_THINKING_ON_OFF_RE.test(canonical) ||
       canonical === 'claude-opus-5' ||
-      NATIVE_DISABLED_ON_OFF_MODELS.has(canonical)
+      NATIVE_DISABLED_ON_OFF_RE.test(canonical)
     ) {
       return false;
     }
@@ -350,13 +333,13 @@ function createAnthropicWrapFetch(
     // Dated snapshot alias of a bundled catalog model (e.g. `claude-sonnet-4-5-20250929`).
     if (canonicalBundled) {
       if (reasoning.level === 'off') {
-        if (OMIT_THINKING_ON_OFF_MODELS.has(canonical)) return undefined;
+        if (OMIT_THINKING_ON_OFF_RE.test(canonical)) return undefined;
         if (canonical === 'claude-sonnet-5-5') {
           return patchJsonBody((patched) => {
             patched.thinking = { type: 'between_tools' };
           });
         }
-        if (canonical === 'claude-opus-5' || NATIVE_DISABLED_ON_OFF_MODELS.has(canonical)) {
+        if (canonical === 'claude-opus-5' || NATIVE_DISABLED_ON_OFF_RE.test(canonical)) {
           return patchJsonBody((patched) => {
             patched.thinking = { type: 'disabled' };
           });
