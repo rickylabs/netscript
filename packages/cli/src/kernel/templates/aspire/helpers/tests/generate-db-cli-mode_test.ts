@@ -86,7 +86,11 @@ describe('generateDbCliMode', () => {
       'const sqliteUrl = `file:./${target.databaseName}`;',
     );
     assertStringIncludes(output, ".withEnvironment('DATABASE_URL', sqliteUrl)");
-    assertStringIncludes(output, '.withEnvironment(target.envKey, sqliteUrl);');
+    assertStringIncludes(output, '.withEnvironment(target.envKey, sqliteUrl)');
+    assertStringIncludes(
+      output,
+      '.withEnvironment(`ConnectionStrings__${target.configKey}`, sqliteUrl);',
+    );
     assertStringIncludes(output, 'resource = await resource');
     assertStringIncludes(
       output,
@@ -96,18 +100,40 @@ describe('generateDbCliMode', () => {
       output,
       ".withEnvironment('DATABASE_URL', target.resource)",
     );
-    assertStringIncludes(output, '.withReference(target.resource)');
+    assertStringIncludes(
+      output,
+      '.withEnvironment(`ConnectionStrings__${target.configKey}`, target.resource)',
+    );
     assertStringIncludes(output, '.withReference(target.resource)');
     assertStringIncludes(output, '.waitFor(target.resource)');
   });
 
-  it('registers typed migrate, seed, and reset commands through the runtime tool edge', () => {
+  it('gates Drizzle 9-verb catalog vs legacy Prisma 3-verb catalog through the runtime tool edge', () => {
     const output = generateDbCliMode({ databases: {} });
 
-    assertStringIncludes(output, "type DbCliOperation = 'migrate' | 'seed' | 'reset'");
-    assertStringIncludes(output, "{ name: 'migrate', displayName: 'Migrate database'");
-    assertStringIncludes(output, "{ name: 'seed', displayName: 'Seed database'");
-    assertStringIncludes(output, "{ name: 'reset', displayName: 'Reset database'");
+    assertStringIncludes(output, "type PrismaDbCliOperation = 'migrate' | 'seed' | 'reset';");
+    assertStringIncludes(output, 'const PRISMA_DB_CLI_COMMANDS: readonly DbCliCommand[] = [');
+    assertStringIncludes(output, 'const DRIZZLE_DB_CLI_COMMANDS: readonly DbCliCommand[] = [');
+    for (
+      const verb of [
+        'plan',
+        'generate',
+        'migrate',
+        'check',
+        'status',
+        'seed',
+        'reset',
+        'pull',
+        'doctor',
+      ]
+    ) {
+      assertStringIncludes(output, `{ name: '${verb}',`);
+    }
+    assertStringIncludes(
+      output,
+      'const commands = drizzle ? DRIZZLE_DB_CLI_COMMANDS : PRISMA_DB_CLI_COMMANDS;',
+    );
+    assertStringIncludes(output, "mode: 'Container' | 'External' | 'Local' | 'Sync';");
     assertStringIncludes(output, 'await resource.withCommand(');
     assertEquals(output.match(/await resource\.withCommand\(/g)?.length ?? 0, 1);
     assertStringIncludes(output, 'const args = await context.arguments()');
@@ -162,12 +188,20 @@ describe('generateDbCliMode', () => {
     assert(!output.includes('.getValue()'));
   });
 
-  it('maps the typed migrate action to the deployment task for every execution path', () => {
+  it('maps the typed migrate action to deploy on Prisma and direct verb on Drizzle', () => {
     const output = generateDbCliMode({ databases: {} });
 
+    assertStringIncludes(output, 'if (drizzle) return operation;');
     assertStringIncludes(output, "return operation === 'migrate' ? 'deploy' : operation;");
-    assertStringIncludes(output, 'NETSCRIPT_PRISMA_TASK_OPERATION: dbTaskOperation(operation)');
-    assertStringIncludes(output, '`db:${dbTaskOperation(operation)}:${target.taskSuffix}`');
+    assertStringIncludes(
+      output,
+      'NETSCRIPT_PRISMA_TASK_OPERATION: dbTaskOperation(operation, drizzle)',
+    );
+    assertStringIncludes(
+      output,
+      '`db:${dbTaskOperation(operation, false)}:${target.taskSuffix}`',
+    );
+    assertStringIncludes(output, '`db:${operation}`');
     assertStringIncludes(
       output,
       "{ name: 'migrate', displayName: 'Migrate database', iconName: 'DatabaseArrowUp' }",

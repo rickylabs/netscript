@@ -95,6 +95,7 @@ export class HelpersGeneratorPipeline {
       caches: config.Cache,
       primaryDatabase: config.PrimaryDatabase,
       primaryCache: config.PrimaryCache,
+      hasLegacyPrismaStudio: Boolean(config.Tools['prisma-studio']),
     }));
 
     // 4. Tier 1: DB CLI mode

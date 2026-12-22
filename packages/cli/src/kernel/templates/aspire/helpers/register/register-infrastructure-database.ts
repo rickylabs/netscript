@@ -1,0 +1,460 @@
+/**
+ * Database registration codegen for `.helpers/register-infrastructure.mts`.
+ *
+ * Handles Aspire 17 container and external database resources, isolated-start
+ * data-mount suppression, logical WAL arguments, explicit-start PgWeb default,
+ * three-principal role-scoped `refExpr` connection strings, and all four
+ * `AutoMigrate` policies (`on-start`, `watch`, `explicit`, `off`).
+ *
+ * @module
+ */
+
+import { DbError } from '@netscript/database/contracts';
+import type { DatabaseEntry } from '@netscript/aspire/types';
+
+/** Maps container database engine names to Aspire SDK builder methods. */
+const DB_ENGINE_METHODS: Readonly<Record<string, string>> = {
+  Postgres: 'addPostgres',
+  Mysql: 'addMySql',
+  Mssql: 'addSqlServer',
+};
+
+const MSSQL_CONTAINER_IMAGE = 'mssql/server';
+const MSSQL_CONTAINER_TAG = '2022-latest';
+const MIGRATOR_PERMISSIONS = [
+  '--allow-net',
+  '--allow-env',
+  '--allow-read',
+  '--allow-write=.netscript',
+] as const;
+
+/** Aggregated codegen output and import requirements for all configured databases. */
+export interface DatabaseRegistrationOutput {
+  readonly blocks: readonly string[];
+  readonly usesIsolatedStart: boolean;
+  readonly usesContainerLifetime: boolean;
+  readonly usesEndpointProperty: boolean;
+  readonly usesRefExpr: boolean;
+  readonly usesDenoNodeModulesDirMode: boolean;
+  readonly usesListenerReadiness: boolean;
+  readonly usesPostgresCredentialReadiness: boolean;
+  readonly usesEnsureDatabasePassword: boolean;
+  readonly usesResolvedDataPath: boolean;
+  readonly usesApplyDenoPermissions: boolean;
+  readonly usesResolveWorkspacePath: boolean;
+}
+
+/** Generate Aspire registration blocks and import needs for every configured database. */
+export function buildDatabaseRegistrationBlocks(
+  databases: Record<string, DatabaseEntry>,
+  hasLegacyPrismaStudio: boolean,
+): DatabaseRegistrationOutput {
+  const entries = Object.entries(databases);
+  const blocks: string[] = [];
+
+  let usesIsolatedStart = false;
+  let usesContainerLifetime = false;
+  let usesEndpointProperty = false;
+  let usesRefExpr = false;
+  let usesDenoNodeModulesDirMode = false;
+  let usesListenerReadiness = false;
+  let usesPostgresCredentialReadiness = false;
+  let usesEnsureDatabasePassword = false;
+  let usesResolvedDataPath = false;
+  let usesApplyDenoPermissions = false;
+  let usesResolveWorkspacePath = false;
+
+  for (const [databaseIndex, [name, entry]] of entries.entries()) {
+    const id = `db_${databaseIndex}`;
+    const mode = entry.Mode ?? (entry.Engine === 'Turso' ? 'Local' : 'Container');
+
+    if (
+      entry.Engine === 'Turso' || mode === 'Sync' || (mode === 'Local' && entry.Engine !== 'Sqlite')
+    ) {
+      throw new DbError('db.capability.unsupported', { target: name });
+    }
+
+    if (entry.Studio === 'drizzle-studio') {
+      throw new DbError('db.capability.unsupported', { target: name });
+    }
+
+    if (entry.Engine === 'Sqlite') {
+      usesResolvedDataPath = true;
+      const sqlitePath = entry.DataPath ?? entry.DatabaseName ?? `${name}.sqlite`;
+      blocks.push(`  // database ${databaseIndex} (Sqlite, resolved file-backed resource)
+  const ${id} = await builder.addParameter(${JSON.stringify(name)}, {
+    value: resolveDataPath(appHostDir, ${JSON.stringify(sqlitePath)}, ${JSON.stringify(name)}),
+    secret: false,
+  });
+  databases.set(${JSON.stringify(name)}, ${id});`);
+      continue;
+    }
+
+    if (mode === 'External') {
+      const lines: string[] = [
+        `  // database ${databaseIndex} (External)`,
+        `  const ${id} = await builder.addConnectionString(${JSON.stringify(name)});`,
+        `  databases.set(${JSON.stringify(name)}, ${id});`,
+        `  databaseConnectionStrings.set(`,
+        `    ${JSON.stringify(name)},`,
+        `    async () => {`,
+        `      const value = await builder.getConfiguration().getConnectionString(${
+          JSON.stringify(name)
+        });`,
+        `      if (!value) {`,
+        `        throw new Error(${
+          JSON.stringify(`Connection string for database '${name}' is not configured.`)
+        });`,
+        `      }`,
+        `      return value;`,
+        `    },`,
+        `  );`,
+      ];
+      if (hasAutoMigrateResource(entry)) {
+        usesDenoNodeModulesDirMode = true;
+        usesApplyDenoPermissions = true;
+        usesResolveWorkspacePath = true;
+        appendAutoMigrateLines(lines, id, name, entry, false, false);
+      }
+      blocks.push(lines.join('\n'));
+      continue;
+    }
+
+    const method = DB_ENGINE_METHODS[entry.Engine] ?? 'addConnectionString';
+    const isPostgres = entry.Engine === 'Postgres';
+    const isServerEngine = isPostgres || entry.Engine === 'Mysql' || entry.Engine === 'Mssql';
+    const hasCdc = isPostgres && (entry.CdcProjections ?? 0) > 0;
+    const isRoleScoped = isPostgres && entry.RoleScoped === true;
+    const emitPgWeb = isPostgres &&
+      (entry.Studio === 'pgweb' || (entry.Studio === undefined && !hasLegacyPrismaStudio));
+
+    if (entry.Persistent || entry.DataPath !== undefined) {
+      usesIsolatedStart = true;
+    }
+    if (entry.Persistent) {
+      usesContainerLifetime = true;
+    }
+    if (entry.DataPath !== undefined) {
+      usesResolvedDataPath = true;
+    }
+    if (isServerEngine) {
+      usesEnsureDatabasePassword = true;
+      usesListenerReadiness = true;
+    }
+    if (isPostgres) {
+      usesPostgresCredentialReadiness = true;
+    }
+    if (isRoleScoped) {
+      usesEndpointProperty = true;
+      usesRefExpr = true;
+    }
+
+    const lines: string[] = [];
+    lines.push(`  // database ${databaseIndex} (Container)`);
+
+    if (isServerEngine) {
+      const passwordCall = entry.Engine === 'Mssql'
+        ? `ensureDatabasePassword(appHostDir, ${JSON.stringify(name)}, { requireComplexity: true })`
+        : `ensureDatabasePassword(appHostDir, ${JSON.stringify(name)})`;
+      lines.push(`  const ${id}_password_value = ${passwordCall};`);
+      lines.push(
+        `  const ${id}_password = await builder.addParameter(${
+          JSON.stringify(`${name}-password`)
+        }, {`,
+      );
+      lines.push(`    value: ${id}_password_value,`);
+      lines.push(`    secret: true,`);
+      lines.push(`  });`);
+    }
+
+    if (isRoleScoped) {
+      lines.push(
+        `  const ${id}_runtime_password_value = ensureDatabasePassword(appHostDir, ${
+          JSON.stringify(`${name}-runtime`)
+        });`,
+      );
+      lines.push(
+        `  const ${id}_runtime_password = await builder.addParameter(${
+          JSON.stringify(`${name}-runtime-password`)
+        }, {`,
+      );
+      lines.push(`    value: ${id}_runtime_password_value,`);
+      lines.push(`    secret: true,`);
+      lines.push(`  });`);
+      if (hasCdc) {
+        lines.push(
+          `  const ${id}_cdc_password_value = ensureDatabasePassword(appHostDir, ${
+            JSON.stringify(`${name}-cdc`)
+          });`,
+        );
+        lines.push(
+          `  const ${id}_cdc_password = await builder.addParameter(${
+            JSON.stringify(`${name}-cdc-password`)
+          }, {`,
+        );
+        lines.push(`    value: ${id}_cdc_password_value,`);
+        lines.push(`    secret: true,`);
+        lines.push(`  });`);
+      }
+    }
+
+    const serverCreateLines: string[] = [];
+    if (isServerEngine) {
+      serverCreateLines.push(`builder.${method}(${JSON.stringify(name)}, {`);
+      if (entry.Port !== undefined) {
+        serverCreateLines.push(`    port: ${entry.Port},`);
+      }
+      serverCreateLines.push(`    password: ${id}_password,`);
+      serverCreateLines.push(`  })`);
+    } else {
+      serverCreateLines.push(`builder.${method}(${JSON.stringify(name)})`);
+    }
+
+    const chainLines: string[] = [];
+    if (entry.Persistent) {
+      chainLines.push(
+        `    // Isolated starts randomize ports, so a configured-persistent container must remain session-scoped.`,
+      );
+      chainLines.push(
+        `    .withLifetime(isolatedStart ? ContainerLifetime.Session : ContainerLifetime.Persistent)`,
+      );
+    }
+    if (entry.Engine === 'Mssql') {
+      chainLines.push(`    .withImage('${MSSQL_CONTAINER_IMAGE}')`);
+      chainLines.push(
+        `    .withImageTag(${JSON.stringify(entry.ImageTag ?? MSSQL_CONTAINER_TAG)})`,
+      );
+      chainLines.push(`    .withEnvironment('ACCEPT_EULA', 'Y')`);
+      chainLines.push(`    .withEnvironment('SA_PASSWORD', ${id}_password_value)`);
+      chainLines.push(`    .withEnvironment('MSSQL_SA_PASSWORD', ${id}_password_value)`);
+    }
+    if (hasCdc) {
+      const slots = Math.max(10, (entry.CdcProjections ?? 0) * 2 + 4);
+      const args = [
+        '-c',
+        'wal_level=logical',
+        '-c',
+        `max_replication_slots=${slots}`,
+        '-c',
+        `max_wal_senders=${slots}`,
+      ];
+      chainLines.push(`    .withArgs(${JSON.stringify(args)})`);
+    }
+    if (isServerEngine) {
+      chainLines.push(`    .withRepl()`);
+    }
+    if (emitPgWeb) {
+      chainLines.push(
+        `    .withPgWeb({ configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })`,
+      );
+    }
+
+    if (entry.DataPath !== undefined) {
+      lines.push(`  let ${id}_server_promise = ${serverCreateLines[0]}`);
+      for (const line of serverCreateLines.slice(1)) lines.push(`  ${line}`);
+      for (const line of chainLines) lines.push(line);
+      lines[lines.length - 1] = `${lines[lines.length - 1]};`;
+      lines.push(`  if (!isolatedStart) {`);
+      lines.push(`    ${id}_server_promise = ${id}_server_promise`);
+      lines.push(
+        `      .withDataBindMount(resolveDataPath(appHostDir, ${JSON.stringify(entry.DataPath)}, ${
+          JSON.stringify(name)
+        }));`,
+      );
+      lines.push(`  }`);
+      lines.push(`  const ${id}_server = await ${id}_server_promise;`);
+    } else {
+      lines.push(`  const ${id}_server = await ${serverCreateLines[0]}`);
+      for (const line of serverCreateLines.slice(1)) lines.push(`  ${line}`);
+      for (const line of chainLines) lines.push(line);
+      lines[lines.length - 1] = `${lines[lines.length - 1]};`;
+    }
+
+    if (isServerEngine) {
+      const healthCheckKey = `${name}_listener`;
+      lines.push(`  builder.addHealthCheck(${JSON.stringify(healthCheckKey)}, async () => {`);
+      lines.push(`    return await createEndpointListenerReadinessCheck({`);
+      lines.push(`      kind: ${JSON.stringify(entry.Engine.toLowerCase())},`);
+      lines.push(`      endpoint: () => ${id}_server.getEndpoint('tcp'),`);
+      lines.push(`      containerBacked: true,`);
+      lines.push(`    })();`);
+      lines.push(`  });`);
+      lines.push(`  await ${id}_server.withHealthCheck(${JSON.stringify(healthCheckKey)});`);
+    }
+    if (isPostgres) {
+      appendPostgresCredentialReadinessLines(lines, id, name);
+    }
+
+    if (entry.DatabaseName) {
+      lines.push(
+        `  const ${id} = await ${id}_server.addDatabase(${JSON.stringify(entry.DatabaseName)});`,
+      );
+    } else {
+      lines.push(`  const ${id} = ${id}_server;`);
+    }
+
+    if (isRoleScoped) {
+      const dbName = entry.DatabaseName ?? name;
+      lines.push(`  const ${id}_tcpEndpoint = await ${id}_server.getEndpoint('tcp');`);
+      lines.push(
+        `  const ${id}_runtime_conn = refExpr\`postgresql://netscript_tenant_runtime:\${${id}_runtime_password}@\${${id}_tcpEndpoint.property(EndpointProperty.Host)}:\${${id}_tcpEndpoint.property(EndpointProperty.Port)}/${dbName}\`;`,
+      );
+      lines.push(
+        `  databaseRuntimeConnectionStrings.set(${JSON.stringify(name)}, ${id}_runtime_conn);`,
+      );
+      if (hasCdc) {
+        lines.push(
+          `  const ${id}_cdc_conn = refExpr\`postgresql://netscript_replication_reader:\${${id}_cdc_password}@\${${id}_tcpEndpoint.property(EndpointProperty.Host)}:\${${id}_tcpEndpoint.property(EndpointProperty.Port)}/${dbName}\`;`,
+        );
+        lines.push(
+          `  databaseReplicationConnectionStrings.set(${JSON.stringify(name)}, ${id}_cdc_conn);`,
+        );
+      }
+    }
+
+    lines.push(`  databases.set(${JSON.stringify(name)}, ${id});`);
+
+    if (hasAutoMigrateResource(entry)) {
+      usesDenoNodeModulesDirMode = true;
+      usesApplyDenoPermissions = true;
+      usesResolveWorkspacePath = true;
+      appendAutoMigrateLines(lines, id, name, entry, isRoleScoped, hasCdc);
+    }
+
+    blocks.push(lines.join('\n'));
+  }
+
+  return {
+    blocks,
+    usesIsolatedStart,
+    usesContainerLifetime,
+    usesEndpointProperty,
+    usesRefExpr,
+    usesDenoNodeModulesDirMode,
+    usesListenerReadiness,
+    usesPostgresCredentialReadiness,
+    usesEnsureDatabasePassword,
+    usesResolvedDataPath,
+    usesApplyDenoPermissions,
+    usesResolveWorkspacePath,
+  };
+}
+
+function hasAutoMigrateResource(entry: DatabaseEntry): boolean {
+  return entry.AutoMigrate === 'on-start' ||
+    entry.AutoMigrate === 'watch' ||
+    entry.AutoMigrate === 'explicit';
+}
+
+function appendPostgresCredentialReadinessLines(lines: string[], id: string, name: string): void {
+  const healthCheckKey = `${name}_auth`;
+  lines.push(
+    `  builder.addHealthCheck(${
+      JSON.stringify(healthCheckKey)
+    }, createPostgresCredentialReadinessCheck({`,
+  );
+  lines.push(`    endpoint: () => ${id}_server.getEndpoint('tcp'),`);
+  lines.push(`    password: ${id}_password_value,`);
+  lines.push(`  }));`);
+  lines.push(`  await ${id}_server.withHealthCheck(${JSON.stringify(healthCheckKey)});`);
+}
+
+function appendAutoMigrateLines(
+  lines: string[],
+  id: string,
+  name: string,
+  entry: DatabaseEntry,
+  isRoleScoped: boolean,
+  hasCdc: boolean,
+): void {
+  const engineSubdir = entry.Engine.toLowerCase();
+  const envKey = `${toEnvPrefix(name)}_URI`;
+  const autoSeed = entry.AutoSeed ?? 'manual';
+  const migrateName = `db-migrate-${name}`;
+
+  lines.push(`  const ${id}_migrate_workdir = resolveWorkspacePath(appHostDir, ${
+    JSON.stringify(`database/${engineSubdir}`)
+  });`);
+  lines.push(
+    `  const ${id}_migrate = builder.addDenoApp(${
+      JSON.stringify(migrateName)
+    }, ${id}_migrate_workdir, 'scripts/migrate.ts');`,
+  );
+  lines.push(
+    `  await applyDenoPermissions(${id}_migrate, ${JSON.stringify([...MIGRATOR_PERMISSIONS])});`,
+  );
+  lines.push(
+    `  await ${id}_migrate.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
+  );
+  lines.push(`  await ${id}_migrate.withDenoRuntimeArgs(['--minimum-dependency-age=0']);`);
+  lines.push(
+    `  await ${id}_migrate.withEnvironment(${JSON.stringify(`ConnectionStrings__${name}`)}, ${id});`,
+  );
+  lines.push(`  await ${id}_migrate.withEnvironment('DATABASE_URL', ${id});`);
+  lines.push(`  await ${id}_migrate.withEnvironment(${JSON.stringify(envKey)}, ${id});`);
+  lines.push(`  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_TARGET', ${JSON.stringify(name)});`);
+  lines.push(
+    `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTO_SEED', ${JSON.stringify(autoSeed)});`,
+  );
+  if (isRoleScoped) {
+    lines.push(`  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`);
+    lines.push(
+      `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_RUNTIME_PASSWORD', ${id}_runtime_password);`,
+    );
+    if (hasCdc) {
+      lines.push(
+        `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_CDC_PASSWORD', ${id}_cdc_password);`,
+      );
+    }
+  }
+  lines.push(`  await ${id}_migrate.withReference(${id}).waitFor(${id});`);
+
+  if (entry.AutoMigrate === 'explicit') {
+    lines.push(`  await ${id}_migrate.withExplicitStart();`);
+  } else {
+    lines.push(`  databaseStartupMigrators.set(${JSON.stringify(name)}, ${id}_migrate);`);
+  }
+
+  if (entry.AutoMigrate === 'watch') {
+    const watchName = `db-watch-${name}`;
+    lines.push(
+      `  const ${id}_watch = builder.addDenoApp(${
+        JSON.stringify(watchName)
+      }, ${id}_migrate_workdir, 'scripts/migrate.ts');`,
+    );
+    lines.push(
+      `  await applyDenoPermissions(${id}_watch, ${
+        JSON.stringify(['--watch', ...MIGRATOR_PERMISSIONS])
+      });`,
+    );
+    lines.push(
+      `  await ${id}_watch.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
+    );
+    lines.push(`  await ${id}_watch.withDenoRuntimeArgs(['--minimum-dependency-age=0']);`);
+    lines.push(
+      `  await ${id}_watch.withEnvironment(${JSON.stringify(`ConnectionStrings__${name}`)}, ${id});`,
+    );
+    lines.push(`  await ${id}_watch.withEnvironment('DATABASE_URL', ${id});`);
+    lines.push(`  await ${id}_watch.withEnvironment(${JSON.stringify(envKey)}, ${id});`);
+    lines.push(
+      `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_TARGET', ${JSON.stringify(name)});`,
+    );
+    lines.push(`  await ${id}_watch.withEnvironment('NETSCRIPT_DB_AUTO_SEED', 'manual');`);
+    if (isRoleScoped) {
+      lines.push(`  await ${id}_watch.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`);
+      lines.push(
+        `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_RUNTIME_PASSWORD', ${id}_runtime_password);`,
+      );
+      if (hasCdc) {
+        lines.push(
+          `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_CDC_PASSWORD', ${id}_cdc_password);`,
+        );
+      }
+    }
+    lines.push(`  await ${id}_watch.withReference(${id}).waitForCompletion(${id}_migrate);`);
+  }
+}
+
+function toEnvPrefix(configKey: string): string {
+  return configKey.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase();
+}

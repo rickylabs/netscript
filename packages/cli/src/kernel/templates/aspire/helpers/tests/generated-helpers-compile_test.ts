@@ -234,3 +234,123 @@ Deno.test('all emitted AppHost helpers compile cleanly against the real recorded
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('emitted Drizzle PG 18 AppHost helpers (RoleScoped, CDC, AutoMigrate, PgWeb) compile cleanly against recorded Aspire 17.0.0 SDK', async () => {
+  const root = resolve(await Deno.makeTempDir({ prefix: 'netscript-apphost-drizzle-compile-' }));
+  const helpersDir = join(root, '.helpers');
+  const modulesDir = join(root, '.aspire', 'modules');
+  await Deno.mkdir(helpersDir, { recursive: true });
+  await Deno.mkdir(modulesDir, { recursive: true });
+
+  try {
+    const generatedFiles = await writeGeneratedHelperFixture(root, {
+      Name: 'drizzle-compile-proof',
+      Version: '1.0.0',
+      PrimaryDatabase: 'main',
+      PrimaryCache: 'garnet',
+      Otel: { HttpEndpoint: 'http://localhost:4318', Protocol: 'http/protobuf' },
+      Defaults: { Deno: MINIMAL_DENO_DEFAULTS },
+      Databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          DatabaseName: 'drizzle-app-db',
+          Persistent: true,
+          DataPath: '.data/main',
+          AutoMigrate: 'watch',
+          AutoSeed: 'on-empty',
+          CdcProjections: 2,
+          RoleScoped: true,
+        },
+        reporting: {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          DatabaseName: 'reporting-db',
+          Persistent: false,
+          AutoMigrate: 'explicit',
+          Studio: 'none',
+        },
+      },
+      Cache: {
+        garnet: { Enabled: true, Engine: 'Garnet', Mode: 'Container' },
+      },
+      Services: {
+        orders: MINIMAL_SERVICE,
+      },
+      Plugins: {
+        streams: { ...MINIMAL_PLUGIN, RequiresDb: true },
+        'workers-api': MINIMAL_PLUGIN,
+      },
+      BackgroundProcessors: {
+        workers: { ...MINIMAL_BACKGROUND, RequiresDb: true },
+      },
+      Apps: {
+        web: APP_WITH_REFS,
+      },
+      Tools: {},
+    });
+    await restoreRecordedSdk(modulesDir);
+
+    const workspaceConfig: { catalog: Record<string, string> } = JSON.parse(
+      await Deno.readTextFile(new URL('../../../../../../../../deno.json', import.meta.url)),
+    );
+    const aspirePackageRoot = new URL(
+      '../../../../../../../../packages/aspire/',
+      import.meta.url,
+    );
+    const configPath = join(root, 'deno.json');
+    await Deno.writeTextFile(
+      configPath,
+      JSON.stringify(
+        {
+          lock: false,
+          unstable: ['sloppy-imports'],
+          catalog: workspaceConfig.catalog,
+          imports: {
+            zod: 'catalog:',
+            'drizzle-orm/postgres/client':
+              `npm:drizzle-orm@${workspaceConfig.catalog['drizzle-orm']}/postgres/client`,
+            'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
+            '@netscript/aspire': new URL('mod.ts', aspirePackageRoot).href,
+            '@netscript/aspire/config': new URL('config.ts', aspirePackageRoot).href,
+            '@netscript/aspire/constants': new URL('constants.ts', aspirePackageRoot).href,
+            '@netscript/aspire/types': new URL('types.ts', aspirePackageRoot).href,
+            '@netscript/aspire/application': new URL('src/application/mod.ts', aspirePackageRoot)
+              .href,
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const registerInfra = await Deno.readTextFile(join(helpersDir, 'register-infrastructure.mts'));
+    assertStringIncludes(registerInfra, '.withPgWeb(');
+    assertStringIncludes(registerInfra, 'wal_level=logical');
+    assertStringIncludes(registerInfra, 'refExpr`postgresql://netscript_tenant_runtime:');
+    assertStringIncludes(registerInfra, 'refExpr`postgresql://netscript_replication_reader:');
+    assertStringIncludes(registerInfra, 'db-migrate-main');
+    assertStringIncludes(registerInfra, 'db-watch-main');
+    assertStringIncludes(registerInfra, 'waitForCompletion(db_0_migrate)');
+    assertStringIncludes(registerInfra, 'db_1_migrate.withExplicitStart()');
+
+    const registerServices = await Deno.readTextFile(join(helpersDir, 'register-services.mts'));
+    assertStringIncludes(registerServices, 'primaryDatabaseRuntimeConnectionString');
+    assertStringIncludes(registerServices, 'ConnectionStrings__${config.PrimaryDatabase}');
+    assertStringIncludes(registerServices, 'waitForCompletion(infrastructure.primaryDatabaseStartupMigrator)');
+
+    const registerPlugins = await Deno.readTextFile(join(helpersDir, 'register-plugins.mts'));
+    assertStringIncludes(registerPlugins, 'primaryDatabaseReplicationConnectionString');
+
+    const checkTargets = generatedFiles.map((file) => join(root, file.path));
+    const output = await checkGeneratedFiles({
+      args: ['check', '--no-lock', '--unstable-kv', '--config', configPath, ...checkTargets],
+    });
+    const stderr = new TextDecoder().decode(output.stderr);
+    assertEquals(output.code, 0, stderr);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

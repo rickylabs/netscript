@@ -21,7 +21,7 @@ export function generateDbCliMode(options: DbCliModeOptions): string {
       databaseName: '${databaseName}',
       envKey: '${toEnvPrefix(name)}_URI',
       engine: '${entry.Engine}',
-      mode: '${entry.Mode ?? 'Container'}',
+      mode: '${entry.Mode ?? (entry.Engine === 'Turso' ? 'Local' : 'Container')}',
       taskSuffix: '${engineTaskSuffix(entry.Engine)}',
       workdir: resolve(appHostDir, 'database', '${engineDir(entry.Engine)}'),
       resource: infrastructure.databases.get('${name}') ?? null,
@@ -50,6 +50,8 @@ function engineTaskSuffix(engine: string): string {
       return 'mssql';
     case 'Sqlite':
       return 'sqlite';
+    case 'Turso':
+      return 'turso';
     default:
       return engine.toLowerCase();
   }

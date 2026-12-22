@@ -242,16 +242,46 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
       lines.push(`      }`);
       lines.push(`    } else if (infrastructure.primaryDatabase) {`);
       lines.push(
-        `      let ${id}_databaseBinding = ${id}.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+        `      const ${id}_runtimeConn = infrastructure.primaryDatabaseRuntimeConnectionString;`,
       );
-      lines.push(`      if (databaseEnvKey) {`);
+      lines.push(`      if (${id}_runtimeConn) {`);
       lines.push(
-        `        ${id}_databaseBinding = ${id}_databaseBinding.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+        `        let ${id}_databaseBinding = ${id}.withEnvironment('DATABASE_URL', ${id}_runtimeConn);`,
+      );
+      lines.push(`        if (databaseEnvKey) {`);
+      lines.push(
+        `          ${id}_databaseBinding = ${id}_databaseBinding.withEnvironment(databaseEnvKey, ${id}_runtimeConn);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        if (config.PrimaryDatabase) {`);
+      lines.push(
+        `          ${id}_databaseBinding = ${id}_databaseBinding.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, ${id}_runtimeConn);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        await ${id}_databaseBinding.waitFor(infrastructure.primaryDatabase);`);
+      lines.push(`      } else {`);
+      lines.push(
+        `        let ${id}_databaseBinding = ${id}.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+      );
+      lines.push(`        if (databaseEnvKey) {`);
+      lines.push(
+        `          ${id}_databaseBinding = ${id}_databaseBinding.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        if (config.PrimaryDatabase) {`);
+      lines.push(
+        `          ${id}_databaseBinding = ${id}_databaseBinding.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        await ${id}_databaseBinding`);
+      lines.push(`          .withReference(infrastructure.primaryDatabase)`);
+      lines.push(`          .waitFor(infrastructure.primaryDatabase);`);
+      lines.push(`      }`);
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await ${id}.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
       );
       lines.push(`      }`);
-      lines.push(`      await ${id}_databaseBinding`);
-      lines.push(`        .withReference(infrastructure.primaryDatabase)`);
-      lines.push(`        .waitFor(infrastructure.primaryDatabase);`);
       lines.push(`    }`);
     }
 

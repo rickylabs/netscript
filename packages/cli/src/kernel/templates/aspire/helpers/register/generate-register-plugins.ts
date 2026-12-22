@@ -223,17 +223,46 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
       lines.push(`        await resource.withEnvironment(databaseEnvKey, sqliteUrl);`);
       lines.push(`      }`);
       lines.push(`    } else if (infrastructure.primaryDatabase) {`);
+      const roleConnExpr = name === 'streams'
+        ? 'infrastructure.primaryDatabaseReplicationConnectionString ?? infrastructure.primaryDatabaseRuntimeConnectionString'
+        : 'infrastructure.primaryDatabaseRuntimeConnectionString';
+      lines.push(`      const roleConn = ${roleConnExpr};`);
+      lines.push(`      if (roleConn) {`);
+      lines.push(`        let databaseBinding = resource.withEnvironment('DATABASE_URL', roleConn);`);
+      lines.push(`        if (databaseEnvKey) {`);
       lines.push(
-        `      let databaseBinding = resource.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+        `          databaseBinding = databaseBinding.withEnvironment(databaseEnvKey, roleConn);`,
       );
-      lines.push(`      if (databaseEnvKey) {`);
+      lines.push(`        }`);
+      lines.push(`        if (config.PrimaryDatabase) {`);
       lines.push(
-        `        databaseBinding = databaseBinding.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+        `          databaseBinding = databaseBinding.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, roleConn);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        await databaseBinding.waitFor(infrastructure.primaryDatabase);`);
+      lines.push(`      } else {`);
+      lines.push(
+        `        let databaseBinding = resource.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+      );
+      lines.push(`        if (databaseEnvKey) {`);
+      lines.push(
+        `          databaseBinding = databaseBinding.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        if (config.PrimaryDatabase) {`);
+      lines.push(
+        `          databaseBinding = databaseBinding.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`        }`);
+      lines.push(`        await databaseBinding`);
+      lines.push(`          .withReference(infrastructure.primaryDatabase)`);
+      lines.push(`          .waitFor(infrastructure.primaryDatabase);`);
+      lines.push(`      }`);
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
       );
       lines.push(`      }`);
-      lines.push(`      await databaseBinding`);
-      lines.push(`        .withReference(infrastructure.primaryDatabase)`);
-      lines.push(`        .waitFor(infrastructure.primaryDatabase);`);
       lines.push(`    }`);
     }
 
