@@ -8,6 +8,8 @@ export interface SqliteTargetOptions {
   readonly connection: string | (() => string);
   /** SQLite busy timeout in milliseconds. Defaults to `5000`. */
   readonly busyTimeoutMs?: number;
+  /** Open the SQLite database read-only (`{ readOnly: true }` + `PRAGMA query_only = ON`). */
+  readonly readOnly?: boolean;
   /** Optional ordered query interceptors and lifecycle observers. */
   readonly hooks?: ReturnType<
     (typeof import('@netscript/database-drizzle/hooks'))['createDbHooks']
@@ -162,6 +164,7 @@ export interface SqliteRuntimeAdapters<TDriverDb = unknown> {
     readonly target: string;
     readonly location: string;
     readonly busyTimeoutMs?: number;
+    readonly readOnly?: boolean;
   }): SqliteConnectionPort;
   createGuardedDb(
     connection: SqliteConnectionPort,

@@ -27,6 +27,8 @@ export interface MysqlMigrationStoreOptions {
   readonly connection: string | (() => string);
   /** Lock wait timeout in seconds for `GET_LOCK`. Defaults to `30`. */
   readonly lockTimeoutSeconds?: number;
+  /** Enforce `SET SESSION TRANSACTION READ ONLY` on inspection sessions and refuse writes. */
+  readonly readOnly?: boolean;
   /** Optional custom catalog verification hook. */
   readonly matchesCatalog?: (
     namespace: string,
@@ -150,6 +152,9 @@ export function createMysqlMigrationStore(
     const client = await pool.acquire();
     let failed = false;
     try {
+      if (options.readOnly) {
+        await client.query('SET SESSION TRANSACTION READ ONLY');
+      }
       return await work(client);
     } catch (error) {
       failed = true;
@@ -172,6 +177,9 @@ export function createMysqlMigrationStore(
       work: (session: MigrationSession) => Promise<T>,
       signal?: AbortSignal,
     ): Promise<T> {
+      if (options.readOnly) {
+        throw new DbError('db.policy.denied', { target });
+      }
       checkAborted(signal);
       const lockName = await mysqlLockName(target);
       const client = await pool.acquire(signal);

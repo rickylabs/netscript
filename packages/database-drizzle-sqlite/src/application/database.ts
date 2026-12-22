@@ -131,6 +131,7 @@ export function buildSqliteDatabaseDefinition<
           target: name,
           location,
           busyTimeoutMs: cfg.busyTimeoutMs,
+          readOnly: cfg.readOnly,
         });
         const spacesById = new Map<string, DbSpaceDescriptor>();
         for (const sp of orderedByTarget[name]!) spacesById.set(sp.id, sp);

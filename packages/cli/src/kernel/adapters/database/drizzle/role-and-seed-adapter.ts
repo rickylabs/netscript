@@ -11,7 +11,10 @@ import { join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import type { DbEngine } from '../../../domain/db-engine.ts';
-import { normalizeConnectionForEngine } from './dialect-port-loader.ts';
+import {
+  applyReadOnlyConnectionPosture,
+  normalizeConnectionForEngine,
+} from './dialect-port-loader.ts';
 
 /** Options for owner-transaction role provisioning (`Postgres`, `Mysql`, `Mssql`). */
 export interface ProvisionScopedRolesOptions {
@@ -421,6 +424,7 @@ export async function diagnoseDrizzleTarget(options: {
   readonly ownerUrl: string;
   readonly syncUrl?: string;
   readonly authToken?: string;
+  readonly readOnly?: boolean;
   readonly roleScopedExpected: boolean;
   readonly cdcRoleExpected: boolean;
   readonly runtimeRole?: string;
@@ -444,15 +448,32 @@ export async function diagnoseDrizzleTarget(options: {
         '@netscript/database-drizzle-sqlite'
       );
       const sp = defineDbSpace('ns_doctor', { schema: {}, migrations: [] });
-      const handle = await defineDatabase({
-        targets: { [options.target]: sqlite({ connection: url }) },
-        spaces: { [options.target]: [sp] },
-      }).connect();
       try {
-        const h = await handle.checkHealth();
-        if (!h.healthy) issues.push(`SQLite target "${options.target}" failed health probe.`);
-      } finally {
-        await handle.close();
+        const handle = await defineDatabase({
+          targets: {
+            [options.target]: sqlite({
+              connection: url,
+              ...(options.readOnly ? { readOnly: true } : {}),
+            }),
+          },
+          spaces: { [options.target]: [sp] },
+        }).connect();
+        try {
+          const h = await handle.checkHealth();
+          if (!h.healthy) issues.push(`SQLite target "${options.target}" failed health probe.`);
+        } finally {
+          await handle.close();
+        }
+      } catch (error) {
+        if (options.readOnly) {
+          issues.push(
+            `SQLite target "${options.target}" failed read-only health probe (${
+              error instanceof Error ? error.message : String(error)
+            }).`,
+          );
+        } else {
+          throw error;
+        }
       }
     } else {
       const { defineDatabase, defineDbSpace, turso } = await import(
@@ -523,6 +544,9 @@ export async function diagnoseDrizzleTarget(options: {
       let serverVersionNum = 0;
       const runtimeUser = options.runtimeRole ?? 'netscript_app';
       await handle.spaces.ns_doctor!.execute(async (d) => {
+        if (options.readOnly) {
+          await d.execute(sql.raw('SET SESSION TRANSACTION READ ONLY'));
+        }
         const [verRows] = await d.execute(sql`SELECT VERSION() AS version`) as unknown as [
           readonly { readonly version?: unknown }[],
         ];
@@ -626,8 +650,9 @@ export async function diagnoseDrizzleTarget(options: {
     rls: { enabled: false },
   });
 
+  const effectivePgUrl = options.readOnly ? applyReadOnlyConnectionPosture('postgres', url) : url;
   const handle = await defineDatabase({
-    targets: { [options.target]: postgres({ connection: url, max: 1 }) },
+    targets: { [options.target]: postgres({ connection: effectivePgUrl, max: 1 }) },
     spaces: { [options.target]: [adminSpace] },
   }).connect();
 

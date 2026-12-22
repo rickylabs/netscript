@@ -34,6 +34,13 @@ const kinds: Readonly<Record<ToolName, ToolKind>> = {
   list_commands: 'meta',
   execute_command: 'mutate',
   record_drift: 'mutate',
+  db_inspect_spaces: 'read',
+  db_plan: 'read',
+  db_check: 'read',
+  db_export_ddl: 'read',
+  db_generate: 'mutate',
+  db_migrate: 'mutate',
+  db_pull: 'mutate',
   list_api_services: 'read',
   list_service_operations: 'read',
   get_operation_schema: 'read',
@@ -67,9 +74,22 @@ const summaries: Readonly<Record<ToolName, string>> = {
   list_commands:
     'List bounded CLI command descriptors and the truthful executor identity; this metadata-only tool writes no diagnostic receipt.',
   execute_command:
-    'Execute one CLI command through an explicit allowlist gate, return its executor identity and bounded combined output tail, and write a resource receipt.',
+    'Execute one CLI command through the three-tier allow/confirm/deny allowlist gate, return its executor identity and sanitized bounded combined output tail, and write a resource receipt.',
   record_drift:
     'Record drift only after a fresh successful diagnostic receipt for the same resource.',
+  db_inspect_spaces:
+    'Inspect configured Drizzle database targets and space inventory statically without credentials.',
+  db_plan:
+    'Preview pending database migrations, planHash, physicalTarget, and cursor-paged SQL without mutating the database.',
+  db_check: 'Verify database schema, snapshot, and migration parity using a read-only check.',
+  db_export_ddl:
+    'Export sanitized workspace migration DDL with cursor pagination and untrusted-data delimiting.',
+  db_generate:
+    'Generate a Drizzle migration after verifying a signed human approval bound to the target and workspace inputs.',
+  db_migrate:
+    'Apply pending database migrations only with a signed human approval pinned to physicalTarget and planHash.',
+  db_pull:
+    'Stage database introspection inside confined scratch storage for cursor-paged review, then install only with a signed approval bound to stagedDiffHash.',
   list_api_services:
     'List discovered API services and live OpenAPI status instead of guessing endpoints with curl.',
   list_service_operations:
@@ -92,6 +112,24 @@ const policies: Partial<
   get_doc: {
     description:
       'Get faithful documentation: verbatim under budget, deterministic extract otherwise; full: true and nextCursor deliver exact pages. Reports contractVersion 2 and mode.',
+    truncation: 'exempt',
+    envelopeCheck: true,
+  },
+  db_plan: {
+    description:
+      'Preview pending database migrations, planHash, physicalTarget, and cursor-paged SQL (12 KiB pages with nextCursor) wrapped as untrusted data.',
+    truncation: 'exempt',
+    envelopeCheck: true,
+  },
+  db_export_ddl: {
+    description:
+      'Export sanitized Drizzle workspace DDL in 12 KiB cursor-paged slices (nextCursor) wrapped as untrusted database metadata.',
+    truncation: 'exempt',
+    envelopeCheck: true,
+  },
+  db_pull: {
+    description:
+      'Stage db pull in confined scratch storage and review complete diffs in 12 KiB cursor-paged slices (nextCursor), then install only with a signed approval bound to stagedDiffHash.',
     truncation: 'exempt',
     envelopeCheck: true,
   },

@@ -30,6 +30,14 @@ export class MigrateDbCommand extends CliCommand<CliffyCommand> {
       .option('--url <url:string>', 'Explicit database connection URL override')
       .option('--json', 'Emit a single machine-readable JSON document', { default: false })
       .option('--name <name:string>', 'Migration name')
+      .option(
+        '--expected-digest <digest:string>',
+        'Approved migration plan SHA-256 digest required before applying',
+      )
+      .option(
+        '--expected-target <target:string>',
+        'Approved credential-free physical target fingerprint',
+      )
       .action(async (options: {
         readonly db?: string;
         readonly target?: string;
@@ -38,6 +46,8 @@ export class MigrateDbCommand extends CliCommand<CliffyCommand> {
         readonly url?: string;
         readonly json?: boolean;
         readonly name?: string;
+        readonly expectedDigest?: string;
+        readonly expectedTarget?: string;
       }): Promise<void> => {
         const code = await runDbOperation('migrate', {
           db: options.db,
@@ -47,6 +57,8 @@ export class MigrateDbCommand extends CliCommand<CliffyCommand> {
           url: options.url,
           json: options.json,
           migrationName: options.name,
+          expectedDigest: options.expectedDigest,
+          expectedTarget: options.expectedTarget,
         }, this.dependencies);
         exitWithCode(code);
       });

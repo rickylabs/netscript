@@ -158,16 +158,17 @@ stdin is piped, it writes no human-facing output that could corrupt the JSON-RPC
 
 ## What the server exposes
 
-Twenty-eight tools, each returning a bounded structured result, grouped by what an agent is trying to
+Thirty-five tools, each returning a bounded structured result, grouped by what an agent is trying to
 do:
 
 | Task | Tools | What they do |
 | --- | --- | --- |
-| Read the running app | `get_app_status`, `list_runs`, `get_run`, `get_recent_errors`, `get_last_job_result`, `analyze_service_performance`, `analyze_db_bottlenecks` | Seven telemetry read models; each replaces a handful of raw telemetry queries with one aggregate answer. |
+| Read the running app | `get_app_status`, `list_runs`, `get_run`, `get_recent_errors`, `get_last_job_result`, `analyze_service_performance`, `analyze_db_bottlenecks` | Seven telemetry read models; each replaces a handful of raw telemetry queries with one aggregate answer, with Drizzle-native bottleneck remediation on `analyze_db_bottlenecks`. |
+| Govern Drizzle databases | `db_inspect_spaces`, `db_plan`, `db_check`, `db_export_ddl`, `db_generate`, `db_migrate`, `db_pull` | Inspect Drizzle spaces and DDL read-only, preview migration plans with `planHash`, stage `db_pull` diffs inside confined scratch storage, and execute mutations only with a signed human approval. |
 | Diagnose the project | `doctor` | Aggregates telemetry reachability, Aspire markers, project wiring and plugin diagnostics into one verdict. The plugin slice has a direct twin in `netscript plugin doctor`. |
 | Use the docs | `find_guidance`, `search_docs`, `list_docs`, `get_doc` | `find_guidance` returns ordered section-level guidance and cited code for a natural-language task; the other three keep the literal search-to-get funnel over the [documentation corpus](#documentation-corpus). |
 | Discover exports | `find_export`, `list_package_exports`, `get_export`, `search_exports` | Locate package subpaths, page through package surfaces, return one bounded signature/JSDoc block, and find related helpers by partial name or declaration shape. |
-| Bridge to the CLI | `list_commands`, `execute_command` | `list_commands` discovers the current command tree (the machine-readable twin of `netscript --help`); `execute_command` runs an allowlisted `netscript …` command with policy checking, timeout handling and a bounded output tail. |
+| Bridge to the CLI | `list_commands`, `execute_command` | `list_commands` discovers the current command tree (the machine-readable twin of `netscript --help`); `execute_command` runs policy-checked `netscript …` commands under the same three-tier `allow`/`confirm`/`deny` gate with sanitized bounded output. |
 | Record drift | `record_drift` | Appends an evidence-gated entry to the project drift log (`.netscript/agent/drift.jsonl`) when a fresh successful diagnostic receipt authorizes it. |
 | Build a theme | `list_themes`, `build_theme` | Start with a theme ID or document, change settings and open the returned preview link. |
 | Discover UI registry items | `list_registry_items`, `search_registry_items`, `view_registry_item`, `get_registry_add_command` | Inspect built-in or app-configured registries and obtain installation arguments without executing an install. |
@@ -204,19 +205,27 @@ choose a slug, then call `get_doc` for that document or section.
 
 ## Data boundary
 
-The MCP server reads NetScript telemetry, project metadata and the generated registries used for
-diagnostics, public documentation and the package-embedded public export corpus. It does not return
-project source code, environment-variable values, credentials or secrets.
+The MCP server reads NetScript telemetry, project metadata, generated registries used for
+diagnostics, public documentation, the package-embedded public export corpus, and workspace
+database schema/DDL files for `db_inspect_spaces`, `db_plan`, `db_check`, `db_export_ddl`, and
+confined staged `db_pull` review. Database DDL and staged pull diffs are sanitized, wrapped as
+untrusted database metadata, and returned in bounded 12 KiB cursor pages. The server never returns
+arbitrary application source code, environment-variable values, credentials, or secrets, and strips
+`NETSCRIPT_MCP_APPROVAL_SECRET` (and any `*_APPROVAL_SECRET` variable) from spawned child processes.
 
 Telemetry requests go only to the resolved dashboard endpoint. Discovery uses, in order, the
 `--endpoint` option, `NETSCRIPT_TELEMETRY_ENDPOINT`, `ASPIRE_DASHBOARD_PORT` then a built-in fallback. That fallback does not follow an allocated dashboard port. Pass the
 actual URL Aspire prints through `--endpoint` or `NETSCRIPT_TELEMETRY_ENDPOINT`.
 
-`execute_command` is default-deny. Explicit rules allow selected database, generation, contract,
-service-read, plugin and UI commands. Deny rules take priority: deployment, project initialization,
-marketplace operations, database reset, plugin removal, UI component removal (`ui:remove`), and
-every unmatched command are rejected with a structured denial before a process starts. The
-rule-by-rule policy is in the [`@netscript/mcp` reference]({{ "ref:mcp" |> xref |> url }}).
+`execute_command` and all governed database tools enforce one three-tier default-deny policy
+(`allow`, `confirm`, `deny`). Read-only database inspection (`db list|plan|check|status|doctor`,
+`db sync status`, `plugin db emit --verify`) plus generation, contract, service-read, plugin, and UI
+commands are allowed. Mutating database commands (`db add|remove|generate|migrate|deploy|pull|seed|resolve|dto-emit|adopt|sync`, `plugin db emit`) require a single-use HMAC-SHA256 human approval
+bound to `(principal, physicalTarget, environment, command, argsDigest, artifactHash)`. Deny rules
+take priority: deployment, project initialization, marketplace operations, `db reset`, `db push`,
+`db studio`, `plugin remove`, `ui:remove`, and every unmatched command are rejected before a process
+starts. Direct `--url` overrides on MCP database calls are refused. The rule-by-rule policy is in
+the [`@netscript/mcp` reference]({{ "ref:mcp" |> xref |> url }}).
 
 ## Troubleshooting
 

@@ -4,8 +4,12 @@ import { Command } from '@cliffy/command';
 import { ScaffoldCommand } from '../../../../kernel/presentation/abstracts/scaffold-command.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../kernel/application/registries/template-registry.ts';
 import { type DatabaseDriver, DB_DRIVERS } from '../../../../kernel/domain/db-engine.ts';
+import {
+  readProcessEnv,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { addDb, type AddDbDependencies } from './add-db.ts';
 import type { AddDbCommandInput } from './add-db-input.ts';
+import { assertGovernedDbPolicy } from '../operations/governed-db-policy.ts';
 
 /** Dependencies for the public `db add` command handler. */
 export interface DbAddCommandDependencies {
@@ -42,6 +46,10 @@ export class AddDbCommand extends ScaffoldCommand<CliffyCommand> {
       .option('--project-root <path:string>', 'Project root directory')
       .option('--force', 'Overwrite existing database workspace files', { default: false })
       .action(async (options: AddDbCommandInput, engine: string): Promise<void> => {
+        assertGovernedDbPolicy({
+          path: ['db', 'add'],
+          env: readProcessEnv(),
+        });
         await DEFAULT_TEMPLATE_REGISTRY.hydrate();
         const rawDriver = options.databaseDriver?.toLowerCase();
         if (rawDriver !== undefined && !(DB_DRIVERS as readonly string[]).includes(rawDriver)) {

@@ -3,8 +3,12 @@ import { Command } from '@cliffy/command';
 import { assertNativeDenoAppHost } from '../../../../kernel/adapters/aspire/apphost-package-dependencies.ts';
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { DbWorkspaceResolver } from '../../../../kernel/adapters/database/workspace-resolver.ts';
+import {
+  readProcessEnv,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import type { PublicCommandDependencies } from '../../root/public-command-dependencies.ts';
+import { assertGovernedDbPolicy } from '../operations/governed-db-policy.ts';
 
 interface RemoveDbOptions {
   readonly projectRoot?: string;
@@ -25,6 +29,10 @@ export function createDbRemoveCommand(dependencies: PublicCommandDependencies) {
     )
     .action(
       async (options: RemoveDbOptions, configKey: string): Promise<void> => {
+        assertGovernedDbPolicy({
+          path: ['db', 'remove'],
+          env: readProcessEnv(),
+        });
         const projectRoot = resolve(
           options.projectRoot ?? dependencies.dbOperationDependencies.cwd(),
         );

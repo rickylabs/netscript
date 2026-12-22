@@ -21,6 +21,8 @@ export interface SqliteMigrationStoreOptions {
   readonly connection: string | (() => string);
   /** SQLite busy timeout in milliseconds. Defaults to `5000`. */
   readonly busyTimeoutMs?: number;
+  /** Open the SQLite file read-only with `PRAGMA query_only = ON` and refuse writes. */
+  readonly readOnly?: boolean;
   /** Optional custom catalog verification hook. */
   readonly matchesCatalog?: (
     namespace: string,
@@ -157,16 +159,41 @@ export function createSqliteMigrationStore(
 ): MigrationStore & AsyncDisposable {
   const target = targetIdentifier(options.target);
   const location = resolveSqliteLocation(options.connection, target);
-  const conn = openNodeSqliteConnection({
+  let fileMissingReadOnly = false;
+  if (options.readOnly && location !== ':memory:') {
+    try {
+      Deno.statSync(location);
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) {
+        fileMissingReadOnly = true;
+      } else {
+        throw mapSqliteError(error, { target });
+      }
+    }
+  }
+
+  const conn = fileMissingReadOnly ? undefined : openNodeSqliteConnection({
     target,
     location,
     busyTimeoutMs: options.busyTimeoutMs,
+    readOnly: options.readOnly,
   });
 
   return {
     target,
-    inspect(namespace: string): Promise<MigrationState> {
-      return inspectWithConnection(conn, target, namespace, options.matchesCatalog);
+    async inspect(namespace: string): Promise<MigrationState> {
+      if (!conn) {
+        const safeNs = sqliteNamespace(namespace);
+        const emptyCatalog: readonly Record<string, unknown>[] = [];
+        return Object.freeze({
+          catalogDigest: await sha256Hex(JSON.stringify([safeNs, emptyCatalog])),
+          matchesSchema: options.matchesCatalog
+            ? options.matchesCatalog(safeNs, emptyCatalog)
+            : true,
+          journal: Object.freeze([]),
+        });
+      }
+      return await inspectWithConnection(conn, target, namespace, options.matchesCatalog);
     },
     extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
       return Promise.resolve(undefined);
@@ -175,6 +202,9 @@ export function createSqliteMigrationStore(
       work: (session: MigrationSession) => Promise<T>,
       signal?: AbortSignal,
     ): Promise<T> {
+      if (options.readOnly || !conn) {
+        throw new DbError('db.policy.denied', { target });
+      }
       checkAborted(signal);
       try {
         return await conn.withExclusive((exclusive) => {
@@ -247,7 +277,7 @@ export function createSqliteMigrationStore(
       }
     },
     async [Symbol.asyncDispose](): Promise<void> {
-      await conn.close();
+      if (conn) await conn.close();
     },
   };
 }

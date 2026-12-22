@@ -10,6 +10,9 @@ import { Command } from '@cliffy/command';
 import { Confirm } from '@cliffy/prompt';
 import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import type { AdoptPreflightReport } from '../../../../kernel/application/database/adopt-prisma-database.ts';
+import {
+  assertNoConflictingTargetFlags,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import type { DbOperationCommandDependencies } from './db-operation-command.ts';
 import { executeDrizzleAdoptCli } from './drizzle-cli-runtime.ts';
@@ -101,7 +104,7 @@ export function createDbAdoptCommand(
 
       await executeDrizzleAdoptCli({
         projectRoot: options.projectRoot ?? deps.cwd(),
-        target: options.target ?? options.db,
+        target: assertNoConflictingTargetFlags(options.db, options.target),
         url: options.url,
         dryRun: options.dryRun,
         yes: options.yes,

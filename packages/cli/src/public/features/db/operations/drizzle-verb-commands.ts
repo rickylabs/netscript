@@ -6,6 +6,9 @@
  */
 
 import { Command } from '@cliffy/command';
+import {
+  assertNoConflictingTargetFlags,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import type { DbExecutionMode } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import type { DbOperationCommandDependencies } from './db-operation-command.ts';
@@ -20,11 +23,14 @@ interface CommonVerbOptions {
   readonly json?: boolean;
   readonly space?: string;
   readonly live?: boolean;
+  readonly readOnly?: boolean;
+  readonly requireReadOnly?: boolean;
+  readonly stageDir?: string;
   readonly includePluginSpace?: string[];
 }
 
 function resolveTargetArg(options: CommonVerbOptions): string | undefined {
-  return options.target ?? options.db;
+  return assertNoConflictingTargetFlags(options.db, options.target);
 }
 
 function parseModeOption(raw: string | undefined): DbExecutionMode | undefined {
@@ -50,6 +56,16 @@ export function createDbPlanCommand(
       'Execution routing mode (auto | aspire | direct)',
     )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
+    .option(
+      '--read-only',
+      'Prefer read-only database credentials and read-only session posture',
+      { default: false },
+    )
+    .option(
+      '--require-read-only',
+      'Fail closed unless a dedicated read-only database credential is configured',
+      { default: false },
+    )
     .option('--json', 'Emit a single machine-readable JSON document', {
       default: false,
     })
@@ -60,6 +76,8 @@ export function createDbPlanCommand(
         target: resolveTargetArg(options),
         mode: parseModeOption(options.mode),
         url: options.url,
+        readOnly: options.readOnly,
+        requireReadOnly: options.requireReadOnly,
         json: options.json,
       });
     });
@@ -94,6 +112,16 @@ export function createDbCheckCommand(
       { collect: true },
     )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
+    .option(
+      '--read-only',
+      'Prefer read-only database credentials and read-only session posture',
+      { default: false },
+    )
+    .option(
+      '--require-read-only',
+      'Fail closed unless a dedicated read-only database credential is configured',
+      { default: false },
+    )
     .option('--json', 'Emit a single machine-readable JSON document', {
       default: false,
     })
@@ -106,6 +134,8 @@ export function createDbCheckCommand(
         live: options.live,
         includePluginSpaces: options.includePluginSpace,
         url: options.url,
+        readOnly: options.readOnly,
+        requireReadOnly: options.requireReadOnly,
         json: options.json,
       });
     });
@@ -166,6 +196,20 @@ export function createDbPullCommand(
       '--mode <mode:string>',
       'Execution routing mode (auto | aspire | direct)',
     )
+    .option(
+      '--stage-dir <path:string>',
+      'Write normalized pulled files into a confined staging directory without touching workspace spaces',
+    )
+    .option(
+      '--read-only',
+      'Prefer read-only database credentials and read-only session posture',
+      { default: false },
+    )
+    .option(
+      '--require-read-only',
+      'Fail closed unless a dedicated read-only database credential is configured',
+      { default: false },
+    )
     .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
     .option('--json', 'Emit a single machine-readable JSON document', {
       default: false,
@@ -176,8 +220,11 @@ export function createDbPullCommand(
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
         spaceId: options.space,
+        stageDir: options.stageDir,
         mode: parseModeOption(options.mode),
         url: options.url,
+        readOnly: options.readOnly,
+        requireReadOnly: options.requireReadOnly,
         json: options.json,
       });
     });
@@ -230,6 +277,16 @@ export function createDbDoctorCommand(
       'Execution routing mode (auto | aspire | direct)',
     )
     .option('--url <url:string>', 'Explicit database connection URL override')
+    .option(
+      '--read-only',
+      'Prefer read-only database credentials and read-only session posture',
+      { default: false },
+    )
+    .option(
+      '--require-read-only',
+      'Fail closed unless a dedicated read-only database credential is configured',
+      { default: false },
+    )
     .option('--json', 'Emit a single machine-readable JSON document', {
       default: false,
     })
@@ -240,6 +297,8 @@ export function createDbDoctorCommand(
         target: resolveTargetArg(options),
         mode: parseModeOption(options.mode),
         url: options.url,
+        readOnly: options.readOnly,
+        requireReadOnly: options.requireReadOnly,
         json: options.json,
       });
     });

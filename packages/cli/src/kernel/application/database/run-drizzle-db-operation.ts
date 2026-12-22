@@ -38,6 +38,11 @@ export interface RunDrizzleDbOperationRequest {
   readonly migrationName?: string;
   readonly syncAction?: 'pull' | 'push' | 'status';
   readonly live?: boolean;
+  readonly readOnly?: boolean;
+  readonly expectedDigest?: string;
+  readonly expectedTarget?: string;
+  readonly physicalTarget?: string;
+  readonly stageDir?: string;
   readonly tool?: string;
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly roleScoped?: boolean;
@@ -65,6 +70,7 @@ export interface DrizzleDbOperationPorts {
     readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
     readonly syncUrl?: string;
     readonly authToken?: string;
+    readonly readOnly?: boolean;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
   }) => Promise<unknown>;
@@ -80,6 +86,8 @@ export interface DrizzleDbOperationPorts {
     readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
     readonly syncUrl?: string;
     readonly authToken?: string;
+    readonly expectedDigest?: string;
+    readonly expectedTarget?: string;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
   }) => Promise<
@@ -120,15 +128,19 @@ export interface DrizzleDbOperationPorts {
     readonly authToken?: string;
     readonly workspaceDir: string;
     readonly live: boolean;
+    readonly readOnly?: boolean;
     readonly connectionUrl?: string;
     readonly includePluginSpaces?: readonly string[];
   }) => Promise<{ readonly ok: boolean; readonly exitCode: 0 | 4 }>;
   readonly pull: (input: {
+    readonly projectRoot?: string;
     readonly target: string;
     readonly engine?: DbEngine;
     readonly authToken?: string;
     readonly workspaceDir: string;
     readonly spaceId: string;
+    readonly stageDir?: string;
+    readonly readOnly?: boolean;
     readonly connectionUrl: string;
   }) => Promise<KitLikeOutcome>;
   readonly sync?: (input: {
@@ -170,6 +182,7 @@ export interface DrizzleDbOperationPorts {
     readonly ownerUrl: string;
     readonly syncUrl?: string;
     readonly authToken?: string;
+    readonly readOnly?: boolean;
     readonly roleScopedExpected: boolean;
     readonly cdcRoleExpected: boolean;
   }) => Promise<{ readonly ok: boolean }>;
@@ -254,6 +267,7 @@ export async function runDrizzleDbOperation(
         authToken: request.authToken,
         workspaceDir,
         live: request.live === true,
+        readOnly: request.readOnly,
         connectionUrl: request.connectionUrl,
         includePluginSpaces: request.includePluginSpaces,
       });
@@ -295,6 +309,7 @@ export async function runDrizzleDbOperation(
           mode: request.mode,
           syncUrl: request.syncUrl,
           authToken: request.authToken,
+          readOnly: request.readOnly,
           workspaceDir,
           connectionUrl: requireUrl(request),
         }),
@@ -319,6 +334,8 @@ export async function runDrizzleDbOperation(
           mode: request.mode,
           syncUrl: request.syncUrl,
           authToken: request.authToken,
+          expectedDigest: request.expectedDigest,
+          expectedTarget: request.expectedTarget,
           workspaceDir,
           connectionUrl,
         });
@@ -335,7 +352,9 @@ export async function runDrizzleDbOperation(
           cdcPassword: request.cdcPassword,
         });
       }
-      const seed = request.autoSeed === 'on-empty' && request.defaultTableName
+      const governed = request.env.NETSCRIPT_DB_GOVERNED_POLICY === '1' ||
+        request.env.NETSCRIPT_DB_GOVERNED_POLICY === 'true';
+      const seed = !governed && request.autoSeed === 'on-empty' && request.defaultTableName
         ? await ports.seed({
           target,
           engine,
@@ -372,11 +391,14 @@ export async function runDrizzleDbOperation(
     }
     case 'pull': {
       const outcome = await ports.pull({
+        projectRoot,
         target,
         engine,
         authToken: request.authToken,
         workspaceDir,
         spaceId: request.spaceId ?? 'app',
+        stageDir: request.stageDir,
+        readOnly: request.readOnly,
         connectionUrl: requireUrl(request),
       });
       return mapKitOutcome(verb, target, outcome);
@@ -396,7 +418,14 @@ export async function runDrizzleDbOperation(
       });
       return { ok: true, exitCode: DB_CLI_EXIT_CODES.OK, verb, target, data };
     }
-    case 'seed':
+    case 'seed': {
+      if (
+        request.expectedTarget !== undefined &&
+        request.physicalTarget !== undefined &&
+        request.expectedTarget !== request.physicalTarget
+      ) {
+        throw new DbError('db.policy.denied', { target });
+      }
       return {
         ok: true,
         exitCode: DB_CLI_EXIT_CODES.OK,
@@ -415,6 +444,7 @@ export async function runDrizzleDbOperation(
           env: request.env,
         }),
       };
+    }
     case 'doctor': {
       const report = await ports.doctor({
         target,
@@ -424,6 +454,7 @@ export async function runDrizzleDbOperation(
         ownerUrl: requireUrl(request),
         syncUrl: request.syncUrl,
         authToken: request.authToken,
+        readOnly: request.readOnly,
         roleScopedExpected: request.roleScoped === true,
         cdcRoleExpected: request.cdcEnabled === true,
       });

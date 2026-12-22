@@ -2,6 +2,8 @@
 export interface CommandExecutionRequest {
   /** Tokenized command path. */ readonly path: readonly string[];
   /** Arguments passed after the command path. */ readonly args: readonly string[];
+  /** Optional non-secret environment variables injected into the child process. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** Hosting identity for the CLI process an executor will run. */

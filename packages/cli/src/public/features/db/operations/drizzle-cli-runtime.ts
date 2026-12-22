@@ -24,7 +24,9 @@ import {
   preflightAdoptDatabase,
 } from '../../../../kernel/adapters/database/drizzle/adopt-reconciler.ts';
 import {
+  confineStageDirInsideScratch,
   readDrizzleCliContext,
+  readProcessEnv,
   runDrizzleCheck,
   runDrizzleDtoEmit,
   runDrizzleGenerate,
@@ -36,6 +38,7 @@ import {
   runDrizzleSync,
   startPgWebResource,
 } from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
+import { assertGovernedDbPolicy, isGovernedDbPolicyActive } from './governed-db-policy.ts';
 import {
   diagnoseDrizzleTarget,
   provisionScopedRoles,
@@ -107,10 +110,26 @@ export async function shouldRouteDrizzleToAspire(options: {
   readonly mode?: DbExecutionMode;
   readonly url?: string;
   readonly live?: boolean;
+  readonly expectedDigest?: string;
+  readonly expectedTarget?: string;
+  readonly stageDir?: string;
+  readonly readOnly?: boolean;
+  readonly governed?: boolean;
   readonly apphostExists?: (apphostPath: string) => Promise<boolean>;
   readonly probeRunningAppHost?: (apphostPath: string) => Promise<boolean>;
 }): Promise<boolean> {
   const mode = options.mode ?? 'auto';
+  const requiresDirect = options.governed === true ||
+    options.expectedDigest !== undefined ||
+    options.expectedTarget !== undefined ||
+    options.stageDir !== undefined ||
+    options.readOnly === true;
+  if (requiresDirect) {
+    if (mode === 'aspire') {
+      throw new DbError('db.policy.denied', { target: options.verb });
+    }
+    return false;
+  }
   if (mode === 'direct' || options.url !== undefined) return false;
   if (
     options.verb === 'dto-emit' || options.verb === 'studio' ||
@@ -150,6 +169,7 @@ export async function shouldRouteDrizzleToAspire(options: {
 /** Execute a Drizzle PG 18 CLI verb and emit JSON or human output cleanly. */
 export async function executeDrizzleCliVerb(options: {
   readonly verb: DrizzleDbVerb;
+  readonly policyVerb?: string;
   readonly projectRoot: string;
   readonly target?: string;
   readonly spaceId?: string;
@@ -157,18 +177,52 @@ export async function executeDrizzleCliVerb(options: {
   readonly syncAction?: 'pull' | 'push' | 'status';
   readonly mode?: DbExecutionMode;
   readonly live?: boolean;
+  readonly readOnly?: boolean;
+  readonly requireReadOnly?: boolean;
+  readonly expectedDigest?: string;
+  readonly expectedTarget?: string;
+  readonly stageDir?: string;
   readonly tool?: string;
   readonly url?: string;
   readonly json?: boolean;
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly includePluginSpaces?: readonly string[];
 }): Promise<RunDrizzleDbOperationResult> {
+  const env = readProcessEnv();
+  let confinedStageDir = options.stageDir;
+  if (
+    options.verb === 'pull' &&
+    options.stageDir !== undefined &&
+    isGovernedDbPolicyActive(env)
+  ) {
+    confinedStageDir = await confineStageDirInsideScratch(
+      options.projectRoot,
+      options.stageDir,
+    );
+  }
+  assertGovernedDbPolicy({
+    path: ['db', options.policyVerb ?? options.verb],
+    args: options.verb === 'sync' && options.syncAction ? [options.syncAction] : undefined,
+    env,
+    url: options.url,
+    expectedDigest: options.expectedDigest,
+    expectedTarget: options.expectedTarget,
+    stagedReadOnlyPull: options.verb === 'pull' &&
+      confinedStageDir !== undefined &&
+      options.readOnly === true,
+  });
+
   const routeViaAspire = await shouldRouteDrizzleToAspire({
     projectRoot: options.projectRoot,
     verb: options.verb,
     mode: options.mode,
     url: options.url,
     live: options.live,
+    expectedDigest: options.expectedDigest,
+    expectedTarget: options.expectedTarget,
+    stageDir: confinedStageDir,
+    readOnly: options.readOnly,
+    governed: isGovernedDbPolicyActive(env),
   });
 
   if (routeViaAspire) {
@@ -208,6 +262,8 @@ export async function executeDrizzleCliVerb(options: {
     projectRoot: options.projectRoot,
     target: options.target,
     url: options.url,
+    readOnly: options.readOnly,
+    requireReadOnly: options.requireReadOnly,
   });
 
   // Explicit `netscript db seed` ALWAYS runs in manual mode (never skips in CI/production).
@@ -227,6 +283,11 @@ export async function executeDrizzleCliVerb(options: {
       migrationName: options.migrationName,
       syncAction: options.syncAction,
       live: options.live,
+      readOnly: options.readOnly,
+      expectedDigest: options.expectedDigest,
+      expectedTarget: options.expectedTarget,
+      physicalTarget: ctx.physicalTarget,
+      stageDir: confinedStageDir,
       tool: options.tool,
       autoSeed: effectiveAutoSeed,
       roleScoped: ctx.roleScoped,
@@ -273,6 +334,11 @@ export async function executeDrizzleAdoptCli(options: {
   readonly json?: boolean;
   readonly confirm: (preflight: AdoptPreflightReport) => Promise<boolean>;
 }): Promise<AdoptPrismaDatabaseResult> {
+  assertGovernedDbPolicy({
+    path: ['db', 'adopt'],
+    env: readProcessEnv(),
+    url: options.url,
+  });
   const ctx = await readDrizzleCliContext({
     projectRoot: options.projectRoot,
     target: options.target,
