@@ -71,24 +71,34 @@ Verified from `.llm/runs/rfc-0019-w0/research.md` and the **current W0 receipt**
   - Gate the `<target>-cli` command list by workspace kind: Drizzle PostgreSQL targets expose all 9 unified verbs (`plan`, `generate`, `migrate`, `check`, `status`, `seed`, `reset`, `pull`, `doctor`), while legacy Prisma targets retain their exact 3 typed tasks (`migrate`, `seed`, `reset`) so no Prisma target invokes a missing Deno task.
 
 ### D. Real 0.0.x Prisma vs W5 Drizzle Plugin Schemas (Critical for `db adopt`)
-Audited all four `plugins/*/database/*.prisma` against `plugins/*/database/postgres/emission.ts`:
-- **Exact plugin table map (derived from `SpaceEmission`s, not prefix globs):**
+Audited all four `plugins/*/database/*.prisma` column-by-column against `plugins/*/database/postgres/emission.ts` and `packages/plugin-workers-core/src/registry/registry-types.ts`:
+- **Exact plugin table map (21 tables, packaged in `packages/cli/src/kernel/adapters/database/drizzle/plugin-adopt-catalog.ts` and parity-tested against all 4 live `emission.ts` files):**
   - `ns_auth`: `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`
   - `ns_sagas`: `saga_runtime_state`, `saga_runtime_transition`, `saga_runtime_correlation`, `saga_runtime_command_applied_key`, `saga_instances`, `saga_definitions`, `saga_execution_history`, `netscript_command_outbox`
   - `ns_workers`: `job_definitions`, `task_definitions`, `wrapper_types`, `job_execution_history`, `worker_idempotency`
   - `ns_triggers`: `trigger_events`, `trigger_definitions`, `trigger_idempotency`, `trigger_dlq`
-- **Verified 0.0.x → W5 DDL differences requiring reconciliation:**
-  - `timestamp(3) without time zone` → `timestamptz(3)` (`USING <col> AT TIME ZONE 'UTC'`), plus missing `DEFAULT now()` on Prisma `@updatedAt` columns.
-  - Missing W5 CHECK constraints (e.g. `saga_instances_status_check`, `netscript_command_outbox_attempt_count_check`, `command_outbox_acceptance`, `command_outbox_lease`) and W5 index names.
+- **Complete verified 0.0.x → W5 DDL differences requiring reconciliation:**
+  - `timestamp(3) without time zone` → `timestamptz(3)` (`USING <col> AT TIME ZONE 'UTC'`), plus `SET DEFAULT now()` on `created_at` / `updated_at` / `transition_at`, and `SET DEFAULT gen_random_uuid()` on `saga_runtime_correlation.id` / `saga_execution_history.id`.
+  - `job_execution_history`: `id` widens `uuid` → `varchar(191)` (`USING "id"::text`); adds `topic varchar(100) DEFAULT 'default' NOT NULL`, `concept varchar(16) DEFAULT 'job' NOT NULL`, and `record jsonb NOT NULL` backfilled to `RuntimeRegistryExecutionRecord` (preserving `worker_id`, `attempt`, `payload`, `correlation_id`, `archived_at` inside `record` before dropping those 5 legacy-only columns so live catalog matches `nsWorkersSpaceEmission`).
+  - `trigger_events`: `id` widens `uuid` → `varchar(191)` (`DROP DEFAULT`, `USING "id"::text`); adds 7 columns (`attempt integer DEFAULT 1 NOT NULL`, `idempotency_key varchar(256)`, `request_headers jsonb`, `traceparent text`, `tracestate text`, `metadata jsonb`, `detected_at timestamptz(3) DEFAULT now() NOT NULL` backfilled from `COALESCE("created_at" AT TIME ZONE 'UTC', now())`).
+  - `job_definitions`: adds 4 columns (`topic varchar(100) DEFAULT 'default' NOT NULL`, `priority integer DEFAULT 50 NOT NULL`, `persist boolean DEFAULT true NOT NULL`, `retention jsonb`).
+  - `tags` (`job_definitions`, `task_definitions`, `saga_definitions`, `trigger_definitions`): backfill `NULL` → `'{}'::text[]`, `SET DEFAULT '{}'::text[], SET NOT NULL`, ensure GIN indexes.
+  - Missing W5 CHECK constraints (`saga_instances_status_check`, `netscript_command_outbox_attempt_count_check`, `command_outbox_acceptance`, `command_outbox_lease`) — pre-checked against existing rows BEFORE any mutation (exit `2` with table/constraint/count on any violation).
   - W5-only tables absent from 0.0.x (`worker_idempotency`, `trigger_idempotency`, `trigger_dlq`) created idempotently during reconciliation.
-  - Any incompatible / lossy live column drift refuses fail-closed with exit `2` before mutating anything.
+  - Any unknown non-legacy column or incompatible/lossy live drift refuses fail-closed with exit `2` before mutating anything.
 
 ### E. Folder Cardinality & Archetype 6 Layering Inventory
 Measured exact immediate child counts under `packages/cli`:
+- `packages/cli/src/kernel/domain`: 20 children (pre-existing) → place `db-cli-exit-codes.ts` inside `packages/cli/src/kernel/domain/errors/` (currently 2 children → 3, `<= 12`), keeping `kernel/domain/` at 20 (zero growth).
 - `packages/cli/src/kernel/templates`: 6 children → adding `drizzle/` = 7 (`<= 12`). `templates/database/` stays at 12 (0 crossings).
 - `packages/cli/src/kernel/application`: 10 children → adding `database/` = 11 (`<= 12`).
-- `packages/cli/src/kernel/adapters/database`: 10 children → adding `drizzle/` = 11 (`<= 12`).
+- `packages/cli/src/kernel/adapters/database`: 10 children → adding `drizzle/` = 11 (`<= 12`; `drizzle/` holds 8 files `<= 12`).
 - `packages/cli/src/public/features/db`: 16 children (pre-existing) → new Drizzle verb commands live in existing `db/operations/` (currently 2 children → 9, `<= 12`), so `features/db/` stays at 16 (zero growth).
 - `packages/cli/src/public/features/plugins`: 15 children (pre-existing) → `plugin-db-command.ts` lives in existing `plugins/host/` (currently 7 children → 8, `<= 12`), so `features/plugins/` stays at 15 (zero growth).
 - `packages/cli/e2e/suites/scaffold`: 3 children → adding `drizzle-runtime-suite.ts` = 4 (`<= 12`).
 - `packages/cli/e2e/src/application/gates`: 4 children → adding `drizzle/` = 5 (`<= 12`), so `gates/scaffold/` stays unchanged (zero growth).
+
+### F. Offline `db check` Startup Timing & Live `matchesCatalog` Inventory
+- `DEFAULT_TEMPLATE_REGISTRY.hydrate()` is already a no-op (`template-registry.ts:50`); static import of `run-public-cli.ts` / `create-public-cli.ts` costs ~1 s from source and `@netscript/database-drizzle/control-plane` adds ~110–155 ms.
+- `packages/database-drizzle/src/domain/digest.ts` is 18 lines of zero-dependency Web Crypto (`normalizeSql` + `crypto.subtle.digest('SHA-256', bytes)`). Dispatching offline `db check` in `packages/cli/bin/netscript.ts` BEFORE dynamically importing `run-public-cli.ts` via zero-heavy-dep `db-check-fast-path.ts` (imports only `@std/path`) meets the `< 200 ms` warm CLI process bar genuinely.
+- `packages/database-drizzle-postgres/src/adapters/migration-store.ts:32,113` defaults `matchesSchema` to `true` unless `matchesCatalog(namespace, catalogRows)` is passed; `control-plane-adapter.ts` supplies a concrete `matchesCatalog` comparator so `db check --live` detects live column/table drift with exit `4`.
