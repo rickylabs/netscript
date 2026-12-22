@@ -386,3 +386,63 @@ Deno.test('a failed retry cannot serialize abandoned props or erase a separate b
   assertEquals(html.match(/<!--fresh-island:/g)?.length, 2);
   assert(!html.includes('leaked-'), html.slice(-400));
 });
+
+Deno.test('ctx.render({ stream: true }) and route config.stream enable Suspense streaming per route', async () => {
+  const gate = Promise.withResolvers<void>();
+  let ready = false;
+  function Deferred() {
+    if (!ready) throw gate.promise;
+    return h('section', null, 'streamed-body');
+  }
+  const app = new App({
+    assets,
+    app: ({ Component }) =>
+      h(
+        'html',
+        null,
+        h('head', null, h('link', { rel: 'stylesheet', href: '/site.css' })),
+        h('body', null, h(Component, null)),
+      ),
+  })
+    .route('/render-opt-in', {
+      handlers: {
+        GET: (ctx) =>
+          ctx.render(
+            h(
+              'main',
+              null,
+              h(Counter, { id: 'opt-in' }),
+              h(Suspense, { fallback: 'wait' }, h(Deferred, null)),
+            ),
+            { stream: true },
+          ),
+      },
+    })
+    .route('/config-opt-in', {
+      config: { stream: true },
+      default: () => h('main', null, h(Suspense, { fallback: 'wait' }, h(Deferred, null))),
+    });
+
+  const res = await app.fetch(new Request('https://example.org/render-opt-in'));
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  const first = decoder.decode((await reader.read()).value);
+  assertStringIncludes(first, '/site.css');
+  assertStringIncludes(first, 'wait');
+  assert(!first.includes('streamed-body'));
+  ready = true;
+  gate.resolve();
+  let html = first;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    html += decoder.decode(value);
+  }
+  assertStringIncludes(html, 'streamed-body');
+  assertStringIncludes(html, '/boot.js');
+
+  const configHtml = await (await app.fetch(new Request('https://example.org/config-opt-in')))
+    .text();
+  assertStringIncludes(configHtml, '/site.css');
+  assertStringIncludes(configHtml, 'streamed-body');
+});

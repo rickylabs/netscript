@@ -1,6 +1,5 @@
 import type { ComponentType, JSX } from 'preact';
 import type { z } from 'zod';
-import { render as renderToString } from 'preact-render-to-string';
 import { createZodAdapter } from '../../../form/schema-adapter/entry.ts';
 import { readCsrfToken, setCsrfCookie } from '../../../form/validation/csrf.ts';
 import type { FormConfig } from '../../../form/runtime/config.ts';
@@ -10,10 +9,7 @@ import {
   bindRoutePattern,
   defineRouteContract,
 } from '../../../route/_internal/contract-runtime.ts';
-import {
-  createIncrementalStreamingResponse,
-  createStreamingResponse,
-} from '../../../../runtime/server/stream.ts';
+import { createStreamingResponse } from '../../../../runtime/server/stream.ts';
 import { createDefinePageHooks, createRouteNav, type TypedRouteTarget } from '../navigation/mod.ts';
 import { executePagePipeline, prepareRequestState } from '../runtime/mod.tsx';
 import { createDefaultConfig, retagConfig } from './factory.ts';
@@ -138,30 +134,21 @@ function createBuilder<TTypes extends AnyDefinePageTypeState, THasConfiguredRout
       }
       builtHandlers.GET = async (ctx) => {
         const result = await executePagePipeline(runtimeConfig, ctx);
+        const renderCtx = ctx as DefinePageRenderContext<DefinePageStateOf<TTypes>>;
+        if (typeof renderCtx.render === 'function') {
+          return await renderCtx.render(result.page, {
+            headers: result.headers,
+            status: result.status,
+            stream: true,
+          });
+        }
         const headerEntries = result.headers
           ? Object.fromEntries(result.headers.entries())
           : undefined;
-        if (result.streamLayers && result.streamLayers.length > 0) {
-          return createIncrementalStreamingResponse(
-            result.page,
-            result.streamLayers.map((layer) => ({
-              slotId: layer.slotId,
-              render: async () => {
-                const resolvedData = await layer.promise;
-                const Component = layer.component as ComponentType<Record<string, unknown>>;
-                const vnode = resolvedData ? <Component {...resolvedData} /> : <Component />;
-                return renderToString(vnode as JSX.Element);
-              },
-            })),
-            {
-              headers: headerEntries,
-              status: result.status,
-            },
-          );
-        }
         return createStreamingResponse(result.page, {
           headers: headerEntries,
           status: result.status,
+          signal: ctx.req.signal,
         });
       };
     } else if (config.headers.length > 0 || config.status !== undefined) {

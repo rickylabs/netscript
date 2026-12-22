@@ -88,7 +88,10 @@ export interface DefinePageRequestContext<TState = EmptyRecord> {
 export interface DefinePageRenderContext<TState = EmptyRecord>
   extends DefinePageRequestContext<TState> {
   /** Render the page body with Fresh response metadata. */
-  render(body: ComponentChildren, init?: ResponseInit): Response;
+  render(
+    body: ComponentChildren,
+    init?: ResponseInit & { stream?: boolean },
+  ): Response | Promise<Response>;
 }
 
 /** Successful parse result returned by path and search parameter schemas. */

@@ -240,17 +240,31 @@ function createPatchScript(slotId: string, templateId: string): string {
   });if(!root||!tpl){return;}root.replaceChildren(tpl.content.cloneNode(true));for(const stale of root.querySelectorAll('script')){const next=document.createElement('script');for(const attr of stale.getAttributeNames()){const value=stale.getAttribute(attr);if(value!==null){next.setAttribute(attr,value);}}next.textContent=stale.textContent;stale.replaceWith(next);}tpl.remove();})();</script>`;
 }
 
-async function* settleChunks(chunks: IncrementalStreamChunk[]): AsyncGenerator<string> {
-  const pending = new Map(
+type SettledIncrementalChunk =
+  | { ok: true; index: number; chunk: IncrementalStreamChunk; html: string }
+  | { ok: false; index: number; chunk: IncrementalStreamChunk; error: unknown };
+
+async function* settleChunks(
+  chunks: IncrementalStreamChunk[],
+  onError?: (error: unknown) => void,
+): AsyncGenerator<string> {
+  const pending = new Map<number, Promise<SettledIncrementalChunk>>(
     chunks.map((chunk, index) => [
       index,
-      chunk.render().then((html) => ({ index, chunk, html })),
+      chunk.render().then(
+        (html): SettledIncrementalChunk => ({ ok: true, index, chunk, html }),
+        (error): SettledIncrementalChunk => ({ ok: false, index, chunk, error }),
+      ),
     ]),
   );
 
   while (pending.size > 0) {
     const next = await Promise.race(pending.values());
     pending.delete(next.index);
+    if (!next.ok) {
+      onError?.(next.error);
+      continue;
+    }
 
     const templateId = `ns-stream-template-${next.index}`;
     yield `<template id="${templateId}">${next.html}</template>${
@@ -270,26 +284,34 @@ export function createIncrementalStreamingResponse(
     ...options.headers,
   });
 
+  let closed = false;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encodeHtmlChunk(renderToString(shell as VNode)));
 
       void (async () => {
         try {
-          for await (const chunk of settleChunks(chunks)) {
+          for await (const chunk of settleChunks(chunks, options.onError)) {
+            if (closed || options.signal?.aborted) break;
             controller.enqueue(encodeHtmlChunk(chunk));
           }
 
-          controller.close();
-          options.onAllReady?.();
+          if (!closed) {
+            closed = true;
+            controller.close();
+            if (!options.signal?.aborted) options.onAllReady?.();
+          }
         } catch (error) {
           options.onError?.(error);
-          controller.error(error);
+          if (!closed) {
+            closed = true;
+            controller.error(error);
+          }
         }
       })();
     },
     cancel() {
-      options.signal?.throwIfAborted?.();
+      closed = true;
     },
   });
 

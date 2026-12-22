@@ -37,7 +37,10 @@ export function validateRoute<State, Data>(
       throw new TypeError('Invalid route config');
     }
     for (const [key, value] of Object.entries(route.config)) {
-      if (!['skipAppWrapper', 'skipInheritedLayouts'].includes(key) || typeof value !== 'boolean') {
+      if (
+        !['skipAppWrapper', 'skipInheritedLayouts', 'stream'].includes(key) ||
+        typeof value !== 'boolean'
+      ) {
         throw new TypeError(`Invalid route config: ${key}`);
       }
     }

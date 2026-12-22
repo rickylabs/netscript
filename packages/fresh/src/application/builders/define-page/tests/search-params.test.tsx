@@ -1,3 +1,5 @@
+import { App } from '@netscript/fresh-runtime';
+import type { PageProps } from '@netscript/fresh-runtime/types';
 import { definePage, fallback, paginationSearchSchema, searchParamsToInput } from '../mod.ts';
 import { z } from 'zod';
 
@@ -214,4 +216,111 @@ Deno.test('definePage withStreaming generates a chunked GET response without wai
   );
   assert(loaderRuns === 1, `Expected stream layer loader to run once, got ${loaderRuns}`);
   await new Promise((resolve) => setTimeout(resolve, 30));
+});
+
+Deno.test('definePage withStreaming preserves app shell, layouts, islands, and isolates failing regions', async () => {
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const Panel = (props: { value: string }) => <section>{props.value}</section>;
+  const Counter = Object.assign(
+    (props: { start: number }) => <button type='button'>{props.start}</button>,
+    { __FRESH_SERIALIZABLE_FUNCTION: { specifier: 'counter', export: 'Counter' } },
+  );
+
+  const buildStreamingPage = (failing: boolean) =>
+    definePage()
+      .withStreaming()
+      .withLayer('fast', Panel, {
+        delivery: 'stream',
+        fallback: <p>fast-loading</p>,
+        loader: async () => {
+          await wait(10);
+          return { value: 'fast-ready' };
+        },
+      })
+      .withLayer('slow', Panel, {
+        delivery: 'stream',
+        fallback: <p>slow-loading</p>,
+        loader: async () => {
+          await wait(25);
+          if (failing) throw new Error('slow layer failed');
+          return { value: 'slow-ready' };
+        },
+      })
+      .withLayer('last', Panel, {
+        delivery: 'stream',
+        fallback: <p>last-loading</p>,
+        loader: async () => {
+          await wait(45);
+          return { value: 'last-ready' };
+        },
+      })
+      .withLayout((slots) => (
+        <main>
+          <Counter start={1} />
+          {slots.fast()}
+          {slots.slow()}
+          {slots.last()}
+        </main>
+      ))
+      .build();
+
+  const app = new App({
+    assets: { 'fresh/internal/client': '/boot.js', counter: '/counter.js' },
+    app: ({ Component }: PageProps<unknown, Record<string, unknown>>) => (
+      <html lang='en'>
+        <head>
+          <link rel='stylesheet' href='/app.css' />
+        </head>
+        <body>
+          <Component />
+        </body>
+      </html>
+    ),
+  });
+  const layouts = [
+    ({ Component }: PageProps<unknown, Record<string, unknown>>) => (
+      <div id='site-layout'>
+        <Component />
+      </div>
+    ),
+  ];
+
+  const healthy = buildStreamingPage(false);
+  const failing = buildStreamingPage(true);
+  app.route('/ok', { default: healthy.default, handlers: healthy.handler, layouts } as never);
+  app.route('/fail', { default: failing.default, handlers: failing.handler, layouts } as never);
+
+  // Healthy route flushes shell immediately and streams all three regions with shell/layout/islands.
+  const okRes = await app.fetch(new Request('http://localhost/ok'));
+  assert(okRes.status === 200, `Expected 200, got ${okRes.status}`);
+  const okReader = okRes.body!.getReader();
+  const decoder = new TextDecoder();
+  const firstChunk = decoder.decode((await okReader.read()).value);
+  assert(firstChunk.includes('<html lang="en">'), 'Expected document shell in first chunk');
+  assert(firstChunk.includes('/app.css'), 'Expected stylesheet in first chunk');
+  assert(firstChunk.includes('site-layout'), 'Expected route layout in first chunk');
+  assert(firstChunk.includes('fast-loading'), 'Expected fallback in first chunk');
+  assert(!firstChunk.includes('last-ready'), 'Expected slow regions to stream after initial shell');
+  let okHtml = firstChunk;
+  for (;;) {
+    const { done, value } = await okReader.read();
+    if (done) break;
+    okHtml += decoder.decode(value);
+  }
+  assert(okHtml.includes('/boot.js'), 'Expected island boot script in streamed document');
+  assert(okHtml.includes('fast-ready'), 'Expected fast region');
+  assert(okHtml.includes('slow-ready'), 'Expected slow region');
+  assert(okHtml.includes('last-ready'), 'Expected last region');
+
+  // Failing region stays isolated; sibling regions and island boot still complete cleanly.
+  const failRes = await app.fetch(new Request('http://localhost/fail'));
+  assert(failRes.status === 200, `Expected 200 on partial region failure, got ${failRes.status}`);
+  const failHtml = await failRes.text();
+  assert(failHtml.includes('<html lang="en">'), 'Expected document shell on region failure');
+  assert(failHtml.includes('/app.css'), 'Expected stylesheet on region failure');
+  assert(failHtml.includes('site-layout'), 'Expected layout on region failure');
+  assert(failHtml.includes('/boot.js'), 'Expected island boot script on region failure');
+  assert(failHtml.includes('fast-ready'), 'Expected fast region to survive failure');
+  assert(!failHtml.includes('slow-ready'), 'Expected failed slow region to remain absent');
+  assert(failHtml.includes('last-ready'), 'Expected later region to stream after sibling failure');
 });
