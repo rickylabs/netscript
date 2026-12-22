@@ -5,8 +5,8 @@
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
 **The Model Context Protocol server for NetScript: 35 token-bounded tools for app health, correlated
-execution debugging, governed Drizzle database operations, framework telemetry, CLI diagnostics,
-intent-aware documentation guidance, and first-party export discovery over stdio.**
+debugging, governed Drizzle database workflows, telemetry, CLI diagnostics, docs guidance, and
+first-party export discovery over stdio.**
 
 Point Claude Code or VS Code at a running NetScript app and the agent can ask _"is the app
 healthy?"_, _"why did the last import job fail?"_, and _"what is slowing down `checkout`?"_ — and
@@ -32,9 +32,11 @@ Aspire's own MCP server: Aspire speaks resources and containers; this server spe
   understand the `netscript.*` attribute conventions the framework emits.
 - **Three-tier default-deny command policy** — `execute_command` and all governed database tools
   share one `allow` / `confirm` / `deny` policy: read-only inspection is allowed, mutating DB verbs
-  require a single-use HMAC-SHA256 `SignedCommandApproval` bound to `(principal, physicalTarget,
-  environment, command, argsDigest, artifactHash)`, and destructive commands (`deploy`, `init`,
-  `marketplace`, `db reset`, `db push`, `db studio`, `plugin remove`, `ui:remove`) are denied.
+  require a single-use HMAC-SHA256 `SignedCommandApproval` bound to
+  `(principal, physicalTarget,
+  environment, command, argsDigest, artifactHash)`, and destructive
+  commands (`deploy`, `init`, `marketplace`, `db reset`, `db push`, `db studio`, `plugin remove`,
+  `ui:remove`) are denied.
 - **One-command install** — `netscript agent init` detects your agent host, writes the MCP
   configuration, and installs the matching NetScript skills.
 - **Matched agent surface** — `netscript agent init` writes host configuration pinned to your
@@ -100,10 +102,10 @@ shipped with your CLI release. The command prints which source decided the host.
 `--host claude|vscode|opencode|all` to choose explicitly.
 
 Skills have one authoritative home in `.agents/skills/`. Claude Code receives only the discovery
-bridge `.claude/skills/repo-skills/SKILL.md` and a root `CLAUDE.md` import of `@AGENTS.md`;
-existing Claude instructions are preserved and the import is added once. Aspire workflow skills
-use the standard `.agents/skills/` location too. Existing legacy mirrors and custom Claude skills
-are preserved; legacy mirror cleanup and divergent-file reporting remain follow-up work.
+bridge `.claude/skills/repo-skills/SKILL.md` and a root `CLAUDE.md` import of `@AGENTS.md`; existing
+Claude instructions are preserved and the import is added once. Aspire workflow skills use the
+standard `.agents/skills/` location too. Existing legacy mirrors and custom Claude skills are
+preserved; legacy mirror cleanup and divergent-file reporting remain follow-up work.
 
 To embed the server in your own host process, add it as a library:
 
@@ -182,30 +184,30 @@ URL; its token is exchanged privately for an API key using Aspire's supported au
 Invalid overrides fail instead of selecting another dashboard. These three tools have no
 conventional dashboard fallback.
 
-Every response carries `provenance`: the requested inclusive `window`, selected span
-`sampleCount`, optional `logCount`, `servingRevision` (the serving MCP package version), and any
-observed `serviceRevisions` from `service.version`. A deployment commit is reported only if the
-service emitted it. The span `totalCount`, `returnedCount`, acquisition `observedRange`, `limit`
-and `sourceTruncated` describe the bounded snapshot before local window filtering. Resource
-counts describe the dashboard's telemetry emitter inventory; plugin runtime health is separate.
+Every response carries `provenance`: the requested inclusive `window`, selected span `sampleCount`,
+optional `logCount`, `servingRevision` (the serving MCP package version), and any observed
+`serviceRevisions` from `service.version`. A deployment commit is reported only if the service
+emitted it. The span `totalCount`, `returnedCount`, acquisition `observedRange`, `limit` and
+`sourceTruncated` describe the bounded snapshot before local window filtering. Resource counts
+describe the dashboard's telemetry emitter inventory; plugin runtime health is separate.
 
-`provenance.state` distinguishes `ready`, `no_data`, `partial`, `unbound` and `unavailable`.
-A wrong project returns `telemetry_unbound` with a project/AppHost selection hint. Query,
-authentication and malformed-response failures return `telemetry_unavailable`. An unknown or
-ambiguous service filter returns `telemetry_unknown_service`, with a service/replica-name hint.
-Failure sample counts are `null`; these errors contain no latency statistics. Successful empty
-performance windows return `telemetry_no_data`, and an empty capped selection returns
-`telemetry_partial`. Incomplete service spans return `telemetry_no_completed_samples`.
-App status retains plugin health with a warning and diagnostic for empty or partial telemetry.
+`provenance.state` distinguishes `ready`, `no_data`, `partial`, `unbound` and `unavailable`. A wrong
+project returns `telemetry_unbound` with a project/AppHost selection hint. Query, authentication and
+malformed-response failures return `telemetry_unavailable`. An unknown or ambiguous service filter
+returns `telemetry_unknown_service`, with a service/replica-name hint. Failure sample counts are
+`null`; these errors contain no latency statistics. Successful empty performance windows return
+`telemetry_no_data`, and an empty capped selection returns `telemetry_partial`. Incomplete service
+spans return `telemetry_no_completed_samples`. App status retains plugin health with a warning and
+diagnostic for empty or partial telemetry.
 
 Performance statistics use completed spans: the top-level analysis `sampleCount` counts completed
 service spans or DB/KV operations, while `provenance.sampleCount` counts all spans selected in the
-window. A partial snapshot remains partial even when it contains samples. The default window is
-15 minutes; `sinceUnixMs` can widen it. Status's `limit` caps each source read (default 100);
-analysis reads at most 1,000 spans and its `limit` bounds the returned operation list.
+window. A partial snapshot remains partial even when it contains samples. The default window is 15
+minutes; `sinceUnixMs` can widen it. Status's `limit` caps each source read (default 100); analysis
+reads at most 1,000 spans and its `limit` bounds the returned operation list.
 
-Native metrics and histogram streams are **visible only in the dashboard Metrics view** through
-this integration. The [supported dashboard read API](https://aspire.dev/dashboard/apis/) exposes
+Native metrics and histogram streams are **visible only in the dashboard Metrics view** through this
+integration. The [supported dashboard read API](https://aspire.dev/dashboard/apis/) exposes
 resources, spans, traces and logs. The latency percentiles above are calculated from sampled spans;
 they are not queries of native histogram buckets. The capability is reported as
 `nativeMetrics: "dashboard_only"`.
@@ -216,36 +218,36 @@ flow injections retain their existing contract and identify their evidence as `i
 
 ## Tool catalog
 
-| Tool                          | Required input                 | Bounded result                                                                        |
-| ----------------------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
-| `get_app_status`              | —                              | Health verdict, counts, per-domain summaries                                          |
-| `list_runs`                   | —                              | Recent executions filtered by domain, status, service, time                           |
-| `get_run`                     | `id`                           | One correlated execution with bounded spans and logs                                  |
-| `get_recent_errors`           | —                              | Recent errors grouped by service and domain                                           |
-| `get_last_job_result`         | —                              | The latest matching job outcome                                                       |
-| `analyze_service_performance` | `service`                      | Duration percentiles, throughput, error rate                                          |
+| Tool                          | Required input                 | Bounded result                                                                                    |
+| ----------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `get_app_status`              | —                              | Health verdict, counts, per-domain summaries                                                      |
+| `list_runs`                   | —                              | Recent executions filtered by domain, status, service, time                                       |
+| `get_run`                     | `id`                           | One correlated execution with bounded spans and logs                                              |
+| `get_recent_errors`           | —                              | Recent errors grouped by service and domain                                                       |
+| `get_last_job_result`         | —                              | The latest matching job outcome                                                                   |
+| `analyze_service_performance` | `service`                      | Duration percentiles, throughput, error rate                                                      |
 | `analyze_db_bottlenecks`      | —                              | Ranked database and KV operations, optional runtime meter metrics, and Drizzle remediation advice |
-| `doctor`                      | —                              | Telemetry, Aspire, wiring, and plugin checks; suggested fixes on problems             |
-| `search_docs`                 | `query`                        | Ranked public-document matches with snippets                                          |
-| `list_docs`                   | —                              | Public-document summaries                                                             |
-| `get_doc`                     | `slug`                         | Faithful document/section extraction or complete cursor-paged text                    |
-| `find_export`                 | `symbol`                       | Exact symbol locations as package and export subpath                                  |
-| `list_package_exports`        | `package`                      | Paginated declarations grouped by export subpath                                      |
-| `get_export`                  | `symbol`                       | One bounded declaration signature and JSDoc block                                     |
-| `search_exports`              | `query`                        | Ranked partial-name and declaration-shape matches                                     |
-| `list_commands`               | —                              | Live CLI descriptors plus resolved executor mode, version, and command                |
-| `execute_command`             | `command`; `resource` optional | Executor identity, status, exit code, duration, and sanitized bounded output tail     |
-| `record_drift`                | `resource`, `summary`          | Evidence-gated drift entry appended to project drift log                              |
-| `db_inspect_spaces`           | —                              | Static inventory of configured Drizzle targets and spaces without credentials         |
-| `db_plan`                     | —                              | Read-only migration plan, `planHash`, `physicalTarget`, and 12 KiB cursor-paged SQL   |
-| `db_check`                    | —                              | Read-only schema, snapshot, and migration drift diagnostics                           |
-| `db_export_ddl`               | —                              | Sanitized workspace migration DDL delivered in 12 KiB cursor-paged slices             |
-| `db_generate`                 | `approval`                     | Approval-gated Drizzle migration generation bound to workspace inputs                 |
-| `db_migrate`                  | `approval`                     | Approval-gated migration apply pinned to `physicalTarget` and `planHash`              |
-| `db_pull`                     | `action`                       | Confined scratch staging with 12 KiB cursor-paged diff review and hash-pinned install |
-| `list_api_services`           | —                              | Discovered services, live spec status, source outcomes, and operation counts          |
-| `list_service_operations`     | `service`                      | Bounded OpenAPI operation rows, optional `access`, and honest truncation metadata     |
-| `get_operation_schema`        | `service`, `operation`         | Request, response, and error views, optional `access`, and access-aware curl guidance |
+| `doctor`                      | —                              | Telemetry, Aspire, wiring, and plugin checks; suggested fixes on problems                         |
+| `search_docs`                 | `query`                        | Ranked public-document matches with snippets                                                      |
+| `list_docs`                   | —                              | Public-document summaries                                                                         |
+| `get_doc`                     | `slug`                         | Faithful document/section extraction or complete cursor-paged text                                |
+| `find_export`                 | `symbol`                       | Exact symbol locations as package and export subpath                                              |
+| `list_package_exports`        | `package`                      | Paginated declarations grouped by export subpath                                                  |
+| `get_export`                  | `symbol`                       | One bounded declaration signature and JSDoc block                                                 |
+| `search_exports`              | `query`                        | Ranked partial-name and declaration-shape matches                                                 |
+| `list_commands`               | —                              | Live CLI descriptors plus resolved executor mode, version, and command                            |
+| `execute_command`             | `command`; `resource` optional | Executor identity, status, exit code, duration, and sanitized bounded output tail                 |
+| `record_drift`                | `resource`, `summary`          | Evidence-gated drift entry appended to project drift log                                          |
+| `db_inspect_spaces`           | —                              | Static inventory of configured Drizzle targets and spaces without credentials                     |
+| `db_plan`                     | —                              | Read-only migration plan, `planHash`, `physicalTarget`, and 12 KiB cursor-paged SQL               |
+| `db_check`                    | —                              | Read-only schema, snapshot, and migration drift diagnostics                                       |
+| `db_export_ddl`               | —                              | Sanitized workspace migration DDL delivered in 12 KiB cursor-paged slices                         |
+| `db_generate`                 | `approval`                     | Approval-gated Drizzle migration generation bound to workspace inputs                             |
+| `db_migrate`                  | `approval`                     | Approval-gated migration apply pinned to `physicalTarget` and `planHash`                          |
+| `db_pull`                     | `action`                       | Confined scratch staging with 12 KiB cursor-paged diff review and hash-pinned install             |
+| `list_api_services`           | —                              | Discovered services, live spec status, source outcomes, and operation counts                      |
+| `list_service_operations`     | `service`                      | Bounded OpenAPI operation rows, optional `access`, and honest truncation metadata                 |
+| `get_operation_schema`        | `service`, `operation`         | Request, response, and error views, optional `access`, and access-aware curl guidance             |
 
 A top-level input/result field overview for every tool is on the
 [MCP reference](https://rickylabs.github.io/netscript/reference/mcp/); the complete Standard Schema
@@ -489,29 +491,30 @@ JSR with cryptographically verified provenance.
 
 ## Build a theme
 
-`list_themes` returns a `themes` array of editable documents. Pass a document, a built-in ID or
-an `ns2_` code as `base` to `build_theme`. For example, to change two settings on Studio Cloud,
-call `build_theme` with this input.
+`list_themes` returns a `themes` array of editable documents. Pass a document, a built-in ID or an
+`ns2_` code as `base` to `build_theme`. For example, to change two settings on Studio Cloud, call
+`build_theme` with this input.
 
 ```json
-{"base":"studio-cloud","settings":{"primary":"#0f7a5a","icons":"sharp"}}
+{ "base": "studio-cloud", "settings": { "primary": "#0f7a5a", "icons": "sharp" } }
 ```
 
-Save the returned `document` as JSON, use `code` with `--preset`, or open `previewUrl` to edit
-the result. Both tools work without an app. The preview carries the document in the URL fragment.
-Anyone with the link can read it. The tools return complete results within the 64 KiB response limit.
+Save the returned `document` as JSON, use `code` with `--preset`, or open `previewUrl` to edit the
+result. Both tools work without an app. The preview carries the document in the URL fragment. Anyone
+with the link can read it. The tools return complete results within the 64 KiB response limit.
 
 ## UI registry discovery
 
 `list_registry_items` returns item metadata with `limit` (at most 20) and `offset`;
 `search_registry_items` adds a required `query`. Both return `items`, `total` and an optional
-`nextOffset`. `view_registry_item` accepts `name` and returns a portable item with copy bytes.
-The standalone server uses the embedded Fresh UI registry without a network request.
-Hosts can inject `McpCliOptions.uiRegistryCatalog` for a selected app's registries.
+`nextOffset`. `view_registry_item` accepts `name` and returns a portable item with copy bytes. The
+standalone server uses the embedded Fresh UI registry without a network request. Hosts can inject
+`McpCliOptions.uiRegistryCatalog` for a selected app's registries.
 
 `get_registry_add_command` accepts a name, `@namespace/name`, or HTTP(S) item URL and returns
 `{command: "netscript", args: ["ui:add", name]}`. It does not execute the command. Pass the
-arguments directly to a process API after reviewing the installation; never join them into shell text.
+arguments directly to a process API after reviewing the installation; never join them into shell
+text.
 
 Registry metadata uses the server's normal output bounds. Views preserve exact file contents and
 fail with `tool_result_too_large` when the complete JSON-RPC response exceeds 64 KiB. Use
@@ -523,5 +526,5 @@ fail with `tool_result_too_large` when the complete JSON-RPC response exceeds 64
 `decodeAgentDocsPages` decoder. The CLI installs these same pages for offline documentation.
 `get_doc` accepts slugs with or without `pages/` and a trailing `/index`; release tool results
 include a `citation` with the exact `frameworkVersion` and corpus `sha256`. An empty literal
-`search_docs` result explicitly reports low confidence and no documented seam, directing API
-queries to `find_export` or `search_exports`.
+`search_docs` result explicitly reports low confidence and no documented seam, directing API queries
+to `find_export` or `search_exports`.
