@@ -22,7 +22,7 @@ export function Layout(
   const wide = !page || path === '/' || path === '/create/' ||
     path === '/comparisons/benchmarks/' || page.articleHtml.includes('assets/docs/pg18.css');
   const mountPath = new URL(site.baseUrl).pathname;
-  const rootOnly = site.preview && !page;
+  const rootOnly = !page;
   const stableChannel = site.channels.find((c) => c.id === 'stable');
   const brand = (
     <a href={url('/')} aria-label='NetScript documentation'>

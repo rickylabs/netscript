@@ -85,7 +85,8 @@ Deno.test('the full manifest rejects duplicates, missing outputs, dangling edges
       }),
     /Dangling/,
   );
-  for (const to of [dead.href, '/netscript/next/web-layer/builders/']) {
+  const parent = new URL('../', baseUrl);
+  for (const to of [dead.href, parent.pathname + 'web-layer/builders/']) {
     throws(
       () => validateManifest({ ...manifest, redirects: [{ ...redirects[0], to }] }),
       /Dangling|escapes/,
@@ -93,9 +94,9 @@ Deno.test('the full manifest rejects duplicates, missing outputs, dangling edges
   }
   for (
     const html of [
-      '<a href="/netscript/next/web-layer/builders/">Bad</a>',
-      "<img src='https://rickylabs.github.io/netscript/next/design-system/token-contract/'>",
-      '<iframe data-preview-url="/netscript/next/"></iframe>',
+      `<a href="${parent.pathname}web-layer/builders/">Bad</a>`,
+      `<img src='${parent.href}design-system/token-contract/'>`,
+      `<iframe data-preview-url="${parent.pathname}"></iframe>`,
     ]
   ) {
     throws(() => invalid({ articleHtml: html }), /escapes/);

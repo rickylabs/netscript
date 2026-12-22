@@ -26,6 +26,7 @@ export function enhanceChannels(
   fetchImpl: typeof fetch = fetch,
 ): void {
   const switcher = doc.querySelector<HTMLDetailsElement>('[data-version-switcher]');
+  const currentChannel = switcher?.dataset.currentChannel;
   const currentMount = switcher?.dataset.mountPath ||
     doc.querySelector<HTMLElement>('[data-base]')?.dataset.base || '/netscript/';
   const versionsUrl = switcher?.dataset.versionsUrl;
@@ -36,8 +37,10 @@ export function enhanceChannels(
         'a[data-channel-link][data-channel-mount]',
       )
     ) {
+      const id = link.getAttribute('data-channel-link');
       const mount = link.getAttribute('data-channel-mount');
-      const rootOnly = link.closest('[data-channel-root-only]') !== null;
+      const rootOnly = link.closest('[data-channel-root-only]') !== null &&
+        id !== currentChannel;
       const rewritten = mount
         ? rewriteChannelUrl(loc.pathname, loc.search, loc.hash, currentMount, mount, rootOnly)
         : null;

@@ -196,19 +196,18 @@ jobs:
         if: env.RUN == 'true'
         working-directory: docs/site
         run: deno task check:caveats
-      - name: Install Chromium for the preview search checks
+      - name: Install Chromium for the Fresh docs search checks
         if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
         working-directory: tools/fresh-ui-browser
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
-      - name: Build the docs preview
-        # A deployment leaves a broken preview out with a warning, so it has to fail here.
+      - name: Build the next documentation
+        # Verify the Fresh documentation app directly before merging into next.
         if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
         working-directory: apps/docs
         timeout-minutes: 10
         env:
-          DOCS_PREVIEW: '1'
           DOCS_CHANNEL: next
         run: deno task verify
       # docs-checks.yml reads these files in a separate run. Nothing in them is executed.
@@ -222,9 +221,13 @@ jobs:
           retention-days: 3
       - name: Assemble multi-channel Pages artifact
         if: env.RUN == 'true' && github.event_name != 'pull_request'
-        run: >-
-          deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io
-          tools/docs-site/assemble-channels.ts --fetch --output .llm/tmp/pages-combined
+        run: |
+          args=(--fetch --output .llm/tmp/pages-combined)
+          if [ "${{ github.ref }}" = 'refs/heads/next' ]; then
+            args+=(--next-ref "$GITHUB_SHA")
+          fi
+          deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io \
+            tools/docs-site/assemble-channels.ts "${args[@]}"
       - name: Configure Pages
         if: env.RUN == 'true' && github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
@@ -269,8 +272,8 @@ jobs:
           deno run --allow-net=jsr.io,rickylabs.github.io
           tools/docs-site/check-live-versions.ts --attempts 10
 
-  # Keep this independent of deployment. The channel publisher can omit a failed preview,
-  # but the PR and the post-deployment check must both report a failure.
+  # Keep this independent of deployment. The PR and post-deployment live check must both
+  # report any parity or deployment regression against the tested commit.
   parity:
     name: Compare Lume and Fresh and run all five negative controls
     needs: classify
@@ -312,8 +315,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  live-preview:
-    name: Verify the deployed preview against the tested commit
+  live-next:
+    name: Verify the deployed next documentation against the tested commit
     needs: [deploy, parity]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/next'
     runs-on: ubuntu-24.04

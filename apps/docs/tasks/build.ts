@@ -105,15 +105,17 @@ if (payloadReport) {
   );
 }
 await buildSearch(manifest, DIST_DIR, reference);
-if (site.preview) {
-  const commit = Deno.env.get('DOCS_COMMIT') ?? await gitCommit(APP_ROOT);
-  const receipt = await provenance(
-    DIST_DIR,
-    commit,
-    Deno.env.get('DOCS_CHANNEL') ?? 'next',
-    new URL(site.baseUrl).pathname,
-  );
-  await Deno.writeTextFile(join(DIST_DIR, PROVENANCE), JSON.stringify(receipt, null, 2) + '\n');
+if (site.preview || site.channel === 'next') {
+  const commit = Deno.env.get('DOCS_COMMIT') ?? await gitCommit(APP_ROOT).catch(() => undefined);
+  if (commit) {
+    const receipt = await provenance(
+      DIST_DIR,
+      commit,
+      site.channel,
+      new URL(site.baseUrl).pathname,
+    );
+    await Deno.writeTextFile(join(DIST_DIR, PROVENANCE), JSON.stringify(receipt, null, 2) + '\n');
+  }
 }
 console.log(
   `${keys.length} Fresh captures, ${manifest.redirects.length} redirects, ${files.length} compiler files (including ${manifest.agentFiles.twins.length} twins and both agent indexes). Maximum regular page bytes`,

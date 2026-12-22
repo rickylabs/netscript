@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 
 export const ORIGIN = 'https://rickylabs.github.io';
+export const ROOT = '/netscript/';
 export const NEXT = '/netscript/next/';
-export const PREVIEW = '/netscript/next/preview/';
-export const PROVENANCE = 'preview-provenance.json';
+export const PROVENANCE = 'docs-provenance.json';
 
 export interface Provenance {
   commit: string;

@@ -12,12 +12,12 @@ import { readToolVersions } from '../content/tokens.ts';
 import type { SiteChannel } from '../site.ts';
 
 export const REPO_ROOT: string = fromFileUrl(new URL('../../..', import.meta.url));
-const PREVIEW_URL = 'https://rickylabs.github.io/netscript/next/preview/';
+const NEXT_URL = 'https://rickylabs.github.io/netscript/next/';
 const CANONICAL_ORIGIN = 'https://rickylabs.github.io';
 
-/** Address of the built site. `DOCS_SITE_BASE_URL` replaces the address of the preview. */
+/** Address of the built site. `DOCS_SITE_BASE_URL` replaces the default `next` mount. */
 export function siteAddress(): URL {
-  return resolveDocsSiteBaseUrl(PREVIEW_URL, Deno.env.get('DOCS_SITE_BASE_URL'));
+  return resolveDocsSiteBaseUrl(NEXT_URL, Deno.env.get('DOCS_SITE_BASE_URL'));
 }
 
 export async function siteOptions(): Promise<

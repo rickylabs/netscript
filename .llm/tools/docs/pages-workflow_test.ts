@@ -228,11 +228,10 @@ Deno.test('a deployment and a daily run compare the live pages with JSR', async 
   assert(daily.includes('tools/docs-site/check-live-versions.ts'));
 });
 
-Deno.test('a pull request builds the docs preview, which a deployment may leave out', async () => {
+Deno.test('a pull request verifies the Fresh next documentation app', async () => {
   const workflow = parsePagesWorkflow(await Deno.readTextFile('.github/workflows/pages.yml'));
   const step = workflow.buildSteps.find((step) => step.workingDirectory === 'apps/docs');
   assertEquals(step?.run, 'deno task verify');
-  // In a deployment this step would stop all channels, and before `apps/docs` exists it would fail.
   assert(step?.condition?.includes("github.event_name == 'pull_request'"));
   assert(step?.condition?.includes("hashFiles('apps/docs/deno.json') != ''"));
 });
@@ -298,6 +297,6 @@ Deno.test('Pages requires parity reports and verifies next after deployment with
   assert(parity.includes('if-no-files-found: error'));
   assert(!job('deploy').includes('parity'));
   assert(!job('build').includes('--require-preview'));
-  assert(job('live-preview').includes('needs: [deploy, parity]'));
-  assert(job('live-preview').includes('run: deno task docs:parity:live'));
+  assert(job('live-next').includes('needs: [deploy, parity]'));
+  assert(job('live-next').includes('run: deno task docs:parity:live'));
 });

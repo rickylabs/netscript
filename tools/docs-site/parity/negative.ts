@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { articleDiff } from './articles.ts';
 import { type Comparison, inventory, readPages } from './compare.ts';
-import { filesUnder, NEXT, PREVIEW } from './files.ts';
+import { filesUnder, NEXT, ROOT } from './files.ts';
 import { logical } from './links.ts';
 
 export function requireDiagnostic(observed: string | undefined, expected: string): string {
@@ -69,12 +69,12 @@ export async function controls(
   }).output();
   if (!browser.success) throw new Error('Explorer control did not reach HTTP 200');
   const actual = new URL(new TextDecoder().decode(browser.stdout).trim());
-  if (actual.origin !== new URL(url).origin || actual.pathname !== NEXT) {
+  if (actual.origin !== new URL(url).origin || actual.pathname !== ROOT) {
     throw new Error('Unexpected control target ' + actual);
   }
   let escape: string | undefined;
   try {
-    logical(actual.pathname, PREVIEW, '/explore/');
+    logical(actual.pathname, NEXT, '/explore/');
   } catch (e) {
     escape = (e as Error).message;
   }

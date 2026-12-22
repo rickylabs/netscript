@@ -1,12 +1,13 @@
 import { join } from 'node:path';
 import { articleDiff, type Pages } from './articles.ts';
-import { filesUnder, NEXT, PREVIEW, PROVENANCE, route } from './files.ts';
+import { filesUnder, NEXT, PROVENANCE, route } from './files.ts';
 import { crawl, logical, normalizeAgent } from './links.ts';
 import { pagefindIndex, shard } from './pagefind.ts';
 
 const additions = new Set([
   'explore/index.html',
   'benchmarks/index.html',
+  'preview/index.html',
   'docs-favicon.svg',
   PROVENANCE,
   'search.json',
@@ -126,10 +127,15 @@ export interface Comparison {
   exclusions: string[];
 }
 
-export async function compare(baseline: string, preview: string): Promise<Comparison> {
+export async function compare(
+  baseline: string,
+  fresh: string,
+  baselineMount: string = NEXT,
+  freshMount: string = NEXT,
+): Promise<Comparison> {
   const differences: string[] = [];
-  const a = await inspect(baseline, NEXT, differences);
-  const b = await inspect(preview, PREVIEW, differences);
+  const a = await inspect(baseline, baselineMount, differences);
+  const b = await inspect(fresh, freshMount, differences);
   differences.push(...inventory(a.report.files, b.report.files));
   for (const path of a.report.search) {
     if (!b.report.search.includes(path)) differences.push('Missing Pagefind destination ' + path);
@@ -140,15 +146,18 @@ export async function compare(baseline: string, preview: string): Promise<Compar
     if (page.redirect || target.redirect) {
       if (
         !page.redirect || !target.redirect ||
-        logical(page.redirect, NEXT, path) !== logical(target.redirect, PREVIEW, path)
+        logical(page.redirect, baselineMount, path) !== logical(target.redirect, freshMount, path)
       ) {
         differences.push(path + ' redirect ' + page.redirect + ' vs ' + target.redirect);
       }
     } else if (path.startsWith('/assets/')) {
       const file = path.slice(1) + 'index.html';
       const source = await Deno.readTextFile(join(baseline, file));
-      const frame = await Deno.readTextFile(join(preview, file));
-      if (source.replaceAll(NEXT, PREVIEW) !== frame) {
+      const frame = await Deno.readTextFile(join(fresh, file));
+      const expectedFrame = baselineMount === freshMount
+        ? source
+        : source.replaceAll(baselineMount, freshMount);
+      if (expectedFrame !== frame) {
         differences.push(path + ' changed example frame');
       }
     } else {
@@ -166,8 +175,8 @@ export async function compare(baseline: string, preview: string): Promise<Compar
       f === 'pagefind/pagefind-entry.json'
     ) continue;
     if (agent(f)) {
-      const left = normalizeAgent(await Deno.readTextFile(join(baseline, f)), NEXT, f);
-      const right = normalizeAgent(await Deno.readTextFile(join(preview, f)), PREVIEW, f);
+      const left = normalizeAgent(await Deno.readTextFile(join(baseline, f)), baselineMount, f);
+      const right = normalizeAgent(await Deno.readTextFile(join(fresh, f)), freshMount, f);
       if (left !== right) {
         const lines = right.split('\n');
         const i = left.split('\n').findIndex((l, i) => l !== lines[i]);
@@ -175,7 +184,7 @@ export async function compare(baseline: string, preview: string): Promise<Compar
       }
     } else {
       const left = await Deno.readFile(join(baseline, f)),
-        right = await Deno.readFile(join(preview, f));
+        right = await Deno.readFile(join(fresh, f));
       if (left.length !== right.length || left.some((v, i) => right[i] !== v)) {
         differences.push(f + ' changed asset');
       }
