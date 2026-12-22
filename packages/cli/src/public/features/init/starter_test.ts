@@ -599,6 +599,81 @@ Deno.test('init creates the complete Drizzle shop under its current and earlier 
     await runProjectCli(shop.target, 'db', 'migrate');
     await runProjectCli(shop.target, 'db', 'check');
     await runProjectCli(shop.target, 'db', 'check', '--live');
+
+    // Verify generated workspace `deno task db:generate` refreshes snapshot.json on SQLite + recovers stale snapshots.
+    const secondSchema = updatedSchema.replace(
+      "note: text('note'),",
+      "note: text('note'),\n  secondNote: text('second_note'),",
+    );
+    await Deno.writeTextFile(schemaPath, secondSchema);
+    const sqliteDbGen = await new Deno.Command(Deno.execPath(), {
+      args: ['task', 'db:generate', '--name', 'add_second_note'],
+      cwd: join(shop.target, 'database/sqlite'),
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      sqliteDbGen.code,
+      0,
+      `sqlite deno task db:generate failed: ${new TextDecoder().decode(sqliteDbGen.stderr)}`,
+    );
+    const sqliteSnapPath = join(shop.target, 'database/sqlite/spaces/app/snapshot.json');
+    assertStringIncludes(await Deno.readTextFile(sqliteSnapPath), '"second_note"');
+    await runProjectCli(shop.target, 'db', 'migrate');
+    await runProjectCli(shop.target, 'db', 'check');
+    await runProjectCli(shop.target, 'db', 'check', '--live');
+
+    // Stale snapshot recovery on `no_changes` via generated `deno task db:generate`.
+    await Deno.writeTextFile(
+      sqliteSnapPath,
+      JSON.stringify({ version: 1, dialect: 'sqlite', space: 'app', tables: {} }),
+    );
+    const sqliteRecover = await new Deno.Command(Deno.execPath(), {
+      args: ['task', 'db:generate', '--name', 'recover_snap'],
+      cwd: join(shop.target, 'database/sqlite'),
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      sqliteRecover.code,
+      0,
+      `sqlite stale snapshot recovery failed: ${new TextDecoder().decode(sqliteRecover.stderr)}`,
+    );
+    assertStringIncludes(await Deno.readTextFile(sqliteSnapPath), '"second_note"');
+    await runProjectCli(shop.target, 'db', 'check');
+
+    // Verify generated workspace `deno task db:generate` refreshes snapshot.json on PostgreSQL + CLI `no_changes` recovery.
+    const pgSchemaPath = join(pgRoot, 'database/postgres/spaces/app/schema.ts');
+    const origPgSchema = await Deno.readTextFile(pgSchemaPath);
+    await Deno.writeTextFile(
+      pgSchemaPath,
+      origPgSchema.replace(
+        "currency: text('currency').notNull(),",
+        "currency: text('currency').notNull(),\n  pgNote: text('pg_note'),",
+      ),
+    );
+    const pgDbGen = await new Deno.Command(Deno.execPath(), {
+      args: ['task', 'db:generate', '--name', 'add_pg_note'],
+      cwd: join(pgRoot, 'database/postgres'),
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      pgDbGen.code,
+      0,
+      `postgres deno task db:generate failed: ${new TextDecoder().decode(pgDbGen.stderr)}`,
+    );
+    const pgSnapPath = join(pgRoot, 'database/postgres/spaces/app/snapshot.json');
+    assertStringIncludes(await Deno.readTextFile(pgSnapPath), '"pg_note"');
+    await runProjectCli(pgRoot, 'db', 'check');
+    await Deno.writeTextFile(
+      pgSnapPath,
+      JSON.stringify({ version: 1, dialect: 'postgresql', space: 'app', tables: {} }),
+    );
+    await runProjectCli(pgRoot, 'db', 'generate', '--name', 'recover_pg_snap');
+    assertStringIncludes(await Deno.readTextFile(pgSnapPath), '"pg_note"');
+    await runProjectCli(pgRoot, 'db', 'check');
+
     const shopAppsettings = JSON.parse(await read('appsettings.json'));
     const sqliteDb = new DatabaseSync(
       join(shop.target, shopAppsettings.NetScript.Databases.main.DataPath),
@@ -611,6 +686,10 @@ Deno.test('init creates the complete Drizzle shop under its current and earlier 
       assert(
         cols.some((c) => c.name === 'note'),
         'Expected generated column `note` on app__sellers',
+      );
+      assert(
+        cols.some((c) => c.name === 'second_note'),
+        'Expected generated column `second_note` on app__sellers',
       );
     } finally {
       sqliteDb.close();

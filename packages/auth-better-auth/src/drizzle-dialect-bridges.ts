@@ -23,6 +23,18 @@ import {
 import { drizzle as drizzleSqliteProxy } from 'drizzle-orm/sqlite-proxy';
 import type { BetterAuthSpaceHandleLike } from './drizzle-bridge.ts';
 
+const UTF8_DECODER = new TextDecoder();
+
+function decodeMysqlBinary(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value instanceof Uint8Array) return UTF8_DECODER.decode(value);
+  if (value instanceof ArrayBuffer) return UTF8_DECODER.decode(new Uint8Array(value));
+  if (ArrayBuffer.isView(value)) {
+    return UTF8_DECODER.decode(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+  }
+  return String(value);
+}
+
 const MYSQL_PROXY_CODECS = refineGenericMySqlCodecs({
   serial: { normalize: Number },
   bigint: { normalize: BigInt },
@@ -40,6 +52,12 @@ const MYSQL_PROXY_CODECS = refineGenericMySqlCodecs({
   },
   'decimal:number': { normalize: Number },
   'decimal:bigint': { normalize: BigInt },
+  binary: { normalize: decodeMysqlBinary },
+  varbinary: { normalize: decodeMysqlBinary },
+  blob: { normalize: decodeMysqlBinary },
+  tinyblob: { normalize: decodeMysqlBinary },
+  mediumblob: { normalize: decodeMysqlBinary },
+  longblob: { normalize: decodeMysqlBinary },
 });
 
 const SQLITE_PROXY_CODECS = refineSqliteCodecs({

@@ -40,9 +40,15 @@ function sellerCheckoutExists(d: AppSpaceDb, sellerId: number) {
 export function createDrizzleReportStore(database: AppDb): ReportStore {
   return {
     async period(seller, period) {
-      return await database.spaces.app.execute(async (d) => {
+      const { orderRows, lineRows } = await database.spaces.app.execute(async (d) => {
         // The databases group by day in different ways, so the service adds the days up itself.
         // A shop with many thousand orders a month needs a table with one row for each day.
+        const orderFilter = and(
+          eq(orders.sellerId, seller.id),
+          eq(orders.currency, seller.currency),
+          gte(orders.createdAt, period.from),
+          lte(orders.createdAt, period.to),
+        );
         const orderRows = await d.select({
           id: orders.id,
           createdAt: orders.createdAt,
@@ -52,16 +58,8 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
         })
           .from(orders)
           .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
-          .where(
-            and(
-              eq(orders.sellerId, seller.id),
-              eq(orders.currency, seller.currency),
-              gte(orders.createdAt, period.from),
-              lte(orders.createdAt, period.to),
-            ),
-          );
-        const orderIds = orderRows.map((row) => row.id);
-        const lineRows = orderIds.length === 0
+          .where(orderFilter);
+        const lineRows = orderRows.length === 0
           ? []
           : await d.select({
             orderId: orderLines.orderId,
@@ -73,34 +71,36 @@ export function createDrizzleReportStore(database: AppDb): ReportStore {
             productImage: products.image,
           })
             .from(orderLines)
+            .innerJoin(orders, eq(orders.id, orderLines.orderId))
             .innerJoin(productVariants, eq(productVariants.id, orderLines.variantId))
             .innerJoin(products, eq(products.id, productVariants.productId))
-            .where(inArray(orderLines.orderId, orderIds));
-        const linesByOrder = Map.groupBy(lineRows, (line) => line.orderId);
-        const parsedOrders = orderRows.map((row) => ({
-          createdAt: row.createdAt,
-          status: OrderStatusSchema.parse(row.status),
-          amount: row.amount,
-          country: row.country,
-          lines: linesByOrder.get(row.id) ?? [],
-        }));
-        return {
-          orders: parsedOrders.map(({ lines: _, ...order }) => order),
-          // The products come from the same orders, so both always add up to the same revenue.
-          sales: parsedOrders.filter(isSold).flatMap(({ lines }) =>
-            lines.map((line) => ({
-              product: {
-                id: line.productId,
-                name: line.productName,
-                category: line.productCategory,
-                image: line.productImage,
-              },
-              units: line.quantity,
-              unitPrice: line.unitPrice,
-            }))
-          ),
-        };
+            .where(orderFilter);
+        return { orderRows, lineRows };
       });
+      const linesByOrder = Map.groupBy(lineRows, (line) => line.orderId);
+      const parsedOrders = orderRows.map((row) => ({
+        createdAt: row.createdAt,
+        status: OrderStatusSchema.parse(row.status),
+        amount: row.amount,
+        country: row.country,
+        lines: linesByOrder.get(row.id) ?? [],
+      }));
+      return {
+        orders: parsedOrders.map(({ lines: _, ...order }) => order),
+        // The products come from the same orders, so both always add up to the same revenue.
+        sales: parsedOrders.filter(isSold).flatMap(({ lines }) =>
+          lines.map((line) => ({
+            product: {
+              id: line.productId,
+              name: line.productName,
+              category: line.productCategory,
+              image: line.productImage,
+            },
+            units: line.quantity,
+            unitPrice: line.unitPrice,
+          }))
+        ),
+      };
     },
 
     async checkouts(sellerId, period: Period) {

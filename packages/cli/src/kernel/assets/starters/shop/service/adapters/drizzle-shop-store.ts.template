@@ -295,8 +295,8 @@ export function createDrizzleShopStore(database: AppDb): ShopStore {
     },
 
     async payment(id) {
-      return await database.spaces.app.execute(async (d) => {
-        const [row] = await d.select({
+      const row = await database.spaces.app.execute(async (d) => {
+        const [found] = await d.select({
           token: orderGroups.token,
           payment: orderGroups.payment,
         })
@@ -304,9 +304,10 @@ export function createDrizzleShopStore(database: AppDb): ShopStore {
           .innerJoin(orderGroups, eq(orderGroups.id, orders.groupId))
           .where(eq(orders.id, id))
           .limit(1);
-        if (!row) throw new Error(`Order ${id} was not found.`);
-        return row.payment ? row.token : null;
+        return found ?? null;
       });
+      if (!row) throw new Error(`Order ${id} was not found.`);
+      return row.payment ? row.token : null;
     },
 
     async refund(id, from) {

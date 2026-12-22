@@ -890,7 +890,7 @@ export function buildSpaceSnapshotJson(
     string,
     { columns: Record<string, { type: string; notNull: boolean }> }
   > = {};
-  for (const [tableName, cols] of catalog.entries()) {
+  for (const [tableName, cols] of [...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const columns: Record<string, { type: string; notNull: boolean }> = {};
     for (const [colName, colSpec] of cols.entries()) {
       columns[colName] = { type: colSpec.typeNorm, notNull: colSpec.notNull };
@@ -970,6 +970,20 @@ export async function runDrizzleGenerate(options: {
     schema,
     migrations: stagedMigrations,
   });
+  if (result.status === 'no_changes') {
+    const snapPath = join(spaceDir, 'snapshot.json');
+    const snapSrc = buildSpaceSnapshotJson(
+      options.spaceId,
+      engine,
+      existingEntries.map((m) => m.sql).join('\n'),
+    );
+    const currentSnap = await readTextIfExists(snapPath);
+    if (currentSnap !== snapSrc) {
+      await Deno.writeTextFile(snapPath, snapSrc);
+      return { ...result, filesWritten: [snapPath] };
+    }
+    return result;
+  }
   if (result.status !== 'ok') return result;
 
   const filesWritten: string[] = [];

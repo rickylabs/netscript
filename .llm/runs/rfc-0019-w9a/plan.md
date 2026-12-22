@@ -5,7 +5,7 @@
 - **Non-Goals for `W9a`:**
   - Do NOT change default non-starter `netscript init` driver (stays `'prisma'` until `W9b`).
   - Do NOT delete legacy CLI Prisma templates (`database/schema.prisma.template`, etc.) or `packages/prisma-adapter-mysql/` (`W9b` / `W9c`).
-  - Do NOT modify `packages/auth-better-auth/`, `packages/database/`, `packages/database-drizzle-*`, or `deno.lock`.
+  - Do NOT modify `packages/database/` or `deno.lock`. *(Implementation amendment — see `drift.md` D5–D9: targeted Drizzle v1 proxy `codecs` fixes were added to `packages/database-drizzle-sqlite`, `packages/database-drizzle-turso`, and `packages/auth-better-auth` after live SQLite testing uncovered raw epoch/boolean hydration on `drizzle-orm/sqlite-proxy`.)*
   - Do NOT include wave codenames (`W9a`) or `RFC 0019 §` references in shipped source or JSDoc.
 
 ---

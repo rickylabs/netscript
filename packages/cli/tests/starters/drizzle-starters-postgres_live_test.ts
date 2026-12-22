@@ -569,7 +569,37 @@ for (const spec of STARTERS) {
             `${spec.starter} db check --live (incremental)`,
           );
 
-          // Confirm the newly generated column exists in live PostgreSQL 18.
+          // 6. Verify workspace `deno task db:generate` refreshes snapshot.json and passes live check.
+          const afterFirstSchema = await Deno.readTextFile(schemaPath);
+          await Deno.writeTextFile(
+            schemaPath,
+            afterFirstSchema.replace(
+              "auditNote: text('audit_note'),",
+              "auditNote: text('audit_note'),\n  scriptNote: text('script_note'),",
+            ),
+          );
+          assertOk(
+            await runCmd(
+              ['task', 'db:generate', '--name', 'add_script_note'],
+              join(projectRoot, 'database', 'postgres'),
+              pgEnv,
+            ),
+            `${spec.starter} deno task db:generate --name add_script_note`,
+          );
+          assertOk(
+            await runCmd(['task', 'netscript', 'db', 'migrate'], projectRoot, pgEnv),
+            `${spec.starter} db migrate (db:generate)`,
+          );
+          assertOk(
+            await runCmd(['task', 'netscript', 'db', 'check'], projectRoot, pgEnv),
+            `${spec.starter} db check (db:generate)`,
+          );
+          assertOk(
+            await runCmd(['task', 'netscript', 'db', 'check', '--live'], projectRoot, pgEnv),
+            `${spec.starter} db check --live (db:generate)`,
+          );
+
+          // Confirm both newly generated columns exist in live PostgreSQL 18.
           const verifySpace = defineDbSpace('ns_pg_col_check', {
             schema: {},
             migrations: [],
@@ -585,7 +615,7 @@ for (const spec of STARTERS) {
               const rows = await d.execute(sql.raw(`
                 SELECT column_name
                 FROM information_schema.columns
-                WHERE table_schema = 'app' AND table_name = '${spec.editTable}' AND column_name = 'audit_note'
+                WHERE table_schema = 'app' AND table_name = '${spec.editTable}' AND column_name IN ('audit_note', 'script_note')
               `));
               colCount = readRows<unknown>(rows).length;
             });
@@ -594,8 +624,8 @@ for (const spec of STARTERS) {
           }
           assertEquals(
             colCount,
-            1,
-            `Expected app.${spec.editTable}.audit_note to exist in PG 18 after incremental migrate`,
+            2,
+            `Expected app.${spec.editTable}.{audit_note,script_note} to exist in PG 18 after incremental migrates`,
           );
         });
       } finally {
