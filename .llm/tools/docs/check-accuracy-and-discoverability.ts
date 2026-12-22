@@ -146,8 +146,8 @@ export const COMMAND_REFERENCE_PATHS: readonly string[] = [
   'docs/site/cli-reference.md',
 ];
 
-/** Ratified roots and direct subcommands, including `ui:migrate charts`. */
-export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 122;
+/** Ratified roots and direct subcommands, including `ui:migrate charts` and Drizzle DB verbs. */
+export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 130;
 /** Ratified UI preset flags are checked against the live tree as well as the reference prose. */
 export const RATIFIED_UI_PRESET_OPTIONS = [
   { command: 'init', flag: '--preset' },

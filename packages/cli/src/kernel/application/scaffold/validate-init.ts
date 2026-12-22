@@ -1,4 +1,5 @@
 import { basename, resolve } from '@std/path';
+import { DbError } from '@netscript/database/contracts';
 import { USER_PORT_RANGE } from '../../constants/port-ranges.ts';
 import { SCAFFOLD_DEFAULTS } from '../../constants/scaffold/scaffold-defaults.ts';
 import { SCAFFOLD_VALIDATION } from '../../constants/scaffold/scaffold-validation.ts';
@@ -102,6 +103,10 @@ export async function validateOptions(
 
   // 7. Validate example service fields (only when enabled).
   const dbEngine = options.dbEngine ?? SCAFFOLD_DEFAULTS.DB_ENGINE;
+  const databaseDriver = options.databaseDriver ?? 'prisma';
+  if (databaseDriver === 'drizzle' && dbEngine !== 'postgres') {
+    throw new DbError('db.capability.unsupported', { target: dbEngine });
+  }
   const includeExampleService = options.includeExampleService ?? false;
   let serviceName: string | undefined;
   let servicePort: number | undefined;
@@ -163,6 +168,7 @@ export async function validateOptions(
     noGit: options.noGit,
     noAspire: options.noAspire,
     dbEngine,
+    databaseDriver,
     cache: options.cache ?? SCAFFOLD_DEFAULTS.CACHE_ENABLED,
     cacheBackend: options.cacheBackend ?? SCAFFOLD_DEFAULTS.CACHE_BACKEND,
     includeExampleService,

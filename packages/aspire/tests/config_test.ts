@@ -5,6 +5,7 @@ import {
   AppTypeSchema,
   CacheEntrySchema,
   CacheModeSchema,
+  DatabaseEntrySchema,
   NetScriptConfigSchema,
   parseAppSettings,
   PluginEntrySchema,
@@ -555,4 +556,106 @@ Deno.test('app browser topology accepts scaffold and authored, defaults, and rej
   for (const BrowserTopology of ['custom', '', false, null, 1]) {
     assertEquals(AppEntrySchema.safeParse({ Auth: { BrowserTopology } }).success, false);
   }
+});
+
+Deno.test('DatabaseEntrySchema validates Postgres Drizzle policies and Turso modes', () => {
+  const pg = DatabaseEntrySchema.parse({
+    Engine: 'Postgres',
+    Mode: 'Container',
+    DatabaseName: 'app-db',
+    Persistent: true,
+    DataPath: '.data/main',
+    AutoMigrate: 'on-start',
+    AutoSeed: 'on-empty',
+    ApprovedExtensions: [{ name: 'pgcrypto' }, { name: 'vector', version: '0.8.0' }],
+    CdcProjections: 2,
+    RoleScoped: true,
+    Studio: 'pgweb',
+  });
+  assertEquals(pg.AutoMigrate, 'on-start');
+  assertEquals(pg.AutoSeed, 'on-empty');
+  assertEquals(pg.CdcProjections, 2);
+  assertEquals(pg.RoleScoped, true);
+  assertEquals(pg.Studio, 'pgweb');
+
+  const tursoSync = DatabaseEntrySchema.parse({
+    Engine: 'Turso',
+    Mode: 'Sync',
+    DataPath: '.data/turso.db',
+    SyncUrlEnv: 'TURSO_DATABASE_URL',
+    AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+    Sync: { On: 'interval', IntervalSeconds: 60 },
+  });
+  assertEquals(tursoSync.Engine, 'Turso');
+  assertEquals(tursoSync.Sync?.IntervalSeconds, 60);
+
+  // Turso local and external
+  assertEquals(DatabaseEntrySchema.safeParse({ Engine: 'Turso' }).success, true);
+  assertEquals(DatabaseEntrySchema.safeParse({ Engine: 'Turso', Mode: 'Local' }).success, true);
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'External',
+      AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+    }).success,
+    true,
+  );
+
+  // Cross-field rejections
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Turso', Mode: 'Container' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Postgres', Mode: 'Local' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Postgres', Mode: 'Sync' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Mysql', RoleScoped: true }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Sqlite', CdcProjections: 1 }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Mysql', Studio: 'pgweb' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Turso', Mode: 'Sync' }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'Sync',
+      SyncUrlEnv: 'TURSO_URL',
+      AuthTokenEnv: 'TURSO_TOKEN',
+      Sync: { On: 'interval' },
+    }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'Sync',
+      SyncUrlEnv: 'TURSO_URL',
+      AuthTokenEnv: 'TURSO_TOKEN',
+      Sync: { On: 'start', IntervalSeconds: 30 },
+    }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({
+      Engine: 'Turso',
+      Mode: 'Local',
+      SyncUrlEnv: 'TURSO_URL',
+    }).success,
+    false,
+  );
 });

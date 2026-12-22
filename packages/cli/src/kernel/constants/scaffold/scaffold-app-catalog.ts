@@ -5,6 +5,7 @@
  * workspace dependency bumps.
  */
 export const SCAFFOLD_APP_CATALOG = {
+  DRIZZLE_ORM: '1.0.0-rc.6',
   ORPC_CLIENT: '2.0.0-beta.55',
   ORPC_CONTRACT: '2.0.0-beta.55',
   ORPC_OPENAPI: '2.0.0-beta.55',

@@ -5,7 +5,7 @@
 import type { ServiceEntry } from '@netscript/aspire/types';
 import type { ScaffoldResult } from './core-types.ts';
 import type { PackageSourceMode } from './scaffold/scaffold-options.ts';
-import type { DbEngine } from './db-engine.ts';
+import type { DatabaseDriver, DbEngine } from './db-engine.ts';
 
 export type { ScaffoldResult } from './core-types.ts';
 export type { PackageSourceMode } from './scaffold/scaffold-options.ts';
@@ -49,6 +49,8 @@ export interface ServiceScaffoldOptions {
   readonly hasDatabase?: boolean;
   /** Database engine used for provider-specific text matching. */
   readonly dbEngine?: DbEngine;
+  /** Database driver family (`prisma` default; `drizzle` for PostgreSQL). */
+  readonly databaseDriver?: DatabaseDriver;
   /** Optional peer services to expose through Aspire service discovery. */
   readonly serviceReferences?: readonly string[];
   /** Whether existing files should be overwritten. */

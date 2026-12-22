@@ -17,32 +17,47 @@ export const CREDENTIAL_FAULT_DEPENDENT_RESOURCE = 'credential-fault-dependent';
 export const CREDENTIAL_FAULT_PROBE_DIR = '.netscript/e2e/credential-fault-probe';
 /** Project-relative state file that records the fixture's wrong password for leak checks. */
 export const CREDENTIAL_FAULT_STATE_FILE = '.netscript/e2e/credential-fault.json';
-/** Real credential check whose attachment marks the injection point. */
+/** Real credential check whose attachment marks the injection point (default `'postgres'`). */
 export const POSTGRES_AUTH_HEALTH_KEY = 'postgres_auth';
+
+/** Build the credential readiness health check key for a PostgreSQL database config key. */
+export function postgresAuthHealthKey(target: string = 'postgres'): string {
+  return `${target}_auth`;
+}
 
 /** Recorded fixture state. */
 export interface CredentialFaultState {
   readonly wrongPassword: string;
 }
 
-const POSTGRES_AUTH_ATTACHMENT_PATTERN =
-  /^([ \t]*)await[ \t]+([A-Za-z_$][\w$]*)\.withHealthCheck\((["'])postgres_auth\3\);[ \t]*$/gmu;
+function buildAuthAttachmentPattern(healthCheckKey: string): RegExp {
+  const escaped = healthCheckKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(
+    `^([ \\t]*)await[ \\t]+([A-Za-z_$][\\w$]*)\\.withHealthCheck\\((["'])${escaped}\\3\\);[ \\t]*$`,
+    'gmu',
+  );
+}
 
 /**
  * Register the wrong-credential check and its probe resource right after the generated
- * `postgres_auth` attachment, reusing that attachment's server binding.
+ * `<target>_auth` attachment, reusing that attachment's server binding.
  */
-export function injectCredentialFaultHealthCheck(source: string, wrongPassword: string): string {
+export function injectCredentialFaultHealthCheck(
+  source: string,
+  wrongPassword: string,
+  target: string = 'postgres',
+): string {
   if (source.includes(TEST_ONLY_POSTGRES_AUTH_REJECTED_KEY)) {
     throw new Error('test-only credential fault check was already registered');
   }
   if (!/^[0-9a-f]{16,}$/u.test(wrongPassword)) {
     throw new Error('credential fault password must be a lowercase hex token');
   }
-  const attachments = [...source.matchAll(POSTGRES_AUTH_ATTACHMENT_PATTERN)];
+  const healthCheckKey = postgresAuthHealthKey(target);
+  const attachments = [...source.matchAll(buildAuthAttachmentPattern(healthCheckKey))];
   if (attachments.length !== 1) {
     throw new Error(
-      `generated register-infrastructure helper must attach ${POSTGRES_AUTH_HEALTH_KEY} once; ` +
+      `generated register-infrastructure helper must attach ${healthCheckKey} once; ` +
         `found ${attachments.length}`,
     );
   }
@@ -71,6 +86,7 @@ export function createCredentialFaultPassword(): string {
 export async function prepareCredentialFaultFixture(
   projectRoot: string,
   registerInfrastructure: string,
+  target: string = 'postgres',
 ): Promise<string> {
   const wrongPassword = createCredentialFaultPassword();
   const probeDir = `${projectRoot}/${CREDENTIAL_FAULT_PROBE_DIR}`;
@@ -90,5 +106,5 @@ export async function prepareCredentialFaultFixture(
     `${projectRoot}/${CREDENTIAL_FAULT_STATE_FILE}`,
     `${JSON.stringify(state, null, 2)}\n`,
   );
-  return injectCredentialFaultHealthCheck(registerInfrastructure, wrongPassword);
+  return injectCredentialFaultHealthCheck(registerInfrastructure, wrongPassword, target);
 }

@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
 import {
@@ -35,8 +35,10 @@ Deno.test('AppHost dependency reconciliation updates aspire/deno.json and respec
     '/project/aspire/deno.json',
   );
   assertEquals(
-    JSON.parse(await fs.readFile('/project/aspire/deno.json')).imports.pg,
-    `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+    JSON.parse(await fs.readFile('/project/aspire/deno.json')).imports[
+      'drizzle-orm/postgres/client'
+    ],
+    `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
   );
   assertEquals(await reconcileAppHostPackageDependencies(fs, '/project/aspire', POSTGRES), null);
 });

@@ -26,6 +26,7 @@ import {
 } from '../../templates/database/database-generators.ts';
 import { DbEngineRegistry } from '../../application/registries/db-engine-registry.ts';
 import type { DatabaseScaffoldOptions, DatabaseScaffoldResult } from '../../domain/db-engine.ts';
+import { DrizzleScaffolder } from './drizzle/drizzle-scaffolder.ts';
 import { renderTemplateAssetSync } from '../templates/template-asset.ts';
 
 function generatePlaceholderPrismaClient(): string {
@@ -126,6 +127,9 @@ export class DatabaseScaffolder {
    * @returns Created/skipped files plus resolved database identity.
    */
   async scaffold(options: DatabaseScaffoldOptions): Promise<DatabaseScaffoldResult> {
+    if (options.driver === 'drizzle') {
+      return await new DrizzleScaffolder(this.scaffolder, this.fs).scaffold(options);
+    }
     const start = performance.now();
     const provider = this.registry.get(options.engine);
     const configKey = options.configKey ?? provider.engine;

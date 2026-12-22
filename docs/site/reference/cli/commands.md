@@ -224,6 +224,7 @@ The common `plugin` verbs (`install`, `new`, `list`, `doctor`, `info`, `remove`)
 | `netscript plugin setup <pkg> [args...]`            | Run a plugin's published `setup` command. Flag: `--project-root <path>`.                                                          |
 | `netscript plugin auth <sub>`                       | Configure auth and manage sessions (see below).                                                                                   |
 | `netscript plugin ai <verb> [...args]`              | Configure AI tools, agents, models, providers, and MCP servers. Flag: `--project-root <path>` (the only flag NetScript consumes). |
+| `netscript plugin db emit`                          | Emit or verify static Drizzle space SQL and migrations from a plugin's `SpaceEmission`. Flags: `--plugin <path>`, `--out <dir>`, `--verify`, `--project-root <path>`, `--json`. |
 
 For `plugin update`, pass the installed name shown by `netscript plugin list`:
 
@@ -312,6 +313,13 @@ carries the target-management and migration-history verbs:
 | `netscript db deploy`             | Apply pending migrations without creating one. Flags: `--db <target>` (config key, database name, or `all`), `--project-root <path>`.                                             |
 | `netscript db validate`           | Validate database schemas. Flags: `--db <target>`, `--project-root <path>`, `--offline` (run Prisma validation directly in the database workspace without starting or contacting Aspire).                                                                                         |
 | `netscript db resolve`            | Resolve migration history state. Flags: `--db <target>`, `--project-root <path>`, `--applied <migration>` (mark as applied), `--rolled-back <migration>` (mark as rolled back).   |
+| `netscript db plan`               | Compute the ordered pending migration plan for Drizzle PostgreSQL targets without applying changes. Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
+| `netscript db check`              | Verify offline Drizzle schema, migration digests, dependency DAG, and snapshots, or verify live PostgreSQL catalog parity with `--live`. Flags: `--db <target>`, `--live`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
+| `netscript db push`               | Push schema changes directly to a local development database without writing migration files; refused in `CI=true` and `NETSCRIPT_ENV=production`. Flags: `--db <target>`, `--url <url>`, `--project-root <path>`, `--json`. |
+| `netscript db pull`               | Introspect a live PostgreSQL database into normalized Drizzle schema files under the target workspace. Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
+| `netscript db dto-emit`           | Verify or emit standalone browser-safe Zod DTO modules without `drizzle-orm` imports. Flags: `--db <target>`, `--project-root <path>`, `--json`. |
+| `netscript db doctor`             | Inspect PostgreSQL 18 compatibility, `wal_level`, scoped runtime and replication roles, pending migrations, and catalog drift. Flags: `--db <target>`, `--mode <auto\|aspire\|direct>`, `--url <url>`, `--project-root <path>`, `--json`. |
+| `netscript db adopt`              | Preflight and atomically migrate an existing Prisma PostgreSQL database and workspace into per-plugin Drizzle spaces (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`) and `public`. Flags: `--db <target>`, `--url <url>`, `--yes`, `--dry-run`, `--project-root <path>`, `--json`. |
 
 > [!IMPORTANT]
 > Database commands that connect to a live database require Aspire to be running

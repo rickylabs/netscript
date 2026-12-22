@@ -79,7 +79,9 @@ async function attachToolDatabase(
     return resource;
   }
 
-  let databaseBinding = resource.withEnvironment('DATABASE_URL', databaseResource);
+  let databaseBinding = resource
+    .withEnvironment('DATABASE_URL', databaseResource)
+    .withEnvironment(`ConnectionStrings__${resolvedKey}`, databaseResource);
   const databaseEnvKey = buildDatabaseUriEnvKey(config);
   if (databaseEnvKey) {
     databaseBinding = databaseBinding.withEnvironment(databaseEnvKey, databaseResource);

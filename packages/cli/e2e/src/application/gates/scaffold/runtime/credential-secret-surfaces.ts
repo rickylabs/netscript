@@ -61,6 +61,7 @@ export async function assertMcpResourcesHaveNoSecrets(
   projectRoot: string,
   appHost: string,
   secrets: readonly string[],
+  target: string = 'postgres',
 ): Promise<void> {
   const transport = createStdioAspireMcpTransport(await readAspireMcpEntryPoint(projectRoot));
   try {
@@ -74,8 +75,8 @@ export async function assertMcpResourcesHaveNoSecrets(
     }
     const resources = await deadline(transport.callTool('list_resources'), 30_000);
     assertMcpTranscriptHasNoSecrets(transport.transcript(), secrets);
-    if (!resourceEvidence(resources).names.includes('postgres')) {
-      throw new Error('MCP list_resources omitted postgres');
+    if (!resourceEvidence(resources).names.includes(target)) {
+      throw new Error(`MCP list_resources omitted ${target}`);
     }
   } catch {
     assertMcpTranscriptHasNoSecrets(transport.transcript(), secrets);
@@ -129,26 +130,44 @@ export async function assertDashboardApiHasNoSecrets(
   return endpoints;
 }
 
-/** Verify users and prisma-studio are Running with redacted DB connection env vars in describe. */
+/** Options parameterizing consumer connection-string redaction checks by database target. */
+export interface ConsumerRedactionOptions {
+  /** Database config key / Aspire resource name (defaults to `'postgres'`). */
+  readonly target?: string;
+  /** Whether legacy `prisma-studio` must be verified alongside `users` (defaults to `true`). */
+  readonly hasPrismaStudio?: boolean;
+}
+
+function targetUriEnvKey(target: string): string {
+  return `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
+}
+
+/** Verify consumers are Running with redacted DB connection env vars in describe. */
 export function assertConsumerConnectionStringsRedacted(
   topology: unknown,
+  options: ConsumerRedactionOptions = {},
 ): {
   readonly postgresPort: number;
+  readonly usersPid?: number;
   readonly prismaStudioPid: number | undefined;
   readonly usersResourceName: string;
   readonly prismaStudioResourceName: string;
   readonly prismaStudioUrl: string | undefined;
 } {
+  const dbTarget = options.target ?? 'postgres';
+  const hasPrismaStudio = options.hasPrismaStudio ?? true;
+  const uriEnvKey = targetUriEnvKey(dbTarget);
   const resources = isRecord(topology) && Array.isArray(topology.resources)
     ? topology.resources.filter(isRecord)
     : undefined;
   if (!resources) throw new Error('aspire describe omitted resources[]');
 
-  const postgres = findExactResource(resources, 'postgres');
-  if (!postgres) throw new Error('aspire describe omitted postgres resource');
+  const postgres = findExactResource(resources, dbTarget);
+  if (!postgres) throw new Error(`aspire describe omitted ${dbTarget} resource`);
   const postgresPort = extractTcpPort(postgres);
 
-  for (const target of ['users', 'prisma-studio'] as const) {
+  const consumers = hasPrismaStudio ? ['users', 'prisma-studio'] as const : ['users'] as const;
+  for (const target of consumers) {
     const resource = findExactResource(resources, target);
     if (!resource) throw new Error(`aspire describe omitted ${target} resource`);
     if (resource.state !== 'Running') {
@@ -159,8 +178,8 @@ export function assertConsumerConnectionStringsRedacted(
     if (!('DATABASE_URL' in env) || env.DATABASE_URL !== null) {
       throw new Error(`${target} DATABASE_URL is not redacted to null in aspire describe`);
     }
-    if (!('POSTGRES_URI' in env) || env.POSTGRES_URI !== null) {
-      throw new Error(`${target} POSTGRES_URI is not redacted to null in aspire describe`);
+    if (!(uriEnvKey in env) || env[uriEnvKey] !== null) {
+      throw new Error(`${target} ${uriEnvKey} is not redacted to null in aspire describe`);
     }
     const connKeys = Object.keys(env).filter((key) => key.startsWith('ConnectionStrings__'));
     if (connKeys.length === 0 || connKeys.some((key) => env[key] !== null)) {
@@ -169,23 +188,25 @@ export function assertConsumerConnectionStringsRedacted(
   }
 
   const users = findExactResource(resources, 'users')!;
-  const prismaStudio = findExactResource(resources, 'prisma-studio')!;
+  const prismaStudio = hasPrismaStudio ? findExactResource(resources, 'prisma-studio')! : undefined;
   const usersResourceName = typeof users.name === 'string' ? users.name : 'users';
-  const prismaStudioResourceName = typeof prismaStudio.name === 'string'
+  const prismaStudioResourceName = prismaStudio && typeof prismaStudio.name === 'string'
     ? prismaStudio.name
     : 'prisma-studio';
-  const rawPid = isRecord(prismaStudio.properties)
-    ? prismaStudio.properties['executable.pid']
-    : undefined;
-  const prismaStudioPid = typeof rawPid === 'number' && Number.isInteger(rawPid) && rawPid > 0
-    ? rawPid
-    : undefined;
+  const readPid = (resource: Record<string, unknown> | undefined): number | undefined => {
+    const raw = resource && isRecord(resource.properties)
+      ? resource.properties['executable.pid']
+      : undefined;
+    return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : undefined;
+  };
+  const usersPid = readPid(users);
   return {
     postgresPort,
-    prismaStudioPid,
+    ...(usersPid !== undefined ? { usersPid } : {}),
+    prismaStudioPid: readPid(prismaStudio),
     usersResourceName,
     prismaStudioResourceName,
-    prismaStudioUrl: extractOptionalHttpUrl(prismaStudio),
+    prismaStudioUrl: prismaStudio ? extractOptionalHttpUrl(prismaStudio) : undefined,
   };
 }
 
@@ -193,19 +214,34 @@ export function assertConsumerConnectionStringsRedacted(
 export interface VerifiedProcessDatabaseConnection {
   /** Target database name carried by the consumer process connection strings. */
   readonly databaseName: string;
+  /** Authenticated PostgreSQL username parsed from the consumer connection string, when URI-shaped. */
+  readonly username?: string;
 }
 
-/** Verify live consumer process env carries working Postgres port, database, and password without leaking it. */
+/** Options parameterizing live process connection-string verification. */
+export interface ProcessDatabaseConnectionOptions {
+  /** Database config key (defaults to `'postgres'`, resolving `POSTGRES_URI` / `MAIN_URI`). */
+  readonly target?: string;
+  /** Expected scoped PostgreSQL role (e.g. `'netscript_tenant_runtime'`). */
+  readonly expectedRole?: string;
+  /** Forbidden superuser role (e.g. `'postgres'`) that must never appear in consumer env. */
+  readonly forbiddenRole?: string;
+}
+
+/** Verify live consumer process env carries working Postgres port, database, role, and password without leaking it. */
 export function assertProcessDatabaseConnection(
   env: ReadonlyMap<string, string>,
   expectedPort: number,
   expectedPassword: string,
   label: string,
+  options: ProcessDatabaseConnectionOptions = {},
 ): VerifiedProcessDatabaseConnection {
+  const dbTarget = options.target ?? 'postgres';
+  const uriKey = targetUriEnvKey(dbTarget);
   const databaseUrl = env.get('DATABASE_URL');
   if (!databaseUrl) throw new Error(`${label} process omitted DATABASE_URL`);
-  const postgresUri = env.get('POSTGRES_URI');
-  if (!postgresUri) throw new Error(`${label} process omitted POSTGRES_URI`);
+  const targetUri = env.get(uriKey);
+  if (!targetUri) throw new Error(`${label} process omitted ${uriKey}`);
 
   const databasePort = parseConnectionPort(databaseUrl);
   if (databasePort !== expectedPort) {
@@ -215,10 +251,10 @@ export function assertProcessDatabaseConnection(
       } did not match expected Postgres port ${expectedPort}`,
     );
   }
-  const uriPort = parseConnectionPort(postgresUri);
+  const uriPort = parseConnectionPort(targetUri);
   if (uriPort !== expectedPort) {
     throw new Error(
-      `${label} process POSTGRES_URI port ${
+      `${label} process ${uriKey} port ${
         uriPort ?? 'unknown'
       } did not match expected Postgres port ${expectedPort}`,
     );
@@ -227,24 +263,44 @@ export function assertProcessDatabaseConnection(
   if (!urlDbName) {
     throw new Error(`${label} process DATABASE_URL omitted a target database name`);
   }
-  const uriDbName = parseConnectionDatabaseName(postgresUri);
+  const uriDbName = parseConnectionDatabaseName(targetUri);
   if (!uriDbName) {
-    throw new Error(`${label} process POSTGRES_URI omitted a target database name`);
+    throw new Error(`${label} process ${uriKey} omitted a target database name`);
   }
   if (urlDbName !== uriDbName) {
     throw new Error(
-      `${label} process DATABASE_URL (${JSON.stringify(urlDbName)}) and POSTGRES_URI (${
+      `${label} process DATABASE_URL (${JSON.stringify(urlDbName)}) and ${uriKey} (${
         JSON.stringify(uriDbName)
       }) targeted different databases`,
     );
   }
   if (
     !databaseUrl.includes(expectedPassword) ||
-    (postgresUri !== databaseUrl && !postgresUri.includes(expectedPassword))
+    (targetUri !== databaseUrl && !targetUri.includes(expectedPassword))
   ) {
     throw new Error(`${label} process connection string did not match expected credential`);
   }
-  return { databaseName: urlDbName };
+  const username = parseConnectionUsername(databaseUrl);
+  if (options.expectedRole !== undefined && username !== options.expectedRole) {
+    throw new Error(
+      `${label} process DATABASE_URL username ${
+        JSON.stringify(username)
+      } did not match expected role ${JSON.stringify(options.expectedRole)}`,
+    );
+  }
+  if (options.forbiddenRole !== undefined && username === options.forbiddenRole) {
+    throw new Error(
+      `${label} process DATABASE_URL must not use privileged role ${
+        JSON.stringify(options.forbiddenRole)
+      }`,
+    );
+  }
+  return {
+    databaseName: urlDbName,
+    ...(username && (options.expectedRole !== undefined || options.forbiddenRole !== undefined)
+      ? { username }
+      : {}),
+  };
 }
 
 /** Read and parse a running Linux process's /proc/<pid>/environ without exposing secret bytes. */
@@ -277,6 +333,20 @@ function extractTcpPort(resource: Record<string, unknown>): number {
     if (port !== undefined) return port;
   }
   throw new Error('postgres resource exposed no TCP port');
+}
+
+function parseConnectionUsername(connection: string): string | undefined {
+  try {
+    const url = new URL(connection.trim());
+    if (url.username) return decodeURIComponent(url.username);
+  } catch {
+    // Check Npgsql keyword/value dialect below.
+  }
+  for (const segment of connection.split(';')) {
+    const match = /^\s*(?:username|user id|user name|userid|uid)\s*=\s*(.+?)\s*$/i.exec(segment);
+    if (match && match[1]) return match[1].trim();
+  }
+  return undefined;
 }
 
 function parseConnectionPort(connection: string): number | undefined {

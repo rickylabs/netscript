@@ -135,7 +135,8 @@ export const NetScriptConfigSchema: z.ZodType<NetScriptConfig> = z.object({
   aspire: AspireConfigSchema,
   /** Database configurations (with optional active engine selector) */
   databases: z.object({
-    active: z.enum(['mysql', 'postgres', 'mssql', 'postgresql', 'sqlite', 'sqlserver']).optional(),
+    active: z.enum(['mysql', 'postgres', 'mssql', 'postgresql', 'sqlite', 'sqlserver', 'turso'])
+      .optional(),
     config: z.array(DatabaseConfigSchema),
   }),
   /** Service configurations */

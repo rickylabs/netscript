@@ -54,6 +54,7 @@ async function executeAddDb(
   await dependencies.workspaceMutator.addDatabaseToAppsettings(plan.projectRoot, {
     configKey: plan.configKey,
     engine: plan.engine,
+    driver: plan.driver,
     databaseName: scaffold.databaseName,
   });
   await dependencies.workspaceMutator.addDatabaseWorkspaceMember(

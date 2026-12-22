@@ -241,7 +241,10 @@ if (import.meta.main) {
       console.error('Tool runner request timeout must be a positive whole number.');
       Deno.exit(2);
     }
-    const result = await runTool(`db:${taskOperation}:${taskSuffix}`, {
+    const taskName = request.NETSCRIPT_DB_DRIVER === 'drizzle'
+      ? `db:${taskOperation}`
+      : `db:${taskOperation}:${taskSuffix}`;
+    const result = await runTool(taskName, {
       env: request,
       timeoutSeconds,
     });

@@ -21,48 +21,63 @@ import {
   ASPIRE_RESOURCE_NAME_PATTERN,
   ASPIRE_RESOURCE_NAME_RULE,
 } from './src/domain/aspire-resource-name.ts';
+import {
+  type AspireSafeParseFailure,
+  type AspireSafeParseResult,
+  type AspireSafeParseSuccess,
+  type AspireSchema,
+  type BaseEntry,
+  BaseEntryFields,
+} from './src/domain/base-config.ts';
+import {
+  type ApprovedExtensionEntry,
+  ApprovedExtensionEntrySchema,
+  type DatabaseAutoMigratePolicy,
+  DatabaseAutoMigratePolicySchema,
+  type DatabaseAutoSeedPolicy,
+  DatabaseAutoSeedPolicySchema,
+  type DatabaseEngine,
+  DatabaseEngineSchema,
+  type DatabaseEntry,
+  DatabaseEntrySchema,
+  DatabaseEntryZod,
+  type DatabaseMode,
+  DatabaseModeSchema,
+  type DatabaseStudioTool,
+  DatabaseStudioToolSchema,
+  type DatabaseSyncConfig,
+  DatabaseSyncConfigSchema,
+} from './src/domain/database-config.ts';
+
+export type {
+  ApprovedExtensionEntry,
+  AspireSafeParseFailure,
+  AspireSafeParseResult,
+  AspireSafeParseSuccess,
+  AspireSchema,
+  BaseEntry,
+  DatabaseAutoMigratePolicy,
+  DatabaseAutoSeedPolicy,
+  DatabaseEngine,
+  DatabaseEntry,
+  DatabaseMode,
+  DatabaseStudioTool,
+  DatabaseSyncConfig,
+};
+export {
+  ApprovedExtensionEntrySchema,
+  DatabaseAutoMigratePolicySchema,
+  DatabaseAutoSeedPolicySchema,
+  DatabaseEngineSchema,
+  DatabaseEntrySchema,
+  DatabaseModeSchema,
+  DatabaseStudioToolSchema,
+  DatabaseSyncConfigSchema,
+};
 
 /** Saga query projection backend accepted by hosting configuration. */
 export type SagaProjectionBackend = 'kv' | 'database' | 'prisma' | 'none';
 
-/** Public parser contract exposed by Aspire schema constants. */
-export interface AspireSchema<Output> {
-  /** Structural metadata consumed by Zod inference utilities. */
-  readonly _zod: {
-    /** Schema input type. */
-    readonly input: unknown;
-    /** Schema output type. */
-    readonly output: Output;
-  };
-  /** Parse and validate unknown input into the schema output type. */
-  parse(data: unknown): Output;
-  /** Parse unknown input without throwing on validation failure. */
-  safeParse(data: unknown): AspireSafeParseResult<Output>;
-}
-
-/** Successful result from `AspireSchema.safeParse`. */
-export interface AspireSafeParseSuccess<Output> {
-  /** Whether parsing succeeded. */
-  readonly success: true;
-  /** Parsed output value. */
-  readonly data: Output;
-}
-
-/** Failed result from `AspireSchema.safeParse`. */
-export interface AspireSafeParseFailure {
-  /** Whether parsing succeeded. */
-  readonly success: false;
-  /** Validation error object from the underlying schema engine. */
-  readonly error: unknown;
-}
-
-/** Result from `AspireSchema.safeParse`. */
-export type AspireSafeParseResult<Output> =
-  | AspireSafeParseSuccess<Output>
-  | AspireSafeParseFailure;
-
-/** Database engine variants supported by Aspire hosting integrations. */
-export type DatabaseEngine = 'Postgres' | 'Mssql' | 'Mysql' | 'Sqlite';
 /** Cache engine variants supported by Aspire hosting integrations. */
 export type CacheEngine = 'Redis' | 'Garnet' | 'DenoKv';
 /** Resource provisioning mode for managed resources. */
@@ -99,16 +114,6 @@ export interface DenoDefaults {
 export interface DefaultsConfig {
   /** Deno runtime defaults. */
   Deno: DenoDefaults;
-}
-
-/** Common fields shared by resource entries. */
-export interface BaseEntry {
-  /** Whether the resource should be included in AppHost composition. */
-  Enabled: boolean;
-  /** Optional human-readable resource description. */
-  Description?: string;
-  /** Optional Deno permission flags for the resource. */
-  Permissions?: string[];
 }
 
 /** Reference fields for resources that can depend on services or plugins. */
@@ -308,24 +313,6 @@ export interface BackgroundProcessorEntry extends BaseEntry, ReferenceEntry {
   Sagas?: SagaResourceConfig;
 }
 
-/** Database resource entry. */
-export interface DatabaseEntry extends BaseEntry {
-  /** Database engine. */
-  Engine: DatabaseEngine;
-  /** Resource provisioning mode. Defaults to container mode when omitted. */
-  Mode?: ResourceMode;
-  /** Optional container image tag. */
-  ImageTag?: string;
-  /** Database name. */
-  DatabaseName?: string;
-  /** Persistent data path. */
-  DataPath?: string;
-  /** TCP port exposed by the database. */
-  Port?: number;
-  /** Whether the database should use persistent storage. */
-  Persistent: boolean;
-}
-
 /** Cache resource entry. */
 export interface CacheEntry extends BaseEntry {
   /** Cache engine. */
@@ -402,14 +389,6 @@ export interface AppSettings {
 
 // --- Enum Schemas ---
 
-/** Database engine variants supported by Aspire hosting integrations. */
-const DatabaseEngineZod = z.enum(['Postgres', 'Mssql', 'Mysql', 'Sqlite']).meta({
-  title: 'DatabaseEngine',
-  description: 'Supported database engine types',
-});
-/** Database engine schema. */
-export const DatabaseEngineSchema: AspireSchema<DatabaseEngine> = DatabaseEngineZod;
-
 /** Cache engine variants supported by Aspire hosting integrations. */
 const CacheEngineZod = z.enum(['Redis', 'Garnet', 'DenoKv']).meta({
   title: 'CacheEngine',
@@ -480,13 +459,6 @@ const DefaultsZod = z.object({
 export const DefaultsSchema: AspireSchema<DefaultsConfig> = DefaultsZod;
 
 // --- Entry Schemas ---
-
-/** Common fields shared by all resource entries. */
-const BaseEntryFields = {
-  Enabled: z.boolean().default(true),
-  Description: z.string().optional(),
-  Permissions: z.array(z.string()).optional(),
-} as const satisfies z.ZodRawShape;
 
 /** Common reference fields for entries that can reference services and plugins. */
 const ReferenceFields = {
@@ -611,20 +583,6 @@ const BackgroundProcessorEntryZod = z.object({
 /** Background processor entry schema. */
 export const BackgroundProcessorEntrySchema: AspireSchema<BackgroundProcessorEntry> =
   BackgroundProcessorEntryZod;
-
-/** Database entry configuration. */
-const DatabaseEntryZod = z.object({
-  ...BaseEntryFields,
-  Engine: DatabaseEngineZod,
-  Mode: ResourceModeZod.default('Container'),
-  ImageTag: z.string().optional(),
-  DatabaseName: z.string().optional(),
-  DataPath: z.string().optional(),
-  Port: z.number().int().positive().optional(),
-  Persistent: z.boolean().default(false),
-}).meta({ title: 'DatabaseEntry', description: 'Configuration for a database resource' });
-/** Database entry schema. */
-export const DatabaseEntrySchema: AspireSchema<DatabaseEntry> = DatabaseEntryZod;
 
 /** Cache entry configuration. */
 const CacheEntryZod = z.object({

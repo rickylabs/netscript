@@ -94,6 +94,7 @@ export async function scaffoldRoot(
     // imports map accordingly.
     packagesAsWorkspaceMembers: plan.useWorkspacePackages,
     dbEngines: [...plan.dbEngines],
+    databaseDriver: options.databaseDriver,
     noAspire: options.noAspire,
   });
   const denoJsonPath = join(targetPath, SCAFFOLD_FILES.DENO_JSON);
@@ -308,6 +309,7 @@ export async function scaffoldRoot(
     ? generateStandaloneAppsettings({
       name: options.name,
       dbEngine: options.dbEngine,
+      databaseDriver: options.databaseDriver,
       cache: options.cache,
       cacheBackend: options.cacheBackend,
       service: plan.service ? { name: plan.service.name, port: plan.service.port } : undefined,
@@ -316,6 +318,7 @@ export async function scaffoldRoot(
       name: options.name,
       appName: options.appName,
       dbEngine: options.dbEngine,
+      databaseDriver: options.databaseDriver,
       cache: options.cache,
       cacheBackend: options.cacheBackend,
       service: plan.service,

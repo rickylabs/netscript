@@ -11,6 +11,8 @@ export type NetscriptPackage =
   | 'config'
   | 'contracts'
   | 'database'
+  | 'database-drizzle'
+  | 'database-drizzle-postgres'
   | 'email'
   | 'fresh'
   | 'fresh-runtime'
@@ -63,6 +65,8 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   config: netscriptJsrSpecifier('config'),
   contracts: netscriptJsrSpecifier('contracts'),
   database: netscriptJsrSpecifier('database'),
+  'database-drizzle': netscriptJsrSpecifier('database-drizzle'),
+  'database-drizzle-postgres': netscriptJsrSpecifier('database-drizzle-postgres'),
   email: netscriptJsrSpecifier('email'),
   fresh: netscriptJsrSpecifier('fresh'),
   'fresh-runtime': netscriptJsrSpecifier('fresh-runtime'),

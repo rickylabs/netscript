@@ -53,6 +53,8 @@ export interface RegisterInfrastructureOptions {
   readonly caches: Record<string, CacheEntry>;
   readonly primaryDatabase?: string;
   readonly primaryCache?: string;
+  /** True when legacy `NetScript.Tools['prisma-studio']` is configured, suppressing default PgWeb. */
+  readonly hasLegacyPrismaStudio?: boolean;
 }
 
 /** Options for db-cli-mode.mts generation. */
