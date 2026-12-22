@@ -9,7 +9,7 @@ test('each graph node selects one card with working documentation links', async 
   const graph = page.locator('.network a');
   const card = page.locator('main .preview');
   await expect(card).toHaveCount(1);
-  await expect(graph).toHaveCount(50);
+  await expect(graph).toHaveCount(54);
   await expect(page.locator('.network a[aria-label="database-drizzle"]')).toHaveAttribute(
     'href',
     new URL('reference/database-drizzle/', preview).pathname,
@@ -18,6 +18,14 @@ test('each graph node selects one card with working documentation links', async 
     'href',
     new URL('reference/database-drizzle-postgres/', preview).pathname,
   );
+  for (const dialect of ['mysql', 'mssql', 'sqlite', 'turso']) {
+    await expect(
+      page.locator(`.network a[aria-label="database-drizzle-${dialect}"]`),
+    ).toHaveAttribute(
+      'href',
+      new URL(`reference/database-drizzle-${dialect}/`, preview).pathname,
+    );
+  }
   const targets = new Set<string>();
   for (const node of await graph.all()) {
     await node.locator('.halo').click();

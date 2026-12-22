@@ -64,19 +64,27 @@ export class DatabaseWorkspaceMutator {
       });
     }
 
-    const isDrizzlePostgres = database.driver === 'drizzle' && database.engine === 'postgres';
+    const isDrizzle = database.driver === 'drizzle';
+    const isFileBacked = database.engine === 'sqlite' || database.engine === 'turso';
+    const isServerEngine = !isFileBacked;
     databases[database.configKey] = {
       Enabled: true,
       Engine: toConfigEngine(database.engine),
-      Mode: database.engine === 'sqlite' ? undefined : 'Container',
+      Mode: database.engine === 'turso'
+        ? 'Local'
+        : database.engine === 'sqlite'
+        ? (isDrizzle ? 'Local' : undefined)
+        : 'Container',
       DatabaseName: database.databaseName,
-      ...(database.engine === 'sqlite' ? {} : { Persistent: true }),
-      ...(database.engine === 'sqlite' ? {} : { DataPath: `.data/${database.configKey}` }),
-      ...(isDrizzlePostgres
+      ...(isFileBacked ? {} : { Persistent: true }),
+      ...(isFileBacked
+        ? (isDrizzle ? { DataPath: `.data/${database.configKey}/${database.databaseName}` } : {})
+        : { DataPath: `.data/${database.configKey}` }),
+      ...(isDrizzle
         ? {
           AutoMigrate: 'on-start',
           AutoSeed: 'on-empty',
-          RoleScoped: true,
+          ...(isServerEngine ? { RoleScoped: true } : {}),
         }
         : {}),
     };
@@ -87,7 +95,7 @@ export class DatabaseWorkspaceMutator {
       ? netScript.PrimaryDatabase
       : database.configKey;
     const tools = ensureRecord(netScript, 'Tools');
-    if (!isDrizzlePostgres) {
+    if (!isDrizzle) {
       const prismaStudio = tools['prisma-studio'];
       if (prismaStudio === undefined) {
         tools['prisma-studio'] = {
@@ -222,7 +230,7 @@ export class DatabaseWorkspaceMutator {
   }
 }
 
-function toConfigEngine(engine: DbEngine): 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite' {
+function toConfigEngine(engine: DbEngine): 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite' | 'Turso' {
   switch (engine) {
     case 'postgres':
       return 'Postgres';
@@ -232,6 +240,8 @@ function toConfigEngine(engine: DbEngine): 'Postgres' | 'Mysql' | 'Mssql' | 'Sql
       return 'Mssql';
     case 'sqlite':
       return 'Sqlite';
+    case 'turso':
+      return 'Turso';
   }
 }
 

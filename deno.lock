@@ -127,21 +127,24 @@
     "npm:@tanstack/query-core@^5.108.9": "5.108.9",
     "npm:@tanstack/query-db-collection@1.4.8": "1.4.8_@tanstack+query-core@5.108.9_typescript@7.1.2",
     "npm:@tanstack/react-db@0.5.12": "0.5.12_react@19.3.1_typescript@7.1.2",
+    "npm:@tursodatabase/database@0.8.4": "0.8.4",
+    "npm:@tursodatabase/serverless@1.4.1": "1.4.1",
+    "npm:@tursodatabase/sync@0.8.4": "0.8.4",
     "npm:@types/amqplib@~0.10.7": "0.10.8",
     "npm:@types/mdast@^4.0.4": "4.0.4",
     "npm:@workos-inc/node@^12.6.0": "12.6.0",
     "npm:ajv@8.20.0": "8.20.0",
     "npm:amqplib@^2.4.4": "2.4.4",
     "npm:asn1js@^3.0.10": "3.1.0",
-    "npm:better-auth@^1.7.31": "1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_effect@4.2.1_postgres@4.3.0_typebox@1.4.10_typescript@7.1.2",
+    "npm:better-auth@^1.7.31": "1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1_react@19.3.1_mssql@12.8.9",
     "npm:byte-encodings@^1.0.11": "1.0.11",
     "npm:clsx@^2.1.1": "2.1.1",
     "npm:colorjs.io@0.5.2": "0.5.2",
     "npm:devalue@^5.8.1": "5.9.4",
     "npm:dotenv@^16.4.7": "16.6.1",
-    "npm:drizzle-kit@1.0.0-rc.6": "1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7",
-    "npm:drizzle-orm@1.0.0-rc.6": "1.0.0-rc.6_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7_@types+node@26.6.12",
-    "npm:drizzle-pulse@0.5.0": "0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10",
+    "npm:drizzle-kit@1.0.0-rc.6": "1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mssql@12.8.9",
+    "npm:drizzle-orm@1.0.0-rc.6": "1.0.0-rc.6_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@tursodatabase+database@0.8.4_@tursodatabase+serverless@1.4.1_@tursodatabase+sync@0.8.4_effect@4.2.1_mssql@12.8.9_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7",
+    "npm:drizzle-pulse@0.5.0": "0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_mssql@12.8.9",
     "npm:effect@4.2.1": "4.2.1",
     "npm:elkjs@0.12.2": "0.12.2",
     "npm:es-toolkit@^1.46.1": "1.54.0",
@@ -157,6 +160,7 @@
     "npm:mdast-util-gfm@^3.1.0": "3.1.0",
     "npm:mdast-util-to-markdown@^2.2.6": "2.2.6",
     "npm:micromark-extension-gfm@3": "3.0.0",
+    "npm:mssql@^12.8.9": "12.8.9",
     "npm:mysql2@^3.27.0": "3.27.0_@types+node@26.6.12",
     "npm:nitro@3.0.261103-rc": "3.0.261103-rc",
     "npm:pagefind@1.6.0": "1.6.0",
@@ -720,7 +724,7 @@
         "@opentelemetry/api@1.10.0"
       ]
     },
-    "@better-auth/drizzle-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_drizzle-orm@1.0.0-rc.6_@better-fetch+fetch@1.3.3_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_better-call@1.4.6_effect@4.2.1_jose@6.3.1_kysely@0.29.10_mysql2@3.27.0_nanostores@1.5.5_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7": {
+    "@better-auth/drizzle-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_drizzle-orm@1.0.0-rc.6_mssql@12.8.9": {
       "integrity": "sha512-UyqcnIVP2lFqMxKsCJBjs0KWYiVhXu7pF6iYBHdVgn2r5ID9CizpOhf5IciMncph+rGkLrl/w33wNPWiLaSxwg==",
       "dependencies": [
         "@better-auth/core",
@@ -2014,6 +2018,87 @@
     "@tediousjs/connection-string@1.1.3": {
       "integrity": "sha512-9ZCb//U/Ua1XCDRPyeGPUXG5HGHpoq/6QxPv79q17ntBD5YeEGBQ0q2WlAfr9YvYOkcMRAXFUNY/qfJ6dheWDg=="
     },
+    "@tursodatabase/database-common@0.8.4": {
+      "integrity": "sha512-7GguqHmnZjnEzflnstsyT9boWOEi3huyeFusBS/xHnQ6OV1kYyA6ONamL9Xqsz9qQlNO9WaMmtxMiYvMiLoqeA=="
+    },
+    "@tursodatabase/database-darwin-arm64@0.8.4": {
+      "integrity": "sha512-9gD8DH/pH/ZXcwoDC95K9aPPAWIdGJk+RLTIiXLNLsi8MLJey0xQemqUKqEYuhm8VNy4+g67z9vmVb5YZCHHwA==",
+      "os": ["darwin"],
+      "cpu": ["arm64"]
+    },
+    "@tursodatabase/database-linux-arm64-gnu@0.8.4": {
+      "integrity": "sha512-iUMQUzwbRDCfG3A9XJWC/MuGOQwhn6bZ+2koQ5LjQJltHqLeXsDn09/3pDaFczDmfSfjQW6Ab2QpQ5q4aG0MCQ==",
+      "os": ["linux"],
+      "cpu": ["arm64"]
+    },
+    "@tursodatabase/database-linux-x64-gnu@0.8.4": {
+      "integrity": "sha512-gGaS21vusrbJ3Aw6ZcgPrmE7LgHPjJibh2n3JHgmLTmNVq0enfbtNqmlm5X20Dw3OvTHR5WPd6blGvk9gpvorw==",
+      "os": ["linux"],
+      "cpu": ["x64"]
+    },
+    "@tursodatabase/database-win32-x64-msvc@0.8.4": {
+      "integrity": "sha512-85lyfmrtrberCfILhTTIME4VzjCNkLWZFMm9bYZKp1w7S2bwJ/Vl4UwXuhl7+vRVIJix1i7bn4wjBJ8k6sl82A==",
+      "os": ["win32"],
+      "cpu": ["x64"]
+    },
+    "@tursodatabase/database@0.8.4": {
+      "integrity": "sha512-jPkAsBhJg0pT4t/t/GARCQ2J+8/+I0znOpyM3BmwLIBR+u1dPYSBNetJdoQW+6sVULQsuYpEkjEU9SGQBwyz5g==",
+      "dependencies": [
+        "@tursodatabase/database-common"
+      ],
+      "optionalDependencies": [
+        "@tursodatabase/database-darwin-arm64",
+        "@tursodatabase/database-linux-arm64-gnu",
+        "@tursodatabase/database-linux-x64-gnu",
+        "@tursodatabase/database-win32-x64-msvc"
+      ]
+    },
+    "@tursodatabase/serverless@0.2.4": {
+      "integrity": "sha512-kqf3FINvTGx8N1iH/4e1Dkbr/om5q9qitshzvljtQXwZFQIsVP/mDE76mGg9U2dg/ElOZKFKtT1VXDgd39Dr1w=="
+    },
+    "@tursodatabase/serverless@1.4.1": {
+      "integrity": "sha512-kcbGx0zb0Js4WnIrIF4AlsK3gzryRdTyUQev/9UbxtcH/iyk7u0Rk+l7dWdPC/5Ymu1WlbSyn4oUb02eNbn6Mw=="
+    },
+    "@tursodatabase/sync-common@0.8.4": {
+      "integrity": "sha512-7w4E2aCbVxaBvyvc36PepqHupO02QDPRyI2mKttjz0mz/9Mk3mMj3UcXmaWnsIrxxIrtjrGw6NwuCGh1nt2GdA==",
+      "dependencies": [
+        "@tursodatabase/database-common",
+        "@tursodatabase/serverless@0.2.4"
+      ]
+    },
+    "@tursodatabase/sync-darwin-arm64@0.8.4": {
+      "integrity": "sha512-zynIkHLvnlS7VfvfuMkHKk72NXAFEANK2O1bNFMtkigzI9MDS+EEiqXrGr9RZvB3YQSOVh7Cs7V6gpWP+5EMig==",
+      "os": ["darwin"],
+      "cpu": ["arm64"]
+    },
+    "@tursodatabase/sync-linux-arm64-gnu@0.8.4": {
+      "integrity": "sha512-OZ2qUvu8LTxad1gLF/iZlu4tFdgh+7GVU5Swa3G5q7q1MyKwDj2eUrlavcyCdpMFOQhWEwdDVFGQwl/MOOkslQ==",
+      "os": ["linux"],
+      "cpu": ["arm64"]
+    },
+    "@tursodatabase/sync-linux-x64-gnu@0.8.4": {
+      "integrity": "sha512-J9nSB++TRoGfSISSa+wyzdP7c67XyhXH+BJfhwXJBQYXLBBa0aV3ej45vlGWqj2ibXM/anBhtEO7rXELy/2MDQ==",
+      "os": ["linux"],
+      "cpu": ["x64"]
+    },
+    "@tursodatabase/sync-win32-x64-msvc@0.8.4": {
+      "integrity": "sha512-FSCeABIISKA8usL8JoKi8JvgjP7rVc6Brb9ab29aUKC+ukilFqh90R/HiolRLXDZ5Woi/Yz2ecnXSquL1YkJqQ==",
+      "os": ["win32"],
+      "cpu": ["x64"]
+    },
+    "@tursodatabase/sync@0.8.4": {
+      "integrity": "sha512-DffQhICZx4difoRrcnhDubuZ7hZIEoSj+F7YV2EfyTm34j0orD2p8MXgLlENp4Zzg9wuJDGiu6wo4WzdgLIb9A==",
+      "dependencies": [
+        "@tursodatabase/database-common",
+        "@tursodatabase/sync-common"
+      ],
+      "optionalDependencies": [
+        "@tursodatabase/sync-darwin-arm64",
+        "@tursodatabase/sync-linux-arm64-gnu",
+        "@tursodatabase/sync-linux-x64-gnu",
+        "@tursodatabase/sync-win32-x64-msvc"
+      ]
+    },
     "@types/amqplib@0.10.8": {
       "integrity": "sha512-vtDp8Pk1wsE/AuQ8/Rgtm6KUZYqcnTgNvEHwzCkX8rL7AGsC6zqAfKAAJhUZXFhM/Pp++tbnUHiam/8vVpPztA==",
       "dependencies": [
@@ -2388,7 +2473,7 @@
     "base64-js@1.5.1": {
       "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="
     },
-    "better-auth@1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_effect@4.2.1_postgres@4.3.0_typebox@1.4.10_typescript@7.1.2": {
+    "better-auth@1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1_react@19.3.1_mssql@12.8.9": {
       "integrity": "sha512-TfrkmNSNjK+EqOr3yyul66CpYbuNo9mjQdjcZLkbwKugdgWQTX8v39QOpSrL/awmMGgFJ5K8P+qPZumqv8qR6g==",
       "dependencies": [
         "@better-auth/core",
@@ -2746,7 +2831,7 @@
     "dotenv@17.4.2": {
       "integrity": "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="
     },
-    "drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7": {
+    "drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mssql@12.8.9": {
       "integrity": "sha512-UNwJcuwG8Iw/5M/aKmmzaX61OQgX+gj87MIEZE4J/2pSDCnQJHjhFhmPq8YNHAHnY81bbGsqiWxlyiybDD1E/g==",
       "dependencies": [
         "drizzle-orm"
@@ -2756,13 +2841,17 @@
       ],
       "bin": true
     },
-    "drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7_@types+node@26.6.12": {
+    "drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@tursodatabase+database@0.8.4_@tursodatabase+serverless@1.4.1_@tursodatabase+sync@0.8.4_effect@4.2.1_mssql@12.8.9_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7": {
       "integrity": "sha512-z/2UDIuD/IbA862MbficiLc0BZodaWoXqSrv3Opdi1k0lx5oK4iX+rayJ1RwHbwFvvDGJpVP2mTYwxefar1xEg==",
       "dependencies": [
         "@effect/sql-pg",
         "@electric-sql/pglite",
         "@opentelemetry/api@1.10.0",
+        "@tursodatabase/database",
+        "@tursodatabase/serverless@1.4.1",
+        "@tursodatabase/sync",
         "effect@4.2.1",
+        "mssql",
         "mysql2@3.27.0_@types+node@26.6.12",
         "pg",
         "postgres@4.3.0",
@@ -2773,7 +2862,11 @@
         "@effect/sql-pg",
         "@electric-sql/pglite",
         "@opentelemetry/api@1.10.0",
+        "@tursodatabase/database",
+        "@tursodatabase/serverless@1.4.1",
+        "@tursodatabase/sync",
         "effect@4.2.1",
+        "mssql",
         "mysql2@3.27.0_@types+node@26.6.12",
         "pg",
         "postgres@4.3.0",
@@ -2781,7 +2874,7 @@
         "zod"
       ]
     },
-    "drizzle-pulse@0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10": {
+    "drizzle-pulse@0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_mssql@12.8.9": {
       "integrity": "sha512-PxgT9RFWK1Ao9ZiWp8yXamhaA6v/UAWHAQtJoL+ejBWBU/RtyAcz5MVbwtQ6NNtjn9RHJEmxzZCXgmT2mVnXzQ==",
       "dependencies": [
         "@drizzle-team/minipg",
@@ -4796,7 +4889,11 @@
           "jsr:@david/dax@0.48",
           "jsr:@netscript/aspire@0.0.12",
           "jsr:@netscript/config@0.0.12",
+          "jsr:@netscript/database-drizzle-mssql@0.0.12",
+          "jsr:@netscript/database-drizzle-mysql@0.0.12",
           "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle-sqlite@0.0.12",
+          "jsr:@netscript/database-drizzle-turso@0.0.12",
           "jsr:@netscript/database-drizzle@0.0.12",
           "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/devtools-core@0.0.12",
@@ -4836,10 +4933,23 @@
       "packages/cli/e2e": {
         "dependencies": [
           "jsr:@cliffy/command@^1.3.1",
+          "jsr:@netscript/auth-better-auth@0.0.12",
+          "jsr:@netscript/database-drizzle-mssql@0.0.12",
+          "jsr:@netscript/database-drizzle-mysql@0.0.12",
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle-sqlite@0.0.12",
+          "jsr:@netscript/database-drizzle-turso@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/plugin-auth@0.0.12",
+          "jsr:@netscript/plugin-sagas@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
+          "jsr:@netscript/plugin-triggers@0.0.12",
+          "jsr:@netscript/plugin-workers@0.0.12",
           "jsr:@std/assert@1",
           "jsr:@std/fs@1",
-          "jsr:@std/path@1"
+          "jsr:@std/path@1",
+          "npm:drizzle-orm@1.0.0-rc.6"
         ],
         "packageJson": {
           "dependencies": [
@@ -4901,6 +5011,22 @@
           "npm:zod@^4.6.7"
         ]
       },
+      "packages/database-drizzle-mssql": {
+        "dependencies": [
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "npm:drizzle-orm@1.0.0-rc.6",
+          "npm:mssql@^12.8.9"
+        ]
+      },
+      "packages/database-drizzle-mysql": {
+        "dependencies": [
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "npm:drizzle-orm@1.0.0-rc.6",
+          "npm:mysql2@^3.27.0"
+        ]
+      },
       "packages/database-drizzle-postgres": {
         "dependencies": [
           "jsr:@netscript/database-drizzle@0.0.12",
@@ -4914,6 +5040,23 @@
           "npm:drizzle-pulse@0.5.0",
           "npm:effect@4.2.1",
           "npm:zod@^4.6.7"
+        ]
+      },
+      "packages/database-drizzle-sqlite": {
+        "dependencies": [
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "npm:drizzle-orm@1.0.0-rc.6"
+        ]
+      },
+      "packages/database-drizzle-turso": {
+        "dependencies": [
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "npm:@tursodatabase/database@0.8.4",
+          "npm:@tursodatabase/serverless@1.4.1",
+          "npm:@tursodatabase/sync@0.8.4",
+          "npm:drizzle-orm@1.0.0-rc.6"
         ]
       },
       "packages/devtools-core": {

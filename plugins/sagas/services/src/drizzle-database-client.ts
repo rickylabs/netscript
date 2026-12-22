@@ -1,14 +1,29 @@
 /**
- * Drizzle PostgreSQL 18 read-side adapter implementing {@link SagaServiceDatabaseClient}
- * over `ns_sagas.saga_instances` and `ns_sagas.saga_execution_history`.
+ * Cross-dialect Drizzle read-side adapter implementing {@link SagaServiceDatabaseClient}
+ * over `ns_sagas` across PostgreSQL, MySQL, SQL Server, SQLite, and Turso.
  *
  * @module
  */
 
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, type AnyColumn, asc, desc, eq, sql } from 'drizzle-orm';
 import type { SagaInstanceStatus } from '@netscript/plugin-sagas-core/domain';
-import { sagaExecutionHistory, sagaInstances } from '../../database/postgres/schema.ts';
-import type { SagasPostgresSpaceHandle } from '../../database/postgres/store.ts';
+import {
+  sagaExecutionHistory as pgHistory,
+  sagaInstances as pgInstances,
+} from '../../database/postgres/schema.ts';
+import {
+  sagaExecutionHistory as mysqlHistory,
+  sagaInstances as mysqlInstances,
+} from '../../database/mysql/schema.ts';
+import {
+  sagaExecutionHistory as mssqlHistory,
+  sagaInstances as mssqlInstances,
+} from '../../database/mssql/schema.ts';
+import {
+  sagaExecutionHistory as sqliteHistory,
+  sagaInstances as sqliteInstances,
+} from '../../database/sqlite/schema.ts';
+import { resolveSagasSpaceDialect } from '../../src/runtime/drizzle-dialect-dispatch.ts';
 import type {
   PrismaRecord,
   SagaHistoryEntry,
@@ -16,20 +31,80 @@ import type {
   SagaServiceDatabaseClient,
 } from './routers/v1-types.ts';
 
-function buildInstanceFilters(where?: SagaInstanceWhereInput) {
+interface SpaceLike {
+  readonly descriptor?: Readonly<{ readonly dialect?: string }>;
+  execute<T>(
+    work: (db: unknown) => Promise<T>,
+    options?: { readonly signal?: AbortSignal; readonly operationName?: string },
+  ): Promise<T>;
+}
+
+interface InstancesTableLike {
+  readonly id: AnyColumn;
+  readonly sagaName: AnyColumn;
+  readonly correlationId: AnyColumn;
+  readonly status: AnyColumn;
+  readonly isCompleted: AnyColumn;
+  readonly createdAt: AnyColumn;
+}
+
+interface HistoryTableLike {
+  readonly sagaName: AnyColumn;
+  readonly correlationId: AnyColumn;
+  readonly transitionAt: AnyColumn;
+}
+
+interface GenericSelectChain extends PromiseLike<Record<string, unknown>[]> {
+  where(clause: unknown): GenericSelectChain;
+  orderBy(col: unknown): GenericSelectChain;
+  limit(n: number): GenericSelectChain;
+  offset(n: number): GenericSelectChain & { fetch(n: number): Promise<Record<string, unknown>[]> };
+}
+
+interface GenericDrizzleRunner {
+  select(fields?: Record<string, unknown>): {
+    from(table: unknown): GenericSelectChain;
+    top(n: number): { from(table: unknown): GenericSelectChain };
+  };
+}
+
+function resolveTables(dialect: 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso'): {
+  readonly instances: InstancesTableLike;
+  readonly history: HistoryTableLike;
+} {
+  switch (dialect) {
+    case 'postgres':
+      return { instances: pgInstances, history: pgHistory };
+    case 'mysql':
+      return { instances: mysqlInstances, history: mysqlHistory };
+    case 'mssql':
+      return { instances: mssqlInstances, history: mssqlHistory };
+    case 'sqlite':
+    case 'turso':
+      return { instances: sqliteInstances, history: sqliteHistory };
+  }
+}
+
+function parseJsonObject(value: unknown): Record<string, unknown> | null {
+  if (value == null) return null;
+  const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+  return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+}
+
+function toDate(value: unknown): Date {
+  if (value instanceof Date) return value;
+  if (typeof value === 'number') return new Date(value);
+  return new Date(String(value));
+}
+
+function buildInstanceFilters(table: InstancesTableLike, where?: SagaInstanceWhereInput) {
   const filters = [];
-  if (where?.sagaName !== undefined) {
-    filters.push(eq(sagaInstances.sagaName, where.sagaName));
-  }
+  if (where?.sagaName !== undefined) filters.push(eq(table.sagaName, where.sagaName));
   if (where?.correlationId !== undefined) {
-    filters.push(eq(sagaInstances.correlationId, where.correlationId));
+    filters.push(eq(table.correlationId, where.correlationId));
   }
-  if (where?.status !== undefined) {
-    filters.push(eq(sagaInstances.status, where.status));
-  }
-  if (where?.isCompleted !== undefined) {
-    filters.push(eq(sagaInstances.isCompleted, where.isCompleted));
-  }
+  if (where?.status !== undefined) filters.push(eq(table.status, where.status));
+  if (where?.isCompleted !== undefined) filters.push(eq(table.isCompleted, where.isCompleted));
   return filters.length > 0 ? and(...filters) : undefined;
 }
 
@@ -41,16 +116,14 @@ function mapInstanceRow(row: Record<string, unknown>): PrismaRecord {
     version: Number(row.version),
     isCompleted: Boolean(row.isCompleted),
     status: (row.status != null ? String(row.status) : null) as SagaInstanceStatus | null,
-    state: (row.state && typeof row.state === 'object' ? row.state : {}) as Record<string, unknown>,
-    createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(String(row.createdAt)),
-    updatedAt: row.updatedAt instanceof Date ? row.updatedAt : new Date(String(row.updatedAt)),
+    state: parseJsonObject(row.state) ?? {},
+    createdAt: toDate(row.createdAt),
+    updatedAt: toDate(row.updatedAt),
   };
 }
 
 function mapHistoryRow(row: Record<string, unknown>): SagaHistoryEntry {
-  const transitionAt = row.transitionAt instanceof Date
-    ? row.transitionAt
-    : new Date(String(row.transitionAt));
+  const transitionAt = toDate(row.transitionAt);
   return {
     id: String(row.id),
     sagaName: String(row.sagaName),
@@ -62,39 +135,38 @@ function mapHistoryRow(row: Record<string, unknown>): SagaHistoryEntry {
     outcome: row.outcome != null ? String(row.outcome) : null,
     error: row.error != null ? String(row.error) : null,
     duration: row.duration != null ? Number(row.duration) : null,
-    previousState: row.previousState && typeof row.previousState === 'object'
-      ? (row.previousState as Record<string, unknown>)
-      : null,
-    newState: row.newState && typeof row.newState === 'object'
-      ? (row.newState as Record<string, unknown>)
-      : null,
+    previousState: parseJsonObject(row.previousState),
+    newState: parseJsonObject(row.newState),
     transitionAt,
     createdAt: transitionAt,
     metadata: null,
   };
 }
 
-/** Create a read-side {@link SagaServiceDatabaseClient} backed by `ns_sagas` on PostgreSQL 18. */
+/** Create a cross-dialect read-side {@link SagaServiceDatabaseClient} backed by `ns_sagas`. */
 export function createDrizzleSagaServiceDatabaseClient(
-  space: SagasPostgresSpaceHandle,
+  space: SpaceLike,
 ): SagaServiceDatabaseClient {
+  const dialect = resolveSagasSpaceDialect(space);
+  const { instances, history } = resolveTables(dialect);
+  const isMssql = dialect === 'mssql';
+  const countExpr = isMssql ? sql<number>`CAST(COUNT(*) AS INT)` : sql<number>`COUNT(*)`;
+
   return Object.freeze({
     sagaInstance: Object.freeze({
       async findFirst(args: {
         where: { sagaName: string; correlationId: string };
       }): Promise<PrismaRecord | null> {
-        const rows = await space.execute((drizzleDb) =>
-          drizzleDb
-            .select()
-            .from(sagaInstances)
-            .where(
-              and(
-                eq(sagaInstances.sagaName, args.where.sagaName),
-                eq(sagaInstances.correlationId, args.where.correlationId),
-              ),
-            )
-            .limit(1)
+        const clause = and(
+          eq(instances.sagaName, args.where.sagaName),
+          eq(instances.correlationId, args.where.correlationId),
         );
+        const rows = await space.execute(async (rawDb) => {
+          const db = rawDb as GenericDrizzleRunner;
+          return isMssql
+            ? await db.select().top(1).from(instances).where(clause)
+            : await db.select().from(instances).where(clause).limit(1);
+        });
         return rows[0] ? mapInstanceRow(rows[0]) : null;
       },
 
@@ -104,28 +176,42 @@ export function createDrizzleSagaServiceDatabaseClient(
         take?: number;
         skip?: number;
       }): Promise<PrismaRecord[]> {
-        const rows = await space.execute((drizzleDb) => {
+        const rows = await space.execute(async (rawDb) => {
+          const db = rawDb as GenericDrizzleRunner;
           const orderCol = args.orderBy.createdAt === 'asc'
-            ? asc(sagaInstances.createdAt)
-            : desc(sagaInstances.createdAt);
-          const base = drizzleDb
-            .select()
-            .from(sagaInstances)
-            .where(buildInstanceFilters(args.where))
-            .orderBy(orderCol);
+            ? asc(instances.createdAt)
+            : desc(instances.createdAt);
+          const clause = buildInstanceFilters(instances, args.where);
+          if (isMssql) {
+            if (args.skip !== undefined && args.skip > 0) {
+              const offsetChain = db.select().from(instances).where(clause).orderBy(orderCol)
+                .offset(args.skip);
+              return args.take !== undefined
+                ? await offsetChain.fetch(args.take)
+                : await offsetChain;
+            }
+            if (args.take !== undefined) {
+              return await db.select().top(args.take).from(instances).where(clause).orderBy(
+                orderCol,
+              );
+            }
+            return await db.select().from(instances).where(clause).orderBy(orderCol);
+          }
+          const base = db.select().from(instances).where(clause).orderBy(orderCol);
           const limited = args.take !== undefined ? base.limit(args.take) : base;
-          return args.skip !== undefined ? limited.offset(args.skip) : limited;
+          return args.skip !== undefined ? await limited.offset(args.skip) : await limited;
         });
         return rows.map(mapInstanceRow);
       },
 
       async count(args: { where?: SagaInstanceWhereInput }): Promise<number> {
-        const rows = await space.execute((drizzleDb) =>
-          drizzleDb
-            .select({ count: sql<number>`count(*)::int` })
-            .from(sagaInstances)
-            .where(buildInstanceFilters(args.where))
-        );
+        const rows = await space.execute(async (rawDb) => {
+          const db = rawDb as GenericDrizzleRunner;
+          return await db
+            .select({ count: countExpr })
+            .from(instances)
+            .where(buildInstanceFilters(instances, args.where));
+        });
         return Number(rows[0]?.count ?? 0);
       },
     }),
@@ -137,24 +223,36 @@ export function createDrizzleSagaServiceDatabaseClient(
         take?: number;
         skip?: number;
       }): Promise<SagaHistoryEntry[]> {
-        const rows = await space.execute((drizzleDb) => {
+        const rows = await space.execute(async (rawDb) => {
+          const db = rawDb as GenericDrizzleRunner;
           const filters = [];
           if (args.where.sagaName !== undefined) {
-            filters.push(eq(sagaExecutionHistory.sagaName, args.where.sagaName));
+            filters.push(eq(history.sagaName, args.where.sagaName));
           }
           if (args.where.correlationId !== undefined) {
-            filters.push(eq(sagaExecutionHistory.correlationId, args.where.correlationId));
+            filters.push(eq(history.correlationId, args.where.correlationId));
           }
+          const clause = filters.length > 0 ? and(...filters) : undefined;
           const orderCol = args.orderBy.transitionAt === 'asc'
-            ? asc(sagaExecutionHistory.transitionAt)
-            : desc(sagaExecutionHistory.transitionAt);
-          const base = drizzleDb
-            .select()
-            .from(sagaExecutionHistory)
-            .where(filters.length > 0 ? and(...filters) : undefined)
-            .orderBy(orderCol);
+            ? asc(history.transitionAt)
+            : desc(history.transitionAt);
+          if (isMssql) {
+            if (args.skip !== undefined && args.skip > 0) {
+              const offsetChain = db.select().from(history).where(clause).orderBy(orderCol).offset(
+                args.skip,
+              );
+              return args.take !== undefined
+                ? await offsetChain.fetch(args.take)
+                : await offsetChain;
+            }
+            if (args.take !== undefined) {
+              return await db.select().top(args.take).from(history).where(clause).orderBy(orderCol);
+            }
+            return await db.select().from(history).where(clause).orderBy(orderCol);
+          }
+          const base = db.select().from(history).where(clause).orderBy(orderCol);
           const limited = args.take !== undefined ? base.limit(args.take) : base;
-          return args.skip !== undefined ? limited.offset(args.skip) : limited;
+          return args.skip !== undefined ? await limited.offset(args.skip) : await limited;
         });
         return rows.map(mapHistoryRow);
       },
@@ -162,17 +260,18 @@ export function createDrizzleSagaServiceDatabaseClient(
       async count(args: {
         where: Pick<SagaInstanceWhereInput, 'sagaName' | 'correlationId'>;
       }): Promise<number> {
-        const rows = await space.execute((drizzleDb) => {
+        const rows = await space.execute(async (rawDb) => {
+          const db = rawDb as GenericDrizzleRunner;
           const filters = [];
           if (args.where.sagaName !== undefined) {
-            filters.push(eq(sagaExecutionHistory.sagaName, args.where.sagaName));
+            filters.push(eq(history.sagaName, args.where.sagaName));
           }
           if (args.where.correlationId !== undefined) {
-            filters.push(eq(sagaExecutionHistory.correlationId, args.where.correlationId));
+            filters.push(eq(history.correlationId, args.where.correlationId));
           }
-          return drizzleDb
-            .select({ count: sql<number>`count(*)::int` })
-            .from(sagaExecutionHistory)
+          return await db
+            .select({ count: countExpr })
+            .from(history)
             .where(filters.length > 0 ? and(...filters) : undefined);
         });
         return Number(rows[0]?.count ?? 0);

@@ -15,10 +15,10 @@ function contractDatabaseImports(
   if (!isDbEngine(options.dbEngine)) {
     return undefined;
   }
-  if (options.databaseDriver === 'drizzle' && options.dbEngine === 'postgres') {
+  if (options.databaseDriver === 'drizzle') {
     return {
-      '@database/dto': `../${SCAFFOLD_DIRS.DATABASE}/postgres/spaces/app/dto.ts`,
-      '@database/zod': `../${SCAFFOLD_DIRS.DATABASE}/postgres/spaces/app/dto.ts`,
+      '@database/dto': `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/spaces/app/dto.ts`,
+      '@database/zod': `../${SCAFFOLD_DIRS.DATABASE}/${options.dbEngine}/spaces/app/dto.ts`,
     };
   }
   return {

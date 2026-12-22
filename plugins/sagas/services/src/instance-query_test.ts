@@ -171,7 +171,7 @@ Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database 
         loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
       }),
     Error,
-    'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+    'Drizzle saga store backend requires a database handle with the ns_sagas space.',
   );
 
   await assertRejects(
@@ -180,7 +180,7 @@ Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database 
         loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
       }),
     Error,
-    'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+    'Drizzle saga projection requires a database handle with the ns_sagas space.',
   );
 
   const fakeDrizzleHandle = {

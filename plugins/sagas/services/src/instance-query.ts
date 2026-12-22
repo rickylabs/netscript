@@ -12,9 +12,9 @@ import { resolveSagaServicePrismaClient, type SagaServicePrismaClient } from './
 import { createDrizzleSagaServiceDatabaseClient } from './drizzle-database-client.ts';
 import type { SagaServiceContext, SagaServiceDatabaseClient } from './routers/v1-types.ts';
 import {
-  createDrizzlePostgresSagaTransitionStore,
-  isDrizzleSagaDatabaseHandle,
-} from '../../database/postgres/store.ts';
+  createMultiDialectDrizzleSagaTransitionStore,
+  isMultiDialectDrizzleSagaDatabaseHandle,
+} from '../../src/runtime/drizzle-dialect-dispatch.ts';
 
 /** Read-side wiring, independent of the optional archive/query projection backend. */
 export type SagaInstanceQuery = Readonly<{
@@ -40,15 +40,15 @@ export async function resolveSagaInstanceQuery(
   }
   if (projection === 'database') {
     const dbClient = await (dependencies.loadDatabase ?? dependencies.loadPrisma)();
-    if (!isDrizzleSagaDatabaseHandle(dbClient)) {
+    if (!isMultiDialectDrizzleSagaDatabaseHandle(dbClient)) {
       throw new Error(
-        'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+        'Drizzle saga projection requires a database handle with the ns_sagas space.',
       );
     }
     const sagaStore = backend === 'kv'
       ? new KvSagaStore({ kv: await (dependencies.openKv ?? openSagaRuntimeKv)() })
       : backend === 'database'
-      ? createDrizzlePostgresSagaTransitionStore(dbClient)
+      ? await createMultiDialectDrizzleSagaTransitionStore(dbClient)
       : await loadPrismaStore(dependencies.loadPrisma);
     const db = createDrizzleSagaServiceDatabaseClient(dbClient.spaces.ns_sagas);
     return {
@@ -67,12 +67,12 @@ export async function resolveSagaInstanceQuery(
 
 async function loadDrizzleStore(loadDatabase: () => Promise<unknown>) {
   const dbClient = await loadDatabase();
-  if (!isDrizzleSagaDatabaseHandle(dbClient)) {
+  if (!isMultiDialectDrizzleSagaDatabaseHandle(dbClient)) {
     throw new Error(
-      'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+      'Drizzle saga store backend requires a database handle with the ns_sagas space.',
     );
   }
-  return createDrizzlePostgresSagaTransitionStore(dbClient);
+  return await createMultiDialectDrizzleSagaTransitionStore(dbClient);
 }
 
 async function loadPrismaStore(loadPrisma: () => Promise<unknown>): Promise<PrismaSagaStore> {

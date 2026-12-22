@@ -26,6 +26,7 @@ import type {
 } from './types.ts';
 
 import { generateConfigSchema } from './generate-config-schema.ts';
+import { resolveDatabaseWritePaths } from './register/database-permissions.ts';
 import { generateRegisterInfrastructure } from './register/generate-register-infrastructure.ts';
 import { generateRegisterServices } from './register/generate-register-services.ts';
 import { generateRegisterPlugins } from './register/generate-register-plugins.ts';
@@ -46,8 +47,19 @@ export class HelpersGeneratorPipeline {
     const { config, configPath, generateAppHost } = options;
     const templates = await loadAspireHelperTemplateAssets();
     const files: GeneratedFile[] = [];
-    const databaseEngine = config.PrimaryDatabase
-      ? config.Databases[config.PrimaryDatabase]?.Engine
+    const primaryDbEntry = config.PrimaryDatabase
+      ? config.Databases[config.PrimaryDatabase]
+      : undefined;
+    const databaseEngine = primaryDbEntry?.Engine;
+    const databaseMode = primaryDbEntry?.Mode;
+    const databaseDriver = options.databaseDriver ??
+      (primaryDbEntry &&
+          (primaryDbEntry.AutoMigrate !== undefined || primaryDbEntry.Engine === 'Turso' ||
+            primaryDbEntry.RoleScoped === true)
+        ? 'drizzle'
+        : undefined);
+    const databaseWritePaths = databaseDriver === 'drizzle'
+      ? resolveDatabaseWritePaths(primaryDbEntry, config.PrimaryDatabase)
       : undefined;
 
     // 0. Tier 2: AppHost readiness probes and thin @netscript/aspire runtime edge
@@ -109,6 +121,9 @@ export class HelpersGeneratorPipeline {
       version: config.Version,
       denoDefaults: config.Defaults.Deno,
       databaseEngine,
+      databaseMode,
+      databaseDriver,
+      databaseWritePaths,
     }));
 
     // 6. Tier 1: Register plugins (two-pass cross-ref)
@@ -117,6 +132,9 @@ export class HelpersGeneratorPipeline {
       version: config.Version,
       denoDefaults: config.Defaults.Deno,
       databaseEngine,
+      databaseMode,
+      databaseDriver,
+      databaseWritePaths,
     }));
 
     // 7. Tier 1: Register background processors
@@ -125,6 +143,9 @@ export class HelpersGeneratorPipeline {
       version: config.Version,
       denoDefaults: config.Defaults.Deno,
       databaseEngine,
+      databaseMode,
+      databaseDriver,
+      databaseWritePaths,
     }));
 
     // 8. Tier 1: Register apps

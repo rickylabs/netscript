@@ -325,3 +325,63 @@ Deno.test('transaction boundaries and extension management belong to the adapter
   const { port } = setup([{ ...account, migrations: [valid] }]);
   assertEquals((await port.plan(target)).migrations.length, 1);
 });
+
+Deno.test('cross-dialect migration planning supports mysql, mssql, sqlite, and turso spaces', async () => {
+  const triggerStep = await step(
+    '0001_trigger',
+    'CREATE TABLE users__t (id INTEGER PRIMARY KEY);\n' +
+      'CREATE TRIGGER users__trg AFTER INSERT ON users__t BEGIN SELECT 1; SELECT 2; END;',
+  );
+  for (const dialect of ['mysql', 'mssql', 'sqlite', 'turso'] as const) {
+    const first = defineDbSpace('users', {
+      dialect,
+      schema: {},
+      migrations: [dialect === 'sqlite' || dialect === 'turso' ? triggerStep : base],
+    });
+    const dep = defineDbSpace('sales', {
+      dialect,
+      schema: {},
+      dependsOn: ['users'],
+      migrations: [second],
+    });
+    const { port, store } = setup([dep, first]);
+    const plan = await port.plan(target);
+    const nsUsers = dialect === 'mssql' ? 'users' : 'users__';
+    const nsSales = dialect === 'mssql' ? 'sales' : 'sales__';
+    assertEquals(plan.spaceIds, ['users', 'sales']);
+    assertEquals(plan.migrations.map((s) => s.id), [
+      `${nsUsers}.${dialect === 'sqlite' || dialect === 'turso' ? '0001_trigger' : '0001_init'}`,
+      `${nsSales}.0002_change`,
+    ]);
+    const receipt = await port.apply(plan, { expectedDigest: plan.digest });
+    assertEquals(receipt.applied, plan.migrations.map((s) => s.id));
+    if (dialect === 'sqlite' || dialect === 'turso') {
+      assertEquals(store.statements.length, 4);
+      assertEquals(store.statements[1].startsWith('CREATE TRIGGER users__trg'), true);
+      assertEquals(store.statements[1].endsWith('END'), true);
+    }
+    assertEquals((await port.verifyNoDrift(target)).changedSpaces, []);
+  }
+
+  // Reject mixed dialects on one target and PG-only policies on non-PG targets.
+  const mysqlUsers = defineDbSpace('users', { dialect: 'mysql', schema: {}, migrations: [base] });
+  const pgSales = defineDbSpace('sales', {
+    dialect: 'postgres',
+    schema: {},
+    dependsOn: ['users'],
+    migrations: [second],
+  });
+  const errMixed = assertThrows(() => setup([mysqlUsers, pgSales]), DbError);
+  assertEquals(errMixed.code, 'db.capability.unsupported');
+  const errExt = assertThrows(
+    () =>
+      createMigrationPort({
+        target,
+        store: new MemoryMigrationStore(),
+        spaces: [mysqlUsers],
+        approvedExtensions: [vector],
+      }),
+    DbError,
+  );
+  assertEquals(errExt.code, 'db.capability.unsupported');
+});

@@ -1,0 +1,36 @@
+{
+  "name": "@netscript/database-drizzle-mysql",
+  "version": "0.0.12",
+  "description": "MySQL 8.0/8.4 Drizzle adapter via mysql2 with space prefixing, GET_LOCK recovery migrations, SKIP LOCKED and test kit.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./migrations": "./src/migrations/mod.ts",
+    "./testing": "./src/testing/mod.ts"
+  },
+  "imports": {
+    "@netscript/database": "jsr:@netscript/database@0.0.12",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "drizzle-orm": "catalog:",
+    "mysql2": "catalog:"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv ./mod.ts ./src/migrations/mod.ts ./src/testing/mod.ts",
+    "test": "deno test --allow-all --unstable-kv ./tests/",
+    "lint": "deno lint",
+    "fmt": "deno fmt --check"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "tests/**",
+      "**/*_test.ts",
+      "**/*.test.ts"
+    ]
+  }
+}

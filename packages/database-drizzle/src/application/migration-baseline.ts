@@ -3,7 +3,8 @@ import type { ExecutableMigrationPlan } from '@netscript/database/ports/operatio
 import { migrationDigest, normalizeSql, validDigest } from '../domain/digest.ts';
 import { localId, planDigest } from '../domain/migration-plan.ts';
 import { dependencyOrder, distinct, identifier } from '../domain/order.ts';
-import { adapterCommand, splitPostgresSql } from '../domain/split.ts';
+import { adapterCommand, splitSqlForDialect } from '../domain/split.ts';
+import type { SpaceDialect } from '../domain/space.ts';
 import type {
   ApprovedExtension,
   ExtensionInstall,
@@ -20,14 +21,40 @@ export function stale(): never {
   throw new DbError('db.migration.stale_plan');
 }
 
+const SUPPORTED_DIALECTS = new Set<SpaceDialect>([
+  'postgres',
+  'mysql',
+  'mssql',
+  'sqlite',
+  'turso',
+]);
+const PREFIXED_DIALECTS = new Set<SpaceDialect>(['mysql', 'sqlite', 'turso']);
+
+function isSupportedDialect(dialect: string): dialect is SpaceDialect {
+  return SUPPORTED_DIALECTS.has(dialect as SpaceDialect);
+}
+
 function register(item: MigrationSpace): MigrationSpace {
   const { id, namespace, dialect, adoptPublic = false, dependsOn, extensions, migrations } = item;
   identifier(id);
-  if (dialect !== 'postgres') throw new DbError('db.capability.unsupported');
+  if (!isSupportedDialect(dialect)) throw new DbError('db.capability.unsupported');
   if (
-    typeof adoptPublic !== 'boolean' || id.startsWith('pg_') || id === 'information_schema' ||
-    (id === 'public' && !adoptPublic) || namespace !== (adoptPublic ? 'public' : id) ||
-    !Array.isArray(dependsOn) || !Array.isArray(extensions) || !Array.isArray(migrations)
+    typeof adoptPublic !== 'boolean' || !Array.isArray(dependsOn) ||
+    !Array.isArray(extensions) || !Array.isArray(migrations)
+  ) stale();
+  if (dialect !== 'postgres' && (adoptPublic || extensions.length > 0)) {
+    throw new DbError('db.capability.unsupported', { space: id });
+  }
+  const expectedNamespace = dialect === 'postgres'
+    ? (adoptPublic ? 'public' : id)
+    : PREFIXED_DIALECTS.has(dialect)
+    ? `${id}__`
+    : id;
+  if (
+    (dialect === 'postgres' &&
+      (id.startsWith('pg_') || id === 'information_schema' || (id === 'public' && !adoptPublic))) ||
+    (dialect === 'mssql' && (id === 'dbo' || id === 'sys' || id === 'information_schema')) ||
+    namespace !== expectedNamespace
   ) stale();
   const ids = new Set<string>();
   const requirements = Array.from(extensions, requirement);
@@ -53,7 +80,13 @@ export function selection(
 ): (ids?: readonly string[]) => readonly MigrationSpace[] {
   if (!Array.isArray(input) || !input.length) stale();
   const spaces = dependencyOrder(Array.from(input, register), (s) => s.id, (s) => s.dependsOn);
-  distinct(spaces.map((s) => s.namespace));
+  const dialect = spaces[0].dialect;
+  const namespaces = new Set<string>();
+  for (const space of spaces) {
+    if (space.dialect !== dialect) throw new DbError('db.capability.unsupported');
+    if (namespaces.has(space.namespace)) stale();
+    namespaces.add(space.namespace);
+  }
   return (ids) => {
     if (ids === undefined) return spaces;
     if (!Array.isArray(ids) || !ids.length) stale();
@@ -68,10 +101,11 @@ export function selection(
 }
 
 export async function bundle(space: MigrationSpace): Promise<readonly MigrationStep[]> {
+  if (!isSupportedDialect(space.dialect)) throw new DbError('db.capability.unsupported');
   const steps: MigrationStep[] = [];
   for (const { id, sql, digest } of space.migrations) {
     if (await migrationDigest(sql) !== digest) mismatch();
-    const statements = splitPostgresSql(sql);
+    const statements = splitSqlForDialect(space.dialect, sql);
     if (!statements.length) mismatch();
     if (statements.some(adapterCommand)) throw new DbError('db.policy.denied');
     steps.push(Object.freeze({ namespace: space.namespace, id, digest, statements }));

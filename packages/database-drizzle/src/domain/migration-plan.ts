@@ -26,6 +26,14 @@ export function localId(id: string): string {
   return id;
 }
 
+function planNamespace(name: string): string {
+  if (typeof name === 'string' && /^[a-z][a-z0-9_]{0,60}__$/.test(name)) {
+    const base = name.slice(0, -2);
+    if (!base.includes('__')) return name;
+  }
+  return identifier(name);
+}
+
 export function snapshotPlan(input: Plan): Plan {
   exact(input, ['target', 'spaceIds', 'baselineDigest', 'migrations', 'digest']);
   const { target, spaceIds, baselineDigest, migrations, digest } = input;
@@ -46,7 +54,7 @@ export function snapshotPlan(input: Plan): Plan {
       }
       const parts = id.split('.');
       if (parts.length !== 2) throw new TypeError('Expected a qualified migration ID.');
-      identifier(parts[0]);
+      planNamespace(parts[0]);
       localId(parts[1]);
       return Object.freeze({ id, digest });
     })),

@@ -1,0 +1,41 @@
+{
+  "probe": "B9-turso-sync-external",
+  "date": "2026-12-22",
+  "externalServer": "ghcr.io/tursodatabase/libsql-server@sha256:3254717c5453d20cde971de86c7284fc4edf12462db928192517e8cff4aad06a",
+  "syncServer": {
+    "binary": "tursodb 0.8.4 --sync-server",
+    "sha256": "8d30a4eb1b9f1d674067cbc13c9f30c33b5448488f1a90e55deafb1c5525793b"
+  },
+  "externalRows": [
+    {
+      "id": "ext-1",
+      "n": 42
+    }
+  ],
+  "sync": {
+    "afterPull": [
+      {
+        "id": "remote-1",
+        "n": 100
+      }
+    ],
+    "migratorAfterPush": [
+      {
+        "id": "remote-1",
+        "n": 100
+      },
+      {
+        "id": "replica-1",
+        "n": 200
+      }
+    ],
+    "stats": {
+      "cdcOperations": 0,
+      "revision": "5"
+    },
+    "offlinePullRefused": true,
+    "offlinePushRefused": true,
+    "offlineReadCount": 2,
+    "offlineAfterLocalWriteCount": 3
+  }
+}

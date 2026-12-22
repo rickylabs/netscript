@@ -3,9 +3,90 @@ import {
   type DatabaseSpaceContribution,
   definePlugin,
   evaluateDatabaseSpaceCondition,
+  resolveDatabaseSpaceDialectBinding,
   verifyPlugin,
 } from '../mod.ts';
 import { validatePluginComposition } from '../src/config/mod.ts';
+
+Deno.test('DatabaseSpaceContribution dialectModules resolves all five dialects while preserving id uniqueness', () => {
+  const multiDialect: DatabaseSpaceContribution = {
+    id: 'ns_sagas',
+    dialect: 'postgres',
+    module: '@netscript/plugin-sagas/database/postgres',
+    export: 'nsSagasSpace',
+    requires: ['skipLocked'],
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-sagas/database/postgres',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      mysql: {
+        module: '@netscript/plugin-sagas/database/mysql',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      mssql: {
+        module: '@netscript/plugin-sagas/database/mssql',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      sqlite: {
+        module: '@netscript/plugin-sagas/database/sqlite',
+        export: 'nsSagasSpace',
+        requires: [],
+      },
+      turso: {
+        module: '@netscript/plugin-sagas/database/sqlite',
+        export: 'nsSagasTursoSpace',
+        requires: [],
+      },
+    },
+  };
+
+  assertEquals(
+    resolveDatabaseSpaceDialectBinding(multiDialect, 'postgres')?.export,
+    'nsSagasSpace',
+  );
+  assertEquals(
+    resolveDatabaseSpaceDialectBinding(multiDialect, 'mysql')?.module,
+    '@netscript/plugin-sagas/database/mysql',
+  );
+  assertEquals(
+    resolveDatabaseSpaceDialectBinding(multiDialect, 'mssql')?.module,
+    '@netscript/plugin-sagas/database/mssql',
+  );
+  assertEquals(resolveDatabaseSpaceDialectBinding(multiDialect, 'sqlite')?.requires, []);
+  assertEquals(
+    resolveDatabaseSpaceDialectBinding(multiDialect, 'turso')?.export,
+    'nsSagasTursoSpace',
+  );
+
+  const manifest = definePlugin('@example/sagas', '1.0.0')
+    .withDatabaseSpaces([multiDialect])
+    .build();
+  const ok = verifyPlugin(manifest, {
+    name: '@example/sagas',
+    databaseSpaces: [{
+      id: 'ns_sagas',
+      dialect: 'postgres',
+      dialects: ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'],
+      message: 'missing all five dialects',
+    }],
+  });
+  assertEquals(ok.ok, true);
+
+  const missing = verifyPlugin(manifest, {
+    name: '@example/sagas',
+    databaseSpaces: [{
+      id: 'ns_sagas',
+      dialects: ['postgres', 'pglite'],
+      message: 'missing pglite dialect',
+    }],
+  });
+  assertEquals(missing.ok, false);
+  assertEquals(missing.findings, ['missing pglite dialect']);
+});
 
 Deno.test('PluginBuilder.withDatabaseSpaces validates, merges, and verifies database space contributions', () => {
   const authSpace: DatabaseSpaceContribution = {

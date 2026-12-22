@@ -31,6 +31,7 @@ const ENGINE_LABELS: Record<Exclude<DbEngineChoice, 'none'>, string> = {
   mysql: 'MySQL',
   mssql: 'SQL Server',
   sqlite: 'SQLite',
+  turso: 'Turso',
 };
 
 const ENGINE_ENV_VARS: Record<Exclude<DbEngineChoice, 'none'>, string> = {
@@ -38,6 +39,7 @@ const ENGINE_ENV_VARS: Record<Exclude<DbEngineChoice, 'none'>, string> = {
   mysql: 'MYSQL_URI',
   mssql: 'MSSQL_URI',
   sqlite: 'SQLITE_URI',
+  turso: 'TURSO_URI',
 };
 
 /**

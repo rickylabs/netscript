@@ -30,6 +30,9 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-triggers/streams` | `./streams/mod.ts` | Stream integration surface. |
 | `@netscript/plugin-triggers/streams/server` | `./streams/server.ts` | Stream server entrypoint. |
 | `@netscript/plugin-triggers/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_triggers`)](#postgresql-database-space), event store, idempotency store, DLQ store, and Realtime dispatch handler. |
+| `@netscript/plugin-triggers/database/mysql` | `./database/mysql/mod.ts` | MySQL 8 Drizzle space (`ns_triggers`), event store, idempotency store, and DLQ store. |
+| `@netscript/plugin-triggers/database/mssql` | `./database/mssql/mod.ts` | SQL Server 2022+ Drizzle space (`ns_triggers`), event store, idempotency store, and DLQ store. |
+| `@netscript/plugin-triggers/database/sqlite` | `./database/sqlite/mod.ts` | SQLite and Turso Drizzle spaces (`ns_triggers`), event store, idempotency store, and DLQ store. |
 
 ## Plugin manifest
 

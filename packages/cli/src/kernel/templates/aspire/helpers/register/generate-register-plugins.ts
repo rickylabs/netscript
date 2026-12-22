@@ -51,7 +51,19 @@ const DENO_NO_LEGACY_ABORT_FLAG = '--unstable-no-legacy-abort';
  * @returns Generated TypeScript source as a string
  */
 export function generateRegisterPlugins(options: RegisterPluginsOptions): string {
-  const { plugins, version: _version, denoDefaults, databaseEngine } = options;
+  const {
+    plugins,
+    version: _version,
+    denoDefaults,
+    databaseEngine,
+    databaseMode,
+    databaseDriver,
+    databaseWritePaths,
+  } = options;
+  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined
+    ? { mode: databaseMode, driver: databaseDriver }
+    : undefined;
+  const scopedWritePaths = databaseWritePaths ?? [];
   const entries = Object.entries(plugins);
 
   if (entries.length === 0) {
@@ -74,27 +86,48 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
     }
     const entrypoint = entry.Entrypoint;
     const entryPermissions = entry.Permissions
-      ? withDatabasePermissions(entry.Permissions, databaseEngine)
+      ? withDatabasePermissions(entry.Permissions, databaseEngine, dbPermOptions)
       : undefined;
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
-      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
+      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine, dbPermOptions);
 
     const lines: string[] = [];
     lines.push(`  // --- plugin ${pluginIndex} ---`);
     lines.push(`  {`);
 
     // Resolve permissions — plugins use --watch-hmr
-    lines.push(`    const perms = resolvePermissions(`);
-    if (entryPermissions) {
-      lines.push(`      ${JSON.stringify(entryPermissions)},`);
+    if (scopedWritePaths.length > 0) {
+      lines.push(`    const basePerms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      config.Defaults.Deno.WatchMode,`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
+      lines.push(`    );`);
+      lines.push(
+        `    const dbWriteFlags = ${
+          JSON.stringify([...scopedWritePaths])
+        }.map((dir) => \`--allow-write=\${resolveWorkspacePath(appHostDir, dir)}\`);`,
+      );
+      lines.push(
+        `    const perms = basePerms.includes('--allow-all') || basePerms.includes('-A') || basePerms.includes('--allow-write') ? basePerms : [...basePerms, ...dbWriteFlags.filter((flag) => !basePerms.includes(flag))];`,
+      );
     } else {
-      lines.push(`      undefined,`);
+      lines.push(`    const perms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      config.Defaults.Deno.WatchMode,`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
+      lines.push(`    );`);
     }
-    lines.push(`      ${JSON.stringify(defaultPermissions)},`);
-    lines.push(`      config.Defaults.Deno.WatchMode,`);
-    lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
-    lines.push(`    );`);
 
     // Resolve working directory
     lines.push(
@@ -216,11 +249,38 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
       );
       lines.push(`    if (sqliteDatabase?.Engine === 'Sqlite' && config.PrimaryDatabase) {`);
       lines.push(
-        `      const sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`);`,
+        `      const sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`, sqliteDatabase.DataPath);`,
       );
       lines.push(`      await resource.withEnvironment('DATABASE_URL', sqliteUrl);`);
       lines.push(`      if (databaseEnvKey) {`);
       lines.push(`        await resource.withEnvironment(databaseEnvKey, sqliteUrl);`);
+      lines.push(`      }`);
+      lines.push(
+        `      await resource.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, sqliteUrl);`,
+      );
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+      );
+      lines.push(`      }`);
+      lines.push(
+        `    } else if (sqliteDatabase?.Engine === 'Turso' && sqliteDatabase.Mode !== 'External' && infrastructure.primaryDatabase && config.PrimaryDatabase) {`,
+      );
+      lines.push(
+        `      await resource.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      if (databaseEnvKey) {`);
+      lines.push(
+        `        await resource.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      }`);
+      lines.push(
+        `      await resource.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+      );
       lines.push(`      }`);
       lines.push(`    } else if (infrastructure.primaryDatabase) {`);
       const roleConnExpr = name === 'streams'

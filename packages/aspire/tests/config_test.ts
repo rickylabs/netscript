@@ -616,6 +616,18 @@ Deno.test('DatabaseEntrySchema validates Postgres Drizzle policies and Turso mod
   );
   assertEquals(
     DatabaseEntrySchema.safeParse({ Engine: 'Mysql', RoleScoped: true }).success,
+    true,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Mssql', RoleScoped: true }).success,
+    true,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Sqlite', RoleScoped: true }).success,
+    false,
+  );
+  assertEquals(
+    DatabaseEntrySchema.safeParse({ Engine: 'Turso', RoleScoped: true }).success,
     false,
   );
   assertEquals(

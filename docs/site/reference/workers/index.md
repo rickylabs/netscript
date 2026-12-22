@@ -31,6 +31,9 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-workers/streams/server` | `./streams/server.ts` | [Server-side durable stream producer wiring](#netscriptplugin-workersstreamsserver). |
 | `@netscript/plugin-workers/worker` | `./worker/mod.ts` | [Worker and Scheduler runtime processes](#netscriptplugin-workersworker). |
 | `@netscript/plugin-workers/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_workers`)](#postgresql-database-space), job storage, idempotency store, and Realtime enqueue handler. |
+| `@netscript/plugin-workers/database/mysql` | `./database/mysql/mod.ts` | MySQL 8 Drizzle space (`ns_workers`), job storage, and idempotency store. |
+| `@netscript/plugin-workers/database/mssql` | `./database/mssql/mod.ts` | SQL Server 2022+ Drizzle space (`ns_workers`), job storage, and idempotency store. |
+| `@netscript/plugin-workers/database/sqlite` | `./database/sqlite/mod.ts` | SQLite and Turso Drizzle spaces (`ns_workers`), job storage, and idempotency store. |
 
 ## Plugin manifest (`@netscript/plugin-workers`)
 

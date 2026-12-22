@@ -72,6 +72,33 @@ Deno.test('sagasPlugin manifest exposes ns_sagas DatabaseSpaceContribution with 
     export: 'nsSagasSpace',
     requires: ['skipLocked'],
     grants: [{ role: 'tenant_runtime', table: 'netscript_command_outbox', privileges: ['INSERT'] }],
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-sagas/database/postgres',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      mysql: {
+        module: '@netscript/plugin-sagas/database/mysql',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      mssql: {
+        module: '@netscript/plugin-sagas/database/mssql',
+        export: 'nsSagasSpace',
+        requires: ['skipLocked'],
+      },
+      sqlite: {
+        module: '@netscript/plugin-sagas/database/sqlite',
+        export: 'nsSagasSpace',
+        requires: [],
+      },
+      turso: {
+        module: '@netscript/plugin-sagas/database/sqlite',
+        export: 'nsSagasTursoSpace',
+        requires: [],
+      },
+    },
   });
 
   const verification = verifySagasPlugin();

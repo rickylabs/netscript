@@ -6,6 +6,11 @@
  */
 export const SCAFFOLD_APP_CATALOG = {
   DRIZZLE_ORM: '1.0.0-rc.6',
+  MYSQL2: '^3.27.0',
+  MSSQL: '^12.8.9',
+  TURSO_DATABASE: '0.8.4',
+  TURSO_SYNC: '0.8.4',
+  TURSO_SERVERLESS: '1.4.1',
   ORPC_CLIENT: '2.0.0-beta.55',
   ORPC_CONTRACT: '2.0.0-beta.55',
   ORPC_OPENAPI: '2.0.0-beta.55',

@@ -11,11 +11,15 @@ export { CONTRIBUTION_AXES } from './domain/contribution-axes.ts';
 export { PLUGIN_TYPES } from '../domain/mod.ts';
 export type { BackgroundProcessorContribution } from './domain/background-processor-contribution.ts';
 export type { ContractVersionContribution } from './domain/contract-version-contribution.ts';
-export { evaluateDatabaseSpaceCondition } from './domain/db-schema-contribution.ts';
+export {
+  evaluateDatabaseSpaceCondition,
+  resolveDatabaseSpaceDialectBinding,
+} from './domain/db-schema-contribution.ts';
 export type {
   DatabaseSpaceCondition,
   DatabaseSpaceContribution,
   DatabaseSpaceDialect,
+  DatabaseSpaceDialectBinding,
   DatabaseSpaceModuleRef,
   DatabaseSpaceRequirement,
   DbSchemaContribution,

@@ -108,6 +108,8 @@ function toDbEngineChoice(engine: string | undefined): DbEngineChoice | undefine
       return 'mssql';
     case 'Sqlite':
       return 'sqlite';
+    case 'Turso':
+      return 'turso';
     default:
       return undefined;
   }

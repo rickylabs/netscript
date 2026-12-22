@@ -39,7 +39,8 @@ export function verifyTriggersPlugin(): PluginVerificationResult {
       dialect: 'postgres',
       module: '@netscript/plugin-triggers/database/postgres',
       export: 'nsTriggersSpace',
-      message: 'expected the ns_triggers PostgreSQL database space contribution',
+      dialects: ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'],
+      message: 'expected the ns_triggers multi-dialect database space contribution',
     }],
     e2e: [{
       name: 'triggers-health',

@@ -28,6 +28,9 @@ under [Auth packages](#auth-packages).
 | `@netscript/plugin-auth/streams/server` | `./streams/server.ts` | Server-side auth stream helpers. |
 | `@netscript/plugin-auth/authenticator` | `./src/public/authenticator.ts` | [Remote session verification](#remote-session-verification) through the native SDK. |
 | `@netscript/plugin-auth/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle database space](#postgresql-database-space) (`ns_auth`), Zod wire DTOs, and compiled migrations. |
+| `@netscript/plugin-auth/database/mysql` | `./database/mysql/mod.ts` | MySQL 8 Drizzle database space (`ns_auth`), Zod wire DTOs, and compiled migrations. |
+| `@netscript/plugin-auth/database/mssql` | `./database/mssql/mod.ts` | SQL Server 2022+ Drizzle database space (`ns_auth`), Zod wire DTOs, and compiled migrations. |
+| `@netscript/plugin-auth/database/sqlite` | `./database/sqlite/mod.ts` | SQLite and Turso Drizzle database spaces (`ns_auth`), Zod wire DTOs, and compiled migrations. |
 
 ## Plugin manifest
 

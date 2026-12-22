@@ -897,7 +897,134 @@ describe('generateRegisterInfrastructure', () => {
     assert(!legacy.includes('.withPgWeb('));
   });
 
-  it('fails closed with DbError(db.capability.unsupported) on drizzle-studio and Turso/Sync', () => {
+  it('emits RoleScoped runtime refExpr for MySQL and SQL Server containers without PgWeb or CDC', () => {
+    const mysqlOut = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Mysql',
+          Mode: 'Container',
+          DatabaseName: 'shop-db',
+          Persistent: true,
+          RoleScoped: true,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(mysqlOut, 'builder.addParameter("main-runtime-password"');
+    assertStringIncludes(
+      mysqlOut,
+      'refExpr`mysql://netscript_app:${db_0_runtime_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db?sslMode=required`',
+    );
+    assert(!mysqlOut.includes('withPgWeb'));
+    assert(!mysqlOut.includes('cdc_password'));
+
+    const mssqlOut = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Mssql',
+          Mode: 'Container',
+          DatabaseName: 'shop-db',
+          Persistent: true,
+          RoleScoped: true,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(
+      mssqlOut,
+      'ensureDatabasePassword(appHostDir, "main-runtime", { requireComplexity: true })',
+    );
+    assertStringIncludes(
+      mssqlOut,
+      'refExpr`Server=${db_0_tcpHost},${db_0_tcpPort};Database=shop-db;User ID=netscript_app;Password=${db_0_runtime_password};Encrypt=true;TrustServerCertificate=true`',
+    );
+    assertStringIncludes(mssqlOut, '"--allow-sys=hostname,osRelease"');
+    assert(!mssqlOut.includes('withPgWeb'));
+  });
+
+  it('wires Sqlite and Turso Local/Sync/External AutoMigrate with exact FFI and write-path scoping', () => {
+    const sqliteOut = generateRegisterInfrastructure({
+      databases: {
+        main: {
+          Enabled: true,
+          Engine: 'Sqlite',
+          Mode: 'Local',
+          DataPath: '.data/main/app.db',
+          Persistent: false,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'main',
+    });
+    assertStringIncludes(sqliteOut, 'builder.addDenoApp("db-migrate-main"');
+    assertStringIncludes(
+      sqliteOut,
+      '`--allow-write=${resolveWorkspacePath(appHostDir, ".data/main")}`',
+    );
+    assert(!sqliteOut.includes('--allow-ffi'));
+
+    const tursoSyncOut = generateRegisterInfrastructure({
+      databases: {
+        edge: {
+          Enabled: true,
+          Engine: 'Turso',
+          Mode: 'Sync',
+          DataPath: '.data/edge/replica.db',
+          SyncUrlEnv: 'TURSO_DATABASE_URL',
+          AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+          Persistent: false,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'edge',
+    });
+    assertStringIncludes(tursoSyncOut, 'builder.addParameter("edge"');
+    assertStringIncludes(tursoSyncOut, 'builder.addDenoApp("db-migrate-edge"');
+    assertStringIncludes(tursoSyncOut, '--allow-ffi');
+    assertStringIncludes(
+      tursoSyncOut,
+      '`--allow-write=${resolveWorkspacePath(appHostDir, ".data/edge")}`',
+    );
+    assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_TURSO_MODE\', "Sync"');
+    assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_SYNC_URL_ENV\', "TURSO_DATABASE_URL"');
+    assertStringIncludes(
+      tursoSyncOut,
+      'resolveOptionalHostEnv("TURSO_DATABASE_URL", \'TURSO_DATABASE_URL\')',
+    );
+    assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_AUTH_TOKEN_ENV\', "TURSO_AUTH_TOKEN"');
+    assertStringIncludes(
+      tursoSyncOut,
+      'resolveOptionalHostEnv("TURSO_AUTH_TOKEN", \'TURSO_AUTH_TOKEN\')',
+    );
+
+    const tursoExtOut = generateRegisterInfrastructure({
+      databases: {
+        cloud: {
+          Enabled: true,
+          Engine: 'Turso',
+          Mode: 'External',
+          AuthTokenEnv: 'TURSO_AUTH_TOKEN',
+          Persistent: false,
+          AutoMigrate: 'on-start',
+        },
+      },
+      caches: {},
+      primaryDatabase: 'cloud',
+    });
+    assertStringIncludes(tursoExtOut, 'builder.addConnectionString("cloud")');
+    assertStringIncludes(tursoExtOut, 'builder.addDenoApp("db-migrate-cloud"');
+    assert(!tursoExtOut.includes('--allow-ffi'));
+  });
+
+  it('fails closed with DbError(db.capability.unsupported) on drizzle-studio and Turso Container', () => {
     assertThrows(
       () =>
         generateRegisterInfrastructure({
@@ -922,7 +1049,7 @@ describe('generateRegisterInfrastructure', () => {
             edge: {
               Enabled: true,
               Engine: 'Turso',
-              Mode: 'Local',
+              Mode: 'Container',
               Persistent: false,
             },
           },

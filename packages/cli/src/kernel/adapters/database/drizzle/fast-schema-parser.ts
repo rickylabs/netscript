@@ -32,13 +32,20 @@ const PG_CORE_COLUMN_BUILDERS = [
   'serial',
   'bigserial',
   'smallserial',
+  'int',
+  'tinyint',
+  'mediumint',
   'integer',
   'bigint',
   'smallint',
   'varchar',
+  'nvarchar',
+  'nchar',
   'text',
   'char',
   'boolean',
+  'datetime',
+  'datetime2',
   'timestamp',
   'timestamptz',
   'time',
@@ -47,11 +54,14 @@ const PG_CORE_COLUMN_BUILDERS = [
   'numeric',
   'decimal',
   'real',
+  'float',
   'doublePrecision',
   'uuid',
   'jsonb',
   'json',
   'bytea',
+  'blob',
+  'varbinary',
   'inet',
   'cidr',
   'macaddr',
@@ -282,7 +292,8 @@ export function parseDrizzleSchemaTables(
   );
 
   const tables = new Map<string, Set<string>>();
-  const tableStartRe = /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
+  const tableStartRe =
+    /(?:\b(?:pgTable|mysqlTable|mssqlTable|sqliteTable)|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = tableStartRe.exec(source)) !== null) {
     const tableName = match[1];

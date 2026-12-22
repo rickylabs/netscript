@@ -16,7 +16,10 @@
     "./service": "./services/mod.ts",
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts",
-    "./database/postgres": "./database/postgres/mod.ts"
+    "./database/postgres": "./database/postgres/mod.ts",
+    "./database/mysql": "./database/mysql/mod.ts",
+    "./database/mssql": "./database/mssql/mod.ts",
+    "./database/sqlite": "./database/sqlite/mod.ts"
   },
   "imports": {
     "@netscript/config": "jsr:@netscript/config@0.0.12",
@@ -40,7 +43,7 @@
     "zod": "catalog:"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts src/adapter/plugin.ts src/adapter/resources/mod.ts src/aspire/mod.ts src/cli/composition/main.ts src/public/mod.ts src/runtime/mod.ts services/src/main.ts streams/mod.ts streams/server.ts database/postgres/mod.ts",
+    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts src/adapter/plugin.ts src/adapter/resources/mod.ts src/aspire/mod.ts src/cli/composition/main.ts src/public/mod.ts src/runtime/mod.ts services/src/main.ts streams/mod.ts streams/server.ts database/postgres/mod.ts database/mysql/mod.ts database/mssql/mod.ts database/sqlite/mod.ts",
     "test": "deno test --allow-all --unstable-kv",
     "triggers:e2e": "deno test --allow-net --allow-env --unstable-kv tests/e2e",
     "dev": "deno run --unstable-kv --allow-net --allow-env --allow-read --watch services/src/main.ts",

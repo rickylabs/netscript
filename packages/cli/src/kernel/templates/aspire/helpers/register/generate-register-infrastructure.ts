@@ -87,6 +87,7 @@ export function generateRegisterInfrastructure(
     ...(usesDenoKvContainer ? ['generateAccessToken as _generateAccessToken'] : []),
     ...(usesGarnetContainerDataPath ? ['resolveContainerBindMountRuntimeArgs'] : []),
     ...(dbResult.usesResolvedDataPath || usesCacheDataPath ? ['resolveDataPath'] : []),
+    ...(dbResult.usesResolveOptionalHostEnv ? ['resolveOptionalHostEnv'] : []),
     ...(dbResult.usesResolveWorkspacePath ? ['resolveWorkspacePath'] : []),
     ...(cacheEntries.some(([, entry]) => entry.Mode === 'Auto') ? ['shouldUseContainerCache'] : []),
   ];

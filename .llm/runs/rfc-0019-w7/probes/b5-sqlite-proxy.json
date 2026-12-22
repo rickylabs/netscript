@@ -1,0 +1,15 @@
+{
+  "probe": "B5-sqlite-proxy",
+  "date": "2026-12-22",
+  "denyFfi": true,
+  "inserted": [
+    {
+      "id": "k1",
+      "n": 9
+    }
+  ],
+  "rolledBack": true,
+  "concurrentTransactions": 10,
+  "totalRows": 11,
+  "hasRolledBackRow": false
+}

@@ -1,7 +1,12 @@
 /** Staged, relative file names mapped to UTF-8 text. */
 export type StagedFiles = Readonly<Record<string, string>>;
 
-/** Explicit PostgreSQL rename or creation. The first tuple element is the namespace. */
+/**
+ * Explicit rename or creation hint.
+ * For schema-scoped dialects (`postgres`, `mssql`), element 0 is the space schema.
+ * For prefixed dialects (`mysql`, `sqlite`, `turso`), element 0 is `'public'` and
+ * element 1 carries the `<space>__` physical table/view prefix.
+ */
 export type KitDecision =
   | {
     readonly type: 'rename';
@@ -43,12 +48,16 @@ export type KitDecision =
   };
 
 /**
- * PostgreSQL Kit operation. The caller verifies ownership and supplies trusted
- * executable schema source. Live operations require a separate affirmative choice.
+ * Drizzle Kit operation scoped to one NetScript space.
+ * The caller verifies ownership and supplies trusted executable schema source.
+ * Live operations require a separate affirmative choice.
  * Kit RC.6 rejects arrays on push. Resolve renames during generation.
  */
 export type KitRequest =
-  & { readonly space: string }
+  & {
+    readonly space: string;
+    readonly dialect?: 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso';
+  }
   & (
     | { readonly operation: 'check' | 'up'; readonly migrations: StagedFiles }
     | { readonly operation: 'exportSql'; readonly schema: string }
@@ -60,12 +69,18 @@ export type KitRequest =
       readonly fixConflicts?: boolean;
       readonly hints?: readonly KitDecision[];
     }
-    | { readonly operation: 'pull'; readonly live: true; readonly url: string }
+    | {
+      readonly operation: 'pull';
+      readonly live: true;
+      readonly url: string;
+      readonly authToken?: string;
+    }
     | {
       readonly operation: 'push';
       readonly live: true;
       readonly url: string;
       readonly schema: string;
+      readonly authToken?: string;
     }
   );
 
@@ -85,10 +100,17 @@ export type KitResult =
     readonly code: 'invalid_request' | 'kit_failed' | 'staging_failed';
   };
 
-type Pg = { dialect: 'postgresql' };
-type Output = Pg & { out: string };
-type Schema = Pg & { schema: string };
-type Live = Pg & { url: string; schemaFilter: string };
+type KitDialect = 'postgresql' | 'mysql' | 'mssql' | 'sqlite' | 'turso';
+type DialectOption = { dialect: KitDialect };
+type Output = DialectOption & { out: string };
+type Schema = DialectOption & { schema: string };
+type Live =
+  & DialectOption
+  & { url: string; authToken?: string }
+  & ({ schemaFilter: string; tablesFilter?: never } | {
+    tablesFilter: string;
+    schemaFilter?: never;
+  });
 type Response = Promise<
   | { status: 'ok'; dialect?: string; statements?: readonly string[] }
   | { status: 'no_changes'; dialect?: string }

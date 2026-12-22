@@ -110,6 +110,9 @@ export function mapEngine(engine: unknown): DbEngine {
     case 'Sqlite':
     case 'sqlite':
       return 'sqlite';
+    case 'Turso':
+    case 'turso':
+      return 'turso';
     default:
       throw new ScaffoldValidationError(`Unsupported database engine: ${String(engine)}`, {
         engine,
@@ -125,6 +128,7 @@ function mapDatabaseMode(
   if (mode === 'Local' || mode === 'local') return 'Local';
   if (mode === 'Sync' || mode === 'sync') return 'Sync';
   if (mode === 'File' || mode === 'file' || engine === 'sqlite') return 'File';
+  if (engine === 'turso') return 'Local';
   return 'Container';
 }
 

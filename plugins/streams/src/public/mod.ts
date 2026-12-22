@@ -92,6 +92,7 @@ export type {
   DatabaseSpaceCondition,
   DatabaseSpaceContribution,
   DatabaseSpaceDialect,
+  DatabaseSpaceDialectBinding,
   DatabaseSpaceModuleRef,
   DatabaseSpaceRequirement,
   DbSchemaContribution,

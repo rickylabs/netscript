@@ -35,7 +35,9 @@ export class AddDbCommand extends ScaffoldCommand<CliffyCommand> {
       .option('--name <key:string>', 'Config key for the database')
       .option(
         '--database-driver <driver:string>',
-        `Database driver (${DB_DRIVERS.join(' | ')}; drizzle supports postgres)`,
+        `Database driver (${
+          DB_DRIVERS.join(' | ')
+        }; drizzle supports postgres, mysql, mssql, sqlite, turso)`,
       )
       .option('--project-root <path:string>', 'Project root directory')
       .option('--force', 'Overwrite existing database workspace files', { default: false })

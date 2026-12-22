@@ -1,11 +1,14 @@
 /**
- * Drizzle space bridge for Better Auth's first-party `drizzleAdapter`.
+ * Cross-dialect Drizzle space bridge for Better Auth's first-party `drizzleAdapter`.
  *
- * Wraps a NetScript space handle in a genuine `drizzle-orm/postgres` instance
- * whose underlying query client dispatches every statement through
- * `space.execute(...)`. This preserves synchronous Drizzle subquery construction
- * (`consumeOne` / `incrementOne`), `{ rowCount }` propagation, RLS, hooks,
- * sanitized telemetry, and closed `DbError` mapping.
+ * Wraps a NetScript space handle in a genuine Drizzle database instance whose
+ * underlying executor dispatches every statement through `space.execute(...)`:
+ * - PostgreSQL (`'pg'`): `drizzle-orm/postgres`
+ * - MySQL (`'mysql'`): `drizzle-orm/mysql-proxy` (zero `mysql2` driver import)
+ * - SQLite / Turso (`'sqlite'`): `drizzle-orm/sqlite-proxy` (zero native/FFI import)
+ *
+ * SQL Server (`'mssql'`) uses the dedicated Drizzle QB adapter in
+ * `./mssql-drizzle-adapter.ts` via `createAdapterFactory`.
  *
  * @module
  */
@@ -14,7 +17,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DbError } from '@netscript/database/contracts';
 import type { DbDialect } from '@netscript/database/ports';
 import type { BetterAuthOptions } from 'better-auth';
-import { createPool, drizzle } from 'drizzle-orm/postgres';
+import { createPool as createPgPool, drizzle as drizzlePg } from 'drizzle-orm/postgres';
+import { buildMysqlBridge, buildSqliteBridge } from './drizzle-dialect-bridges.ts';
 
 /** Options for constructing a better-auth instance backed by a NetScript Drizzle database space. */
 export interface NetscriptBetterAuthDrizzleOptions {
@@ -35,7 +39,7 @@ export interface NetscriptBetterAuthDrizzleOptions {
       readonly schema: object;
     };
   }[];
-  /** Optional explicit dialect override validated via {@link betterAuthProvider}. */
+  /** Optional explicit dialect override validated against the space descriptor. */
   readonly dialect?: DbDialect;
   /** Enable better-auth Drizzle adapter debug logs. */
   readonly debugLogs?: boolean;
@@ -73,7 +77,7 @@ export interface NetscriptBetterAuthDrizzleOptions {
   readonly betterAuthOptions?: Omit<BetterAuthOptions, 'database' | 'plugins'>;
 }
 
-/** Better Auth Drizzle adapter provider names supported by NetScript. */
+/** Better Auth Drizzle adapter provider names supported by Better Auth's `drizzleAdapter`. */
 export type BetterAuthSupportedProvider = 'pg' | 'mysql' | 'sqlite';
 
 /** Structural NetScript space handle accepted by `toBetterAuthDrizzleConfig`. */
@@ -108,7 +112,7 @@ export interface BetterAuthDrizzleConfig {
   readonly schema: Readonly<Record<string, unknown>>;
 }
 
-interface BridgedQueryClient {
+interface BridgedPgClient {
   query(
     sqlText: string,
     params?: readonly unknown[],
@@ -126,21 +130,20 @@ interface BridgedQueryClient {
     rows: readonly unknown[],
     opts?: Record<string, unknown>,
   ): Promise<unknown>;
-  transaction?(
-    arg1: unknown,
-    arg2?: unknown,
-  ): Promise<unknown>;
-  begin?(
-    arg1: unknown,
-    arg2?: unknown,
-  ): Promise<unknown>;
+  transaction?(arg1: unknown, arg2?: unknown): Promise<unknown>;
+  begin?(arg1: unknown, arg2?: unknown): Promise<unknown>;
+}
+
+function isPgTxCallback(value: unknown): value is (tx: BridgedPgClient) => Promise<unknown> {
+  return typeof value === 'function';
 }
 
 /**
- * Map a NetScript `DbDialect` to Better Auth's Drizzle adapter provider name.
+ * Map a NetScript `DbDialect` to Better Auth's first-party `drizzleAdapter` provider name.
  *
- * Fails closed with `DbError('db.capability.unsupported')` for `'mssql'` (deferred to
- * cross-dialect qualification) and `'pglite'` (gated in RFC 0019 §9).
+ * Fails closed with `DbError('db.capability.unsupported')` for `'mssql'` (which routes
+ * through NetScript's dedicated SQL Server Drizzle adapter inside `createNetscriptBetterAuth`)
+ * and `'pglite'` (unsupported for Better Auth).
  */
 export function betterAuthProvider(dialect: DbDialect): BetterAuthSupportedProvider {
   switch (dialect) {
@@ -157,29 +160,22 @@ export function betterAuthProvider(dialect: DbDialect): BetterAuthSupportedProvi
   }
 }
 
-function isBridgedQueryClient(value: unknown): value is BridgedQueryClient {
+function isBridgedPgClient(value: unknown): value is BridgedPgClient {
   return typeof value === 'object' &&
     value !== null &&
     typeof Reflect.get(value, 'query') === 'function';
 }
 
-function isTxCallback(
-  value: unknown,
-): value is (txClient: BridgedQueryClient) => Promise<unknown> {
-  return typeof value === 'function';
-}
-
-function readUnderlyingClient(drizzleDb: unknown): BridgedQueryClient {
+function readPgClient(drizzleDb: unknown): BridgedPgClient {
   if (typeof drizzleDb === 'object' && drizzleDb !== null) {
     const client = Reflect.get(drizzleDb, '$client');
-    if (isBridgedQueryClient(client)) {
-      return client;
-    }
+    if (isBridgedPgClient(client)) return client;
   }
   throw new DbError('db.tx.context_mismatch');
 }
 
-function mergeAuthSchemas(
+/** Merge `ns_auth` and extension space schemas and alias canonical Better Auth models. */
+export function mergeAuthSchemas(
   space: BetterAuthSpaceHandleLike,
   extensionSpaces?: readonly BetterAuthExtensionSpaceLike[],
 ): Readonly<Record<string, unknown>> {
@@ -190,7 +186,6 @@ function mergeAuthSchemas(
     }
     Object.assign(merged, extension.descriptor.schema);
   }
-  // Alias canonical `ns_auth` table exports to Better Auth's core logical model names.
   if (!('user' in merged) && 'authUsers' in merged) merged.user = merged.authUsers;
   if (!('session' in merged) && 'authSessions' in merged) merged.session = merged.authSessions;
   if (!('account' in merged) && 'authAccounts' in merged) merged.account = merged.authAccounts;
@@ -200,12 +195,91 @@ function mergeAuthSchemas(
   return Object.freeze(merged);
 }
 
+function buildPostgresBridge(space: BetterAuthSpaceHandleLike): object {
+  const activeTxClient = new AsyncLocalStorage<BridgedPgClient>();
+  const runWithClient = <T>(work: (client: BridgedPgClient) => Promise<T>): Promise<T> => {
+    const active = activeTxClient.getStore();
+    if (active) return work(active);
+    return space.execute((drizzleDb) => work(readPgClient(drizzleDb)));
+  };
+
+  const bridgedClient: BridgedPgClient = {
+    query: (sqlText, params, opts) =>
+      runWithClient((client) => client.query(sqlText, params ?? [], opts)),
+    bulkInsert: (table, columns, rows, opts) =>
+      runWithClient((client) => {
+        if (!client.bulkInsert) {
+          throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
+        }
+        return client.bulkInsert(table, columns, rows, opts);
+      }),
+    bulkUpdate: (table, columns, rows, opts) =>
+      runWithClient((client) => {
+        if (!client.bulkUpdate) {
+          throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
+        }
+        return client.bulkUpdate(table, columns, rows, opts);
+      }),
+    async transaction(arg1, arg2) {
+      const fn = isPgTxCallback(arg1) ? arg1 : isPgTxCallback(arg2) ? arg2 : undefined;
+      if (!fn) {
+        throw new DbError('db.tx.context_mismatch', { space: space.descriptor.id });
+      }
+      const txOpts = isPgTxCallback(arg1) ? undefined : arg1;
+      let callbackError: unknown;
+      let hasCallbackError = false;
+      const invokeOnTx = (txConn: unknown): Promise<unknown> => {
+        const scoped = isBridgedPgClient(txConn) ? txConn : undefined;
+        const runBody = async (): Promise<unknown> => {
+          try {
+            return await fn(scoped ?? bridgedClient);
+          } catch (error) {
+            callbackError = error;
+            hasCallbackError = true;
+            throw error;
+          }
+        };
+        return scoped ? activeTxClient.run(scoped, runBody) : runBody();
+      };
+      try {
+        return await runWithClient((client) =>
+          typeof client.transaction === 'function'
+            ? (txOpts !== undefined
+              ? client.transaction(txOpts, invokeOnTx)
+              : client.transaction(invokeOnTx))
+            : invokeOnTx(client)
+        );
+      } catch (error) {
+        if (hasCallbackError) throw callbackError;
+        throw error;
+      }
+    },
+    begin(arg1, arg2) {
+      return bridgedClient.transaction!(arg1, arg2);
+    },
+  };
+
+  const lazyShell = createPgPool({ url: 'postgresql://127.0.0.1:1/netscript_bridge', max: 1 });
+  const proxiedPool = new Proxy(lazyShell, {
+    get(target, prop, receiver) {
+      if (prop === 'query') return bridgedClient.query;
+      if (prop === 'bulkInsert') return bridgedClient.bulkInsert;
+      if (prop === 'bulkUpdate') return bridgedClient.bulkUpdate;
+      if (prop === 'transaction') return bridgedClient.transaction;
+      if (prop === 'begin') return bridgedClient.begin;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+  return drizzlePg({ client: proxiedPool, paramsInErrors: false });
+}
+
 /**
  * Build a Better Auth `drizzleAdapter` configuration bound to a NetScript space handle.
  *
  * Every query executed by Better Auth runs inside `space.execute(...)`, preserving
  * NetScript's hooks, telemetry, RLS, and sanitized `DbError` boundary while keeping
- * genuine synchronous Drizzle query builders intact.
+ * genuine synchronous Drizzle query builders intact across PostgreSQL, MySQL, SQLite,
+ * and Turso without pulling unused native database drivers.
  */
 export function toBetterAuthDrizzleConfig(
   space: {
@@ -225,96 +299,12 @@ export function toBetterAuthDrizzleConfig(
   }[],
 ): BetterAuthDrizzleConfig {
   const provider = betterAuthProvider(space.descriptor.dialect);
-  if (provider !== 'pg') {
-    throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
-  }
   const schema = mergeAuthSchemas(space, extensionSpaces);
-  const activeTxClient = new AsyncLocalStorage<BridgedQueryClient>();
-
-  function runWithClient<T>(work: (client: BridgedQueryClient) => Promise<T>): Promise<T> {
-    const active = activeTxClient.getStore();
-    if (active) return work(active);
-    return space.execute((drizzleDb) => work(readUnderlyingClient(drizzleDb)));
-  }
-
-  const bridgedClient: BridgedQueryClient = {
-    query(sqlText, params, opts) {
-      return runWithClient((client) => client.query(sqlText, params ?? [], opts));
-    },
-    bulkInsert(table, columns, rows, opts) {
-      return runWithClient((client) => {
-        if (!client.bulkInsert) {
-          throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
-        }
-        return client.bulkInsert(table, columns, rows, opts);
-      });
-    },
-    bulkUpdate(table, columns, rows, opts) {
-      return runWithClient((client) => {
-        if (!client.bulkUpdate) {
-          throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
-        }
-        return client.bulkUpdate(table, columns, rows, opts);
-      });
-    },
-    async transaction(arg1, arg2) {
-      const fn = typeof arg1 === 'function' ? arg1 : arg2;
-      if (!isTxCallback(fn)) {
-        throw new DbError('db.tx.context_mismatch', { space: space.descriptor.id });
-      }
-      const txOpts = typeof arg1 === 'function' ? undefined : arg1;
-      let callbackError: unknown;
-      let hasCallbackError = false;
-      const invokeOnTx = (txConn: unknown): Promise<unknown> => {
-        const scopedClient = isBridgedQueryClient(txConn) ? txConn : undefined;
-        const runBody = async (): Promise<unknown> => {
-          try {
-            return await fn(scopedClient ?? bridgedClient);
-          } catch (error) {
-            callbackError = error;
-            hasCallbackError = true;
-            throw error;
-          }
-        };
-        return scopedClient ? activeTxClient.run(scopedClient, runBody) : runBody();
-      };
-      const runTx = (client: BridgedQueryClient): Promise<unknown> => {
-        if (typeof client.transaction === 'function') {
-          return txOpts !== undefined
-            ? client.transaction(txOpts, invokeOnTx)
-            : client.transaction(invokeOnTx);
-        }
-        return invokeOnTx(client);
-      };
-      try {
-        return await runWithClient(runTx);
-      } catch (error) {
-        if (hasCallbackError) throw callbackError;
-        throw error;
-      }
-    },
-    begin(arg1, arg2) {
-      return bridgedClient.transaction!(arg1, arg2);
-    },
-  };
-
-  // Lazy Pool shell never opens a socket; every query/tx dispatches via space.execute(...).
-  const lazyShell = createPool({ url: 'postgresql://127.0.0.1:1/netscript_bridge', max: 1 });
-  const proxiedPool = new Proxy(lazyShell, {
-    get(target, prop, receiver) {
-      if (prop === 'query') return bridgedClient.query;
-      if (prop === 'bulkInsert') return bridgedClient.bulkInsert;
-      if (prop === 'bulkUpdate') return bridgedClient.bulkUpdate;
-      if (prop === 'transaction') return bridgedClient.transaction;
-      if (prop === 'begin') return bridgedClient.begin;
-      return Reflect.get(target, prop, receiver);
-    },
-  });
-
-  const db = drizzle({
-    client: proxiedPool,
-    paramsInErrors: false,
-  });
+  const db = provider === 'pg'
+    ? buildPostgresBridge(space)
+    : provider === 'mysql'
+    ? buildMysqlBridge(space)
+    : buildSqliteBridge(space);
 
   return Object.freeze({
     db,

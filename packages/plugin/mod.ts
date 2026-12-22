@@ -19,7 +19,11 @@
  * ```
  */
 
-export { definePlugin, evaluateDatabaseSpaceCondition } from './src/config/mod.ts';
+export {
+  definePlugin,
+  evaluateDatabaseSpaceCondition,
+  resolveDatabaseSpaceDialectBinding,
+} from './src/config/mod.ts';
 export { PLUGIN_TYPES } from './src/config/mod.ts';
 export type {
   BackgroundProcessorContribution,
@@ -28,6 +32,7 @@ export type {
   DatabaseSpaceCondition,
   DatabaseSpaceContribution,
   DatabaseSpaceDialect,
+  DatabaseSpaceDialectBinding,
   DatabaseSpaceModuleRef,
   DatabaseSpaceRequirement,
   DbSchemaContribution,

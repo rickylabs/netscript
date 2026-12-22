@@ -18,7 +18,10 @@
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts",
     "./worker": "./worker/mod.ts",
-    "./database/postgres": "./database/postgres/mod.ts"
+    "./database/postgres": "./database/postgres/mod.ts",
+    "./database/mysql": "./database/mysql/mod.ts",
+    "./database/mssql": "./database/mssql/mod.ts",
+    "./database/sqlite": "./database/sqlite/mod.ts"
   },
   "imports": {
     "@netscript/config": "jsr:@netscript/config@0.0.12",
@@ -44,7 +47,7 @@
     "zod": "catalog:"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts bin/runtime.ts src/adapter/plugin.ts src/adapter/resources/mod.ts src/aspire/mod.ts src/cli/composition/main.ts contracts/v1/mod.ts services/mod.ts services/src/service.ts services/src/main.ts streams/mod.ts streams/server.ts worker/mod.ts database/postgres/mod.ts",
+    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts bin/runtime.ts src/adapter/plugin.ts src/adapter/resources/mod.ts src/aspire/mod.ts src/cli/composition/main.ts contracts/v1/mod.ts services/mod.ts services/src/service.ts services/src/main.ts streams/mod.ts streams/server.ts worker/mod.ts database/postgres/mod.ts database/mysql/mod.ts database/mssql/mod.ts database/sqlite/mod.ts",
     "test": "deno test --allow-all",
     "dev": "deno run --allow-net --allow-env --allow-read --watch services/src/main.ts",
     "start": "deno run --allow-net --allow-env --allow-read services/src/main.ts",

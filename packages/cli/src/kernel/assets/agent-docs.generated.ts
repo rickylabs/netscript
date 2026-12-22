@@ -33,7 +33,15 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./telemetry"],
 
+  "@netscript/database-drizzle-mssql": [".","./migrations","./testing"],
+
+  "@netscript/database-drizzle-mysql": [".","./migrations","./testing"],
+
   "@netscript/database-drizzle-postgres": [".","./effect","./extensions","./migrations","./realtime","./rls","./testing"],
+
+  "@netscript/database-drizzle-sqlite": [".","./migrations","./testing"],
+
+  "@netscript/database-drizzle-turso": [".","./migrations","./testing"],
 
   "@netscript/devtools-core": [".","./contracts/v1"],
 
@@ -61,7 +69,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-ai-core": [".","./contracts/v1"],
 
-  "@netscript/plugin-auth": [".","./adapter-cli","./authenticator","./contracts","./database/postgres","./plugin","./public","./scaffold","./services","./streams","./streams/server"],
+  "@netscript/plugin-auth": [".","./adapter-cli","./authenticator","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./plugin","./public","./scaffold","./services","./streams","./streams/server"],
 
   "@netscript/plugin-auth-core": [".","./authenticator","./config","./contracts/v1","./domain","./ports","./presets","./sdk","./streams","./telemetry","./testing"],
 
@@ -73,7 +81,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-notifications-core": [".","./channels","./contract","./contracts/v1","./devtools","./discovery","./domain/delivery","./domain/target","./kv","./ports/providers","./ports/security","./ports/stores","./postgres","./sdk","./sdk/browser-push","./server","./testing"],
 
-  "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./database/postgres","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
+  "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
   "@netscript/plugin-sagas-core": [".","./abstracts","./adapters","./agent","./builders","./config","./contracts/v1","./discovery","./domain","./integration/commands","./integration/publisher","./integration/workers","./middleware","./ports","./presets","./runtime","./stores","./stores/backends","./streams","./telemetry","./testing","./transports"],
 
@@ -81,11 +89,11 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-streams-core": [".","./admin","./cdc","./config","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
 
-  "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./database/postgres","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
+  "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
   "@netscript/plugin-triggers-core": [".","./adapters","./builders","./config","./contracts/v1","./discovery","./domain","./ports","./public","./runtime","./stores","./telemetry","./testing"],
 
-  "@netscript/plugin-workers": [".","./adapter-cli","./aspire","./cli","./contracts","./database/postgres","./doctor","./jobs/health-check.ts","./runtime","./scaffold","./service","./services","./streams","./streams/server","./worker"],
+  "@netscript/plugin-workers": [".","./adapter-cli","./aspire","./cli","./contracts","./database/mssql","./database/mysql","./database/postgres","./database/sqlite","./doctor","./jobs/health-check.ts","./runtime","./scaffold","./service","./services","./streams","./streams/server","./worker"],
 
   "@netscript/plugin-workers-core": [".","./abstracts","./builders","./config","./contracts/v1","./discovery","./executor","./integration/commands","./presets","./registry","./runtime","./schemas","./shutdown","./state","./stores","./streams","./telemetry","./testing","./workflow"],
 

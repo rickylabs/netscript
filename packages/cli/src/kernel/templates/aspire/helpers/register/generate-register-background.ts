@@ -37,7 +37,19 @@ import {
  * @returns Generated TypeScript source as a string
  */
 export function generateRegisterBackground(options: RegisterBackgroundOptions): string {
-  const { processors, version: _version, denoDefaults, databaseEngine } = options;
+  const {
+    processors,
+    version: _version,
+    denoDefaults,
+    databaseEngine,
+    databaseMode,
+    databaseDriver,
+    databaseWritePaths,
+  } = options;
+  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined
+    ? { mode: databaseMode, driver: databaseDriver }
+    : undefined;
+  const scopedWritePaths = databaseWritePaths ?? [];
   const entries = Object.entries(processors);
 
   if (entries.length === 0) {
@@ -59,11 +71,11 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
     const telemetry = entry.Telemetry !== false;
     const watchMode = entry.WatchMode ?? false;
     const entryPermissions = entry.Permissions
-      ? withDatabasePermissions(entry.Permissions, databaseEngine)
+      ? withDatabasePermissions(entry.Permissions, databaseEngine, dbPermOptions)
       : undefined;
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
-      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
+      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine, dbPermOptions);
     const serviceRefs = [
       ...(entry.ServiceReferences ?? []),
     ];
@@ -78,16 +90,37 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
     );
 
     // Resolve permissions — background uses --watch (NOT --watch-hmr)
-    lines.push(`    const ${id}_perms = resolvePermissions(`);
-    if (entryPermissions) {
-      lines.push(`      ${JSON.stringify(entryPermissions)},`);
+    if (scopedWritePaths.length > 0) {
+      lines.push(`    const ${id}_basePerms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      ${watchMode},`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchFlag}',`);
+      lines.push(`    );`);
+      lines.push(
+        `    const ${id}_dbWriteFlags = ${
+          JSON.stringify([...scopedWritePaths])
+        }.map((dir) => \`--allow-write=\${resolveWorkspacePath(appHostDir, dir)}\`);`,
+      );
+      lines.push(
+        `    const ${id}_perms = ${id}_basePerms.includes('--allow-all') || ${id}_basePerms.includes('-A') || ${id}_basePerms.includes('--allow-write') ? ${id}_basePerms : [...${id}_basePerms, ...${id}_dbWriteFlags.filter((flag) => !${id}_basePerms.includes(flag))];`,
+      );
     } else {
-      lines.push(`      undefined,`);
+      lines.push(`    const ${id}_perms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      ${watchMode},`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchFlag}',`);
+      lines.push(`    );`);
     }
-    lines.push(`      ${JSON.stringify(defaultPermissions)},`);
-    lines.push(`      ${watchMode},`);
-    lines.push(`      '${RESOURCE_DEFAULTS.WatchFlag}',`);
-    lines.push(`    );`);
 
     // Resolve working directory
     lines.push(
@@ -234,11 +267,38 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
         `    if (${id}_sqliteDatabase?.Engine === 'Sqlite' && config.PrimaryDatabase) {`,
       );
       lines.push(
-        `      const ${id}_sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, ${id}_sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`);`,
+        `      const ${id}_sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, ${id}_sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`, ${id}_sqliteDatabase.DataPath);`,
       );
       lines.push(`      await ${id}.withEnvironment('DATABASE_URL', ${id}_sqliteUrl);`);
       lines.push(`      if (databaseEnvKey) {`);
       lines.push(`        await ${id}.withEnvironment(databaseEnvKey, ${id}_sqliteUrl);`);
+      lines.push(`      }`);
+      lines.push(
+        `      await ${id}.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, ${id}_sqliteUrl);`,
+      );
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await ${id}.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+      );
+      lines.push(`      }`);
+      lines.push(
+        `    } else if (${id}_sqliteDatabase?.Engine === 'Turso' && ${id}_sqliteDatabase.Mode !== 'External' && infrastructure.primaryDatabase && config.PrimaryDatabase) {`,
+      );
+      lines.push(
+        `      await ${id}.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      if (databaseEnvKey) {`);
+      lines.push(
+        `        await ${id}.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      }`);
+      lines.push(
+        `      await ${id}.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await ${id}.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+      );
       lines.push(`      }`);
       lines.push(`    } else if (infrastructure.primaryDatabase) {`);
       lines.push(

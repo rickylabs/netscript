@@ -220,7 +220,7 @@ export function createDbDoctorCommand(
   return new Command()
     .name('doctor')
     .description(
-      'Diagnose PostgreSQL 18 version, wal_level, and scoped pg_roles health',
+      'Diagnose database engine version, replication/WAL health, scoped roles, and local writer topology',
     )
     .option('--db <target:string>', 'Database target key')
     .option('--target <target:string>', 'Alias for --db')
@@ -229,7 +229,7 @@ export function createDbDoctorCommand(
       '--mode <mode:string>',
       'Execution routing mode (auto | aspire | direct)',
     )
-    .option('--url <url:string>', 'Explicit PostgreSQL connection URL override')
+    .option('--url <url:string>', 'Explicit database connection URL override')
     .option('--json', 'Emit a single machine-readable JSON document', {
       default: false,
     })
@@ -239,6 +239,42 @@ export function createDbDoctorCommand(
         projectRoot: options.projectRoot ?? deps.cwd(),
         target: resolveTargetArg(options),
         mode: parseModeOption(options.mode),
+        url: options.url,
+        json: options.json,
+      });
+    });
+}
+
+/** Create `netscript db sync [pull|push|status]` for Turso embedded replicas (`Mode: 'Sync'`). */
+export function createDbSyncCommand(
+  deps: DbOperationCommandDependencies,
+): CliffyCommand {
+  return new Command()
+    .name('sync')
+    .arguments('[action:string]')
+    .description(
+      'Synchronize a Turso embedded replica (pull | push | status) with its remote primary',
+    )
+    .option('--db <target:string>', 'Database target key')
+    .option('--target <target:string>', 'Alias for --db')
+    .option('--project-root <path:string>', 'Project root directory')
+    .option('--url <url:string>', 'Explicit local replica path/URL override')
+    .option('--json', 'Emit a single machine-readable JSON document', {
+      default: false,
+    })
+    .action(async (options: CommonVerbOptions, rawAction?: string): Promise<void> => {
+      const action = rawAction === undefined || rawAction === 'pull'
+        ? 'pull'
+        : rawAction === 'push' || rawAction === 'status'
+        ? rawAction
+        : (() => {
+          throw new Error('sync action must be one of: pull, push, status');
+        })();
+      await executeDrizzleCliVerb({
+        verb: 'sync',
+        syncAction: action,
+        projectRoot: options.projectRoot ?? deps.cwd(),
+        target: resolveTargetArg(options),
         url: options.url,
         json: options.json,
       });

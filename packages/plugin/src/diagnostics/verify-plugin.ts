@@ -97,6 +97,13 @@ export interface VerifiableDatabaseSpaceContribution {
   readonly module?: string;
   /** Exported symbol name inside `module`. */
   readonly export?: string;
+  /** Optional per-dialect compiled space bindings. */
+  readonly dialectModules?: Readonly<
+    Record<
+      string,
+      Readonly<{ readonly module?: string; readonly export?: string }> | undefined
+    >
+  >;
 }
 
 /** Contract version contribution (fields optional for structural assignability). */
@@ -149,12 +156,14 @@ export interface ExpectedDbSchema {
 export interface ExpectedDatabaseSpace {
   /** Expected space identifier. */
   readonly id: string;
-  /** Expected database dialect. */
+  /** Expected default database dialect. */
   readonly dialect?: string;
   /** Expected package subpath module specifier. */
   readonly module?: string;
   /** Expected exported symbol name. */
   readonly export?: string;
+  /** Expected supported dialects (satisfied via `dialect` or `dialectModules`). */
+  readonly dialects?: readonly string[];
   /** Finding emitted when no matching space contribution is found. */
   readonly message: string;
 }
@@ -376,6 +385,13 @@ export function verifyPlugin(
       if (expected.dialect !== undefined && space.dialect !== expected.dialect) return false;
       if (expected.module !== undefined && space.module !== expected.module) return false;
       if (expected.export !== undefined && space.export !== expected.export) return false;
+      if (expected.dialects !== undefined) {
+        for (const dialect of expected.dialects) {
+          const binding = space.dialectModules?.[dialect];
+          const hasBinding = Boolean(binding?.module && binding?.export);
+          if (!hasBinding && space.dialect !== dialect) return false;
+        }
+      }
       return true;
     });
     if (!matched) findings.push(expected.message);

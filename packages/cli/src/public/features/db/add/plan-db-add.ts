@@ -25,10 +25,10 @@ export async function planDbAdd(
   const registry = dependencies.registry ?? new DbEngineRegistry();
   const engine = parseDbEngine(request.engine, registry);
   const driver: DatabaseDriver = request.driver ?? 'prisma';
-  if (driver === 'drizzle' && engine !== 'postgres') {
+  const provider = registry.get(engine);
+  if (driver === 'prisma' && !provider.prismaProvider) {
     throw new DbError('db.capability.unsupported', { target: engine });
   }
-  const provider = registry.get(engine);
   const configKey = request.configKey ?? (driver === 'drizzle' ? 'main' : provider.engine);
   const projectName = await readProjectName(dependencies.fs, request.projectRoot);
 

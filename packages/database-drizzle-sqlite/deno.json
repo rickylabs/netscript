@@ -1,0 +1,35 @@
+{
+  "name": "@netscript/database-drizzle-sqlite",
+  "version": "0.0.12",
+  "description": "Zero-FFI node:sqlite Drizzle adapter with serialized async transactions, space prefixing, migrations and test kit.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./migrations": "./src/migrations/mod.ts",
+    "./testing": "./src/testing/mod.ts"
+  },
+  "imports": {
+    "@netscript/database": "jsr:@netscript/database@0.0.12",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "drizzle-orm": "catalog:"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv ./mod.ts ./src/migrations/mod.ts ./src/testing/mod.ts",
+    "test": "deno test --allow-all --unstable-kv ./tests/",
+    "lint": "deno lint",
+    "fmt": "deno fmt --check"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "tests/**",
+      "**/*_test.ts",
+      "**/*.test.ts"
+    ]
+  }
+}

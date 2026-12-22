@@ -1,0 +1,8 @@
+// deno-fmt-ignore-file
+import { z } from 'zod';
+export type TriggerDefinitionSchemaValue = { readonly "enabled": boolean; readonly "id": string; readonly "name": string; readonly "source": string; readonly "tags": ReadonlyArray<string>; readonly "topic": string; readonly "type": string };
+export const TriggerDefinitionSchema: z.ZodType<TriggerDefinitionSchemaValue, TriggerDefinitionSchemaValue> = z.strictObject({ "enabled": z.boolean(), "id": z.string().min(1).max(100), "name": z.string().min(1).max(255), "source": z.string().min(1).max(20), "tags": z.array(z.string().min(0).max(128)), "topic": z.string().min(1).max(100), "type": z.string().min(1).max(50) });
+export type TriggerDlqSchemaValue = { readonly "attempts": number; readonly "failedAt": string; readonly "id": string; readonly "reason": string; readonly "triggerId": string };
+export const TriggerDlqSchema: z.ZodType<TriggerDlqSchemaValue, TriggerDlqSchemaValue> = z.strictObject({ "attempts": z.int(), "failedAt": z.iso.datetime({ precision: 3 }), "id": z.string().min(1).max(191), "reason": z.string().min(1).max(4096), "triggerId": z.string().min(1).max(100) });
+export type TriggerEventSchemaValue = { readonly "attempt": number; readonly "detectedAt": string; readonly "id": string; readonly "status": string; readonly "triggerId": string; readonly "triggerType": string; readonly "updatedAt": string };
+export const TriggerEventSchema: z.ZodType<TriggerEventSchemaValue, TriggerEventSchemaValue> = z.strictObject({ "attempt": z.int(), "detectedAt": z.iso.datetime({ precision: 3 }), "id": z.string().min(1).max(191), "status": z.string().min(1).max(20), "triggerId": z.string().min(1).max(100), "triggerType": z.string().min(1).max(50), "updatedAt": z.iso.datetime({ precision: 3 }) });

@@ -91,6 +91,12 @@ function ormSpecifier(value: string): string {
       return import.meta.resolve('drizzle-orm');
     case 'drizzle-orm/pg-core':
       return import.meta.resolve('drizzle-orm/pg-core');
+    case 'drizzle-orm/mysql-core':
+      return import.meta.resolve('drizzle-orm/mysql-core');
+    case 'drizzle-orm/mssql-core':
+      return import.meta.resolve('drizzle-orm/mssql-core');
+    case 'drizzle-orm/sqlite-core':
+      return import.meta.resolve('drizzle-orm/sqlite-core');
     case 'drizzle-orm/sql':
       return import.meta.resolve('drizzle-orm/sql');
     case 'drizzle-orm/relations':
