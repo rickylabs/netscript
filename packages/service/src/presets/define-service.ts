@@ -43,12 +43,14 @@ import type { ServiceAuthPolicy } from '../auth/options.ts';
 import { assertServiceAuthPolicy } from '../auth/service-auth-policy.ts';
 import { createDatabaseConnectivityStartupHook } from '../diagnostics/database-connectivity.ts';
 import type { ServiceBodyLimitOptions } from '../primitives/body-limit.ts';
-import { healthChecks } from '../primitives/health.ts';
+import { healthChecks, isDbHealthPort } from '../primitives/health.ts';
 import type {
   CorsOptions,
   Database,
   DbContext,
+  DbExecutionContextResolver,
   RunningService,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceRouter,
   ServiceTlsOptions,
@@ -56,7 +58,7 @@ import type {
 
 interface DatabaseHealthCandidate {
   readonly name: string;
-  readonly database: Database;
+  readonly database: ServiceHealthDatabase;
   readonly configured: boolean;
 }
 
@@ -80,7 +82,7 @@ function findDatabaseHealthCandidates(db: DbContext): readonly DatabaseHealthCan
   }
 
   const candidates = Object.entries(db)
-    .filter((entry): entry is [string, Database] => isDatabase(entry[1]));
+    .filter((entry): entry is [string, ServiceHealthDatabase] => isDatabase(entry[1]));
   if (candidates.length === 0) return [];
 
   const provider = readConfiguredProvider();
@@ -110,10 +112,11 @@ function databaseNamesMatch(name: string, provider: string): boolean {
   );
 }
 
-function isDatabase(value: unknown): value is Database {
+function isDatabase(value: unknown): value is ServiceHealthDatabase {
+  if (isDbHealthPort(value)) return true;
   return typeof value === 'object' &&
     value !== null &&
-    typeof (value as { $queryRaw?: unknown }).$queryRaw === 'function';
+    typeof (value as Database).$queryRaw === 'function';
 }
 
 /**
@@ -135,6 +138,12 @@ export interface DefineServiceOptions extends ServiceConfig {
    * exposes `$queryRaw` is used for `/health` and `/health/ready` probes.
    */
   db?: DbContext;
+  /**
+   * Resolves a trusted `DbExecutionContext` from the verified oRPC principal
+   * inside the procedure pipeline (applied identically across HTTP, fetch-link,
+   * and in-process `createRouterClient`).
+   */
+  readonly dbExecutionContext?: DbExecutionContextResolver;
   /** OpenAPI configuration */
   openapi?: {
     title?: string;
@@ -360,6 +369,10 @@ export function createServicePreset<T extends ServiceRouter>(
     if (options.auth.authz) {
       builder.withAuthz(options.auth.authz);
     }
+  }
+
+  if (options.dbExecutionContext) {
+    builder.withDbExecutionContext(options.dbExecutionContext);
   }
 
   if (options.bodyLimit) {

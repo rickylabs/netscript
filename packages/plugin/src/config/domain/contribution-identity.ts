@@ -80,6 +80,7 @@ export const CONTRIBUTION_IDENTITY_RULES: Readonly<
     backgroundProcessors: rule('root', keyedEntries('name')),
     streamTopics: rule('root', keyedEntries('name')),
     databaseSchemas: rule('plugin', keyedEntries('path')),
+    databaseSpaces: rule('root', keyedEntries('id')),
     runtimeConfigTopics: rule('root', keyedEntries('name')),
     contractVersions: rule('plugin', keyedEntries('version')),
     e2e: rule('root', keyedEntries('name')),

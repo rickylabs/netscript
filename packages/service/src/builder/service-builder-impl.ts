@@ -46,6 +46,8 @@ import {
   type HealthCheck,
   type HealthCheckAdapterOptions,
   healthChecks,
+  isDbHealthPort,
+  probeServiceDatabase,
 } from '../primitives/health.ts';
 import { createOpenAPISpec, createScalarDocs, createScalarJs } from '../primitives/openapi.ts';
 import { createErrorHandler, createNotFoundHandler } from '../primitives/handlers.ts';
@@ -53,13 +55,14 @@ import { createRpcPathMatcher } from '../primitives/rpc-protocol-guard.ts';
 import type {
   ContextFactory,
   CorsOptions,
-  Database,
   DbContext,
+  DbExecutionContextResolver,
   RunningService,
   ServeOptions,
   ServiceApp,
   ServiceHandler,
   ServiceHandlerContext,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceRouteMethod,
   ServiceRouter,
@@ -131,6 +134,7 @@ export class ServiceBuilderImpl<
   private contextFactory: ContextFactory<TCustom> = () => ({}) as TCustom;
   private database: DbContext | null = null;
   private readonly databaseResources = new Set<ServiceDatabaseResource>();
+  private dbExecutionContextResolver: DbExecutionContextResolver | undefined;
   private authnOptions: AuthnOptions | null = null;
   private authzOptions: AuthzOptions | null = null;
   private authInstalled = false;
@@ -224,28 +228,35 @@ export class ServiceBuilderImpl<
    */
   withDatabase(
     db: DbContext,
-    healthCheckDb?: Database,
+    healthCheckDb?: ServiceHealthDatabase,
     healthCheckOptions?: HealthCheckAdapterOptions,
   ): ServiceBuilder<TRouter, TCustom> {
     // Store database reference for context injection
     this.database = db;
     registerServiceDatabases(this.databaseResources, db);
 
-    // Wire up health + readiness checks only when a $queryRaw-capable client is supplied.
-    // For single-db usage pass `db` directly; for multi-db pass the primary client separately.
-    if (healthCheckDb) {
-      this.healthChecks.push(healthChecks.database(healthCheckDb, healthCheckOptions));
+    // Wire up health + readiness checks when a probeable handle is supplied or when `db` itself is a `DbHealthPort`.
+    const resolvedHealthDb = healthCheckDb ?? (isDbHealthPort(db) ? db : undefined);
+    if (resolvedHealthDb) {
+      this.healthChecks.push(healthChecks.database(resolvedHealthDb, healthCheckOptions));
 
       this.readinessChecks.push(async () => {
         try {
-          await healthCheckDb.$queryRaw`SELECT 1`;
-          return true;
+          return (await probeServiceDatabase(resolvedHealthDb, healthCheckOptions)).healthy;
         } catch {
           return false;
         }
       });
     }
 
+    return this;
+  }
+
+  /** Binds trusted per-request `DbExecutionContext` inside the oRPC procedure pipeline. */
+  withDbExecutionContext(
+    resolver: DbExecutionContextResolver,
+  ): ServiceBuilder<TRouter, TCustom> {
+    this.dbExecutionContextResolver = resolver;
     return this;
   }
 
@@ -737,6 +748,7 @@ export class ServiceBuilderImpl<
       boundContractAuth: this.boundContractAuth,
       procedureRateLimitStages: this.procedureRateLimitStages,
       lifecycleTracker: this.lifecycleTracker,
+      dbExecutionContext: this.dbExecutionContextResolver,
     });
   }
 

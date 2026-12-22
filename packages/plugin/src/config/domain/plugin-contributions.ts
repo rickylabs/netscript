@@ -1,6 +1,6 @@
 import type { BackgroundProcessorContribution } from './background-processor-contribution.ts';
 import type { ContractVersionContribution } from './contract-version-contribution.ts';
-import type { DbSchemaContribution } from './db-schema-contribution.ts';
+import type { DatabaseSpaceContribution, DbSchemaContribution } from './db-schema-contribution.ts';
 import type { E2eContribution } from './e2e-contribution.ts';
 import type { FrontendContributionPointer } from '../../protocol/frontend-pointer.ts';
 import type { MigrationContribution } from './migration-contribution.ts';
@@ -27,6 +27,8 @@ export interface PluginContributions {
   readonly streamTopics?: readonly StreamTopicContribution[];
   /** Database schema contributions registered by the plugin. */
   readonly databaseSchemas?: readonly DbSchemaContribution[];
+  /** Compiled Drizzle database space contributions registered by the plugin. */
+  readonly databaseSpaces?: readonly DatabaseSpaceContribution[];
   /** Runtime config topic contributions registered by the plugin. */
   readonly runtimeConfigTopics?: readonly RuntimeConfigTopicContribution[];
   /** Contract version contributions registered by the plugin. */

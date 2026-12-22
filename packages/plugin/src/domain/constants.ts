@@ -19,6 +19,7 @@ export type ContributionAxis =
   | 'background-processor'
   | 'stream-topic'
   | 'database-schema'
+  | 'database-space'
   | 'runtime-config-topic'
   | 'contract-version'
   | 'e2e'
@@ -34,6 +35,7 @@ export const CONTRIBUTION_AXES: readonly ContributionAxis[] = [
   'background-processor',
   'stream-topic',
   'database-schema',
+  'database-space',
   'runtime-config-topic',
   'contract-version',
   'e2e',

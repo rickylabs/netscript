@@ -21,7 +21,8 @@
  * @module
  */
 
-import type { ServiceHandler } from '../types.ts';
+import type { DbHealthPort } from '@netscript/database/ports';
+import type { ServiceHandler, ServiceHealthDatabase } from '../types.ts';
 
 /** Health status values emitted by service health handlers. */
 export const HEALTH_STATUS = {
@@ -53,6 +54,39 @@ export interface HealthCheckAdapterOptions {
   name?: string;
   /** Whether the adapter belongs to the running app's active configuration. */
   configured?: boolean;
+  /** Optional probe timeout in milliseconds for `DbHealthPort.checkHealth()`. */
+  readonly timeoutMs?: number;
+  /** Optional abort signal for `DbHealthPort.checkHealth()`. */
+  readonly signal?: AbortSignal;
+}
+
+/** Type guard identifying a W1 `DbHealthPort` (`checkHealth()`). */
+export function isDbHealthPort(value: unknown): value is DbHealthPort {
+  return typeof value === 'object' && value !== null &&
+    typeof Reflect.get(value, 'checkHealth') === 'function';
+}
+
+/** Execute one sanitized health/readiness probe against either `DbHealthPort` or legacy `Database`. */
+export async function probeServiceDatabase(
+  db: ServiceHealthDatabase,
+  options?: Pick<HealthCheckAdapterOptions, 'timeoutMs' | 'signal'>,
+): Promise<{ healthy: boolean; message?: string; latency?: number }> {
+  if (isDbHealthPort(db)) {
+    const start = performance.now();
+    const checkOptions = options?.timeoutMs !== undefined || options?.signal !== undefined
+      ? {
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+      }
+      : undefined;
+    const report = await db.checkHealth(checkOptions);
+    const latency = report.durationMs ?? Math.round(performance.now() - start);
+    return report.healthy
+      ? { healthy: true, latency }
+      : { healthy: false, message: report.code, latency };
+  }
+  await db.$queryRaw`SELECT 1`;
+  return { healthy: true };
 }
 
 /**
@@ -168,7 +202,7 @@ export const healthChecks: {
    * ```
    */
   database: (
-    db: { $queryRaw: (query: TemplateStringsArray) => Promise<unknown> },
+    db: ServiceHealthDatabase,
     options?: HealthCheckAdapterOptions,
   ) => HealthCheck;
   /**
@@ -206,7 +240,7 @@ export const healthChecks: {
   ) => HealthCheck;
 } = {
   /**
-   * Database health check using Prisma.
+   * Database health check supporting `DbHealthPort.checkHealth()` and legacy `$queryRaw`.
    *
    * @example
    * ```typescript
@@ -214,15 +248,12 @@ export const healthChecks: {
    * ```
    */
   database: (
-    db: { $queryRaw: (query: TemplateStringsArray) => Promise<unknown> },
+    db: ServiceHealthDatabase,
     options: HealthCheckAdapterOptions = {},
   ): HealthCheck => ({
     name: options.name ?? 'database',
     configured: options.configured,
-    check: async () => {
-      await db.$queryRaw`SELECT 1`;
-      return { healthy: true };
-    },
+    check: () => probeServiceDatabase(db, options),
   }),
 
   /**

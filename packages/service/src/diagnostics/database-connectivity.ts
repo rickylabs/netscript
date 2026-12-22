@@ -8,7 +8,8 @@ import { createServiceLogger, type Logger } from '@netscript/logger';
 import { once } from 'node:events';
 import { createConnection } from 'node:net';
 import { env } from 'node:process';
-import type { Database } from '../types.ts';
+import { isDbHealthPort } from '../primitives/health.ts';
+import type { ServiceHealthDatabase } from '../types.ts';
 
 type DbEngine = 'mysql' | 'postgres' | 'mssql';
 type ConnectivityFailureReason = 'TCP_UNREACHABLE' | 'QUERY_FAILED';
@@ -128,7 +129,7 @@ const ENGINE_CONFIGS: Record<DbEngine, EngineConfig> = {
 /** Create a startup hook that verifies database connectivity. */
 export function createDatabaseConnectivityStartupHook(options: {
   serviceName: string;
-  database: Database;
+  database: ServiceHealthDatabase;
 }): () => Promise<void> {
   return async () => {
     await verifyDatabaseConnectivity(options.serviceName, options.database);
@@ -137,9 +138,37 @@ export function createDatabaseConnectivityStartupHook(options: {
 
 async function verifyDatabaseConnectivity(
   serviceName: string,
-  database: Database,
+  database: ServiceHealthDatabase,
 ): Promise<void> {
   const logger = createServiceLogger(serviceName);
+
+  if (isDbHealthPort(database)) {
+    for (let attempt = 1; attempt <= MAX_DATABASE_RETRIES; attempt++) {
+      const report = await database.checkHealth({ timeoutMs: TCP_CHECK_TIMEOUT_MS });
+      if (report.healthy) {
+        logger.info('Database connectivity verified', {
+          service: serviceName,
+          target: report.target,
+          durationMs: report.durationMs,
+        });
+        return;
+      }
+      if (attempt < MAX_DATABASE_RETRIES) {
+        logger.warn('Database health check failed; retrying', {
+          service: serviceName,
+          target: report.target,
+          code: report.code,
+          attempt,
+          maxRetries: MAX_DATABASE_RETRIES,
+          retryDelayMs: DATABASE_RETRY_DELAY_MS,
+        });
+        await delay(DATABASE_RETRY_DELAY_MS);
+        continue;
+      }
+      throw new Error(`Database connectivity check failed (${report.code})`);
+    }
+    return;
+  }
 
   const engine = resolveProbeEngine();
   if (engine === 'skip') {

@@ -24,8 +24,9 @@ import {
   ADMITTED_HTTP_CALL_SYMBOL,
   type ServiceLifecycleTracker,
 } from '../runtime/started-service.ts';
-import type { ServiceRouter } from '../types.ts';
+import type { DbExecutionContextResolver, ServiceRouter } from '../types.ts';
 import { enforceProcedureAuth, type ProcedureAuthConfig } from './procedure-auth.ts';
+import { runWithProcedureDbContext } from './procedure-db-context.ts';
 import {
   combineAbortSignals,
   CORRELATION_REQUEST_ID_SYMBOL,
@@ -99,6 +100,7 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
     config.auth,
     rateLimitStages,
     config.lifecycle,
+    config.dbExecutionContext,
   );
   const activeAncestors = new WeakSet<object>();
   const isAliasMode = config.wrapMode === 'rpc-alias';
@@ -267,6 +269,7 @@ function createProcedurePipelineMiddleware(
   authConfig: ProcedureAuthConfig | undefined,
   rateLimitStages: readonly PreparedProcedureRateLimitStage[],
   lifecycle: ServiceLifecycleTracker | undefined,
+  dbExecutionContext: DbExecutionContextResolver | undefined,
 ): AnyMiddleware {
   const middleware: AnyMiddleware = os.$context<ProcedurePipelineContext>().middleware(
     async ({ context, path, procedure, signal, errors, next }) => {
@@ -356,17 +359,22 @@ function createProcedurePipelineMiddleware(
           }
         }
 
-        const result = await next({
-          context: {
-            ...(authConfig ? { principal: verifiedPrincipal } : {}),
-            ...(preserveCallerRequestId ? {} : { requestId }),
-            [CORRELATION_REQUEST_ID_SYMBOL]: requestId,
-            ...(nextExecuted !== undefined ? { [PIPELINE_EXECUTED_SYMBOL]: nextExecuted } : {}),
-            [HTTP_REQUEST_METADATA_SYMBOL]: undefined,
-          },
-        });
+        const { result, detachOutside } = await runWithProcedureDbContext(
+          dbExecutionContext,
+          { principal: verifiedPrincipal, requestId, routePath: canonicalPath },
+          () =>
+            next({
+              context: {
+                ...(authConfig ? { principal: verifiedPrincipal } : {}),
+                ...(preserveCallerRequestId ? {} : { requestId }),
+                [CORRELATION_REQUEST_ID_SYMBOL]: requestId,
+                ...(nextExecuted !== undefined ? { [PIPELINE_EXECUTED_SYMBOL]: nextExecuted } : {}),
+                [HTTP_REQUEST_METADATA_SYMBOL]: undefined,
+              },
+            }),
+        );
 
-        if (isAsyncIteratorLike(result.output) && (lifecycle || ownedScope)) {
+        if (isAsyncIteratorLike(result.output) && (lifecycle || ownedScope || detachOutside)) {
           const targetOtelCtx = getActiveContext();
           const scopeToRelease = ownedScope;
           ownedScope = undefined;
@@ -379,6 +387,8 @@ function createProcedurePipelineMiddleware(
             result.output,
             lifecycle
               ? (fn) => lifecycle.cleanAsyncRoot.runDetached(fn, targetOtelCtx)
+              : detachOutside
+              ? (fn) => detachOutside(fn)
               : (fn) => fn(),
             onSettled,
             lifecycle?.closeSignal,

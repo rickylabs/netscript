@@ -6,6 +6,8 @@
 
 import type { Context, ErrorHandler, Handler, MiddlewareHandler, NotFoundHandler } from 'hono';
 import type { cors } from 'hono/cors';
+import type { DbHealthPort } from '@netscript/database/ports';
+import type { DbExecutionContext } from '@netscript/database/runtime';
 import type { Principal } from './auth/types.ts';
 
 /** Router definition accepted by the service builder and handler factories. */
@@ -399,6 +401,15 @@ export interface Database {
   /** Executes a raw SQL template query. */
   $queryRaw(query: TemplateStringsArray): Promise<unknown>;
 }
+
+/** Health-checkable database handle accepted by service probes and startup checks. */
+export type ServiceHealthDatabase = DbHealthPort | Database;
+
+/** Resolves a trusted {@link DbExecutionContext} from an authenticated principal. */
+export type DbExecutionContextResolver = (
+  principal: Principal,
+  meta: Readonly<{ requestId: string; routePath: readonly string[] }>,
+) => DbExecutionContext | undefined | Promise<DbExecutionContext | undefined>;
 
 /** Database context injected into service handler context. */
 export type DbContext = object;
