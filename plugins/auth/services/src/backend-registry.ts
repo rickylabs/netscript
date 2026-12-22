@@ -254,18 +254,59 @@ async function createActiveBackend(
   const { rateLimit } = AuthConfigSchema.parse({
     rateLimit: options.appsettings?.auth?.rateLimit ?? options.appsettings?.Auth?.RateLimit,
   });
+  const drizzleSpace = resolveDrizzleAuthSpace(options.dbClient);
   return createBetterAuthBackend({
-    auth: createNetscriptBetterAuth({
-      prisma: options.dbClient ?? {},
-      provider: betterAuthPrismaProvider(env.DB_PROVIDER),
-      secret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
-      ...(rateLimit === undefined ? {} : {
-        betterAuthOptions: { rateLimit: { customRules: rateLimit.customRules } },
+    auth: drizzleSpace !== undefined
+      ? createNetscriptBetterAuth({
+        space: drizzleSpace,
+        secret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
+        ...(rateLimit === undefined ? {} : {
+          betterAuthOptions: { rateLimit: { customRules: rateLimit.customRules } },
+        }),
+      })
+      : createNetscriptBetterAuth({
+        prisma: options.dbClient ?? {},
+        provider: betterAuthPrismaProvider(env.DB_PROVIDER),
+        secret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
+        ...(rateLimit === undefined ? {} : {
+          betterAuthOptions: { rateLimit: { customRules: rateLimit.customRules } },
+        }),
       }),
-    }),
     sessionTokenSecret: requiredEnv(env, 'BETTER_AUTH_SECRET'),
     providers: [{ id: 'better-auth', displayName: 'better-auth' }],
   });
+}
+
+function resolveDrizzleAuthSpace(
+  candidate: unknown,
+): Parameters<typeof createNetscriptBetterAuth>[0] extends infer Opts
+  ? Opts extends { readonly space: infer S } ? S | undefined : never
+  : never {
+  if (typeof candidate !== 'object' || candidate === null) return undefined;
+  const direct = isSpaceHandle(candidate) ? candidate : undefined;
+  if (direct) return direct;
+  const spaces = Reflect.get(candidate, 'spaces');
+  if (typeof spaces === 'object' && spaces !== null) {
+    const authSpace = Reflect.get(spaces, 'ns_auth');
+    if (isSpaceHandle(authSpace)) return authSpace;
+  }
+  return undefined;
+}
+
+function isSpaceHandle(
+  value: unknown,
+): value is Parameters<typeof createNetscriptBetterAuth>[0] extends infer Opts
+  ? Opts extends { readonly space: infer S } ? S : never
+  : never {
+  if (typeof value !== 'object' || value === null) return false;
+  const descriptor = Reflect.get(value, 'descriptor');
+  return typeof descriptor === 'object' &&
+    descriptor !== null &&
+    typeof Reflect.get(descriptor, 'id') === 'string' &&
+    typeof Reflect.get(descriptor, 'dialect') === 'string' &&
+    typeof Reflect.get(descriptor, 'schema') === 'object' &&
+    Reflect.get(descriptor, 'schema') !== null &&
+    typeof Reflect.get(value, 'execute') === 'function';
 }
 
 async function createWorkosSdk(env: Readonly<Record<string, string | undefined>>) {

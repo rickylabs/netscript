@@ -39,6 +39,13 @@ const builtAuthManifest: PluginManifest = definePlugin(
     targets: ['browser', 'server'],
   }])
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
+  .withDatabaseSpaces([{
+    id: 'ns_auth',
+    dialect: 'postgres',
+    module: '@netscript/plugin-auth/database/postgres',
+    export: 'nsAuthSpace',
+    when: { configKey: 'NETSCRIPT_AUTH_BACKEND', equals: 'better-auth' },
+  }])
   .withRuntimeConfigTopics([{ name: AUTH_PLUGIN_ID }])
   .withMetadata({
     repository: 'https://github.com/rickylabs/netscript',
