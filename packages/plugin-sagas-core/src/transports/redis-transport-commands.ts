@@ -13,6 +13,8 @@ export interface RedisStreamClient extends RedisDelayedClient {
   duplicate(): RedisStreamClient;
   /** Close the Redis client connection. */
   quit(): Promise<unknown>;
+  /** Force-close the underlying socket if a graceful QUIT hangs or rejects. */
+  disconnect?(): void;
   /** Add a serialized message envelope to a Redis Stream. */
   xadd(key: string, ...args: (string | number)[]): Promise<unknown>;
   /** Acknowledge one Redis Stream message. */
@@ -80,6 +82,8 @@ export type RedisConnectionOptions = Readonly<{
   protocol?: 2 | 3;
   tls?: Readonly<{
     rejectUnauthorized?: boolean;
+    ca?: string | readonly string[];
+    servername?: string;
   }>;
 }>;
 
@@ -128,17 +132,19 @@ export type RedisTransportInputOptions = Readonly<{
 export function resolveRedisTransportOptions(
   options: RedisTransportInputOptions,
 ): ResolvedRedisTransportOptions {
+  const blockTimeoutMs = options.blockTimeoutMs ?? 5000;
   return Object.freeze({
     id: options.id ?? 'redis-saga-transport',
     redis: options.redis,
     connection: options.connection,
-    createRedis: options.createRedis ?? createDefaultRedisClient,
+    createRedis: options.createRedis ??
+      ((connection) => createDefaultRedisClient(connection, blockTimeoutMs)),
     keyPrefix: options.keyPrefix ?? 'saga-bus:',
     consumerGroup: options.consumerGroup ?? 'saga-processor',
     consumerName: options.consumerName ?? `consumer-${crypto.randomUUID()}`,
     autoCreateGroup: options.autoCreateGroup ?? true,
     batchSize: options.batchSize ?? 10,
-    blockTimeoutMs: options.blockTimeoutMs ?? 5000,
+    blockTimeoutMs,
     maxStreamLength: options.maxStreamLength ?? 0,
     approximateMaxLen: options.approximateMaxLen ?? true,
     delayedPollIntervalMs: options.delayedPollIntervalMs ?? 1000,
@@ -286,14 +292,128 @@ export async function claimRedisPendingEntry(
   );
 }
 
-function createDefaultRedisClient(connection: RedisConnectionOptions): RedisStreamClient {
-  return adaptRedisStreamClient(new Redis({ ...connection, replyMapping: 'legacy' }));
+/** Build normalized ioredis options for the default Redis Streams client. */
+export function buildDefaultRedisClientOptions(
+  connection: RedisConnectionOptions,
+  blockTimeoutMs = 5000,
+): {
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+  db?: number;
+  protocol?: 2 | 3;
+  tls?: { rejectUnauthorized?: boolean; ca?: string | string[]; servername?: string };
+  replyMapping: 'legacy';
+  clientInfoTag: string;
+  blockingTimeout: number;
+} {
+  return {
+    host: connection.host,
+    port: connection.port,
+    username: connection.username,
+    password: connection.password,
+    db: connection.db,
+    protocol: connection.protocol,
+    tls: connection.tls
+      ? {
+        rejectUnauthorized: connection.tls.rejectUnauthorized,
+        ca: connection.tls.ca === undefined
+          ? undefined
+          : typeof connection.tls.ca === 'string'
+          ? connection.tls.ca
+          : [...connection.tls.ca],
+        servername: connection.tls.servername,
+      }
+      : undefined,
+    replyMapping: 'legacy',
+    clientInfoTag: 'netscript-sagas-streams',
+    blockingTimeout: Math.max(2_000, blockTimeoutMs + 2_000),
+  };
+}
+
+/** Close a Redis client with a bounded QUIT deadline, falling back to disconnect(). */
+export async function closeRedisClientBounded(
+  client: { quit(): Promise<unknown>; disconnect?(): void } | undefined,
+  timeoutMs = 2_000,
+): Promise<void> {
+  if (!client) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  try {
+    await Promise.race([
+      client.quit(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, timeoutMs);
+      }),
+    ]);
+  } catch {
+    client.disconnect?.();
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (timedOut) {
+    client.disconnect?.();
+  }
+}
+
+/** Await a blocking read loop up to a deadline, forcing disconnect on half-open sockets. */
+export async function awaitReadLoopBounded(
+  readLoop: Promise<void> | undefined,
+  blockingClient: { disconnect?(): void } | undefined,
+  timeoutMs: number,
+): Promise<void> {
+  if (!readLoop) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  try {
+    await Promise.race([
+      readLoop,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (timedOut) {
+    blockingClient?.disconnect?.();
+    // Swallow any late teardown rejection after forcing disconnect.
+    let drainTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        readLoop.catch(() => {}),
+        new Promise<void>((resolve) => {
+          drainTimer = setTimeout(resolve, 250);
+        }),
+      ]);
+    } finally {
+      clearTimeout(drainTimer);
+    }
+  }
+}
+
+function createDefaultRedisClient(
+  connection: RedisConnectionOptions,
+  blockTimeoutMs = 5000,
+): RedisStreamClient {
+  return adaptRedisStreamClient(
+    new Redis(buildDefaultRedisClientOptions(connection, blockTimeoutMs)),
+  );
 }
 
 function adaptRedisStreamClient(redis: Redis): RedisStreamClient {
   return {
     duplicate: () => adaptRedisStreamClient(redis.duplicate()),
     quit: () => redis.quit(),
+    disconnect: () => redis.disconnect(),
     xadd: (key, ...args) => redis.xadd(key, ...args),
     xack: (streamKey, group, messageId) => redis.xack(streamKey, group, messageId),
     xgroup: (command, streamKey, group, id, mkstream) =>
@@ -321,8 +441,7 @@ function adaptRedisStreamClient(redis: Redis): RedisStreamClient {
         streamsCommand,
         ...keysAndIds,
       );
-      const normalized = normalizeRedisStreamReadGroupResult(result);
-      if (normalized !== undefined) return normalized;
+      if (result === null || isRedisStreamReadGroupResult(result)) return result;
       throw new TypeError('Redis XREADGROUP returned an invalid response.');
     },
     xpending: async (streamKey, group, start, end, count) => {
@@ -362,36 +481,6 @@ function isRedisStreamReadGroupResult(value: unknown): value is RedisStreamReadG
     value.every((stream: unknown) =>
       Array.isArray(stream) && typeof stream[0] === 'string' && isRedisStreamMessages(stream[1])
     );
-}
-
-/**
- * Normalize `XREADGROUP` replies from both RESP2/legacy array form and RESP3
- * map/plain-object form (`replyMapping: 'resp3'`).
- */
-export function normalizeRedisStreamReadGroupResult(
-  value: unknown,
-): RedisStreamReadGroupResult | null | undefined {
-  if (value === null) return null;
-  if (isRedisStreamReadGroupResult(value)) return value;
-  if (value instanceof Map) {
-    const entries: [string, readonly (readonly [string, readonly string[]])[]][] = [];
-    for (const [streamKey, messages] of value.entries()) {
-      if (typeof streamKey !== 'string' || !isRedisStreamMessages(messages)) return undefined;
-      entries.push([streamKey, messages]);
-    }
-    return entries;
-  }
-  if (typeof value === 'object' && !Array.isArray(value)) {
-    const proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) return undefined;
-    const entries: [string, readonly (readonly [string, readonly string[]])[]][] = [];
-    for (const [streamKey, messages] of Object.entries(value)) {
-      if (!isRedisStreamMessages(messages)) return undefined;
-      entries.push([streamKey, messages]);
-    }
-    return entries;
-  }
-  return undefined;
 }
 
 function isRedisPendingMessageResult(value: unknown): value is RedisPendingMessageResult {

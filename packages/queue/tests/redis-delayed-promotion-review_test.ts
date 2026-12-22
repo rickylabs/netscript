@@ -237,10 +237,14 @@ for (const outcome of ['successful', 'failing', 'expected-stop'] as const) {
   });
 }
 
-Deno.test('tryPromoteDelayedBatch treats ioredis 6 WatchError as a retryable conflict and rethrows other errors', async () => {
+Deno.test('tryPromoteDelayedBatch treats WatchError and handoff pause as retryable conflicts', async () => {
   const entry = JSON.stringify({ queueKey: 'netscript:queue:handoff', envelope: 'payload' });
+  const handoffError = new Error(
+    'Command cannot be queued during a connection handoff because enableOfflineQueue is false',
+  );
   let unwatchCalls = 0;
-  const makeClient = (execError: Error) =>
+  let cleanupErrors = 0;
+  const makeClient = (execError: Error, unwatchError?: Error) =>
     ({
       status: 'ready',
       watch: () => Promise.resolve('OK'),
@@ -256,29 +260,80 @@ Deno.test('tryPromoteDelayedBatch treats ioredis 6 WatchError as a retryable con
       },
       unwatch: () => {
         unwatchCalls++;
-        return Promise.resolve('OK');
+        return unwatchError ? Promise.reject(unwatchError) : Promise.resolve('OK');
       },
     }) as unknown as Redis;
 
-  const conflicted = await tryPromoteDelayedBatch(
-    makeClient(new WatchError()),
-    'netscript:delayed:handoff',
-    () => {},
-    () => 1,
+  assertEquals(
+    await tryPromoteDelayedBatch(
+      makeClient(new WatchError()),
+      'netscript:delayed:handoff',
+      () => cleanupErrors++,
+      () => 1,
+    ),
+    null,
   );
-  assertEquals(conflicted, null);
   assertEquals(unwatchCalls, 1);
+
+  assertEquals(
+    await tryPromoteDelayedBatch(
+      makeClient(handoffError, handoffError),
+      'netscript:delayed:handoff',
+      () => cleanupErrors++,
+      () => 1,
+    ),
+    null,
+  );
+  assertEquals(unwatchCalls, 2);
+  assertEquals(cleanupErrors, 0, 'handoff pause during UNWATCH must stay quiet');
 
   await assertRejects(
     () =>
       tryPromoteDelayedBatch(
         makeClient(new Error('ERR transport drop')),
         'netscript:delayed:handoff',
-        () => {},
+        () => cleanupErrors++,
         () => 1,
       ),
     Error,
     'ERR transport drop',
   );
-  assertEquals(unwatchCalls, 2);
+  assertEquals(unwatchCalls, 3);
+});
+
+Deno.test('RedisAdapter merges caller options, pins replyMapping legacy, and silences handoff pauses', async () => {
+  const queue = new RedisAdapter('redis://127.0.0.1:6379', 'opts-check', {
+    connectTimeout: 2_500,
+    keepAlive: 15_000,
+    lazyConnect: true,
+    protocol: 2,
+    replyMapping: 'resp3' as never,
+    maxRetriesPerRequest: 5 as never,
+    enableReadyCheck: true as never,
+  });
+  const errors: unknown[][] = [];
+  using _log = stub(console, 'error', (...args: unknown[]) => errors.push(args));
+  try {
+    const clients = queue['ensureClients']();
+    assertEquals(clients.commands.options.connectTimeout, 2_500);
+    assertEquals(clients.commands.options.keepAlive, 15_000);
+    assertEquals(clients.commands.options.lazyConnect, true);
+    assertEquals(clients.commands.options.protocol, 2);
+    assertEquals(clients.commands.options.replyMapping, 'legacy');
+    assertEquals(clients.commands.options.maxRetriesPerRequest, null);
+    assertEquals(clients.commands.options.enableReadyCheck, false);
+    assertEquals(clients.commands.options.clientInfoTag, 'netscript-queue');
+    assertEquals(clients.blocking.options.maintNotifications, 'disabled');
+    assertEquals(clients.blocking.options.clientInfoTag, 'netscript-queue-lease');
+    assertEquals(clients.blocking.options.replyMapping, 'legacy');
+
+    queue['reportPromotionError'](
+      new Error(
+        'Command cannot be queued during a connection handoff because enableOfflineQueue is false',
+      ),
+    );
+    assertEquals(errors, [], 'handoff write-pause rejections must not log background errors');
+  } finally {
+    await queue.stop();
+  }
 });

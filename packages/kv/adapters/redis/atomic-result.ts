@@ -44,25 +44,40 @@ export function assertRedisAtomicResult(result: unknown, commands: number): void
 }
 
 /**
+ * Return true when `ioredis` rejected a command locally before writing because
+ * a Smart Client Handoff paused writes while `enableOfflineQueue` is `false`.
+ */
+export function isRedisHandoffQueueError(error: unknown): boolean {
+  return error instanceof Error &&
+    error.message.includes('during a connection handoff') &&
+    error.message.includes('enableOfflineQueue is false');
+}
+
+/**
  * Execute a queued `MULTI` transaction and confirm every command receipt.
  *
  * Returns `'conflict'` when Redis aborts the transaction with a `null` EXEC
  * reply or when `ioredis` rejects with `WatchError` before sending anything
- * after a Smart Client Handoff invalidated `WATCH`. Returns `'committed'` when
- * every queued command receipt is confirmed, or throws a payload-free
- * `KvAtomicCommitUnconfirmedError` on any other rejection, command failure, or
- * malformed receipt.
+ * after a Smart Client Handoff invalidated `WATCH`. Returns `'handoff'` when
+ * `ioredis` refused to queue `MULTI`/`EXEC` locally during a handoff write
+ * pause (nothing was sent; caller should retry after a short delay). Returns
+ * `'committed'` when every queued command receipt is confirmed, or throws a
+ * payload-free `KvAtomicCommitUnconfirmedError` on any other rejection,
+ * command failure, or malformed receipt.
  */
 export async function execRedisAtomic(
   multi: Pick<import('ioredis').ChainableCommander, 'exec'>,
   commands: number,
-): Promise<'committed' | 'conflict'> {
+): Promise<'committed' | 'conflict' | 'handoff'> {
   let executed: unknown;
   try {
     executed = await multi.exec();
   } catch (error) {
     if (error instanceof WatchError) {
       return 'conflict';
+    }
+    if (isRedisHandoffQueueError(error)) {
+      return 'handoff';
     }
     throw new KvAtomicCommitUnconfirmedError('execution_unconfirmed');
   }

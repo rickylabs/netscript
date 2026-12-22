@@ -133,7 +133,7 @@ for (const operation of ['openFill', 'fill', 'evict'] as const) {
         namespace: crypto.randomUUID(),
         options: {
           lazyConnect: true,
-          autoResendUnfulfilledCommands: true,
+          autoResendUnfulfilledCommands: true as never,
           maxRetriesPerRequest: 3,
           reconnectOnError: () => 2,
         },

@@ -46,6 +46,8 @@ const ABSOLUTE_PATH_PATTERN = /^(?:[A-Za-z]:\/|\/)/;
 const PREACT_IMPORT_PATTERN = /^(?:npm:\/?)?preact(?:@[^/]+)?(?:\/|$)/;
 
 // Preserve dynamic CommonJS requires all the way through the Nitro bundle.
+// `@ioredis/commands` is required by ioredis 6; `redis-parser` and
+// `cluster-key-slot` remain for ioredis 5 consumers such as `@fedify/redis`.
 const SERVER_ONLY_PREFIXES = [
   'ioredis',
   '@ioredis/commands',

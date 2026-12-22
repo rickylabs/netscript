@@ -41,15 +41,19 @@ export type {
   NackOptions,
 } from '../ports/mod.ts';
 
-function getRedisOptions(userOptions?: Record<string, unknown>): Record<string, unknown> {
+function getRedisOptions(
+  userOptions?: Record<string, unknown>,
+  clientInfoTag = 'netscript-queue',
+): Record<string, unknown> {
   return {
+    connectTimeout: 10000,
+    keepAlive: 30000,
+    lazyConnect: false,
+    clientInfoTag,
     ...userOptions,
     replyMapping: 'legacy',
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
-    connectTimeout: 10000,
-    keepAlive: 30000,
-    lazyConnect: false,
   };
 }
 
@@ -98,7 +102,37 @@ export class RedisAdapter<T = unknown> implements MessageQueue<T> {
   constructor(
     private readonly url: string,
     private readonly queueName = 'default',
-    private readonly options: Record<string, unknown> | undefined = undefined,
+    private readonly options:
+      | {
+        protocol?: 2 | 3;
+        username?: string;
+        password?: string;
+        db?: number;
+        tls?: Record<string, unknown>;
+        connectTimeout?: number;
+        commandTimeout?: number;
+        socketTimeout?: number;
+        keepAlive?: number;
+        lazyConnect?: boolean;
+        connectionName?: string;
+        clientInfoTag?: string;
+        disableClientInfo?: boolean;
+        maintNotifications?: 'auto' | 'enabled' | 'disabled';
+        maintEndpointType?:
+          | 'internal-ip'
+          | 'internal-fqdn'
+          | 'external-ip'
+          | 'external-fqdn'
+          | 'auto'
+          | 'none';
+        maintRelaxedCommandTimeout?: number;
+        maintRelaxedSocketTimeout?: number;
+        replyMapping?: never;
+        maxRetriesPerRequest?: never;
+        enableReadyCheck?: never;
+        [key: string]: unknown;
+      }
+      | undefined = undefined,
     explicitDeadLetterStore?: DeadLetterStorePort<T>,
   ) {
     this.explicitDeadLetterStore = explicitDeadLetterStore;
@@ -240,8 +274,8 @@ export class RedisAdapter<T = unknown> implements MessageQueue<T> {
     this.clients?.commands.disconnect();
     if (this.promotionRuntime) this.promotionRuntime.disconnect();
     else this.promotionClient?.disconnect();
-    // ioredis need not reject queued work or emit close when already reconnecting.
-    // Manual disconnect prevents future execution, so its signal bounds the drain.
+    // Manual disconnect bounds drain even when an in-flight command is stalled
+    // on a half-open socket or custom mock client that does not emit close.
     await Promise.race([
       this.delayedPromotion?.catch(() => {}),
       this.promotionRuntime?.disconnected ?? Promise.resolve(),
@@ -263,11 +297,12 @@ export class RedisAdapter<T = unknown> implements MessageQueue<T> {
     }
 
     try {
-      const redisOptions = getRedisOptions(this.options);
+      const redisOptions = getRedisOptions(this.options, 'netscript-queue');
       this.clients = {
         commands: new Redis(this.url, redisOptions),
         blocking: new Redis(this.url, {
-          ...redisOptions,
+          maintNotifications: 'disabled',
+          ...getRedisOptions(this.options, 'netscript-queue-lease'),
           lazyConnect: true,
           enableOfflineQueue: false,
           autoResendUnfulfilledCommands: false,
@@ -435,7 +470,7 @@ export class RedisAdapter<T = unknown> implements MessageQueue<T> {
   private ensurePromotionClient(): Redis {
     if (!this.promotionClient) {
       this.promotionClient = new Redis(this.url, {
-        ...getRedisOptions(this.options),
+        ...getRedisOptions(this.options, 'netscript-queue-delayed'),
         enableOfflineQueue: false,
       });
       this.promotionClient.on('error', (error: unknown) => this.reportPromotionError(error));
@@ -476,6 +511,6 @@ function isExpectedStopError(error: unknown): boolean {
 
 function isExpectedPromotionError(error: unknown): boolean {
   return isExpectedStopError(error) || error instanceof Error &&
-      /enableOfflineQueue options is false|ECONNREFUSED|ECONNRESET|EPIPE|EAI_AGAIN|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH/
+      /enableOfflineQueue(?: options)? is false|ECONNREFUSED|ECONNRESET|EPIPE|EAI_AGAIN|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH/
         .test(error.message);
 }

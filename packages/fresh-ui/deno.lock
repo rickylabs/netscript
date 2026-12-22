@@ -23,7 +23,6 @@
     "jsr:@fedify/fedify@^2.2.5": "2.3.4",
     "jsr:@fedify/fedify@^2.3.4": "2.3.4",
     "jsr:@fedify/fedify@^2.4.7": "2.4.7",
-    "jsr:@fedify/redis@^2.2.5": "2.2.5",
     "jsr:@fedify/uri-template@^2.3.4": "2.3.4",
     "jsr:@fedify/uri-template@^2.4.7": "2.4.7",
     "jsr:@fedify/vocab-runtime@^2.3.4": "2.3.4",
@@ -360,13 +359,6 @@
         "npm:es-toolkit",
         "npm:json-canon",
         "npm:structured-field-values"
-      ]
-    },
-    "@fedify/redis@2.2.5": {
-      "integrity": "1a70e901f684526e00f8efc2e1568a195f2475a0ac3704d4288567cd499e92e3",
-      "dependencies": [
-        "jsr:@fedify/fedify@^2.2.5",
-        "jsr:@logtape/logtape@^2.0.5"
       ]
     },
     "@fedify/uri-template@2.3.4": {

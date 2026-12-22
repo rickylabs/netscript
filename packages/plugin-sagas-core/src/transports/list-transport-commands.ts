@@ -81,15 +81,17 @@ export type ResolvedGarnetListTransportOptions = Readonly<{
 export function resolveGarnetListTransportOptions(
   options: GarnetListTransportOptions,
 ): ResolvedGarnetListTransportOptions {
+  const blockTimeoutMs = options.blockTimeoutMs ?? 100;
   return Object.freeze({
     id: options.id ?? 'garnet-list-saga-transport',
     redis: options.redis,
     connection: options.connection,
-    createRedis: options.createRedis ?? createDefaultListClient,
+    createRedis: options.createRedis ??
+      ((connection) => createDefaultListClient(connection, blockTimeoutMs)),
     keyPrefix: options.keyPrefix ?? 'saga-bus:',
     consumerGroup: options.consumerGroup ?? 'saga-processor',
     consumerName: options.consumerName ?? `consumer-${crypto.randomUUID()}`,
-    blockTimeoutMs: options.blockTimeoutMs ?? 100,
+    blockTimeoutMs,
     delayedPollIntervalMs: options.delayedPollIntervalMs ?? 1000,
     delayedSetKey: options.delayedSetKey ?? 'delayed',
     orphanClaimIntervalMs: options.orphanClaimIntervalMs ?? 30000,
@@ -290,17 +292,53 @@ export async function moveListMessageToDeadLetter(
   await redis.del(metadataKey);
 }
 
-function createDefaultListClient(connection: RedisConnectionOptions): ListTransportClient {
-  return new Redis({
+/** Build normalized ioredis options for the default Garnet/Redis LIST client. */
+export function buildDefaultListClientOptions(
+  connection: RedisConnectionOptions,
+  blockTimeoutMs = 100,
+): {
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+  db: number;
+  protocol?: 2 | 3;
+  tls?: { rejectUnauthorized?: boolean; ca?: string | string[]; servername?: string };
+  replyMapping: 'legacy';
+  clientInfoTag: string;
+  blockingTimeout: number;
+  maxRetriesPerRequest: null;
+  enableReadyCheck: false;
+} {
+  return {
     host: connection.host ?? 'localhost',
     port: connection.port ?? 6379,
     username: connection.username,
     password: connection.password,
     db: connection.db ?? 0,
-    tls: connection.tls,
     protocol: connection.protocol,
+    tls: connection.tls
+      ? {
+        rejectUnauthorized: connection.tls.rejectUnauthorized,
+        ca: connection.tls.ca === undefined
+          ? undefined
+          : typeof connection.tls.ca === 'string'
+          ? connection.tls.ca
+          : [...connection.tls.ca],
+        servername: connection.tls.servername,
+      }
+      : undefined,
     replyMapping: 'legacy',
+    clientInfoTag: 'netscript-sagas-list',
+    blockingTimeout: Math.max(2_000, blockTimeoutMs + 2_000),
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
-  });
+  };
+}
+
+function createDefaultListClient(
+  connection: RedisConnectionOptions,
+  blockTimeoutMs = 100,
+): ListTransportClient {
+  return new Redis(buildDefaultListClientOptions(connection, blockTimeoutMs));
 }

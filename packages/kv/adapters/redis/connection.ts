@@ -14,7 +14,7 @@ import { createPackageLogger } from '@netscript/logger';
 import { maskRedisUrl } from '../../application/auto-detect.ts';
 import { KvClosedError, KvConnectionError } from '../../application/errors.ts';
 import { toErrorMessage } from './serialization.ts';
-import { REDIS_CONNECT_TIMEOUT_MS, REDIS_KEEPALIVE_MS } from './types.ts';
+import { REDIS_COMMAND_TIMEOUT_MS, REDIS_CONNECT_TIMEOUT_MS, REDIS_KEEPALIVE_MS } from './types.ts';
 import { Redis, type RedisOptions } from 'ioredis';
 
 const logger = createPackageLogger('kv');
@@ -39,6 +39,20 @@ function discardLate(client: Redis): void {
   if (client.status !== 'end') client.disconnect();
 }
 
+// Close a connected client cleanly, falling back to disconnect() when QUIT
+// fails (for example during a Smart Client Handoff pause with offline queue off).
+async function closeClientSafely(client: Redis): Promise<void> {
+  if (client.status === 'ready') {
+    try {
+      await client.quit();
+    } catch {
+      client.disconnect();
+    }
+    return;
+  }
+  client.disconnect();
+}
+
 const IOREDIS_RECONNECT_ATTEMPTS = 5;
 const IOREDIS_RECONNECT_MAX_DELAY_MS = 1_000;
 
@@ -49,8 +63,9 @@ const IOREDIS_RECONNECT_MAX_DELAY_MS = 1_000;
  * The manager owns two independent Redis connections:
  *
  * 1. **Primary client** — used for all CRUD, SCAN, and MULTI/EXEC operations.
- * 2. **Subscriber** — a dedicated connection required by Redis pub/sub (a
- *    client in subscribe mode cannot issue normal commands).
+ * 2. **Subscriber** — a dedicated connection that isolates pub/sub lifecycle,
+ *    recovery, and RESP2/Garnet subscribe-mode compatibility from ordinary
+ *    commands.
  *
  * Both connections use `@std/async/retry` to handle transient failures common
  * in containerized environments (Aspire, Docker Compose) where Redis/Garnet
@@ -132,8 +147,8 @@ export class RedisConnectionManager {
   /**
    * Resolve the dedicated subscriber client, connecting on first access.
    *
-   * A separate ioredis instance is required because Redis pub/sub locks the
-   * connection into subscribe mode.
+   * A dedicated ioredis instance isolates pub/sub subscription lifecycle and
+   * recovery from ordinary commands and remains compatible with RESP2 servers.
    *
    * @param signal - Cancel pending connection/retry work.
    * @returns Connected Redis subscriber client.
@@ -190,19 +205,22 @@ export class RedisConnectionManager {
     this.closed = true;
     this.closing.abort(new KvClosedError('RedisKvAdapter is closed.'));
 
-    if (this.subscriber) {
-      if (this.subscriber.status === 'ready') await this.subscriber.quit();
-      else this.subscriber.disconnect();
-      this.subscriber = null;
+    const subscriber = this.subscriber;
+    this.subscriber = null;
+    if (subscriber) {
+      await closeClientSafely(subscriber);
     }
 
-    if (this.client) {
+    const client = this.client;
+    this.client = null;
+    if (client) {
       if (this.role === 'cache') {
         // There is no safe QUIT round trip on a stalled command socket.
-        if (this.client.status === 'ready') this.client.stream.destroy();
-      } else if (this.client.status === 'ready') await this.client.quit();
-      else this.client.disconnect();
-      this.client = null;
+        if (client.status === 'ready') client.stream.destroy();
+        client.disconnect();
+      } else {
+        await closeClientSafely(client);
+      }
     }
   }
 
@@ -303,7 +321,7 @@ export class RedisConnectionManager {
   private async connectSubscriberOnce(signal: AbortSignal): Promise<Redis> {
     signal.throwIfAborted();
     const subscriber = new Redis(this.url, {
-      ...this.createRedisOptions(),
+      ...this.createRedisOptions('subscriber'),
       // The lease owner restores only channels that still have consumers, then
       // rereads their state after acknowledgement. Stale commands cannot replay.
       autoResubscribe: false,
@@ -365,19 +383,30 @@ export class RedisConnectionManager {
    *
    * @returns Normalized Redis client options.
    */
-  private createRedisOptions(): RedisOptions {
+  private createRedisOptions(kind: 'primary' | 'subscriber' = 'primary'): RedisOptions {
+    const defaultClientInfoTag = this.role === 'cache'
+      ? 'netscript-kv-cache'
+      : kind === 'subscriber'
+      ? 'netscript-kv-sub'
+      : 'netscript-kv';
     const options: RedisOptions = {
       connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
       keepAlive: REDIS_KEEPALIVE_MS,
       lazyConnect: false,
       maxRetriesPerRequest: 3,
+      clientInfoTag: defaultClientInfoTag,
+      ...(this.role === 'cache' ? { maintNotifications: 'disabled' as const } : {}),
       ...this.options,
       // These are adapter guarantees rather than caller preferences: commands
-      // must never disappear into an offline queue, readiness must be proven,
-      // reply shapes must stay RESP2-compatible even on RESP3 connections,
-      // and reconnect attempts must be bounded without disabling recovery.
+      // must never disappear into an offline queue, unfulfilled MULTI/EXEC
+      // commands must never resend unguarded without their WATCH, readiness
+      // must be proven, reply shapes must stay RESP2-compatible even on RESP3
+      // connections, and reconnect attempts must be bounded without disabling
+      // recovery.
       enableOfflineQueue: false,
       enableReadyCheck: true,
+      autoResendUnfulfilledCommands: false,
       replyMapping: 'legacy',
       retryStrategy: (attempt) =>
         attempt <= IOREDIS_RECONNECT_ATTEMPTS

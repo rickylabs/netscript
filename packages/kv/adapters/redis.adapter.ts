@@ -14,6 +14,7 @@
  * @module
  */
 
+import { delay } from '@std/async/delay';
 import { createWatchHandle } from '../application/watch-handle.ts';
 import { KvConnectionError, KvError } from '../application/errors.ts';
 import { createPackageLogger } from '@netscript/logger';
@@ -47,7 +48,11 @@ import { openReservation } from './redis/fixed-window.ts';
 import { RedisFills } from './redis/fill.ts';
 import type { FillStore } from '../types/fill.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
-import { execRedisAtomic, unwatchRedisSafely } from './redis/atomic-result.ts';
+import {
+  execRedisAtomic,
+  isRedisHandoffQueueError,
+  unwatchRedisSafely,
+} from './redis/atomic-result.ts';
 import { listEntries, scanEntries } from './redis/list-entries.ts';
 import { keyToRedisKey } from './redis/serialization.ts';
 import { WatchBatchQueue } from './redis/watch-batch-queue.ts';
@@ -56,6 +61,7 @@ import { watchFixedKeys } from './redis/watch-fixed-keys.ts';
 import {
   DEFAULT_REDIS_NAMESPACE,
   DEFAULT_REDIS_URL,
+  REDIS_ATOMIC_HANDOFF_BASE_DELAY_MS,
   REDIS_ATOMIC_MAX_ATTEMPTS,
   REDIS_MGET_BATCH_SIZE,
   type StoredValue,
@@ -137,11 +143,13 @@ export class RedisKvAdapter implements WatchableKv {
     const kv = new RedisKvAdapter({
       ...config,
       options: {
+        // Quota reservations enforce strict command deadlines; disable Smart
+        // Client Handoff timeout relaxation unless the caller opted in.
+        maintNotifications: 'disabled',
         ...config.options,
         // The capability probe waits for ready before it can issue the first command.
         lazyConnect: false,
         commandTimeout,
-        autoResendUnfulfilledCommands: false,
         maxRetriesPerRequest: 0,
         reconnectOnError: null,
       },
@@ -367,6 +375,12 @@ export class RedisKvAdapter implements WatchableKv {
 
     for (let attempt = 1; attempt <= REDIS_ATOMIC_MAX_ATTEMPTS; attempt++) {
       const outcome = await this.tryCommit(client, checks, mutations);
+      if (outcome === 'handoff') {
+        if (attempt < REDIS_ATOMIC_MAX_ATTEMPTS) {
+          await delay(REDIS_ATOMIC_HANDOFF_BASE_DELAY_MS * attempt);
+        }
+        continue;
+      }
       if (outcome !== 'conflict') {
         return outcome;
       }
@@ -390,7 +404,7 @@ export class RedisKvAdapter implements WatchableKv {
     client: import('ioredis').Redis,
     checks: AtomicCheck[],
     mutations: AtomicMutation[],
-  ): Promise<AtomicResult | 'conflict'> {
+  ): Promise<AtomicResult | 'conflict' | 'handoff'> {
     const readKeys = [
       ...new Set([
         ...checks.map((check) => keyToRedisKey(check.key, this.namespace)),
@@ -401,7 +415,12 @@ export class RedisKvAdapter implements WatchableKv {
     ];
 
     if (readKeys.length > 0) {
-      await client.watch(...readKeys);
+      try {
+        await client.watch(...readKeys);
+      } catch (error: unknown) {
+        if (isRedisHandoffQueueError(error)) return 'handoff';
+        throw error;
+      }
     }
 
     try {
@@ -418,7 +437,8 @@ export class RedisKvAdapter implements WatchableKv {
       const multi = client.multi();
       const changes = this.queueMutations(multi, mutations, current, versionstamp);
 
-      if (await execRedisAtomic(multi, mutations.length) === 'conflict') return 'conflict';
+      const execOutcome = await execRedisAtomic(multi, mutations.length);
+      if (execOutcome === 'conflict' || execOutcome === 'handoff') return execOutcome;
 
       if (changes) await this.publishChanges(changes, versionstamp);
       return { ok: true, versionstamp };
@@ -427,6 +447,7 @@ export class RedisKvAdapter implements WatchableKv {
         client,
         () => logger.warn('Redis atomic cleanup failed after an operation failure'),
       );
+      if (isRedisHandoffQueueError(error)) return 'handoff';
       throw error;
     }
   }

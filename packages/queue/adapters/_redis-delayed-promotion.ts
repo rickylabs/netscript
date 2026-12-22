@@ -16,6 +16,12 @@ export interface ParsedDelayedEntry {
   readonly parsed: DelayedQueueEntry;
 }
 
+function isRedisHandoffQueueError(error: unknown): boolean {
+  return error instanceof Error &&
+    error.message.includes('during a connection handoff') &&
+    error.message.includes('enableOfflineQueue is false');
+}
+
 /** Read at most 100 due members from the existing delayed key. */
 export async function readDelayedEntries(
   client: Redis,
@@ -49,7 +55,12 @@ export async function tryPromoteDelayedBatch(
 ): Promise<number | null> {
   if (client.status !== 'ready') return null;
   const epoch = connectionEpoch();
-  await client.watch(delayedKey);
+  try {
+    await client.watch(delayedKey);
+  } catch (error) {
+    if (isRedisHandoffQueueError(error)) return null;
+    throw error;
+  }
   try {
     const parsedEntries = await readDelayedEntries(client, delayedKey);
     if (parsedEntries.length === 0) return 0;
@@ -82,22 +93,21 @@ export async function tryPromoteDelayedBatch(
       mutations++;
     }
     if (mutations === 0) return 0;
-    let results: [Error | null, unknown][] | null;
-    try {
-      results = await transaction.exec();
-    } catch (error) {
-      // Smart Client Handoff aborted MULTI/EXEC before writing to the socket.
-      if (error instanceof WatchError) return null;
-      throw error;
-    }
+    const results = await transaction.exec();
     // A lost WATCH writes nothing; retry within this poll's bounded budget.
     for (const [error] of results ?? []) {
       if (error) throw error;
     }
     return results === null ? null : mutations;
+  } catch (error) {
+    // Smart Client Handoff aborted or paused MULTI/EXEC before writing to the socket.
+    if (error instanceof WatchError || isRedisHandoffQueueError(error)) return null;
+    throw error;
   } finally {
     if (epoch === connectionEpoch() && client.status === 'ready') {
-      await client.unwatch().catch(onCleanupError);
+      await client.unwatch().catch((error: unknown) => {
+        if (!isRedisHandoffQueueError(error)) onCleanupError(error);
+      });
     }
   }
 }
