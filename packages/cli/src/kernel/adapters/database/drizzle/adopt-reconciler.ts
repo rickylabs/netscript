@@ -10,7 +10,7 @@ import { basename, join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
-import { migrationDigest } from '@netscript/database-drizzle/migrations';
+import { migrationDigest, splitPostgresSql } from '@netscript/database-drizzle/migrations';
 import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationStore } from '@netscript/database-drizzle-postgres/migrations';
 import type {
@@ -112,8 +112,17 @@ export async function preflightAdoptDatabase(options: {
       );
 
       for (const spec of PLUGIN_ADOPT_CATALOG) {
-        const canonicalDigest = await migrationDigest(spec.initSql);
-        const expectedCatalog = parseExpectedCatalogFromDdl(spec.initSql);
+        const specMigrations = await Promise.all(
+          spec.migrations.map(async (m) => ({
+            id: m.id,
+            sql: m.sql,
+            digest: await migrationDigest(m.sql),
+          })),
+        );
+        const canonicalDigest = specMigrations[0]!.digest;
+        const expectedCatalog = parseExpectedCatalogFromDdl(
+          spec.migrations.map((m) => m.sql).join('\n'),
+        );
         const tablesInPublic = spec.legacyTables.filter((t) => publicAll.has(t));
 
         const targetTableRes = await d.execute(sql`
@@ -127,18 +136,24 @@ export async function preflightAdoptDatabase(options: {
         );
         const tablesInTargetSchema = spec.tables.filter((t) => targetAll.has(t));
 
-        let baselined = false;
+        const appliedDigests = new Map<string, string>();
         if (targetAll.has('__ns_migrations')) {
           const migRows = await d.execute(
             sql.raw(
-              `SELECT id, digest FROM ${
-                quoteIdent(spec.spaceId)
-              }."__ns_migrations" WHERE id = '0001_init' LIMIT 1`,
+              `SELECT id, digest FROM ${quoteIdent(spec.spaceId)}."__ns_migrations"`,
             ),
           );
-          const row = migRows.rows[0] as { digest?: string } | undefined;
-          if (row && String(row.digest) === canonicalDigest) baselined = true;
+          for (const rawRow of migRows.rows) {
+            const row = rawRow as { id?: string; digest?: string };
+            if (row.id !== undefined && row.digest !== undefined) {
+              appliedDigests.set(String(row.id), String(row.digest));
+            }
+          }
         }
+        const pendingMigrations = specMigrations.filter(
+          (m) => appliedDigests.get(m.id) !== m.digest,
+        );
+        const baselined = pendingMigrations.length === 0;
 
         if (
           baselined && tablesInPublic.length === 0 &&
@@ -235,10 +250,19 @@ export async function preflightAdoptDatabase(options: {
           }
         }
 
-        const plannedSql = buildSpaceReconciliationStatements(spec, {
-          tablesInPublic,
-          tablesInTargetSchema,
-        });
+        const needsInit = pendingMigrations.some((m) => m.id === '0001_init');
+        const plannedSql: string[] = needsInit
+          ? [
+            ...buildSpaceReconciliationStatements(spec, {
+              tablesInPublic,
+              tablesInTargetSchema,
+            }),
+          ]
+          : [];
+        for (const migration of pendingMigrations) {
+          if (migration.id === '0001_init') continue;
+          plannedSql.push(...splitPostgresSql(migration.sql));
+        }
         spaces.push({
           spaceId: spec.spaceId,
           status: 'ready',
@@ -247,6 +271,7 @@ export async function preflightAdoptDatabase(options: {
           w5OnlyTablesToCreate: spec.w5OnlyTables.filter((t) => !targetAll.has(t)),
           canonicalDigest,
           plannedSql,
+          pendingMigrationIds: pendingMigrations.map((m) => m.id),
         });
       }
 
@@ -301,12 +326,22 @@ export async function executeAdoptSpaces(options: {
       }
       if (spacePlan.status === 'not_present') continue;
       const spec = PLUGIN_ADOPT_CATALOG.find((s) => s.spaceId === spacePlan.spaceId)!;
-      await session.commit({
-        namespace: spec.spaceId,
-        id: '0001_init',
-        digest: spacePlan.canonicalDigest,
-        statements: buildSpaceReconciliationStatements(spec, spacePlan),
-      });
+      const pendingIds = new Set(
+        spacePlan.pendingMigrationIds ?? spec.migrations.map((m) => m.id),
+      );
+      for (const migration of spec.migrations) {
+        if (!pendingIds.has(migration.id)) continue;
+        const digest = await migrationDigest(migration.sql);
+        const statements = migration.id === '0001_init'
+          ? buildSpaceReconciliationStatements(spec, spacePlan)
+          : splitPostgresSql(migration.sql);
+        await session.commit({
+          namespace: spec.spaceId,
+          id: migration.id,
+          digest,
+          statements,
+        });
+      }
       adoptedSpaces.push(spec.spaceId);
     }
   });

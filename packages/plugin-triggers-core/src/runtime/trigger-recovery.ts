@@ -65,7 +65,7 @@ export async function sweepPendingTriggerEvents(
           if (current === undefined || !isRecoverableStatus(current.status)) {
             return;
           }
-          const settledStatus = error.terminalStatus ?? 'completed';
+          const settledStatus = error.terminalStatus === 'dlq' ? 'dlq' : 'completed';
           await options.eventStore.updateStatus(latest.id, settledStatus, {
             deduplicated: true,
             idempotencyKey: error.idempotencyKey,

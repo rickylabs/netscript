@@ -172,18 +172,6 @@ export class TriggerProcessor implements TriggerProcessorPort {
         terminalStatus: claim.terminalStatus,
       });
     }
-    await this.#eventSubscription?.publish({
-      type: 'trigger:started',
-      timestamp: this.#now().toISOString(),
-      event,
-    });
-    if (claim.source === 'payload-hash') {
-      this.#logger.warn('trigger.idempotency.payload_hash_fallback', {
-        triggerId: event.triggerId,
-        eventId: event.id,
-      });
-    }
-
     const stopLeaseRenewal = startTriggerLeaseRenewal({
       idempotency: this.#idempotency,
       key: claim.key,
@@ -191,6 +179,17 @@ export class TriggerProcessor implements TriggerProcessorPort {
       logger: this.#logger,
     });
     try {
+      await this.#eventSubscription?.publish({
+        type: 'trigger:started',
+        timestamp: this.#now().toISOString(),
+        event,
+      });
+      if (claim.source === 'payload-hash') {
+        this.#logger.warn('trigger.idempotency.payload_hash_fallback', {
+          triggerId: event.triggerId,
+          eventId: event.id,
+        });
+      }
       const result = await this.#withConcurrency(
         event,
         definition,

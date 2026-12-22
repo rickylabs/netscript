@@ -181,10 +181,14 @@ class DefaultTriggerIngress implements TriggerIngressPort {
     } catch (error) {
       if (error instanceof TriggerDeduplicatedError) {
         if (error.alreadyCompleted !== false) {
-          await this.#recordStatus(event, error.terminalStatus ?? 'completed', {
-            deduplicated: true,
-            idempotencyKey: error.idempotencyKey,
-          });
+          await this.#recordStatus(
+            event,
+            error.terminalStatus === 'dlq' ? 'dlq' : 'completed',
+            {
+              deduplicated: true,
+              idempotencyKey: error.idempotencyKey,
+            },
+          );
         }
         return;
       }
