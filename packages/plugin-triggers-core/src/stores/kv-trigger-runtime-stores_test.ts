@@ -78,8 +78,51 @@ Deno.test('KvTriggerIdempotencyStore rejects duplicate active and completed clai
 
   assertEquals(first.claimed, true);
   assertEquals(duplicate.claimed, false);
+  assertEquals(duplicate.alreadyCompleted, false);
   assertEquals(completed.claimed, false);
+  assertEquals(completed.alreadyCompleted, true);
   await kv.close();
+});
+
+Deno.test('KvTriggerIdempotencyStore reclaims expired active leases and fences stale releases', async () => {
+  await using kv = new MemoryKvAdapter();
+  let currentTime = Date.parse('2026-06-20T10:00:00.000Z');
+  const now = () => new Date(currentTime);
+  const storePrefix = prefix();
+  const firstHolder = new KvTriggerIdempotencyStore({
+    kv,
+    prefix: storePrefix,
+    now,
+    activeTtlMs: 1_000,
+  });
+  const secondHolder = new KvTriggerIdempotencyStore({
+    kv,
+    prefix: storePrefix,
+    now,
+    activeTtlMs: 1_000,
+  });
+  const event = webhookEvent({ idempotencyKey: 'lease-1' });
+
+  const initial = await firstHolder.resolveKey({ event });
+  assertEquals(initial.claimed, true);
+
+  // Renew before expiry keeps the lease alive past the original deadline.
+  currentTime += 600;
+  assertEquals(await firstHolder.renew(initial.key), true);
+  currentTime += 600;
+  assertEquals((await secondHolder.resolveKey({ event })).claimed, false);
+
+  // Once the lease expires without renewal, another holder atomically reclaims it.
+  currentTime += 1_000;
+  const reclaimed = await secondHolder.resolveKey({ event });
+  assertEquals(reclaimed.claimed, true);
+
+  // Stale holder's late release/renew must not disturb the new lease holder.
+  assertEquals(await firstHolder.renew(initial.key), false);
+  await firstHolder.release(initial.key);
+  const stillHeld = await firstHolder.resolveKey({ event });
+  assertEquals(stillHeld.claimed, false);
+  assertEquals(stillHeld.alreadyCompleted, false);
 });
 
 Deno.test('KvTriggerDlqStore enqueues, lists, filters, and replays entries with MemoryKvAdapter', async () => {

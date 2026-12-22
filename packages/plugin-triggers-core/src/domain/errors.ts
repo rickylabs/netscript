@@ -1,6 +1,12 @@
 import type { TriggerId } from './ids.ts';
 import type { TriggersErrorCode } from './constants.ts';
 
+/** Options for constructing a `TriggerDeduplicatedError`. */
+export type TriggerDeduplicatedErrorOptions = Readonly<{
+  /** Whether the duplicate key was already completed rather than actively leased. */
+  alreadyCompleted?: boolean;
+}>;
+
 /** Constructor options for `TriggersError`. */
 export type TriggersErrorOptions = Readonly<{
   code: TriggersErrorCode;
@@ -51,8 +57,11 @@ export class TriggersError extends Error {
   }
 
   /** Create an error for an event skipped by the idempotency layer. */
-  static deduplicated(idempotencyKey: string): TriggerDeduplicatedError {
-    return new TriggerDeduplicatedError(idempotencyKey);
+  static deduplicated(
+    idempotencyKey: string,
+    options?: TriggerDeduplicatedErrorOptions,
+  ): TriggerDeduplicatedError {
+    return new TriggerDeduplicatedError(idempotencyKey, options);
   }
 
   /** Create an error for a reserved trigger kind whose runtime is deferred. */
@@ -105,14 +114,18 @@ export class TriggerDeduplicatedError extends TriggersError {
   /** Idempotency key that was already applied. */
   readonly idempotencyKey: string;
 
+  /** Whether the key has already completed (`false` indicates an active in-flight lease). */
+  readonly alreadyCompleted?: boolean;
+
   /** Create an error for a duplicate idempotency key. */
-  constructor(idempotencyKey: string) {
+  constructor(idempotencyKey: string, options?: TriggerDeduplicatedErrorOptions) {
     super(`Trigger event deduplicated: ${idempotencyKey}`, {
       code: 'TRIGGER_DEDUPLICATED',
       retryable: false,
     });
     this.name = 'TriggerDeduplicatedError';
     this.idempotencyKey = idempotencyKey;
+    this.alreadyCompleted = options?.alreadyCompleted;
   }
 }
 

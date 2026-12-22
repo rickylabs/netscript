@@ -8,6 +8,7 @@ export { computeNextFireTimes } from './compute-next-fire-times.ts';
 export { createEventSubscription } from './create-event-subscription.ts';
 export { NoopLogger } from './logger.ts';
 export { defaultRetryPolicy, TriggerProcessor } from './trigger-processor.ts';
+export { runTriggerRecoveryLoop, sweepPendingTriggerEvents } from './trigger-recovery.ts';
 export type {
   ManualDispatcher,
   ManualDispatcherOptions,
@@ -29,6 +30,7 @@ export type {
 } from './create-trigger-ingress.ts';
 export type { LoggerPort } from './logger.ts';
 export type { TriggerActionDispatcher, TriggerProcessorOptions } from './trigger-processor.ts';
+export type { TriggerRecoveryLoopOptions } from './trigger-recovery.ts';
 export type {
   FileWatcherHandle,
   FileWatcherPort,

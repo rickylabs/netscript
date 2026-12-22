@@ -1,4 +1,5 @@
 import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
   DEFAULT_TRIGGER_BACKOFF_MULTIPLIER,
   DEFAULT_TRIGGER_CIRCUIT_BREAKER_COOLDOWN_MS,
   DEFAULT_TRIGGER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
@@ -46,6 +47,10 @@ export type TriggerProcessorOptions = Readonly<{
   now?: () => Date;
   random?: () => number;
   eventSubscription?: TriggerEventSubscriptionPort;
+  /** Default concurrency limit applied when a definition omits `concurrency.limit`. */
+  defaultConcurrencyLimit?: number;
+  /** Heartbeat interval for renewing active idempotency leases while running. */
+  leaseRenewalIntervalMs?: number;
 }>;
 
 type CircuitBreakerState = Readonly<{
@@ -53,10 +58,11 @@ type CircuitBreakerState = Readonly<{
   openedAt?: number;
 }>;
 
-type ConcurrencySlot = Readonly<{
+type ConcurrencySlot = {
   active: number;
   limit: number;
-}>;
+  waiters: Array<() => void>;
+};
 
 const RESERVED_KINDS = new Set<TriggerKnownKind>(['queue', 'stream', 'manual']);
 // File observations may repeat unchanged metadata after a handler finishes.
@@ -71,6 +77,8 @@ export class TriggerProcessor implements TriggerProcessorPort {
   readonly #now: () => Date;
   readonly #random: () => number;
   readonly #eventSubscription?: TriggerEventSubscriptionPort;
+  readonly #defaultConcurrencyLimit: number;
+  readonly #leaseRenewalIntervalMs?: number;
   readonly #inFlight = new Set<Promise<unknown>>();
   readonly #concurrency = new Map<string, ConcurrencySlot>();
   readonly #circuits = new Map<string, CircuitBreakerState>();
@@ -78,6 +86,14 @@ export class TriggerProcessor implements TriggerProcessorPort {
 
   /** Create a trigger processor from runtime ports and optional hooks. */
   constructor(options: TriggerProcessorOptions) {
+    if (
+      options.defaultConcurrencyLimit !== undefined &&
+      (!Number.isInteger(options.defaultConcurrencyLimit) || options.defaultConcurrencyLimit < 1)
+    ) {
+      throw TriggersError.validationFailed(
+        'Trigger defaultConcurrencyLimit must be a positive integer.',
+      );
+    }
     this.#idempotency = options.idempotency;
     this.#dlq = options.dlq;
     this.#dispatchAction = options.dispatchAction ?? (() => Promise.resolve());
@@ -85,6 +101,9 @@ export class TriggerProcessor implements TriggerProcessorPort {
     this.#now = options.now ?? (() => new Date());
     this.#random = options.random ?? Math.random;
     this.#eventSubscription = options.eventSubscription;
+    this.#defaultConcurrencyLimit = options.defaultConcurrencyLimit ??
+      DEFAULT_TRIGGER_CONCURRENCY_LIMIT;
+    this.#leaseRenewalIntervalMs = options.leaseRenewalIntervalMs;
   }
 
   /** Process a unified trigger event through the runtime dispatch pipeline. */
@@ -140,7 +159,7 @@ export class TriggerProcessor implements TriggerProcessorPort {
         eventId: event.id,
         idempotencyKey: claim.key,
       });
-      throw TriggersError.deduplicated(claim.key);
+      throw TriggersError.deduplicated(claim.key, { alreadyCompleted: claim.alreadyCompleted });
     }
     if (claim.source === 'payload-hash') {
       this.#logger.warn('trigger.idempotency.payload_hash_fallback', {
@@ -149,17 +168,22 @@ export class TriggerProcessor implements TriggerProcessorPort {
       });
     }
 
+    const stopLeaseRenewal = this.#startLeaseRenewal(claim.key);
     try {
       const result = await this.#withConcurrency(
         event,
         definition,
         () => this.#processWithRetry(event, definition),
       );
+      await stopLeaseRenewal();
       await this.#idempotency.markCompleted(claim.key, resolveDedupTtl(definition));
       return result;
     } catch (error) {
+      await stopLeaseRenewal();
       await this.#idempotency.release(claim.key);
       throw error;
+    } finally {
+      await stopLeaseRenewal();
     }
   }
 
@@ -217,29 +241,95 @@ export class TriggerProcessor implements TriggerProcessorPort {
     run: () => Promise<TResult>,
   ): Promise<TResult> {
     const spec = definition.concurrency;
-    const limit = spec?.limit ?? DEFAULT_TRIGGER_CONCURRENCY_LIMIT;
+    const limit = spec?.limit ?? this.#defaultConcurrencyLimit;
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw TriggersError.validationFailed(
+        `Trigger concurrency limit must be a positive integer for ${definition.id}.`,
+      );
+    }
     const key = `${definition.id}:${
       spec?.key?.(event) ?? event.metadata?.concurrencyKey ?? 'global'
     }`;
-    const slot = this.#concurrency.get(key) ?? Object.freeze({ active: 0, limit });
-    if (slot.active >= slot.limit) {
-      throw TriggersError.retryable(`Trigger concurrency limit reached for key ${key}.`);
+    let slot = this.#concurrency.get(key);
+    if (!slot) {
+      slot = { active: 0, limit, waiters: [] };
+      this.#concurrency.set(key, slot);
+    } else {
+      slot.limit = limit;
     }
 
-    this.#concurrency.set(key, Object.freeze({ active: slot.active + 1, limit: slot.limit }));
+    if (slot.active >= slot.limit) {
+      await new Promise<void>((resolve) => {
+        slot.waiters.push(resolve);
+      });
+    } else {
+      slot.active += 1;
+    }
+
     try {
       return await run();
     } finally {
-      const current = this.#concurrency.get(key);
-      if (!current || current.active <= 1) {
-        this.#concurrency.delete(key);
+      const next = slot.waiters.shift();
+      if (next !== undefined) {
+        next();
       } else {
-        this.#concurrency.set(
-          key,
-          Object.freeze({ active: current.active - 1, limit: current.limit }),
-        );
+        slot.active -= 1;
+        if (slot.active <= 0 && slot.waiters.length === 0) {
+          this.#concurrency.delete(key);
+        }
       }
     }
+  }
+
+  #startLeaseRenewal(key: string): () => Promise<void> {
+    const renew = this.#idempotency.renew;
+    if (typeof renew !== 'function') {
+      return () => Promise.resolve();
+    }
+    const leaseTtlMs = this.#idempotency.activeClaimTtlMs ?? DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
+    const intervalMs = this.#leaseRenewalIntervalMs ??
+      Math.max(100, Math.floor(leaseTtlMs / 3));
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight: Promise<void> | undefined;
+
+    const schedule = (): void => {
+      if (stopped || this.#stopping) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (stopped || this.#stopping) return;
+        inFlight = Promise.resolve()
+          .then(() => renew.call(this.#idempotency, key))
+          .then(
+            (renewed) => {
+              inFlight = undefined;
+              if (renewed && !stopped && !this.#stopping) {
+                schedule();
+              }
+            },
+            (error) => {
+              inFlight = undefined;
+              this.#logger.warn('trigger.idempotency.renew_failed', {
+                idempotencyKey: key,
+                error: errorMessage(error),
+              });
+            },
+          );
+      }, intervalMs);
+    };
+
+    schedule();
+
+    return async () => {
+      stopped = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      if (inFlight !== undefined) {
+        await inFlight;
+      }
+    };
   }
 
   #assertCircuitClosed(definition: RunnableTriggerDefinition): void {

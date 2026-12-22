@@ -1,13 +1,15 @@
 import { loadTriggerRetention } from './load-trigger-retention.ts';
 import { createQueue } from '@netscript/queue';
 import { DEFAULT_TOPIC, type JobMessage } from '@netscript/plugin-workers-core/runtime';
-import type {
-  EnqueueJobAction,
-  TriggerActionResult,
-  TriggerEvent,
-  TriggerEventId,
+import {
+  DEFAULT_TRIGGER_CONCURRENCY_LIMIT,
+  DEFAULT_TRIGGER_RECOVERY_SWEEP_INTERVAL_MS,
+  type EnqueueJobAction,
+  type TriggerActionResult,
+  type TriggerEvent,
+  type TriggerEventId,
+  TriggersError,
 } from '@netscript/plugin-triggers-core/domain';
-import { TriggersError } from '@netscript/plugin-triggers-core/domain';
 import type {
   ProcessableTriggerDefinition,
   TriggerClockPort,
@@ -22,7 +24,10 @@ import type {
   TriggerProcessorStopOptions,
   TriggerProcessResult,
 } from '@netscript/plugin-triggers-core/ports';
-import { createTriggerProcessor } from '@netscript/plugin-triggers-core/runtime';
+import {
+  createTriggerProcessor,
+  runTriggerRecoveryLoop,
+} from '@netscript/plugin-triggers-core/runtime';
 import {
   KvTriggerDeferScheduler,
   KvTriggerDlqStore,
@@ -61,7 +66,7 @@ export type RuntimeTriggerProcessorOptions = Readonly<{
   dlq?: TriggerDlqPort;
   jobQueue?: ReturnType<typeof createQueue<JobMessage>>;
   eventSubscription?: TriggerEventSubscriptionPort;
-  /** Shared ingress event store, also used to settle deferred replay history. */
+  /** Shared ingress event store, also used to settle deferred replay and crash recovery history. */
   eventStore?: TriggerEventStorePort;
   enabledState?: TriggerEnabledStatePort;
   deferScheduler?: TriggerDeferSchedulerPort;
@@ -69,12 +74,41 @@ export type RuntimeTriggerProcessorOptions = Readonly<{
   clock?: TriggerClockPort;
   /** Tracer override; defaults to the shared trigger-domain facade tracer. */
   tracer?: Tracer;
+  /** Default concurrency limit; falls back to `TRIGGER_CONCURRENCY` env or 10. */
+  concurrency?: number;
+  /** Active idempotency lease TTL for the default KV idempotency store. */
+  activeClaimTtlMs?: number;
+  /** Interval in milliseconds for sweeping uncompleted pending/in-flight events (`0` disables). */
+  recoverySweepIntervalMs?: number;
 }>;
+
+const TRIGGER_CONCURRENCY_ENV = 'TRIGGER_CONCURRENCY';
+
+function resolveTriggerConcurrencyLimit(explicit: number | undefined): number {
+  if (explicit !== undefined) {
+    if (!Number.isInteger(explicit) || explicit < 1) {
+      throw TriggersError.validationFailed('Trigger concurrency must be a positive integer.');
+    }
+    return explicit;
+  }
+  const raw = Deno.env.get(TRIGGER_CONCURRENCY_ENV)?.trim();
+  if (!raw) {
+    return DEFAULT_TRIGGER_CONCURRENCY_LIMIT;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw TriggersError.validationFailed(
+      `${TRIGGER_CONCURRENCY_ENV} must be a positive integer, got "${raw}".`,
+    );
+  }
+  return parsed;
+}
 
 /** Create the trigger processor used by plugin service and background runtimes. */
 export async function createRuntimeTriggerProcessor(
   options: RuntimeTriggerProcessorOptions = {},
 ): Promise<TriggerProcessorPort> {
+  const defaultConcurrencyLimit = resolveTriggerConcurrencyLimit(options.concurrency);
   const needsKv = options.idempotency === undefined || options.dlq === undefined ||
     options.deferScheduler === undefined;
   const kv = needsKv ? options.kv ?? await openTriggerRuntimeKv() : options.kv;
@@ -83,7 +117,12 @@ export async function createRuntimeTriggerProcessor(
   const deferScheduler = options.deferScheduler ??
     new KvTriggerDeferScheduler({ kv: requireKv(kv), clock: options.clock });
   const processor = createTriggerProcessor({
-    idempotency: options.idempotency ?? new KvTriggerIdempotencyStore({ kv: requireKv(kv) }),
+    idempotency: options.idempotency ??
+      new KvTriggerIdempotencyStore({
+        kv: requireKv(kv),
+        activeTtlMs: options.activeClaimTtlMs,
+        now: options.clock === undefined ? undefined : () => options.clock!.now(),
+      }),
     dlq: options.dlq ??
       new KvTriggerDlqStore({ kv: requireKv(kv), kvRetentionDays }),
     dispatchAction: async (action, event, definition) => {
@@ -91,6 +130,7 @@ export async function createRuntimeTriggerProcessor(
     },
     eventSubscription: options.eventSubscription,
     now: options.clock === undefined ? undefined : () => options.clock?.now() ?? new Date(),
+    defaultConcurrencyLimit,
   });
 
   const traced = new TracedTriggerProcessor(processor, options.tracer);
@@ -107,6 +147,8 @@ export async function createRuntimeTriggerProcessor(
       kvRetentionDays,
       now: options.clock === undefined ? undefined : () => options.clock!.now(),
     })),
+    options.eventSubscription,
+    options.recoverySweepIntervalMs,
   );
 }
 
@@ -148,8 +190,11 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
   readonly #definitions = new Map<string, ProcessableTriggerDefinition>();
   readonly #clock: TriggerClockPort | undefined;
   readonly #eventStore?: TriggerEventStorePort;
+  readonly #eventSubscription?: TriggerEventSubscriptionPort;
+  readonly #activeEventIds = new Set<string>();
   readonly #controller = new AbortController();
   readonly #run: Promise<void>;
+  readonly #sweepRun: Promise<void>;
   #runError: unknown;
 
   constructor(
@@ -158,31 +203,58 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
     definitions: readonly ProcessableTriggerDefinition[],
     clock?: TriggerClockPort,
     eventStore?: TriggerEventStorePort,
+    eventSubscription?: TriggerEventSubscriptionPort,
+    recoverySweepIntervalMs?: number,
   ) {
     this.#processor = processor;
     this.#scheduler = scheduler;
     this.#clock = clock;
     this.#eventStore = eventStore;
+    this.#eventSubscription = eventSubscription;
     for (const definition of definitions) this.#definitions.set(definition.id, definition);
     this.#run = scheduler.run((record) => this.#replay(record), {
       signal: this.#controller.signal,
     }).catch((error) => {
       if (!this.#controller.signal.aborted) this.#runError = error;
     });
+    const sweepIntervalMs = recoverySweepIntervalMs ?? DEFAULT_TRIGGER_RECOVERY_SWEEP_INTERVAL_MS;
+    // When an injected test clock is supplied without an explicit sweep interval,
+    // run only the startup recovery pass so synchronous test clocks cannot spin.
+    const periodicSweep = clock === undefined || recoverySweepIntervalMs !== undefined;
+    this.#sweepRun = this.#eventStore !== undefined && sweepIntervalMs > 0
+      ? runTriggerRecoveryLoop({
+        eventStore: this.#eventStore,
+        definitions: this.#definitions,
+        activeEventIds: this.#activeEventIds,
+        process: (event, definition) => this.process(event, definition),
+        eventSubscription: this.#eventSubscription,
+        now: () => this.#clock?.now() ?? new Date(),
+        signal: this.#controller.signal,
+        intervalMs: sweepIntervalMs,
+        periodic: periodicSweep,
+      }).catch((error) => {
+        if (!this.#controller.signal.aborted) this.#runError = error;
+      })
+      : Promise.resolve();
   }
 
-  process<TDefinition extends ProcessableTriggerDefinition>(
+  async process<TDefinition extends ProcessableTriggerDefinition>(
     event: TriggerEvent,
     definition: TDefinition,
   ): Promise<TriggerProcessResult> {
-    if (this.#runError !== undefined) return Promise.reject(this.#runError);
+    if (this.#runError !== undefined) throw this.#runError;
     this.#definitions.set(definition.id, definition);
-    return this.#processor.process(event, definition);
+    this.#activeEventIds.add(event.id);
+    try {
+      return await this.#processor.process(event, definition);
+    } finally {
+      this.#activeEventIds.delete(event.id);
+    }
   }
 
   async stop(options?: TriggerProcessorStopOptions): Promise<void> {
     this.#controller.abort();
-    await this.#run;
+    await Promise.all([this.#run, this.#sweepRun]);
     await this.#processor.stop(options);
   }
 
@@ -204,14 +276,19 @@ class DeferredTriggerProcessor implements TriggerProcessorPort {
       updatedAt: now,
       idempotencyKey: replayId,
     };
-    await this.#eventStore?.save(replayEvent);
-    const result = await this.process(replayEvent, definition);
-    await this.#eventStore?.updateStatus(replayId, result.status);
-    // The original deferral has fired; any further deferral belongs to the new replay event.
-    await this.#eventStore?.updateStatus(
-      record.event.id,
-      result.status === 'failed' || result.status === 'dlq' ? result.status : 'completed',
-    );
+    this.#activeEventIds.add(replayId);
+    try {
+      await this.#eventStore?.save(replayEvent);
+      const result = await this.#processor.process(replayEvent, definition);
+      await this.#eventStore?.updateStatus(replayId, result.status);
+      // The original deferral has fired; any further deferral belongs to the new replay event.
+      await this.#eventStore?.updateStatus(
+        record.event.id,
+        result.status === 'failed' || result.status === 'dlq' ? result.status : 'completed',
+      );
+    } finally {
+      this.#activeEventIds.delete(replayId);
+    }
   }
 }
 

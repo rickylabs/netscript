@@ -1,6 +1,7 @@
 /** @module @netscript/plugin-triggers-core/domain */
 
 export {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
   DEFAULT_TRIGGER_BACKOFF_MULTIPLIER,
   DEFAULT_TRIGGER_CIRCUIT_BREAKER_COOLDOWN_MS,
   DEFAULT_TRIGGER_CIRCUIT_BREAKER_FAILURE_THRESHOLD,
@@ -11,6 +12,7 @@ export {
   DEFAULT_TRIGGER_INITIAL_DELAY_MS,
   DEFAULT_TRIGGER_MAX_ATTEMPTS,
   DEFAULT_TRIGGER_MAX_DELAY_MS,
+  DEFAULT_TRIGGER_RECOVERY_SWEEP_INTERVAL_MS,
   TRIGGER_DURABILITY_TIERS,
   TRIGGER_EVENT_STATUSES,
   TRIGGER_INGRESS_MAX_RESPONSE_MS,
@@ -37,7 +39,7 @@ export type {
   TriggersErrorCode,
 } from './constants.ts';
 export type { JobDefinition, JobId } from '@netscript/plugin-workers-core';
-export type { TriggersErrorOptions } from './errors.ts';
+export type { TriggerDeduplicatedErrorOptions, TriggersErrorOptions } from './errors.ts';
 export type { TriggerEventId, TriggerId, WebhookId } from './ids.ts';
 export type { CronExpression, ScheduledTriggerSpec } from './scheduled-spec.ts';
 export type {

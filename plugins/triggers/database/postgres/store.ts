@@ -10,13 +10,14 @@
 
 import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import type { PostgresDatabase } from 'drizzle-orm/postgres';
-import type {
-  TriggerEvent,
-  TriggerEventId,
-  TriggerEventStatus,
-  TriggerId,
-  TriggerKind,
-  TriggerPayload,
+import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
+  type TriggerEvent,
+  type TriggerEventId,
+  type TriggerEventStatus,
+  type TriggerId,
+  type TriggerKind,
+  type TriggerPayload,
 } from '@netscript/plugin-triggers-core/domain';
 import type {
   TriggerDlqEntry,
@@ -30,7 +31,7 @@ import type {
 } from '@netscript/plugin-triggers-core/ports';
 import { triggerDlq, triggerEvents, triggerIdempotency } from './schema.ts';
 
-const DEFAULT_ACTIVE_CLAIM_TTL_MS = 15 * 60_000;
+const DEFAULT_ACTIVE_CLAIM_TTL_MS = DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
 
 export {
   createRealtimeTriggerHandler,
@@ -65,7 +66,7 @@ export interface DrizzlePostgresTriggerDlq extends TriggerDlqPort {}
 
 /** Options configuring the PostgreSQL trigger idempotency store. */
 export interface DrizzlePostgresTriggerIdempotencyOptions {
-  /** Active claim lease TTL in milliseconds (default: 15 minutes). */
+  /** Active claim lease TTL in milliseconds (default: 3 seconds). */
   readonly activeClaimTtlMs?: number;
   /** Clock provider for expiry checks. */
   readonly now?: () => Date;
@@ -221,6 +222,8 @@ export function createDrizzlePostgresTriggerIdempotency(
   const nowFn = options.now ?? (() => new Date());
 
   return {
+    activeClaimTtlMs,
+
     async resolveKey(
       input: TriggerIdempotencyKeyInput,
     ): Promise<TriggerIdempotencyClaim & Readonly<{ alreadyCompleted?: boolean }>> {
@@ -303,6 +306,19 @@ export function createDrizzlePostgresTriggerIdempotency(
           .delete(triggerIdempotency)
           .where(and(eq(triggerIdempotency.key, key), eq(triggerIdempotency.state, 'claimed')));
       });
+    },
+
+    async renew(key: string): Promise<boolean> {
+      const now = nowFn();
+      const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
+      const updated = await space.execute((drizzleDb) =>
+        drizzleDb
+          .update(triggerIdempotency)
+          .set({ expiresAt, updatedAt: now })
+          .where(and(eq(triggerIdempotency.key, key), eq(triggerIdempotency.state, 'claimed')))
+          .returning({ key: triggerIdempotency.key })
+      );
+      return updated.length === 1;
     },
   };
 }

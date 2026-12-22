@@ -1,7 +1,10 @@
 import { assertEquals, assertRejects } from '@std/assert';
 import { MemoryKvAdapter } from '@netscript/kv';
 import { FakeTime } from 'jsr:@std/testing@^1/time';
-import { KvTriggerEventStore } from '@netscript/plugin-triggers-core/stores';
+import {
+  KvTriggerEventStore,
+  KvTriggerIdempotencyStore,
+} from '@netscript/plugin-triggers-core/stores';
 import { defineWebhook, enqueueJob } from '@netscript/plugin-triggers-core/builders';
 import { defineJob } from '@netscript/plugin-workers-core';
 import type { JobMessage } from '@netscript/plugin-workers-core/runtime';
@@ -184,6 +187,68 @@ Deno.test('runtime processor rejects a trigger disabled in the authoritative sta
     'Trigger stripe-payments is disabled.',
   );
   await processor.stop();
+});
+
+Deno.test('runtime processor reads TRIGGER_CONCURRENCY and recovers crashed pending events once leases expire', async () => {
+  await using kv = new MemoryKvAdapter();
+  const previousEnv = Deno.env.get('TRIGGER_CONCURRENCY');
+  Deno.env.set('TRIGGER_CONCURRENCY', '3');
+  try {
+    const eventStore = new KvTriggerEventStore({ kv, kvRetentionDays: 7 });
+    const crashedIdempotency = new KvTriggerIdempotencyStore({ kv, activeTtlMs: 80 });
+    const pendingEvents = Array.from({ length: 6 }, (_, index): TriggerEvent<'webhook'> => ({
+      ...webhookEvent(),
+      id: `evt_crash_${index}` as TriggerEventId,
+      idempotencyKey: `crash-key-${index}`,
+      status: 'pending',
+    }));
+    // Simulate a crashed process that saved 6 pending events and died holding active leases.
+    for (const event of pendingEvents) {
+      await eventStore.save(event);
+      const claimed = await crashedIdempotency.resolveKey({ event });
+      assertEquals(claimed.claimed, true);
+    }
+
+    let active = 0;
+    let maxActive = 0;
+    let handled = 0;
+    const definition = defineWebhook(
+      async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        active -= 1;
+        handled += 1;
+        return [];
+      },
+      { id: 'stripe-payments', path: '/webhooks/stripe', verifier: 'memory' },
+    );
+    const recoveredProcessor = await createRuntimeTriggerProcessor({
+      kv,
+      kvRetentionDays: 7,
+      eventStore,
+      definitions: [definition],
+      activeClaimTtlMs: 80,
+      recoverySweepIntervalMs: 40,
+    });
+    try {
+      const deadline = Date.now() + 2_000;
+      while (Date.now() < deadline) {
+        const current = await eventStore.list({ status: 'completed' });
+        if (current.length === pendingEvents.length) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assertEquals(handled, pendingEvents.length);
+      assertEquals(maxActive <= 3, true);
+      assertEquals((await eventStore.list({ status: 'completed' })).length, pendingEvents.length);
+      assertEquals((await eventStore.list({ status: 'pending' })).length, 0);
+    } finally {
+      await recoveredProcessor.stop();
+    }
+  } finally {
+    if (previousEnv === undefined) Deno.env.delete('TRIGGER_CONCURRENCY');
+    else Deno.env.set('TRIGGER_CONCURRENCY', previousEnv);
+  }
 });
 
 class MemoryIdempotency implements TriggerIdempotencyPort {
