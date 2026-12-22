@@ -6,7 +6,7 @@
  * The AppHost's Node package graph is isolated from the Deno workspace. Its runtime
  * dependencies follow the configured database engines the same way `aspire.config.json`
  * integration packages do: a container PostgreSQL resource carries a `<name>_auth`
- * credential readiness check that loads `pg` at evaluation time.
+ * credential readiness check that loads `drizzle-orm/postgres/client` at evaluation time.
  */
 
 import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
@@ -41,7 +41,9 @@ export function appHostRuntimeDependencies(
 ): Record<string, string> {
   return {
     ...APPHOST_BASE_DEPENDENCIES,
-    ...(dbEngines.includes('postgres') ? { pg: SCAFFOLD_VERSIONS.APPHOST_PG } : {}),
+    ...(dbEngines.includes('postgres')
+      ? { 'drizzle-orm': SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM }
+      : {}),
   };
 }
 

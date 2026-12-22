@@ -46,7 +46,8 @@ Deno.test('regenerating Aspire config declares pg in aspire/deno.json once a Pos
     const denoJson = JSON.parse(await Deno.readTextFile(join(root, 'aspire', 'deno.json')));
     assertEquals(denoJson.imports, {
       'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
-      pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+      'drizzle-orm/postgres/client':
+        `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
     });
   } finally {
     await Deno.remove(root, { recursive: true });

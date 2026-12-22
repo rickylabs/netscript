@@ -154,7 +154,8 @@ Deno.test('all emitted AppHost helpers compile cleanly against the real recorded
           catalog: workspaceConfig.catalog,
           imports: {
             zod: 'catalog:',
-            pg: 'catalog:',
+            'drizzle-orm/postgres/client':
+              `npm:drizzle-orm@${workspaceConfig.catalog['drizzle-orm']}/postgres/client`,
             'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
             '@netscript/aspire': new URL('mod.ts', aspirePackageRoot).href,
             '@netscript/aspire/config': new URL('config.ts', aspirePackageRoot).href,

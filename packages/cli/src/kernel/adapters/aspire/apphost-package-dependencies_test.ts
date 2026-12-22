@@ -35,8 +35,10 @@ Deno.test('AppHost dependency reconciliation updates aspire/deno.json and respec
     '/project/aspire/deno.json',
   );
   assertEquals(
-    JSON.parse(await fs.readFile('/project/aspire/deno.json')).imports.pg,
-    `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+    JSON.parse(await fs.readFile('/project/aspire/deno.json')).imports[
+      'drizzle-orm/postgres/client'
+    ],
+    `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
   );
   assertEquals(await reconcileAppHostPackageDependencies(fs, '/project/aspire', POSTGRES), null);
 });

@@ -2,7 +2,8 @@
  * @module templates/aspire/helpers/fake-postgres-server
  *
  * Minimal PostgreSQL v3 wire-protocol server for exercising the generated credential check
- * with the real `pg` client: startup, cleartext password authentication, one simple query.
+ * with the real `drizzle-orm/postgres/client`: startup, cleartext password authentication,
+ * and both simple (`Q`) and extended (`P`/`B`/`D`/`E`/`S`) queries.
  * It accepts every TCP connection, so a listener check against it is always Healthy — the
  * credential outcome is decided only by the configured login behaviour.
  */
@@ -30,6 +31,7 @@ export interface FakePostgresServer {
 }
 
 const PROTOCOL_VERSION_3 = 196_608
+const SSL_REQUEST_CODE = 80_877_103
 const AUTHENTICATION_OK = 0
 const AUTHENTICATION_CLEARTEXT_PASSWORD = 3
 const INT4_TYPE_OID = 23
@@ -71,11 +73,16 @@ function serveConnection(
   let startup: Record<string, string> | undefined
   socket.on('data', (chunk: Buffer) => {
     buffered = Buffer.concat([buffered, chunk])
-    if (!startup) {
+    while (!startup) {
       if (buffered.length < 4) return
       const length = buffered.readInt32BE(0)
       if (buffered.length < length) return
       const protocol = buffered.readInt32BE(4)
+      if (length === 8 && protocol === SSL_REQUEST_CODE) {
+        buffered = buffered.subarray(length)
+        socket.write(Buffer.from('N'))
+        continue
+      }
       startup = protocol === PROTOCOL_VERSION_3 ? readStartupParameters(buffered, length) : {}
       buffered = buffered.subarray(length)
       onStartup(socket, login, attempts, startup)
@@ -137,6 +144,35 @@ function onMessage(
       message('C', cstring('SELECT 1')),
       readyForQuery(),
     ]))
+    return
+  }
+  if (type === 'P') {
+    socket.write(message('1', Buffer.alloc(0)))
+    return
+  }
+  if (type === 'B') {
+    socket.write(message('2', Buffer.alloc(0)))
+    return
+  }
+  if (type === 'D') {
+    const targetKind = body.length > 0 ? String.fromCharCode(body[0]) : 'P'
+    socket.write(
+      targetKind === 'S'
+        ? Buffer.concat([message('t', Buffer.alloc(2)), rowDescription('?column?')])
+        : rowDescription('?column?'),
+    )
+    return
+  }
+  if (type === 'E') {
+    socket.write(Buffer.concat([dataRow('1'), message('C', cstring('SELECT 1'))]))
+    return
+  }
+  if (type === 'C') {
+    socket.write(message('3', Buffer.alloc(0)))
+    return
+  }
+  if (type === 'S') {
+    socket.write(readyForQuery())
     return
   }
   if (type === 'X') socket.end()

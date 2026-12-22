@@ -410,7 +410,8 @@ Deno.test('Postgres generation and inspection preserve authored AppHost dependen
       'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
       zod: 'catalog:',
       'left-pad': 'npm:left-pad@1.3.0',
-      pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+      'drizzle-orm/postgres/client':
+        `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
     });
     assertEquals(await Deno.readTextFile(settingsPath), authoredSettings);
     assertEquals((await inspect(root)).status, 'current');

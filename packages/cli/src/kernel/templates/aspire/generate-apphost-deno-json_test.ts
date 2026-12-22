@@ -25,7 +25,8 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
     net: 'node:net',
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     zod: 'catalog:',
-    pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+    'drizzle-orm/postgres/client':
+      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
   });
 
   const localMembersSqlite = JSON.parse(
@@ -35,6 +36,7 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
       packagesAsWorkspaceMembers: true,
     }),
   );
+  assert(!('drizzle-orm/postgres/client' in localMembersSqlite.imports));
   assert(!('pg' in localMembersSqlite.imports));
   assert(!('@netscript/aspire' in localMembersSqlite.imports));
 
@@ -52,7 +54,8 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
     net: 'node:net',
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     zod: 'catalog:',
-    pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+    'drizzle-orm/postgres/client':
+      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
     '@netscript/aspire': '../../../packages/aspire/mod.ts',
     '@netscript/aspire/config': '../../../packages/aspire/config.ts',
     '@netscript/aspire/constants': '../../../packages/aspire/constants.ts',
@@ -68,6 +71,7 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
       packagesAsWorkspaceMembers: false,
     }),
   );
+  assert(!('drizzle-orm/postgres/client' in externalLocalSqlite.imports));
   assert(!('pg' in externalLocalSqlite.imports));
   assertEquals(
     externalLocalSqlite.imports['@netscript/aspire/application'],
@@ -86,7 +90,8 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
     net: 'node:net',
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     zod: 'catalog:',
-    pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+    'drizzle-orm/postgres/client':
+      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
     '@netscript/aspire': JSR_SPECIFIERS.aspire,
   });
 
@@ -96,6 +101,7 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
       importMode: 'jsr',
     }),
   );
+  assert(!('drizzle-orm/postgres/client' in jsrSqlite.imports));
   assert(!('pg' in jsrSqlite.imports));
   assertEquals(jsrSqlite.imports['@netscript/aspire'], JSR_SPECIFIERS.aspire);
 });
@@ -119,7 +125,8 @@ Deno.test('reconcileAppHostDenoJson adds pg when needed, preserves user entries,
   assertEquals(parsed.imports, {
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     custom: 'npm:custom@1.0.0',
-    pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+    'drizzle-orm/postgres/client':
+      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
   });
 
   // Idempotent on second pass and never removes declared pg when engines change.

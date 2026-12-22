@@ -292,7 +292,8 @@ Deno.test('Aspire helper regeneration declares pg in aspire/deno.json for an exi
     assertEquals(JSON.parse(await fs.readFile(denoJsonPath)).imports, {
       'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
       'left-pad': 'npm:left-pad@1.3.0',
-      pg: `npm:pg@${SCAFFOLD_VERSIONS.APPHOST_PG}`,
+      'drizzle-orm/postgres/client':
+        `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
     });
 
     const again = await regenerateAspireHelpersWithDependencies(
