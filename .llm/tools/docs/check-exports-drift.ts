@@ -458,7 +458,7 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     symbolCoverage: {
       mode: 'complete',
       reason:
-        'The reference covers every symbol across the six PostgreSQL 18 Drizzle adapter entrypoints.',
+        'The reference covers every symbol across the seven PostgreSQL 18 Drizzle adapter entrypoints.',
     },
   },
   {
