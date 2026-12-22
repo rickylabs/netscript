@@ -1,0 +1,64 @@
+# RFC 0019 W7 Research — Multi-Engine Adapters & Cross-Dialect Promotion (`#2797`)
+
+- **Issue:** `#2797` (Part of `#2789`, Milestone `37` `"Drizzle v1 Database Architecture"`, supersedes `#2605`)
+- **Base Commit:** `origin/next` at `abb2b0e1317df8c4e5d199e1c52be540a19c88e9` (W0–W6 merged)
+- **Branch:** `feat/drizzle-w7-multi-engine`
+- **Date:** 2026-12-22
+
+## 1. Empirical Upstream & Environment Probes (Live on Deno 2.9.8 / Linux x86_64)
+
+Every upstream assumption was probed directly on this worktree before planning:
+
+| Probe | Result | Raw Evidence / Decision |
+| --- | --- | --- |
+| `drizzle-orm` npm dist-tags | `latest: 0.45.4`, `rc: 1.0.0-rc.6` | **`drizzle-orm@1.0.0` GA is not published yet.** Keep root catalog pinned at `1.0.0-rc.6`. |
+| MSSQL `RQBv2` (`probe-mssql-rqb.ts --orm 1.0.0`) | **Gated (`enabled: false`)** | `drizzle-orm@1.0.0` unavailable; per RFC 0019 §9 & W7 threshold, MSSQL `RQBv2` (`db.query.*`) remains refused with `DbError('db.capability.unsupported')` + fallback `QB/joins`. Native QB/joins, migrations, seed, `mssqlView`, and all 4 plugins (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`) ship first-class from day 1. |
+| PGlite (`@electric-sql/pglite@0.4.3` + `drizzle-orm@1.0.0-rc.6/postgres/pglite`) | **FAIL on `db.transaction(...)` (`TypeError: s is not a function`)** | `SELECT 1` succeeds, but `db.transaction(...)` throws `TypeError: s is not a function` at `@electric-sql/pglite/0.4.3/dist/chunk-HDIMFN25.js:513:30`. `0.6.4` is younger than Deno's `minimumDependencyAge` window (`2026-12-21`). Per RFC 0019 §9 & W7 threshold ("Enable RQBv2 and PGlite only with passing capability probes"), **PGlite remains gated** — no `packages/database-drizzle-pglite` package is created or registered in W7; requests fail closed with `DbError('db.capability.unsupported')`. |
+| `mysql2` + `drizzle-orm/mysql2` + `drizzle-orm/mysql-core` | **PASS** | `mysql2@^3.27.0` already in root `deno.json` catalog. `drizzle-orm/mysql2` exports `MySql2Database`, `drizzle`; `drizzle-orm/mysql-core` exports `mysqlTable`, `mysqlView`, `index`, `uniqueIndex`, etc. |
+| `mssql@12.8.9` + `drizzle-orm/node-mssql` + `drizzle-orm/mssql-core` | **PASS** | `mssql@12.8.9` (`latest`) loads cleanly in Deno 2.9.8 (`ConnectionPool`, `Transaction`, `Request`, `ISOLATION_LEVEL`). `drizzle-orm/node-mssql` exports `MsSqlDatabase`, `NodeMsSqlDatabase`, `drizzle`. `drizzle-orm/mssql-core` exports `mssqlSchema`, `mssqlTable`, `mssqlView`. |
+| `node:sqlite` + `drizzle-orm/node-sqlite` + `drizzle-orm/sqlite-core` | **PASS (LIVE)** | Zero external npm driver dependencies. `DatabaseSync(':memory:')` + `drizzle({ client })` + `sqliteTable` + `sqliteView` verified live in Deno 2.9.8. |
+| `@tursodatabase/database@0.8.4` + `drizzle-orm/tursodatabase/database` | **PASS (LIVE)** | Native N-API addon loads cleanly in Deno 2.9.8 on Linux x86_64. **Critical quirk caught:** `new Database(path)` requires explicit `await db.connect()` before executing SQL, and Drizzle's `drizzle(...)` lives at `drizzle-orm/tursodatabase/database` (NOT `drizzle-orm/tursodatabase`, which only exports `TursoDatabaseDatabase` / `construct`!). |
+| `@tursodatabase/sync@0.8.4` + `drizzle-orm/tursodatabase-sync` | **PASS (LOAD)** | Exports `Database`, `Transaction`, `connect`, `retryFetch`; `drizzle-orm/tursodatabase-sync` exports `TursoDatabaseSyncDatabase`, `drizzle`. |
+| `@tursodatabase/serverless@1.4.1` + `drizzle-orm/tursodatabase-serverless` | **PASS (LOAD)** | Pure-TS HTTP client (`Connection`, `Session`, `connect`); zero native FFI (`--allow-ffi` NOT required for Turso `External` mode). |
+| `@tursodatabase/database-wasm` | **REFUSED (RFC 0019 §9)** | Adapter explicitly rejects WASM driver/URLs at initialization with `DbError('db.capability.unsupported')`. |
+| `@better-auth/drizzle-adapter@1.7.31` | **Verified provider union `'pg' \| 'mysql' \| 'sqlite'`** | Native `drizzleAdapter` accepts `'pg' \| 'mysql' \| 'sqlite'` only. For `'mysql'` and `'sqlite'`/`'turso'`, `packages/auth-better-auth` bridges to genuine `drizzle-orm/mysql2` and `drizzle-orm/node-sqlite` instances dispatching through `space.execute(...)`. For `'mssql'`, Better Auth has no upstream Drizzle provider, so W7 supplies a conformance-tested Drizzle QB Better Auth adapter via `@better-auth/core/db/adapter` (`createAdapterFactory`) over `drizzle-orm/mssql-core` + `space.execute(...)`. |
+| Local DinD (`DOCKER_HOST=tcp://netscript-dind:2375`) | **Docker 28.5.2 x86_64 LIVE** | Local cached images include `mcr.microsoft.com/mssql/server:2022-latest`, `127.0.0.1:5000/n5ops/rfc0019-w0-{postgres,mysql,mssql,sqlite}:20261221`, enabling full local live matrix proofs against real PG 18, MySQL 8.x, SQL Server 2022, SQLite, and Turso. |
+
+## 2. Existing Codebase Surfaces & Extension Seams
+
+1. **`packages/database` (W1):**
+   - Already ships `DbCapabilities` (`dialect`, `schemas`, `rls`, `cdc`, `batchSingleRtt`, `pipeline`, `parallel`, `returning`, `skipLocked`, `effectDriver`, `embeddedSync`), `DbDialect = 'postgres' | 'mysql' | 'mssql' | 'turso' | 'sqlite' | 'pglite'`, `DbError`, `normalizePostgresConnectionString`, `normalizeMysqlConnectionString` (`@netscript/database/connection-strings/mysql`), and `normalizeMssqlConnectionString` (`@netscript/database/connection-strings/mssql`).
+2. **`packages/database-drizzle` (W2):**
+   - `define-space.ts` and `drizzle-schema.ts` **already** support `'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso'`, prefix scoping (`namespace = id + '__'`) for `mysql | sqlite | turso`, schema scoping (`namespace = id`) for `postgres | mssql`, `mysqlView`/`mssqlView`/`sqliteView` inspection, and PG-only refusal for `rls: { enabled: true }` / `extensions` / `adoptPublic`.
+   - **Gaps to close in W7 (100% backwards-compatible):**
+     - `src/application/migration-baseline.ts` currently restricts `dialect` to `'postgres'`, enforces `namespace === id`, and splits SQL with `splitPostgresSql`. Extend to support all 5 active dialects (`postgres`, `mysql`, `mssql`, `sqlite`, `turso`) with dialect-aware namespace validation (`id + '__'` for prefixed dialects, `id` for `postgres`/`mssql`), homogeneous-dialect target enforcement, non-PG `extensions`/`adoptPublic` refusal (`DbError('db.capability.unsupported')`), and dialect-aware SQL splitting (`splitSqlForDialect`, handling MySQL backticks/escapes, MSSQL `[...]` brackets + `GO` batch separators, and SQLite quoting). Note: existing `migration_test.ts` line 101 (`{ ...account, dialect: 'mysql' }`) continues to throw because `account.namespace` is `'users'`, not `'users__'`.
+     - `src/control-plane/emit.ts` (`SpaceEmission`): add optional `dialect?: SpaceDialect` (default `'postgres'`). When `dialect !== 'postgres'`, emit `dialect: '<dialect>'` into `space.generated.ts`, refuse `rls: true`, and validate SQL with `splitSqlForDialect(dialect, sql)`.
+     - `src/ports/kit-runner.ts` + `src/control-plane/stage.ts` + `src/control-plane/request.ts`: add optional `dialect?: 'postgresql' | 'mysql' | 'mssql' | 'sqlite' | 'turso'` on `KitRequest` (default `'postgresql'`), forwarding `schemaFilter` only for schema-scoped dialects (`postgresql`, `mssql`).
+3. **`packages/database-drizzle-postgres` (W3–W4 reference blueprint):**
+   - Archetype 2 layout: `mod.ts`, `src/{domain,ports,application,adapters,migrations,testing}/`.
+   - Each new adapter (`mysql`, `mssql`, `sqlite`, `turso`) mirrors this exact layered contract with strict `isolatedDeclarations: true`, `<= 20` public symbols per entrypoint, `<= 400` LOC per file, sanitized OTel telemetry, split hooks, lifetime-fenced transactions + `unwrapDrizzle`, `fromAspire`, `defineDatabase`, `defineAppDatabase`, `defineDbSpace`, `create<Dialect>MigrationPort`, and `/testing` helpers.
+4. **`packages/auth-better-auth` (W5):**
+   - `src/drizzle-bridge.ts` currently throws `db.capability.unsupported` for non-PG dialects in `toBetterAuthDrizzleConfig` and for `'mssql'` in `betterAuthProvider`.
+   - Extend to support:
+     - `'mysql'` via genuine `drizzle-orm/mysql2` bridged pool (`provider: 'mysql'`),
+     - `'sqlite'` and `'turso'` via genuine `drizzle-orm/node-sqlite` bridged client (`provider: 'sqlite'`),
+     - `'mssql'` via conformance-tested Drizzle QB Better Auth adapter (`src/mssql-drizzle-adapter.ts`) over `drizzle-orm/mssql-core` + `space.execute(...)`, keeping `'pglite'` refused with `DbError('db.capability.unsupported')`.
+5. **First-Party Plugins (`plugins/{auth,sagas,workers,triggers}`):**
+   - W5 delivered `./database/postgres` on all 4 plugins.
+   - W7 adds `./database/mysql`, `./database/mssql`, and `./database/sqlite` (shared by `sqlite` and `turso`) on all 4 plugins, each with `schema.ts`, `emission.ts`, `dto.ts`, `space.generated.ts`, `migrations.generated.ts`, `store.ts` (for `sagas`/`workers`/`triggers`), and `mod.ts`, plus multi-dialect `DatabaseSpaceContribution` declarations in each plugin's `src/adapter/plugin.ts`.
+   - Dialect-specific SQL/index guarantees per RFC 0019 §9:
+     - **Claims/Leases (`ns_sagas` outbox & `ns_workers` / `ns_triggers` idempotency):** PG/MySQL `FOR UPDATE SKIP LOCKED`; MSSQL `WITH (UPDLOCK, READPAST)` / lease; SQLite/Turso atomic lease column (`claim_token` + `claim_until` conditional `UPDATE ... WHERE (claim_until IS NULL OR claim_until <= ?) RETURNING ...`).
+     - **Portable `tags` (`ns_sagas`, `ns_workers`, `ns_triggers`):** PG `text[]` + GIN; MySQL `json` + MySQL 8 multi-valued index `(CAST(tags AS CHAR(64) ARRAY))` + `MEMBER OF` / `JSON_CONTAINS`; MSSQL `nvarchar(max)` CHECK `ISJSON(tags) = 1` + `OPENJSON` filtering; SQLite/Turso `text` CHECK `json_valid(tags)` + `json_each` filtering.
+   - `@netscript/plugin-streams/cdc` stays strictly PG-only (non-PG targets fail closed with `DbError('db.capability.unsupported')`).
+6. **Aspire 17 & CLI (`packages/aspire`, `packages/cli`):**
+   - `packages/aspire/src/domain/database-config.ts` already defines and validates `Postgres | Mssql | Mysql | Sqlite | Turso`, `Mode: Container | External | Local | Sync`, `SyncUrlEnv`, `AuthTokenEnv`, `Sync`, `AutoMigrate`, `AutoSeed`!
+   - `packages/cli/src/kernel/templates/aspire/helpers/register/register-infrastructure-database.ts`: unlock `Turso` (`Local`, `Sync`, `External`), `Sqlite` (`Local` + optional `AutoMigrate`), `Mysql` (`addMySql` + `.withRepl()` + `AutoMigrate` + role-scoped option), `Mssql` (`addSqlServer` + `2022-latest` + `.withRepl()` + `AutoMigrate` + role-scoped option). Keep `Studio: 'drizzle-studio'` refused per W0 gate.
+   - `packages/cli/src/kernel/templates/aspire/helpers/register/database-permissions.ts`: grant `--allow-ffi` for `Sqlite` and `Turso` (`Local` / `Sync`), and omit `--allow-ffi` for `Turso` `External` (pure-TS `@tursodatabase/serverless`).
+   - `packages/cli/src/kernel/domain/db-engine.ts` + `providers/turso.provider.ts`: add `'turso'` to `DbEngine` (Drizzle-only; legacy Prisma scaffolder refuses `'turso'` with `DbError('db.capability.unsupported')`).
+   - `packages/cli/src/kernel/adapters/database/drizzle/` & `templates/drizzle/`: extend `DrizzleScaffolder`, `generate-drizzle-*`, `plugin-emit-adapter.ts` (`postgres | mysql | mssql | sqlite`), `control-plane-adapter.ts`, `role-and-seed-adapter.ts`, and `db-group.ts` (adding **`netscript db sync [pull|push|status]`** for Turso `Mode: 'Sync'`, plus `db doctor` single-writer warning when `>1` writer service/processor binds a `Local` SQLite/Turso file target).
+7. **Doctrine, Census, Docs & CI Maintenance Surfaces:**
+   - Adding 4 new Archetype-2 packages increases Doctrine paths from `51` to **`55`**: update `docs/architecture/doctrine/06-archetypes.md`, `docs/architecture/doctrine/10-codebase-verdict-and-handoff.md`, `.llm/tools/fitness/check-doctrine_test.ts`, `.llm/tools/fitness/check-doctrine-docs_test.ts`.
+   - Add `mssql`, `@tursodatabase/database`, `@tursodatabase/sync`, `@tursodatabase/serverless` to root `deno.json` `catalog` + refresh root `deno.lock` and maintained reference locks (`deno task deps:check:reference-locks`).
+   - Register the 4 new packages in `packages/cli/src/kernel/constants/{jsr-specifiers,scaffold/scaffold-packages,scaffold/scaffold-workspace-packages,scaffold/scaffold-app-catalog}.ts` and `import-resolver.ts`.
+   - Add reference docs `docs/site/reference/database-drizzle-{mysql,mssql,turso,sqlite}/index.md`, register all 4 in `.llm/tools/docs/check-exports-drift.ts` (`mode: 'complete'`), document `db sync` in `docs/site/reference/cli/commands.md` (`EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT`: `130 -> 131`), and regenerate `agent-docs-prose.generated.ts`, `publish-assets.generated.ts`, `export-surface-corpus.generated.ts`, and `aspire-surface-manifest.tsv`.
+   - Add a multi-engine CI job (`drizzle-engine-matrix`) in `.github/workflows/command-postgres.yml` (with PG 18, MySQL 8.4, and SQL Server 2022 service containers + SQLite & Turso) executing `packages/cli/e2e/tests/drizzle-engine-matrix_test.ts` on hosted CI.
