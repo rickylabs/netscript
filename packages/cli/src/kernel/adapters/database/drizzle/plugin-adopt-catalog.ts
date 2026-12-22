@@ -20,15 +20,15 @@ export interface AdoptCheckProbe {
 /** Catalog entry for one first-party plugin space. */
 export interface PluginAdoptSpaceSpec {
   readonly spaceId: 'ns_auth' | 'ns_sagas' | 'ns_workers' | 'ns_triggers';
-  /** All tables owned by this space in W5 Drizzle (including W5-only tables). */
+  /** All tables owned by this space in Drizzle (including newly introduced Drizzle-only tables). */
   readonly tables: readonly string[];
   /** Legacy 0.0.x Prisma tables moved from `public` into `<spaceId>`. */
   readonly legacyTables: readonly string[];
-  /** W5-only tables created fresh via `CREATE TABLE IF NOT EXISTS`. */
+  /** Drizzle-only tables created fresh via `CREATE TABLE IF NOT EXISTS`. */
   readonly w5OnlyTables: readonly string[];
   /** Allowlisted legacy-only columns present in 0.0.x Prisma before reconciliation drops them. */
   readonly legacyOnlyColumns: Readonly<Record<string, readonly string[]>>;
-  /** W5 CHECK constraints verified against existing rows before mutation. */
+  /** Drizzle CHECK constraints verified against existing rows before mutation. */
   readonly checkProbes: readonly AdoptCheckProbe[];
   /** Canonical `0001_init` SQL matching `plugins/<plugin>/database/postgres/emission.ts`. */
   readonly initSql: string;
@@ -389,94 +389,124 @@ CREATE INDEX IF NOT EXISTS "trigger_dlq_failed_at_idx" ON "ns_triggers"."trigger
 `;
 
 /** Authoritative pure-data catalog for the four first-party plugin spaces (21 tables). */
-export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object.freeze([
-  Object.freeze({
-    spaceId: 'ns_auth',
-    tables: ['auth_users', 'auth_sessions', 'auth_accounts', 'auth_verifications'],
-    legacyTables: ['auth_users', 'auth_sessions', 'auth_accounts', 'auth_verifications'],
-    w5OnlyTables: [],
-    legacyOnlyColumns: {},
-    checkProbes: [],
-    initSql: NS_AUTH_INIT_SQL,
-  }),
-  Object.freeze({
-    spaceId: 'ns_sagas',
-    tables: [
-      'saga_runtime_state',
-      'saga_runtime_transition',
-      'saga_runtime_correlation',
-      'saga_runtime_command_applied_key',
-      'saga_instances',
-      'saga_definitions',
-      'saga_execution_history',
-      'netscript_command_outbox',
-    ],
-    legacyTables: [
-      'saga_runtime_state',
-      'saga_runtime_transition',
-      'saga_runtime_correlation',
-      'saga_runtime_command_applied_key',
-      'saga_instances',
-      'saga_definitions',
-      'saga_execution_history',
-      'netscript_command_outbox',
-    ],
-    w5OnlyTables: [],
-    legacyOnlyColumns: {},
-    checkProbes: [
-      {
-        table: 'saga_instances',
-        constraint: 'saga_instances_status_check',
-        violationWhere:
-          `"status" IS NULL OR "status" NOT IN ('pending', 'running', 'completed', 'failed', 'compensating', 'compensated', 'cancelled')`,
+export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
+  .freeze([
+    Object.freeze({
+      spaceId: 'ns_auth',
+      tables: [
+        'auth_users',
+        'auth_sessions',
+        'auth_accounts',
+        'auth_verifications',
+      ],
+      legacyTables: [
+        'auth_users',
+        'auth_sessions',
+        'auth_accounts',
+        'auth_verifications',
+      ],
+      w5OnlyTables: [],
+      legacyOnlyColumns: {},
+      checkProbes: [],
+      initSql: NS_AUTH_INIT_SQL,
+    }),
+    Object.freeze({
+      spaceId: 'ns_sagas',
+      tables: [
+        'saga_runtime_state',
+        'saga_runtime_transition',
+        'saga_runtime_correlation',
+        'saga_runtime_command_applied_key',
+        'saga_instances',
+        'saga_definitions',
+        'saga_execution_history',
+        'netscript_command_outbox',
+      ],
+      legacyTables: [
+        'saga_runtime_state',
+        'saga_runtime_transition',
+        'saga_runtime_correlation',
+        'saga_runtime_command_applied_key',
+        'saga_instances',
+        'saga_definitions',
+        'saga_execution_history',
+        'netscript_command_outbox',
+      ],
+      w5OnlyTables: [],
+      legacyOnlyColumns: {},
+      checkProbes: [
+        {
+          table: 'saga_instances',
+          constraint: 'saga_instances_status_check',
+          violationWhere:
+            `"status" IS NULL OR "status" NOT IN ('pending', 'running', 'completed', 'failed', 'compensating', 'compensated', 'cancelled')`,
+        },
+        {
+          table: 'netscript_command_outbox',
+          constraint: 'netscript_command_outbox_attempt_count_check',
+          violationWhere: `"attempt_count" < 0`,
+        },
+        {
+          table: 'netscript_command_outbox',
+          constraint: 'command_outbox_acceptance',
+          violationWhere:
+            `("acceptance_identity" IS NULL) <> ("accepted_at" IS NULL)`,
+        },
+        {
+          table: 'netscript_command_outbox',
+          constraint: 'command_outbox_lease',
+          violationWhere: `("claim_token" IS NULL) <> ("claim_until" IS NULL)`,
+        },
+      ],
+      initSql: NS_SAGAS_INIT_SQL,
+    }),
+    Object.freeze({
+      spaceId: 'ns_workers',
+      tables: [
+        'job_definitions',
+        'task_definitions',
+        'wrapper_types',
+        'job_execution_history',
+        'worker_idempotency',
+      ],
+      legacyTables: [
+        'job_definitions',
+        'task_definitions',
+        'wrapper_types',
+        'job_execution_history',
+      ],
+      w5OnlyTables: ['worker_idempotency'],
+      legacyOnlyColumns: {
+        job_execution_history: [
+          'worker_id',
+          'attempt',
+          'payload',
+          'correlation_id',
+          'archived_at',
+        ],
       },
-      {
-        table: 'netscript_command_outbox',
-        constraint: 'netscript_command_outbox_attempt_count_check',
-        violationWhere: `"attempt_count" < 0`,
-      },
-      {
-        table: 'netscript_command_outbox',
-        constraint: 'command_outbox_acceptance',
-        violationWhere: `("acceptance_identity" IS NULL) <> ("accepted_at" IS NULL)`,
-      },
-      {
-        table: 'netscript_command_outbox',
-        constraint: 'command_outbox_lease',
-        violationWhere: `("claim_token" IS NULL) <> ("claim_until" IS NULL)`,
-      },
-    ],
-    initSql: NS_SAGAS_INIT_SQL,
-  }),
-  Object.freeze({
-    spaceId: 'ns_workers',
-    tables: [
-      'job_definitions',
-      'task_definitions',
-      'wrapper_types',
-      'job_execution_history',
-      'worker_idempotency',
-    ],
-    legacyTables: ['job_definitions', 'task_definitions', 'wrapper_types', 'job_execution_history'],
-    w5OnlyTables: ['worker_idempotency'],
-    legacyOnlyColumns: {
-      job_execution_history: ['worker_id', 'attempt', 'payload', 'correlation_id', 'archived_at'],
-    },
-    checkProbes: [],
-    initSql: NS_WORKERS_INIT_SQL,
-  }),
-  Object.freeze({
-    spaceId: 'ns_triggers',
-    tables: ['trigger_events', 'trigger_definitions', 'trigger_idempotency', 'trigger_dlq'],
-    legacyTables: ['trigger_events', 'trigger_definitions'],
-    w5OnlyTables: ['trigger_idempotency', 'trigger_dlq'],
-    legacyOnlyColumns: {},
-    checkProbes: [],
-    initSql: NS_TRIGGERS_INIT_SQL,
-  }),
-]);
+      checkProbes: [],
+      initSql: NS_WORKERS_INIT_SQL,
+    }),
+    Object.freeze({
+      spaceId: 'ns_triggers',
+      tables: [
+        'trigger_events',
+        'trigger_definitions',
+        'trigger_idempotency',
+        'trigger_dlq',
+      ],
+      legacyTables: ['trigger_events', 'trigger_definitions'],
+      w5OnlyTables: ['trigger_idempotency', 'trigger_dlq'],
+      legacyOnlyColumns: {},
+      checkProbes: [],
+      initSql: NS_TRIGGERS_INIT_SQL,
+    }),
+  ]);
 
 /** Look up a plugin space spec by space id. */
-export function findPluginAdoptSpace(spaceId: string): PluginAdoptSpaceSpec | undefined {
+export function findPluginAdoptSpace(
+  spaceId: string,
+): PluginAdoptSpaceSpec | undefined {
   return PLUGIN_ADOPT_CATALOG.find((entry) => entry.spaceId === spaceId);
 }

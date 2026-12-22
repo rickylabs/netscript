@@ -31,11 +31,17 @@ export function normalizeFastSql(sql: string): string {
 export async function fastMigrationDigest(sql: string): Promise<string> {
   const bytes = ENCODER.encode(normalizeFastSql(sql));
   const buffer = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(
+    new Uint8Array(buffer),
+    (b) => b.toString(16).padStart(2, '0'),
+  ).join('');
 }
 
 /** Extract the first capture group from a regex match. */
-export function extractQuotedString(source: string, pattern: RegExp): string | undefined {
+export function extractQuotedString(
+  source: string,
+  pattern: RegExp,
+): string | undefined {
   return pattern.exec(source)?.[1];
 }
 
@@ -97,9 +103,30 @@ export function parseMigrationsModule(source: string): ParsedMigrationEntry[] {
 }
 
 /** Extract table -> column names structurally from Drizzle `schema.ts`. */
-export function parseDrizzleSchemaTables(source: string): Map<string, Set<string>> {
+export function parseDrizzleSchemaTables(
+  source: string,
+): Map<string, Set<string>> {
+  const enumBuilders: string[] = [];
+  for (
+    const m of source.matchAll(
+      /(?:export\s+)?const\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:pgEnum|\w+\.enum)\s*\(/g,
+    )
+  ) {
+    enumBuilders.push(m[1]);
+  }
+  const builtIns =
+    'serial|bigserial|smallserial|integer|bigint|smallint|varchar|text|char|boolean|timestamp|timestamptz|date|numeric|decimal|real|doublePrecision|uuid|jsonb|json|bytea';
+  const builderPattern = enumBuilders.length > 0
+    ? `${builtIns}|${enumBuilders.join('|')}`
+    : builtIns;
+  const colRe = new RegExp(
+    `\\b(?:${builderPattern})\\s*\\(\\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]`,
+    'g',
+  );
+
   const tables = new Map<string, Set<string>>();
-  const tableStartRe = /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
+  const tableStartRe =
+    /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = tableStartRe.exec(source)) !== null) {
     const tableName = match[1];
@@ -113,8 +140,6 @@ export function parseDrizzleSchemaTables(source: string): Map<string, Set<string
     }
     const body = source.slice(bodyStart, Math.max(bodyStart, pos - 1));
     const cols = new Set<string>();
-    const colRe =
-      /\b(?:serial|bigserial|smallserial|integer|bigint|smallint|varchar|text|char|boolean|timestamp|timestamptz|date|numeric|decimal|real|doublePrecision|uuid|jsonb|json|bytea)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/g;
     for (const colMatch of body.matchAll(colRe)) {
       cols.add(colMatch[1]);
     }
@@ -139,7 +164,9 @@ export function findReferencedSchemas(
     }
   }
   for (
-    const m of schemaSource.matchAll(/from\s+['"]\.\.\/([a-zA-Z_][a-zA-Z0-9_]*)\/schema\.ts['"]/g)
+    const m of schemaSource.matchAll(
+      /from\s+['"]\.\.\/([a-zA-Z_][a-zA-Z0-9_]*)\/schema\.ts['"]/g,
+    )
   ) {
     refs.add(m[1]);
   }
@@ -148,7 +175,10 @@ export function findReferencedSchemas(
 
 /** Detect cycles and missing dependencies in a space `dependsOn` graph. */
 export function detectDependencyCycles(
-  spaces: readonly { readonly id: string; readonly dependsOn: readonly string[] }[],
+  spaces: readonly {
+    readonly id: string;
+    readonly dependsOn: readonly string[];
+  }[],
 ): DependencyGraphFinding[] {
   const findings: DependencyGraphFinding[] = [];
   const byId = new Map(spaces.map((s) => [s.id, s]));

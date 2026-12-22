@@ -1,0 +1,1100 @@
+/**
+ * Live PostgreSQL 18.6 acceptance suite for RFC 0019 W6 (`#2796`).
+ *
+ * Skips cleanly when `DRIZZLE_POSTGRES_URL` is unset. When set (e.g. DinD or
+ * `.github/workflows/command-postgres.yml` `drizzle-postgres-18`), creates isolated
+ * scratch databases inside the target PostgreSQL 18 instance and drops them in
+ * `finally` so sibling test files remain untouched.
+ */
+
+import { assert, assertEquals, assertMatch } from '@std/assert';
+import { join, resolve } from '@std/path';
+import { sql } from 'drizzle-orm';
+import {
+  defineDatabase,
+  defineDbSpace,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
+import { generateDrizzleAppSpaceBundle } from '../src/kernel/templates/drizzle/generate-drizzle-workspace.ts';
+import { generateDrizzleConfig } from '../src/kernel/templates/drizzle/generate-drizzle-config.ts';
+import { adoptPrismaDatabase } from '../src/kernel/application/database/adopt-prisma-database.ts';
+import {
+  executeAdoptSpaces,
+  performAdoptWorkspaceCutover,
+  preflightAdoptDatabase,
+} from '../src/kernel/adapters/database/drizzle/adopt-reconciler.ts';
+import { runWorkspaceSeed } from '../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
+
+const BASE_PG_URL = Deno.env.get('DRIZZLE_POSTGRES_URL');
+const REPO_ROOT = resolve(new URL('../../..', import.meta.url).pathname);
+const CLI_BIN = join(REPO_ROOT, 'packages', 'cli', 'bin', 'netscript.ts');
+
+interface CliRunResult {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly durationMs: number;
+}
+
+async function runCli(
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = {},
+): Promise<CliRunResult> {
+  const mergedEnv: Record<string, string> = {};
+  for (const [k, v] of Object.entries(Deno.env.toObject())) {
+    mergedEnv[k] = v;
+  }
+  for (const [k, v] of Object.entries(env)) {
+    if (v === undefined) delete mergedEnv[k];
+    else mergedEnv[k] = v;
+  }
+  const started = performance.now();
+  const out = await new Deno.Command(Deno.execPath(), {
+    args: ['run', '--allow-all', '--unstable-kv', CLI_BIN, ...args],
+    env: mergedEnv,
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  return {
+    code: out.code,
+    stdout: new TextDecoder().decode(out.stdout),
+    stderr: new TextDecoder().decode(out.stderr),
+    durationMs: performance.now() - started,
+  };
+}
+
+function parseSingleJsonStdout(
+  result: CliRunResult,
+  label: string,
+): Record<string, unknown> {
+  const trimmed = result.stdout.trim();
+  assert(
+    trimmed.startsWith('{') && trimmed.endsWith('}'),
+    `${label}: expected single JSON object on stdout, got: ${
+      JSON.stringify(trimmed)
+    } (stderr: ${result.stderr})`,
+  );
+  return JSON.parse(trimmed) as Record<string, unknown>;
+}
+
+function withDatabaseName(baseUrl: string, dbName: string): string {
+  const parsed = new URL(baseUrl);
+  parsed.pathname = `/${dbName}`;
+  return parsed.toString();
+}
+
+async function withScratchDatabase(
+  baseUrl: string,
+  prefix: string,
+  fn: (dbUrl: string, dbName: string) => Promise<void>,
+): Promise<void> {
+  const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  const dbName = `${prefix}_${suffix}`;
+  const adminSpace = defineDbSpace('ns_test_admin', {
+    schema: {},
+    migrations: [],
+    rls: { enabled: false },
+  });
+  const admin = await defineDatabase({
+    targets: { admin: postgres({ connection: baseUrl, max: 1 }) },
+    spaces: { admin: [adminSpace] },
+  }).connect();
+  try {
+    await admin.spaces.ns_test_admin!.execute(async (d) => {
+      await d.execute(sql.raw(`CREATE DATABASE "${dbName}"`));
+    });
+    try {
+      await fn(withDatabaseName(baseUrl, dbName), dbName);
+    } finally {
+      await admin.spaces.ns_test_admin!.execute(async (d) => {
+        await d.execute(
+          sql.raw(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`),
+        );
+      });
+    }
+  } finally {
+    await admin.close();
+  }
+}
+
+/** Exact 0.0.x legacy Prisma PostgreSQL DDL for all 18 first-party plugin tables in `public`. */
+const LEGACY_PRISMA_PLUGIN_DDL: readonly string[] = [
+  // Auth (4 legacy tables, timestamp(3) without time zone)
+  `CREATE TABLE "public"."auth_users" (
+    "id" varchar(191) PRIMARY KEY NOT NULL,
+    "name" varchar(255) NOT NULL,
+    "email" varchar(320) NOT NULL UNIQUE,
+    "email_verified" boolean DEFAULT false NOT NULL,
+    "image" text,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."auth_sessions" (
+    "id" varchar(191) PRIMARY KEY NOT NULL,
+    "expires_at" timestamp(3) without time zone NOT NULL,
+    "token" varchar(191) NOT NULL UNIQUE,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL,
+    "ip_address" varchar(255),
+    "user_agent" text,
+    "user_id" varchar(191) NOT NULL REFERENCES "public"."auth_users"("id") ON DELETE CASCADE
+  )`,
+  `CREATE TABLE "public"."auth_accounts" (
+    "id" varchar(191) PRIMARY KEY NOT NULL,
+    "account_id" varchar(191) NOT NULL,
+    "provider_id" varchar(191) NOT NULL,
+    "user_id" varchar(191) NOT NULL REFERENCES "public"."auth_users"("id") ON DELETE CASCADE,
+    "access_token" text,
+    "refresh_token" text,
+    "id_token" text,
+    "access_token_expires_at" timestamp(3) without time zone,
+    "refresh_token_expires_at" timestamp(3) without time zone,
+    "scope" text,
+    "password" text,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."auth_verifications" (
+    "id" varchar(191) PRIMARY KEY NOT NULL,
+    "identifier" varchar(255) NOT NULL,
+    "value" text NOT NULL,
+    "expires_at" timestamp(3) without time zone NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+
+  // Sagas (8 legacy tables, timestamp(3), nullable tags, no CHECK constraints yet)
+  `CREATE TABLE "public"."saga_runtime_state" (
+    "instance_id" varchar(200) PRIMARY KEY NOT NULL,
+    "saga_id" varchar(100) NOT NULL,
+    "version" integer NOT NULL,
+    "envelope" jsonb NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."saga_runtime_transition" (
+    "instance_id" varchar(200) NOT NULL,
+    "version" integer NOT NULL,
+    "record" jsonb NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    PRIMARY KEY ("instance_id", "version")
+  )`,
+  `CREATE TABLE "public"."saga_runtime_correlation" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "saga_id" varchar(100) NOT NULL,
+    "correlation_key" varchar(200) NOT NULL,
+    "instance_id" varchar(200) NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."saga_runtime_command_applied_key" (
+    "instance_id" varchar(200) NOT NULL,
+    "key_hash" varchar(64) NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    PRIMARY KEY ("instance_id", "key_hash")
+  )`,
+  `CREATE TABLE "public"."saga_instances" (
+    "id" varchar(100) NOT NULL,
+    "saga_name" varchar(100) NOT NULL,
+    "correlation_id" varchar(100) NOT NULL,
+    "version" integer DEFAULT 1 NOT NULL,
+    "status" varchar(20) DEFAULT 'running' NOT NULL,
+    "is_completed" boolean DEFAULT false NOT NULL,
+    "state" jsonb NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL,
+    PRIMARY KEY ("saga_name", "id")
+  )`,
+  `CREATE TABLE "public"."saga_definitions" (
+    "name" varchar(100) PRIMARY KEY NOT NULL,
+    "display_name" varchar(255) NOT NULL,
+    "description" text,
+    "group_name" varchar(100),
+    "source" varchar(20) DEFAULT 'code' NOT NULL,
+    "plugin_id" varchar(100),
+    "handled_types" jsonb,
+    "initial_state" jsonb,
+    "enabled" boolean DEFAULT true NOT NULL,
+    "tags" text[],
+    "metadata" jsonb,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."saga_execution_history" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "saga_name" varchar(100) NOT NULL,
+    "saga_id" varchar(100) NOT NULL,
+    "correlation_id" varchar(100) NOT NULL,
+    "message_type" varchar(100) NOT NULL,
+    "message_id" varchar(100),
+    "previous_state" jsonb,
+    "new_state" jsonb NOT NULL,
+    "outcome" varchar(20) NOT NULL,
+    "error" text,
+    "duration" integer,
+    "transition_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+  )`,
+  `CREATE TABLE "public"."netscript_command_outbox" (
+    "id" text PRIMARY KEY NOT NULL,
+    "execution_id" text NOT NULL,
+    "command_name" text NOT NULL,
+    "command_version" integer NOT NULL,
+    "destination" text NOT NULL,
+    "topic" text NOT NULL,
+    "payload_json" text NOT NULL,
+    "dedupe_key" text NOT NULL,
+    "correlation_id" text NOT NULL,
+    "traceparent" text,
+    "tracestate" text,
+    "available_at" timestamptz(3) NOT NULL,
+    "attempt_count" integer DEFAULT 0 NOT NULL,
+    "claim_token" text,
+    "claim_until" timestamptz(3),
+    "published_at" timestamptz(3),
+    "terminal_at" timestamptz(3),
+    "last_failure" text,
+    "acceptance_identity" varchar(256),
+    "accepted_at" timestamptz(3)
+  )`,
+
+  // Workers (4 legacy tables; job_definitions omits topic/priority/persist/retention;
+  // job_execution_history has uuid PK + 5 legacy cols instead of topic/concept/record;
+  // worker_idempotency absent)
+  `CREATE TABLE "public"."job_definitions" (
+    "id" varchar(100) PRIMARY KEY NOT NULL,
+    "name" varchar(255) NOT NULL,
+    "description" text,
+    "source" varchar(20) DEFAULT 'database' NOT NULL,
+    "plugin_id" varchar(100),
+    "execution_type" varchar(20) DEFAULT 'deno' NOT NULL,
+    "entrypoint" varchar(500),
+    "source_url" varchar(1000),
+    "import_map_url" varchar(1000),
+    "allowed_import_hosts" jsonb,
+    "task_id" varchar(100),
+    "task_type" varchar(20),
+    "wrapper_type" varchar(50),
+    "wrapper_config" jsonb,
+    "schedule" varchar(100),
+    "timezone" varchar(50) DEFAULT 'UTC' NOT NULL,
+    "timeout" integer DEFAULT 300000 NOT NULL,
+    "max_retries" integer DEFAULT 3 NOT NULL,
+    "retry_delay" integer DEFAULT 1000 NOT NULL,
+    "max_concurrency" integer DEFAULT 1 NOT NULL,
+    "enabled" boolean DEFAULT true NOT NULL,
+    "permissions" jsonb,
+    "tags" text[],
+    "metadata" jsonb,
+    "signature" jsonb,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."task_definitions" (
+    "id" varchar(100) PRIMARY KEY NOT NULL,
+    "name" varchar(255) NOT NULL,
+    "description" text,
+    "type" varchar(20) NOT NULL,
+    "source" varchar(20) DEFAULT 'local' NOT NULL,
+    "entrypoint" varchar(500) NOT NULL,
+    "source_url" varchar(1000),
+    "import_map_url" varchar(1000),
+    "args" jsonb,
+    "cwd" varchar(500),
+    "env" jsonb,
+    "timeout" integer DEFAULT 300000 NOT NULL,
+    "permissions" jsonb,
+    "plugin_id" varchar(100),
+    "inline_script" text,
+    "runtime_config" jsonb,
+    "tags" text[],
+    "metadata" jsonb,
+    "job_id" varchar(100) REFERENCES "public"."job_definitions"("id") ON DELETE SET NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."wrapper_types" (
+    "type" varchar(50) PRIMARY KEY NOT NULL,
+    "name" varchar(255) NOT NULL,
+    "description" text,
+    "entrypoint" varchar(500),
+    "plugin_id" varchar(100),
+    "built_in" boolean DEFAULT false NOT NULL,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."job_execution_history" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "job_id" varchar(100) NOT NULL,
+    "status" varchar(20) NOT NULL,
+    "triggered_by" varchar(20) NOT NULL,
+    "triggered_at" timestamp(3) without time zone NOT NULL,
+    "started_at" timestamp(3) without time zone,
+    "completed_at" timestamp(3) without time zone,
+    "exit_code" integer,
+    "duration" integer,
+    "error" text,
+    "result" jsonb,
+    "worker_id" varchar(100),
+    "attempt" integer DEFAULT 0 NOT NULL,
+    "payload" jsonb,
+    "correlation_id" varchar(100),
+    "archived_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+  )`,
+
+  // Triggers (2 legacy tables; trigger_events has uuid PK + omits 7 W5 cols;
+  // trigger_idempotency & trigger_dlq absent)
+  `CREATE TABLE "public"."trigger_events" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "trigger_id" varchar(100) NOT NULL,
+    "trigger_type" varchar(50) NOT NULL,
+    "status" varchar(20) NOT NULL,
+    "payload" jsonb,
+    "content_hash" varchar(64),
+    "action_results" jsonb,
+    "error" text,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+  `CREATE TABLE "public"."trigger_definitions" (
+    "id" varchar(100) PRIMARY KEY NOT NULL,
+    "name" varchar(255) NOT NULL,
+    "description" text,
+    "type" varchar(50) NOT NULL,
+    "enabled" boolean DEFAULT true NOT NULL,
+    "topic" varchar(100) DEFAULT 'default' NOT NULL,
+    "tags" text[],
+    "source" varchar(20) DEFAULT 'code' NOT NULL,
+    "config" jsonb,
+    "metadata" jsonb,
+    "created_at" timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "updated_at" timestamp(3) without time zone NOT NULL
+  )`,
+];
+
+Deno.test({
+  name:
+    'W6 live PG 18: CLI verb lifecycle, live drift exit 4, AutoSeed matrix, role provisioning, doctor, dto-emit, and plugin db emit',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    await withScratchDatabase(BASE_PG_URL!, 'w6_verbs', async (dbUrl) => {
+      const root = await Deno.makeTempDir({ prefix: 'w6-live-verbs-' });
+      try {
+        await Deno.writeTextFile(
+          join(root, 'appsettings.json'),
+          JSON.stringify(
+            {
+              NetScript: {
+                Name: 'live-verbs',
+                Version: '1.0.0',
+                PrimaryDatabase: 'main',
+                Databases: {
+                  main: {
+                    Enabled: true,
+                    Engine: 'Postgres',
+                    Mode: 'Container',
+                    DatabaseName: 'live-verbs-db',
+                    AutoMigrate: 'on-start',
+                    AutoSeed: 'on-empty',
+                    RoleScoped: true,
+                  },
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        );
+        const appBundle = await generateDrizzleAppSpaceBundle({
+          modelName: 'Order',
+        });
+        const wsDir = join(root, 'database', 'postgres');
+        const appDir = join(wsDir, 'spaces', 'app');
+        await Deno.mkdir(appDir, { recursive: true });
+        await Deno.writeTextFile(
+          join(wsDir, 'drizzle.config.ts'),
+          generateDrizzleConfig({ configKey: 'main' }),
+        );
+        await Deno.writeTextFile(join(appDir, 'schema.ts'), appBundle.schemaTs);
+        await Deno.writeTextFile(join(appDir, 'dto.ts'), appBundle.dtoTs);
+        await Deno.writeTextFile(join(appDir, 'space.ts'), appBundle.spaceTs);
+        await Deno.writeTextFile(
+          join(appDir, 'migrations.generated.ts'),
+          appBundle.migrationsTs,
+        );
+        await Deno.writeTextFile(
+          join(appDir, 'snapshot.json'),
+          appBundle.snapshotJson,
+        );
+
+        // 1. db plan -> exit 0, pending 0001_init
+        const planRes = await runCli([
+          'db',
+          'plan',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(planRes.code, 0, planRes.stderr);
+        const planJson = parseSingleJsonStdout(planRes, 'db plan');
+        assertEquals(planJson.ok, true);
+
+        // 2. db migrate -> exit 0, applies app space, provisions scoped runtime role, runs AutoSeed (dev)
+        const rtPass = 'w6_runtime_pass_secret_123';
+        const migrateRes = await runCli(
+          ['db', 'migrate', '--project-root', root, '--url', dbUrl, '--json'],
+          {
+            CI: undefined,
+            NETSCRIPT_ENV: 'development',
+            NETSCRIPT_DB_RUNTIME_PASSWORD: rtPass,
+          },
+        );
+        assertEquals(migrateRes.code, 0, migrateRes.stderr);
+        const migrateJson = parseSingleJsonStdout(migrateRes, 'db migrate');
+        assertEquals(migrateJson.ok, true);
+
+        // Verify scoped runtime role can authenticate and read seeded rows in app.orders
+        const rtUrl = new URL(dbUrl);
+        rtUrl.username = 'netscript_tenant_runtime';
+        rtUrl.password = rtPass;
+        const rtSpace = defineDbSpace('app', {
+          schema: {},
+          migrations: [],
+          rls: { enabled: false },
+        });
+        const rtHandle = await defineDatabase({
+          targets: { main: postgres({ connection: rtUrl.toString(), max: 1 }) },
+          spaces: { main: [rtSpace] },
+        }).connect();
+        try {
+          await rtHandle.spaces.app!.execute(async (d) => {
+            const countRes = await d.execute(
+              sql`SELECT count(*)::int AS cnt FROM "app"."orders"`,
+            );
+            assertEquals(
+              Number((countRes.rows[0] as { cnt?: number })?.cnt ?? 0),
+              3,
+            );
+          });
+        } finally {
+          await rtHandle.close();
+        }
+
+        // 3. AutoSeed CI / production / idempotency matrix
+        const secondSeed = await runWorkspaceSeed({
+          target: 'main',
+          ownerUrl: dbUrl,
+          tableName: 'orders',
+          mode: 'on-empty',
+          env: { CI: '', NETSCRIPT_ENV: 'development' },
+        });
+        assertEquals(secondSeed, {
+          seeded: false,
+          skippedReason: 'already_seeded',
+          insertedRows: 0,
+        });
+
+        const ciSeed = await runWorkspaceSeed({
+          target: 'main',
+          ownerUrl: dbUrl,
+          tableName: 'orders',
+          mode: 'on-empty',
+          env: { CI: 'true', NETSCRIPT_ENV: 'development' },
+        });
+        assertEquals(ciSeed, {
+          seeded: false,
+          skippedReason: 'ci',
+          insertedRows: 0,
+        });
+
+        const prodSeed = await runWorkspaceSeed({
+          target: 'main',
+          ownerUrl: dbUrl,
+          tableName: 'orders',
+          mode: 'on-empty',
+          env: { CI: '', NETSCRIPT_ENV: 'production' },
+        });
+        assertEquals(prodSeed, {
+          seeded: false,
+          skippedReason: 'production',
+          insertedRows: 0,
+        });
+
+        // 4. db status & db check --live -> exit 0
+        const statusRes = await runCli([
+          'db',
+          'status',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(statusRes.code, 0, statusRes.stderr);
+        parseSingleJsonStdout(statusRes, 'db status');
+
+        const liveClean = await runCli([
+          'db',
+          'check',
+          '--live',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(
+          liveClean.code,
+          0,
+          `${liveClean.stdout} ${liveClean.stderr}`,
+        );
+        const liveCleanJson = parseSingleJsonStdout(
+          liveClean,
+          'db check --live clean',
+        );
+        assertEquals(liveCleanJson.ok, true);
+
+        // 5. Mutate live schema directly -> db check --live MUST exit 4 with changedSpaces: ['app']
+        const adminSpace = defineDbSpace('app', {
+          schema: {},
+          migrations: [],
+          rls: { enabled: false },
+        });
+        const ownerHandle = await defineDatabase({
+          targets: { main: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { main: [adminSpace] },
+        }).connect();
+        try {
+          await ownerHandle.spaces.app!.execute(async (d) => {
+            await d.execute(
+              sql.raw(`ALTER TABLE "app"."orders" DROP COLUMN "status"`),
+            );
+          });
+        } finally {
+          await ownerHandle.close();
+        }
+
+        const liveDrift = await runCli([
+          'db',
+          'check',
+          '--live',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(
+          liveDrift.code,
+          4,
+          `Expected exit 4 on live drift, got ${liveDrift.code}: ${liveDrift.stdout}`,
+        );
+        const liveDriftJson = parseSingleJsonStdout(
+          liveDrift,
+          'db check --live drift',
+        );
+        assertEquals(liveDriftJson.ok, false);
+        assertEquals(
+          (liveDriftJson.data as { changedSpaces?: string[] }).changedSpaces,
+          ['app'],
+        );
+
+        // 6. db reset -> exit 0 and restores clean catalog
+        const resetRes = await runCli([
+          'db',
+          'reset',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(resetRes.code, 0, resetRes.stderr);
+        parseSingleJsonStdout(resetRes, 'db reset');
+
+        const afterReset = await runCli([
+          'db',
+          'check',
+          '--live',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(afterReset.code, 0, afterReset.stdout);
+
+        // 7. db doctor -> exit 0, PG 18 + runtime role NOSUPERUSER NOBYPASSRLS verified
+        const doctorRes = await runCli([
+          'db',
+          'doctor',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--json',
+        ]);
+        assertEquals(
+          doctorRes.code,
+          0,
+          `${doctorRes.stdout} ${doctorRes.stderr}`,
+        );
+        const doctorJson = parseSingleJsonStdout(doctorRes, 'db doctor');
+        const doctorData = doctorJson.data as {
+          pg18Compatible: boolean;
+          runtimeRolePresent: boolean;
+          runtimeRoleNoBypassRls: boolean;
+        };
+        assertEquals(doctorData.pg18Compatible, true);
+        assertEquals(doctorData.runtimeRolePresent, true);
+        assertEquals(doctorData.runtimeRoleNoBypassRls, true);
+
+        // 8. db dto-emit -> exit 0, pure-Zod dto.ts with zero drizzle-orm imports
+        const dtoRes = await runCli([
+          'db',
+          'dto-emit',
+          '--project-root',
+          root,
+          '--json',
+        ]);
+        assertEquals(dtoRes.code, 0, dtoRes.stderr);
+        parseSingleJsonStdout(dtoRes, 'db dto-emit');
+        const dtoSource = await Deno.readTextFile(
+          join(root, 'database', 'postgres', 'spaces', 'app', 'dto.ts'),
+        );
+        assertEquals(dtoSource.includes('drizzle-orm'), false);
+        assertMatch(dtoSource, /z\.strictObject/);
+
+        // 9. db push refuses CI=true with exit 2 (db.policy.denied)
+        const pushCi = await runCli(
+          ['db', 'push', '--project-root', root, '--url', dbUrl, '--json'],
+          { CI: 'true', NETSCRIPT_ENV: 'development' },
+        );
+        assertEquals(
+          pushCi.code,
+          2,
+          `Expected exit 2 for db push under CI=true, got ${pushCi.code}`,
+        );
+        const pushCiJson = parseSingleJsonStdout(pushCi, 'db push CI refusal');
+        assertEquals(pushCiJson.code, 'db.policy.denied');
+
+        // 10. plugin db emit --verify across all 4 first-party plugins -> exit 0
+        for (const pluginName of ['auth', 'sagas', 'workers', 'triggers']) {
+          const emitRes = await runCli([
+            'plugin',
+            'db',
+            'emit',
+            '--verify',
+            '--plugin',
+            join(REPO_ROOT, 'plugins', pluginName),
+            '--json',
+          ]);
+          assertEquals(
+            emitRes.code,
+            0,
+            `plugin ${pluginName}: ${emitRes.stdout} ${emitRes.stderr}`,
+          );
+          const emitJson = parseSingleJsonStdout(
+            emitRes,
+            `plugin db emit ${pluginName}`,
+          );
+          assertEquals(emitJson.ok, true);
+        }
+      } finally {
+        await Deno.remove(root, { recursive: true });
+      }
+    });
+  },
+});
+
+Deno.test({
+  name:
+    'W6 live PG 18: real 0.0.x Prisma -> W5 Drizzle db adopt (CHECK preflight, interactive decline, column-exact reconciliation, matchesCatalog parity, idempotent resume)',
+  ignore: !BASE_PG_URL,
+  async fn() {
+    await withScratchDatabase(BASE_PG_URL!, 'w6_adopt', async (dbUrl) => {
+      const root = await Deno.makeTempDir({ prefix: 'w6-live-adopt-' });
+      const pubSpace = defineDbSpace('ns_test_adopt', {
+        schema: {},
+        migrations: [],
+        rls: { enabled: false },
+      });
+      try {
+        // Prepare legacy Prisma workspace files + appsettings.json
+        await Deno.mkdir(join(root, 'database', 'postgres', 'schema'), {
+          recursive: true,
+        });
+        await Deno.writeTextFile(
+          join(root, 'appsettings.json'),
+          JSON.stringify(
+            {
+              NetScript: {
+                Name: 'legacy-adopt',
+                Version: '1.0.0',
+                PrimaryDatabase: 'main',
+                Databases: {
+                  main: {
+                    Engine: 'Postgres',
+                    Mode: 'Container',
+                    DatabaseName: 'legacy-adopt-db',
+                  },
+                },
+                Tools: {
+                  'prisma-studio': {
+                    Enabled: true,
+                    TaskName: 'db:studio',
+                    Database: 'main',
+                  },
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        );
+        await Deno.writeTextFile(
+          join(root, 'database', 'postgres', 'schema', 'app.prisma'),
+          `
+enum InvoiceState {
+  DRAFT
+  PAID
+}
+
+model Invoice {
+  id        String       @id @default(cuid())
+  total     Decimal      @db.Decimal(12, 2)
+  state     InvoiceState @default(DRAFT)
+  issuedAt  DateTime     @default(now()) @map("issued_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  @@map("invoices")
+}
+`,
+        );
+
+        // Populate all 18 legacy 0.0.x Prisma tables in public + realistic rows + 1 CHECK violation
+        const owner = await defineDatabase({
+          targets: { main: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { main: [pubSpace] },
+        }).connect();
+        try {
+          await owner.spaces.ns_test_adopt!.execute(async (d) => {
+            for (const stmt of LEGACY_PRISMA_PLUGIN_DDL) {
+              await d.execute(sql.raw(stmt));
+            }
+            // User application enum + table in public matching app.prisma
+            await d.execute(
+              sql.raw(
+                `CREATE TYPE "public"."InvoiceState" AS ENUM ('DRAFT', 'PAID')`,
+              ),
+            );
+            await d.execute(sql.raw(`
+              CREATE TABLE "public"."invoices" (
+                "id" varchar(191) PRIMARY KEY NOT NULL,
+                "total" numeric(12, 2) NOT NULL,
+                "state" "public"."InvoiceState" DEFAULT 'DRAFT' NOT NULL,
+                "issued_at" timestamptz(3) DEFAULT now() NOT NULL,
+                "updated_at" timestamptz(3) DEFAULT now() NOT NULL
+              )
+            `));
+            // Insert legacy rows across all 4 plugins
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."auth_users" ("id", "name", "email", "updated_at")
+              VALUES ('usr_1', 'Ada Lovelace', 'ada@example.com', TIMESTAMP '2026-01-15 10:00:00.123')
+            `));
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."saga_definitions" ("name", "display_name", "tags", "updated_at")
+              VALUES ('OrderSaga', 'Order Saga', NULL, TIMESTAMP '2026-01-15 10:00:00.000')
+            `));
+            // Intentional CHECK violation for preflight test
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."saga_instances" ("id", "saga_name", "correlation_id", "status", "state", "updated_at")
+              VALUES ('si_1', 'OrderSaga', 'corr_1', 'bogus_status', '{}'::jsonb, TIMESTAMP '2026-01-15 10:00:00.000')
+            `));
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."job_definitions" ("id", "name", "tags", "updated_at")
+              VALUES ('export-job', 'Export Job', NULL, TIMESTAMP '2026-01-15 10:00:00.000')
+            `));
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."job_execution_history" (
+                "id", "job_id", "status", "triggered_by", "triggered_at",
+                "started_at", "completed_at", "exit_code", "duration",
+                "worker_id", "attempt", "payload", "correlation_id", "archived_at"
+              ) VALUES (
+                '11111111-2222-3333-4444-555555555555',
+                'export-job', 'completed', 'schedule',
+                TIMESTAMP '2026-01-15 12:00:00.250',
+                TIMESTAMP '2026-01-15 12:00:01.000',
+                TIMESTAMP '2026-01-15 12:00:05.500',
+                0, 4500, 'worker-alpha', 2, '{"batch":7}'::jsonb, 'corr-job-1',
+                TIMESTAMP '2026-01-15 12:01:00.000'
+              )
+            `));
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."trigger_events" (
+                "id", "trigger_id", "trigger_type", "status", "payload", "created_at", "updated_at"
+              ) VALUES (
+                'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                'webhook-1', 'webhook', 'completed', '{"ok":true}'::jsonb,
+                TIMESTAMP '2026-01-15 12:34:56.789',
+                TIMESTAMP '2026-01-15 12:34:57.000'
+              )
+            `));
+            await d.execute(sql.raw(`
+              INSERT INTO "public"."trigger_definitions" ("id", "name", "type", "tags", "updated_at")
+              VALUES ('webhook-1', 'Webhook 1', 'webhook', NULL, TIMESTAMP '2026-01-15 12:34:56.000')
+            `));
+          });
+        } finally {
+          await owner.close();
+        }
+
+        // 1. CHECK constraint violation -> db adopt --yes exits 2, ZERO mutations
+        const checkFail = await runCli([
+          'db',
+          'adopt',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--yes',
+          '--json',
+        ]);
+        assertEquals(
+          checkFail.code,
+          2,
+          `Expected exit 2 on CHECK violation, got ${checkFail.code}: ${checkFail.stdout}`,
+        );
+        const checkFailJson = parseSingleJsonStdout(
+          checkFail,
+          'db adopt CHECK failure',
+        );
+        assertEquals(checkFailJson.ok, false);
+
+        // Verify zero mutations (ns_auth schema does NOT exist yet, auth_users still in public)
+        const verifyClean = await defineDatabase({
+          targets: { main: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { main: [pubSpace] },
+        }).connect();
+        try {
+          await verifyClean.spaces.ns_test_adopt!.execute(async (d) => {
+            const nsRes = await d.execute(
+              sql`SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname IN ('ns_auth', 'ns_sagas', 'ns_workers', 'ns_triggers')`,
+            );
+            assertEquals(nsRes.rows.length, 0);
+            // Fix the bogus status row for the next checks
+            await d.execute(
+              sql.raw(
+                `UPDATE "public"."saga_instances" SET "status" = 'running' WHERE "id" = 'si_1'`,
+              ),
+            );
+          });
+        } finally {
+          await verifyClean.close();
+        }
+
+        // 2. Interactive confirmation decline -> exit 3, ZERO mutations
+        const declined = await adoptPrismaDatabase(
+          { projectRoot: root, target: 'main', ownerUrl: dbUrl, yes: false },
+          {
+            preflight: preflightAdoptDatabase,
+            executeSpaces: executeAdoptSpaces,
+            cutoverWorkspace: performAdoptWorkspaceCutover,
+            confirm: () => Promise.resolve(false),
+          },
+        );
+        assertEquals(declined.exitCode, 3);
+        assertEquals(declined.stage, 'aborted');
+
+        // 3. Full db adopt --yes --json -> exit 0
+        const adopted = await runCli([
+          'db',
+          'adopt',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--yes',
+          '--json',
+        ]);
+        assertEquals(adopted.code, 0, `${adopted.stdout} ${adopted.stderr}`);
+        const adoptedJson = parseSingleJsonStdout(adopted, 'db adopt --yes');
+        assertEquals(adoptedJson.ok, true);
+        const adoptedData = adoptedJson as {
+          execution: { adoptedSpaces: string[]; skippedSpaces: string[] };
+        };
+        assertEquals(adoptedData.execution.adoptedSpaces, [
+          'ns_auth',
+          'ns_sagas',
+          'ns_workers',
+          'ns_triggers',
+        ]);
+        assertEquals(adoptedData.execution.skippedSpaces, []);
+
+        // 4. Inspect post-adopt database state (reconciled records, timestamps, tags, W5-only tables)
+        const post = await defineDatabase({
+          targets: { main: postgres({ connection: dbUrl, max: 1 }) },
+          spaces: { main: [pubSpace] },
+        }).connect();
+        try {
+          await post.spaces.ns_test_adopt!.execute(async (d) => {
+            // job_execution_history: 14 cols, legacy 5 dropped, record matches RuntimeRegistryExecutionRecord
+            const jehRow = (
+              await d.execute(
+                sql.raw(
+                  `SELECT "id", "topic", "concept", "record" FROM "ns_workers"."job_execution_history"`,
+                ),
+              )
+            ).rows[0] as {
+              id: string;
+              topic: string;
+              concept: string;
+              record: Record<string, unknown>;
+            };
+            assertEquals(jehRow.id, '11111111-2222-3333-4444-555555555555');
+            assertEquals(jehRow.topic, 'default');
+            assertEquals(jehRow.concept, 'job');
+            assertEquals(jehRow.record.workerId, 'worker-alpha');
+            assertEquals(jehRow.record.attempt, 2);
+            assertEquals(jehRow.record.maxAttempts, 3);
+            assertEquals(jehRow.record.correlationId, 'corr-job-1');
+            assertEquals(jehRow.record.payload, { batch: 7 });
+            assertEquals(jehRow.record.triggeredAt, '2026-01-15T12:00:00.250Z');
+            assertEquals(jehRow.record.archivedAt, '2026-01-15T12:01:00.000Z');
+
+            // trigger_events: detected_at matches created_at UTC with zero timezone double-shift
+            const teRow = (
+              await d.execute(
+                sql.raw(`
+                  SELECT "id",
+                         to_char("detected_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS detected_utc,
+                         to_char("created_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_utc
+                    FROM "ns_triggers"."trigger_events"
+                `),
+              )
+            ).rows[0] as {
+              id: string;
+              detected_utc: string;
+              created_utc: string;
+            };
+            assertEquals(teRow.id, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+            assertEquals(teRow.detected_utc, '2026-01-15T12:34:56.789Z');
+            assertEquals(teRow.created_utc, '2026-01-15T12:34:56.789Z');
+
+            // tags backfilled NULL -> '{}'
+            const sdRow = (
+              await d.execute(
+                sql.raw(
+                  `SELECT "tags" FROM "ns_sagas"."saga_definitions" WHERE "name" = 'OrderSaga'`,
+                ),
+              )
+            ).rows[0] as { tags: string[] };
+            assertEquals(sdRow.tags, []);
+
+            // W5-only tables created fresh
+            const w5Tables = await d.execute(sql`
+              SELECT n.nspname || '.' || c.relname AS fq
+                FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+               WHERE (n.nspname = 'ns_workers' AND c.relname = 'worker_idempotency')
+                  OR (n.nspname = 'ns_triggers' AND c.relname IN ('trigger_idempotency', 'trigger_dlq'))
+               ORDER BY fq
+            `);
+            assertEquals(
+              w5Tables.rows.map((r) => String((r as { fq: string }).fq)),
+              [
+                'ns_triggers.trigger_dlq',
+                'ns_triggers.trigger_idempotency',
+                'ns_workers.worker_idempotency',
+              ],
+            );
+          });
+        } finally {
+          await post.close();
+        }
+
+        // 5. Phase 2 workspace cutover verified (drizzle.config.ts, spaces/public/*, prisma-studio removed)
+        const pubDto = await Deno.readTextFile(
+          join(root, 'database', 'postgres', 'spaces', 'public', 'dto.ts'),
+        );
+        assertEquals(pubDto.includes('drizzle-orm'), false);
+        const pubSchema = await Deno.readTextFile(
+          join(root, 'database', 'postgres', 'spaces', 'public', 'schema.ts'),
+        );
+        assertMatch(
+          pubSchema,
+          /numeric\(["']total["'],\s*\{\s*precision:\s*12,\s*scale:\s*2\s*\}\)/,
+        );
+        assertMatch(pubSchema, /\$onUpdate\(/);
+        const updatedSettings = JSON.parse(
+          await Deno.readTextFile(join(root, 'appsettings.json')),
+        ) as {
+          NetScript: { Tools?: Record<string, unknown> };
+        };
+        assertEquals(
+          updatedSettings.NetScript.Tools?.['prisma-studio'],
+          undefined,
+        );
+
+        // 6. Live db check --live across ALL 4 adopted plugin spaces -> exit 0 (100% matchesCatalog parity!)
+        const parityCheck = await runCli([
+          'db',
+          'check',
+          '--live',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--include-plugin-space',
+          'ns_auth',
+          '--include-plugin-space',
+          'ns_sagas',
+          '--include-plugin-space',
+          'ns_workers',
+          '--include-plugin-space',
+          'ns_triggers',
+          '--json',
+        ]);
+        assertEquals(
+          parityCheck.code,
+          0,
+          `Expected 100% matchesCatalog parity after db adopt, got exit ${parityCheck.code}: ${parityCheck.stdout} ${parityCheck.stderr}`,
+        );
+        const parityJson = parseSingleJsonStdout(
+          parityCheck,
+          'db check --live post-adopt parity',
+        );
+        assertEquals(parityJson.ok, true);
+
+        // 7. Re-run db adopt --yes --json -> exit 0, all 4 spaces idempotently skipped!
+        const resumed = await runCli([
+          'db',
+          'adopt',
+          '--project-root',
+          root,
+          '--url',
+          dbUrl,
+          '--yes',
+          '--json',
+        ]);
+        assertEquals(resumed.code, 0, `${resumed.stdout} ${resumed.stderr}`);
+        const resumedJson = parseSingleJsonStdout(
+          resumed,
+          'db adopt idempotent resume',
+        );
+        const resumedData = resumedJson as {
+          execution: { adoptedSpaces: string[]; skippedSpaces: string[] };
+        };
+        assertEquals(resumedData.execution.adoptedSpaces, []);
+        assertEquals(resumedData.execution.skippedSpaces, [
+          'ns_auth',
+          'ns_sagas',
+          'ns_workers',
+          'ns_triggers',
+        ]);
+      } finally {
+        await Deno.remove(root, { recursive: true });
+      }
+    });
+  },
+});

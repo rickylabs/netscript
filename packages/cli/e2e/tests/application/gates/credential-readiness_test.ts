@@ -857,3 +857,108 @@ function runContext(): RunContext {
     },
   };
 }
+
+Deno.test('parameterized #1726 helpers support Drizzle target=main with RoleScoped and no prisma-studio', () => {
+  const drizzleInfra = generateRegisterInfrastructure({
+    databases: {
+      main: {
+        Enabled: true,
+        Engine: 'Postgres',
+        Mode: 'Container',
+        DatabaseName: 'demo-db',
+        Persistent: true,
+        DataPath: '.data/main',
+        AutoMigrate: 'on-start',
+        AutoSeed: 'on-empty',
+        RoleScoped: true,
+      },
+    },
+    caches: {},
+  });
+  const injected = injectCredentialFaultHealthCheck(drizzleInfra, WRONG_PASSWORD, 'main');
+  assertStringIncludes(injected, 'await db_0_server.withHealthCheck("main_auth");');
+  assertStringIncludes(injected, TEST_ONLY_POSTGRES_AUTH_REJECTED_KEY);
+
+  const mainTopology = {
+    resources: [
+      {
+        name: 'main',
+        state: 'Running',
+        urls: ['tcp://127.0.0.1:54399'],
+        healthReports: {
+          main_listener: { status: 'Healthy', description: 'postgres listener ready' },
+          main_auth: { status: 'Healthy', description: 'postgres credentials accepted' },
+        },
+      },
+      {
+        name: CREDENTIAL_FAULT_PROBE_RESOURCE,
+        state: 'Running',
+        healthReports: {
+          [TEST_ONLY_POSTGRES_AUTH_REJECTED_KEY]: {
+            status: 'Unhealthy',
+            description: AUTH_DESCRIPTION,
+            data: { class: 'auth' },
+          },
+        },
+      },
+      {
+        name: 'users',
+        state: 'Running',
+        properties: { 'executable.pid': 4242 },
+        environment: {
+          DATABASE_URL: null,
+          MAIN_URI: null,
+          ConnectionStrings__main: null,
+        },
+      },
+    ],
+  };
+
+  const evidence = assertCredentialRejectionEvidence(JSON.stringify(mainTopology), SECRETS, 'main');
+  assertEquals(evidence.accepted.healthCheckKey, 'main_auth');
+  assertEquals(evidence.listener.healthCheckKey, 'main_listener');
+
+  const redacted = assertConsumerConnectionStringsRedacted(mainTopology, {
+    target: 'main',
+    hasPrismaStudio: false,
+  });
+  assertEquals(redacted.postgresPort, 54399);
+  assertEquals(redacted.usersPid, 4242);
+
+  const runtimePwd = 'abcdef0123456789abcdef0123456789';
+  const okEnv = new Map([
+    ['DATABASE_URL', `postgresql://netscript_tenant_runtime:${runtimePwd}@127.0.0.1:54399/demo-db`],
+    ['MAIN_URI', `postgresql://netscript_tenant_runtime:${runtimePwd}@127.0.0.1:54399/demo-db`],
+  ]);
+  const verified = assertProcessDatabaseConnection(okEnv, 54399, runtimePwd, 'users', {
+    target: 'main',
+    expectedRole: 'netscript_tenant_runtime',
+    forbiddenRole: 'postgres',
+  });
+  assertEquals(verified.databaseName, 'demo-db');
+  assertEquals(verified.username, 'netscript_tenant_runtime');
+
+  const badSuperuserEnv = new Map([
+    ['DATABASE_URL', `postgresql://postgres:${runtimePwd}@127.0.0.1:54399/demo-db`],
+    ['MAIN_URI', `postgresql://postgres:${runtimePwd}@127.0.0.1:54399/demo-db`],
+  ]);
+  assertThrows(
+    () =>
+      assertProcessDatabaseConnection(badSuperuserEnv, 54399, runtimePwd, 'users', {
+        target: 'main',
+        expectedRole: 'netscript_tenant_runtime',
+        forbiddenRole: 'postgres',
+      }),
+    Error,
+    'did not match expected role "netscript_tenant_runtime"',
+  );
+
+  const gates = createCredentialReadinessGates({
+    target: 'main',
+    roleScoped: true,
+    hasPrismaStudio: false,
+  });
+  assertEquals(gates.length, 2);
+  assertEquals(gates[0].id, GATE.RUNTIME_HEALTH_CREDENTIAL_ACCEPTED);
+  assertStringIncludes(gates[0].title, 'main_auth');
+});

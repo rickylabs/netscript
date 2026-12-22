@@ -1114,17 +1114,42 @@ Deno.test('workflow: sqlite runtime uses sibling diff guard and fails closed', a
     false,
   );
 
+  const drizzleJob = workflowJob(workflow, 'scaffold-runtime-drizzle');
+  assertEquals(typeof drizzleJob, 'string');
+  assertEquals(
+    drizzleJob!.includes(
+      'group: e2e-scaffold-runtime-drizzle-v3-${{ github.event.pull_request.number || github.ref }}\n',
+    ),
+    true,
+  );
+  assertEquals(
+    drizzleJob!.includes(
+      'deno task e2e:cli run scaffold.runtime.drizzle --cleanup --format pretty',
+    ),
+    true,
+  );
+  assertEquals(
+    drizzleJob!.includes('name: e2e-cli-scaffold-runtime-drizzle-report'),
+    true,
+  );
+
   const visibilityJob = workflowJob(workflow, 'lane-visibility');
   assertEquals(typeof visibilityJob, 'string');
   assertEquals(
     visibilityJob!.includes(
-      'needs: [classify, scaffold-static, scaffold-runtime, scaffold-runtime-sqlite, desktop-native-linux]',
+      'needs: [classify, scaffold-static, scaffold-runtime, scaffold-runtime-drizzle, scaffold-runtime-sqlite, desktop-native-linux]',
     ),
     true,
   );
   assertEquals(
     visibilityJob!.includes(
       'printf \'| `scaffold-runtime-sqlite` | %s |\\n\' "$runtime_sqlite_outcome"',
+    ),
+    true,
+  );
+  assertEquals(
+    visibilityJob!.includes(
+      'printf \'| `scaffold-runtime-drizzle` | %s |\\n\' "$runtime_drizzle_outcome"',
     ),
     true,
   );

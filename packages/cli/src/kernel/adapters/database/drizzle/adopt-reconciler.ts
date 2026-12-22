@@ -2,7 +2,7 @@
  * @module kernel/adapters/database/drizzle/adopt-reconciler
  *
  * Phase 0 read-only preflight and Phase 1 per-space atomic adoption executor for
- * `netscript db adopt` (0.0.x Prisma -> W5 Drizzle PG 18).
+ * `netscript db adopt` (0.0.x Prisma -> Drizzle PostgreSQL 18).
  */
 
 import { join, resolve } from '@std/path';
@@ -10,12 +10,22 @@ import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
-import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
+import {
+  defineDatabase,
+  defineDbSpace,
+  postgres,
+} from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationStore } from '@netscript/database-drizzle-postgres/migrations';
 import { parseExpectedCatalogFromDdl } from './catalog-matcher.ts';
 import { buildSpaceReconciliationStatements } from './adopt-sql-builder.ts';
-import { PLUGIN_ADOPT_CATALOG, type PluginAdoptSpaceSpec } from './plugin-adopt-catalog.ts';
-import { convertPrismaToDrizzleSpace, parsePrismaSchema } from './prisma-schema-parser.ts';
+import {
+  PLUGIN_ADOPT_CATALOG,
+  type PluginAdoptSpaceSpec,
+} from './plugin-adopt-catalog.ts';
+import {
+  convertPrismaToDrizzleSpace,
+  parsePrismaSchema,
+} from './prisma-schema-parser.ts';
 import { generateDrizzleConfig } from '../../../templates/drizzle/generate-drizzle-config.ts';
 import {
   generateDrizzleDatabaseFacadeMod,
@@ -75,7 +85,7 @@ export async function preflightAdoptDatabase(options: {
   readonly ownerUrl: string;
 }): Promise<AdoptPreflightReport> {
   const url = normalizePostgresConnectionString(options.ownerUrl);
-  const inspectSpace = defineDbSpace('public', {
+  const inspectSpace = defineDbSpace('ns_adopt_inspect', {
     schema: {},
     migrations: [],
     rls: { enabled: false },
@@ -86,7 +96,7 @@ export async function preflightAdoptDatabase(options: {
   }).connect();
 
   try {
-    return await handle.spaces.public!.execute(async (d) => {
+    return await handle.spaces.ns_adopt_inspect!.execute(async (d) => {
       const spaces: AdoptSpacePlan[] = [];
       const unknownColumns: AdoptUnknownColumn[] = [];
       const checkViolations: AdoptCheckViolation[] = [];
@@ -98,13 +108,17 @@ export async function preflightAdoptDatabase(options: {
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
       `);
       const publicAll = new Set(
-        publicTableRes.rows.map((r: unknown) => String((r as { name: string }).name)),
+        publicTableRes.rows.map((r: unknown) =>
+          String((r as { name: string }).name)
+        ),
       );
 
       for (const spec of PLUGIN_ADOPT_CATALOG) {
         const canonicalDigest = await migrationDigest(spec.initSql);
         const expectedCatalog = parseExpectedCatalogFromDdl(spec.initSql);
-        const tablesInPublic = spec.legacyTables.filter((t) => publicAll.has(t));
+        const tablesInPublic = spec.legacyTables.filter((t) =>
+          publicAll.has(t)
+        );
 
         const targetTableRes = await d.execute(sql`
           SELECT c.relname AS name
@@ -113,9 +127,13 @@ export async function preflightAdoptDatabase(options: {
            WHERE n.nspname = ${spec.spaceId} AND c.relkind IN ('r', 'p')
         `);
         const targetAll = new Set(
-          targetTableRes.rows.map((r: unknown) => String((r as { name: string }).name)),
+          targetTableRes.rows.map((r: unknown) =>
+            String((r as { name: string }).name)
+          ),
         );
-        const tablesInTargetSchema = spec.tables.filter((t) => targetAll.has(t));
+        const tablesInTargetSchema = spec.tables.filter((t) =>
+          targetAll.has(t)
+        );
 
         let baselined = false;
         if (targetAll.has('__ns_migrations')) {
@@ -173,7 +191,9 @@ export async function preflightAdoptDatabase(options: {
           ]);
           for (const row of colRes.rows) {
             const col = String((row as { col: string }).col);
-            if (!allowed.has(col)) unknownColumns.push({ space: spec.spaceId, table, column: col });
+            if (!allowed.has(col)) {
+              unknownColumns.push({ space: spec.spaceId, table, column: col });
+            }
           }
         }
 
@@ -191,7 +211,9 @@ export async function preflightAdoptDatabase(options: {
               } WHERE ${probe.violationWhere}`,
             ),
           );
-          const offendingRows = Number((cntRes.rows[0] as { cnt?: number } | undefined)?.cnt ?? 0);
+          const offendingRows = Number(
+            (cntRes.rows[0] as { cnt?: number } | undefined)?.cnt ?? 0,
+          );
           if (offendingRows > 0) {
             checkViolations.push({
               space: spec.spaceId,
@@ -207,7 +229,9 @@ export async function preflightAdoptDatabase(options: {
           status: 'ready',
           tablesInPublic,
           tablesInTargetSchema,
-          w5OnlyTablesToCreate: spec.w5OnlyTables.filter((t) => !targetAll.has(t)),
+          w5OnlyTablesToCreate: spec.w5OnlyTables.filter((t) =>
+            !targetAll.has(t)
+          ),
           canonicalDigest,
         });
       }
@@ -241,7 +265,10 @@ export async function executeAdoptSpaces(options: {
   const adoptedSpaces: string[] = [];
   const skippedSpaces: string[] = [];
 
-  await using store = createPostgresMigrationStore({ target: options.target, connection: url });
+  await using store = createPostgresMigrationStore({
+    target: options.target,
+    connection: url,
+  });
   await store.withLock(async (session) => {
     for (const spacePlan of options.preflight.spaces) {
       if (spacePlan.status === 'already_adopted') {
@@ -249,7 +276,9 @@ export async function executeAdoptSpaces(options: {
         continue;
       }
       if (spacePlan.status === 'not_present') continue;
-      const spec = PLUGIN_ADOPT_CATALOG.find((s) => s.spaceId === spacePlan.spaceId)!;
+      const spec = PLUGIN_ADOPT_CATALOG.find((s) =>
+        s.spaceId === spacePlan.spaceId
+      )!;
       await session.commit({
         namespace: spec.spaceId,
         id: '0001_init',
@@ -275,7 +304,10 @@ export async function performAdoptWorkspaceCutover(input: {
   await Deno.mkdir(workspaceDir, { recursive: true });
 
   const drizzleConfigPath = join(workspaceDir, 'drizzle.config.ts');
-  await Deno.writeTextFile(drizzleConfigPath, generateDrizzleConfig({ configKey: input.target }));
+  await Deno.writeTextFile(
+    drizzleConfigPath,
+    generateDrizzleConfig({ configKey: input.target }),
+  );
   filesWritten.push(drizzleConfigPath);
 
   const schemaDir = join(workspaceDir, 'schema');
@@ -283,7 +315,8 @@ export async function performAdoptWorkspaceCutover(input: {
   try {
     for await (const entry of Deno.readDir(schemaDir)) {
       if (entry.isFile && entry.name.endsWith('.prisma')) {
-        prismaCombined += '\n' + (await Deno.readTextFile(join(schemaDir, entry.name)));
+        prismaCombined += '\n' +
+          (await Deno.readTextFile(join(schemaDir, entry.name)));
       }
     }
   } catch (error) {
@@ -293,12 +326,17 @@ export async function performAdoptWorkspaceCutover(input: {
   if (prismaCombined.trim().length > 0) {
     const parsed = parsePrismaSchema(prismaCombined);
     if (parsed.models.length > 0 || parsed.enums.length > 0) {
-      const converted = convertPrismaToDrizzleSpace(parsed, { pgSchemaName: 'public' });
+      const converted = convertPrismaToDrizzleSpace(parsed, {
+        pgSchemaName: 'public',
+      });
       const pubDir = join(workspaceDir, 'spaces', 'public');
       await Deno.mkdir(pubDir, { recursive: true });
       await Deno.writeTextFile(join(pubDir, 'schema.ts'), converted.schemaTs);
       await Deno.writeTextFile(join(pubDir, 'dto.ts'), converted.dtoTs);
-      await Deno.writeTextFile(join(pubDir, 'snapshot.json'), converted.snapshotJson);
+      await Deno.writeTextFile(
+        join(pubDir, 'snapshot.json'),
+        converted.snapshotJson,
+      );
       filesWritten.push(
         join(pubDir, 'schema.ts'),
         join(pubDir, 'dto.ts'),
@@ -312,7 +350,10 @@ export async function performAdoptWorkspaceCutover(input: {
     await Deno.stat(registryPath);
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) {
-      await Deno.writeTextFile(registryPath, generateDrizzleDatabaseRegistry(input.target));
+      await Deno.writeTextFile(
+        registryPath,
+        generateDrizzleDatabaseRegistry(input.target),
+      );
       filesWritten.push(registryPath);
     }
   }
@@ -322,7 +363,9 @@ export async function performAdoptWorkspaceCutover(input: {
 
   const appsettingsPath = join(root, 'appsettings.json');
   try {
-    const rootJson = JSON.parse(await Deno.readTextFile(appsettingsPath)) as Record<
+    const rootJson = JSON.parse(
+      await Deno.readTextFile(appsettingsPath),
+    ) as Record<
       string,
       unknown
     >;
@@ -340,7 +383,10 @@ export async function performAdoptWorkspaceCutover(input: {
     delete tools['prisma-studio'];
     ns.Tools = tools;
     rootJson.NetScript = ns;
-    await Deno.writeTextFile(appsettingsPath, JSON.stringify(rootJson, null, 2) + '\n');
+    await Deno.writeTextFile(
+      appsettingsPath,
+      JSON.stringify(rootJson, null, 2) + '\n',
+    );
     filesWritten.push(appsettingsPath);
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;

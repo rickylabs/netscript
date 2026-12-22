@@ -31,8 +31,15 @@ const INTERNAL_TABLES = new Set(['__ns_migrations', '__ns_seeds']);
 
 /** Normalize PostgreSQL DDL / `format_type()` type names for drift comparison. */
 export function normalizePgTypeName(raw: string): string {
-  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^pg_catalog\./, '');
-  if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') return 'integer';
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:pg_catalog|public)\./, '')
+    .replace(/^"([^"]+)"$/, '$1');
+  if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') {
+    return 'integer';
+  }
   if (cleaned === 'bigserial' || cleaned === 'int8') return 'bigint';
   if (cleaned === 'smallserial' || cleaned === 'int2') return 'smallint';
   if (cleaned === 'bool') return 'boolean';
@@ -52,16 +59,24 @@ export function normalizePgTypeName(raw: string): string {
 }
 
 /** Parse expected tables & columns from a space's `snapshot.json`. */
-export function parseExpectedCatalogFromSnapshot(snapshotRaw: string): ExpectedSpaceCatalog {
+export function parseExpectedCatalogFromSnapshot(
+  snapshotRaw: string,
+): ExpectedSpaceCatalog {
   const parsed = JSON.parse(snapshotRaw) as {
-    tables?: Record<string, { columns?: Record<string, { type?: string; notNull?: boolean }> }>;
+    tables?: Record<
+      string,
+      { columns?: Record<string, { type?: string; notNull?: boolean }> }
+    >;
   };
   const tables = new Map<
     string,
     Map<string, { readonly typeNorm: string; readonly notNull: boolean }>
   >();
   for (const [tableName, spec] of Object.entries(parsed.tables ?? {})) {
-    const cols = new Map<string, { readonly typeNorm: string; readonly notNull: boolean }>();
+    const cols = new Map<
+      string,
+      { readonly typeNorm: string; readonly notNull: boolean }
+    >();
     for (const [colName, colSpec] of Object.entries(spec.columns ?? {})) {
       cols.set(colName, {
         typeNorm: normalizePgTypeName(colSpec.type ?? 'text'),
@@ -74,7 +89,9 @@ export function parseExpectedCatalogFromSnapshot(snapshotRaw: string): ExpectedS
 }
 
 /** Parse expected tables & columns from canonical `CREATE TABLE` SQL DDL. */
-export function parseExpectedCatalogFromDdl(ddlSql: string): ExpectedSpaceCatalog {
+export function parseExpectedCatalogFromDdl(
+  ddlSql: string,
+): ExpectedSpaceCatalog {
   const tables = new Map<
     string,
     Map<string, { readonly typeNorm: string; readonly notNull: boolean }>
@@ -84,10 +101,18 @@ export function parseExpectedCatalogFromDdl(ddlSql: string): ExpectedSpaceCatalo
       /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?\.)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\(([\s\S]+)\)\s*$/i
         .exec(stmt.trim());
     if (!match) continue;
-    const cols = new Map<string, { readonly typeNorm: string; readonly notNull: boolean }>();
+    const cols = new Map<
+      string,
+      { readonly typeNorm: string; readonly notNull: boolean }
+    >();
     for (const part of splitTopLevelComma(match[2])) {
       const trimmed = part.trim();
-      if (!trimmed || /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK)\b/i.test(trimmed)) {
+      if (
+        !trimmed ||
+        /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK)\b/i.test(
+          trimmed,
+        )
+      ) {
         continue;
       }
       const colMatch =
@@ -96,7 +121,8 @@ export function parseExpectedCatalogFromDdl(ddlSql: string): ExpectedSpaceCatalo
       if (!colMatch) continue;
       cols.set(colMatch[1], {
         typeNorm: normalizePgTypeName(colMatch[2].trim()),
-        notNull: /\bNOT\s+NULL\b/i.test(trimmed) || /\bPRIMARY\s+KEY\b/i.test(trimmed),
+        notNull: /\bNOT\s+NULL\b/i.test(trimmed) ||
+          /\bPRIMARY\s+KEY\b/i.test(trimmed),
       });
     }
     tables.set(match[1], cols);
@@ -128,12 +154,21 @@ function splitTopLevelComma(text: string): string[] {
 /** Build a concrete `matchesCatalog` callback for `createPostgresMigrationStore`. */
 export function buildMatchesCatalogCallback(
   expectedBySpace: ReadonlyMap<string, ExpectedSpaceCatalog>,
-): (namespace: string, catalogRows: readonly Record<string, unknown>[]) => boolean {
-  return (namespace: string, catalogRows: readonly Record<string, unknown>[]): boolean => {
+): (
+  namespace: string,
+  catalogRows: readonly Record<string, unknown>[],
+) => boolean {
+  return (
+    namespace: string,
+    catalogRows: readonly Record<string, unknown>[],
+  ): boolean => {
     const expected = expectedBySpace.get(namespace);
     if (!expected) return true;
 
-    const liveTables = new Map<string, Map<string, { typeNorm: string; notNull: boolean }>>();
+    const liveTables = new Map<
+      string,
+      Map<string, { typeNorm: string; notNull: boolean }>
+    >();
     for (const row of catalogRows) {
       const rel = row.rel == null ? undefined : String(row.rel);
       const col = row.col == null ? undefined : String(row.col);
@@ -158,7 +193,10 @@ export function buildMatchesCatalogCallback(
       for (const [colName, expectedCol] of expectedCols.entries()) {
         const liveCol = liveCols.get(colName);
         if (!liveCol) return false;
-        if (liveCol.typeNorm !== expectedCol.typeNorm || liveCol.notNull !== expectedCol.notNull) {
+        if (
+          liveCol.typeNorm !== expectedCol.typeNorm ||
+          liveCol.notNull !== expectedCol.notNull
+        ) {
           return false;
         }
       }
@@ -199,20 +237,28 @@ export async function loadWorkspaceSpaces(
     const dir = join(spacesRoot, dirName);
     const spaceSource = (await readTextIfExists(join(dir, 'space.ts'))) ??
       (await readTextIfExists(join(dir, 'space.generated.ts')));
-    const migrationsSource = await readTextIfExists(join(dir, 'migrations.generated.ts'));
+    const migrationsSource = await readTextIfExists(
+      join(dir, 'migrations.generated.ts'),
+    );
     const snapshotRaw = await readTextIfExists(join(dir, 'snapshot.json'));
 
     const id = (spaceSource
-      ? /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(spaceSource)?.[1]
+      ? /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(
+        spaceSource,
+      )?.[1]
       : undefined) ?? dirName;
     const dependsOn: string[] = [];
-    const depsMatch = spaceSource ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource) : null;
+    const depsMatch = spaceSource
+      ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource)
+      : null;
     if (depsMatch) {
       for (const m of depsMatch[1].matchAll(/['"`]([A-Za-z0-9_]+)['"`]/g)) {
         dependsOn.push(m[1]);
       }
     }
-    const migrations = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
+    const migrations = migrationsSource
+      ? parseMigrationsModule(migrationsSource)
+      : [];
     const expectedCatalog = snapshotRaw
       ? parseExpectedCatalogFromSnapshot(snapshotRaw)
       : migrations.length > 0
@@ -226,7 +272,15 @@ export async function loadWorkspaceSpaces(
     loaded.push({
       dir,
       expectedCatalog,
-      space: { id, namespace: id, dialect: 'postgres', dependsOn, extensions: [], migrations },
+      space: {
+        id,
+        namespace: id,
+        dialect: 'postgres',
+        ...(id === 'public' ? { adoptPublic: true } : {}),
+        dependsOn,
+        extensions: [],
+        migrations,
+      },
     });
     seen.add(id);
   }

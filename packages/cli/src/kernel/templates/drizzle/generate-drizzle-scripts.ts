@@ -24,7 +24,9 @@ import {
 } from '@netscript/database-drizzle-postgres';
 import { appSpace } from '../spaces/app/space.ts';
 
-const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
+const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${
+    JSON.stringify(options.configKey)
+  };
 const SEED_ID = '0001_initial_records';
 const TABLE_NAME = ${JSON.stringify(options.tableName)};
 
@@ -94,8 +96,12 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
 
       const samples = [
         { name: ${JSON.stringify(`Primary ${labelPrefix}`)}, status: 'active' },
-        { name: ${JSON.stringify(`Secondary ${labelPrefix}`)}, status: 'active' },
-        { name: ${JSON.stringify(`Archived ${labelPrefix}`)}, status: 'archived' },
+        { name: ${
+    JSON.stringify(`Secondary ${labelPrefix}`)
+  }, status: 'active' },
+        { name: ${
+    JSON.stringify(`Archived ${labelPrefix}`)
+  }, status: 'archived' },
       ];
 
       for (const sample of samples) {
@@ -145,7 +151,9 @@ import {
 import { appSpace } from '../spaces/app/space.ts';
 import { runSeed } from './seed.ts';
 
-const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
+const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${
+    JSON.stringify(options.configKey)
+  };
 
 function resolveOwnerConnectionUrl(target: string = TARGET): string {
   const direct =
@@ -261,8 +269,7 @@ async function main(): Promise<void> {
       spaces: { [target]: [...registeredSpaces] },
     }).connect();
     try {
-      await handle.transaction(async (tx) => {
-        const d = unwrapPostgresDrizzle(handle, appSpace, tx);
+      await handle.spaces.app.execute(async (d) => {
         for (const sp of registeredSpaces) {
           await d.execute(sql.raw(\`DROP SCHEMA IF EXISTS \${quoteIdent(sp.id)} CASCADE\`));
         }

@@ -419,6 +419,120 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  scaffold-runtime-drizzle:
+    name: scaffold-runtime-drizzle (aspire + docker + postgres 18 + drizzle)
+    needs: classify
+    concurrency:
+      group: e2e-scaffold-runtime-drizzle-v3-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
+      queue: max
+    if: ${{ !cancelled() && needs.classify.result != 'skipped' && needs.classify.outputs.diff_unavailable != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASPIRE_CLI_START_TIMEOUT: "300"
+      RUN: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') || (contains(github.event.pull_request.labels.*.name, 'e2e-cli-gate') && (needs.classify.result != 'success' || needs.classify.outputs.run_runtime == 'true')) }}
+      SKIP_REASON: ${{ needs.classify.outputs.reason }}
+    steps:
+      - name: Skipped by policy
+        if: env.RUN != 'true'
+        run: |
+          printf '::notice::scaffold-runtime-drizzle skipped by policy. %s\n' "$SKIP_REASON"
+
+      - name: Checkout
+        if: env.RUN == 'true'
+        uses: actions/checkout@v5
+
+      - name: Setup Deno
+        if: env.RUN == 'true'
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
+
+      - name: Setup .NET
+        if: env.RUN == 'true'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore pinned Aspire NuGet package cache
+        if: env.RUN == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-aspire-${{ runner.os }}-17.0.2-v1
+
+      - name: Restore pinned Aspire CLI cache
+        id: aspire_cli_cache
+        if: env.RUN == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.dotnet/aspire-cli
+          key: aspire-cli-${{ runner.os }}-17.0.2-v1
+
+      - name: Install Aspire CLI
+        if: env.RUN == 'true' && steps.aspire_cli_cache.outputs.cache-hit != 'true'
+        run: dotnet tool install Aspire.Cli --tool-path "$HOME/.dotnet/aspire-cli" --version 17.0.2
+
+      - name: Expose Aspire CLI on PATH
+        if: env.RUN == 'true'
+        run: echo "$HOME/.dotnet/aspire-cli" >> "$GITHUB_PATH"
+
+      - name: Aspire CLI preflight
+        if: env.RUN == 'true'
+        run: |
+          aspire_version="$(aspire --version)"
+          echo "$aspire_version"
+          case "$aspire_version" in
+            17.0.2|17.0.2+*) ;;
+            *) echo "Expected Aspire CLI 17.0.2, got $aspire_version" >&2; exit 1 ;;
+          esac
+
+      - name: Locate Deno module cache
+        id: deno_cache
+        if: env.RUN == 'true'
+        run: echo "path=$(deno info --json | jq -r .denoDir)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Deno module cache
+        if: env.RUN == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.deno_cache.outputs.path }}
+          key: deno-cache-${{ runner.os }}-${{ runner.arch }}-e2e-cli-${{ hashFiles('deno.lock') }}
+          restore-keys: |
+            deno-cache-${{ runner.os }}-${{ runner.arch }}-e2e-cli-
+
+      - name: Install workspace dependencies
+        if: env.RUN == 'true'
+        run: deno install
+
+      - name: Pre-pull scaffold runtime images
+        if: env.RUN == 'true'
+        run: deno run --allow-read --allow-write --allow-run=dotnet,docker --allow-env .llm/tools/e2e/prepull-runtime-images.ts postgres
+
+      - name: Drizzle PG 18 scaffold runtime E2E (one pass, with cleanup)
+        if: env.RUN == 'true'
+        run: env -u CI NETSCRIPT_ENV=development deno task e2e:cli run scaffold.runtime.drizzle --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-drizzle.json
+
+      - name: Print failed E2E gate evidence
+        if: failure() && env.RUN == 'true'
+        run: deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts .llm/tmp/e2e-report-scaffold-runtime-drizzle.json
+
+      - name: Upload E2E report artifact
+        if: always() && env.RUN == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-cli-scaffold-runtime-drizzle-report
+          path: |
+            .llm/tmp/e2e-report-scaffold-runtime-drizzle*.json
+            .llm/tmp/e2e-report-scaffold-runtime-drizzle*.ndjson
+            .llm/tmp/e2e-image-pulls.json
+            .llm/tmp/cli-e2e/*/.netscript/e2e/listener-unreachable-receipt.json
+            .llm/tmp/e2e-invocation-diagnostics/*-diagnostic.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 30
+
   scaffold-runtime-sqlite:
     name: scaffold-runtime-sqlite (aspire + sqlite + garnet)
     needs: classify
@@ -656,7 +770,7 @@ jobs:
 
   lane-visibility:
     name: scaffold CI lane visibility
-    needs: [classify, scaffold-static, scaffold-runtime, scaffold-runtime-sqlite, desktop-native-linux]
+    needs: [classify, scaffold-static, scaffold-runtime, scaffold-runtime-drizzle, scaffold-runtime-sqlite, desktop-native-linux]
     if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false && needs.classify.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -671,6 +785,7 @@ jobs:
           STATIC_RESULT: ${{ needs.scaffold-static.result }}
           RUNTIME_SQLITE_RESULT: ${{ needs.scaffold-runtime-sqlite.result }}
           RUNTIME_RESULT: ${{ needs.scaffold-runtime.result }}
+          RUNTIME_DRIZZLE_RESULT: ${{ needs.scaffold-runtime-drizzle.result }}
           DESKTOP_NATIVE_LINUX_RESULT: ${{ needs.desktop-native-linux.result }}
         run: |
           describe_scaffold_lane() {
@@ -694,6 +809,7 @@ jobs:
           static_outcome="$(describe_scaffold_lane "$RUN_STATIC" "$STATIC_RESULT")"
           runtime_sqlite_outcome="$(describe_scaffold_lane "$RUN_RUNTIME_SQLITE" "$RUNTIME_SQLITE_RESULT")"
           runtime_outcome="$(describe_scaffold_lane "$RUN_RUNTIME" "$RUNTIME_RESULT")"
+          runtime_drizzle_outcome="$(describe_scaffold_lane "$RUN_RUNTIME" "$RUNTIME_DRIZZLE_RESULT")"
 
           desktop_outcome="$(describe_scaffold_lane "$RUN_DESKTOP" "$DESKTOP_NATIVE_LINUX_RESULT")"
 
@@ -708,5 +824,6 @@ jobs:
             printf '| `scaffold-static` | %s |\n' "$static_outcome"
             printf '| `scaffold-runtime-sqlite` | %s |\n' "$runtime_sqlite_outcome"
             printf '| `scaffold-runtime` | %s |\n' "$runtime_outcome"
+            printf '| `scaffold-runtime-drizzle` | %s |\n' "$runtime_drizzle_outcome"
             printf '| `desktop-native-linux` | %s |\n' "$desktop_outcome"
           } >> "$GITHUB_STEP_SUMMARY"

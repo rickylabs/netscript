@@ -1,7 +1,7 @@
 /**
  * @module kernel/adapters/database/drizzle/adopt-sql-builder
  *
- * Pure DDL statement generator for 0.0.x Prisma -> W5 Drizzle column-exact
+ * Pure DDL statement generator for 0.0.x Prisma -> Drizzle column-exact
  * reconciliation across `ns_auth`, `ns_sagas`, `ns_workers`, and `ns_triggers`.
  */
 
@@ -14,7 +14,9 @@ export interface AdoptSpacePlacement {
   readonly tablesInTargetSchema: readonly string[];
 }
 
-const TIMESTAMP_COLUMNS_TO_CONVERT: Readonly<Record<string, readonly string[]>> = {
+const TIMESTAMP_COLUMNS_TO_CONVERT: Readonly<
+  Record<string, readonly string[]>
+> = {
   auth_users: ['created_at', 'updated_at'],
   auth_sessions: ['expires_at', 'created_at', 'updated_at'],
   auth_accounts: [
@@ -41,12 +43,21 @@ const TIMESTAMP_COLUMNS_TO_CONVERT: Readonly<Record<string, readonly string[]>> 
   job_definitions: ['created_at', 'updated_at'],
   task_definitions: ['created_at', 'updated_at'],
   wrapper_types: ['created_at', 'updated_at'],
-  job_execution_history: ['triggered_at', 'started_at', 'completed_at', 'archived_at'],
+  job_execution_history: [
+    'triggered_at',
+    'started_at',
+    'completed_at',
+    'archived_at',
+  ],
   trigger_events: ['created_at', 'updated_at'],
   trigger_definitions: ['created_at', 'updated_at'],
 };
 
-const NOW_DEFAULT_COLUMNS = new Set(['created_at', 'updated_at', 'transition_at']);
+const NOW_DEFAULT_COLUMNS = new Set([
+  'created_at',
+  'updated_at',
+  'transition_at',
+]);
 const TAGS_TABLES = new Set([
   'job_definitions',
   'task_definitions',
@@ -76,7 +87,10 @@ export function buildSpaceReconciliationStatements(
     stmts.push(`ALTER TABLE "public".${quoteIdent(table)} SET SCHEMA ${ns}`);
   }
 
-  const movedOrExisting = new Set([...plan.tablesInPublic, ...plan.tablesInTargetSchema]);
+  const movedOrExisting = new Set([
+    ...plan.tablesInPublic,
+    ...plan.tablesInTargetSchema,
+  ]);
   for (const table of spec.legacyTables) {
     if (!movedOrExisting.has(table)) continue;
     const tq = `${ns}.${quoteIdent(table)}`;
@@ -100,12 +114,18 @@ END $ns_ts$`,
         stmts.push(`ALTER TABLE ${tq} ALTER COLUMN ${cq} SET DEFAULT now()`);
       }
     }
-    if (table === 'saga_runtime_correlation' || table === 'saga_execution_history') {
-      stmts.push(`ALTER TABLE ${tq} ALTER COLUMN "id" SET DEFAULT gen_random_uuid()`);
+    if (
+      table === 'saga_runtime_correlation' || table === 'saga_execution_history'
+    ) {
+      stmts.push(
+        `ALTER TABLE ${tq} ALTER COLUMN "id" SET DEFAULT gen_random_uuid()`,
+      );
     }
     if (TAGS_TABLES.has(table)) {
       stmts.push(`UPDATE ${tq} SET "tags" = '{}'::text[] WHERE "tags" IS NULL`);
-      stmts.push(`ALTER TABLE ${tq} ALTER COLUMN "tags" SET DEFAULT '{}'::text[]`);
+      stmts.push(
+        `ALTER TABLE ${tq} ALTER COLUMN "tags" SET DEFAULT '{}'::text[]`,
+      );
       stmts.push(`ALTER TABLE ${tq} ALTER COLUMN "tags" SET NOT NULL`);
     }
   }
@@ -217,7 +237,9 @@ END $ns_jeh$`,
       stmts.push(
         `DO $ns_chk$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = '${conname}') THEN
-    ALTER TABLE ${ns}.${quoteIdent(table)} ADD CONSTRAINT ${quoteIdent(conname)} CHECK (${expr});
+    ALTER TABLE ${ns}.${quoteIdent(table)} ADD CONSTRAINT ${
+          quoteIdent(conname)
+        } CHECK (${expr});
   END IF;
 END $ns_chk$`,
       );
