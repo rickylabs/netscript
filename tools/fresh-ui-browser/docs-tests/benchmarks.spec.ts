@@ -61,6 +61,33 @@ test('sticky controls cover panel shadows and comparison values clear the bars',
     );
     expect(overlaps).toEqual([]);
   }
+  const controlRatios = await page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const rgb = (value: string) => {
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const lum = (c: number[]) =>
+      c.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [lum(rgb(a)), lum(rgb(b))];
+      return Math.max(x / y, y / x);
+    };
+    const bg = getComputedStyle(document.documentElement).backgroundColor;
+    const select = getComputedStyle(document.querySelector('.controls .picker select')!);
+    const pressed = getComputedStyle(
+      document.querySelector('.controls .switch button[aria-pressed=true]')!,
+    );
+    const track = getComputedStyle(document.querySelector('.controls .switch')!).backgroundColor;
+    return {
+      selectBorder: ratio(select.borderTopColor, bg),
+      pressedBorder: ratio(pressed.borderTopColor, track),
+    };
+  });
+  expect(controlRatios.selectBorder).toBeGreaterThanOrEqual(3);
+  expect(controlRatios.pressedBorder).toBeGreaterThanOrEqual(3);
 });
 
 test('traffic replays at normal and quarter speed', async ({ page }) => {

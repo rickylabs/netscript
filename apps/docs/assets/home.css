@@ -1,10 +1,13 @@
+.docs-wide .docs-mobile-toc {
+  display: none;
+}
 .ns-hero,
 .docs-home-split {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
-  gap: 6vw;
-  border-bottom: 1px solid var(--ink);
-  padding: 3vw 0 4vw;
+  gap: 5vw;
+  border-bottom: var(--line);
+  padding: clamp(28px, 3vw, 48px) 0 clamp(36px, 4vw, 56px);
   align-items: center;
 }
 .ns-hero > *,
@@ -12,52 +15,196 @@
   min-width: 0;
 }
 .ns-prose .ns-hero__tagline {
-  font-size: clamp(40px,4.2vw,72px);
-  line-height: 1.03;
-  letter-spacing: -.055em;
+  font-weight: 500;
+  font-size: clamp(38px, 4.4vw, 68px);
+  line-height: 1.04;
+  letter-spacing: -.042em;
+}
+.ns-hero__subhead {
+  font-size: 19px;
+  line-height: 1.6;
+  color: var(--ns-muted-fg);
+  max-width: 56ch;
 }
 .ns-eyebrow {
-  font: 13px 'Fragment Mono',monospace;
+  font: 500 12.5px/1.2 'Fragment Mono', monospace;
   letter-spacing: .07em;
   text-transform: uppercase;
-  color: var(--ns-fg-subtle);
+  color: var(--ns-muted-fg);
   display: block;
-  margin: 0 0 16px;
+  margin: 0 0 14px;
 }
 .ns-hero__ctas {
   display: flex;
-  gap: 12px;
+  gap: 18px;
   flex-wrap: wrap;
   margin-top: 28px;
+  padding-left: 4px;
 }
 .ns-hero__cta {
-  padding: 10px 18px;
-  border: 1px solid var(--ink);
+  --d: 3px;
+  --sl: #7c8188;
+  --sb: #b1b5b8;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--ctrl);
+  background: var(--ns-card);
+  color: var(--ns-fg);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 15px;
+  transition: background .16s ease, color .16s ease, transform .08s ease;
+}
+.ns-hero__cta::before,
+.ns-hero__cta::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  transition: all .16s ease;
+}
+.ns-hero__cta::before {
+  background: var(--sl);
+  width: var(--d);
+  left: calc(-3px - var(--d));
+  top: 1px;
+  bottom: calc(-2px - var(--d));
+  clip-path: polygon(100% 0, 100% calc(100% - var(--d)), 0 100%, 0 var(--d));
+}
+.ns-hero__cta::after {
+  background: var(--sb);
+  height: var(--d);
+  bottom: calc(-3px - var(--d));
+  left: calc(-2px - var(--d));
+  right: 1px;
+  clip-path: polygon(var(--d) 0, 100% 0, calc(100% - var(--d)) 100%, 0 100%);
 }
 .ns-hero__cta[data-variant=primary] {
   background: var(--ns-fg);
+  border-color: var(--ns-fg);
   color: var(--ns-bg);
+  --sl: #000;
+  --sb: #3a3c40;
 }
-.ns-hero__cta:hover {
-  outline: 2px solid var(--ns-brand);
+[data-scheme=dark] .ns-hero__cta {
+  --sl: #6b727b;
+  --sb: #464c54;
+}
+[data-scheme=dark] .ns-hero__cta[data-variant=primary] {
+  --sl: #8b9096;
+  --sb: #5b6067;
+}
+@media (hover: hover) {
+  .ns-hero__cta:hover {
+    --d: 6px;
+    color: var(--ns-fg);
+    border-color: var(--ns-fg);
+  }
+  .ns-hero__cta[data-variant=primary]:hover {
+    color: var(--ns-bg);
+  }
+}
+.ns-hero__cta:active {
+  --d: 0px;
+  transform: translate(-2px, 2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ns-hero__cta,
+  .ns-hero__cta::before,
+  .ns-hero__cta::after {
+    transition: none;
+  }
+}
+.ns-path-stack {
+  background: var(--ns-card);
+  border: var(--line);
+  padding: 2px 14px;
 }
 .ns-path-stack p {
   margin: 0;
 }
+.ns-path-stack p:empty {
+  display: none;
+}
 .ns-file-path {
   display: flex;
-  justify-content: space-between;
-  padding-block: 4px;
+  align-items: center;
+  gap: 12px;
+  padding-block: 7px;
   border-bottom: var(--line);
 }
+.ns-file-path__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ns-file-path button {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ns-path-stack > :last-child .ns-file-path,
+.ns-path-stack > .ns-file-path:last-child {
+  border-bottom: 0;
+}
 .ns-lede {
-  max-width: 82ch;
+  max-width: 78ch;
   margin-block: 40px;
 }
-@media (max-width:900px) {
+.docs-home-section {
+  padding-top: 32px;
+}
+.docs-home-ownership {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.docs-home-ownership > * {
+  margin-top: 0;
+}
+.ns-learning-path,
+.ns-destination-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+  background: var(--ns-card);
+  border: var(--line);
+}
+.ns-learning-path__step + .ns-learning-path__step,
+.ns-destination-list li + li {
+  border-top: var(--line);
+}
+.ns-learning-path__link,
+.ns-destination-list a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  text-decoration: none;
+  color: var(--ns-fg);
+}
+.ns-learning-path__link:hover,
+.ns-destination-list a:hover {
+  background: var(--ns-container);
+  color: var(--ns-fg);
+}
+.ns-learning-path__index {
+  font: 500 13px/1 var(--mono);
+  color: var(--ns-muted-fg);
+}
+.docs-contract-details {
+  margin-top: 36px;
+  border-top: var(--line);
+  padding-top: 20px;
+}
+.docs-contract-details > summary {
+  font-weight: 500;
+  color: var(--ns-fg);
+}
+@media (max-width: 900px) {
   .ns-hero,
   .docs-home-split {
     display: block;

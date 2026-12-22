@@ -47,7 +47,7 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
       readers: [...readers, '--ns-icon-stroke-width'],
     });
     const sheetOverrides = components.includes('sheet')
-      ? ':root dialog[data-scope=sheet][data-part=content]{background:var(--ns-bg);border-color:var(--ink);border-radius:0;max-height:82dvh}:root dialog[data-scope=sheet][data-part=content]::before{display:none}dialog .ns-sheet__body{padding:0}'
+      ? ':root dialog[data-scope=sheet][data-part=content]{background:var(--ns-card);border-color:var(--ctrl);border-radius:0;max-height:82dvh}:root dialog[data-scope=sheet][data-part=content]::before{display:none}dialog .ns-sheet__body{padding:0}'
       : '';
     await Deno.writeTextFile(
       join(APP_ROOT, 'static', file),
@@ -83,13 +83,17 @@ export async function writeStyles(pages: ManifestPage[]): Promise<Record<string,
           ),
       );
     } else {
-      const components: string[] = html.includes('assets/docs/pg18.css') ? [] : ['sheet'];
-      if (!home && !html.includes('assets/docs/pg18.css')) components.push('sidebar-shell');
+      const enterprise = html.includes('assets/docs/pg18.css');
+      const hasCode = !enterprise ||
+        /<(?:code|pre)[\s>]|ns-code|data-type-card|\b(?:code|hljs)-/.test(html);
+      const components: string[] = enterprise ? [] : ['sheet'];
+      if (!home && !enterprise) components.push('sidebar-shell');
       if (html.includes('class="ns-card"')) components.push('card');
       result[path] = await sheet(
-        components.join('-') || 'enterprise',
+        components.join('-') || (hasCode ? 'enterprise-code' : 'enterprise'),
         components,
-        common + read('article') + read('code') + manifestShell + (home ? read('home') : ''),
+        common + read('article') + (hasCode ? read('code') : '') + manifestShell +
+          (home ? read('home') : ''),
       );
     }
   }

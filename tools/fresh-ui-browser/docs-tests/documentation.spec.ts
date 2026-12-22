@@ -211,6 +211,74 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   );
   expect(laneFont).toEqual({ size: '14px', weight: '500' });
 
+  // Verify control-border WCAG 1.4.11 (>= 3:1), card title hierarchy (19px) & left-aligned actions,
+  // hovered active code tab contrast (>= 4.5:1), unclipped tab focus ring, and desktop lane hover.
+  await page.goto('');
+  const firstTab = page.locator('.ns-tabbed [role=tab][aria-selected=true]').first();
+  await firstTab.hover();
+  const homeAudit = await page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const rgb = (value: string) => {
+      ctx.fillStyle = value;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const lum = (c: number[]) =>
+      c.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [lum(rgb(a)), lum(rgb(b))];
+      return Math.max(x / y, y / x);
+    };
+    const bg = getComputedStyle(document.documentElement).backgroundColor;
+    const searchBorder = getComputedStyle(document.querySelector('.docs-search')!).borderTopColor;
+    const tabEl = document.querySelector('.ns-tabbed [role=tab][aria-selected=true]')!;
+    const tab = getComputedStyle(tabEl);
+    const tabRect = tabEl.getBoundingClientRect();
+    const listRect = document.querySelector('.ns-tabbed__tablist')!.getBoundingClientRect();
+    const titleEl = document.querySelector('.ns-card__title')!;
+    const cardTitleSize = parseFloat(getComputedStyle(titleEl).fontSize);
+    const cardTitle = titleEl.getBoundingClientRect().left;
+    const cardAction = document.querySelector('.ns-card__action')!.getBoundingClientRect().left;
+    return {
+      controlBorderRatio: ratio(searchBorder, bg),
+      activeTabRatio: ratio(tab.color, tab.backgroundColor),
+      tabRingClearance: Math.min(
+        tabRect.top - listRect.top,
+        listRect.bottom - tabRect.bottom,
+        tabRect.left - listRect.left,
+      ),
+      cardTitleSize,
+      cardActionDelta: Math.abs(cardAction - cardTitle),
+    };
+  });
+  expect(homeAudit.controlBorderRatio).toBeGreaterThanOrEqual(3);
+  expect(homeAudit.activeTabRatio).toBeGreaterThanOrEqual(4.5);
+  expect(homeAudit.tabRingClearance).toBeGreaterThanOrEqual(5);
+  expect(homeAudit.cardTitleSize).toBeGreaterThanOrEqual(18);
+  expect(homeAudit.cardActionDelta).toBeLessThanOrEqual(2);
+
+  await firstTab.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  const focusOutline = await firstTab.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      style: s.outlineStyle,
+      width: parseFloat(s.outlineWidth),
+      offset: parseFloat(s.outlineOffset),
+    };
+  });
+  expect(focusOutline.style).not.toBe('none');
+  expect(focusOutline.width).toBeGreaterThanOrEqual(2);
+
+  const hoverLane = page.locator(desktopLanes + ' a:not([aria-current])').first();
+  await hoverLane.hover();
+  const laneHoverMatchesFg = await hoverLane.evaluate((el) =>
+    getComputedStyle(el).color === getComputedStyle(document.documentElement).color
+  );
+  expect(laneHoverMatchesFg).toBe(true);
+
   // Verify wide manifest pages hide breadcrumbs and mobile TOC on desktop.
   for (const path of ['create/', 'comparisons/benchmarks/']) {
     await page.goto(path);

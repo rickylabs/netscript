@@ -5,6 +5,6 @@
   padding: 8px 16px;
 }
 .ns-cmdk__filters select {
-  background: var(--ns-bg);
-  border: 1px solid var(--ink);
+  background: var(--ns-card);
+  border: 1px solid var(--ctrl);
 }

@@ -5,7 +5,8 @@
   --docs-topbar-height: 56px;
   --pad: clamp(16px, 2vw, 24px);
   --mono: 'Fragment Mono', monospace;
-  --ink: var(--ns-border-control);
+  --line: 1px solid var(--ns-border);
+  --ctrl: color-mix(in srgb, var(--ns-fg) 53%, var(--ns-bg));
   scroll-padding-top: 78px;
   background: var(--ns-bg);
   color: var(--ns-fg);
@@ -29,14 +30,15 @@ a {
   text-underline-offset: 3px;
 }
 a:hover {
-  color: var(--ns-brand);
+  text-decoration-thickness: 2px;
 }
 :focus-visible {
   outline: 2px solid var(--ns-fg);
   outline-offset: 3px;
 }
 .docs-skip:not(:focus),
-.ns-sr-only {
+.ns-sr-only,
+.sr {
   position: absolute;
   clip-path: inset(50%);
   width: 1px;
@@ -49,7 +51,12 @@ a:hover {
   width: 132px;
 }
 .docs-logo__sides {
-  fill: var(--ns-brand);
+  fill: #000;
+}
+[data-scheme=dark] .docs-logo__sides {
+  fill: #030303;
+  stroke: #74777a;
+  stroke-width: 0.82;
 }
 .docs-brand,
 .docs-bar,
@@ -78,7 +85,7 @@ a:hover {
   position: sticky;
   top: 0;
   background: var(--ns-bg);
-  border-bottom: 1px solid var(--ink);
+  border-bottom: var(--line);
 }
 .docs-bar {
   z-index: 20;
@@ -96,6 +103,7 @@ a:hover {
   line-height: 1.2;
   gap: clamp(12px, 1.3vw, 20px);
   white-space: nowrap;
+  color: var(--ns-muted-fg);
 }
 .docs-lanes a,
 .docs-ver a,
@@ -119,19 +127,29 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--ctrl);
   height: 34px;
-  background: var(--ns-bg);
   padding: 0 10px;
   gap: 8px;
   font-size: 14px;
+}
+.docs-tools button,
+.docs-icon-button,
+.docs-ver summary,
+.docs-ver nav,
+.docs-banner,
+.docs-mobile details[open] > .ns-sheet__body,
+dialog[data-scope=sheet] {
+  background: var(--ns-card);
 }
 .docs-icon-button {
   width: 34px;
   padding: 0;
 }
+:is(.docs-tools button, .docs-icon-button, .docs-ver summary):hover {
+  border-color: var(--ns-fg);
+}
 :is(.docs-tools button, .docs-icon-button, .docs-ver summary, .docs-ver nav a):hover,
-.docs-banner,
 .docs-ver nav a[aria-current],
 .docs-menu .docs-lanes a[aria-current],
 .docs-ver-m a[aria-current] {
@@ -171,9 +189,8 @@ header summary::-webkit-details-marker {
 .docs-ver nav,
 .docs-mobile details[open] > .ns-sheet__body,
 dialog[data-scope=sheet] {
-  background: var(--ns-bg);
   color: var(--ns-fg);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--ctrl);
 }
 .docs-ver nav {
   position: absolute;
@@ -182,6 +199,10 @@ dialog[data-scope=sheet] {
   min-width: 220px;
   padding: 4px;
   z-index: 40;
+  box-shadow: 0 12px 32px #0002;
+}
+[data-scheme=dark] .docs-ver nav {
+  box-shadow: 0 12px 32px #0008;
 }
 .docs-ver nav a {
   gap: 12px;
@@ -194,7 +215,7 @@ dialog[data-scope=sheet] {
   gap: 8px 16px;
   padding: 8px 12px;
   margin-bottom: 20px;
-  border: 1px solid var(--ink);
+  border: var(--line);
   font-size: 13.5px;
 }
 .docs-ver nav a[aria-current],
@@ -203,12 +224,13 @@ dialog[data-scope=sheet] {
 .docs-banner {
   border-left: 2px solid var(--ns-brand);
 }
+.docs-lanes a:hover,
 .docs-banner :is(strong, a) {
   color: var(--ns-fg);
 }
 .docs-banner a {
-  font-weight: 600;
-  text-decoration: underline var(--ns-brand);
+  font-weight: 500;
+  text-decoration: underline var(--ctrl);
 }
 [data-scheme=dark] [data-theme-button] svg:first-child,
 [data-scheme=light] [data-theme-button] svg:last-child,
@@ -238,7 +260,7 @@ html:not(.enhanced) :is(.docs-search, [data-theme-button], .js-only) {
 }
 .docs-menu > div + div {
   padding-top: 14px;
-  border-top: 1px solid var(--ink);
+  border-top: var(--line);
 }
 .docs-eyebrow,
 .docs-sheet-head span {
@@ -252,7 +274,8 @@ html:not(.enhanced) :is(.docs-search, [data-theme-button], .js-only) {
 }
 .docs-menu .docs-lanes a,
 .docs-ver-m a {
-  border: 1px solid var(--ink);
+  background: var(--ns-bg);
+  border: var(--line);
   padding: 6px 10px;
   font-size: 13px;
 }

@@ -116,14 +116,14 @@ async function checkContrast(page) {
       const [x, y] = [ink, ground].map((v) => luminance(color(v)));
       results.push([name, Math.max(x / y, y / x), min]);
     }
-    const expected = document.documentElement.dataset.scheme === 'light' ? '#da291c' : '#e5332a';
+    const expected = document.documentElement.dataset.scheme === 'light' ? '#f54b1b' : '#ff6741';
     if (String(color(token('primary'))) !== String(color(expected))) {
       throw Error('Signal Orange drift');
     }
     for (const role of ['fg', 'muted-fg']) pair(role, token(role), token('bg'), 4.5);
+    pair('border', token('border'), token('bg'), 1.3);
     for (
       const role of [
-        'border',
         'border-control',
         'ring',
         'input-border',
