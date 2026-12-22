@@ -15,10 +15,10 @@
  *    the four keys that reach a provider (`messages`, `systemPrompts`, `tools`,
  *    `modelOptions`).
  *
- * **Positive.** The context arrives on TanStack's `metadata` (documented as
- * never forwarded onto the provider wire request), on every
- * `ChatClientRequest` the loop issues, on `ToolInvocationOptions.context` for a
- * plain handler, and on `AiToolInvocationContext.metadata` for a definition
+ * **Positive.** The context stays off `TextOptions.metadata` (which
+ * `@tanstack/openai-base` forwards onto OpenAI Responses wire bodies), arrives
+ * on every `ChatClientRequest` the loop issues, on `ToolInvocationOptions.context`
+ * for a plain handler, and on `AiToolInvocationContext.metadata` for a definition
  * dispatched through the loop.
  *
  * @module
@@ -240,17 +240,18 @@ function createCapturingTextAdapter(
   };
 }
 
-/** Everything in the captured options that a provider actually receives. */
+/** Everything in the captured adapter options that may reach a provider wire request. */
 function providerBoundPayload(captured: CapturedAdapterOptions): string {
   return JSON.stringify({
     messages: captured.messages,
     systemPrompts: captured.systemPrompts,
     tools: captured.tools,
     modelOptions: captured.modelOptions,
+    metadata: captured.metadata,
   });
 }
 
-Deno.test('request context: reaches TanStack metadata and none of the provider-bound keys', async () => {
+Deno.test('request context: never reaches TanStack metadata or any provider-bound key', async () => {
   const captured: CapturedAdapterOptions[] = [];
   const client = toTanstackChatClient(createCapturingTextAdapter(captured), {
     name: 'capturing',
@@ -268,8 +269,9 @@ Deno.test('request context: reaches TanStack metadata and none of the provider-b
   const seen = captured[0];
   assert(seen, 'the adapter should have been called exactly once');
 
-  // Positive: TanStack received the context on its documented non-wire seam.
-  assertEquals(seen.metadata, CONTEXT);
+  // Negative: `metadata` must stay unset because `@tanstack/openai-base` forwards
+  // `options.metadata` onto OpenAI Responses wire bodies.
+  assertEquals(seen.metadata, undefined);
 
   // Negative: nothing provider-bound carries a trace of it.
   const payload = providerBoundPayload(seen);

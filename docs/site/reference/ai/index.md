@@ -42,7 +42,7 @@ the graph:
 import "@netscript/ai/anthropic"; // self-registers the 'anthropic' provider
 import { getModel } from "@netscript/ai";
 
-const handle = await getModel("anthropic:claude-sonnet-4-5");
+const handle = await getModel("anthropic:claude-sonnet-5-5");
 ```
 
 ## Composition root and model registry (`@netscript/ai`)
@@ -103,11 +103,11 @@ everything.
 
 | Group | Symbols |
 | --- | --- |
-| Messages | `Message`, `MessageRole`, `MessageContent`, `ContentPart`, `TextContentPart`, `ImageContentPart`, `AudioContentPart`, `VideoContentPart`, `DocumentContentPart`, `ContentModality`, `ContentSource`, `DataContentSource`, `UrlContentSource` |
+| Messages | `Message`, `MessageRole`, `MessageContent`, `ThinkingBlock`, `ContentPart`, `TextContentPart`, `ImageContentPart`, `AudioContentPart`, `VideoContentPart`, `DocumentContentPart`, `ContentModality`, `ContentSource`, `DataContentSource`, `UrlContentSource` |
 | Model identity | `ModelId`, `ModelDescriptor`, `ModelCapabilities`, `ModelSelector`, `ModelRef`, `ModelHandle` |
 | Agent stream chunks | `AgentChunk`, `AgentChunkType`, `TextChunk`, `ReasoningChunk`, `ToolCallChunk`, `ToolResultChunk`, `A2uiMessageChunk`, `A2uiStreamStatusChunk`, `McpAppResourceChunk`, `MessageChunk`, `UsageChunk`, `ErrorChunk`, `DoneChunk` |
 | Tools | `ToolDescriptor`, `ToolParameters`, `ToolCall`, `ToolResult`, `ToolCallState`, `ToolResultState`, `ToolInputIssue`, `JsonSchema`, `RenderUiToolDescriptor`, `RenderUiResult`, `UiResource` |
-| Generation options | `GenerationOptions`, `ReasoningEffort`, `PromptCacheRetention`, `PromptCacheOptions` |
+| Generation options | `GenerationOptions`, `ReasoningEffort`, `ReasoningConfig`, `ReasoningOption`, `ToolChoice`, `PromptCacheRetention`, `PromptCacheOptions`, `resolveGenerationReasoning` |
 | Usage | `Usage`, `BilledUsage`, `UsageCostBreakdown`, `PromptTokensDetails`, `CompletionTokensDetails`, `ProviderUsageDetails` |
 | Request context | `RequestContext` — opaque, request-local app state a run carries. Reaches middleware and tool handlers; never a provider wire request. |
 | Errors | `AiError`, `AiNotConfiguredError`, `InvalidModelRefError`, `ModelProviderNotFoundError`, `ToolNotFoundError`, `ToolInputValidationError` |
@@ -152,6 +152,8 @@ from the wrapped package's `ANTHROPIC_MODELS`.
 | --- | --- | --- |
 | `apiKey` | `string` | Explicit request/provider credentials win. Otherwise checks `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN`, then `ANTHROPIC_API_KEY` when a turn starts. |
 | `baseURL` | `string` | Anthropic default (override to route through a gateway/proxy). |
+| `models` | `readonly string[]` | Optional explicit additive API model IDs merged with `ANTHROPIC_MODELS`. |
+| `maxRetries` | `number` | SDK retry count (`0` when `withRetryingChatClient` owns retries). |
 
 ### `@netscript/ai/openai-compatible`
 
@@ -172,6 +174,9 @@ speaks the OpenAI wire (its own base URL, key, and model list).
 | `models` | `readonly string[]` | Empty; when unset the provider is optimistic (`supports` returns `true`). |
 | `api` | `OpenAiCompatibleApi` | `"chat-completions"`. |
 | `name` | `string` | `"openai-compatible"`. |
+| `maxRetries` | `number` | SDK retry count (`0` when `withRetryingChatClient` owns retries). |
+| `promptCacheKey` | `boolean` | `false`. Set `true` to send `prompt_cache_key` (from `promptCache.key` or `threadId`) and `prompt_cache_retention`. |
+| `replayReasoningAs` | `string` | Unset. Set e.g. `"reasoning_content"` to replay thinking across tool turns on Chat Completions endpoints. |
 
 When `baseURL` or `apiKey` is missing, `createChatClient` throws `AiNotConfiguredError` (the
 provider still lists and reports its configured `models`).
@@ -438,7 +443,7 @@ ai.telemetry.recordEvent("agent.start");
 import "@netscript/ai/anthropic"; // self-registers the 'anthropic' provider
 import { getModel } from "@netscript/ai";
 
-const handle = await getModel("anthropic:claude-sonnet-4-5");
+const handle = await getModel("anthropic:claude-sonnet-5-5");
 ```
 
 ### Configure an OpenAI-compatible endpoint
@@ -509,7 +514,7 @@ const loop = createAgentLoop({
   history: slidingWindowHistory({ maxMessages: 12 }),
 });
 
-for await (const chunk of loop.run({ model: "anthropic:claude-sonnet-4-5", messages })) {
+for await (const chunk of loop.run({ model: "anthropic:claude-sonnet-5-5", messages })) {
   if (chunk.type === "text") console.log(chunk.delta);
   if (chunk.type === "done") console.log(chunk.usage);
 }

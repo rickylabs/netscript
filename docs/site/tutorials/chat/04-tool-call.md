@@ -81,7 +81,7 @@ import { searchDocs } from '../../../lib/tools/search-docs.ts';
 
 // ...inside POST, after building `messages` and the authorize check:
 const source = chat({
-  adapter: anthropicText('claude-sonnet-4-5'),
+  adapter: anthropicText('claude-sonnet-5-5'),
   messages,
   threadId: sessionId,
   systemPrompts: ['You are a helpful assistant. Use searchDocs for product questions.'],

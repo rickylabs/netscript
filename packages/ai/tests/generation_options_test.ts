@@ -159,7 +159,11 @@ Deno.test('per-call modelOptions: exact provider request shapes pass through', (
   const request = { messages: [] } as const;
   assertEquals(
     resolveModelOptions(
-      { name: 'anthropic', kind: 'text', validateModelOptions: validateAnthropicModelOptions },
+      {
+        name: 'anthropic',
+        kind: 'text',
+        validateModelOptions: (opts, req) => validateAnthropicModelOptions(opts, undefined, req),
+      },
       request,
       { modelOptions: { max_tokens: 4_096, tool_choice: { type: 'auto' } } },
     ),
@@ -200,18 +204,28 @@ Deno.test('per-call modelOptions override static options; omission is unchanged'
   assertEquals(resolveModelOptions({ name: 'ollama', kind: 'text' }, request), undefined);
 });
 
-Deno.test('anthropic rejects dropped thinking and output_config modelOptions with typed 400 error', () => {
+Deno.test('anthropic rejects dropped thinking, output_config, and unknown modelOptions with typed 400 error', () => {
   for (
     const modelOptions of [
       { thinking: { type: 'enabled', budget_tokens: 2_048 } },
       { thinking: { type: 'adaptive' } },
       { output_config: { effort: 'high' } },
+      { system: 'override' },
+      { inference_geo: 'us' },
+      { metadata: { user_id: 'u1' } },
+      { speed: 'fast' },
+      { betas: ['some-beta'] },
     ]
   ) {
     const error = assertThrows(
       () =>
         resolveModelOptions(
-          { name: 'anthropic', kind: 'text', validateModelOptions: validateAnthropicModelOptions },
+          {
+            name: 'anthropic',
+            kind: 'text',
+            validateModelOptions: (opts, req) =>
+              validateAnthropicModelOptions(opts, undefined, req),
+          },
           { messages: [] },
           { modelOptions },
         ),

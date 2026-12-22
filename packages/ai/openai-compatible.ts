@@ -47,6 +47,10 @@ function readOpenAiCompatibleConfig(
     apiKey: typeof config?.apiKey === 'string' ? config.apiKey : undefined,
     name: typeof config?.name === 'string' ? config.name : undefined,
     maxRetries: typeof config?.maxRetries === 'number' ? config.maxRetries : undefined,
+    promptCacheKey: typeof config?.promptCacheKey === 'boolean' ? config.promptCacheKey : undefined,
+    replayReasoningAs: typeof config?.replayReasoningAs === 'string'
+      ? config.replayReasoningAs
+      : undefined,
     api: api === 'chat-completions' || api === 'responses' ? api : undefined,
     models: Array.isArray(models)
       ? models.filter((m): m is string => typeof m === 'string')

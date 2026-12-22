@@ -55,7 +55,7 @@ environment, so no key appears in code:
 import { chat } from '@tanstack/ai';
 import { anthropicText } from '@tanstack/ai-anthropic';
 
-const adapter = anthropicText('claude-sonnet-4-5');
+const adapter = anthropicText('claude-sonnet-5-5');
 const source = chat({
   adapter,
   messages: [{ role: 'user', content: 'Hello!' }],
@@ -66,7 +66,7 @@ const source = chat({
 ```
 
 {{ comp callout { type: "note", title: "Where the @netscript/ai engine fits" } }}
-NetScript also ships a provider-neutral engine, the <a href="/ai/engine/">@netscript/ai</a> package on JSR. Its entry seam is a model registry with self-registering providers: <code>import '@netscript/ai/anthropic'</code> registers the Anthropic provider, and <code>getModel('anthropic:claude-sonnet-4-5')</code> resolves a model handle. The agent loop, tool registry and MCP transports live behind its other subpaths (<a href="/reference/ai/">reference</a>). This route stays on <code>@tanstack/ai</code> because the durable session plane persists and reduces TanStack chunk streams, while the engine's chat clients stream the engine's own event vocabulary. The two wire shapes differ.
+NetScript also ships a provider-neutral engine, the <a href="/ai/engine/">@netscript/ai</a> package on JSR. Its entry seam is a model registry with self-registering providers: <code>import '@netscript/ai/anthropic'</code> registers the Anthropic provider, and <code>getModel('anthropic:claude-sonnet-5-5')</code> resolves a model handle. The agent loop, tool registry and MCP transports live behind its other subpaths (<a href="/reference/ai/">reference</a>). This route stays on <code>@tanstack/ai</code> because the durable session plane persists and reduces TanStack chunk streams, while the engine's chat clients stream the engine's own event vocabulary. The two wire shapes differ.
 {{ /comp }}
 
 ## Step 2 — The route contract
@@ -116,7 +116,7 @@ export const handler = {
     const messages = snapshot.messages.map((m) => ({ role: m.role, content: m.content }));
 
     const source = chat({
-      adapter: anthropicText('claude-sonnet-4-5'),
+      adapter: anthropicText('claude-sonnet-5-5'),
       messages,
       threadId: sessionId,
       systemPrompts: ['You are a helpful assistant.'],

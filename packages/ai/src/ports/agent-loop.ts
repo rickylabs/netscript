@@ -38,9 +38,10 @@ export interface AgentLoopInput {
   readonly options?: GenerationOptions;
   /**
    * Stable conversation/thread identifier reused across every step of this run
-   * (and across turns when supplied by the caller) for AG-UI correlation and
-   * automatic prompt-cache locality. When omitted, the loop mints one opaque
-   * UUID for the run. Never derived from {@linkcode AgentLoopInput.context}.
+   * (and across turns when supplied by the caller) for AG-UI correlation (and
+   * as the default `prompt_cache_key` on OpenAI-compatible providers that opt
+   * into `promptCacheKey: true`). When omitted, the loop mints one opaque UUID
+   * for the run. Never derived from {@linkcode AgentLoopInput.context}.
    */
   readonly threadId?: string;
   /**

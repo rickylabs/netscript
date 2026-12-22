@@ -532,7 +532,8 @@ Deno.test('Pass 2 regressions: delegated auth strips shared creds, tanstack fail
   }, { signal: new AbortController().signal });
   await assertRejects(() => hugeConn.listTools(), Error, 'exceeds limit');
 
-  // Default tanstack mode fails closed when delegated per-call auth/principal/traceparent is passed
+  // Default tanstack mode fails closed when delegated per-call auth/principal is passed,
+  // while forwarding traceparent via MCP 1.5 `_meta`.
   const tanstackSrv = makeFakeMcpServer({});
   const tanstackTransport = new StreamableHttpMcpTransport({
     serverId: 'ts-mode',
@@ -554,6 +555,16 @@ Deno.test('Pass 2 regressions: delegated auth strips shared creds, tanstack fail
     Error,
     'mode: "raw"',
   );
+  const traceparent = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+  const tracedResult = await tanstackTransport.callTool(tsToolName, {}, {
+    context: { traceparent },
+  });
+  assertEquals(tracedResult.state, 'complete');
+  const tracedCallReq = tanstackSrv.requests.find((req) => req.body?.method === 'tools/call');
+  const tracedParams = tracedCallReq?.body?.params as
+    | { _meta?: { traceparent?: string } }
+    | undefined;
+  assertEquals(tracedParams?._meta?.traceparent, traceparent);
   await tanstackTransport.stop();
 });
 

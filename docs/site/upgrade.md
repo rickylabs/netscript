@@ -101,22 +101,37 @@ checks, and index deletes:
 `@tanstack/ai-client@1.6.0`, `@tanstack/ai-mcp@1.5.0`, `@tanstack/ai-openai@1.5.0`, and
 `@tanstack/ai-preact@1.3.0`).
 
-- **Required `threadId` on direct `chat()` calls:** pass a non-empty `threadId` (such as the
-  conversation or session ID) to every direct `@tanstack/ai` `chat({ adapter, messages, threadId })`
-  call. Through `@netscript/ai`, pass optional `threadId` on `AgentLoopInput` or
-  `ChatClientRequest` to reuse one prompt-cache key across turns; omitting it generates one opaque
-  UUID per agent run or single turn.
-- **Top-level reasoning and prompt caching:** `@tanstack/ai-anthropic` 1.x drops `thinking` and
-  `output_config` from `modelOptions`. Set `options.reasoningEffort` (`'off'`, `'minimal'`, `'low'`,
-  `'medium'`, `'high'`, `'xhigh'`, or `'max'`) on `GenerationOptions` (or `chat({ reasoning })`
-  directly); passing `thinking` or `output_config` inside Anthropic `modelOptions` or
-  `providerOptions` now throws `InvalidModelOptionsError` before transport IO. Set
-  `options.promptCache` (`'none'`, `'short'`, `'long'`, or `{ retention, key }`) to control
-  automatic prompt caching (default `'short'`).
-- **Stream chunk and usage updates:** `ToolCallStartEvent` exposes `toolCallName` only (the
-  `toolName` alias was removed). `TokenUsage` replaces `durationSeconds` and `unitsBilled` with
-  `billed: { quantity, unit }`. `StreamProcessor` copies paired `tool-result.metadata` onto the
-  matching `tool-call` part as `resultMetadata` during snapshot replay.
+- **Required `threadId` on `chat()`, `useChat()`, and `ChatClient`:** pass a non-empty `threadId`
+  (such as the conversation or session ID) to every direct `@tanstack/ai`
+  `chat({ adapter, messages, threadId })` call, `useChat({ threadId, ... })` hook, and
+  `new ChatClient({ threadId, ... })` constructor (omitting it now throws). Through `@netscript/ai`,
+  pass optional `threadId` on `AgentLoopInput` or `ChatClientRequest` (omitting it generates one
+  opaque UUID per agent run or single turn).
+- **Top-level reasoning, tool choice, and strict Anthropic option validation:**
+  `@tanstack/ai-anthropic` 1.x drops unknown `modelOptions` keys including `thinking` and
+  `output_config`. Use `GenerationOptions.reasoning` (structured
+  `{ level, budgetTokens?, summary? }`) or `GenerationOptions.reasoningEffort` (`'off'`,
+  `'minimal'`, `'low'`, `'medium'`, `'high'`, `'xhigh'`, or `'max'`), plus neutral
+  `GenerationOptions.toolChoice` (`'auto' | 'none' | 'required' | { type: 'tool', name }`). Passing
+  `thinking`, `output_config`, `system`, or unsupported keys inside Anthropic `modelOptions` or
+  `providerOptions` now throws `InvalidModelOptionsError` before transport IO. Models with mandatory
+  adaptive thinking (Opus 5.5, Fable 5.x, Mythos 5.x) clamp `'off'` up to `'low'`, and Sonnet 5.5
+  maps `'off'` to `between_tools`.
+- **Automatic prompt caching defaults and pricing:** `@tanstack/ai` 1.x defaults `promptCache` to
+  `'short'`, which adds Anthropic `cache_control` breakpoints automatically. Cache writes are billed
+  above plain input token rates, so pass `promptCache: 'none'` for single-shot calls that do not
+  reuse prefixes. On `OpenAiCompatibleModelProvider`, prompt cache keys (`prompt_cache_key` derived
+  from `promptCache.key` or `threadId`, plus `prompt_cache_retention`) are opt-in via
+  `promptCacheKey: true`; OpenRouter and Ollama emit no automatic cache fields.
+- **Stream chunks, replayed transcripts, truncation, and usage:** `ToolCallStartEvent` exposes
+  `toolCallName` only (`toolName` was removed). `TokenUsage` replaces `durationSeconds` and
+  `unitsBilled` with `billed: { quantity, unit }`. `StreamProcessor` copies paired
+  `tool-result.metadata` onto the matching `tool-call` part as `resultMetadata`, attaches
+  `metadata.tanstack` onto replayed messages, and removes `stepId` from thinking parts. In
+  `@netscript/ai`, Anthropic `max_tokens` truncation maps to `finishReason: 'length'` (skipping
+  truncated tool calls in `createAgentLoop`), assistant `Message.thinking` replays across tool
+  turns, failed tool messages set `Message.isError`, and `RequestContext` passes strictly to
+  `chat({ context })` (never wire `metadata`).
 - **MCP auto-negotiation:** `@tanstack/ai-mcp` 1.x probes `server/discover` before falling back to
   `initialize`. Ensure custom stdio or HTTP JSON-RPC MCP servers reply with error `-32601` (Method
   not found) for unsupported request methods instead of leaving the request unanswered.
