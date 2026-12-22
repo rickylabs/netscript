@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Icon, ICON_PATHS, type IconName, IconProvider } from '../primitives.tsx';
 import { NETSCRIPT_ICONS, NETSCRIPT_MARKS } from '../registry/lib/netscript-icons.ts';
 

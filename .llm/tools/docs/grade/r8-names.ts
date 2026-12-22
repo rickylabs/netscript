@@ -1,7 +1,7 @@
 /** R8 checks declarations, named imports and shell invocations against the two public surfaces. */
 import { parse } from 'npm:@babel/parser@7.29.9';
 import { join } from '@std/path';
-import { isNode, LineCounter, parseDocument } from 'jsr:@eemeli/yaml@^2.9.0';
+import { isNode, LineCounter, parseDocument } from 'jsr:@eemeli/yaml@^2.9.1';
 import { frontMatterLength, readFrontMatter } from '../../../../apps/docs/content/front-matter.ts';
 import { Problems } from '../../../../apps/docs/content/problems.ts';
 import { decodeExportSurfaceRows } from '../../../../packages/mcp/src/infrastructure/export-surfaces/embedded-export-surface-corpus.ts';

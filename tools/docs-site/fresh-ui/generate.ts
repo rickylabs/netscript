@@ -113,7 +113,7 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
         [`${name}/`, `npm:${name}@${version}/`],
       ]),
     ),
-    '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.11.3',
+    '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.12.0',
     zod: `npm:zod@${root.catalog.zod}`,
     '@netscript/charts': toFileUrl(join(ROOT, 'packages/charts/mod.ts')).href,
     '@netscript/charts/questions': toFileUrl(join(ROOT, 'packages/charts/src/domain/mod.ts')).href,

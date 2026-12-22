@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.7.0';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { componentContracts } from '../../contracts.ts';
 import { DataTable } from '../../registry/components/ui/data-table.tsx';
 import { dataTableFixtures } from './utility-data-table.tsx';

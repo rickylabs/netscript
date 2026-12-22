@@ -1,5 +1,5 @@
 /**
- * High-throughput PostgreSQL client powered by `postgres` (`postgres@4.2.0`)
+ * High-throughput PostgreSQL client powered by `postgres` (`postgres@4.3.0`)
  * with PgBouncer transaction-mode safety guards.
  *
  * Designed as an opt-in subpath (`@netscript/database/pg-fast`) for raw SQL
@@ -239,7 +239,7 @@ function wrapSqlClient(
 }
 
 /**
- * Creates an opt-in high-throughput `postgres` (`postgres@4.2.0`) SQL client.
+ * Creates an opt-in high-throughput `postgres` (`postgres@4.3.0`) SQL client.
  *
  * Automatically disables prepared statements (`prepare: false`) when
  * `poolingMode === 'transaction'` or when `?pgbouncer=true` is present in the

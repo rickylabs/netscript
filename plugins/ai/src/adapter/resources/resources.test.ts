@@ -92,7 +92,7 @@ Deno.test('ai scaffold emitters have focused golden content', () => {
   const byPath = new Map(artifacts.map((artifact) => [artifact.path, artifactText(artifact)]));
 
   assertEquals(JSON.parse(byPath.get('ai/deno.json') ?? ''), {
-    imports: { preact: 'npm:preact@^11.2.0' },
+    imports: { preact: 'npm:preact@^11.3.0' },
     compilerOptions: {
       strict: true,
       jsx: 'precompile',

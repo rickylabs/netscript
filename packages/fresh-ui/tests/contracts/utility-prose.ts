@@ -47,8 +47,8 @@ export async function renderCopiedProse(
         name: '@netscript/prose-contract-fixture',
         version: '0.0.0',
         imports: {
-          preact: 'npm:preact@^11.2.0',
-          'preact-render-to-string': 'npm:preact-render-to-string@^6.8.3',
+          preact: 'npm:preact@^11.3.0',
+          'preact-render-to-string': 'npm:preact-render-to-string@^6.8.4',
         },
         compilerOptions: {
           jsx: 'precompile',

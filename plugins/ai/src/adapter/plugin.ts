@@ -38,7 +38,7 @@ const AI_EXPOSED_PROCEDURES: readonly string[] = Object.keys(aiContract);
 const AI_NAMESPACE_DENO_JSON: string = JSON.stringify(
   {
     imports: {
-      preact: 'npm:preact@^11.2.0',
+      preact: 'npm:preact@^11.3.0',
     },
     compilerOptions: {
       strict: true,

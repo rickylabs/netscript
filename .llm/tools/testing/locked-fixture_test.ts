@@ -23,8 +23,8 @@ Deno.test('isolated fixtures preserve the committed graph and reject resolution 
     const pinned = await Deno.readTextFile(lockPath);
     const actualGraph = JSON.parse(pinned);
     assertEquals(
-      actualGraph.npm['@opentelemetry/api@1.9.1'].integrity,
-      JSON.parse(original).npm['@opentelemetry/api@1.9.1'].integrity,
+      actualGraph.npm['@opentelemetry/api@1.10.0'].integrity,
+      JSON.parse(original).npm['@opentelemetry/api@1.10.0'].integrity,
     );
 
     const run = () =>
@@ -39,7 +39,7 @@ Deno.test('isolated fixtures preserve the committed graph and reject resolution 
     assertEquals(await Deno.readTextFile(lockPath), pinned);
 
     // The registry/cache can satisfy this release, but the committed lock cannot.
-    config.imports.dependency = 'npm:@opentelemetry/api@1.10.0';
+    config.imports.dependency = 'npm:@opentelemetry/api@1.9.1';
     Object.assign(config, { nodeModulesDir: 'none' });
     await Deno.writeTextFile(configPath, JSON.stringify(config));
     const drifted = await run();
@@ -162,7 +162,7 @@ Deno.test('merging locks preserves source-local bare npm edges across conflictin
     const lock = JSON.parse(await Deno.readTextFile(`${directory}/deno.lock`));
     const prismaConfigDeps: string[] = lock.npm['@prisma/config@7.10.1']?.dependencies ?? [];
     assert(prismaConfigDeps.includes('effect@3.20.0'));
-    assert(!prismaConfigDeps.includes('effect@4.2.0'));
+    assert(!prismaConfigDeps.includes('effect@4.2.1'));
     assert(lock.npm['effect@3.20.0'] !== undefined);
   } finally {
     assertEquals(await Deno.readTextFile(reference), original);

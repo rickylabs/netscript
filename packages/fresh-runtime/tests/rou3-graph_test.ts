@@ -107,7 +107,7 @@ Deno.test('Fresh and Service graphs use only rou3 v1 after the OpenAPI upgrade',
   assertEquals(routes(runtime), ['rou3@1.0.0']);
   assertEquals(routes(vite), ['rou3@1.0.0']);
   assert(reachable(vite).has('nitro@3.0.261103-rc'));
-  assert([...reachable(vite)].some((id) => id.startsWith('vite@8.4.1_')));
+  assert([...reachable(vite)].some((id) => id.startsWith('vite@8.4.4_')));
   const drift = structuredClone(vite);
   drift.npmPackages['rou3@0.11.0'] = { dependencies: [] };
   assertThrows(() => verifyOwners(drift), Error, 'Forbidden rou3');
@@ -402,7 +402,7 @@ for (const format of ['source', 'pack'] as const) {
           'Server-only import in Fresh client: src/entrypoints/internal-server.ts',
         );
       }
-      await Deno.writeTextFile(client, "import 'npm:preact@11.2.0/compat/server';");
+      await Deno.writeTextFile(client, "import 'npm:preact@11.3.0/compat/server';");
       await assertRejects(buildApp, Error, 'Server-only import in Fresh client: npm:preact@');
     } finally {
       await Deno.remove(dir, { recursive: true });
@@ -439,7 +439,7 @@ Deno.test('client build refuses a server module even when the import would be tr
     assertStringIncludes(builtin.log, 'Server-only import in Fresh client: node:crypto');
     await Deno.writeTextFile(
       join(dir, 'deno.json'),
-      JSON.stringify({ imports: { renderer: 'npm:preact@11.2.0/compat/server' } }),
+      JSON.stringify({ imports: { renderer: 'npm:preact@11.3.0/compat/server' } }),
     );
     await Deno.writeTextFile(join(dir, 'entry.client.ts'), "import 'renderer';");
     const install = await new Deno.Command(Deno.execPath(), {

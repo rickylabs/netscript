@@ -29,5 +29,5 @@ Deno.test('database scaffolds keep every Prisma executable and adapter on the qu
 Deno.test('Fresh scaffolds carry the qualified Tailwind and signals pins', () => {
   assertEquals(SCAFFOLD_APP_CATALOG.TAILWINDCSS, '^4.3.5');
   assertEquals(SCAFFOLD_APP_CATALOG.TAILWINDCSS_VITE, '^4.3.5');
-  assertEquals(SCAFFOLD_APP_CATALOG.PREACT_SIGNALS, '2.11.4');
+  assertEquals(SCAFFOLD_APP_CATALOG.PREACT_SIGNALS, '2.12.0');
 });
