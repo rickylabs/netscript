@@ -239,7 +239,7 @@ export function createPostgresCdcPort(
         projection: matched,
       });
 
-      const parsedAfter = parseAfterCheckpoint(spec.after);
+      let activeAfter = parseAfterCheckpoint(spec.after);
       let generationEpoch = 0;
       const baseGenerationId = `${preflight.systemId}:${preflight.timeline}:${matched.slotName}`;
       const currentGenerationId = (): string =>
@@ -279,15 +279,18 @@ export function createPostgresCdcPort(
           options.onFatalError?.(mapped);
         },
         onResume: ({ confirmedFlush }): void | 'recreate' => {
-          if (!parsedAfter) return undefined;
+          pendingByXid.clear();
+          if (!activeAfter) return undefined;
+          const after = activeAfter;
+          activeAfter = null;
           if (
-            parsedAfter.generationId !== undefined &&
-            parsedAfter.generationId !== currentGenerationId()
+            after.generationId !== undefined &&
+            after.generationId !== currentGenerationId()
           ) {
             generationEpoch += 1;
             return 'recreate';
           }
-          if (parsePgLsn(confirmedFlush) > parsePgLsn(parsedAfter.lsn)) {
+          if (parsePgLsn(confirmedFlush) > parsePgLsn(after.lsn)) {
             generationEpoch += 1;
             return 'recreate';
           }
@@ -295,6 +298,7 @@ export function createPostgresCdcPort(
         },
         backfill: matched.initialSnapshot
           ? async ({ snapshot, streamStartLsn, signal }) => {
+            pendingByXid.clear();
             await runExportedSnapshotBackfill({
               url,
               target,
@@ -315,7 +319,6 @@ export function createPostgresCdcPort(
             return;
           }
           const buffered = pendingByXid.get(batch.xid);
-          pendingByXid.delete(batch.xid);
           const events = buffered ? [...buffered, ...batch.events] : batch.events;
           const genId = currentGenerationId();
           const changes: {
@@ -362,12 +365,16 @@ export function createPostgresCdcPort(
             }
           }
 
-          if (changes.length === 0) return;
+          if (changes.length === 0) {
+            pendingByXid.delete(batch.xid);
+            return;
+          }
           const commit: CdcCommit = Object.freeze({
             checkpoint: `${genId}:${batch.endLsn}`,
             changes: Object.freeze(changes),
           });
           await handlers.deliver(commit);
+          pendingByXid.delete(batch.xid);
         },
       });
 

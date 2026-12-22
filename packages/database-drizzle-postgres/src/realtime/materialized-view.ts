@@ -248,6 +248,8 @@ export function createMaterializedViewRefresher(
       await options.onRefreshStart?.();
       await conn.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${qualifiedView}`);
 
+      await options.onPublished?.({ target, space, view, watermark: pendingBefore });
+
       await conn.query(
         `UPDATE ${tableSql}
          SET published_watermark = CASE
@@ -258,8 +260,6 @@ export function createMaterializedViewRefresher(
          WHERE view_name = $1`,
         [view, pendingBefore],
       );
-
-      await options.onPublished?.({ target, space, view, watermark: pendingBefore });
 
       const after = await readWatermarks(conn);
       const pendingAfter = after.pending ?? pendingBefore;
@@ -334,10 +334,17 @@ export function createMaterializedViewRefresher(
 
   return {
     async markDirty(rawWatermark: string): Promise<void> {
-      const encoded = /^[0-9A-Fa-f]{1,8}\/[0-9A-Fa-f]{1,8}$/.test(rawWatermark.trim())
-        ? encodePgLsnWatermark(rawWatermark)
-        : rawWatermark.trim().toLowerCase();
-      if (!encoded) throw new TypeError('Materialized view watermark must be non-empty.');
+      const trimmed = rawWatermark.trim();
+      const encoded = /^[0-9A-Fa-f]{1,8}\/[0-9A-Fa-f]{1,8}$/.test(trimmed)
+        ? encodePgLsnWatermark(trimmed)
+        : /^[0-9a-fA-F]{16}$/.test(trimmed)
+        ? trimmed.toLowerCase()
+        : '';
+      if (!encoded) {
+        throw new TypeError(
+          'Materialized view watermark must be a PostgreSQL LSN (hi/lo) or 16-char hex watermark.',
+        );
+      }
       try {
         await pool.outsideTransaction((client) =>
           client.query(

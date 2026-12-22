@@ -227,10 +227,12 @@ export function createEmbeddedRealtime<
   });
 
   let closed = false;
+  const fatalListeners = new Set<(error: Error) => void>();
 
   const stop = async (): Promise<void> => {
     if (closed) return;
     closed = true;
+    fatalListeners.clear();
     try {
       await runtime.stop();
     } finally {
@@ -248,7 +250,14 @@ export function createEmbeddedRealtime<
     },
     stop,
     onFatalError(listener: (error: Error) => void): () => void {
-      return runtime.onFatalError((error) => listener(mapPostgresError(error, { target, space })));
+      fatalListeners.add(listener);
+      const unsub = runtime.onFatalError((error) =>
+        listener(mapPostgresError(error, { target, space }))
+      );
+      return () => {
+        fatalListeners.delete(listener);
+        unsub();
+      };
     },
     async subscribe<K extends keyof TQueries & string>(
       queryName: K,
@@ -320,7 +329,12 @@ export function createEmbeddedRealtime<
       const needsArgs = hasArgsByQuery.get(queryName) === true;
       const scope = `${space}.${queryName}`;
       const wrapped = (ev: PulseEvent<Record<string, unknown>>, lsn: string): void => {
-        void listener(normalizePulseEvent(ev, lsn, cols, scope), lsn);
+        Promise.resolve()
+          .then(() => listener(normalizePulseEvent(ev, lsn, cols, scope), lsn))
+          .catch((err) => {
+            const mapped = mapPostgresError(err, { target, space });
+            for (const fn of fatalListeners) fn(mapped);
+          });
       };
       const opts = eventOptions?.auth ? { auth: eventOptions.auth } : undefined;
       const callArgs = needsArgs

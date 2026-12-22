@@ -346,6 +346,9 @@ Deno.test({
       unsubEvent?.();
       collection?.dispose();
       await rt.stop();
+      await execSql(db.url, [
+        `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = 'ns_slot_pulse_items'`,
+      ]).catch(() => {});
     }
   },
 });
@@ -498,6 +501,65 @@ Deno.test({
       assertEquals(moveChanges[1]?.row, { id: 'o1', tenant_id: 't_b', status: 'moved' });
     } finally {
       await runner1.stop();
+    }
+
+    // 2b. Multi-chunk (done:false -> done:true) in-place retry preserves ALL buffered events without data loss!
+    let chunkRetryAttempts = 0;
+    const chunkRetryDelivered: CdcCommit[] = [];
+    const chunkRetryProj = defineCdcStreamProjection({
+      space: 'orders',
+      name: 'chunk_retry',
+      tables: [{ table: 'orders', pkColumns: ['tenant_id', 'id'], tenantColumn: 'tenant_id' }],
+      fields: ['id', 'tenant_id', 'status'],
+      routingKey: (r) => `tenant:${String(r.tenant_id ?? '')}:orders`,
+      initialSnapshot: false,
+    });
+    await execSql(db.url, [
+      `CREATE PUBLICATION ${chunkRetryProj.publicationName} FOR TABLE orders.orders`,
+    ]);
+    const chunkRetryPort = createPostgresCdcPort({
+      target: 'main',
+      connection: db.url,
+      projections: [chunkRetryProj],
+      maxTransactionEvents: 1, // Force 3-row tx into 2 done:false chunks + 1 done:true chunk
+      retryDelayMs: (attempt) => (attempt < 3 ? 25 : null),
+    });
+    const chunkRetryRunner = await chunkRetryPort.start(
+      { target: 'main', subscriptionId: chunkRetryProj.slotName, spaceIds: ['orders'] },
+      {
+        deliver(commit) {
+          chunkRetryAttempts += 1;
+          if (chunkRetryAttempts === 1) {
+            return Promise.reject(new Error('transient chunk delivery failure on attempt 1'));
+          }
+          chunkRetryDelivered.push(commit);
+          return Promise.resolve();
+        },
+      },
+    );
+    try {
+      await execSql(db.url, [
+        `BEGIN`,
+        `INSERT INTO orders.orders (tenant_id, id, status, secret) VALUES ('t_a', 'o_cr1', 'retry', 'SR1')`,
+        `INSERT INTO orders.orders (tenant_id, id, status, secret) VALUES ('t_a', 'o_cr2', 'retry', 'SR2')`,
+        `INSERT INTO orders.orders (tenant_id, id, status, secret) VALUES ('t_a', 'o_cr3', 'retry', 'SR3')`,
+        `COMMIT`,
+      ]);
+      await waitFor(() => chunkRetryDelivered.length, (n) => n >= 1);
+      assert(
+        chunkRetryAttempts >= 2,
+        `expected in-place retry attempt >= 2, got ${chunkRetryAttempts}`,
+      );
+      const retryPks = chunkRetryDelivered[0]!.changes.map((c) =>
+        (c.payload as CdcProjectedChange).pk
+      );
+      assertEquals(
+        retryPks,
+        ['t_a:o_cr1', 't_a:o_cr2', 't_a:o_cr3'],
+        'in-place retry of chunked done:true batch must retain all prior done:false buffered rows',
+      );
+    } finally {
+      await chunkRetryRunner.stop();
     }
 
     // 3. Forced append-before-ack failure: confirmed_flush_lsn does NOT advance, unacked commit replays cleanly!
@@ -751,14 +813,18 @@ Deno.test({
 
     try {
       await execSql(db.url, [`INSERT INTO orders.orders (id, amount) VALUES ('o2', 250)`]);
+      const startedAt = performance.now();
       await refresher.markDirty('0/10');
-      await new Promise((r) => setTimeout(r, 25));
       await refresher.markDirty('0/20');
-      await new Promise((r) => setTimeout(r, 25));
       await refresher.markDirty('0/30');
 
       await waitFor(() => publishedWatermarks.length, (n) => n >= 1, 5_000);
-      await new Promise((r) => setTimeout(r, 140));
+      const elapsedMs = performance.now() - startedAt;
+      assert(
+        elapsedMs >= 80,
+        `expected 100ms debounce window before refresh, elapsed=${elapsedMs}ms`,
+      );
+      await new Promise((r) => setTimeout(r, 150));
       assertEquals(
         refreshCount,
         1,
