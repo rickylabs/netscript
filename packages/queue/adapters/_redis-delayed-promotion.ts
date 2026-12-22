@@ -1,4 +1,4 @@
-import type { Redis } from 'ioredis';
+import { type Redis, WatchError } from 'ioredis';
 
 /** Maximum due members read in one promotion batch. */
 export const DELAYED_PROMOTION_BATCH_SIZE = 100;
@@ -14,6 +14,12 @@ export interface ParsedDelayedEntry {
   readonly entry: string;
   /** Recorded target and encoded envelope, unchanged by promotion. */
   readonly parsed: DelayedQueueEntry;
+}
+
+function isRedisHandoffQueueError(error: unknown): boolean {
+  return error instanceof Error &&
+    error.message.includes('during a connection handoff') &&
+    error.message.includes('enableOfflineQueue is false');
 }
 
 /** Read at most 100 due members from the existing delayed key. */
@@ -49,7 +55,12 @@ export async function tryPromoteDelayedBatch(
 ): Promise<number | null> {
   if (client.status !== 'ready') return null;
   const epoch = connectionEpoch();
-  await client.watch(delayedKey);
+  try {
+    await client.watch(delayedKey);
+  } catch (error) {
+    if (isRedisHandoffQueueError(error)) return null;
+    throw error;
+  }
   try {
     const parsedEntries = await readDelayedEntries(client, delayedKey);
     if (parsedEntries.length === 0) return 0;
@@ -88,9 +99,15 @@ export async function tryPromoteDelayedBatch(
       if (error) throw error;
     }
     return results === null ? null : mutations;
+  } catch (error) {
+    // Smart Client Handoff aborted or paused MULTI/EXEC before writing to the socket.
+    if (error instanceof WatchError || isRedisHandoffQueueError(error)) return null;
+    throw error;
   } finally {
     if (epoch === connectionEpoch() && client.status === 'ready') {
-      await client.unwatch().catch(onCleanupError);
+      await client.unwatch().catch((error: unknown) => {
+        if (!isRedisHandoffQueueError(error)) onCleanupError(error);
+      });
     }
   }
 }
