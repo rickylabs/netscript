@@ -10,12 +10,17 @@ pre,
 }
 :not(pre) > code {
   background: var(--ns-container);
-  padding: 1px 4px;
+  border: var(--line);
+  padding: 1px 5px;
+}
+code.hljs {
+  background: var(--ns-card);
 }
 .ns-code-block,
 .ns-tabbed {
   margin: 20px 0;
-  border: 1px solid var(--ink);
+  background: var(--ns-card);
+  border: var(--line);
   min-width: 0;
 }
 .ns-code-body,
@@ -43,7 +48,7 @@ pre,
 }
 .ns-code-header {
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   background: var(--ns-container);
   padding: 6px 12px;
   border-bottom: var(--line);
@@ -51,24 +56,70 @@ pre,
 }
 .ns-code-language {
   margin-left: auto;
+  color: var(--ns-muted-fg);
+}
+.ns-code-path + .ns-code-language {
+  margin-left: 0;
+}
+.ns-code-language,
+.ns-code-header button {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .ns-code-path {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--ns-muted-fg);
 }
 .ns-code-header button,
 .ns-file-path button {
-  background: none;
-  border: var(--line);
+  background: var(--ns-bg);
+  border: 1px solid var(--ctrl);
   padding: 4px 8px;
+}
+.ns-code-header button:not([role=tab]):hover,
+.ns-file-path button:hover {
+  border-color: var(--ns-fg);
+  background: var(--ns-container);
 }
 .ns-tabbed__tablist {
   display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-width: 0;
+  overflow-x: auto;
+  margin: -6px;
+  padding: 6px;
+  scroll-padding-inline: 6px;
 }
-.ns-tabbed [aria-selected=true] {
-  background: var(--ns-fg);
-  color: var(--ns-bg);
+.ns-tabbed [role=tab] {
+  background: var(--ns-container);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 4px 2px;
+  color: var(--ns-muted-fg);
+}
+.ns-tabbed [role=tab]:hover {
+  color: var(--ns-fg);
+}
+.ns-tabbed [role=tab][aria-selected=true] {
+  color: var(--ns-fg);
+  font-weight: 600;
+  border-bottom-color: var(--ns-fg);
+}
+@media (max-width: 600px) {
+  .ns-tabbed__header {
+    flex-wrap: wrap;
+  }
+  .ns-tabbed__tablist {
+    flex: 1 1 100%;
+  }
+  .ns-tabbed__header .ns-code-path {
+    flex-basis: 12ch;
+  }
 }
 .enhanced .ns-tabbed__panel .ns-code-header,
 html:not(.enhanced) .ns-tabbed__header {
@@ -102,10 +153,10 @@ html:not(.enhanced) .ns-tabbed__header {
 }
 .docs-type {
   margin: 0;
-  background: var(--ns-bg);
+  background: var(--ns-card);
   color: var(--ns-fg);
   width: min(360px,94vw);
-  border: 1px solid;
+  border: 1px solid var(--ctrl);
   padding: 12px;
   overflow-wrap: anywhere;
   max-height: 36vh;

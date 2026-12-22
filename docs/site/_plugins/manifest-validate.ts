@@ -2,6 +2,23 @@ import { DOMParser } from 'lume/deps/dom.ts';
 import { assertInMount, resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
 import type { DocsSiteManifest, ManifestNode } from '../../../tools/docs-site/manifest/contract.ts';
 
+/** Deliberate channel switcher links jump cleanly to the root of another release mount. */
+export function isChannelSwitchLink(
+  element: { getAttribute(name: string): string | null },
+  attr: string,
+  raw: string,
+): boolean {
+  if (attr !== 'href') return false;
+  const channel = element.getAttribute('data-channel-link');
+  const mount = element.getAttribute('data-channel-mount');
+  return Boolean(
+    channel &&
+      ['stable', 'canary', 'next'].includes(channel) &&
+      mount === '/netscript/' + (channel === 'stable' ? '' : channel + '/') &&
+      raw === 'https://rickylabs.github.io' + mount,
+  );
+}
+
 /** Return logical destinations only after checking the browser's actual URL. */
 export function localReferences(html: string, baseUrl: string, logicalUrl: string): string[] {
   const base = new URL(baseUrl);
@@ -11,7 +28,7 @@ export function localReferences(html: string, baseUrl: string, logicalUrl: strin
   for (const element of document.querySelectorAll('[href], [src], [data-preview-url]')) {
     for (const name of ['href', 'src', 'data-preview-url']) {
       const raw = element.getAttribute(name);
-      if (raw === null) continue;
+      if (raw === null || isChannelSwitchLink(element, name, raw)) continue;
       const url = new URL(raw, current);
       assertInMount(url, base);
       if (url.origin === base.origin) targets.add('/' + url.pathname.slice(base.pathname.length));

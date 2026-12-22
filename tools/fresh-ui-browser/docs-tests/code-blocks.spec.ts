@@ -12,7 +12,9 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   for (const action of ['hover', 'focus', 'tap'] as const) {
     await token[action]();
     await expect(card).toBeVisible();
-    await expect(card).toHaveText((await token.getAttribute('data-type-card'))!);
+    await expect(card).toHaveText(
+      (await token.getAttribute('data-type-card'))!,
+    );
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
   }
@@ -25,10 +27,54 @@ test('syntax, type signatures and clipboard feedback use the active example', as
   await page.goto('');
   const group = page.locator('.ns-tabbed').first();
   await group.locator('[role=tab]').first().press('ArrowRight');
-  await expect(group.locator('[role=tab]').nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(group.locator('[role=tab]').nth(1)).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(group.locator('[role=tabpanel]:visible')).toHaveCount(1);
   await group.locator('.ns-code__copy:visible').first().click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    await group.locator('[role=tabpanel]:visible pre code').first().textContent(),
+    await group.locator('[role=tabpanel]:visible pre code').first()
+      .textContent(),
   );
+
+  // Clicking a tab positioned inside the scroll-padding-top zone must select on the first click.
+  const thirdTab = group.locator('[role=tab]').nth(2);
+  await thirdTab.evaluate((el) => {
+    scrollTo(0, el.getBoundingClientRect().top + scrollY - 62);
+  });
+  const box = (await thirdTab.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 6);
+  await expect(thirdTab).toHaveAttribute('aria-selected', 'true');
+
+  // Inline highlighted code chips must keep WCAG AA (>= 4.5:1) syntax contrast.
+  for (const path of ['ai/mcp/', 'reference/fresh/']) {
+    await page.goto(path);
+    const minRatio = await page.evaluate(() => {
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const rgb = (value: string) => {
+        ctx.fillStyle = value;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const lum = (c: number[]) =>
+        c.map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+      const ratio = (a: string, b: string) => {
+        const [x, y] = [lum(rgb(a)), lum(rgb(b))];
+        return Math.max(x / y, y / x);
+      };
+      let min = Infinity;
+      for (
+        const span of document.querySelectorAll(':not(pre) > code.hljs span')
+      ) {
+        const chip = span.closest('code.hljs')!;
+        const fg = getComputedStyle(span).color;
+        const bg = getComputedStyle(chip).backgroundColor;
+        min = Math.min(min, ratio(fg, bg));
+      }
+      return min;
+    });
+    expect(minRatio, path).toBeGreaterThanOrEqual(4.5);
+  }
 });

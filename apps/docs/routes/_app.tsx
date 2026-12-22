@@ -51,7 +51,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <meta name='netscript-version' content={site.version} />
         <title>{title} | NetScript</title>
         <meta name='description' content={page?.description ?? title} />
-        <link rel='icon' href={asset('favicon.svg')} />
+        <link rel='icon' href={asset('docs-favicon.svg')} />
         <link
           rel='preload'
           href={asset(TEXT_FONT)}

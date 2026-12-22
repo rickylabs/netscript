@@ -1,6 +1,8 @@
 .docs-wide h1 {
-  font-size: clamp(32px,3.4vw,52px);
-  letter-spacing: -.05em;
+  font-weight: 500;
+  font-size: clamp(32px, 3.4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -.034em;
   margin: 0 0 20px;
 }
 .explorer {
@@ -10,7 +12,8 @@
   gap: 3vw;
 }
 .network {
-  background-image: radial-gradient(var(--ns-border) .7px,transparent .7px);
+  background-color: var(--ns-card);
+  background-image: radial-gradient(var(--ns-border) .8px, transparent .8px);
   background-size: 16px 16px;
   border: var(--line);
 }
@@ -34,30 +37,32 @@
   cursor: pointer;
 }
 .network a:is(:focus,:hover,[aria-current]) {
-  color: var(--ns-brand);
+  color: var(--ns-primary-text);
 }
 .network .core,
 .network .halo {
-  fill: var(--ns-bg);
+  fill: var(--ns-card);
 }
 .network .halo {
   stroke: currentColor;
 }
 .network text {
-  font: 600 15px 'Host Grotesk',sans-serif;
+  font: 500 15px 'Host Grotesk', sans-serif;
   text-anchor: middle;
   paint-order: stroke;
   stroke-width: 5px;
-  stroke: var(--ns-bg);
+  stroke: var(--ns-card);
 }
 .preview {
-  border: 1px solid var(--ink);
+  background: var(--ns-card);
+  border: var(--line);
   padding: 24px;
   overflow-wrap: anywhere;
 }
 .preview h2 {
+  font-weight: 500;
   margin: 8px 0;
-  letter-spacing: -.04em;
+  letter-spacing: -.02em;
   line-height: 1.2;
 }
 .preview a {

@@ -1,13 +1,30 @@
 .manifest-shell {
   --ns-topbar-height: 56px;
 }
+:root .manifest-shell header[data-scope=top-bar] {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: var(--line);
+  height: var(--docs-topbar-height);
+  padding-inline: var(--pad);
+  background: var(--ns-bg);
+  justify-content: space-between;
+  gap: 16px;
+}
+.manifest-shell .ns-dashboard__topbar-start {
+  gap: 20px;
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .ns-dashboard__topbar-start > .docs-lanes {
+    display: none;
+  }
+}
 .manifest-reader {
   display: grid;
-  grid-template-columns: minmax(0,1fr) 192px;
+  grid-template-columns: minmax(0, 1fr) 192px;
   gap: 4vw;
-}
-.docs-wide .manifest-reader {
-  display: block;
 }
 .manifest-shell .manifest-reader > aside {
   align-self: start;
@@ -27,7 +44,7 @@
   text-decoration: none;
 }
 .docs-breadcrumb {
-  margin: 8px 0 26px;
+  margin: 4px 0 24px;
 }
 .docs-section-links a,
 .docs-twin {
@@ -53,47 +70,57 @@
   line-height: 1.65;
   font-size: 17px;
 }
-.ns-prose :is(h1,h2,h3,h4) {
-  font-weight: 600;
-  letter-spacing: -.035em;
-  line-height: 1.15;
+.ns-prose :is(h1, h2, h3, h4) {
+  font-weight: 500;
   text-wrap: balance;
 }
 .ns-prose h1 {
-  font-size: clamp(34px,3.4vw,52px);
+  font-size: clamp(34px, 3.4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: -.034em;
   margin: 0 0 .5em;
 }
 .ns-prose h2 {
-  font-size: 30px;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -.022em;
   margin: 1.65em 0 .55em;
 }
 .ns-prose h3 {
-  font-size: 23px;
-  margin: 1.6em 0 .5em;
+  font-size: 22px;
+  line-height: 1.28;
+  letter-spacing: -.016em;
+  margin: 1.5em 0 .5em;
 }
 .ns-prose h1 + p,
 .ns-lede {
   font-size: 19px;
+  line-height: 1.6;
   color: var(--ns-fg-subtle);
 }
 .ns-prose a {
-  text-decoration-color: var(--ns-brand);
+  text-decoration-color: var(--ctrl);
+}
+.ns-prose a:hover {
+  text-decoration-color: var(--ns-fg);
+  text-decoration-thickness: 2px;
 }
 .ns-heading-anchor {
   display: inline-block;
   width: 1em;
   text-decoration: none;
 }
-:is(h2,h3,h4):hover .ns-heading-anchor:after,
+:is(h2, h3, h4):hover .ns-heading-anchor:after,
 .ns-heading-anchor:focus:after {
   content: ' #';
   color: var(--ns-brand);
 }
-.ns-prose :is(img,svg,video,iframe) {
+.ns-prose :is(img, svg, video, iframe) {
   max-width: 100%;
 }
 .ns-component-preview {
-  border: 1px solid var(--ink);
+  border: var(--line);
+  background: var(--ns-card);
   width: 100%;
   min-height: 144px;
   display: block;
@@ -109,39 +136,40 @@
   border-collapse: collapse;
   font-size: 15px;
   text-align: left;
+  background: var(--ns-card);
 }
-.ns-prose :is(th,td) {
-  padding: 10px;
+.ns-prose :is(th, td) {
+  padding: 10px 12px;
   border: var(--line);
   vertical-align: top;
   min-width: 100px;
 }
-.ns-prose th,
-.ns-callout,
-.ns-file-tree--root {
+.ns-prose th {
   background: var(--ns-container);
+  font-weight: 500;
 }
 .ns-callout,
 .ns-file-tree--root,
 blockquote {
+  background: var(--ns-container);
   border: var(--line);
   padding: 16px 20px;
   margin: 24px 0;
 }
 .ns-callout {
-  border-left: 3px solid var(--ns-brand);
+  border-left: 2px solid var(--ns-fg);
 }
 .ns-callout__head {
   display: flex;
   gap: 8px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .ns-callout__body > :last-child {
   margin-bottom: 0;
 }
 .ns-file-tree {
   list-style: none;
-  font: 14px/2 'Fragment Mono',monospace;
+  font: 14px/2 'Fragment Mono', monospace;
   white-space: nowrap;
   padding-left: 18px;
 }
@@ -156,70 +184,113 @@ blockquote {
 .ns-cards-grid,
 .ns-feature-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(258px,100%),1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(258px, 100%), 1fr));
   gap: 16px;
   margin-block: 24px;
 }
 .ns-prose a.ns-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   text-decoration: none;
   padding: 20px;
+  background: var(--ns-card);
+  border: var(--line);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.ns-prose a.ns-card:hover {
+  border-color: var(--ns-fg);
+  background: var(--ns-container);
+  color: var(--ns-fg);
+}
+.ns-prose :is(a, div).ns-card :is(.ns-card__head, .ns-card__title) {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -.012em;
+  line-height: 1.25;
 }
 .ns-card__head {
   display: flex;
   gap: 10px;
   align-items: center;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.2;
+}
+.ns-card__arrow {
+  margin-left: auto;
+  color: var(--ns-muted-fg);
 }
 .ns-card__body {
-  font-size: 16px;
-  margin-bottom: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ns-muted-fg);
+  margin: 10px 0 0;
+}
+.ns-card__action {
+  align-self: flex-start;
+  margin-top: auto;
+  padding-top: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ns-fg);
 }
 .ns-nextprev {
   display: flex;
   gap: 20px;
   justify-content: space-between;
-  border-top: 1px solid var(--ink);
+  border-top: var(--line);
   margin-block: 48px;
   padding-top: 18px;
 }
 .ns-nextprev [rel=next] {
   margin-left: auto;
 }
-@media (max-width:1200px) {
-  .manifest-reader {
-    display: block;
-  }
-  .manifest-reader > aside :is(strong,nav) {
-    display: none;
-  }
-  .manifest-shell .manifest-reader > aside {
-    position: static;
-    border: 0;
-    padding: 0;
-  }
-  .docs-mobile-toc {
-    display: block;
-    margin-bottom: 16px;
-  }
-}
 @media print {
   header,
   .ns-dashboard__sidebar,
   .manifest-reader > aside,
   .docs-mobile-toc,
+  .docs-banner,
   .docs-tools {
-    display: none!important;
+    display: none !important;
   }
   .manifest-shell,
   .manifest-reader {
     display: block;
   }
 }
+.manifest-shell .ns-dashboard__sidebar-header {
+  min-height: 0;
+  padding: 14px 16px 12px;
+}
+.manifest-shell .ns-dashboard__sidebar-body {
+  padding: 12px 10px 24px;
+}
+.manifest-shell summary.ns-dashboard__nav-group-label:hover {
+  color: var(--ns-fg);
+}
+.manifest-shell .ns-dashboard__nav-list .ns-dashboard__nav-list {
+  margin-inline-start: 10px;
+  padding-inline-start: 8px;
+  border-inline-start: var(--line);
+}
+.manifest-shell [data-scope='sidebar'][data-part='nav-item'] {
+  padding: 6px 10px 6px 12px;
+  min-height: 32px;
+}
+.manifest-shell [data-scope='sidebar'][data-part='nav-item'][aria-current='page'] {
+  background: var(--ns-container);
+  color: var(--ns-fg);
+  font-weight: 500;
+}
+.manifest-shell [data-scope='sidebar'][data-part='nav-item'][aria-current='page']::before {
+  inset-inline-start: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  height: auto;
+  background: var(--ns-fg);
+}
 .manifest-shell .ns-dashboard__nav-marker {
+  display: none;
   border-radius: 0;
 }
 .manifest-shell .ns-dashboard__nav-label {

@@ -3,6 +3,7 @@ import { DOMParser } from 'lume/deps/dom.ts';
 import { join } from 'node:path';
 import type { Page, Pages } from '../../../tools/docs-site/parity/articles.ts';
 import { filesUnder, route } from '../../../tools/docs-site/parity/files.ts';
+import { isChannelSwitchLink } from './manifest-validate.ts';
 
 export function parsePage(html: string): Page {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -22,13 +23,7 @@ export function parsePage(html: string): Page {
     for (const name of attrs) {
       const value = element.getAttribute(name);
       if (value === null) continue;
-      const channel = element.getAttribute('data-channel-link');
-      if (
-        name === 'href' && channel && ['stable', 'canary', 'next'].includes(channel) &&
-        element.getAttribute('data-channel-mount') ===
-          '/netscript/' + (channel === 'stable' ? '' : channel + '/') &&
-        value === 'https://rickylabs.github.io' + element.getAttribute('data-channel-mount')
-      ) page.switches.push(value);
+      if (isChannelSwitchLink(element, name, value)) page.switches.push(value);
       else page.links.push(value);
     }
   }

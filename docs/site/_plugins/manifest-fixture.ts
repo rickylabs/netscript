@@ -3,7 +3,7 @@ import { deepStrictEqual, ok, throws } from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { DOMParser } from 'lume/deps/dom.ts';
 import type { DocsSiteManifest, ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
-import { localReferences, validateManifest } from './manifest-validate.ts';
+import { isChannelSwitchLink, localReferences, validateManifest } from './manifest-validate.ts';
 
 const [file, dist, ...routes] = Deno.args;
 const manifest: DocsSiteManifest = JSON.parse(await Deno.readTextFile(file));
@@ -133,6 +133,7 @@ for (const route of routes) {
     for (
       const selector of [
         '.docs-logo',
+        '[data-version-switcher]',
         route === '/' ? '.docs-wide' : '[data-scope="app-shell"]',
         '[data-side="bottom"]',
         ...(record.headings.some((h) => h.level > 1 && h.id)
@@ -213,7 +214,7 @@ Deno.test('captured links, frames, redirects and every ranked result stay inside
       ) {
         for (const attr of ['href', 'src', 'data-preview-url', 'data-charts', 'content']) {
           const value = el.getAttribute(attr);
-          if (value === null) continue;
+          if (value === null || isChannelSwitchLink(el, attr, value)) continue;
           const url = new URL(
             attr === 'content' ? value.replace(/^\d+;\s*url=/i, '') : value,
             current,

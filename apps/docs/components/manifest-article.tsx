@@ -1,7 +1,8 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import type { VNode } from 'preact';
 import type { ManifestPage } from '../../../tools/docs-site/manifest/contract.ts';
 import { resolveDocsUrl } from '../../../tools/docs-site/url-resolver.ts';
-import { SheetDisclosure } from '@netscript/fresh-ui/interactive';
+
 export function ManifestArticle(
   { baseUrl, page, lane }: { baseUrl: string; page: ManifestPage; lane: string },
 ): VNode {
@@ -27,7 +28,20 @@ export function ManifestArticle(
       <div class='manifest-reader'>
         {headings.length > 0 && (
           <div class='docs-mobile-toc'>
-            <SheetDisclosure label='On this page' side='bottom'>{toc}{markdown}</SheetDisclosure>
+            <details
+              class='docs-toc-disclosure'
+              data-ns-disclosure='sheet'
+              data-side='bottom'
+              data-close-label='Close'
+            >
+              <summary class='docs-toc-trigger'>
+                <span class='docs-toc-trigger__label'>On this page</span>
+                <Icon name='chevron-down' size={15} class='docs-toc-trigger__chevron' />
+              </summary>
+              <div class='ns-sheet__body'>
+                <div class='docs-toc-sheet'>{toc}{markdown}</div>
+              </div>
+            </details>
           </div>
         )}
         <article
