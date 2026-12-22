@@ -3279,7 +3279,7 @@
       },
       "packages/kv": {
         "dependencies": [
-          "jsr:@olli/kvdex@^3.6.7",
+          "jsr:@olli/kvdex@4",
           "jsr:@std/assert@1",
           "jsr:@std/async@1",
           "jsr:@std/collections@1",

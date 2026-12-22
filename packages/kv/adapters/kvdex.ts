@@ -14,7 +14,7 @@
  */
 
 import { kvdex, type SchemaDefinition } from '@olli/kvdex';
-import { MapKv } from '@olli/kvdex/kv/map';
+import { mapKv } from '@olli/kvdex/kv/map';
 import { createPackageLogger } from '@netscript/logger';
 import { getActiveProvider, getKv, getRawKv } from '../application/shared.ts';
 import { WatchableKvBridge } from './denokv-bridge.ts';
@@ -60,7 +60,8 @@ export interface CreateNetscriptDbOptions {
  * import { createNetscriptDb } from '@netscript/kv/kvdex';
  *
  * const db = await createNetscriptDb({
- *   users: collection(model<{ name: string; age: number }>(), {
+ *   users: collection({
+ *     model: model<{ name: string; age: number }>(),
  *     indices: {
  *       name: 'primary',
  *       age: 'secondary',
@@ -69,7 +70,7 @@ export interface CreateNetscriptDbOptions {
  * });
  *
  * await db.users.add({ name: 'Alice', age: 30 });
- * const { result } = await db.users.findBySecondaryIndex('age', 30);
+ * const { result } = await db.users.getManyBy('age', 30);
  * ```
  */
 export async function createNetscriptDb<T extends KvdexSchema>(
@@ -96,9 +97,9 @@ export async function createNetscriptDb<T extends KvdexSchema>(
     }
 
     case 'memory': {
-      const mapKv = new MapKv();
+      const kv = mapKv();
       logger.debug('Using MapKv for kvdex (in-memory backend)');
-      return kvdex({ kv: mapKv, schema });
+      return kvdex({ kv, schema });
     }
 
     default: {

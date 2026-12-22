@@ -65,7 +65,10 @@
     },
     {
       "query": "getMany",
-      "expected": "missing"
+      "expected": "page",
+      "pages": [
+        "pages/upgrade"
+      ]
     },
     {
       "query": "ReadinessHandler",
