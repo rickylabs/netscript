@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { join } from 'node:path';
 import { inventory } from './compare.ts';
-import { NEXT, PREVIEW, provenance } from './files.ts';
+import { NEXT, provenance, ROOT } from './files.ts';
 import { crawl, logical, normalizeAgent } from './links.ts';
 import { requireDiagnostic } from './negative.ts';
 import { parseLiveArgs, verifyIdentity } from './verify-live.ts';
@@ -34,7 +34,7 @@ Deno.test('redirect chains preserve fragments and fail on cycles, missing target
           'loop/',
           'one/#id',
           'nope/',
-          'https://rickylabs.github.io/netscript/next/',
+          'https://rickylabs.github.io/netscript/',
         ],
       },
       '/one/': { ...page, redirect: '../two/' },
@@ -42,7 +42,7 @@ Deno.test('redirect chains preserve fragments and fail on cycles, missing target
       '/loop/': { ...page, redirect: '#again' },
     },
     [],
-    PREVIEW,
+    NEXT,
     errors,
   );
   assertEquals(errors.map((e) => e.split(' / ')[1]?.split(' ')[0]), [
@@ -51,18 +51,18 @@ Deno.test('redirect chains preserve fragments and fail on cycles, missing target
     'broken',
     'mount',
   ]);
-  assertThrows(() => logical('https://other.example' + PREVIEW, PREVIEW, '/'));
+  assertThrows(() => logical('https://other.example' + NEXT, NEXT, '/'));
 });
 
 Deno.test('normalize agent URLs only at the verified mount and retain code and destinations', () => {
   const start = 'https://rickylabs.github.io';
-  const sample = '    ' + NEXT + '  \n[link](' + start + PREVIEW + 'guide/#code)';
+  const sample = '    ' + ROOT + '  \n[link](' + start + NEXT + 'guide/#code)';
   assertEquals(
-    normalizeAgent(sample, PREVIEW, 'twin'),
-    '    ' + NEXT + '  \n[link](' + start + '/guide/#code)',
+    normalizeAgent(sample, NEXT, 'twin'),
+    '    ' + ROOT + '  \n[link](' + start + '/guide/#code)',
   );
   assertThrows(
-    () => normalizeAgent(start + NEXT + 'guide/', PREVIEW, 'twin'),
+    () => normalizeAgent(start + ROOT + 'guide/', NEXT, 'twin'),
     Error,
     'mount escape',
   );
@@ -76,7 +76,7 @@ Deno.test('an unrelated failure and an undetected mutation both invalidate a con
 Deno.test('provenance is sorted and detects changed bytes or stale commits', async () => {
   const dir = await Deno.makeTempDir();
   try {
-    const generate = () => provenance(dir, 'a'.repeat(40), 'next', PREVIEW);
+    const generate = () => provenance(dir, 'a'.repeat(40), 'next', NEXT);
     await Deno.writeTextFile(join(dir, 'index.html'), 'a');
     await Deno.writeTextFile(join(dir, 'a.css'), 'b');
     const expected = await generate();
@@ -86,7 +86,7 @@ Deno.test('provenance is sorted and detects changed bytes or stale commits', asy
     assertThrows(
       () => verifyIdentity(expected, { ...expected, commit: 'b'.repeat(40) }),
       Error,
-      'Stale preview',
+      'Stale deployment',
     );
     await Deno.writeTextFile(join(dir, 'a.css'), 'c');
     const changed = await generate();
@@ -94,12 +94,12 @@ Deno.test('provenance is sorted and detects changed bytes or stale commits', asy
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
-  await assertRejects(() => provenance(dir, 'a'.repeat(40), 'next', PREVIEW), Deno.errors.NotFound);
+  await assertRejects(() => provenance(dir, 'a'.repeat(40), 'next', NEXT), Deno.errors.NotFound);
 });
 
 Deno.test('live verification argument parser defaults strict and validates retry flags', () => {
   assertEquals(parseLiveArgs([]), {
-    url: 'https://rickylabs.github.io/netscript/next/preview/',
+    url: 'https://rickylabs.github.io/netscript/next/',
     report: '.llm/tmp/docs-parity/parity-report.json',
     attempts: 1,
     delayMs: 15_000,
@@ -111,10 +111,10 @@ Deno.test('live verification argument parser defaults strict and validates retry
       '10',
       '--delay-ms',
       '0',
-      'http://127.0.0.1/netscript/next/preview/',
+      'http://127.0.0.1/netscript/next/',
     ]),
     {
-      url: 'http://127.0.0.1/netscript/next/preview/',
+      url: 'http://127.0.0.1/netscript/next/',
       report: '.llm/tmp/docs-parity/parity-report.json',
       attempts: 10,
       delayMs: 0,

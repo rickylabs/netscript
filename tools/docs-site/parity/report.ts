@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { ChannelEngine } from '../assemble-channels.ts';
 import type { DocsVersions } from '../resolve-versions.ts';
 import type { BrowserChecks } from './browser.ts';
 import type { Comparison } from './compare.ts';
@@ -26,7 +27,7 @@ export interface Report {
   mounts: string[];
   versions?: DocsVersions;
   registrySha256?: string;
-  assembly?: 'absent' | 'built' | 'failed';
+  assembly?: ChannelEngine;
   provenance?: Provenance;
   comparison?: Comparison;
   payload?: Payload;

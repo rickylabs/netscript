@@ -14,7 +14,7 @@
     "fmt:check": "deno fmt --check",
     "test": "deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 --allow-run=deno tests",
     "test:manifest": "DOCS_VERIFY_MANIFEST=1 deno task build && deno task check:links",
-    "check:links": "DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/next/preview/ deno run --allow-read --allow-env=DOCS_SITE_BASE_URL ../../.llm/tools/docs/check-internal-links.ts dist",
+    "check:links": "DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/next/ deno run --allow-read --allow-env=DOCS_SITE_BASE_URL ../../.llm/tools/docs/check-internal-links.ts dist",
     "verify": "deno task check && deno task lint && deno task fmt:check && deno task test && DOCS_VERIFY_MANIFEST=1 deno task build && deno task check:links && node ../../tools/fresh-ui-browser/docs-tests/search.mjs"
   },
   "imports": {

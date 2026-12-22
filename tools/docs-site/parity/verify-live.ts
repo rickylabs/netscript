@@ -3,17 +3,17 @@ import { isDeepStrictEqual } from 'node:util';
 import { type BrowserChecks, browserChecks } from './browser.ts';
 import { readPages } from './compare.ts';
 import { crawl } from './links.ts';
-import { digest, ORIGIN, PREVIEW, PROVENANCE, type Provenance, route } from './files.ts';
+import { digest, NEXT, ORIGIN, PROVENANCE, type Provenance, route } from './files.ts';
 
 export function verifyIdentity(expected: Provenance, actual: Provenance): void {
   if (actual.commit !== expected.commit) {
-    throw new Error('Stale preview ' + actual.commit + ' expected ' + expected.commit);
+    throw new Error('Stale deployment ' + actual.commit + ' expected ' + expected.commit);
   }
   if (
-    actual.mount !== PREVIEW || actual.channel !== 'next' || !actual.routeCount ||
+    actual.mount !== NEXT || actual.channel !== 'next' || !actual.routeCount ||
     !isDeepStrictEqual(actual, expected)
   ) {
-    throw new Error('Preview inventory differs from tested ' + expected.filesSha256);
+    throw new Error('Deployment inventory differs from tested ' + expected.filesSha256);
   }
 }
 
@@ -54,7 +54,7 @@ export function parseLiveArgs(args: readonly string[]): {
     positional.push(arg);
   }
   return {
-    url: positional[0] ?? ORIGIN + PREVIEW,
+    url: positional[0] ?? ORIGIN + NEXT,
     report: positional[1] ?? '.llm/tmp/docs-parity/parity-report.json',
     attempts,
     delayMs,
@@ -72,16 +72,17 @@ export async function verifyLive(
   const retryDelayMs = options.retryDelayMs ?? 1_000;
   await Deno.mkdir(out, { recursive: true });
   const base = new URL(url);
-  if (base.pathname !== PREVIEW || base.search || base.hash) {
-    throw new Error('Expected deployed mount ' + PREVIEW);
+  if (base.pathname !== NEXT || base.search || base.hash) {
+    throw new Error('Expected deployed mount ' + NEXT);
   }
   const get = async (file: string) => {
     const target = new URL(file, base);
-    if (target.origin !== base.origin || !target.pathname.startsWith(PREVIEW)) {
+    if (target.origin !== base.origin || !target.pathname.startsWith(NEXT)) {
       throw new Error('Invalid file ' + file);
     }
     for (let attempt = 1; attempt <= 3; attempt++) {
       const response = await fetch(target, {
+        headers: { 'cache-control': 'no-cache' },
         redirect: 'error',
         signal: AbortSignal.timeout(30000),
       });
@@ -105,7 +106,7 @@ export async function verifyLive(
     } catch (error) {
       lastProvenanceError = error;
       const message = String(error);
-      const retryable = message.includes('404 ') || message.includes('Stale preview ');
+      const retryable = message.includes('404 ') || message.includes('Stale deployment ');
       if (!retryable || attempt >= attempts) throw error;
       if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
     }
@@ -114,27 +115,42 @@ export async function verifyLive(
   const root = await Deno.makeTempDir();
   try {
     const files = Object.keys(expected.files);
-    const pending = files.values();
-    const worker = async () => {
-      for (const file of pending) {
-        const html = file.endsWith('.html');
-        const response = await get(html ? route(file).slice(1) : file);
-        const bytes = await response.bytes();
-        if (await digest(bytes) !== expected.files[file]) {
-          throw new Error('Changed live file ' + file);
+    const maxFilePasses = attempts > 1 ? Math.min(attempts, 3) : 1;
+    for (let pass = 1; pass <= maxFilePasses; pass++) {
+      const pending = files.values();
+      const worker = async () => {
+        for (const file of pending) {
+          const html = file.endsWith('.html');
+          const response = await get(html ? route(file).slice(1) : file);
+          const bytes = await response.bytes();
+          if (await digest(bytes) !== expected.files[file]) {
+            throw new Error('Changed live file ' + file);
+          }
+          if (html) {
+            const path = join(root, file);
+            await Deno.mkdir(dirname(path), { recursive: true });
+            await Deno.writeFile(path, bytes);
+          }
         }
-        if (html) {
-          const path = join(root, file);
-          await Deno.mkdir(dirname(path), { recursive: true });
-          await Deno.writeFile(path, bytes);
-        }
-      }
-    };
-    const results = await Promise.allSettled(Array.from({ length: 6 }, worker));
-    for (const result of results) if (result.status === 'rejected') throw result.reason;
+      };
+      const results = await Promise.allSettled(Array.from({ length: 6 }, worker));
+      const rejected = results.find((result) => result.status === 'rejected');
+      if (!rejected) break;
+      const reason = rejected.reason;
+      const message = String(reason);
+      const skewRetryable = message.includes('404 ') || message.includes('Changed live file ');
+      if (!skewRetryable || pass >= maxFilePasses) throw reason;
+      if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+    }
+    const previewRedirect = await Deno.readTextFile(join(root, 'preview/index.html')).catch(
+      () => '',
+    );
+    if (!previewRedirect.includes('url=' + NEXT)) {
+      throw new Error('Missing preview redirect at ' + NEXT + 'preview/');
+    }
     const errors: string[] = [];
     const pages = await readPages(root);
-    const links = crawl(pages, [...files, PROVENANCE], PREVIEW, errors);
+    const links = crawl(pages, [...files, PROVENANCE], NEXT, errors);
     if (errors.length) throw new Error(errors.join('\n'));
     console.log(
       'Verified',
@@ -156,7 +172,7 @@ export async function verifyLive(
         return result.pathname + result.search + result.hash;
       })
     );
-    crawl(pages, files, PREVIEW, errors, {
+    crawl(pages, files, NEXT, errors, {
       '/': { ids: [], switches: [], links: linksFromSearch },
     });
     if (errors.length) throw new Error(errors.join('\n'));

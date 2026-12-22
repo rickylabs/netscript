@@ -185,7 +185,7 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
   const linkProblems = new Problems();
   resolveLinks(pageList, {
     generatedKeys: GENERATED_KEYS,
-    baseUrl: 'https://rickylabs.github.io/netscript/next/preview/',
+    baseUrl: 'https://rickylabs.github.io/netscript/next/',
     contentDir,
     problems: linkProblems,
   });
