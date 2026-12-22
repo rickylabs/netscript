@@ -1,13 +1,21 @@
 # RFC 0019 W6 Worklog
 
 - **Issue:** `#2796` (`[RFC 0019 W6] PG 18 CLI verbs, db adopt, AutoSeed convention & Aspire 17 AppHost`)
+- **Draft PR:** `#3219` (`https://github.com/rickylabs/netscript/pull/3219`)
 - **Branch:** `feat/drizzle-w6-cli-aspire`
 - **Base:** `origin/next` (`2e34647acdba761f7ddc8fee27c0fe567e4b7f9a`)
 
 ## Timeline
 
-- **2026-12-22 — Research & Plan:**
+- **2026-12-22 — Research & Plan Pass 1 (`1fb0c37ab`):**
   - Linked `#2796`, transitioned label to `status:implement`, cut `feat/drizzle-w6-cli-aspire` from `origin/next` (`2e34647ac`).
-  - Audited RFC 0019 W6 requirements, `#2796`, `#1726`, `#2184`, W0 receipts (`.llm/runs/rfc-0019-w0/research.md`, `verification-receipt.json`), recorded Aspire 17.0.0 SDK (`aspire-sdk-17.0.0.json.gz`), `drizzle-orm/postgres/client` exports (`connect`, `PgError`), `@netscript/aspire`, `@netscript/config`, `@netscript/cli`, and `packages/cli/e2e` runtime gates.
-  - Authored `.llm/runs/rfc-0019-w6/{research,plan,drift,worklog}.md`.
-  - Next: Commit & push research/plan, open Draft PR targeting `next`, and dispatch independent read-only Plan-Gate (`PLAN-EVAL`) review on Claude Opus 5.5 (`xhigh`).
+  - Authored `.llm/runs/rfc-0019-w6/{research,plan,drift,worklog}.md`, opened Draft PR `#3219` targeting `next` under Milestone 37.
+  - Dispatched independent read-only Plan-Gate Pass 1 to Claude Opus 5.5 (`xhigh`).
+- **2026-12-22 — Plan-Gate Pass 1 Findings & Plan Revision (Pass 2):**
+  - Opus 5.5 returned `CHANGES_REQUESTED` with 4 blocking findings (`C1`–`C4`) and 17 recommendations (`R1`–`R17`):
+    - **C1 resolved:** Added dedicated first-class live AppHost runtime E2E suite `scaffold.runtime.drizzle` under `packages/cli/e2e/` wired into `.github/workflows/e2e-cli.yml` proving PG 18, `wal_level = logical`, all 4 `AutoMigrate` policies (`on-start`, `watch`, `explicit`, `off`), `RoleScoped: true` `refExpr` masking & `netscript_tenant_runtime` process identity, default explicit-start PgWeb, 2nd `on-empty` startup writing 0 rows, and live CLI checks; documented the transitional split vs legacy `scaffold.runtime` in `drift.md`.
+    - **C2 resolved:** Cited W0 current receipt `current.sha256` → `reruns/48733c85….json` (`studio: "pgweb"`); made explicit-start `.withPgWeb()` the true default when `Studio` is omitted on non-Prisma PostgreSQL targets; refused `Studio: 'drizzle-studio'` & `db studio --tool drizzle-studio` fail-closed with `DbError('db.capability.unsupported')` (exit `2`); mapped `db studio` on Drizzle PG to PgWeb.
+    - **C3 resolved:** Replaced naive prefix mapping in `db adopt` with authoritative table-to-space catalog derived from all 4 plugin `SpaceEmission`s (`netscript_command_outbox` → `ns_sagas`, `wrapper_types` → `ns_workers`, plus W5-only `worker_idempotency`/`trigger_idempotency`/`trigger_dlq`), added live `pg_catalog` shape diff & reviewed reconciliation DDL (`timestamp(3)` → `timestamptz(3)`, `DEFAULT now()`, W5 CHECK constraints & indexes, fail-closed exit `2` on lossy drift), routed execution through `MigrationPort` (`transaction-port-only`), and pinned the live adopt fixture to real 0.0.x Prisma DDL.
+    - **C4 resolved:** Wired concrete `--database-driver prisma|drizzle` entry point across `init`, `db add`, `scaffolder.ts`, `generate-appsettings.ts`, and `render-ts-apphost.ts`; pinned `<target>` = config key (`main` default) across `ConnectionStrings__<target>`, `fromAspire(target)`, `db-migrate-<target>`, `db-watch-<target>`, `<target>-cli`, and `<TARGET>_URI`.
+    - **R1–R17 resolved:** Split `register-infrastructure-database.ts` (`< 350` LOC) & `isolatedStart` for `Persistent || DataPath`; achieved zero new `F-16` folder-cardinality crossings (`templates/drizzle/`, `application/database/`, `adapters/database/drizzle/`, `features/db/operations/`, `features/plugins/host/`, `e2e/src/application/gates/drizzle/`); updated `compose-apphost_test.ts` + breaking PR notes for `AspireBuilder.waitForCompletion`; extracted leaf `packages/aspire/src/domain/base-config.ts` (zero cycle) + updated `packages/aspire/src/public/mod.ts`; omitted per-query `timeout` on non-pooled Drizzle PG `connect()` + mapped Deno socket errors; specified exit codes `0`–`4` & clean single-JSON stdout; skipped eager template hydration for `< 200 ms` `db check` + `migrationDigest` + AST `snapshot.json` alignment; set explicit CI/env matrix for `AutoSeed`, `db-watch` `waitForCompletion(dbMigrate)`, and least-privilege Deno perms; gated `<target>-cli` verbs by workspace kind & refused Turso in W6 generators; defined `plugin db emit` discovery over `emission.ts` + 4-plugin CI check; dropped duplicate policy fields from `@netscript/config`; enforced Archetype-6 prompt/use-case/naming separation; recorded PgWeb superuser note in `drift.md`; added all missing Aspire tests.
+  - Next: Commit & push revised plan, update PR `#3219` breaking-change notes, and dispatch independent read-only Plan-Gate Pass 2 on **Claude Opus 5.6 (`xhigh`)** per user directive.

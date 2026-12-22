@@ -7,102 +7,88 @@
 
 ## 1. W0 Locked Decisions Carried Into W6
 
-Verified from `.llm/runs/rfc-0019-w0/research.md` and `.llm/runs/rfc-0019-w0/verification-receipt.json`:
+Verified from `.llm/runs/rfc-0019-w0/research.md` and the **current W0 receipt** selected by `.llm/runs/rfc-0019-w0/current.sha256` → `.llm/runs/rfc-0019-w0/reruns/48733c8531c5611d60513eaee41349df1039ae5ae1e3c0be851ef4997c16005c.json` (plus its Plan-Gate review `48733c85….plan-eval.json`):
 
 1. **Browser DTO build strategy (`dto: "emitted"`):** Raw Drizzle/Zod derivation exceeded the 15 KiB browser bundle ceiling (`+82,716` B, 63 forbidden entries). Emitted pure-Zod DTOs via `@netscript/database-drizzle/control-plane` (`emitDto` / `emitSpace`) beat the control (`-6` B, 0 forbidden entries). W6 exposes `netscript db dto-emit` and emits pure-Zod `dto.ts` automatically in Drizzle PG 18 workspace scaffolding and `netscript db generate`.
-2. **Offline Studio tool default:** `drizzle-kit studio` 1.0.0-rc.6 lacks a vendored UI and attempts `https://local.drizzle.studio` (blocked offline); MSSQL exits 1. PgWeb 0.17.0 passed offline HTTP 200 + authenticated read in `< 5 s` with zero external requests. Therefore **`.withPgWeb()` (explicit-start) is the PostgreSQL default**; `drizzle-studio` remains an explicit-start opt-in tool slot only when explicitly configured.
-3. **Aspire 17 SDK verified signatures** (verified directly in `packages/cli/src/kernel/templates/aspire/helpers/tests/fixtures/aspire-sdk-17.0.0.json.gz`):
+2. **Offline Studio tool default (`studio: "pgweb"`):** `drizzle-kit studio` 1.0.0-rc.6 lacks a vendored UI and attempts `https://local.drizzle.studio` (blocked offline); MSSQL exits 1. PgWeb 0.17.0 passed offline HTTP 200 + authenticated read in `< 5 s` with zero external requests. Therefore:
+   - **PgWeb (explicit-start `.withPgWeb(...)`) is the default on PostgreSQL** whenever `Studio` is omitted or `'pgweb'` (outside legacy `Tools['prisma-studio']` workspaces).
+   - **`drizzle-studio` is DISABLED on all four engines** until a new qualifying receipt passes; requesting `Studio: 'drizzle-studio'` or `netscript db studio --tool drizzle-studio` fails closed with `DbError('db.capability.unsupported')` (exit `2`), while preserving the explicit-start slot in schema types.
+   - `netscript db studio` starts PgWeb on Drizzle PostgreSQL targets.
+3. **Transaction boundary (`transactionBoundary: "transaction-port-only"`, `rawTransactions: "forbidden"`):** All W6 database mutations (3-principal role provisioning, `db adopt` catalog move + reconciliation DDL, and `__ns_seeds` idempotent ledger) execute exclusively through `MigrationPort` / `MigrationStore.withLock` or `db.transaction(...)` — never raw `BEGIN`/`COMMIT` SQL outside the migration/transaction port boundary.
+4. **Aspire 17 SDK verified signatures** (verified directly in `packages/cli/src/kernel/templates/aspire/helpers/tests/fixtures/aspire-sdk-17.0.0.json.gz`):
    - `PostgresServerResourcePromise.withArgs(args: string[]): PostgresServerResourcePromise` (single array overload)
    - `PostgresServerResourcePromise.withPgWeb(options?: WithPgWebOptions): PostgresServerResourcePromise` where `WithPgWebOptions = { configureContainer?: (obj: PgWebContainerResource) => Promise<void>; containerName?: string }`
    - `PgWebContainerResource.withExplicitStart(): PgWebContainerResourcePromise`
-   - `waitForCompletion(dependency, options?)` available on `DenoAppResourcePromise`, `ExecutableResourcePromise`, `ContainerResourcePromise`, etc.
-   - `refExpr` and `ReferenceExpression` exported directly from `../.aspire/modules/aspire.mts` (`export { refExpr, ReferenceExpression } from './base.mjs'`), propagating Aspire Dashboard secret masking when interpolating `ParameterResource` (`secret: true`) + `EndpointReference.property(EndpointProperty.Host / Port)`.
-4. **Pure-TS PostgreSQL wire client (`drizzle-orm/postgres/client`):**
-   - Verified `drizzle-orm@1.0.0-rc.6` exports `connect(config)` and `PgError` from `drizzle-orm/postgres/client`.
-   - `connect({ host, port, user, password, database, ssl: false, ... })` uses PostgreSQL v3 startup + extended query protocol (`Parse`/`Bind`/`Describe`/`Execute`/`Sync`), returning `PgError` with `.code` (SQLSTATE e.g. `28P01`, `28000`, `3D000`, `57P03`, `53300`) and `.severity`.
-   - Note: `packages/cli/src/kernel/templates/aspire/helpers/tests/fake-postgres-server.ts` currently only answers simple query (`'Q'`). Extending it (~15 lines) to also answer extended protocol (`P`/`B`/`D`/`E`/`S`) enables running the full `aspire-compat-health-checks_test.ts` suite against real `drizzle-orm/postgres/client` with zero `npm:pg`.
+   - `waitForCompletion(dependency, options?: { exitCode? })` available on `DenoAppResourcePromise`, `ExecutableResourcePromise`, `ContainerResourcePromise`, etc.
+   - `export { refExpr, ReferenceExpression } from './base.mjs'` exported directly from `aspire.mts`, propagating Aspire Dashboard secret masking when interpolating `ParameterResource` (`secret: true`) + `EndpointReference.property(EndpointProperty.Host / Port)`.
+   - Default Aspire 17 PostgreSQL container image is PostgreSQL 18 (`postgres:18.3`).
+5. **Pure-TS PostgreSQL wire client (`drizzle-orm@1.0.0-rc.6/postgres/client`):**
+   - Pinned in root `deno.json:302` (`"drizzle-orm": "1.0.0-rc.6"`), already locked in `deno.lock` and `packages/cli/e2e/fixtures/clean-clone-readme/deno.lock`, and published > 30 days ago (clear of `minimumDependencyAge`).
+   - Exports `connect(config)`, `Connection.query`, `Connection.end`, and `PgError` with `.code` (SQLSTATE `28P01`, `28000`, `3D000`, `57P03`, `53300`) and `.severity`.
+   - Uses PostgreSQL v3 extended query protocol (`Parse`/`Bind`/`Describe`/`Execute`/`Sync`), so `fake-postgres-server.ts` is extended to answer both simple (`Q`) and extended (`P`/`B`/`D`/`E`/`S`) frames.
+   - **Non-pooled timeout caveat:** Passing per-query `timeout` or `signal` on a non-pooled `connect()` throws `CANCEL_NEEDS_POOL`. Therefore the readiness probe passes `connectTimeout: 2_000` and wraps `connect` + `query('SELECT 1')` with `withTimeout(..., 2_000, 'POSTGRES_CREDENTIAL_TIMEOUT')` — never per-query `timeout`/`signal`.
+   - Under Deno, `drizzle-orm/postgres/client` resolves its `deno` condition (`Deno.connect`), raising `Deno.errors.*` socket errors (`ConnectionRefused`, `TimedOut`, `AddrNotAvailable`, `BrokenPipe`, `UnexpectedEof`) in addition to Node `.code` errors; `classifyPostgresError` maps both cleanly.
 
-## 2. Live Codebase Inventory & Gaps
+## 2. Live Codebase Inventory & Verified Gaps
 
 ### A. `@netscript/aspire` (`packages/aspire/`)
-- `packages/aspire/config.ts` (937 LOC — already tracked in `arch-debt.md` under `aspire-config-length-1447`):
-  - `DatabaseEngine` currently `'Postgres' | 'Mssql' | 'Mysql' | 'Sqlite'` (missing `'Turso'`).
-  - `DatabaseEntry` / `DatabaseEntryZod` currently has `Engine`, `Mode: ResourceMode`, `ImageTag`, `DatabaseName`, `DataPath`, `Port`, `Persistent` — missing W6 fields:
+- `packages/aspire/config.ts` (937 LOC — tracked in `arch-debt.md` under `aspire-config-length-1447`):
+  - `BaseEntryFields` (`config.ts:485`), `BaseEntry`, and `AspireSchema` are private/local to `config.ts`. To extract new database schemas cleanly with **zero circular imports**, extract `BaseEntry`, `BaseEntryFields`, and `AspireSchema` into a leaf module `packages/aspire/src/domain/base-config.ts`, then put `DatabaseEntry` / `DatabaseEntryZod` + W6 cross-field `superRefine` into `packages/aspire/src/domain/database-config.ts` (imported by `config.ts` and re-exported from `config.ts`, `types.ts`, and `src/public/mod.ts`).
+  - New W6 fields on `DatabaseEntry` / `DatabaseEntryZod`:
+    - `Engine`: add `'Turso'` (`'Postgres' | 'Mssql' | 'Mysql' | 'Sqlite' | 'Turso'`)
+    - `Mode`: `DatabaseMode = 'Container' | 'External' | 'Local' | 'Sync'` (retaining `ResourceMode = 'Container' | 'External'` export for compat)
     - `AutoMigrate?: 'on-start' | 'watch' | 'explicit' | 'off'`
     - `AutoSeed?: 'on-empty' | 'manual'`
     - `ApprovedExtensions?: readonly ApprovedExtensionEntry[]` (PostgreSQL-only)
-    - `SyncUrlEnv?: string` (Turso `Mode: 'Sync'` only)
-    - `AuthTokenEnv?: string` (Turso `Mode: 'Sync' | 'External'` only)
-    - `Sync?: { readonly On: 'start' | 'interval' | 'manual'; readonly IntervalSeconds?: number }` (Turso `Mode: 'Sync'` only)
+    - `SyncUrlEnv?: string` (Turso `Mode: 'Sync'` only, env-var regex)
+    - `AuthTokenEnv?: string` (Turso `Mode: 'Sync' | 'External'` only, env-var regex)
+    - `Sync?: { readonly On: 'start' | 'interval' | 'manual'; readonly IntervalSeconds?: number }` (Turso `Mode: 'Sync'` only; `IntervalSeconds` positive integer when `On === 'interval'`)
     - `CdcProjections?: number` (PostgreSQL-only, non-negative integer; drives logical WAL `.withArgs([...])`)
     - `RoleScoped?: boolean` (PostgreSQL-only; drives 3-principal `ConnectionStrings__<target>` wiring)
-    - `Studio?: 'pgweb' | 'drizzle-studio' | 'none'` (PostgreSQL `.withPgWeb()` default or explicit opt-in)
-    - `Mode` widened to `DatabaseMode = 'Container' | 'External' | 'Local' | 'Sync'` while keeping `ResourceMode = 'Container' | 'External'` exported for compatibility.
-  - Because `config.ts` is already 937 LOC, new database-entry Zod builders and cross-field validation (`superRefine`) belong in a dedicated `packages/aspire/src/domain/database-config.ts` (`< 220` LOC) so `config.ts` does not bloat further.
-- `packages/aspire/schema.ts` uses `z.toJSONSchema(AppSettingsSchema, { target: 'draft-7' })`; `superRefine` is JSON-Schema-safe in Zod v4 (verified in `tests/schema_test.ts`).
-- `packages/aspire/src/ports/aspire-builder-port.ts` (32 LOC): has `reference(from, to)` and `waitFor(from, to)`, missing `waitForCompletion(from, to)`. `MemoryAspireBuilder` (`src/testing/memory-aspire-builder.ts`) and `AspireTypeScriptBuilder` (`src/adapters/aspire-typescript-builder.ts`) must implement it while preserving `MemoryAspireReference.waitFor: boolean`.
+    - `Studio?: 'pgweb' | 'drizzle-studio' | 'none'` (PostgreSQL-only explicit-start slot; `'drizzle-studio'` refused fail-closed with `db.capability.unsupported` until a qualifying W0/future receipt passes)
+- `packages/aspire/src/ports/aspire-builder-port.ts` (32 LOC): add `waitForCompletion(from: string, to: string): void` (documented as breaking interface addition in PR notes), and implement on `MemoryAspireBuilder` (`src/testing/memory-aspire-builder.ts`), `AspireTypeScriptBuilder`, and `packages/aspire/tests/application/compose-apphost_test.ts:15` (`MemoryBuilder`).
 
 ### B. `@netscript/config` (`packages/config/`)
-- `packages/config/src/domain/schemas/database-schema.ts` (25 LOC) & `packages/config/src/domain/config-section-types.ts:153-183`:
-  - Still carries `zodGenerator` (zero external consumers verified via repo grep — only defined in `database-schema.ts` & `config-section-types.ts`).
-  - Missing `'turso'` in `DatabaseProvider` / `NetScriptConfigSchema.databases.active` (`packages/config/src/domain/schemas/netscript-config-schema.ts:132`).
-  - Missing camelCase W6 fields: `autoMigrate`, `autoSeed`, `approvedExtensions`, `syncUrlEnv`, `authTokenEnv`, `sync`, `drizzleConfig`, `roleScoped`, `cdcProjections`, `studio`.
-  - Removing `zodGenerator` is a breaking change on `@netscript/config` — aligns with `#2796`'s `breaking` label and requires a `## Breaking change and migration` PR section.
+- Per RFC 0019 §6, `packages/config/src/domain/schemas/database-schema.ts`, `netscript-config-schema.ts`, and `config-section-types.ts` ONLY remove legacy `zodGenerator` (verified 0 external callers) and add `'turso'` alongside `'postgres' | 'postgresql' | 'mysql' | 'mssql' | 'sqlserver' | 'sqlite'`.
+- Do **NOT** duplicate PascalCase `appsettings.json` operational policy fields (`AutoMigrate`, `AutoSeed`, `ApprovedExtensions`, `Sync`, etc.) in `@netscript/config` — `appsettings.json` (`@netscript/aspire/config`) remains the single source of truth for Aspire/runtime database policies.
 
 ### C. Aspire 17 AppHost Manifests & Helpers (`packages/cli/src/kernel/templates/aspire/` & `assets/aspire/`)
 - `generate-apphost-deno-json.ts` & `generate-apphost-package-json.ts`:
-  - Both still inject `pg` (`SCAFFOLD_VERSIONS.APPHOST_PG: '8.23.1'`) for PostgreSQL AppHosts.
-  - Must remove `npm:pg` completely from both generators and `reconcileAppHostDenoJson` / `reconcileAppHostPackageJson`, replacing it with `drizzle-orm` (`1.0.0-rc.6`) / `'drizzle-orm/postgres/client'`.
-  - Dependent unit tests to update: `generate-apphost-deno-json_test.ts`, `generate-apphost-package-json_test.ts`, `workspace-mutator_apphost-deps_test.ts`, `apphost-package-dependencies_test.ts`, `workspace-mutator_test.ts`, `aspire-check-command_test.ts`, `aspire-compat-health-checks_test.ts`, `generated-helpers-compile_test.ts`.
-- `packages/cli/src/kernel/assets/aspire/helpers/_apphost-postgres-readiness.ts.template`:
-  - Currently dynamically imports `'pg'` and calls `new Client(...).connect() -> query('SELECT 1')`.
-  - Must migrate to pure-TS `'drizzle-orm/postgres/client'` `connect(...)` + `query('SELECT 1')` + `end()`, preserving identical `HealthCheckResult`, SQLSTATE/socket classification (`auth`/`database`/`starting`/`server`/`listener`/`timeout`/`client`), 2,000 ms timeout, and zero credential leakage.
-- `generate-register-infrastructure.ts`:
-  - Currently always emits `.withDataBindMount(...)` even when `isolatedStart === true` (violates RFC 0019 isolated-start data isolation). Fix: guard `.withDataBindMount(...)` with `if (!isolatedStart)` (or `isolatedStart ? ...`).
-  - Needs `.withArgs(['-c', 'wal_level=logical', '-c', 'max_replication_slots=...', '-c', 'max_wal_senders=...'])` when `CdcProjections > 0`.
-  - Needs `.withPgWeb({ configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })` when `Studio === 'pgweb'` on Container PostgreSQL.
-  - Needs 3-principal secret parameters + `refExpr`-interpolated `databaseRuntimeConnectionStrings` (`netscript_tenant_runtime`) & `databaseReplicationConnectionStrings` (`netscript_replication_reader`) when `RoleScoped === true`.
-  - Needs all 4 `AutoMigrate` policies (`'on-start'`, `'watch'`, `'explicit'`, `'off'`):
-    - `'on-start'`: one-shot `db-migrate-<name>` (`addDenoApp`), registered in `databaseStartupMigrators` for consumer `.waitForCompletion(...)`.
-    - `'watch'`: one-shot `db-migrate-<name>` (in `databaseStartupMigrators`) + long-lived `db-watch-<name>` (`addDenoApp` with `--watch` waiting for `db-migrate-<name>`).
-    - `'explicit'`: `db-migrate-<name>` with `.withExplicitStart()`, NOT in `databaseStartupMigrators` (consumers only `.waitFor(db)`).
-    - `'off'` / omitted: no migrator resource emitted; consumers `.waitFor(db)`.
-  - Forwards `NETSCRIPT_DB_AUTO_SEED` (`entry.AutoSeed ?? 'on-empty'`) to `db-migrate-<name>`.
-- `generate-register-services.ts`, `generate-register-plugins.ts`, `generate-register-background.ts`:
-  - When `infrastructure.databaseRuntimeConnectionStrings.get(primaryKey)` is present (i.e. `RoleScoped: true`), consumers bind `ConnectionStrings__<target>`, `DATABASE_URL`, and `<TARGET>_URI` to that role-scoped `refExpr` (`streams` gets `databaseReplicationConnectionStrings` when configured) and call `.waitFor(db)` WITHOUT `.withReference(db)` (so superuser credentials never enter service/plugin/background env!).
-  - When `infrastructure.databaseStartupMigrators.get(primaryKey)` is present (`AutoMigrate: 'on-start' | 'watch'`), consumers call `await resource.waitForCompletion(startupMigrator)`.
+  - Remove `npm:pg` / `pg` completely from both files and `SCAFFOLD_VERSIONS.APPHOST_PG`; replace with `SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM = '1.0.0-rc.6'` (`'drizzle-orm/postgres/client': 'npm:drizzle-orm@1.0.0-rc.6/postgres/client'` in `aspire/deno.json`, `'drizzle-orm': '1.0.0-rc.6'` in `aspire/package.json`).
+  - Keep variable-based dynamic import `const POSTGRES_CLIENT_MODULE = 'drizzle-orm/postgres/client';` in `_apphost-postgres-readiness.ts.template` so non-PostgreSQL AppHosts never pull `drizzle-orm`.
+  - Keep the exact `await ${id}_server.withHealthCheck(${JSON.stringify(healthCheckKey)});` statement shape required by `credential-fault-fixture.ts:29`.
+- `generate-register-infrastructure.ts` (currently 425 LOC):
+  - Split database registration into a dedicated sibling module `register/register-infrastructure-database.ts` (`< 350` LOC, mirroring `register-infrastructure-cache.ts`) so both files stay well below the 500 LOC hard cap.
+  - Emit `isolatedStart` whenever any container database has `Persistent === true` **or** `DataPath !== undefined`; split the server builder promise chain cleanly (`let db_0_server_promise = builder.addPostgres(...); if (!isolatedStart) { db_0_server_promise = db_0_server_promise.withDataBindMount(...); }`) so isolated runs never collide on `.data/<target>`.
+  - Refuse `Engine: 'Turso'` and `Mode: 'Local' | 'Sync'` cleanly with a W7 deferral error until W7 activates non-PG resource wiring.
+  - Refuse `Studio: 'drizzle-studio'` fail-closed with `DbError('db.capability.unsupported')`.
+  - Default Container PostgreSQL to `.withPgWeb({ configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })` whenever `Studio` is omitted or `'pgweb'` AND legacy `Tools['prisma-studio']` is absent (so transitional Prisma `scaffold.runtime` and `aspire-mcp` `expectedMcpExcluded` remain undisturbed until W9!).
+  - Wire 3-principal secrets + `refExpr`-interpolated `ConnectionStrings__<configKey>` (`netscript_tenant_runtime` for services/plugins/background, `netscript_replication_reader` for `streams`, owner `postgres` ONLY for `db-migrate-<configKey>` and `<configKey>-cli`).
+  - Pin `<target>` = **`configKey`** (`main` for new Drizzle scaffolds) across `ConnectionStrings__<target>`, `fromAspire('<target>')`, `db-migrate-<target>`, `db-watch-<target>`, `<target>-cli`, and `<TARGET>_URI`!
+  - Wire all 4 `AutoMigrate` policies (`'on-start'`, `'watch'`, `'explicit'`, `'off'`) with least-privilege Deno permissions on `db-migrate-<target>` and `db-watch-<target>`, `db-watch-<target>` using `waitForCompletion(dbMigrate)` (not `waitFor`), and consumers using `waitForCompletion(startupMigrator)` only for `'on-start'` and `'watch'`.
 - `generate-db-cli-mode.ts` + `generate-db-cli-mode-1.ts.template`:
-  - Currently registers only 3 commands (`migrate`, `seed`, `reset`).
-  - Extend `DB_CLI_COMMANDS` on `<configKey>-cli` to project the full RFC 0019 unified catalog: `plan`, `generate`, `migrate`, `check`, `status`, `seed`, `reset`, `pull`, `doctor` (preserving `--timeout`, `reset --confirm true`, `.withExplicitStart()`, `.excludeFromMcp()`, and Drizzle-vs-Prisma task dispatch!).
-- `generate-register-tools.ts` + `generate-register-tools-1.ts.template`:
-  - Support explicit-start `drizzle-studio` (generic database-workspace resolution + `.withExplicitStart()`, respecting role-scoped connection strings when configured), while keeping transitional `prisma-studio` support for existing `Tools['prisma-studio']` entries until W9 removes Prisma so `scaffold.runtime`'s `#2259` gate stays green.
+  - Widen `DbCliTarget.mode` to `'Container' | 'External' | 'Local' | 'Sync'`.
+  - Gate the `<target>-cli` command list by workspace kind: Drizzle PostgreSQL targets expose all 9 unified verbs (`plan`, `generate`, `migrate`, `check`, `status`, `seed`, `reset`, `pull`, `doctor`), while legacy Prisma targets retain their exact 3 typed tasks (`migrate`, `seed`, `reset`) so no Prisma target invokes a missing Deno task.
 
-### D. Unified CLI DB Verbs, `plugin db emit`, L3 `drizzle.config.ts`, `db adopt`, & `AutoSeed`
-- `packages/cli/deno.json` needs workspace JSR imports for `@netscript/database`, `@netscript/database-drizzle`, and `@netscript/database-drizzle-postgres` (at `jsr:@netscript/*@0.0.12`, matching existing `@netscript/*` entries).
-- `packages/cli/src/kernel/constants/{jsr-specifiers.ts, scaffold/scaffold-packages.ts}` and `import-resolver.ts` need `@netscript/database-drizzle` & `@netscript/database-drizzle-postgres` (and subpaths `/migrations`, `/rls`, `/extensions`, `/realtime`, `/testing`) so generated Drizzle workspaces resolve cleanly in both `local` and `jsr` modes.
-- Existing W2/W3 packages already provide the core runtime primitives W6 wires into CLI commands:
-  - `@netscript/database/contracts`: `DbError`, `DbErrorCode`
-  - `@netscript/database/connection-strings/postgres`: `normalizePostgresConnectionString`
-  - `@netscript/database-drizzle`: `defineDbSpace`, `migrationDigest`, `normalizeSql`, `splitPostgresSql`, `orderSpaces`
-  - `@netscript/database-drizzle/control-plane`: `runKit`, `normalizePull`, `emitDto`, `emitSpace`, `verifyEmission`
-  - `@netscript/database-drizzle-postgres/migrations`: `createPostgresMigrationStore`, `createPostgresMigrationPort`
-- `packages/cli/src/public/features/db/db-group.ts` currently registers: `add`, `list`, `remove`, `init`, `generate`, `migrate`, `seed`, `status`, `studio`, `introspect`, `reset`, `deploy`, `validate`, `resolve`.
-  - W6 adds: `plan`, `push`, `check`, `adopt`, `pull`, `dto-emit`, `doctor` (keeping `init`/`validate`/`introspect`/`deploy` transitional aliases intact until W9 so `documented-scaffold`, `scaffold.runtime`, and `scaffold.runtime.sqlite` stay green!).
-  - `select-operation-executor.ts` adds `--mode auto|aspire|direct` where `auto` checks live running AppHost (`aspire ps --format Json`) before choosing Aspire vs direct execution (stopping the assumption that `aspire/apphost.mts` on disk means an AppHost is running).
-- `packages/cli/src/public/features/plugins/plugins-group.ts` adds `db` command group with `emit` (`netscript plugin db emit [--plugin <path>] [--dialect postgres] [--verify] [--json]`).
-- Exit codes (`packages/cli/bin/netscript.ts` already propagates `CliExitError.exitCode`):
-  - `0` = clean / applied
-  - `1` = unexpected internal bug
-  - `2` = typed `DbError` operational/policy refusal (`db.migration.stale_plan`, `db.migration.digest_mismatch`, `db.policy.denied`, `db.connection.unavailable`, `db.capability.unsupported`, `db.rls.denied`, `db.tx.unknown_commit_outcome`)
-  - `3` = interactive confirmation abort (`db adopt`, `db reset` declined)
-  - `4` = completed inspection with findings (`db check`, `db check --live`, `db plan --exit-code`, `db doctor`, `plugin db emit --verify` drift)
+### D. Real 0.0.x Prisma vs W5 Drizzle Plugin Schemas (Critical for `db adopt`)
+Audited all four `plugins/*/database/*.prisma` against `plugins/*/database/postgres/emission.ts`:
+- **Exact plugin table map (derived from `SpaceEmission`s, not prefix globs):**
+  - `ns_auth`: `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`
+  - `ns_sagas`: `saga_runtime_state`, `saga_runtime_transition`, `saga_runtime_correlation`, `saga_runtime_command_applied_key`, `saga_instances`, `saga_definitions`, `saga_execution_history`, `netscript_command_outbox`
+  - `ns_workers`: `job_definitions`, `task_definitions`, `wrapper_types`, `job_execution_history`, `worker_idempotency`
+  - `ns_triggers`: `trigger_events`, `trigger_definitions`, `trigger_idempotency`, `trigger_dlq`
+- **Verified 0.0.x → W5 DDL differences requiring reconciliation:**
+  - `timestamp(3) without time zone` → `timestamptz(3)` (`USING <col> AT TIME ZONE 'UTC'`), plus missing `DEFAULT now()` on Prisma `@updatedAt` columns.
+  - Missing W5 CHECK constraints (e.g. `saga_instances_status_check`, `netscript_command_outbox_attempt_count_check`, `command_outbox_acceptance`, `command_outbox_lease`) and W5 index names.
+  - W5-only tables absent from 0.0.x (`worker_idempotency`, `trigger_idempotency`, `trigger_dlq`) created idempotently during reconciliation.
+  - Any incompatible / lossy live column drift refuses fail-closed with exit `2` before mutating anything.
 
-### E. Transitional Boundary with W7 / W8 / W9 / W10 (Why `next` Stays 100% Green)
-- **W6** owns PostgreSQL 18 CLI verbs, `plugin db emit`, L3 `drizzle.config.ts`, `db adopt`, `AutoSeed` convention & idempotent ledger, `@netscript/aspire` & `@netscript/config` W6 schema extensions, Aspire 17 `waitForCompletion` / 4 `AutoMigrate` policies / 3-principal role-scoped `ConnectionStrings__<target>` / `.withArgs([...])` / isolated-start data dir isolation / `<target>-cli` expanded catalog / `.withPgWeb()` default + opt-in `drizzle-studio`, and removing `npm:pg` from both AppHost manifests.
-- **W7** owns non-PG Drizzle adapters (`mysql`, `mssql`, `turso`, `sqlite`) and cross-dialect plugin/scaffold promotion.
-- **W8** owns governed `@netscript/mcp` single-policy enforcement over the W6 verb catalog and `analyze_db_bottlenecks` upgrades.
-- **W9** owns complete Prisma decommissioning (removing legacy `schema.prisma` scaffolding, `prisma-studio`, `prisma-entity-repository.ts.template`, `generate-engine-mod.ts`, `generate-db-deno-json.ts` Prisma tasks, `packages/prisma-adapter-mysql`, `DatabaseAdapter<TClient>`, and updating `verify-credential-rejection.ts` from `prisma-studio` to PgWeb).
-- **W10** owns full docs corpus rewrite (including `docs/site/orchestration-runtime/how-to/add-a-plugin.md`).
-- Because `scaffold.runtime` currently executes `docs/site/orchestration-runtime/how-to/add-a-plugin.md` verbatim (`GATE.BEHAVIOR_DOCUMENTED_SCAFFOLD`), `verify-db-migration-artifacts.ts` (mutating `schema.prisma`), and `verify-credential-rejection.ts` (probing `prisma-studio /bff`), AND `scaffold.runtime.sqlite` + starters (`showcase`, `assistant`, `analytics`) run on SQLite Prisma until W7/W9:
-  - Existing default `netscript init` remains transitional-compatible for legacy Prisma workspaces while W6 adds full Drizzle PostgreSQL 18 workspace scaffolding (`DrizzleDatabaseScaffolder`, L3 `drizzle.config.ts`, `database/registry.ts`, spaces, pure-Zod `dto.ts`, `AutoMigrate: 'on-start'`, `AutoSeed: 'on-empty'`, `RoleScoped: true`, `Studio: 'pgweb'`) AND makes ALL Drizzle CLI verbs auto-detect Drizzle vs legacy Prisma workspaces!
-  - Meanwhile, the Aspire 17 `npm:pg` removal (`drizzle-orm/postgres/client` readiness probe), `isolatedStart` data-mount isolation, extended `<target>-cli` 9-verb catalog, and `@netscript/aspire`/`@netscript/config` W6 contracts run **live inside `scaffold.runtime` right now**, AND a comprehensive live PostgreSQL 18.6 W6 integration suite (`packages/cli/tests/drizzle-w6-postgres_live_test.ts`, wired into `.github/workflows/command-postgres.yml` `drizzle-postgres-18` CI job!) proves every single W6 Drizzle CLI verb, exit code `0`–`4`, `< 200 ms` offline `db check`, `db check --live`, `plugin db emit --verify`, `db adopt` atomic catalog move, `AutoSeed: 'on-empty'` idempotency, 4 `AutoMigrate` policies, and 3-principal role isolation end-to-end against real PG 18.6!
+### E. Folder Cardinality & Archetype 6 Layering Inventory
+Measured exact immediate child counts under `packages/cli`:
+- `packages/cli/src/kernel/templates`: 6 children → adding `drizzle/` = 7 (`<= 12`). `templates/database/` stays at 12 (0 crossings).
+- `packages/cli/src/kernel/application`: 10 children → adding `database/` = 11 (`<= 12`).
+- `packages/cli/src/kernel/adapters/database`: 10 children → adding `drizzle/` = 11 (`<= 12`).
+- `packages/cli/src/public/features/db`: 16 children (pre-existing) → new Drizzle verb commands live in existing `db/operations/` (currently 2 children → 9, `<= 12`), so `features/db/` stays at 16 (zero growth).
+- `packages/cli/src/public/features/plugins`: 15 children (pre-existing) → `plugin-db-command.ts` lives in existing `plugins/host/` (currently 7 children → 8, `<= 12`), so `features/plugins/` stays at 15 (zero growth).
+- `packages/cli/e2e/suites/scaffold`: 3 children → adding `drizzle-runtime-suite.ts` = 4 (`<= 12`).
+- `packages/cli/e2e/src/application/gates`: 4 children → adding `drizzle/` = 5 (`<= 12`), so `gates/scaffold/` stays unchanged (zero growth).
