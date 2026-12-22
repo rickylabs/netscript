@@ -10,8 +10,15 @@ Deno.test('AspireTypeScriptBuilder records resources and references as operation
     permissions: ['--allow-net'],
   });
   builder.waitFor('api', 'postgres');
+  builder.waitForCompletion('api', 'db-migrate-main');
 
-  assertEquals(builder.toOperations().length, 2);
+  assertEquals(builder.toOperations().length, 3);
+  assertEquals(builder.references[1], {
+    from: 'api',
+    to: 'db-migrate-main',
+    waitFor: true,
+    waitForCompletion: true,
+  });
 });
 
 Deno.test('resolveEnvSource resolves literals, secrets, resources, and raw strings', () => {
