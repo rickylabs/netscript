@@ -10,6 +10,39 @@ const url = Deno.env.get('NETSCRIPT_TEST_REDIS_URL');
 const windowMs = Date.now() % 3_600_000 < 3_540_000 ? 3_600_000 : 3_600_001;
 const key = ['a:b', 'c'];
 
+async function supportsPexpiretime(inspect: Redis): Promise<boolean> {
+  try {
+    await inspect.call('PEXPIRETIME', '__netscript_probe_pexpiretime__');
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.toLowerCase().includes('unknown')) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function assertKeyExpiry(
+  inspect: Redis,
+  physical: string,
+  expectedResetAt: number,
+  hasPexpiretime: boolean,
+): Promise<void> {
+  if (hasPexpiretime) {
+    assertEquals(await inspect.call('PEXPIRETIME', physical), expectedResetAt);
+    return;
+  }
+  const [beforeSec, beforeUsec] = await inspect.call('TIME') as [string, string];
+  const pttl = await inspect.call('PTTL', physical) as number;
+  const [afterSec, afterUsec] = await inspect.call('TIME') as [string, string];
+  const before = Number(beforeSec) * 1000 + Math.floor(Number(beforeUsec) / 1000);
+  const after = Number(afterSec) * 1000 + Math.floor(Number(afterUsec) / 1000);
+  assert(
+    pttl <= expectedResetAt - before && pttl >= expectedResetAt - after,
+    `Expected PTTL ${pttl} within [${expectedResetAt - after}, ${expectedResetAt - before}]`,
+  );
+}
+
 Deno.test('Redis quotas reject unbounded or invalid command timers before connecting', async () => {
   for (const commandTimeout of [0, -1, 0.1, Infinity, 2 ** 31, '1000']) {
     await assertRejects(
@@ -30,13 +63,13 @@ Deno.test({
     await using kv = await RedisKvAdapter.openFixedWindow({ url, namespace });
     const inspect = new Redis(url);
     try {
+      const hasPexpiretime = await supportsPexpiretime(inspect);
       const physical = fixedWindowKey(namespace, key, windowMs);
       const first = await kv.reserveFixedWindow(key, 2, windowMs);
       assert(first.allowed);
       const { resetAt, observedAt } = first;
       assertEquals(resetAt, (Math.floor(observedAt / windowMs) + 1) * windowMs);
-      const expiry = () => inspect.call('PEXPIRETIME', physical);
-      assertEquals(await expiry(), resetAt);
+      await assertKeyExpiry(inspect, physical, resetAt, hasPexpiretime);
       for (
         const [limit, allowed, count] of [
           [2, true, 2],
@@ -49,7 +82,7 @@ Deno.test({
         assertEquals(decision.allowed, allowed);
         if (!decision.allowed) assertEquals(decision.reason, 'quota');
         assertEquals(await inspect.get(physical), String(count));
-        assertEquals(await expiry(), resetAt);
+        await assertKeyExpiry(inspect, physical, resetAt, hasPexpiretime);
       }
       for (const other of [['a', 'b:c'], ['a:b:c'], ['1'], [1], [1n], [new Uint8Array([1])]]) {
         assert((await kv.reserveFixedWindow(other, 1, windowMs)).allowed);
@@ -65,7 +98,7 @@ Deno.test({
       assert((await kv.reserveFixedWindow(key, max, windowMs)).allowed);
       assertEquals(await inspect.get(physical), String(max));
       assert(!(await kv.reserveFixedWindow(key, max, windowMs)).allowed);
-      assertEquals(await expiry(), resetAt);
+      await assertKeyExpiry(inspect, physical, resetAt, hasPexpiretime);
     } finally {
       await inspect.quit();
     }
@@ -81,6 +114,7 @@ Deno.test({
     await using kv = await RedisKvAdapter.openFixedWindow({ url, namespace });
     const inspect = new Redis(url);
     try {
+      const hasPexpiretime = await supportsPexpiretime(inspect);
       const physical = fixedWindowKey(namespace, key, windowMs);
       const reserve = () => kv.reserveFixedWindow(key, 10, windowMs);
       const { resetAt } = await reserve();
@@ -88,14 +122,22 @@ Deno.test({
         await inspect.set(physical, bad, 'PXAT', resetAt);
         await assertRejects(reserve);
         assertEquals(await inspect.get(physical), bad);
-        assertEquals(await inspect.call('PEXPIRETIME', physical), resetAt);
+        await assertKeyExpiry(inspect, physical, resetAt, hasPexpiretime);
       }
-      await inspect.set(physical, '1', 'PXAT', resetAt + 1);
+      await inspect.set(physical, '1', 'PXAT', resetAt + (hasPexpiretime ? 1 : 5));
       await assertRejects(reserve);
       assertEquals(await inspect.get(physical), '1');
+      if (!hasPexpiretime) {
+        await inspect.set(physical, '1', 'PXAT', resetAt - 5);
+        await assertRejects(reserve);
+        assertEquals(await inspect.get(physical), '1');
+      }
       await inspect.persist(physical);
       await assertRejects(reserve);
-      assertEquals(await inspect.call('PEXPIRETIME', physical), -1);
+      assertEquals(
+        await inspect.call(hasPexpiretime ? 'PEXPIRETIME' : 'PTTL', physical),
+        -1,
+      );
       assertEquals(await inspect.get(physical), '1');
       await inspect.del(physical);
       for (const bad of [-1, NaN, 0, 0.1, 2 ** 53]) {
@@ -190,5 +232,35 @@ Deno.test({
       assertEquals(send.calls.length, 0);
     }
     assert((await kv.reserveFixedWindow(key, 1, windowMs)).allowed);
+  },
+});
+
+Deno.test({
+  name:
+    'Redis fixed windows roll over cleanly across consecutive 1 ms windows without spurious denials',
+  ignore: !url,
+  async fn() {
+    assert(url);
+    await using kv = await RedisKvAdapter.openFixedWindow({
+      url,
+      namespace: crypto.randomUUID(),
+    });
+    const rollKey = ['rollover', '1ms'];
+    let lastResetAt = -1;
+    let windowsSeen = 0;
+    const deadline = Date.now() + 2_000;
+    while (windowsSeen < 30 && Date.now() < deadline) {
+      const decision = await kv.reserveFixedWindow(rollKey, 1, 1);
+      if (decision.resetAt !== lastResetAt) {
+        assertEquals(
+          decision.allowed,
+          true,
+          `Expected first reservation in new 1ms window (resetAt=${decision.resetAt}) to be allowed`,
+        );
+        lastResetAt = decision.resetAt;
+        windowsSeen += 1;
+      }
+    }
+    assert(windowsSeen >= 30, `Expected at least 30 distinct 1ms windows, saw ${windowsSeen}`);
   },
 });

@@ -67,9 +67,9 @@ function proxy() {
       transform(chunk, out) {
         const text = tail + new TextDecoder().decode(chunk);
         // Match across chunk boundaries, excluding the previously counted prefix.
-        const count = Array.from(text.matchAll(/\r\n\$(?:3\r\ndel|4\r\neval)\r\n/gi))
+        const count = Array.from(text.matchAll(/\r\n\$(?:3\r\ndel|4\r\neval|7\r\nevalsha)\r\n/gi))
           .filter((m) => m.index + m[0].length > tail.length).length;
-        tail = text.slice(-16);
+        tail = text.slice(-20);
         commands += count;
         if (count && next) {
           mode = next;
