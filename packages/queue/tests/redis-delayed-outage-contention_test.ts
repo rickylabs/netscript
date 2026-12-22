@@ -37,9 +37,9 @@ for (const state of ['connecting', 'reconnecting', 'reconnecting-with-queued-com
         assertEquals(client.status, 'connecting');
       }
       if (state === 'reconnecting-with-queued-command') {
-        // Reproduce the old configuration with REAL ioredis: disconnect clears
-        // retry scheduling but neither rejects this command nor emits close.
-        // The adapter must abandon it via its manual-disconnect signal.
+        // Exercise a queued offline command while reconnecting: ioredis 6 ends
+        // the reconnecting client and flushes queued commands on disconnect,
+        // and the adapter's manual-disconnect signal keeps stop() bounded.
         client.options.enableOfflineQueue = true;
       }
       queue['startDelayedProcessor']();
@@ -58,11 +58,11 @@ for (const state of ['connecting', 'reconnecting', 'reconnecting-with-queued-com
       assertEquals(queue['delayedPromotion'], undefined);
       assertEquals(queue['promotionClient'], undefined);
       if (state === 'reconnecting-with-queued-command') {
-        assertEquals(client.status, 'reconnecting');
+        assertEquals(client.status, 'end');
         assertEquals(
           client['offlineQueue'].length,
-          1,
-          'real disconnect did not settle the queued command',
+          0,
+          'ioredis 6 disconnect ends reconnecting clients and flushes queued commands',
         );
       }
     } finally {

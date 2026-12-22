@@ -305,7 +305,7 @@
     "drizzle-orm": "1.0.0-rc.6",
     "drizzle-pulse": "0.5.0",
     "effect": "4.2.1",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.2.0",
     "jose": "^6.3.1",
     "ldapts": "9.3.6",
     "magic-string": "^1.5.2",

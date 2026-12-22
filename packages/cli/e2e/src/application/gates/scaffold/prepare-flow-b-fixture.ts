@@ -83,7 +83,7 @@ const sharedNpmImports = {
   '@orpc/opentelemetry': `npm:@orpc/opentelemetry@${rootCatalog['@orpc/opentelemetry']}`,
   '@saga-bus/core': 'npm:@saga-bus/core@^0.2.2',
   '@tanstack/db': 'npm:@tanstack/db@0.15.2',
-  'ioredis': 'npm:ioredis@^5.11.1',
+  'ioredis': `npm:ioredis@${rootCatalog['ioredis']}`,
 };
 const localSourcePackages = [
   [

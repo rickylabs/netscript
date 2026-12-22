@@ -518,9 +518,9 @@ Deno.test({
       });
       try {
         const plan = await migrator.plan('main');
-        assertEquals(plan.migrations.length, 3);
+        assertEquals(plan.migrations.length, 4);
         const applied = await migrator.apply(plan);
-        assertEquals(applied.applied.length, 3);
+        assertEquals(applied.applied.length, 4);
       } finally {
         await migrator[Symbol.asyncDispose]();
       }
@@ -562,7 +562,7 @@ Deno.test({
       });
       try {
         const plan = await migrator.plan('main');
-        assertEquals(plan.migrations.length, 5);
+        assertEquals(plan.migrations.length, 6);
         await migrator.apply(plan);
       } finally {
         await migrator[Symbol.asyncDispose]();

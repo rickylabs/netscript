@@ -332,7 +332,7 @@ those keys/members to resume progress. Handler retries still require idempotency
 client disables the offline queue: best-effort polls fail fast and quietly while connecting or
 reconnecting. Unexpected pass failures are logged once, and timer rejections are caught. Shutdown
 disconnects all clients and races the active pass against its manual-disconnect signal, abandoning
-unresolved work even when ioredis emits no close event. A manually closed client never reconnects;
+unresolved work even on half-open sockets where close is delayed. A manually closed client never reconnects;
 abandoned server-side operations either committed atomically or wrote nothing.
 
 The existing `netscript:queue:<name>`, `netscript:processing:<name>`, and `netscript:delayed:<name>`

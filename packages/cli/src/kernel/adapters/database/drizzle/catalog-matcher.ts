@@ -89,7 +89,7 @@ export function parseExpectedCatalogFromSnapshot(
   return tables;
 }
 
-/** Parse expected tables & columns from canonical `CREATE TABLE` SQL DDL. */
+/** Parse expected tables & columns from canonical `CREATE TABLE` and `ALTER TABLE ... ADD COLUMN` SQL DDL. */
 export function parseExpectedCatalogFromDdl(
   ddlSql: string,
   dialect: DbEngine = 'postgres',
@@ -99,35 +99,56 @@ export function parseExpectedCatalogFromDdl(
     Map<string, { readonly typeNorm: string; readonly notNull: boolean }>
   >();
   for (const stmt of splitSqlForDialect(dialect, ddlSql)) {
-    const match =
-      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`[]?[a-zA-Z_][a-zA-Z0-9_]*["`\]]?\.)?["`[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s*\(([\s\S]+)\)\s*$/i
-        .exec(stmt.trim());
-    if (!match) continue;
-    const cols = new Map<
-      string,
-      { readonly typeNorm: string; readonly notNull: boolean }
-    >();
-    for (const part of splitTopLevelComma(match[2])) {
-      const trimmed = part.trim();
-      if (
-        !trimmed ||
-        /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK)\b/i.test(
-          trimmed,
-        )
-      ) {
-        continue;
+    const trimmedStmt = stmt.trim();
+    const createMatch =
+      /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`[]?[a-zA-Z_][a-zA-Z0-9_]*["`\]]?\.)?["`[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s*\(([\s\S]+)\)\s*$/i
+        .exec(trimmedStmt);
+    if (createMatch) {
+      const cols = new Map<
+        string,
+        { readonly typeNorm: string; readonly notNull: boolean }
+      >();
+      for (const part of splitTopLevelComma(createMatch[2])) {
+        const trimmed = part.trim();
+        if (
+          !trimmed ||
+          /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK|INDEX|KEY)\b/i.test(
+            trimmed,
+          )
+        ) {
+          continue;
+        }
+        const colMatch =
+          /^["`[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s+([a-zA-Z_][a-zA-Z0-9_\s(),[\]]*?)(?:\s+(?:PRIMARY\s+KEY|NOT\s+NULL|NULL|DEFAULT|UNIQUE|REFERENCES|CHECK|CONSTRAINT|COLLATE|AUTO_INCREMENT|AUTOINCREMENT|IDENTITY)\b|$)/i
+            .exec(trimmed);
+        if (!colMatch) continue;
+        cols.set(colMatch[1], {
+          typeNorm: normalizePgTypeName(colMatch[2].trim()),
+          notNull: /\bNOT\s+NULL\b/i.test(trimmed) ||
+            /\bPRIMARY\s+KEY\b/i.test(trimmed),
+        });
       }
-      const colMatch =
-        /^"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+([a-zA-Z_][a-zA-Z0-9_\s(),\[\]]*?)(?:\s+(?:PRIMARY\s+KEY|NOT\s+NULL|NULL|DEFAULT|UNIQUE|REFERENCES|CHECK|CONSTRAINT)\b|$)/i
-          .exec(trimmed);
-      if (!colMatch) continue;
-      cols.set(colMatch[1], {
-        typeNorm: normalizePgTypeName(colMatch[2].trim()),
-        notNull: /\bNOT\s+NULL\b/i.test(trimmed) ||
-          /\bPRIMARY\s+KEY\b/i.test(trimmed),
+      tables.set(createMatch[1], cols);
+      continue;
+    }
+
+    const alterMatch =
+      /^ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:["`[]?[a-zA-Z_][a-zA-Z0-9_]*["`\]]?\.)?["`[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s+([\s\S]+)$/i
+        .exec(trimmedStmt);
+    if (!alterMatch) continue;
+    const cols = tables.get(alterMatch[1]);
+    if (!cols) continue;
+    for (const action of splitTopLevelComma(alterMatch[2])) {
+      const addMatch =
+        /^ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["`[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s+([a-zA-Z_][a-zA-Z0-9_\s(),[\]]*?)(?:\s+(?:PRIMARY\s+KEY|NOT\s+NULL|NULL|DEFAULT|UNIQUE|REFERENCES|CHECK|CONSTRAINT|COLLATE|AUTO_INCREMENT|AUTOINCREMENT|IDENTITY)\b|$)/i
+          .exec(action.trim());
+      if (!addMatch) continue;
+      cols.set(addMatch[1], {
+        typeNorm: normalizePgTypeName(addMatch[2].trim()),
+        notNull: /\bNOT\s+NULL\b/i.test(action) ||
+          /\bPRIMARY\s+KEY\b/i.test(action),
       });
     }
-    tables.set(match[1], cols);
   }
   return tables;
 }
@@ -298,17 +319,25 @@ export async function loadWorkspaceSpaces(
     if (seen.has(pluginSpaceId)) continue;
     const spec = findPluginAdoptSpace(pluginSpaceId);
     if (!spec) continue;
-    const digest = await migrationDigest(spec.initSql);
+    const migrations = await Promise.all(
+      spec.migrations.map(async (m) => ({
+        id: m.id,
+        sql: m.sql,
+        digest: await migrationDigest(m.sql),
+      })),
+    );
     loaded.push({
       dir: workspaceDir,
-      expectedCatalog: parseExpectedCatalogFromDdl(spec.initSql),
+      expectedCatalog: parseExpectedCatalogFromDdl(
+        spec.migrations.map((m) => m.sql).join('\n'),
+      ),
       space: {
         id: spec.spaceId,
         namespace: spec.spaceId,
         dialect: 'postgres',
         dependsOn: [],
         extensions: [],
-        migrations: [{ id: '0001_init', sql: spec.initSql, digest }],
+        migrations,
       },
     });
     seen.add(pluginSpaceId);

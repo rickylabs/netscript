@@ -94,6 +94,46 @@ checks, and index deletes:
 2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
    stored documents.
 
+## Redis and ioredis 6
+
+[`@netscript/kv/redis`](/reference/kv/#netscriptkvredis),
+[`@netscript/queue`](/reference/queue/), and `@netscript/plugin-sagas-core` now use `ioredis`
+`^6.2.0`.
+
+- **RESP3 by default (`HELLO 3`) with automatic RESP2 fallback:** `ioredis` 6 negotiates RESP3 on
+  connect and downgrades to RESP2 when a server replies with `NOPROTO` or unknown `HELLO`. Garnet
+  2.2.14 and Redis 8 negotiate RESP3 natively. If a proxy or older server rejects `HELLO 3` with a
+  non-standard error, pass `options: { protocol: 2 }` to `RedisKvAdapter` or
+  `createQueue(..., { connection: { redis: { options: { protocol: 2 } } } })`, or
+  `connection: { protocol: 2 }` on the saga Redis and Garnet transports.
+- **Reply mapping and Smart Client Handoffs:** `@netscript/kv/redis`, `@netscript/queue`, and
+  `@netscript/plugin-sagas-core` pin `replyMapping: 'legacy'` internally so command replies keep
+  RESP2 shapes over RESP3. `ioredis` 6 enables `maintNotifications: 'auto'` on primary KV and queue
+  command/promotion connections for Redis Enterprise and Redis Cloud Smart Client Handoffs; during
+  a maintenance window, `ioredis` relaxes command timeouts to `maintRelaxedCommandTimeout` (default
+  10,000 ms), so latency-bounded KV cache, fixed-window quota, and queue lease connections default
+  to `maintNotifications: 'disabled'`. When a handoff pauses writes (`enableOfflineQueue: false`)
+  or invalidates `WATCH` before `MULTI`/`EXEC` writes to the socket (`WatchError`),
+  `RedisKvAdapter.atomic()` retries cleanly with bounded backoff and `RedisAdapter` delayed
+  promotion retries quietly without logging background errors.
+- **KV transaction safety and command bounds:** `RedisKvAdapter` now pins
+  `autoResendUnfulfilledCommands: false` on its primary connection so a dropped `EXEC` reply never
+  resends an unguarded `MULTI`/`EXEC` batch without its `WATCH` after reconnect; ordinary in-flight
+  commands now reject on disconnect instead of replaying automatically. The ordinary KV connection
+  also sets a default 10,000 ms `commandTimeout` (overridable via `options.commandTimeout`), and
+  `RedisKvAdapter.close()` falls back to `disconnect()` if `QUIT` fails during a handoff pause.
+- **Queue and saga connection options:** `ioredis` 6 raises the default reconnect delay cap from
+  2 s to about 5.2 s (`5000 ms` plus up to `199 ms` jitter), which applies to queue command and
+  saga transport connections. `RedisAdapter` now merges caller `connectTimeout`, `keepAlive`, and
+  `lazyConnect` ahead of its adapter invariants. On `@netscript/plugin-sagas-core`,
+  `RedisConnectionOptions` adds ACL `username`, `protocol`, and TLS `ca`/`servername` fields, and
+  both transports bound shutdown (`blockingTimeout` plus bounded `quit()` fallback to
+  `disconnect()`).
+- **Direct `ioredis` callers:** `ioredis` 6 requires Node 20+ compatibility, tightens TypeScript
+  command literal overloads (for example `client('KILL', 'TYPE', 'PUBSUB')` requires uppercase
+  subcommand tokens), and transitions reconnecting clients directly to `end` while flushing queued
+  offline commands on `disconnect()`.
+
 ## AI stack and TanStack AI 1.x
 
 [`@netscript/ai`](/reference/ai/) and [`@netscript/fresh/ai`](/reference/fresh/) now use the

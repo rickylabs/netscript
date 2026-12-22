@@ -85,10 +85,11 @@ export function compileRoute<State, Data>(
         async function respond(
           render: PageComponent<Data, State>,
           data: Data,
-          init: ResponseInit,
+          init: ResponseInit & { stream?: boolean },
           mode: boolean | 'document',
         ) {
-          const headers = new Headers(init.headers);
+          const { stream: initStream, ...responseInit } = init;
+          const headers = new Headers(responseInit.headers);
           if (!headers.has('Content-Type') || ctx.isPartial) {
             headers.set('Content-Type', 'text/html; charset=utf-8');
           }
@@ -98,11 +99,19 @@ export function compileRoute<State, Data>(
               headers.append('Vary', field);
             }
           }
-          const body = await renderPage(ctx, data, render, layouts, { ...config, app }, mode);
-          return new Response(body, { ...init, headers });
+          const stream = initStream ?? route.config?.stream ?? config.stream;
+          const body = await renderPage(
+            ctx,
+            data,
+            render,
+            layouts,
+            { ...config, app, stream },
+            mode,
+          );
+          return new Response(body, { ...responseInit, headers });
         }
         const result = await handler?.(Object.assign(ctx, {
-          render: (content: PageContent, init: ResponseInit = {}) =>
+          render: (content: PageContent, init: ResponseInit & { stream?: boolean } = {}) =>
             respond(() => content, undefined as Data, init, !app && !page ? 'document' : false),
         }));
         if (result instanceof Response) return result;

@@ -1,7 +1,13 @@
 import { remainingRetention } from './trigger-kv-retention.ts';
 import { getKv } from '@netscript/kv';
 import type { AtomicMutation, KvKey, KvStore } from '@netscript/kv';
-import type { TriggerEvent, TriggerEventId, TriggerEventStatus } from '../domain/mod.ts';
+import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
+  type TriggerEvent,
+  type TriggerEventId,
+  type TriggerEventStatus,
+  type TriggerIdempotencyTerminalStatus,
+} from '../domain/mod.ts';
 import type {
   TriggerDlqEntry,
   TriggerDlqListOptions,
@@ -13,7 +19,7 @@ import type {
   TriggerIdempotencyPort,
 } from '../ports/mod.ts';
 
-const DEFAULT_ACTIVE_CLAIM_TTL_MS = 15 * 60 * 1000;
+const DEFAULT_ACTIVE_CLAIM_TTL_MS = DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
 const DEFAULT_TRIGGER_KV_PREFIX = ['triggers'] as const satisfies KvKey;
 const TRIGGER_KV_PATH_ENV = 'NETSCRIPT_TRIGGER_KV_PATH';
 
@@ -112,12 +118,28 @@ export class KvTriggerEventStore implements TriggerEventStorePort {
   }
 }
 
-/** KV-backed three-tier idempotency store for trigger processing. */
+type ActiveClaimRecord = Readonly<{
+  claimedAt: string;
+  expiresAt?: number;
+  token?: string;
+}>;
+
+type CompletedClaimRecord = Readonly<{
+  completedAt: string;
+  expiresAt?: number;
+  terminalStatus?: TriggerIdempotencyTerminalStatus;
+}>;
+
+/** KV-backed three-tier idempotency store with renewable active leases. */
 export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
   readonly #kv: KvStore;
   readonly #prefix: KvKey;
   readonly #now: () => Date;
   readonly #activeTtlMs: number;
+  readonly #ownedTokens = new Map<string, string>();
+
+  /** Active claim lease TTL in milliseconds. */
+  readonly activeClaimTtlMs: number;
 
   /** Create an idempotency store over the supplied KV adapter. */
   constructor(
@@ -127,6 +149,7 @@ export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
     this.#prefix = options.prefix ?? DEFAULT_TRIGGER_KV_PREFIX;
     this.#now = options.now ?? (() => new Date());
     this.#activeTtlMs = options.activeTtlMs ?? DEFAULT_ACTIVE_CLAIM_TTL_MS;
+    this.activeClaimTtlMs = this.#activeTtlMs;
   }
 
   /** Resolve and claim an idempotency key for a trigger event. */
@@ -134,40 +157,141 @@ export class KvTriggerIdempotencyStore implements TriggerIdempotencyPort {
     const resolved = await resolveKey(input);
     const activeKey = this.#activeKey(resolved.key);
     const completedKey = this.#completedKey(resolved.key);
+    const now = this.#now();
+    const nowMs = now.getTime();
+
+    const completedEntry = await this.#kv.get<CompletedClaimRecord>(completedKey);
+    if (isLiveRecord(completedEntry?.value, nowMs)) {
+      return {
+        ...resolved,
+        claimed: false,
+        alreadyCompleted: true,
+        terminalStatus: completedEntry?.value.terminalStatus ?? 'completed',
+      };
+    }
+
+    const activeEntry = await this.#kv.get<ActiveClaimRecord>(activeKey);
+    if (isLiveRecord(activeEntry?.value, nowMs)) {
+      return { ...resolved, claimed: false, alreadyCompleted: false };
+    }
+
+    const token = crypto.randomUUID();
     const result = await requireAtomic(this.#kv)(
       [
-        { key: activeKey, versionstamp: null },
-        { key: completedKey, versionstamp: null },
+        { key: activeKey, versionstamp: activeEntry?.versionstamp ?? null },
+        { key: completedKey, versionstamp: completedEntry?.versionstamp ?? null },
       ],
       [{
         type: 'set',
         key: activeKey,
-        value: { claimedAt: this.#now().toISOString() },
+        value: {
+          claimedAt: now.toISOString(),
+          expiresAt: nowMs + this.#activeTtlMs,
+          token,
+        } satisfies ActiveClaimRecord,
         expireIn: this.#activeTtlMs,
       }],
     );
-    return { ...resolved, claimed: result.ok };
+    if (result.ok) {
+      this.#ownedTokens.set(resolved.key, token);
+      return { ...resolved, claimed: true };
+    }
+    const racedCompleted = await this.#kv.get<CompletedClaimRecord>(completedKey);
+    const alreadyCompleted = isLiveRecord(racedCompleted?.value, this.#now().getTime());
+    return alreadyCompleted
+      ? {
+        ...resolved,
+        claimed: false,
+        alreadyCompleted: true,
+        terminalStatus: racedCompleted?.value.terminalStatus ?? 'completed',
+      }
+      : { ...resolved, claimed: false, alreadyCompleted: false };
   }
 
-  /** Mark an idempotency key as completed for the supplied TTL. */
-  async markCompleted(key: string, ttlMs: number): Promise<void> {
-    const mutations: AtomicMutation[] = [{ type: 'delete', key: this.#activeKey(key) }];
+  /** Extend an owned active claim lease while the handler is running. */
+  async renew(key: string): Promise<boolean> {
+    const token = this.#ownedTokens.get(key);
+    const activeKey = this.#activeKey(key);
+    const activeEntry = await this.#kv.get<ActiveClaimRecord>(activeKey);
+    if (!activeEntry?.value) {
+      this.#ownedTokens.delete(key);
+      return false;
+    }
+    if (activeEntry.value.token !== undefined && activeEntry.value.token !== token) {
+      this.#ownedTokens.delete(key);
+      return false;
+    }
+    const nowMs = this.#now().getTime();
+    const result = await requireAtomic(this.#kv)(
+      [{ key: activeKey, versionstamp: activeEntry.versionstamp ?? null }],
+      [{
+        type: 'set',
+        key: activeKey,
+        value: {
+          ...activeEntry.value,
+          expiresAt: nowMs + this.#activeTtlMs,
+        } satisfies ActiveClaimRecord,
+        expireIn: this.#activeTtlMs,
+      }],
+    );
+    return result.ok;
+  }
+
+  /** Mark an owned idempotency key as settled for the supplied TTL without clobbering a newer lease. */
+  async markCompleted(
+    key: string,
+    ttlMs: number,
+    terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+  ): Promise<void> {
+    const token = this.#ownedTokens.get(key);
+    this.#ownedTokens.delete(key);
+    const activeKey = this.#activeKey(key);
+    const activeEntry = await this.#kv.get<ActiveClaimRecord>(activeKey);
+    if (
+      activeEntry?.value && activeEntry.value.token !== undefined &&
+      activeEntry.value.token !== token
+    ) {
+      return;
+    }
+    const now = this.#now();
+    const nowMs = now.getTime();
+    const mutations: AtomicMutation[] = [{ type: 'delete', key: activeKey }];
     mutations.push(
       ttlMs > 0
         ? {
           type: 'set',
           key: this.#completedKey(key),
-          value: { completedAt: this.#now().toISOString() },
+          value: {
+            completedAt: now.toISOString(),
+            expiresAt: nowMs + ttlMs,
+            terminalStatus,
+          } satisfies CompletedClaimRecord,
           expireIn: ttlMs,
         }
         : { type: 'delete', key: this.#completedKey(key) },
     );
-    await requireAtomic(this.#kv)([], mutations);
+    await requireAtomic(this.#kv)(
+      [{ key: activeKey, versionstamp: activeEntry?.versionstamp ?? null }],
+      mutations,
+    );
   }
 
-  /** Release an active idempotency claim. */
+  /** Release an owned active idempotency claim without disturbing a newer lease holder. */
   async release(key: string): Promise<void> {
-    await this.#kv.delete(this.#activeKey(key));
+    const token = this.#ownedTokens.get(key);
+    this.#ownedTokens.delete(key);
+    const activeKey = this.#activeKey(key);
+    const activeEntry = await this.#kv.get<ActiveClaimRecord>(activeKey);
+    if (!activeEntry?.value) {
+      return;
+    }
+    if (activeEntry.value.token !== undefined && activeEntry.value.token !== token) {
+      return;
+    }
+    await requireAtomic(this.#kv)(
+      [{ key: activeKey, versionstamp: activeEntry.versionstamp ?? null }],
+      [{ type: 'delete', key: activeKey }],
+    );
   }
 
   #idempotencyPrefix(): KvKey {
@@ -253,11 +377,33 @@ export class KvTriggerDlqStore implements TriggerDlqPort {
   }
 }
 
+function isLiveRecord(
+  record: Readonly<{ expiresAt?: number }> | undefined,
+  nowMs: number,
+): boolean {
+  if (record === undefined) return false;
+  return record.expiresAt === undefined || record.expiresAt > nowMs;
+}
+
 function requireAtomic(kv: KvStore): NonNullable<KvStore['atomic']> {
   if (!kv.atomic) {
     throw new Error('Trigger KV runtime store requires atomic compare-and-swap support.');
   }
-  return kv.atomic.bind(kv);
+  const atomic = kv.atomic.bind(kv);
+  return async (checks, mutations) => {
+    for (let attempt = 1;; attempt += 1) {
+      try {
+        return await atomic(checks, mutations);
+      } catch (error) {
+        const isLocked = error instanceof Error &&
+          error.message.toLowerCase().includes('database is locked');
+        if (!isLocked || attempt >= 5) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, attempt * 10));
+      }
+    }
+  };
 }
 
 function matchesEvent(event: TriggerEvent, options: TriggerEventListOptions): boolean {

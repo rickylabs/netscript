@@ -5,7 +5,11 @@ import { nsAuthSpaceEmission } from '../../../plugins/auth/database/postgres/emi
 import { nsSagasSpaceEmission } from '../../../plugins/sagas/database/postgres/emission.ts';
 import { nsWorkersSpaceEmission } from '../../../plugins/workers/database/postgres/emission.ts';
 import { nsTriggersSpaceEmission } from '../../../plugins/triggers/database/postgres/emission.ts';
-import { parseExpectedCatalogFromDdl } from '../src/kernel/adapters/database/drizzle/catalog-matcher.ts';
+import {
+  buildMatchesCatalogCallback,
+  loadWorkspaceSpaces,
+  parseExpectedCatalogFromDdl,
+} from '../src/kernel/adapters/database/drizzle/catalog-matcher.ts';
 import { PLUGIN_ADOPT_CATALOG } from '../src/kernel/adapters/database/drizzle/plugin-adopt-catalog.ts';
 import { executePluginSpaceEmit } from '../src/kernel/adapters/database/drizzle/plugin-emit-adapter.ts';
 
@@ -27,16 +31,26 @@ Deno.test('PLUGIN_ADOPT_CATALOG matches all 4 live plugin emissions byte-for-byt
     if (!spec) {
       throw new Error(`Missing catalog entry for ${emission.id}`);
     }
-    assertEquals(emission.migrations.length, 1);
-    const liveSql = emission.migrations[0].sql;
-    assertEquals(spec.initSql, liveSql, `initSql mismatch for ${emission.id}`);
     assertEquals(
-      await migrationDigest(spec.initSql),
-      await migrationDigest(liveSql),
-      `migrationDigest mismatch for ${emission.id}`,
+      spec.migrations.length,
+      emission.migrations.length,
+      `migration count mismatch for ${emission.id}`,
     );
+    assertEquals(spec.initSql, emission.migrations[0].sql, `initSql mismatch for ${emission.id}`);
+    for (let i = 0; i < emission.migrations.length; i++) {
+      const liveMig = emission.migrations[i];
+      const catMig = spec.migrations[i];
+      assertEquals(catMig.id, liveMig.id, `migration id mismatch for ${emission.id}[${i}]`);
+      assertEquals(catMig.sql, liveMig.sql, `migration sql mismatch for ${emission.id}[${i}]`);
+      assertEquals(
+        await migrationDigest(catMig.sql),
+        await migrationDigest(liveMig.sql),
+        `migrationDigest mismatch for ${emission.id}[${i}]`,
+      );
+    }
 
-    const parsedTables = [...parseExpectedCatalogFromDdl(spec.initSql).keys()].sort();
+    const fullDdl = spec.migrations.map((m) => m.sql).join('\n');
+    const parsedTables = [...parseExpectedCatalogFromDdl(fullDdl).keys()].sort();
     assertEquals(
       parsedTables,
       [...spec.tables].sort(),
@@ -46,6 +60,49 @@ Deno.test('PLUGIN_ADOPT_CATALOG matches all 4 live plugin emissions byte-for-byt
   }
 
   assertEquals(totalTables, 21);
+});
+
+Deno.test('loadWorkspaceSpaces includes all ns_triggers migrations and owner_token in expected catalog', async () => {
+  const tmpDir = await Deno.makeTempDir({ prefix: 'ns-triggers-catalog-' });
+  try {
+    const spaces = await loadWorkspaceSpaces(tmpDir, {
+      includePluginSpaces: ['ns_triggers'],
+    });
+    assertEquals(spaces.length, 1);
+    const loaded = spaces[0];
+    assertEquals(loaded.space.id, 'ns_triggers');
+    assertEquals(
+      loaded.space.migrations.map((m) => m.id),
+      ['0001_init', '0002_idempotency_owner_token'],
+    );
+    const idempotencyCols = loaded.expectedCatalog?.get('trigger_idempotency');
+    assertEquals(idempotencyCols?.get('owner_token'), {
+      typeNorm: 'character varying(64)',
+      notNull: false,
+    });
+
+    // Live catalog matcher must match when owner_token is present and reject when missing.
+    const expectedMap = new Map([[loaded.space.id, loaded.expectedCatalog!]]);
+    const matcher = buildMatchesCatalogCallback(expectedMap);
+    const rows: Record<string, unknown>[] = [];
+    for (const [tableName, cols] of loaded.expectedCatalog!.entries()) {
+      for (const [colName, colSpec] of cols.entries()) {
+        rows.push({
+          rel: tableName,
+          col: colName,
+          typ: colSpec.typeNorm,
+          not_null: colSpec.notNull,
+        });
+      }
+    }
+    assertEquals(matcher('ns_triggers', rows), true);
+    const withoutOwnerToken = rows.filter(
+      (r) => !(r.rel === 'trigger_idempotency' && r.col === 'owner_token'),
+    );
+    assertEquals(matcher('ns_triggers', withoutOwnerToken), false);
+  } finally {
+    await Deno.remove(tmpDir, { recursive: true });
+  }
 });
 
 Deno.test('plugin db emit --verify passes cleanly across all 4 first-party plugins', async () => {

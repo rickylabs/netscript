@@ -7,7 +7,7 @@ async function setup() {
   const response = Promise.withResolvers<number[]>();
   const state = { acquires: 0, writes: 0 };
   const redis = {
-    call: () => Promise.resolve(-2),
+    call: () => Promise.resolve(1),
     eval() {
       state.writes++;
       return response.promise;

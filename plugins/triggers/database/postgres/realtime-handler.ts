@@ -13,6 +13,7 @@ import type {
   TriggerEventStorePort,
   TriggerIdempotencyPort,
 } from '@netscript/plugin-triggers-core/ports';
+import { startTriggerLeaseRenewal } from '@netscript/plugin-triggers-core/runtime';
 
 const DEFAULT_COMPLETED_TTL_MS = 24 * 60 * 60_000;
 
@@ -38,6 +39,8 @@ export interface RealtimeTriggerHandlerOptions<TEvent extends RealtimeTriggerRow
   readonly triggerId: string;
   /** Completed deduplication TTL in milliseconds (default: 24 hours). */
   readonly ttlMs?: number;
+  /** Optional active-claim lease renewal cadence in milliseconds while `dispatch` runs. */
+  readonly leaseRenewalIntervalMs?: number;
   /** Side-effect callback executed at most once per `(event.pk, lsn)`. */
   readonly dispatch: (
     event: TEvent,
@@ -109,13 +112,20 @@ export function createRealtimeTriggerHandler<
         `Trigger idempotency claim is still active for ${claim.key}; retry delivery.`,
       );
     }
+    const stopLeaseRenewal = startTriggerLeaseRenewal({
+      idempotency: options.idempotency,
+      key: claim.key,
+      intervalMs: options.leaseRenewalIntervalMs,
+    });
     try {
       await options.eventStore?.save({ ...triggerEvent, status: 'in-flight' });
       await options.dispatch(event, lsn, triggerEvent);
       await options.eventStore?.updateStatus(triggerEvent.id, 'completed');
-      await options.idempotency.markCompleted(claim.key, ttlMs);
+      await stopLeaseRenewal();
+      await options.idempotency.markCompleted(claim.key, ttlMs, 'completed');
       return { dispatched: true, deduplicated: false, key: claim.key };
     } catch (error) {
+      await stopLeaseRenewal();
       try {
         await options.eventStore?.updateStatus(triggerEvent.id, 'failed');
       } catch {
@@ -127,6 +137,8 @@ export function createRealtimeTriggerHandler<
         // Preserve the original dispatch failure.
       }
       throw error;
+    } finally {
+      await stopLeaseRenewal();
     }
   };
 }
