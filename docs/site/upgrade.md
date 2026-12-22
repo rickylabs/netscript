@@ -58,6 +58,42 @@ in the app and run `netscript ui:apply --preset theme.json` there. Review the ge
 and check both color schemes. [Theme your app](/web-layer/how-to/theme-your-app/) explains how
 the preset and your settings determine the tokens.
 
+## KV and kvdex v4
+
+[`@netscript/kv/kvdex`](/reference/kv/#netscriptkvkvdex) now wraps `@olli/kvdex` 4. Pass collection
+options in one object instead of positional arguments: replace
+`collection(model<User>(), { indices })` with `collection({ model: model<User>(), indices })` (or
+`collection<T>()` for unindexed collections). Replace `new MapKv()` with `mapKv()` from
+`@olli/kvdex/kv/map` if you construct an in-memory store directly.
+
+`collection.delete(id, options?)` now accepts one ID per call instead of variadic `delete(...ids)`.
+Pass a single ID or use `deleteMany` when removing multiple documents.
+
+Rename collection index methods from v3 to v4:
+
+- Primary index: `findByPrimaryIndex` to `findBy`, `updateByPrimaryIndex` to `updateBy`,
+  `upsertByPrimaryIndex` to `upsertBy`, and `deleteByPrimaryIndex` to `deleteBy`.
+- Secondary index: `findBySecondaryIndex` to `getManyBy`, `getOneBySecondaryIndex` to `getOneBy`,
+  `countBySecondaryIndex` to `countBy`, `updateBySecondaryIndex` to `updateManyBy`,
+  `updateOneBySecondaryIndex` to `updateOneBy`, `deleteBySecondaryIndex` to `deleteManyBy`,
+  `forEachBySecondaryIndex` to `forEachBy`, and `mapBySecondaryIndex` to `mapBy`.
+- Ordered secondary index: drop `Secondary` from every `*BySecondaryOrder` method
+  (`getManyByOrder`, `getOneByOrder`, `countByOrder`, `updateManyByOrder`, `updateOneByOrder`,
+  `deleteManyByOrder`, `forEachByOrder`, and `mapByOrder`).
+
+Re-index existing v3 collections before serving traffic. kvdex 4 stores primitive index values
+directly as KV key parts instead of v3 byte encodings, and `WatchableKvBridge` tags index key
+segments to avoid separator collisions on Redis and Garnet. Existing v3 documents under `__id__`
+still read by ID, but v3 primary and secondary index entries stop matching v4 queries, uniqueness
+checks, and index deletes:
+
+1. Delete every key under `['__kvdex__', '<collection>', '__index_primary__']` and
+   `['__kvdex__', '<collection>', '__index_secondary__']` on the underlying `Deno.Kv` or
+   `WatchableKv` store. Skipping this step leaves stale v3 index keys behind so `getManyByOrder`
+   returns duplicate or deleted records.
+2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
+   stored documents.
+
 ## Database migration status
 
 [RFC 0019](https://github.com/rickylabs/netscript/blob/next/rfcs/0019-drizzle-v1-database-architecture.md)
