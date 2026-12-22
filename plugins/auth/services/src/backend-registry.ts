@@ -189,6 +189,11 @@ async function createActiveBackend(
       cookie: { name: env.NETSCRIPT_AUTH_COOKIE_NAME },
       workos,
       cookiePassword: requiredEnv(env, 'WORKOS_COOKIE_PASSWORD'),
+      refresh: 'on-expiry',
+      ...(env.WORKOS_CLIENT_ID ? { clientId: env.WORKOS_CLIENT_ID } : {}),
+      ...(parseWorkosIssuerEnv(env.WORKOS_ISSUER) !== undefined
+        ? { issuer: parseWorkosIssuerEnv(env.WORKOS_ISSUER) }
+        : {}),
       providers: [{ id: 'workos', displayName: 'WorkOS' }],
     });
     return Object.assign(backend, {
@@ -256,11 +261,41 @@ function isSpaceHandle(
 
 async function createWorkosSdk(env: Readonly<Record<string, string | undefined>>) {
   const { WorkOS } = await import('@workos-inc/node');
+  const issuer = parseWorkosIssuerEnv(env.WORKOS_ISSUER);
+  const https = parseOptionalBooleanEnv(env.WORKOS_API_HTTPS, 'WORKOS_API_HTTPS');
+  const port = parseOptionalPortEnv(env.WORKOS_API_PORT, 'WORKOS_API_PORT');
   return new WorkOS(requiredEnv(env, 'WORKOS_API_KEY'), {
     clientId: requiredEnv(env, 'WORKOS_CLIENT_ID'),
-    ...(env.WORKOS_ISSUER ? { issuer: env.WORKOS_ISSUER } : {}),
+    timeout: 10_000,
+    maxRetries: 0,
+    ...(issuer !== undefined ? { issuer } : {}),
     ...(env.WORKOS_API_HOSTNAME ? { apiHostname: env.WORKOS_API_HOSTNAME } : {}),
+    ...(https !== undefined ? { https } : {}),
+    ...(port !== undefined ? { port } : {}),
   });
+}
+
+function parseWorkosIssuerEnv(value: string | undefined): string | string[] | undefined {
+  if (value === undefined) return undefined;
+  const parts = value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  if (parts.length === 0) return undefined;
+  return parts.length === 1 ? parts[0] : parts;
+}
+
+function parseOptionalBooleanEnv(value: string | undefined, name: string): boolean | undefined {
+  if (value === undefined || value.trim() === '') return undefined;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  throw new RangeError(`${name} must be "true" or "false".`);
+}
+
+function parseOptionalPortEnv(value: string | undefined, name: string): number | undefined {
+  if (value === undefined || value.trim() === '') return undefined;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 65535) {
+    throw new RangeError(`${name} must be an integer TCP port from 1 to 65535.`);
+  }
+  return parsed;
 }
 
 function positiveMilliseconds(value: string | undefined, fallback: number): number {

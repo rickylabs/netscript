@@ -117,13 +117,17 @@ function providerEnv(
   input: SetAuthProviderInput,
 ): Record<string, string> {
   if (preset === 'workos') {
-    return {
+    const values: Record<string, string> = {
       NETSCRIPT_AUTH_BACKEND: 'workos',
       NETSCRIPT_AUTH_COOKIE_NAME: 'wos-session',
       WORKOS_API_KEY: required('--api-key', input.apiKey),
       WORKOS_CLIENT_ID: required('--client-id', input.clientId),
       WORKOS_COOKIE_PASSWORD: required('--cookie-password', input.cookiePassword),
     };
+    if (input.issuer?.trim()) {
+      values.WORKOS_ISSUER = input.issuer.trim();
+    }
+    return values;
   }
   if (preset === 'better-auth') {
     return {
@@ -226,8 +230,10 @@ async function writeAuthConfig(
   );
   const unrelatedEnvironment = Object.fromEntries(
     Object.entries(declaredEnvironment).filter(([key, value]) =>
-      typeof value === 'string' && !/^(?:NETSCRIPT_AUTH_|WORKOS_|BETTER_AUTH_)/.test(key) &&
-      !isCredentialEnvironmentKey(key)
+      typeof value === 'string' &&
+      !isCredentialEnvironmentKey(key) &&
+      (PRESERVED_WORKOS_APPSETTINGS_KEYS.has(key) ||
+        !/^(?:NETSCRIPT_AUTH_|WORKOS_|BETTER_AUTH_)/.test(key))
     ),
   );
   delete authPlugin.Env;
@@ -246,6 +252,15 @@ async function writeAuthConfig(
   };
   await fs.writeFile(path, `${JSON.stringify(current, null, 2)}\n`);
 }
+
+const PRESERVED_WORKOS_APPSETTINGS_KEYS: ReadonlySet<string> = new Set([
+  'WORKOS_ISSUER',
+  'WORKOS_API_HOSTNAME',
+  'WORKOS_API_HTTPS',
+  'WORKOS_API_PORT',
+  'WORKOS_ACCESS_TOKEN_MAX_LIFETIME_MS',
+  'WORKOS_CLOCK_SKEW_MS',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

@@ -33,15 +33,23 @@ Deno.test('hashSubject returns a stable salted HMAC without raw subject material
   assertFalse(first === otherSalt);
 });
 
-Deno.test('redactAuthPrincipal hashes subject and removes token-bearing claims', async () => {
+Deno.test('redactAuthPrincipal hashes subject, removes token/PII claims, and serializes Date to ISO string', async () => {
   const principal: Principal = {
     subject: 'user_subject_test',
     scopes: ['profile', 'email'],
     roles: ['admin'],
     scheme: 'custom',
     claims: {
+      organizationId: 'org_safe_test',
+      issuedAt: new Date('2026-01-01T00:00:00.000Z'),
       email: 'user@example.test',
       accessToken: 'access_secret_test',
+      workosUser: {
+        id: 'user_subject_test',
+        email: 'user@example.test',
+        metadata: { plan: 'pro' },
+      },
+      metadata: { internal: 'secret-meta' },
       nested: { refresh_token: 'refresh_secret_test', displayName: 'User Test' },
     },
   };
@@ -51,10 +59,14 @@ Deno.test('redactAuthPrincipal hashes subject and removes token-bearing claims',
 
   assertEquals(redacted.scopesCount, 2);
   assertEquals(redacted.rolesCount, 1);
+  assertEquals(redacted.claims.organizationId, 'org_safe_test');
+  assertEquals(redacted.claims.issuedAt, '2026-01-01T00:00:00.000Z');
   assertFalse(serialized.includes('user_subject_test'));
   assertFalse(serialized.includes('access_secret_test'));
   assertFalse(serialized.includes('refresh_secret_test'));
-  assert(serialized.includes('user@example.test'));
+  assertFalse(serialized.includes('user@example.test'));
+  assertFalse(serialized.includes('User Test'));
+  assertFalse(serialized.includes('secret-meta'));
 });
 
 Deno.test('createAuthTelemetry records audit-safe auth attributes and events', async () => {

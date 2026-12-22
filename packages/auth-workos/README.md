@@ -23,13 +23,15 @@ is a browser session or an API client. `createWorkosBackend` bundles the cookie 
 - **Sealed-session authenticator** — `createWorkosAuthenticator(options)` verifies AuthKit
   sealed-session cookies and plugs directly into `@netscript/service` authentication.
 - **Bearer JWT authenticator** — `createWorkosAccessTokenAuthenticator(options)` verifies user
-  access tokens against the WorkOS JWKS, rejects non-user environment tokens (agent `sub_profile`
-  and widget `sub_type`), and accepts a single issuer or allowed issuer list.
+  access tokens against the WorkOS JWKS (or delegates to `workos.userManagement.verifyAccessToken`),
+  enforces `client_id` and the full user-token claim set (rejecting M2M, third-party Connect, agent,
+  and widget tokens), and throws `WorkosProviderUnavailableError` on JWKS outages.
 - **Faithful principal mapping** — the WorkOS user id or JWT `sub` becomes `subject`, WorkOS
-  permissions become `scopes`, and `organizationId` / `sessionId` surface as claims.
-- **Honest capability boundaries** — WorkOS owns session creation, refresh, and revocation, so
-  `createSession`, `refreshSession`, and `revokeSession` raise
-  `AuthBackendOperationUnsupportedError` rather than fabricating local state.
+  permissions become `scopes`, and `organizationId`, `sessionId`, and `exp` surface as claims.
+- **Honest capability boundaries** — WorkOS owns session creation and cookie refresh flows, so
+  `createSession` and `refreshSession` raise `AuthBackendOperationUnsupportedError`. Single-session
+  `revokeSession` and subject-wide `revokeSubjectSessions` are supported when a durable
+  `WorkosRevocationStore` and a WorkOS SDK client are supplied.
 
 ## Install
 
@@ -61,7 +63,7 @@ const service = createService(router, { name: 'private-api' })
     authenticator: createWorkosBackend({
       workos,
       cookiePassword: Deno.env.get('WORKOS_COOKIE_PASSWORD')!,
-      refresh: 'always',
+      refresh: 'on-expiry',
       providers: [{ id: 'workos', displayName: 'WorkOS' }],
     }),
   });

@@ -290,15 +290,23 @@ verify stateless bearer JWTs issued by WorkOS. Use it when the client signs in t
 AuthKit and NetScript only protects the API.
 
 1. **JWKS verification.** The authenticator reads the `Authorization: Bearer <token>` header and
-   verifies the signature against the WorkOS public keys (JWKS) at
-   `https://api.workos.com/sso/jwks/<clientId>`. Keys are cached locally, and the JWKS client
-   refreshes the cache when verification meets an unknown key, so key rotation needs no action.
-2. **Audience and issuer.** It asserts that the token's audience (`aud`) matches the WorkOS
-   `clientId` and that the issuer (`iss`) matches your WorkOS domain.
-3. **Principal mapping.** It maps the WorkOS JWT claims `sub`, `org_id`, `role`, `roles` and
-   `permissions` to a neutral NetScript `Principal` with scheme `"custom"`.
-4. **Named failures.** Rejections come back as `ok: false` with a specific reason instead of a
-   thrown error, so you can handle a missing token differently from a malformed one.
+   verifies the `RS256` signature against the WorkOS public keys (JWKS) at
+   `https://api.workos.com/sso/jwks/<clientId>` (or delegates to a configured `@workos-inc/node` 12
+   client via `workos` to share one JWKS cache). Keys are cached locally and refresh when
+   verification meets an unknown key.
+2. **Application binding, user claims, and issuer.** Default AuthKit access tokens omit `aud` and
+   bind the application through `client_id`. The authenticator asserts `client_id === clientId`,
+   requires the full user access-token claim set (`sub`, `sid`, `iss`, `exp`, `iat`, `auth_time`, no
+   non-`'user'` `sub_profile`, no `sub_type`), and checks optional `issuer` (default AuthKit issuer:
+   `https://api.workos.com/user_management/<clientId>`) and optional `audience` (for custom JWT
+   templates).
+3. **Principal mapping.** It maps `sub`, `org_id`, `sid`, `role`, `roles`, and `permissions` to a
+   neutral NetScript `Principal` with scheme `"custom"`, with verified `sessionId` and
+   `organizationId` taking precedence over custom claims.
+4. **Named failures and 503 separation.** Token rejections return `ok: false` with stable codes
+   (`workos_bearer_token_missing`, `workos_bearer_token_expired`, or
+   `workos_bearer_token_invalid`) without leaking upstream details, while JWKS fetch outages throw
+   `WorkosProviderUnavailableError` so service middleware replies with HTTP 503.
 
 ```ts
 import { Hono } from "jsr:@hono/hono@5.0.3";
@@ -307,14 +315,10 @@ import type { AuthnRequest } from "@netscript/service/auth";
 
 // 1. Create a stateless WorkOS bearer authenticator
 const authenticator = createWorkosAccessTokenAuthenticator({
-  clientId: "client_01H...", // Your WorkOS Client ID (asserted as expected audience)
-  // JWKS Key-Set Configuration:
-  // WorkOS hosts public keys at https://api.workos.com/sso/jwks/<clientId>.
-  // The authenticator fetches and caches keys from this URL. WorkOS handles key
-  // rotation automatically; the underlying jose library refreshes the key-set
-  // cache on signature verification failures.
-  jwksUrl: "https://api.workos.com/sso/jwks/client_01H...", 
-  issuer: "https://api.workos.com", // Expected JWT issuer
+  clientId: "client_01H...", // Your WorkOS Client ID (asserted against the token's client_id claim)
+  // Optional: pass your default AuthKit issuer or custom domain issuer(s)
+  issuer: "https://api.workos.com/user_management/client_01H...",
+  // Optional: set `audience` only when your WorkOS JWT template emits an `aud` claim
 });
 
 const app: Hono = new Hono();

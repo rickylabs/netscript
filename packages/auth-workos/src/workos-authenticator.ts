@@ -4,12 +4,18 @@ import type {
   AuthnResult,
   Principal,
 } from '@netscript/service/auth';
-import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
+import { decodeJwt } from 'jose';
 import type { WorkosRevocationStore } from './ports/revocation-store.ts';
-import type { JWTPayload } from 'jose';
+import { WorkosProviderUnavailableError } from './workos-errors.ts';
 
-/** Controls whether the authenticator refreshes the WorkOS sealed session after verification. */
-export type WorkosRefreshMode = 'never' | 'always';
+/**
+ * Controls when the sealed-session authenticator refreshes a WorkOS cookie:
+ * - `'never'`: verify the access token locally and never call WorkOS refresh.
+ * - `'on-expiry'`: call WorkOS refresh only when local verification returns `invalid_jwt`.
+ * - `'always'`: refresh on every request (and recover `invalid_jwt`), preserving the already
+ *   verified principal without emitting `Set-Cookie` on transient refresh failures.
+ */
+export type WorkosRefreshMode = 'never' | 'on-expiry' | 'always';
 
 /** Cookie attributes used when a refreshed WorkOS sealed session is emitted. */
 export interface WorkosCookieOptions {
@@ -139,27 +145,19 @@ export interface WorkosAuthenticatorOptions<
   readonly cookiePassword: string;
   /** Cookie attributes for reading and writing the WorkOS sealed session. */
   readonly cookie?: WorkosCookieOptions;
-  /** Whether to refresh a valid session after authentication. Defaults to `never`. */
+  /** Whether to refresh sealed sessions (`never`, `on-expiry`, or `always`). Defaults to `never`. */
   readonly refresh?: WorkosRefreshMode;
   /** Shared durable fence used by the backend and background revocation worker. */
-  readonly revocations?: WorkosRevocationStore;
-}
-
-/** Options for creating a WorkOS bearer access-token authenticator. */
-export interface WorkosAccessTokenAuthenticatorOptions {
-  /** WorkOS client ID used as the expected JWT audience and default JWKS URL suffix. */
-  readonly clientId: string;
-  /** WorkOS JWKS URL. Defaults to `https://api.workos.com/sso/jwks/<clientId>`. */
-  readonly jwksUrl?: string | URL;
-  /** Expected JWT issuer or allowed issuer list. Omit when a WorkOS environment uses a custom issuer. */
-  readonly issuer?: string | readonly string[];
-  /** Use the same durable fence as the sealed-session backend for global logout. */
   readonly revocations?: WorkosRevocationStore;
 }
 
 const DEFAULT_COOKIE_NAME = 'wos-session';
 
 /** Creates a NetScript authenticator backed by WorkOS AuthKit sealed sessions.
+ *
+ * Sets `mayEmitSetCookies: true` whenever `refresh` is `'on-expiry'` or `'always'` so non-HTTP
+ * service pipelines protect single-use refresh tokens. Infrastructure outages throw
+ * `WorkosProviderUnavailableError` so service middleware returns HTTP 503 instead of 401.
  *
  * @param options - WorkOS SDK client, cookie password, and cookie behavior.
  * @returns An `AuthenticatorPort` that maps WorkOS sessions to NetScript principals.
@@ -174,7 +172,7 @@ const DEFAULT_COOKIE_NAME = 'wos-session';
  * const authenticator = createWorkosAuthenticator({
  *   workos,
  *   cookiePassword,
- *   refresh: 'always',
+ *   refresh: 'on-expiry',
  * });
  * ```
  */
@@ -184,8 +182,10 @@ export function createWorkosAuthenticator<
   options: WorkosAuthenticatorOptions<TUser>,
 ): AuthenticatorPort {
   const cookieName = options.cookie?.name ?? DEFAULT_COOKIE_NAME;
+  const refreshMode: WorkosRefreshMode = options.refresh ?? 'never';
 
   return {
+    ...(refreshMode !== 'never' ? { mayEmitSetCookies: true } : {}),
     async authenticate(request: AuthnRequest): Promise<AuthnResult> {
       const sessionData = request.cookie(cookieName);
       if (!sessionData) {
@@ -201,13 +201,17 @@ export function createWorkosAuthenticator<
       try {
         authenticated = await session.authenticate();
       } catch (error) {
-        return {
-          ok: false,
-          reason: normalizeProviderError(error, 'workos_authentication_failed'),
-        };
+        throw new WorkosProviderUnavailableError(
+          'workos_provider_unavailable',
+          'WorkOS authentication service unavailable.',
+          { cause: error },
+        );
       }
 
       if (!authenticated.authenticated) {
+        if (refreshMode !== 'never' && authenticated.reason === 'invalid_jwt') {
+          return await refreshExpiredSession(session, options);
+        }
         return { ok: false, reason: `workos_${authenticated.reason}` };
       }
 
@@ -215,84 +219,70 @@ export function createWorkosAuthenticator<
         return { ok: false, reason: 'workos_subject_revoked' };
       }
 
-      if (options.refresh === 'always') {
-        return await authenticateWithRefresh(session, authenticated, options);
+      if (refreshMode === 'always') {
+        return await refreshVerifiedSession(session, authenticated, options);
       }
 
       return {
         ok: true,
-        principal: principalFromWorkosSession(authenticated),
+        principal: principalFromWorkosSession(authenticated, authenticated.accessToken),
       };
     },
   };
 }
 
-/** Creates a NetScript authenticator backed by WorkOS bearer access tokens.
- *
- * @param options - WorkOS client ID, JWKS URL, and optional issuer constraint.
- * @returns An `AuthenticatorPort` that verifies bearer JWTs before mapping them.
- *
- * @example
- * ```ts
- * const authenticator = createWorkosAccessTokenAuthenticator({
- *   clientId: 'client_123',
- * });
- * ```
- */
-export function createWorkosAccessTokenAuthenticator(
-  options: WorkosAccessTokenAuthenticatorOptions,
-): AuthenticatorPort {
-  const issuer = normalizeExpectedIssuer(options.issuer);
-  const jwks = createRemoteJWKSet(
-    new URL(options.jwksUrl ?? `https://api.workos.com/sso/jwks/${options.clientId}`),
-  );
+async function refreshExpiredSession(
+  session: WorkosCookieSession<{ readonly id: string }>,
+  options: WorkosAuthenticatorOptions<{ readonly id: string }>,
+): Promise<AuthnResult> {
+  let refreshed: WorkosSessionRefreshResult<{ readonly id: string }>;
+  try {
+    refreshed = await session.refresh({
+      cookiePassword: options.cookiePassword,
+    });
+  } catch (error) {
+    throw new WorkosProviderUnavailableError(
+      'workos_refresh_unavailable',
+      'WorkOS session refresh service unavailable.',
+      { cause: error },
+    );
+  }
+
+  if (!refreshed.authenticated) {
+    if (refreshed.retryable === true) {
+      throw new WorkosProviderUnavailableError(
+        'workos_refresh_unavailable',
+        'WorkOS session refresh service unavailable.',
+        { cause: refreshed.error },
+      );
+    }
+    return { ok: false, reason: `workos_${refreshed.reason}` };
+  }
+
+  const refreshedAccessToken = extractRefreshedAccessToken(refreshed);
+  if (
+    options.revocations && await isWorkosCredentialRevoked(
+      refreshed.user.id,
+      refreshed.sessionId,
+      refreshedAccessToken,
+      options.revocations,
+    )
+  ) {
+    return { ok: false, reason: 'workos_subject_revoked' };
+  }
+
+  const setCookies = refreshed.sealedSession
+    ? [serializeSessionCookie(refreshed.sealedSession, options.cookie)]
+    : undefined;
 
   return {
-    async authenticate(request: AuthnRequest): Promise<AuthnResult> {
-      const token = bearerTokenFromRequest(request);
-      if (!token) {
-        return { ok: false, reason: 'workos_bearer_token_missing' };
-      }
-
-      let payload: JWTPayload;
-      try {
-        const verified = await jwtVerify(token, jwks, {
-          audience: options.clientId,
-          ...(issuer !== undefined ? { issuer } : {}),
-        });
-        payload = verified.payload;
-      } catch (error) {
-        return {
-          ok: false,
-          reason: normalizeProviderError(error, 'workos_bearer_token_invalid'),
-        };
-      }
-
-      try {
-        const principal = principalFromAccessToken(payload);
-        if (
-          options.revocations && await options.revocations.isRevoked(
-            principal.subject,
-            stringClaim(payload.sid),
-            typeof payload.iat === 'number' ? payload.iat * 1000 : undefined,
-            typeof payload.exp === 'number' ? payload.exp * 1000 : NaN,
-          )
-        ) return { ok: false, reason: 'workos_subject_revoked' };
-        return {
-          ok: true,
-          principal,
-        };
-      } catch (error) {
-        return {
-          ok: false,
-          reason: normalizeProviderError(error, 'workos_bearer_token_invalid'),
-        };
-      }
-    },
+    ok: true,
+    principal: principalFromWorkosSession(refreshed, refreshedAccessToken),
+    ...(setCookies ? { setCookies } : {}),
   };
 }
 
-async function authenticateWithRefresh(
+async function refreshVerifiedSession(
   session: WorkosCookieSession<{ readonly id: string }>,
   authenticated: WorkosSessionAuthenticationSuccess<{ readonly id: string }>,
   options: WorkosAuthenticatorOptions<{ readonly id: string }>,
@@ -303,23 +293,34 @@ async function authenticateWithRefresh(
       cookiePassword: options.cookiePassword,
       organizationId: authenticated.organizationId,
     });
-  } catch (error) {
+  } catch {
+    // Transient/unclassified refresh failure (e.g. HTML 503 or network blip): never sign out a
+    // user whose access token was just verified. Recheck the revocation fence and keep the
+    // verified principal without emitting a rotated cookie.
+    if (await isWorkosSessionRevoked(authenticated, options.revocations)) {
+      return { ok: false, reason: 'workos_subject_revoked' };
+    }
     return {
-      ok: false,
-      reason: normalizeProviderError(error, 'workos_session_refresh_failed'),
+      ok: true,
+      principal: principalFromWorkosSession(authenticated, authenticated.accessToken),
     };
   }
 
   if (!refreshed.authenticated) {
+    if (refreshed.retryable === true) {
+      if (await isWorkosSessionRevoked(authenticated, options.revocations)) {
+        return { ok: false, reason: 'workos_subject_revoked' };
+      }
+      return {
+        ok: true,
+        principal: principalFromWorkosSession(authenticated, authenticated.accessToken),
+      };
+    }
     return { ok: false, reason: `workos_${refreshed.reason}` };
   }
 
   // Recheck the original verified credential after refresh: a concurrent logout wins.
-  if (
-    options.revocations && (
-      await isWorkosSessionRevoked(authenticated, options.revocations)
-    )
-  ) {
+  if (await isWorkosSessionRevoked(authenticated, options.revocations)) {
     return { ok: false, reason: 'workos_subject_revoked' };
   }
 
@@ -330,13 +331,14 @@ async function authenticateWithRefresh(
     return { ok: false, reason: 'workos_session_identity_changed' };
   }
 
+  const refreshedAccessToken = extractRefreshedAccessToken(refreshed);
   const setCookies = refreshed.sealedSession
     ? [serializeSessionCookie(refreshed.sealedSession, options.cookie)]
     : undefined;
 
   return {
     ok: true,
-    principal: principalFromWorkosSession(refreshed),
+    principal: principalFromWorkosSession(refreshed, refreshedAccessToken),
     ...(setCookies ? { setCookies } : {}),
   };
 }
@@ -345,7 +347,9 @@ function principalFromWorkosSession(
   session:
     | WorkosSessionAuthenticationSuccess<{ readonly id: string }>
     | WorkosSessionRefreshSuccess<{ readonly id: string }>,
+  accessToken: string | undefined,
 ): Principal {
+  const exp = extractNumericExp(accessToken);
   return {
     subject: session.user.id,
     scopes: [...(session.permissions ?? [])],
@@ -359,8 +363,34 @@ function principalFromWorkosSession(
       featureFlags: session.featureFlags ?? [],
       impersonator: session.impersonator,
       workosUser: session.user,
+      ...(exp !== undefined ? { exp } : {}),
     },
   };
+}
+
+function extractRefreshedAccessToken(
+  refreshed: WorkosSessionRefreshSuccess<{ readonly id: string }>,
+): string | undefined {
+  if (typeof refreshed.session === 'object' && refreshed.session !== null) {
+    const token = Reflect.get(refreshed.session, 'accessToken');
+    if (typeof token === 'string' && token.length > 0) {
+      return token;
+    }
+  }
+  const direct = Reflect.get(refreshed, 'accessToken');
+  return typeof direct === 'string' && direct.length > 0 ? direct : undefined;
+}
+
+function extractNumericExp(token: string | undefined): number | undefined {
+  if (!token) return undefined;
+  try {
+    const payload = decodeJwt(token);
+    return typeof payload.exp === 'number' && Number.isFinite(payload.exp)
+      ? payload.exp
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function collectRoles(
@@ -376,85 +406,6 @@ function collectRoles(
     roles.add(role);
   }
   return [...roles];
-}
-
-function principalFromAccessToken(payload: JWTPayload): Principal {
-  // Reject non-user WorkOS tokens signed by the same environment JWKS (mirrors
-  // `@workos-inc/node` v12 UserManagement.hasRequiredAccessTokenClaims: agent tokens set a
-  // non-'user' `sub_profile`, and widget session tokens carry `sub_type`).
-  if (
-    (payload.sub_profile !== undefined && payload.sub_profile !== 'user') ||
-    payload.sub_type !== undefined
-  ) {
-    throw new Error('non-user access token');
-  }
-  const subject = stringClaim(payload.sub);
-  if (!subject) {
-    throw new Error('missing subject claim');
-  }
-
-  return {
-    subject,
-    scopes: stringArrayClaim(payload.permissions),
-    roles: collectAccessTokenRoles(payload),
-    scheme: 'custom',
-    claims: {
-      organizationId: stringClaim(payload.org_id),
-      sessionId: stringClaim(payload.sid),
-      ...payload,
-    },
-  };
-}
-
-function normalizeExpectedIssuer(
-  issuer: string | readonly string[] | undefined,
-): string | string[] | undefined {
-  if (issuer === undefined) return undefined;
-  if (typeof issuer === 'string') {
-    if (issuer.length === 0) {
-      throw new RangeError('WorkOS expected issuer must not be empty.');
-    }
-    return issuer;
-  }
-  if (issuer.length === 0 || issuer.some((entry) => entry.length === 0)) {
-    throw new RangeError('WorkOS expected issuer list must contain non-empty strings.');
-  }
-  return [...issuer];
-}
-
-function collectAccessTokenRoles(payload: JWTPayload): readonly string[] {
-  const roles = new Set<string>();
-  const role = stringClaim(payload.role);
-  if (role) {
-    roles.add(role);
-  }
-  for (const value of stringArrayClaim(payload.roles)) {
-    roles.add(value);
-  }
-  return [...roles];
-}
-
-function bearerTokenFromRequest(request: AuthnRequest): string | undefined {
-  const header = request.header('authorization') ?? request.header('Authorization');
-  if (!header) {
-    return undefined;
-  }
-
-  const [scheme, token] = header.split(/\s+/, 2);
-  if (scheme?.toLowerCase() !== 'bearer' || !token) {
-    return undefined;
-  }
-  return token;
-}
-
-function stringClaim(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
-function stringArrayClaim(value: unknown): readonly string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : [];
 }
 
 function serializeSessionCookie(
@@ -485,27 +436,36 @@ function serializeSessionCookie(
   return attributes.join('; ');
 }
 
-function normalizeProviderError(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) {
-    return `${fallback}: ${error.message}`;
-  }
-  return fallback;
-}
-
 /** Check only the access token WorkOS has already verified; missing iat fails closed after logout. */
 export async function isWorkosSessionRevoked(
   session: WorkosSessionAuthenticationSuccess<{ readonly id: string }>,
   store: WorkosRevocationStore | undefined,
 ): Promise<boolean> {
+  return await isWorkosCredentialRevoked(
+    session.user.id,
+    session.sessionId,
+    session.accessToken,
+    store,
+  );
+}
+
+async function isWorkosCredentialRevoked(
+  subject: string,
+  sessionId: string,
+  accessToken: string | undefined,
+  store: WorkosRevocationStore | undefined,
+): Promise<boolean> {
   if (!store) return false;
   let issuedAt: number | undefined;
   let expiresAt = NaN;
-  try {
-    const payload = decodeJwt(session.accessToken);
-    issuedAt = typeof payload.iat === 'number' ? payload.iat * 1000 : undefined;
-    expiresAt = typeof payload.exp === 'number' ? payload.exp * 1000 : NaN;
-  } catch {
-    // The upstream verifier is authoritative. A missing time claim cannot bypass our fence.
+  if (accessToken) {
+    try {
+      const payload = decodeJwt(accessToken);
+      issuedAt = typeof payload.iat === 'number' ? payload.iat * 1000 : undefined;
+      expiresAt = typeof payload.exp === 'number' ? payload.exp * 1000 : NaN;
+    } catch {
+      // The upstream verifier is authoritative. A missing time claim cannot bypass our fence.
+    }
   }
-  return await store.isRevoked(session.user.id, session.sessionId, issuedAt, expiresAt);
+  return await store.isRevoked(subject, sessionId, issuedAt, expiresAt);
 }

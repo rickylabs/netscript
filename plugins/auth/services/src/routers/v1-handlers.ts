@@ -1,6 +1,6 @@
 import { readBearerCredential } from '@netscript/plugin-auth-core/authenticator';
 import { KvOAuthError } from '@netscript/auth-kv-oauth';
-import { captureAuthResponseCookies } from '../request-context.ts';
+import { captureAuthResponseCookies, captureAuthSetCookies } from '../request-context.ts';
 import type { PluginCapabilities } from '@netscript/plugin/contract-base';
 import type {
   CallbackInput,
@@ -23,6 +23,7 @@ import {
   authOutcomeForReason,
 } from '@netscript/plugin-auth-core/telemetry';
 import {
+  applyRefreshedCookie,
   mapSession,
   mapUserFromSession,
   providerFailure,
@@ -373,12 +374,20 @@ export async function me(context: AuthServiceContext): Promise<MeResponse> {
       return { authenticated: false };
     }
     await audit.recordPrincipal(authn.principal);
+    if (authn.setCookies && authn.setCookies.length > 0) {
+      captureAuthSetCookies(authn.setCookies);
+    }
     const sessionId = typeof authn.principal.claims.sessionId === 'string'
       ? authn.principal.claims.sessionId
       : undefined;
+    const effectiveRequest = applyRefreshedCookie(
+      context.request,
+      authn.setCookies,
+      context.cookieName,
+    );
     let resolved: AuthSession | undefined;
     try {
-      resolved = await lookupSession(backend, context.request, sessionId, context.cookieName);
+      resolved = await lookupSession(backend, effectiveRequest, sessionId, context.cookieName);
     } catch (error) {
       const authError = providerFailure(error, backend.name);
       await recordAuthFailure(audit, authError.message);
