@@ -248,24 +248,18 @@ export async function loadWorkspaceSpaces(
       )?.[1]
       : undefined) ?? dirName;
     const dependsOn: string[] = [];
-    const depsMatch = spaceSource
-      ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource)
-      : null;
+    const depsMatch = spaceSource ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource) : null;
     if (depsMatch) {
       for (const m of depsMatch[1].matchAll(/['"`]([A-Za-z0-9_]+)['"`]/g)) {
         dependsOn.push(m[1]);
       }
     }
-    const migrations = migrationsSource
-      ? parseMigrationsModule(migrationsSource)
-      : [];
+    const migrations = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
     const expectedCatalog = snapshotRaw
       ? parseExpectedCatalogFromSnapshot(snapshotRaw)
       : migrations.length > 0
       ? parseExpectedCatalogFromDdl(
-        migrations.map((m) =>
-          m.sql
-        ).join('\n'),
+        migrations.map((m) => m.sql).join('\n'),
       )
       : undefined;
 

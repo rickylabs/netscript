@@ -1,4 +1,4 @@
-import type { CliffyCommand } from "../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../kernel/presentation/command-types.ts';
 import { Command } from '@cliffy/command';
 
 import { createDbAddCommand } from './add/add-db-command.ts';

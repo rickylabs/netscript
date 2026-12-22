@@ -49,14 +49,12 @@ export async function resolvePluginEmissionPath(options: {
   if (options.dialect !== 'postgres') {
     throw new DbError('db.capability.unsupported', { target: options.dialect });
   }
-  const candidate = options.emissionPath
-    ? resolve(options.pluginRoot, options.emissionPath)
-    : join(
-      resolve(options.pluginRoot),
-      'database',
-      options.dialect,
-      'emission.ts',
-    );
+  const candidate = options.emissionPath ? resolve(options.pluginRoot, options.emissionPath) : join(
+    resolve(options.pluginRoot),
+    'database',
+    options.dialect,
+    'emission.ts',
+  );
   try {
     const stat = await Deno.stat(candidate);
     if (!stat.isFile) {
@@ -125,9 +123,7 @@ export async function executePluginSpaceEmit(options: {
       };
     } catch {
       const expected = await emitSpace(emission);
-      const driftedFiles = GENERATED_FILES.filter((file) =>
-        actual[file] !== expected[file]
-      );
+      const driftedFiles = GENERATED_FILES.filter((file) => actual[file] !== expected[file]);
       return {
         ok: false,
         exitCode: 4,

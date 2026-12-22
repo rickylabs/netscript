@@ -129,7 +129,9 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     lines.push(`    } else if (infrastructure.primaryDatabase) {`);
     lines.push(`      const runtimeConn = infrastructure.primaryDatabaseRuntimeConnectionString;`);
     lines.push(`      if (runtimeConn) {`);
-    lines.push(`        let databaseBinding = resource.withEnvironment('DATABASE_URL', runtimeConn);`);
+    lines.push(
+      `        let databaseBinding = resource.withEnvironment('DATABASE_URL', runtimeConn);`,
+    );
     lines.push(`        if (databaseEnvKey) {`);
     lines.push(
       `          databaseBinding = databaseBinding.withEnvironment(databaseEnvKey, runtimeConn);`,

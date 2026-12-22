@@ -8,10 +8,7 @@
  * Phase 2 workspace file cutover (strictly after all DB spaces commit).
  */
 
-import {
-  DB_CLI_EXIT_CODES,
-  type DbCliExitCode,
-} from '../../domain/errors/db-cli-exit-codes.ts';
+import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
 
 /** Single CHECK constraint violation detected during Phase 0 read-only preflight. */
 export interface AdoptCheckViolation {

@@ -1,4 +1,4 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import { Command } from '@cliffy/command';
 import { ScaffoldCommand } from '../../../../kernel/presentation/abstracts/scaffold-command.ts';
@@ -6,7 +6,6 @@ import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../kernel/application/regist
 import { type DatabaseDriver, DB_DRIVERS } from '../../../../kernel/domain/db-engine.ts';
 import { addDb, type AddDbDependencies } from './add-db.ts';
 import type { AddDbCommandInput } from './add-db-input.ts';
-
 
 /** Dependencies for the public `db add` command handler. */
 export interface DbAddCommandDependencies {

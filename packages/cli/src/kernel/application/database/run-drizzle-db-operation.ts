@@ -7,10 +7,7 @@
  */
 
 import { DbError } from '@netscript/database/contracts';
-import {
-  DB_CLI_EXIT_CODES,
-  type DbCliExitCode,
-} from '../../domain/errors/db-cli-exit-codes.ts';
+import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
 
 /** Supported unified Drizzle PostgreSQL 18 CLI verbs. */
 export type DrizzleDbVerb =

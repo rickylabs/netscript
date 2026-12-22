@@ -2,10 +2,7 @@ import { resolve } from '@std/path';
 import { DbError } from '@netscript/database/contracts';
 import { formatError } from '../../kernel/domain/errors.ts';
 import { CliExitError, RemoteError } from '../../kernel/domain/errors/cli-exit-error.ts';
-import {
-  DB_CLI_EXIT_CODES,
-  DbCliExitError,
-} from '../../kernel/domain/errors/db-cli-exit-codes.ts';
+import { DB_CLI_EXIT_CODES, DbCliExitError } from '../../kernel/domain/errors/db-cli-exit-codes.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../kernel/application/registries/template-registry.ts';
 import { outputError, outputText } from '../../kernel/presentation/output/default-output.ts';
 import { createPublicCli, type PublicCliCommand, type PublicCliHost } from './create-public-cli.ts';

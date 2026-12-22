@@ -10,11 +10,7 @@
 import { assert, assertEquals, assertMatch } from '@std/assert';
 import { join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
-import {
-  defineDatabase,
-  defineDbSpace,
-  postgres,
-} from '@netscript/database-drizzle-postgres';
+import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { generateDrizzleAppSpaceBundle } from '../src/kernel/templates/drizzle/generate-drizzle-workspace.ts';
 import { generateDrizzleConfig } from '../src/kernel/templates/drizzle/generate-drizzle-config.ts';
 import { adoptPrismaDatabase } from '../src/kernel/application/database/adopt-prisma-database.ts';
@@ -609,9 +605,7 @@ Deno.test({
           assertEquals(
             resetDenied.code,
             2,
-            `Expected exit 2 for db reset under ${
-              JSON.stringify(env)
-            }, got ${resetDenied.code}`,
+            `Expected exit 2 for db reset under ${JSON.stringify(env)}, got ${resetDenied.code}`,
           );
           assertEquals(
             parseSingleJsonStdout(resetDenied, 'db reset denied').code,
@@ -932,22 +926,26 @@ model Invoice {
           targets: { main: postgres({ connection: dbUrl, max: 1 }) },
           spaces: { main: [pubSpace] },
         }).connect();
+        let preAdoptNsCount = -1;
         try {
-          await verifyClean.spaces.ns_test_adopt!.execute(async (d) => {
-            const nsRes = await d.execute(
-              sql`SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname IN ('ns_auth', 'ns_sagas', 'ns_workers', 'ns_triggers')`,
-            );
-            assertEquals(nsRes.rows.length, 0);
-            // Fix the bogus status row for the next checks
-            await d.execute(
-              sql.raw(
-                `UPDATE "public"."saga_instances" SET "status" = 'running' WHERE "id" = 'si_1'`,
-              ),
-            );
-          });
+          preAdoptNsCount = await verifyClean.spaces.ns_test_adopt!.execute(
+            async (d) => {
+              const nsRes = await d.execute(
+                sql`SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname IN ('ns_auth', 'ns_sagas', 'ns_workers', 'ns_triggers')`,
+              );
+              // Fix the bogus status row for the next checks
+              await d.execute(
+                sql.raw(
+                  `UPDATE "public"."saga_instances" SET "status" = 'running' WHERE "id" = 'si_1'`,
+                ),
+              );
+              return nsRes.rows.length;
+            },
+          );
         } finally {
           await verifyClean.close();
         }
+        assertEquals(preAdoptNsCount, 0);
 
         // 2. Interactive confirmation decline -> exit 3, ZERO mutations
         const declined = await adoptPrismaDatabase(
@@ -992,8 +990,23 @@ model Invoice {
           targets: { main: postgres({ connection: dbUrl, max: 1 }) },
           spaces: { main: [pubSpace] },
         }).connect();
+        let postState: {
+          jehRow: {
+            id: string;
+            topic: string;
+            concept: string;
+            record: Record<string, unknown>;
+          };
+          teRow: {
+            id: string;
+            detected_utc: string;
+            created_utc: string;
+          };
+          sdRow: { tags: string[] };
+          w5TableNames: string[];
+        };
         try {
-          await post.spaces.ns_test_adopt!.execute(async (d) => {
+          postState = await post.spaces.ns_test_adopt!.execute(async (d) => {
             // job_execution_history: 14 cols, legacy 5 dropped, record matches RuntimeRegistryExecutionRecord
             const jehRow = (
               await d.execute(
@@ -1007,16 +1020,6 @@ model Invoice {
               concept: string;
               record: Record<string, unknown>;
             };
-            assertEquals(jehRow.id, '11111111-2222-3333-4444-555555555555');
-            assertEquals(jehRow.topic, 'default');
-            assertEquals(jehRow.concept, 'job');
-            assertEquals(jehRow.record.workerId, 'worker-alpha');
-            assertEquals(jehRow.record.attempt, 2);
-            assertEquals(jehRow.record.maxAttempts, 3);
-            assertEquals(jehRow.record.correlationId, 'corr-job-1');
-            assertEquals(jehRow.record.payload, { batch: 7 });
-            assertEquals(jehRow.record.triggeredAt, '2026-01-15T12:00:00.250Z');
-            assertEquals(jehRow.record.archivedAt, '2026-01-15T12:01:00.000Z');
 
             // trigger_events: detected_at matches created_at UTC with zero timezone double-shift
             const teRow = (
@@ -1033,9 +1036,6 @@ model Invoice {
               detected_utc: string;
               created_utc: string;
             };
-            assertEquals(teRow.id, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-            assertEquals(teRow.detected_utc, '2026-01-15T12:34:56.789Z');
-            assertEquals(teRow.created_utc, '2026-01-15T12:34:56.789Z');
 
             // tags backfilled NULL -> '{}'
             const sdRow = (
@@ -1045,7 +1045,6 @@ model Invoice {
                 ),
               )
             ).rows[0] as { tags: string[] };
-            assertEquals(sdRow.tags, []);
 
             // W5-only tables created fresh
             const w5Tables = await d.execute(sql`
@@ -1056,18 +1055,35 @@ model Invoice {
                   OR (n.nspname = 'ns_triggers' AND c.relname IN ('trigger_idempotency', 'trigger_dlq'))
                ORDER BY fq
             `);
-            assertEquals(
-              w5Tables.rows.map((r) => String((r as { fq: string }).fq)),
-              [
-                'ns_triggers.trigger_dlq',
-                'ns_triggers.trigger_idempotency',
-                'ns_workers.worker_idempotency',
-              ],
-            );
+            return {
+              jehRow,
+              teRow,
+              sdRow,
+              w5TableNames: w5Tables.rows.map((r) => String((r as { fq: string }).fq)),
+            };
           });
         } finally {
           await post.close();
         }
+        assertEquals(postState.jehRow.id, '11111111-2222-3333-4444-555555555555');
+        assertEquals(postState.jehRow.topic, 'default');
+        assertEquals(postState.jehRow.concept, 'job');
+        assertEquals(postState.jehRow.record.workerId, 'worker-alpha');
+        assertEquals(postState.jehRow.record.attempt, 2);
+        assertEquals(postState.jehRow.record.maxAttempts, 3);
+        assertEquals(postState.jehRow.record.correlationId, 'corr-job-1');
+        assertEquals(postState.jehRow.record.payload, { batch: 7 });
+        assertEquals(postState.jehRow.record.triggeredAt, '2026-01-15T12:00:00.250Z');
+        assertEquals(postState.jehRow.record.archivedAt, '2026-01-15T12:01:00.000Z');
+        assertEquals(postState.teRow.id, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+        assertEquals(postState.teRow.detected_utc, '2026-01-15T12:34:56.789Z');
+        assertEquals(postState.teRow.created_utc, '2026-01-15T12:34:56.789Z');
+        assertEquals(postState.sdRow.tags, []);
+        assertEquals(postState.w5TableNames, [
+          'ns_triggers.trigger_dlq',
+          'ns_triggers.trigger_idempotency',
+          'ns_workers.worker_idempotency',
+        ]);
 
         // 5. Phase 2 runnable workspace cutover verified (mod.ts, deno.json, scripts, spaces/public/*, .prisma removed)
         for (

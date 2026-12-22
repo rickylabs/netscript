@@ -184,9 +184,7 @@ export async function executeDrizzleCliVerb(options: {
       interactive: false,
       projectRoot: resolve(options.projectRoot),
     });
-    const exitCode = code === 0
-      ? DB_CLI_EXIT_CODES.OK
-      : DB_CLI_EXIT_CODES.INTERNAL_ERROR;
+    const exitCode = code === 0 ? DB_CLI_EXIT_CODES.OK : DB_CLI_EXIT_CODES.INTERNAL_ERROR;
     const outcome: RunDrizzleDbOperationResult = {
       ok: exitCode === 0,
       exitCode,

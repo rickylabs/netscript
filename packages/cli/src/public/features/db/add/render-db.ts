@@ -1,5 +1,5 @@
 import type { DatabaseScaffoldResult } from '../../../../kernel/domain/db-engine.ts';
-import { DatabaseScaffolder } from '../../../../kernel/adapters/database/scaffolder.ts';
+import type { DatabaseScaffolder } from '../../../../kernel/adapters/database/scaffolder.ts';
 import type { DbAddPlan } from '../../../domain/db-add-plan.ts';
 
 /** Dependencies used to render a database workspace. */

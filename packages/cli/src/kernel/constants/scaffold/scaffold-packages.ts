@@ -22,10 +22,8 @@ export const SCAFFOLD_PACKAGES = {
   NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS: '@netscript/database-drizzle/migrations',
   NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE: '@netscript/database-drizzle/control-plane',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES: '@netscript/database-drizzle-postgres',
-  NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS:
-    '@netscript/database-drizzle-postgres/migrations',
-  NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS:
-    '@netscript/database-drizzle-postgres/extensions',
+  NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS: '@netscript/database-drizzle-postgres/migrations',
+  NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS: '@netscript/database-drizzle-postgres/extensions',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS: '@netscript/database-drizzle-postgres/rls',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME: '@netscript/database-drizzle-postgres/realtime',
   NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EFFECT: '@netscript/database-drizzle-postgres/effect',

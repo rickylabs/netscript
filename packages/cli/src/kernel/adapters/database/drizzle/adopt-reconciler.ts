@@ -11,11 +11,7 @@ import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
-import {
-  defineDatabase,
-  defineDbSpace,
-  postgres,
-} from '@netscript/database-drizzle-postgres';
+import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationStore } from '@netscript/database-drizzle-postgres/migrations';
 import type {
   AdoptCheckViolation,
@@ -25,16 +21,10 @@ import type {
   AdoptSpacePlan,
   AdoptUnknownColumn,
 } from '../../../application/database/adopt-prisma-database.ts';
-import {
-  normalizePgTypeName,
-  parseExpectedCatalogFromDdl,
-} from './catalog-matcher.ts';
+import { normalizePgTypeName, parseExpectedCatalogFromDdl } from './catalog-matcher.ts';
 import { buildSpaceReconciliationStatements } from './adopt-sql-builder.ts';
 import { PLUGIN_ADOPT_CATALOG } from './plugin-adopt-catalog.ts';
-import {
-  convertPrismaToDrizzleSpace,
-  parsePrismaSchema,
-} from './prisma-schema-parser.ts';
+import { convertPrismaToDrizzleSpace, parsePrismaSchema } from './prisma-schema-parser.ts';
 import { generateDrizzleConfig } from '../../../templates/drizzle/generate-drizzle-config.ts';
 import {
   generateDrizzleAppSpaceBundle,
@@ -118,17 +108,13 @@ export async function preflightAdoptDatabase(options: {
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
       `);
       const publicAll = new Set(
-        publicTableRes.rows.map((r: unknown) =>
-          String((r as { name: string }).name)
-        ),
+        publicTableRes.rows.map((r: unknown) => String((r as { name: string }).name)),
       );
 
       for (const spec of PLUGIN_ADOPT_CATALOG) {
         const canonicalDigest = await migrationDigest(spec.initSql);
         const expectedCatalog = parseExpectedCatalogFromDdl(spec.initSql);
-        const tablesInPublic = spec.legacyTables.filter((t) =>
-          publicAll.has(t)
-        );
+        const tablesInPublic = spec.legacyTables.filter((t) => publicAll.has(t));
 
         const targetTableRes = await d.execute(sql`
           SELECT c.relname AS name
@@ -137,13 +123,9 @@ export async function preflightAdoptDatabase(options: {
            WHERE n.nspname = ${spec.spaceId} AND c.relkind IN ('r', 'p')
         `);
         const targetAll = new Set(
-          targetTableRes.rows.map((r: unknown) =>
-            String((r as { name: string }).name)
-          ),
+          targetTableRes.rows.map((r: unknown) => String((r as { name: string }).name)),
         );
-        const tablesInTargetSchema = spec.tables.filter((t) =>
-          targetAll.has(t)
-        );
+        const tablesInTargetSchema = spec.tables.filter((t) => targetAll.has(t));
 
         let baselined = false;
         if (targetAll.has('__ns_migrations')) {
@@ -262,9 +244,7 @@ export async function preflightAdoptDatabase(options: {
           status: 'ready',
           tablesInPublic,
           tablesInTargetSchema,
-          w5OnlyTablesToCreate: spec.w5OnlyTables.filter((t) =>
-            !targetAll.has(t)
-          ),
+          w5OnlyTablesToCreate: spec.w5OnlyTables.filter((t) => !targetAll.has(t)),
           canonicalDigest,
           plannedSql,
         });
@@ -320,9 +300,7 @@ export async function executeAdoptSpaces(options: {
         continue;
       }
       if (spacePlan.status === 'not_present') continue;
-      const spec = PLUGIN_ADOPT_CATALOG.find((s) =>
-        s.spaceId === spacePlan.spaceId
-      )!;
+      const spec = PLUGIN_ADOPT_CATALOG.find((s) => s.spaceId === spacePlan.spaceId)!;
       await session.commit({
         namespace: spec.spaceId,
         id: '0001_init',
@@ -357,14 +335,6 @@ export async function performAdoptWorkspaceCutover(input: {
   await write(
     join(workspaceDir, 'drizzle.config.ts'),
     generateDrizzleConfig({ configKey: input.target }),
-  );
-  await write(
-    join(workspaceDir, 'deno.json'),
-    generateDrizzleDatabaseDenoJson({
-      projectName,
-      configKey: input.target,
-      importMode: 'jsr',
-    }),
   );
 
   // Convert and clean up legacy `.prisma` schemas.
@@ -431,6 +401,15 @@ export async function performAdoptWorkspaceCutover(input: {
     await Deno.remove(fp).catch(() => {});
   }
 
+  await write(
+    join(workspaceDir, 'deno.json'),
+    generateDrizzleDatabaseDenoJson({
+      projectName,
+      configKey: input.target,
+      importMode: 'jsr',
+      spaceDir: primarySpaceDir,
+    }),
+  );
   await write(
     join(workspaceDir, 'mod.ts'),
     generateDrizzleEngineMod(input.target, primarySpaceDir),
@@ -515,8 +494,7 @@ async function updateAppsettingsAndRootDenoJson(
       tasks?: Record<string, string>;
     };
     if (denoJson.tasks && /prisma/i.test(denoJson.tasks['db:generate'] ?? '')) {
-      denoJson.tasks['db:generate'] =
-        'deno task --cwd database/postgres db:generate';
+      denoJson.tasks['db:generate'] = 'deno task --cwd database/postgres db:generate';
       await Deno.writeTextFile(
         rootDenoPath,
         JSON.stringify(denoJson, null, 2) + '\n',

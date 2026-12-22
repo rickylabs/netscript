@@ -19,6 +19,7 @@ export function generateDrizzleSeedScript(options: {
   const envKey = drizzleTargetEnvKey(options.configKey);
   const labelPrefix = toKebabCase(options.modelName).replace(/-/g, ' ');
   return `import { sql } from 'drizzle-orm';
+import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import {
   defineDatabase,
   fromAspire,
@@ -26,9 +27,7 @@ import {
 } from '@netscript/database-drizzle-postgres';
 import { appSpace } from '../spaces/${spaceDir}/space.ts';
 
-const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${
-    JSON.stringify(options.configKey)
-  };
+const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
 const SEED_ID = '0001_initial_records';
 const TABLE_NAME = ${JSON.stringify(options.tableName)};
 const SCHEMA_NAME = ${JSON.stringify(spaceDir)};
@@ -50,7 +49,7 @@ export function resolveOwnerConnectionUrl(target: string = TARGET): string {
     Deno.env.get(\`ConnectionStrings__\${target}\`) ??
     Deno.env.get(${JSON.stringify(envKey)}) ??
     Deno.env.get('DATABASE_URL');
-  return direct ?? fromAspire(target)();
+  return normalizePostgresConnectionString(direct ?? fromAspire(target)());
 }
 
 /** Run idempotent seed ledger inside an owner transaction. */
@@ -99,12 +98,8 @@ export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResu
 
       const samples = [
         { name: ${JSON.stringify(`Primary ${labelPrefix}`)}, status: 'active' },
-        { name: ${
-    JSON.stringify(`Secondary ${labelPrefix}`)
-  }, status: 'active' },
-        { name: ${
-    JSON.stringify(`Archived ${labelPrefix}`)
-  }, status: 'archived' },
+        { name: ${JSON.stringify(`Secondary ${labelPrefix}`)}, status: 'active' },
+        { name: ${JSON.stringify(`Archived ${labelPrefix}`)}, status: 'archived' },
       ];
 
       for (const sample of samples) {
@@ -161,9 +156,7 @@ import {
 import { appSpace } from '../spaces/${spaceDir}/space.ts';
 import { runSeed } from './seed.ts';
 
-const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${
-    JSON.stringify(options.configKey)
-  };
+const TARGET = Deno.env.get('NETSCRIPT_DB_TARGET') ?? ${JSON.stringify(options.configKey)};
 const WORKSPACE_DIR = dirname(dirname(fromFileUrl(import.meta.url)));
 const SPACE_DIR = join(WORKSPACE_DIR, 'spaces', ${JSON.stringify(spaceDir)});
 
@@ -305,7 +298,11 @@ async function main(): Promise<void> {
       }
       console.log(JSON.stringify({ status: 'ok', files: Object.keys(files) }, null, 2));
     } else {
-      Deno.exitCode = pulled.status === 'no_changes' ? 0 : 2;
+      Deno.exitCode = pulled.status === 'no_changes'
+        ? 0
+        : pulled.status === 'missing_hints'
+        ? 4
+        : 2;
       console.log(JSON.stringify(pulled, null, 2));
     }
     return;

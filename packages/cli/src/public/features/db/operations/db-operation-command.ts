@@ -149,9 +149,7 @@ export async function runDbOperation(
   const databases = await resolver.discoverDatabases(projectRoot);
   const target = resolver.resolveTarget(databases, targetArg);
 
-  const selected = target.kind === 'single'
-    ? target.database
-    : target.databases[0];
+  const selected = target.kind === 'single' ? target.database : target.databases[0];
   if (
     selected?.driver === 'drizzle' &&
     DRIZZLE_DIRECT_VERBS.has(operation as DrizzleDbVerb)

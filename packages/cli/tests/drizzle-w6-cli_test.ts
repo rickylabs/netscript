@@ -1,9 +1,4 @@
-import {
-  assert,
-  assertEquals,
-  assertRejects,
-  assertStringIncludes,
-} from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
 import { DbError } from '@netscript/database/contracts';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
@@ -559,12 +554,11 @@ Deno.test('parseMigrationsModule handles SQL braces ({}::jsonb) and parseDrizzle
   const sql1 = 'CREATE TABLE "app"."a" ("id" serial PRIMARY KEY);';
   const sql2 =
     `ALTER TABLE "app"."a" ADD COLUMN "meta" jsonb DEFAULT '{}'::jsonb NOT NULL; ALTER TABLE "app"."a" ADD COLUMN "tags" text[] DEFAULT '{}'::text[] NOT NULL;`;
-  const migSrc =
-    `import type { SpaceMigration } from '@netscript/database-drizzle';
+  const migSrc = `import type { SpaceMigration } from '@netscript/database-drizzle';
 export const migrations: readonly SpaceMigration[] = [
   { id: '0001_init', sql: ${JSON.stringify(sql1)}, digest: ${
-      JSON.stringify(await fastMigrationDigest(sql1))
-    } },
+    JSON.stringify(await fastMigrationDigest(sql1))
+  } },
   { id: '0002_jsonb', sql: ${JSON.stringify(sql2)}, digest: "tampered_digest" },
 ];
 `;
@@ -649,8 +643,7 @@ Deno.test('adoptPrismaDatabase returns exit 2 on preflight failure, exit 3 on de
     unknownColumns: [],
     incompatibleColumns: [],
     checkViolations: [],
-    lockNotice:
-      'ALTER COLUMN TYPE rewrites tables under ACCESS EXCLUSIVE lock.',
+    lockNotice: 'ALTER COLUMN TYPE rewrites tables under ACCESS EXCLUSIVE lock.',
   };
   const summary = formatAdoptConfirmationSummary(samplePreflight);
   assertStringIncludes(summary, 'ACCESS EXCLUSIVE');

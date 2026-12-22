@@ -9,11 +9,7 @@
 import { join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
-import {
-  defineDatabase,
-  defineDbSpace,
-  postgres,
-} from '@netscript/database-drizzle-postgres';
+import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import {
   buildPrincipalProvisioningSql,
   TENANT_ROLE_NAME,
@@ -111,9 +107,7 @@ export async function provisionScopedRoles(
           ...(options.runtimePassword !== undefined
             ? { tenantRuntime: options.runtimePassword }
             : {}),
-          ...(options.cdcPassword !== undefined
-            ? { replicationReader: options.cdcPassword }
-            : {}),
+          ...(options.cdcPassword !== undefined ? { replicationReader: options.cdcPassword } : {}),
         },
       });
       for (const stmt of statements) {
@@ -121,17 +115,13 @@ export async function provisionScopedRoles(
       }
       await d.execute(
         sql.raw(
-          `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${
-            quoteIdent(runtimeRole)
-          }`,
+          `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${quoteIdent(runtimeRole)}`,
         ),
       );
       if (cdcRole) {
         await d.execute(
           sql.raw(
-            `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${
-              quoteIdent(cdcRole)
-            }`,
+            `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${quoteIdent(cdcRole)}`,
           ),
         );
       }
@@ -244,12 +234,8 @@ export async function runWorkspaceSeed(
         if (typeof parsed.seeded === 'boolean') {
           return {
             seeded: parsed.seeded,
-            ...(parsed.skippedReason
-              ? { skippedReason: parsed.skippedReason }
-              : {}),
-            insertedRows: typeof parsed.insertedRows === 'number'
-              ? parsed.insertedRows
-              : 0,
+            ...(parsed.skippedReason ? { skippedReason: parsed.skippedReason } : {}),
+            insertedRows: typeof parsed.insertedRows === 'number' ? parsed.insertedRows : 0,
           };
         }
       } catch {
@@ -279,9 +265,7 @@ export async function runWorkspaceSeed(
         `),
       );
       const recorded = await d.execute(
-        sql`SELECT 1 AS ok FROM ${
-          sql.raw(schemaQ)
-        }."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
+        sql`SELECT 1 AS ok FROM ${sql.raw(schemaQ)}."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
       );
       if (recorded.rows.length > 0) {
         return {
@@ -408,8 +392,7 @@ export async function diagnoseDrizzleTarget(options: {
         issues.push(
           `Scoped runtime role "${runtimeRole}" must be NOSUPERUSER NOBYPASSRLS.`,
         );
-        nextAction =
-          `Run 'netscript db migrate --db ${options.target}' to repair role attributes.`;
+        nextAction = `Run 'netscript db migrate --db ${options.target}' to repair role attributes.`;
       }
       if (options.cdcRoleExpected && (!cdcRolePresent || !cdcRoleReplication)) {
         issues.push(

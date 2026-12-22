@@ -164,8 +164,7 @@ function diffSchemaAgainstSnapshot(
       findings.push({
         code: 'snapshot_drift',
         space: spaceId,
-        message:
-          `Table "${tableName}" in schema.ts is missing from snapshot.json.`,
+        message: `Table "${tableName}" in schema.ts is missing from snapshot.json.`,
       });
       continue;
     }
@@ -175,8 +174,7 @@ function diffSchemaAgainstSnapshot(
         findings.push({
           code: 'snapshot_drift',
           space: spaceId,
-          message:
-            `Column "${tableName}.${col}" in schema.ts is missing from snapshot.json.`,
+          message: `Column "${tableName}.${col}" in schema.ts is missing from snapshot.json.`,
         });
       }
     }
@@ -185,8 +183,7 @@ function diffSchemaAgainstSnapshot(
         findings.push({
           code: 'snapshot_drift',
           space: spaceId,
-          message:
-            `Column "${tableName}.${col}" in snapshot.json was removed from schema.ts.`,
+          message: `Column "${tableName}.${col}" in snapshot.json was removed from schema.ts.`,
         });
       }
     }
@@ -196,8 +193,7 @@ function diffSchemaAgainstSnapshot(
       findings.push({
         code: 'snapshot_drift',
         space: spaceId,
-        message:
-          `Table "${tableName}" in snapshot.json was removed from schema.ts.`,
+        message: `Table "${tableName}" in snapshot.json was removed from schema.ts.`,
       });
     }
   }
@@ -274,9 +270,7 @@ export async function inspectDrizzleWorkspace(options: {
         /pgSchema\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
       )
       : undefined) ??
-      (schemaSource && /\bpgTable\s*\(/.test(schemaSource)
-        ? 'public'
-        : spaceId);
+      (schemaSource && /\bpgTable\s*\(/.test(schemaSource) ? 'public' : spaceId);
     const dependsOn = spaceSource ? parseDependsOn(spaceSource) : [];
 
     if (pgSchemaName === 'public' && ++publicSchemaCount > 1) {
@@ -393,9 +387,7 @@ export function formatDrizzleCheckHuman(
   }
   return [
     `db check (${report.target}): ${report.findings.length} finding(s) detected in ${report.durationMs}ms:`,
-    ...report.findings.map((f) =>
-      `  - (${f.code}) ${f.space ? `[${f.space}] ` : ''}${f.message}`
-    ),
+    ...report.findings.map((f) => `  - (${f.code}) ${f.space ? `[${f.space}] ` : ''}${f.message}`),
   ].join('\n');
 }
 

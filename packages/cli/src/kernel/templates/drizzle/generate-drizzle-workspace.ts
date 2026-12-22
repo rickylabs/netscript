@@ -29,6 +29,8 @@ export interface DrizzleDatabaseDenoJsonOptions {
   readonly importMode: PackageSourceMode;
   /** Depth-adjusted local base path when `importMode === 'local'`. */
   readonly localBase?: string;
+  /** Primary space directory (`'app'` for fresh scaffolds, `'public'` for adopted workspaces). */
+  readonly spaceDir?: 'app' | 'public';
 }
 
 /** Options for generating the starter `app` space bundle. */
@@ -75,42 +77,36 @@ export function generateDrizzleDatabaseDenoJson(
     options.localBase,
   );
   const target = options.configKey;
+  const spaceDir = options.spaceDir ?? 'app';
 
   const config = {
     name: `@${options.projectName}/database-postgres`,
     version: '0.0.0',
     exports: {
       '.': './mod.ts',
-      './dto': './spaces/app/dto.ts',
+      './dto': `./spaces/${spaceDir}/dto.ts`,
     },
     tasks: {
       check:
-        'deno check ./mod.ts ./drizzle.config.ts ./spaces/app/space.ts ./spaces/app/dto.ts ./scripts/migrate.ts ./scripts/seed.ts',
+        `deno check ./mod.ts ./drizzle.config.ts ./spaces/${spaceDir}/space.ts ./spaces/${spaceDir}/dto.ts ./scripts/migrate.ts ./scripts/seed.ts`,
       'db:plan': `deno run -A ./scripts/migrate.ts --plan --target ${target}`,
-      'db:generate':
-        `deno run -A ./scripts/migrate.ts --generate --target ${target}`,
+      'db:generate': `deno run -A ./scripts/migrate.ts --generate --target ${target}`,
       'db:migrate': `deno run -A ./scripts/migrate.ts --target ${target}`,
       'db:check': `deno run -A ./scripts/migrate.ts --check --target ${target}`,
-      'db:status':
-        `deno run -A ./scripts/migrate.ts --status --target ${target}`,
-      'db:seed':
-        `deno run -A ./scripts/seed.ts --mode manual --target ${target}`,
+      'db:status': `deno run -A ./scripts/migrate.ts --status --target ${target}`,
+      'db:seed': `deno run -A ./scripts/seed.ts --mode manual --target ${target}`,
       'db:reset': `deno run -A ./scripts/migrate.ts --reset --target ${target}`,
       'db:pull': `deno run -A ./scripts/migrate.ts --pull --target ${target}`,
-      'db:doctor':
-        `deno run -A ./scripts/migrate.ts --doctor --target ${target}`,
-      'db:dto-emit':
-        `deno run -A ./scripts/migrate.ts --dto-emit --target ${target}`,
+      'db:doctor': `deno run -A ./scripts/migrate.ts --doctor --target ${target}`,
+      'db:dto-emit': `deno run -A ./scripts/migrate.ts --dto-emit --target ${target}`,
     },
     imports: {
-      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE]:
-        resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE],
+      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE]: resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE],
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]:
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS],
-      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES]:
-        resolved[
-          SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES
-        ],
+      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES]: resolved[
+        SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES
+      ],
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]:
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE],
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]:
@@ -119,20 +115,17 @@ export function generateDrizzleDatabaseDenoJson(
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE],
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES],
-      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]:
-        resolved[
-          SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS
-        ],
-      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS]:
-        resolved[
-          SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS
-        ],
+      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]: resolved[
+        SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS
+      ],
+      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS]: resolved[
+        SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS
+      ],
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS]:
         resolved[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS],
-      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]:
-        resolved[
-          SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME
-        ],
+      [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]: resolved[
+        SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME
+      ],
       'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}`,
       zod: `npm:zod@${SCAFFOLD_APP_CATALOG.ZOD}`,
       '@std/path': resolved[SCAFFOLD_PACKAGES.STD_PATH],
@@ -225,8 +218,7 @@ export async function generateDrizzleAppSpaceBundle(
   const tableName = deriveDrizzleTableName(modelName);
   const tableSymbol = deriveDrizzleTableSymbol(modelName);
 
-  const schemaTs =
-    `import { pgSchema, serial, timestamp, varchar } from 'drizzle-orm/pg-core';
+  const schemaTs = `import { pgSchema, serial, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 export const appPgSchema = pgSchema('app');
 
@@ -284,8 +276,7 @@ export const migrations: readonly SpaceMigration[] = [
 ];
 `;
 
-  const spaceTs =
-    `import { defineDbSpace } from '@netscript/database-drizzle-postgres';
+  const spaceTs = `import { defineDbSpace } from '@netscript/database-drizzle-postgres';
 import * as schema from './schema.ts';
 import { migrations } from './migrations.generated.ts';
 

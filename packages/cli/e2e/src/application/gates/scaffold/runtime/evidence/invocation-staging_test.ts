@@ -89,7 +89,7 @@ Deno.test('staging refuses a foreign root or target and never broadens discovery
   }
 });
 
-Deno.test('both runtime uploads select only the flat safe diagnostic files', async () => {
+Deno.test('all three runtime uploads select only the flat safe diagnostic files', async () => {
   const source = await Deno.readTextFile(
     new URL('../../../../../../../../../.github/workflows/e2e-cli.yml', import.meta.url),
   );
@@ -97,6 +97,7 @@ Deno.test('both runtime uploads select only the flat safe diagnostic files', asy
     line.startsWith('.llm/tmp/') && line.includes('diagnostic')
   );
   assertEquals(paths, [
+    '.llm/tmp/e2e-invocation-diagnostics/*-diagnostic.json',
     '.llm/tmp/e2e-invocation-diagnostics/*-diagnostic.json',
     '.llm/tmp/e2e-invocation-diagnostics/*-diagnostic.json',
   ]);

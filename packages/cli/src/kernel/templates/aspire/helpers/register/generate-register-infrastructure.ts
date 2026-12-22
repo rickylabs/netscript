@@ -66,21 +66,15 @@ export function generateRegisterInfrastructure(
   const sdkValueImports = [
     ...(dbResult.usesContainerLifetime ? ['ContainerLifetime'] : []),
     ...(dbResult.usesDenoNodeModulesDirMode ? ['DenoNodeModulesDirMode'] : []),
-    ...(dbResult.usesEndpointProperty || usesCacheEndpointProperty
-      ? ['EndpointProperty']
-      : []),
+    ...(dbResult.usesEndpointProperty || usesCacheEndpointProperty ? ['EndpointProperty'] : []),
     ...(dbResult.usesRefExpr ? ['refExpr'] : []),
   ];
 
   const compatImports = [
     'type CacheWiring',
     ...(dbResult.usesApplyDenoPermissions ? ['applyDenoPermissions'] : []),
-    ...(dbResult.usesListenerReadiness
-      ? ['createEndpointListenerReadinessCheck']
-      : []),
-    ...(dbResult.usesPostgresCredentialReadiness
-      ? ['createPostgresCredentialReadinessCheck']
-      : []),
+    ...(dbResult.usesListenerReadiness ? ['createEndpointListenerReadinessCheck'] : []),
+    ...(dbResult.usesPostgresCredentialReadiness ? ['createPostgresCredentialReadinessCheck'] : []),
     ...(usesRespReadiness ? ['createRespPingCheck'] : []),
     ...(usesGarnetContainerDataPath ? ['ensureContainerDataPath'] : []),
     ...(dbResult.usesEnsureDatabasePassword ? ['ensureDatabasePassword'] : []),
@@ -90,19 +84,11 @@ export function generateRegisterInfrastructure(
       )
       ? ['ensureGarnetToolManifest']
       : []),
-    ...(usesDenoKvContainer
-      ? ['generateAccessToken as _generateAccessToken']
-      : []),
-    ...(usesGarnetContainerDataPath
-      ? ['resolveContainerBindMountRuntimeArgs']
-      : []),
-    ...(dbResult.usesResolvedDataPath || usesCacheDataPath
-      ? ['resolveDataPath']
-      : []),
+    ...(usesDenoKvContainer ? ['generateAccessToken as _generateAccessToken'] : []),
+    ...(usesGarnetContainerDataPath ? ['resolveContainerBindMountRuntimeArgs'] : []),
+    ...(dbResult.usesResolvedDataPath || usesCacheDataPath ? ['resolveDataPath'] : []),
     ...(dbResult.usesResolveWorkspacePath ? ['resolveWorkspacePath'] : []),
-    ...(cacheEntries.some(([, entry]) => entry.Mode === 'Auto')
-      ? ['shouldUseContainerCache']
-      : []),
+    ...(cacheEntries.some(([, entry]) => entry.Mode === 'Auto') ? ['shouldUseContainerCache'] : []),
   ];
 
   // Build cache registration blocks
@@ -191,17 +177,13 @@ export function generateRegisterInfrastructure(
   const allBlocks = [...dbResult.blocks, ...cacheBlocks];
   const usesBuilder = dbResult.usesIsolatedStart ||
     allBlocks.some((block) => block.includes('builder.'));
-  const usesAppHostDir = allBlocks.some((block) =>
-    block.includes('appHostDir')
-  );
+  const usesAppHostDir = allBlocks.some((block) => block.includes('appHostDir'));
   const usesAwait = dbResult.usesIsolatedStart ||
     allBlocks.some((block) => block.includes('await '));
 
   const primaryDbLine = primaryDatabase
     ? [
-      `  const primaryDatabase = databases.get(${
-        JSON.stringify(primaryDatabase)
-      }) ?? null;`,
+      `  const primaryDatabase = databases.get(${JSON.stringify(primaryDatabase)}) ?? null;`,
       `  const primaryDatabaseRuntimeConnectionString = databaseRuntimeConnectionStrings.get(${
         JSON.stringify(primaryDatabase)
       }) ?? null;`,
@@ -219,19 +201,13 @@ export function generateRegisterInfrastructure(
       `  const primaryDatabaseStartupMigrator = null;`,
     ].join('\n');
   const primaryCacheLine = primaryCache
-    ? `  const primaryCache = caches.get(${
-      JSON.stringify(primaryCache)
-    }) ?? null;`
+    ? `  const primaryCache = caches.get(${JSON.stringify(primaryCache)}) ?? null;`
     : `  const primaryCache = null;`;
   const primaryCacheEndpointLine = primaryCache
-    ? `  const primaryCacheEndpoint = cacheEndpoints.get(${
-      JSON.stringify(primaryCache)
-    }) ?? null;`
+    ? `  const primaryCacheEndpoint = cacheEndpoints.get(${JSON.stringify(primaryCache)}) ?? null;`
     : `  const primaryCacheEndpoint = null;`;
   const primaryCacheWiringLine = primaryCache
-    ? `  const primaryCacheWiring = cacheWiring.get(${
-      JSON.stringify(primaryCache)
-    }) ?? null;`
+    ? `  const primaryCacheWiring = cacheWiring.get(${JSON.stringify(primaryCache)}) ?? null;`
     : `  const primaryCacheWiring = null;`;
 
   const returnExpression = `{
@@ -272,14 +248,10 @@ export function generateRegisterInfrastructure(
       ),
       __slot4__: String(SCAFFOLD_ASPIRE_MODULES.ASPIRE_COMPAT_IMPORT),
       __slot5__: String(
-        dbResult.blocks.length > 0
-          ? dbResult.blocks.join('\n\n')
-          : '  // No databases configured',
+        dbResult.blocks.length > 0 ? dbResult.blocks.join('\n\n') : '  // No databases configured',
       ),
       __slot6__: String(
-        cacheBlocks.length > 0
-          ? cacheBlocks.join('\n\n')
-          : '  // No caches configured',
+        cacheBlocks.length > 0 ? cacheBlocks.join('\n\n') : '  // No caches configured',
       ),
       __slot7__: String(primaryDbLine),
       __slot8__: String(primaryCacheLine),

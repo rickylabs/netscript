@@ -449,8 +449,7 @@ export const PLUGIN_ADOPT_CATALOG: readonly PluginAdoptSpaceSpec[] = Object
         {
           table: 'netscript_command_outbox',
           constraint: 'command_outbox_acceptance',
-          violationWhere:
-            `("acceptance_identity" IS NULL) <> ("accepted_at" IS NULL)`,
+          violationWhere: `("acceptance_identity" IS NULL) <> ("accepted_at" IS NULL)`,
         },
         {
           table: 'netscript_command_outbox',

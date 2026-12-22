@@ -228,7 +228,9 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
         : 'infrastructure.primaryDatabaseRuntimeConnectionString';
       lines.push(`      const roleConn = ${roleConnExpr};`);
       lines.push(`      if (roleConn) {`);
-      lines.push(`        let databaseBinding = resource.withEnvironment('DATABASE_URL', roleConn);`);
+      lines.push(
+        `        let databaseBinding = resource.withEnvironment('DATABASE_URL', roleConn);`,
+      );
       lines.push(`        if (databaseEnvKey) {`);
       lines.push(
         `          databaseBinding = databaseBinding.withEnvironment(databaseEnvKey, roleConn);`,

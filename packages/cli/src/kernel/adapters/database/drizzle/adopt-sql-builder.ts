@@ -237,9 +237,7 @@ END $ns_jeh$`,
       stmts.push(
         `DO $ns_chk$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conname = '${conname}') THEN
-    ALTER TABLE ${ns}.${quoteIdent(table)} ADD CONSTRAINT ${
-          quoteIdent(conname)
-        } CHECK (${expr});
+    ALTER TABLE ${ns}.${quoteIdent(table)} ADD CONSTRAINT ${quoteIdent(conname)} CHECK (${expr});
   END IF;
 END $ns_chk$`,
       );

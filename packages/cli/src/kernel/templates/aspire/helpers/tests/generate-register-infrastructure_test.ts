@@ -834,12 +834,29 @@ describe('generateRegisterInfrastructure', () => {
     );
     assertStringIncludes(output, 'builder.addParameter("main-runtime-password"');
     assertStringIncludes(output, 'builder.addParameter("main-cdc-password"');
-    assertStringIncludes(output, 'refExpr`postgresql://netscript_tenant_runtime:');
-    assertStringIncludes(output, 'refExpr`postgresql://netscript_replication_reader:');
+    assertStringIncludes(
+      output,
+      'const db_0_tcpHost = await db_0_tcpEndpoint.property(EndpointProperty.Host);',
+    );
+    assertStringIncludes(
+      output,
+      'const db_0_tcpPort = await db_0_tcpEndpoint.property(EndpointProperty.Port);',
+    );
+    assertStringIncludes(
+      output,
+      'refExpr`postgresql://netscript_tenant_runtime:${db_0_runtime_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db`',
+    );
+    assertStringIncludes(
+      output,
+      'refExpr`postgresql://netscript_replication_reader:${db_0_cdc_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db`',
+    );
     assertStringIncludes(output, 'builder.addDenoApp("db-migrate-main"');
     assertStringIncludes(output, 'builder.addDenoApp("db-watch-main"');
-    assertStringIncludes(output, 'await db_0_watch.withReference(db_0).waitForCompletion(db_0_migrate);');
-    assertStringIncludes(output, "withEnvironment('NETSCRIPT_DB_AUTO_SEED', \"on-empty\")");
+    assertStringIncludes(
+      output,
+      'await db_0_watch.withReference(db_0).waitForCompletion(db_0_migrate);',
+    );
+    assertStringIncludes(output, 'withEnvironment(\'NETSCRIPT_DB_AUTO_SEED\', "on-empty")');
     assertStringIncludes(output, "withEnvironment('NETSCRIPT_DB_AUTO_SEED', 'manual')");
   });
 

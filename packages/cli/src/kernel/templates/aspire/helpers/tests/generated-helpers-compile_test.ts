@@ -154,8 +154,9 @@ Deno.test('all emitted AppHost helpers compile cleanly against the real recorded
           catalog: workspaceConfig.catalog,
           imports: {
             zod: 'catalog:',
-            'drizzle-orm/postgres/client':
-              `npm:drizzle-orm@${workspaceConfig.catalog['drizzle-orm']}/postgres/client`,
+            'drizzle-orm/postgres/client': `npm:drizzle-orm@${
+              workspaceConfig.catalog['drizzle-orm']
+            }/postgres/client`,
             'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
             '@netscript/aspire': new URL('mod.ts', aspirePackageRoot).href,
             '@netscript/aspire/config': new URL('config.ts', aspirePackageRoot).href,
@@ -310,8 +311,9 @@ Deno.test('emitted Drizzle PG 18 AppHost helpers (RoleScoped, CDC, AutoMigrate, 
           catalog: workspaceConfig.catalog,
           imports: {
             zod: 'catalog:',
-            'drizzle-orm/postgres/client':
-              `npm:drizzle-orm@${workspaceConfig.catalog['drizzle-orm']}/postgres/client`,
+            'drizzle-orm/postgres/client': `npm:drizzle-orm@${
+              workspaceConfig.catalog['drizzle-orm']
+            }/postgres/client`,
             'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
             '@netscript/aspire': new URL('mod.ts', aspirePackageRoot).href,
             '@netscript/aspire/config': new URL('config.ts', aspirePackageRoot).href,
@@ -339,7 +341,10 @@ Deno.test('emitted Drizzle PG 18 AppHost helpers (RoleScoped, CDC, AutoMigrate, 
     const registerServices = await Deno.readTextFile(join(helpersDir, 'register-services.mts'));
     assertStringIncludes(registerServices, 'primaryDatabaseRuntimeConnectionString');
     assertStringIncludes(registerServices, 'ConnectionStrings__${config.PrimaryDatabase}');
-    assertStringIncludes(registerServices, 'waitForCompletion(infrastructure.primaryDatabaseStartupMigrator)');
+    assertStringIncludes(
+      registerServices,
+      'waitForCompletion(infrastructure.primaryDatabaseStartupMigrator)',
+    );
 
     const registerPlugins = await Deno.readTextFile(join(helpersDir, 'register-plugins.mts'));
     assertStringIncludes(registerPlugins, 'primaryDatabaseReplicationConnectionString');

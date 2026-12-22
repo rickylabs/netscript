@@ -1,4 +1,4 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 /**
  * @module public/features/db/migrate/migrate-db-command
  */
@@ -10,7 +10,6 @@ import {
   exitWithCode,
   runDbOperation,
 } from '../operations/db-operation-command.ts';
-
 
 /** Public `db migrate` command owner. */
 export class MigrateDbCommand extends CliCommand<CliffyCommand> {

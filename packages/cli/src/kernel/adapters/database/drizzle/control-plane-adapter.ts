@@ -18,11 +18,7 @@ import {
   type WireFields,
 } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
-import {
-  defineDatabase,
-  defineDbSpace,
-  postgres,
-} from '@netscript/database-drizzle-postgres';
+import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { createPostgresMigrationPort } from '@netscript/database-drizzle-postgres/migrations';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
 import { parseMigrationsModule } from './fast-schema-parser.ts';
@@ -383,19 +379,16 @@ export async function runDrizzleGenerate(options: {
   const existingSource = await readTextIfExists(
     join(spaceDir, 'migrations.generated.ts'),
   );
-  const existingEntries = existingSource
-    ? parseMigrationsModule(existingSource)
-    : [];
+  const existingEntries = existingSource ? parseMigrationsModule(existingSource) : [];
   const stagedMigrations: Record<string, string> = {};
   for (const entry of existingEntries) {
     stagedMigrations[`${entry.id}/migration.sql`] = entry.sql;
   }
   const nextSeq = String(existingEntries.length + 1).padStart(4, '0');
-  const slug =
-    (options.name ?? 'generated').replace(/[^a-zA-Z0-9_]+/g, '_').replace(
-      /^_+|_+$/g,
-      '',
-    ) || 'generated';
+  const slug = (options.name ?? 'generated').replace(/[^a-zA-Z0-9_]+/g, '_').replace(
+    /^_+|_+$/g,
+    '',
+  ) || 'generated';
   const migrationName = /^\d{4}_/.test(slug) ? slug : `${nextSeq}_${slug}`;
 
   const result = await runKit({
@@ -410,9 +403,7 @@ export async function runDrizzleGenerate(options: {
   const filesWritten: string[] = [];
   const updated = [...existingEntries];
   for (
-    const [relPath, content] of Object.entries(result.files).sort(([a], [b]) =>
-      a.localeCompare(b)
-    )
+    const [relPath, content] of Object.entries(result.files).sort(([a], [b]) => a.localeCompare(b))
   ) {
     const outFile = join(spaceDir, 'migrations', relPath);
     await Deno.mkdir(dirname(outFile), { recursive: true });
@@ -489,8 +480,7 @@ function extractWireEntitiesFromSchema(
   schemaSource: string,
 ): Record<string, WireFields> {
   const entities: Record<string, WireFields> = {};
-  const tableStartRe =
-    /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
+  const tableStartRe = /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = tableStartRe.exec(schemaSource)) !== null) {
     const bodyStart = match.index + match[0].length;

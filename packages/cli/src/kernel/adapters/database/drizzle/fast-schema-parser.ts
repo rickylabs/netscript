@@ -282,8 +282,7 @@ export function parseDrizzleSchemaTables(
   );
 
   const tables = new Map<string, Set<string>>();
-  const tableStartRe =
-    /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
+  const tableStartRe = /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = tableStartRe.exec(source)) !== null) {
     const tableName = match[1];

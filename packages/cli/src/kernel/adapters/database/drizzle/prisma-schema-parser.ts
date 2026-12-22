@@ -133,9 +133,7 @@ function parseTableConstraint(
     .map((f) => f.trim().replace(/\(.*\)$/, ''))
     .filter(Boolean);
   const name = /(?:map|name)\s*:\s*"([^"]+)"/.exec(match[3])?.[1];
-  return fields.length > 0
-    ? { kind, fields, ...(name ? { name } : {}) }
-    : undefined;
+  return fields.length > 0 ? { kind, fields, ...(name ? { name } : {}) } : undefined;
 }
 
 /** Parse enums and models from one or more concatenated `.prisma` schema files. */
@@ -177,9 +175,8 @@ export function parsePrismaSchema(source: string): ParsedPrismaSchema {
         if (constraint) constraints.push(constraint);
         continue;
       }
-      const fieldMatch =
-        /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(\[\])?(\?)?(.*)$/
-          .exec(line);
+      const fieldMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(\[\])?(\?)?(.*)$/
+        .exec(line);
       if (!fieldMatch) continue;
       const [, fieldName, rawType, arrayMark, optMark, attrs] = fieldMatch;
       if (!PRISMA_SCALARS.has(rawType) && !enumNames.has(rawType)) continue;
@@ -263,9 +260,9 @@ export function convertPrismaToDrizzleSpace(
   for (const en of parsed.enums) {
     const enumCtor = isPublic ? 'pgEnum' : 'spaceSchema.enum';
     schemaLines.push(
-      `export const ${toCamel(en.name)}Enum = ${enumCtor}(${
-        JSON.stringify(en.dbName)
-      }, ${JSON.stringify(en.values)});`,
+      `export const ${toCamel(en.name)}Enum = ${enumCtor}(${JSON.stringify(en.dbName)}, ${
+        JSON.stringify(en.values)
+      });`,
     );
     dtoLines.push(
       `export const ${en.name}Schema = z.enum(${JSON.stringify(en.values)});`,
@@ -296,9 +293,7 @@ export function convertPrismaToDrizzleSpace(
 
     const extraEntries: string[] = [];
     for (const [idx, c] of model.constraints.entries()) {
-      const cols = c.fields.filter((f) => validFieldNames.has(f)).map((f) =>
-        `t.${f}`
-      );
+      const cols = c.fields.filter((f) => validFieldNames.has(f)).map((f) => `t.${f}`);
       if (cols.length === 0) continue;
       if (c.kind === 'id') {
         pgImports.add('primaryKey');
@@ -322,9 +317,7 @@ export function convertPrismaToDrizzleSpace(
 
     if (extraEntries.length > 0) {
       schemaLines.push(
-        `export const ${varName} = ${tableCtor}(${
-          JSON.stringify(model.tableName)
-        }, {`,
+        `export const ${varName} = ${tableCtor}(${JSON.stringify(model.tableName)}, {`,
         ...colLines,
         '}, (t) => [',
         ...extraEntries,
@@ -333,9 +326,7 @@ export function convertPrismaToDrizzleSpace(
       );
     } else {
       schemaLines.push(
-        `export const ${varName} = ${tableCtor}(${
-          JSON.stringify(model.tableName)
-        }, {`,
+        `export const ${varName} = ${tableCtor}(${JSON.stringify(model.tableName)}, {`,
         ...colLines,
         '});',
         '',
@@ -352,9 +343,7 @@ export function convertPrismaToDrizzleSpace(
     snapshotTables[model.tableName] = { columns: snapCols };
   }
 
-  const importLine = `import { ${
-    [...pgImports].sort().join(', ')
-  } } from 'drizzle-orm/pg-core';`;
+  const importLine = `import { ${[...pgImports].sort().join(', ')} } from 'drizzle-orm/pg-core';`;
   return {
     schemaTs: [importLine, '', ...schemaLines].join('\n'),
     dtoTs: dtoLines.join('\n'),
@@ -416,11 +405,9 @@ function buildDrizzleColumn(
         pgImports.add('numeric');
         const precision = field.dbPrecision ?? 18;
         const scale = field.dbScale ?? 4;
-        base =
-          `numeric(${colLit}, { precision: ${precision}, scale: ${scale} })`;
+        base = `numeric(${colLit}, { precision: ${precision}, scale: ${scale} })`;
         const intDigits = Math.max(1, precision - scale);
-        zodBase =
-          `z.string().regex(/^-?\\d{1,${intDigits}}(?:\\.\\d{1,${scale}})?$/)`;
+        zodBase = `z.string().regex(/^-?\\d{1,${intDigits}}(?:\\.\\d{1,${scale}})?$/)`;
         pgType = `numeric(${precision},${scale})`;
         break;
       }
@@ -432,8 +419,7 @@ function buildDrizzleColumn(
         break;
       case 'DateTime':
         pgImports.add('timestamp');
-        base =
-          `timestamp(${colLit}, { precision: 3, withTimezone: ${field.isTimestamptz} })`;
+        base = `timestamp(${colLit}, { precision: 3, withTimezone: ${field.isTimestamptz} })`;
         zodBase = 'z.iso.datetime({ precision: 3 })';
         pgType = field.isTimestamptz
           ? 'timestamp(3) with time zone'

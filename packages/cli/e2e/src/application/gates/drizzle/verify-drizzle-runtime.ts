@@ -18,11 +18,7 @@
 
 import { join } from '@std/path';
 import { sql } from 'drizzle-orm';
-import {
-  defineDatabase,
-  defineDbSpace,
-  postgres,
-} from '@netscript/database-drizzle-postgres';
+import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
 import { runWorkspaceSeed } from '../../../../../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
 import {
   extractTcpUrl,
@@ -39,9 +35,7 @@ interface DescribeResource {
 function extractJson(text: string): string {
   const trimmed = text.trim();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return trimmed;
-  const indices = [trimmed.indexOf('{'), trimmed.indexOf('[')].filter((idx) =>
-    idx >= 0
-  );
+  const indices = [trimmed.indexOf('{'), trimmed.indexOf('[')].filter((idx) => idx >= 0);
   if (indices.length === 0) {
     throw new Error(`Expected JSON output, received: ${trimmed.slice(0, 200)}`);
   }
@@ -59,8 +53,7 @@ function extractHttpUrl(resource: DescribeResource): string | undefined {
 async function runCmd(
   cmd: string,
   args: readonly string[],
-  options: { readonly cwd?: string; readonly env?: Record<string, string> } =
-    {},
+  options: { readonly cwd?: string; readonly env?: Record<string, string> } = {},
 ): Promise<
   {
     readonly code: number;
@@ -74,6 +67,7 @@ async function runCmd(
     args: [...args],
     cwd: options.cwd,
     env: options.env,
+    clearEnv: Boolean(options.env),
     stdout: 'piped',
     stderr: 'piped',
   }).output();
@@ -89,9 +83,7 @@ function findResource(
   resources: readonly DescribeResource[],
   name: string,
 ): DescribeResource | undefined {
-  const exact = resources.find((r) =>
-    r.displayName === name || r.name === name
-  );
+  const exact = resources.find((r) => r.displayName === name || r.name === name);
   if (exact) return exact;
   return resources.find((r) =>
     typeof r.name === 'string' &&
@@ -119,9 +111,7 @@ async function describeTopology(appHost: string): Promise<{
     );
   }
   const parsed = JSON.parse(extractJson(res.stdout)) as Record<string, unknown>;
-  const resources = Array.isArray(parsed.resources)
-    ? (parsed.resources as DescribeResource[])
-    : [];
+  const resources = Array.isArray(parsed.resources) ? (parsed.resources as DescribeResource[]) : [];
   return { raw: parsed, resources };
 }
 
@@ -177,9 +167,7 @@ async function verifyAutoMigratePolicyBoot(options: {
   });
   if (start.code !== 0) {
     throw new Error(
-      `aspire start (${options.policy}) failed: ${
-        start.stderr || start.stdout
-      }`,
+      `aspire start (${options.policy}) failed: ${start.stderr || start.stdout}`,
     );
   }
 
@@ -198,9 +186,7 @@ async function verifyAutoMigratePolicyBoot(options: {
     ]);
     if (waitMain.code !== 0) {
       throw new Error(
-        `aspire wait main (${options.policy}) failed: ${
-          waitMain.stderr || waitMain.stdout
-        }`,
+        `aspire wait main (${options.policy}) failed: ${waitMain.stderr || waitMain.stdout}`,
       );
     }
 
@@ -309,9 +295,9 @@ async function verifyAutoMigratePolicyBoot(options: {
     } else if (options.policy === 'watch') {
       if (!migrator || !watcher) {
         throw new Error(
-          `watch AutoMigrate policy missing migrator=${
-            Boolean(migrator)
-          } watcher=${Boolean(watcher)}`,
+          `watch AutoMigrate policy missing migrator=${Boolean(migrator)} watcher=${
+            Boolean(watcher)
+          }`,
         );
       }
       const waitUsers = await runCmd('aspire', [
@@ -364,9 +350,7 @@ async function main(): Promise<void> {
 
   const mainRes = resolveDatabaseEndpointResource(topology, 'main');
   const pgwebRes = findResource(resources, 'main-pgweb') ??
-    resources.find((r) =>
-      (r.displayName ?? r.name ?? '').toLowerCase().includes('pgweb')
-    );
+    resources.find((r) => (r.displayName ?? r.name ?? '').toLowerCase().includes('pgweb'));
   if (!pgwebRes) {
     throw new Error(
       'Expected explicit-start PgWeb resource in aspire describe for Drizzle PG 18',
@@ -459,9 +443,7 @@ async function main(): Promise<void> {
   });
   if (secondSeed.seeded || secondSeed.insertedRows !== 0) {
     throw new Error(
-      `Second on-empty seed must write 0 rows; got ${
-        JSON.stringify(secondSeed)
-      }`,
+      `Second on-empty seed must write 0 rows; got ${JSON.stringify(secondSeed)}`,
     );
   }
 
@@ -487,9 +469,7 @@ async function main(): Promise<void> {
   });
   if (prodSeed.skippedReason !== 'production' || prodSeed.insertedRows !== 0) {
     throw new Error(
-      `Expected NETSCRIPT_ENV=production seed skip; got ${
-        JSON.stringify(prodSeed)
-      }`,
+      `Expected NETSCRIPT_ENV=production seed skip; got ${JSON.stringify(prodSeed)}`,
     );
   }
 

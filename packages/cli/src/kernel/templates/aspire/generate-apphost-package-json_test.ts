@@ -14,7 +14,9 @@ import {
 
 describe('generateAppHostPackageJson', () => {
   it('declares drizzle-orm only for AppHosts with a PostgreSQL database', () => {
-    const postgres = JSON.parse(generateAppHostPackageJson({ name: 'shop', dbEngines: ['postgres'] }));
+    const postgres = JSON.parse(
+      generateAppHostPackageJson({ name: 'shop', dbEngines: ['postgres'] }),
+    );
     const sqlite = JSON.parse(generateAppHostPackageJson({ name: 'shop', dbEngines: ['sqlite'] }));
 
     assertEquals(postgres.name, 'shop-apphost');
