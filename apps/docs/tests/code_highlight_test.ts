@@ -328,4 +328,14 @@ Deno.test('JSX text braces, compound object types, TSX generic arrows, generic J
     plain: [' item '],
   });
   assert(!shell.some(([text, role]) => text.trim() === 'item' && Boolean(role)));
+
+  for (const alias of ['sh', 'zsh']) {
+    const aliased = tokens('netscript init --db=sqlite -- --filter foo', alias);
+    expectRoles(aliased, {
+      function: ['netscript'],
+      tag: ['--db', '--filter'],
+      punctuation: ['='],
+    });
+    assert(!aliased.some(([text, role]) => text.trim() === '--' && Boolean(role)));
+  }
 });

@@ -81,9 +81,13 @@ export function highlight(source: string, language: string): Token[][] {
   const syntax: (Syntax | '')[] = [''];
   for (const [piece, opened] of value.matchAll(/<span class="([^"]*)">|<\/span>|[^<]+/g)) {
     if (opened !== undefined) {
-      const kinds = opened.split(' ').map((name) =>
-        name === 'hljs-built_in' && language === 'css' ? 'type' : SYNTAX[name.replace('hljs-', '')]
-      );
+      const kinds = opened.split(' ').map((name) => {
+        if (name === 'hljs-built_in' && language === 'css') return 'type';
+        // highlight.js >=11.13 emits `hljs-attr` for Bash flags; defer to markShell so flags
+        // stay `tag` and `--flag=value` splits `=` as `punctuation`.
+        if (name === 'hljs-attr' && grammar.name === 'Bash') return '';
+        return SYNTAX[name.replace('hljs-', '')];
+      });
       const kind = kinds.findLast((found) => found !== undefined) ?? syntax.at(-1)!;
       // JSON has no keywords, and the highlighter calls `true` one.
       syntax.push(kind === 'keyword' && grammar.name === 'JSON' ? 'number' : kind);
