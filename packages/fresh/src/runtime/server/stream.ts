@@ -251,7 +251,7 @@ async function* settleChunks(
   const pending = new Map<number, Promise<SettledIncrementalChunk>>(
     chunks.map((chunk, index) => [
       index,
-      chunk.render().then(
+      Promise.resolve().then(() => chunk.render()).then(
         (html): SettledIncrementalChunk => ({ ok: true, index, chunk, html }),
         (error): SettledIncrementalChunk => ({ ok: false, index, chunk, error }),
       ),

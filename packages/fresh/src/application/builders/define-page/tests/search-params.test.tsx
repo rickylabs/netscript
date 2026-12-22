@@ -1,5 +1,6 @@
 import { App } from '@netscript/fresh-runtime';
 import type { PageProps } from '@netscript/fresh-runtime/types';
+import type { RuntimeFormState } from '../../../form/runtime/types.ts';
 import { definePage, fallback, paginationSearchSchema, searchParamsToInput } from '../mod.ts';
 import { z } from 'zod';
 
@@ -323,4 +324,233 @@ Deno.test('definePage withStreaming preserves app shell, layouts, islands, and i
   assert(failHtml.includes('fast-ready'), 'Expected fast region to survive failure');
   assert(!failHtml.includes('slow-ready'), 'Expected failed slow region to remain absent');
   assert(failHtml.includes('last-ready'), 'Expected later region to stream after sibling failure');
+});
+
+Deno.test('definePage withStreaming survives a fast-failing loader on the first request in a fresh process', async () => {
+  const definePageUrl = new URL('../mod.ts', import.meta.url).href;
+  const packageRoot = new URL('../../../../..', import.meta.url);
+  const script = `
+    import { h } from 'preact';
+    import { App } from '@netscript/fresh-runtime';
+    import { definePage } from ${JSON.stringify(definePageUrl)};
+
+    const route = definePage()
+      .withStreaming()
+      .withLayer('boomSync', () => h('p', null, 'boom-sync'), {
+        delivery: 'stream',
+        fallback: h('p', null, 'boom-sync-fallback'),
+        loader: () => {
+          throw new Error('sync loader failure');
+        },
+      })
+      .withLayer('boomAsync', () => h('p', null, 'boom-async'), {
+        delivery: 'stream',
+        fallback: h('p', null, 'boom-async-fallback'),
+        loader: () => Promise.reject(new Error('immediate async loader failure')),
+      })
+      .withLayer('ok', (props: { label: string }) => h('p', null, props.label), {
+        delivery: 'stream',
+        fallback: h('p', null, 'ok-fallback'),
+        loader: async () => {
+          await new Promise((r) => setTimeout(r, 10));
+          return { label: 'ok-ready' };
+        },
+      })
+      .withLayout((slots) => h('main', null, slots.boomSync(), slots.boomAsync(), slots.ok()))
+      .build();
+
+    const app = new App({
+      app: ({ Component }: { Component: () => unknown }) =>
+        h('html', null, h('body', null, h(Component, null))),
+    });
+    app.use(async (ctx) => {
+      await Promise.resolve();
+      return await ctx.next();
+    });
+    app.route('/race', { default: route.default, handlers: route.handler } as never);
+
+    const res = await app.fetch(new Request('http://localhost/race'));
+    const html = await res.text();
+    if (res.status !== 200) throw new Error('expected 200, got ' + res.status);
+    if (!html.includes('<html><body>')) throw new Error('missing shell');
+    if (!html.includes('ok-ready')) throw new Error('missing healthy sibling');
+    if (html.includes('boom-sync</p>') || html.includes('boom-async</p>')) {
+      throw new Error('failed regions should not render resolved content');
+    }
+  `;
+
+  const output = await new Deno.Command(Deno.execPath(), {
+    args: ['eval', script],
+    cwd: packageRoot,
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+
+  const stderr = new TextDecoder().decode(output.stderr);
+  assert(
+    output.success,
+    `Expected fresh process to exit cleanly without unhandled rejection (code ${output.code}): ${stderr}`,
+  );
+});
+
+Deno.test('definePage withStreaming re-renders cleanly on invalid withForm POST and withHandler POST', async () => {
+  const schema = z.object({
+    name: z.string().min(2, 'Name too short'),
+  });
+
+  function OrderForm(props: RuntimeFormState<z.input<typeof schema>>) {
+    return (
+      <form>
+        <span data-error='name'>{props.fieldErrors.name?.[0] ?? ''}</span>
+      </form>
+    );
+  }
+
+  const formRoute = definePage()
+    .withStreaming()
+    .withLayer('staticPanel', () => <aside>static-stream-content</aside>, {
+      delivery: 'stream',
+      fallback: <p>static-stream-fallback</p>,
+    })
+    .withLayer('loadedPanel', (props: { label: string }) => <section>{props.label}</section>, {
+      delivery: 'stream',
+      fallback: <p>loaded-stream-fallback</p>,
+      loader: async () => {
+        await Promise.resolve();
+        return { label: 'loaded-stream-content' };
+      },
+    })
+    .withForm('form', OrderForm, {
+      schema,
+      csrf: false,
+      mutate: () => ({ id: 1 }),
+    })
+    .withLayout((slots) => (
+      <main>
+        {slots.staticPanel()}
+        {slots.loadedPanel()}
+        {slots.form()}
+      </main>
+    ))
+    .build();
+
+  const handlerRoute = definePage()
+    .withStreaming()
+    .withLayer('staticPanel', () => <aside>handler-static-content</aside>, {
+      delivery: 'stream',
+      fallback: <p>handler-static-fallback</p>,
+    })
+    .withLayer('loadedPanel', (props: { label: string }) => <section>{props.label}</section>, {
+      delivery: 'stream',
+      fallback: <p>handler-loaded-fallback</p>,
+      loader: async () => {
+        await Promise.resolve();
+        return { label: 'handler-loaded-content' };
+      },
+    })
+    .withHandler('POST', () => ({ data: { submitted: true } }))
+    .withLayout((slots) => (
+      <main>
+        {slots.staticPanel()}
+        {slots.loadedPanel()}
+      </main>
+    ))
+    .build();
+
+  const app = new App({
+    app: ({ Component }: PageProps<unknown, Record<string, unknown>>) => (
+      <html>
+        <body>
+          <Component />
+        </body>
+      </html>
+    ),
+  });
+  app.route('/form', { default: formRoute.default, handlers: formRoute.handler } as never);
+  app.route('/post', { default: handlerRoute.default, handlers: handlerRoute.handler } as never);
+
+  const formData = new FormData();
+  formData.set('name', 'A');
+  const formRes = await app.fetch(
+    new Request('http://localhost/form', { method: 'POST', body: formData }),
+  );
+  assert(formRes.status === 200, `Expected 200 on invalid form POST, got ${formRes.status}`);
+  const formHtml = await formRes.text();
+  assert(formHtml.includes('Name too short'), 'Expected form validation error in POST re-render');
+  assert(
+    formHtml.includes('static-stream-content'),
+    'Expected loaderless stream layer to render on POST re-render',
+  );
+  assert(
+    !formHtml.includes('static-stream-fallback'),
+    'Expected loaderless stream layer not to stay on fallback on POST re-render',
+  );
+  assert(
+    formHtml.includes('loaded-stream-content'),
+    'Expected loaded stream layer to render on POST re-render',
+  );
+
+  const postRes = await app.fetch(new Request('http://localhost/post', { method: 'POST' }));
+  assert(postRes.status === 200, `Expected 200 on withHandler POST, got ${postRes.status}`);
+  const postHtml = await postRes.text();
+  assert(
+    postHtml.includes('handler-static-content'),
+    'Expected loaderless stream layer to render after withHandler POST',
+  );
+  assert(
+    postHtml.includes('handler-loaded-content'),
+    'Expected loaded stream layer to render after withHandler POST',
+  );
+});
+
+Deno.test('definePage withStreaming renders loaderless stream layers on partial navigation', async () => {
+  const route = definePage()
+    .withStreaming()
+    .withLayer('staticStream', () => <div id='static-stream'>rendered-without-loader</div>, {
+      delivery: 'stream',
+      fallback: <p>static-stream-loading</p>,
+    })
+    .withLayer('loadedStream', (props: { count: number }) => <p>count:{props.count}</p>, {
+      delivery: 'stream',
+      fallback: <p>loaded-stream-loading</p>,
+      loader: async () => {
+        await Promise.resolve();
+        return { count: 7 };
+      },
+    })
+    .withLayout((slots) => (
+      <main>
+        {slots.staticStream()}
+        {slots.loadedStream()}
+      </main>
+    ))
+    .build();
+
+  const app = new App({
+    app: ({ Component }: PageProps<unknown, Record<string, unknown>>) => (
+      <html>
+        <body>
+          <Component />
+        </body>
+      </html>
+    ),
+  });
+  app.route('/partial-stream', { default: route.default, handlers: route.handler } as never);
+
+  const res = await app.fetch(
+    new Request('http://localhost/partial-stream', {
+      headers: { 'Fresh-Partial': 'true' },
+    }),
+  );
+  assert(res.status === 200, `Expected 200 on partial navigation, got ${res.status}`);
+  const html = await res.text();
+  assert(
+    html.includes('rendered-without-loader'),
+    `Expected loaderless stream layer component on partial navigation, got: ${html}`,
+  );
+  assert(
+    !html.includes('static-stream-loading'),
+    'Expected loaderless stream layer not to remain on fallback during partial navigation',
+  );
+  assert(html.includes('count:7'), 'Expected loaded stream layer on partial navigation');
 });

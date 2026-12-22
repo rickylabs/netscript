@@ -215,3 +215,27 @@ Deno.test('createIncrementalStreamingResponse isolates a failing chunk and strea
   assertEquals(html.includes('<p>first</p>'), true);
   assertEquals(html.includes('<p>last</p>'), true);
 });
+
+Deno.test('createIncrementalStreamingResponse isolates a synchronous chunk.render() throw', async () => {
+  const errors: unknown[] = [];
+  const res = createIncrementalStreamingResponse(
+    h('main', null, h('div', { id: 'a' }), h('div', { id: 'b' })),
+    [
+      {
+        slotId: 'a',
+        render: () => {
+          throw new Error('sync render boom');
+        },
+      },
+      { slotId: 'b', render: () => Promise.resolve('<p>survivor</p>') },
+    ],
+    {
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  const html = await res.text();
+  assertEquals(errors.length, 1);
+  assertEquals((errors[0] as Error).message, 'sync render boom');
+  assertEquals(html.includes('<p>survivor</p>'), true);
+});

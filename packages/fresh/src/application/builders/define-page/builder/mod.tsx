@@ -111,7 +111,11 @@ function createBuilder<TTypes extends AnyDefinePageTypeState, THasConfiguredRout
     const page = async (
       ctx: DefinePageRequestContext<DefinePageStateOf<TTypes>>,
     ): Promise<JSX.Element> => {
-      const result = await executePagePipeline(runtimeConfig, ctx);
+      const result = await executePagePipeline(
+        runtimeConfig,
+        ctx,
+        runtimeConfig.streaming ? { buffered: true } : undefined,
+      );
       return result.page;
     };
     const builtHandlers: DefinePageHandlersFor<TTypes> = {};
@@ -139,7 +143,7 @@ function createBuilder<TTypes extends AnyDefinePageTypeState, THasConfiguredRout
           return await renderCtx.render(result.page, {
             headers: result.headers,
             status: result.status,
-            stream: true,
+            stream: !ctx.isPartial,
           });
         }
         const headerEntries = result.headers

@@ -123,6 +123,7 @@ export async function executePagePipeline<
   ctx:
     | DefinePageRequestContext<DefinePageStateOf<TTypes>>
     | DefinePageRenderContext<DefinePageStateOf<TTypes>>,
+  options?: { buffered?: boolean },
 ): Promise<{
   page: JSX.Element;
   layerData: Partial<DefinePageLayerDataOf<TTypes>>;
@@ -178,7 +179,8 @@ export async function executePagePipeline<
                 ? descriptor.config.shouldReload(runtimeCtx)
                 : descriptor.config.shouldReload ?? true;
               const shouldStream = Boolean(
-                config.streaming && !ctx.isPartial && descriptor.config.delivery === 'stream',
+                config.streaming && !options?.buffered && !ctx.isPartial &&
+                  descriptor.config.delivery === 'stream',
               );
 
               if (shouldStream) {
@@ -192,6 +194,11 @@ export async function executePagePipeline<
                 } else {
                   loaderPromise = Promise.resolve(undefined);
                 }
+
+                // Prevent an unhandled rejection if the loader fails while the
+                // first streaming request is still dynamically importing
+                // `preact/compat`.
+                loaderPromise.catch(() => {});
 
                 const SuspenseComponent = await loadSuspense();
                 return {
@@ -218,7 +225,12 @@ export async function executePagePipeline<
                 : isCachedEntry
                 ? result.data
                 : (result as UnknownRecord | null | undefined) ?? undefined;
-              const component = data ? renderLayerComponent(descriptor.component, data) : null;
+              const renderStreamLayerInline = Boolean(
+                config.streaming && descriptor.config.delivery === 'stream',
+              );
+              const component = data || renderStreamLayerInline
+                ? renderLayerComponent(descriptor.component, data)
+                : null;
               const shouldDefer = !shouldStream && !!descriptor.config.partial &&
                 (descriptor.config.delivery ?? 'defer') === 'defer';
 

@@ -143,10 +143,11 @@ select.
 
 Two `delivery` behaviours to know:
 
-- **`delivery: 'stream'` only streams on a `withStreaming()` page.** The condition is
-  `config.streaming && descriptor.config.delivery === 'stream'`. On an ordinary page a `'stream'`
-  layer neither streams nor defers: it renders inline, even if it declares a `partial`, and nothing
-  warns you.
+- **`delivery: 'stream'` only streams on a `withStreaming()` page for non-partial `GET` requests.**
+  The condition is `config.streaming && !ctx.isPartial && descriptor.config.delivery === 'stream'`
+  (and buffered re-renders such as `POST` form responses also resolve inline). On an ordinary page a
+  `'stream'` layer neither streams nor defers: it renders inline, even if it declares a `partial`,
+  and nothing warns you.
 - **`delivery: 'blocking'` opts a region out of deferral** while keeping its `partial` declared. Use
   it when a region must be present in the first HTML.
 
