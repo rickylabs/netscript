@@ -294,9 +294,12 @@ function createDefaultListClient(connection: RedisConnectionOptions): ListTransp
   return new Redis({
     host: connection.host ?? 'localhost',
     port: connection.port ?? 6379,
+    username: connection.username,
     password: connection.password,
     db: connection.db ?? 0,
     tls: connection.tls,
+    protocol: connection.protocol,
+    replyMapping: 'legacy',
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
   });

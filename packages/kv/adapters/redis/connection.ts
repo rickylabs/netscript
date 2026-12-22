@@ -374,9 +374,11 @@ export class RedisConnectionManager {
       ...this.options,
       // These are adapter guarantees rather than caller preferences: commands
       // must never disappear into an offline queue, readiness must be proven,
+      // reply shapes must stay RESP2-compatible even on RESP3 connections,
       // and reconnect attempts must be bounded without disabling recovery.
       enableOfflineQueue: false,
       enableReadyCheck: true,
+      replyMapping: 'legacy',
       retryStrategy: (attempt) =>
         attempt <= IOREDIS_RECONNECT_ATTEMPTS
           ? Math.min(attempt * 100, IOREDIS_RECONNECT_MAX_DELAY_MS)

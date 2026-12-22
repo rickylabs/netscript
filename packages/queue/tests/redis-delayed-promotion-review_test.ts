@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { stub } from '@std/testing/mock';
 import { deadline } from '@std/async';
-import { Redis } from 'ioredis';
+import { Redis, WatchError } from 'ioredis';
+import { tryPromoteDelayedBatch } from '../adapters/_redis-delayed-promotion.ts';
 import { RedisAdapter } from '../adapters/redis.adapter.ts';
 import { forceTransactionPromotion } from './_fixtures/redis-promotion-capability.ts';
 
@@ -235,3 +236,49 @@ for (const outcome of ['successful', 'failing', 'expected-stop'] as const) {
     }
   });
 }
+
+Deno.test('tryPromoteDelayedBatch treats ioredis 6 WatchError as a retryable conflict and rethrows other errors', async () => {
+  const entry = JSON.stringify({ queueKey: 'netscript:queue:handoff', envelope: 'payload' });
+  let unwatchCalls = 0;
+  const makeClient = (execError: Error) =>
+    ({
+      status: 'ready',
+      watch: () => Promise.resolve('OK'),
+      zrangebyscore: () => Promise.resolve([entry]),
+      pipeline: () => ({ exec: () => Promise.resolve([[null, 'list']]) }),
+      multi() {
+        const tx = {
+          zrem: () => tx,
+          lpush: () => tx,
+          exec: () => Promise.reject(execError),
+        };
+        return tx;
+      },
+      unwatch: () => {
+        unwatchCalls++;
+        return Promise.resolve('OK');
+      },
+    }) as unknown as Redis;
+
+  const conflicted = await tryPromoteDelayedBatch(
+    makeClient(new WatchError()),
+    'netscript:delayed:handoff',
+    () => {},
+    () => 1,
+  );
+  assertEquals(conflicted, null);
+  assertEquals(unwatchCalls, 1);
+
+  await assertRejects(
+    () =>
+      tryPromoteDelayedBatch(
+        makeClient(new Error('ERR transport drop')),
+        'netscript:delayed:handoff',
+        () => {},
+        () => 1,
+      ),
+    Error,
+    'ERR transport drop',
+  );
+  assertEquals(unwatchCalls, 2);
+});

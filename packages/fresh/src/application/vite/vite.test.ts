@@ -95,7 +95,8 @@ Deno.test('SSR and Nitro preserve server dependencies before Fresh resolves npm 
     for (
       const id of [
         'ioredis',
-        'npm:ioredis@^5.11.1',
+        'npm:ioredis@^6.2.0',
+        '@ioredis/commands',
         'redis-parser/lib/parser',
         'npm:@fedify/redis@1.0.0/client',
       ]

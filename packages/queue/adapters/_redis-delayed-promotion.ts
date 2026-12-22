@@ -1,4 +1,4 @@
-import type { Redis } from 'ioredis';
+import { type Redis, WatchError } from 'ioredis';
 
 /** Maximum due members read in one promotion batch. */
 export const DELAYED_PROMOTION_BATCH_SIZE = 100;
@@ -82,7 +82,14 @@ export async function tryPromoteDelayedBatch(
       mutations++;
     }
     if (mutations === 0) return 0;
-    const results = await transaction.exec();
+    let results: [Error | null, unknown][] | null;
+    try {
+      results = await transaction.exec();
+    } catch (error) {
+      // Smart Client Handoff aborted MULTI/EXEC before writing to the socket.
+      if (error instanceof WatchError) return null;
+      throw error;
+    }
     // A lost WATCH writes nothing; retry within this poll's bounded budget.
     for (const [error] of results ?? []) {
       if (error) throw error;

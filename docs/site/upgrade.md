@@ -94,6 +94,30 @@ checks, and index deletes:
 2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
    stored documents.
 
+## Redis and ioredis 6
+
+[`@netscript/kv/redis`](/reference/kv/#netscriptkvredis),
+[`@netscript/queue`](/reference/queue/), and `@netscript/plugin-sagas-core` now use `ioredis`
+`^6.2.0`.
+
+- **RESP3 by default (`HELLO 3`) with automatic RESP2 fallback:** `ioredis` 6 negotiates RESP3 on
+  connect and downgrades to RESP2 when a server replies with `NOPROTO` or unknown `HELLO`. Garnet
+  2.2.14 negotiates RESP3 natively. If you run a proxy or older Redis-compatible server that
+  rejects `HELLO 3` with a non-standard error, pass `options: { protocol: 2 }` to
+  `RedisKvAdapter` or `createQueue(..., { connection: { redis: { options: { protocol: 2 } } } })`,
+  or `connection: { protocol: 2 }` on the saga Redis and Garnet transports.
+- **Reply mapping and Smart Client Handoffs:** `@netscript/kv/redis` and `@netscript/queue` pin
+  `replyMapping: 'legacy'` internally so command replies keep RESP2 shapes even over RESP3.
+  `ioredis` 6 enables `maintNotifications: 'auto'` for Redis Enterprise and Redis Cloud Smart
+  Client Handoffs; when a handoff invalidates an active `WATCH` before `MULTI`/`EXEC` writes to the
+  socket, `ioredis` throws `WatchError`, and both `RedisKvAdapter.atomic()` and `RedisAdapter`
+  delayed promotion now treat `WatchError` as a clean retryable conflict within their bounded retry
+  budgets.
+- **Direct `ioredis` callers:** `ioredis` 6 requires Node 20+ compatibility, tightens TypeScript
+  command literal overloads (for example `client('KILL', 'TYPE', 'PUBSUB')` requires uppercase
+  subcommand tokens), and transitions reconnecting clients directly to `end` while flushing queued
+  offline commands on `disconnect()`.
+
 ## AI stack and TanStack AI 1.x
 
 [`@netscript/ai`](/reference/ai/) and [`@netscript/fresh/ai`](/reference/fresh/) now use the

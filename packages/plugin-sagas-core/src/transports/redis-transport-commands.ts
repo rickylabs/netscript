@@ -74,8 +74,10 @@ export interface RedisTransportLogger {
 export type RedisConnectionOptions = Readonly<{
   host?: string;
   port?: number;
+  username?: string;
   password?: string;
   db?: number;
+  protocol?: 2 | 3;
   tls?: Readonly<{
     rejectUnauthorized?: boolean;
   }>;
@@ -285,7 +287,7 @@ export async function claimRedisPendingEntry(
 }
 
 function createDefaultRedisClient(connection: RedisConnectionOptions): RedisStreamClient {
-  return adaptRedisStreamClient(new Redis(connection));
+  return adaptRedisStreamClient(new Redis({ ...connection, replyMapping: 'legacy' }));
 }
 
 function adaptRedisStreamClient(redis: Redis): RedisStreamClient {
@@ -319,7 +321,8 @@ function adaptRedisStreamClient(redis: Redis): RedisStreamClient {
         streamsCommand,
         ...keysAndIds,
       );
-      if (result === null || isRedisStreamReadGroupResult(result)) return result;
+      const normalized = normalizeRedisStreamReadGroupResult(result);
+      if (normalized !== undefined) return normalized;
       throw new TypeError('Redis XREADGROUP returned an invalid response.');
     },
     xpending: async (streamKey, group, start, end, count) => {
@@ -344,15 +347,51 @@ function adaptRedisStreamClient(redis: Redis): RedisStreamClient {
   };
 }
 
+function isRedisStreamMessages(
+  value: unknown,
+): value is readonly (readonly [string, readonly string[]])[] {
+  return Array.isArray(value) &&
+    value.every((message: unknown) =>
+      Array.isArray(message) && typeof message[0] === 'string' && Array.isArray(message[1]) &&
+      message[1].every((field: unknown) => typeof field === 'string')
+    );
+}
+
 function isRedisStreamReadGroupResult(value: unknown): value is RedisStreamReadGroupResult {
   return Array.isArray(value) &&
     value.every((stream: unknown) =>
-      Array.isArray(stream) && typeof stream[0] === 'string' && Array.isArray(stream[1]) &&
-      stream[1].every((message: unknown) =>
-        Array.isArray(message) && typeof message[0] === 'string' && Array.isArray(message[1]) &&
-        message[1].every((field: unknown) => typeof field === 'string')
-      )
+      Array.isArray(stream) && typeof stream[0] === 'string' && isRedisStreamMessages(stream[1])
     );
+}
+
+/**
+ * Normalize `XREADGROUP` replies from both RESP2/legacy array form and RESP3
+ * map/plain-object form (`replyMapping: 'resp3'`).
+ */
+export function normalizeRedisStreamReadGroupResult(
+  value: unknown,
+): RedisStreamReadGroupResult | null | undefined {
+  if (value === null) return null;
+  if (isRedisStreamReadGroupResult(value)) return value;
+  if (value instanceof Map) {
+    const entries: [string, readonly (readonly [string, readonly string[]])[]][] = [];
+    for (const [streamKey, messages] of value.entries()) {
+      if (typeof streamKey !== 'string' || !isRedisStreamMessages(messages)) return undefined;
+      entries.push([streamKey, messages]);
+    }
+    return entries;
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return undefined;
+    const entries: [string, readonly (readonly [string, readonly string[]])[]][] = [];
+    for (const [streamKey, messages] of Object.entries(value)) {
+      if (!isRedisStreamMessages(messages)) return undefined;
+      entries.push([streamKey, messages]);
+    }
+    return entries;
+  }
+  return undefined;
 }
 
 function isRedisPendingMessageResult(value: unknown): value is RedisPendingMessageResult {

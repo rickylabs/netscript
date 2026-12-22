@@ -44,6 +44,7 @@ export type {
 function getRedisOptions(userOptions?: Record<string, unknown>): Record<string, unknown> {
   return {
     ...userOptions,
+    replyMapping: 'legacy',
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
     connectTimeout: 10000,

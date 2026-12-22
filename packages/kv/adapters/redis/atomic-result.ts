@@ -1,4 +1,5 @@
 /** Validate the complete Redis EXEC receipt before certifying a commit. */
+import { WatchError } from 'ioredis';
 import { KvAtomicCommitUnconfirmedError } from '../../application/errors.ts';
 
 /**
@@ -46,9 +47,11 @@ export function assertRedisAtomicResult(result: unknown, commands: number): void
  * Execute a queued `MULTI` transaction and confirm every command receipt.
  *
  * Returns `'conflict'` when Redis aborts the transaction with a `null` EXEC
- * reply, `'committed'` when every queued command receipt is confirmed, or
- * throws a payload-free `KvAtomicCommitUnconfirmedError` on rejection, command
- * failure, or malformed receipt.
+ * reply or when `ioredis` rejects with `WatchError` before sending anything
+ * after a Smart Client Handoff invalidated `WATCH`. Returns `'committed'` when
+ * every queued command receipt is confirmed, or throws a payload-free
+ * `KvAtomicCommitUnconfirmedError` on any other rejection, command failure, or
+ * malformed receipt.
  */
 export async function execRedisAtomic(
   multi: Pick<import('ioredis').ChainableCommander, 'exec'>,
@@ -57,7 +60,10 @@ export async function execRedisAtomic(
   let executed: unknown;
   try {
     executed = await multi.exec();
-  } catch {
+  } catch (error) {
+    if (error instanceof WatchError) {
+      return 'conflict';
+    }
     throw new KvAtomicCommitUnconfirmedError('execution_unconfirmed');
   }
   if (executed === null) {

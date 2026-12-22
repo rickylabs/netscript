@@ -48,6 +48,7 @@ const PREACT_IMPORT_PATTERN = /^(?:npm:\/?)?preact(?:@[^/]+)?(?:\/|$)/;
 // Preserve dynamic CommonJS requires all the way through the Nitro bundle.
 const SERVER_ONLY_PREFIXES = [
   'ioredis',
+  '@ioredis/commands',
   'redis-errors',
   'redis-parser',
   'cluster-key-slot',
