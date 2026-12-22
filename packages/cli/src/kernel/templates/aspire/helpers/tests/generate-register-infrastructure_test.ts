@@ -916,7 +916,7 @@ describe('generateRegisterInfrastructure', () => {
     assertStringIncludes(mysqlOut, 'builder.addParameter("main-runtime-password"');
     assertStringIncludes(
       mysqlOut,
-      'refExpr`mysql://netscript_app:${db_0_runtime_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db`',
+      'refExpr`mysql://netscript_app:${db_0_runtime_password}@${db_0_tcpHost}:${db_0_tcpPort}/shop-db?sslMode=required`',
     );
     assert(!mysqlOut.includes('withPgWeb'));
     assert(!mysqlOut.includes('cdc_password'));

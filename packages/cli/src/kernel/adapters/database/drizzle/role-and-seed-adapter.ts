@@ -125,7 +125,6 @@ export async function provisionScopedRoles(
             }.* TO ${userLit}@'%'`,
           ),
         );
-        await d.execute(sql.raw('FLUSH PRIVILEGES'));
       });
     } finally {
       await handle.close();

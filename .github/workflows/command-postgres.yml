@@ -2,9 +2,14 @@ name: Command PostgreSQL conformance
 on:
   pull_request:
     paths:
+      - 'packages/aspire/**'
       - 'packages/database/**'
       - 'packages/database-drizzle/**'
       - 'packages/database-drizzle-postgres/**'
+      - 'packages/database-drizzle-mysql/**'
+      - 'packages/database-drizzle-mssql/**'
+      - 'packages/database-drizzle-sqlite/**'
+      - 'packages/database-drizzle-turso/**'
       - 'packages/auth-better-auth/**'
       - 'packages/plugin/**'
       - 'packages/service/**'
@@ -12,12 +17,16 @@ on:
       - 'packages/cli/src/kernel/adapters/plugin/**'
       - 'packages/cli/src/kernel/adapters/database/drizzle/**'
       - 'packages/cli/src/kernel/application/database/**'
+      - 'packages/cli/src/kernel/templates/aspire/helpers/**'
       - 'packages/cli/src/kernel/templates/database/**'
       - 'packages/cli/src/kernel/templates/drizzle/**'
       - 'packages/cli/src/public/features/db/**'
       - 'packages/cli/src/public/features/plugins/host/plugin-db-command.ts'
       - 'packages/cli/bin/netscript.ts'
       - 'packages/cli/tests/drizzle-w6-postgres_live_test.ts'
+      - 'packages/cli/tests/drizzle-w7-cli_test.ts'
+      - 'packages/cli/e2e/src/application/gates/drizzle/**'
+      - 'packages/cli/e2e/tests/drizzle-engine-matrix_test.ts'
       - 'deno.lock'
       - 'packages/cli/src/public/infra/jsr/**'
       - 'packages/cli/tests/fixtures/install-saga-command-schema.ts'
@@ -78,3 +87,89 @@ jobs:
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
             packages/service/tests/drizzle-postgres-plugins_test.ts \
             packages/cli/tests/drizzle-w6-postgres_live_test.ts
+  drizzle-engine-matrix:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: NetScript_W7_Pass!2026
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: NetScript_W7_Pass!2026
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pNetScript_W7_Pass!2026 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: NetScript_W7_Pass!2026
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P NetScript_W7_Pass!2026 -C -Q 'SELECT 1'"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      libsql:
+        image: ghcr.io/tursodatabase/libsql-server@sha256:3254717c5453d20cde971de86c7284fc4edf12462db928192517e8cff4aad06a
+        env:
+          SQLD_NODE: primary
+        ports:
+          - 8080:8080
+    steps:
+      - uses: actions/checkout@v6
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - name: Install & verify pinned tursodb 0.8.4 sync server
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/tursodb-bin
+          curl -fsSL -o /tmp/tursodb-bin/turso.tar.xz \
+            https://github.com/tursodatabase/turso/releases/download/v0.8.4/turso_cli-x86_64-unknown-linux-gnu.tar.xz
+          echo "8d30a4eb1b9f1d674067cbc13c9f30c33b5448488f1a90e55deafb1c5525793b  /tmp/tursodb-bin/turso.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/tursodb-bin/turso.tar.xz -C /tmp/tursodb-bin --strip-components=1
+          nohup /tmp/tursodb-bin/tursodb --sync-server 127.0.0.1:8081 /tmp/tursodb-bin/remote.db </dev/null >/tmp/tursodb-sync.log 2>&1 &
+          for i in $(seq 1 30); do
+            (echo >/dev/tcp/127.0.0.1/8081) >/dev/null 2>&1 && break
+            sleep 1
+          done
+          for i in $(seq 1 30); do
+            (echo >/dev/tcp/127.0.0.1/8080) >/dev/null 2>&1 && break
+            sleep 1
+          done
+      - name: Run live 4-lane Drizzle multi-engine matrix (0 skips) & dialect package suites
+        env:
+          NETSCRIPT_MATRIX_REQUIRE_ALL: '1'
+          NETSCRIPT_TEST_POSTGRES_URL: postgresql://postgres:NetScript_W7_Pass!2026@127.0.0.1:5432/postgres
+          NETSCRIPT_TEST_MYSQL_URL: mysql://root:NetScript_W7_Pass!2026@127.0.0.1:3306/mysql?sslMode=required
+          NETSCRIPT_TEST_MSSQL_URL: Server=127.0.0.1,1433;Database=master;User Id=sa;Password=NetScript_W7_Pass!2026;Encrypt=true;TrustServerCertificate=true
+          NETSCRIPT_TEST_TURSO_SYNC_URL: http://127.0.0.1:8081
+          NETSCRIPT_TEST_TURSO_EXTERNAL_URL: http://127.0.0.1:8080
+          NETSCRIPT_TEST_LIBSQL_URL: http://127.0.0.1:8080
+        run: |
+          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+            --allow-all --unstable-kv \
+            packages/database-drizzle-sqlite/tests/ \
+            packages/database-drizzle-turso/tests/ \
+            packages/database-drizzle-mysql/tests/ \
+            packages/database-drizzle-mssql/tests/ \
+            packages/auth-better-auth/tests/better-auth-cross-dialect_live_test.ts \
+            packages/cli/e2e/tests/drizzle-engine-matrix_test.ts

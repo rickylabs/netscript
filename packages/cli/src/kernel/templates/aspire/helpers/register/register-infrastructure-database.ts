@@ -369,7 +369,7 @@ export function buildDatabaseRegistrationBlocks(
         );
       } else if (entry.Engine === 'Mysql') {
         lines.push(
-          `  const ${id}_runtime_conn = refExpr\`mysql://netscript_app:\${${id}_runtime_password}@\${${id}_tcpHost}:\${${id}_tcpPort}/${dbName}\`;`,
+          `  const ${id}_runtime_conn = refExpr\`mysql://netscript_app:\${${id}_runtime_password}@\${${id}_tcpHost}:\${${id}_tcpPort}/${dbName}?sslMode=required\`;`,
         );
       } else if (entry.Engine === 'Mssql') {
         lines.push(
