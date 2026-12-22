@@ -74,15 +74,14 @@ const summaries: Readonly<Record<ToolName, string>> = {
   list_commands:
     'List bounded CLI command descriptors and the truthful executor identity; this metadata-only tool writes no diagnostic receipt.',
   execute_command:
-    'Execute one CLI command through the three-tier allow/confirm/deny policy gate, requiring a signed approval for confirm-tier mutations, and write a resource receipt.',
+    'Execute one CLI command through the three-tier allow/confirm/deny allowlist gate, return its executor identity and sanitized bounded combined output tail, and write a resource receipt.',
   record_drift:
     'Record drift only after a fresh successful diagnostic receipt for the same resource.',
   db_inspect_spaces:
     'Inspect configured Drizzle database targets and space inventory statically without credentials.',
   db_plan:
     'Preview pending database migrations, planHash, physicalTarget, and cursor-paged SQL without mutating the database.',
-  db_check:
-    'Verify database schema, snapshot, and migration parity using a read-only check.',
+  db_check: 'Verify database schema, snapshot, and migration parity using a read-only check.',
   db_export_ddl:
     'Export sanitized workspace migration DDL with cursor pagination and untrusted-data delimiting.',
   db_generate:

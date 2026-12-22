@@ -69,7 +69,8 @@ Deno.test('formatDbOperationLabel obeys exact 5-branch precedence without bare d
       name: 'pg.query',
       attributes: {
         'db.operation.name': 'SELECT',
-        'db.statement': `SELECT "id" FROM "users" WHERE email = 'alice@example.com' AND age > 21 LIMIT 10`,
+        'db.statement':
+          `SELECT "id" FROM "users" WHERE email = 'alice@example.com' AND age > 21 LIMIT 10`,
       },
     })),
     'SELECT "id" FROM "users" WHERE email = ? AND age > ? LIMIT ?',

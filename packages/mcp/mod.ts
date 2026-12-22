@@ -144,6 +144,7 @@ export type {
   DbBottleneckRecommendation,
   DbBottleneckRecommendationKind,
   DbRuntimeMetricsSummary,
+  DbTelemetrySpanLike,
 } from './src/domain/db/db-bottleneck-remediation.ts';
 export { formatDbOperationLabel } from './src/application/telemetry-aggregation.ts';
 export {

@@ -56,6 +56,14 @@ export function assertValidSpaceId(space: string): string {
   return space;
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /** Validate a relative file path inside a staging or destination directory. */
 export function assertSafeRelativeFilePath(relPath: string): void {
   if (
@@ -64,7 +72,7 @@ export function assertSafeRelativeFilePath(relPath: string): void {
     relPath.includes('\\') ||
     relPath.startsWith('/') ||
     /^[a-zA-Z]:/.test(relPath) ||
-    /[\x00-\x1f\x7f]/.test(relPath)
+    hasControlChar(relPath)
   ) {
     throw new ConfinedPullError(
       'untrusted_path_override',
@@ -263,7 +271,9 @@ export class ConfinedPullStager {
     readonly stageDir: string;
     readonly metaPath: string;
   }> {
-    const id = assertValidStageId(stageId ?? `pull_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`);
+    const id = assertValidStageId(
+      stageId ?? `pull_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`,
+    );
     const { scratchRoot } = await this.#realRoots();
     await Deno.mkdir(scratchRoot, { recursive: true });
     const realScratch = await Deno.realPath(scratchRoot);

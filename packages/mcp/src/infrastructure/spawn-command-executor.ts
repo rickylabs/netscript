@@ -174,7 +174,10 @@ export class SpawnCommandExecutor implements CommandExecutorPort {
       stderr: 'piped',
     }).spawn();
     const collector = new BoundedBufferCollector(this.#maxCaptureBytes);
-    const readers = Promise.all([collect(child.stdout, collector), collect(child.stderr, collector)]);
+    const readers = Promise.all([
+      collect(child.stdout, collector),
+      collect(child.stderr, collector),
+    ]);
     let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<undefined>((resolve) => {

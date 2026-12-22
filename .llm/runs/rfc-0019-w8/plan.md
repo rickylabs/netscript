@@ -284,7 +284,7 @@
 ## 6. JSR Readiness Rubric (`jsr-audit`)
 
 Applied to `@netscript/mcp` across all 4 entrypoints (`./mod.ts`, `./cli.ts`, `./docs.ts`, `./openapi-projection.ts`):
-- **Metadata:** `@netscript/mcp@0.0.12`, 4 entrypoints, description 92 chars (`<= 250`).
+- **Metadata:** `@netscript/mcp@0.0.12`, 4 entrypoints, description 93 chars (`<= 250`).
 - **No slow types:** Every new export carries explicit TypeScript type annotations (`isolatedDeclarations`-safe).
 - **Zero `private-type-ref` & complete JSDoc:** Every referenced type (`CommandPolicyTier`, `CommandPolicyArgMatcher`, `CommandApprovalBinding`, `SignedCommandApproval`, `ApprovalVerificationResult`, `CommandApprovalNonceStore`, `MemoryApprovalNonceStore`, `UntrustedDbText`, `DbControlPlanePort`, `DbMetricsSnapshotPort`, `DbRuntimeMetricSample`, `DbRuntimeMetricsSummary`, `DbBottleneckRecommendation`, etc.) exported publicly from `mod.ts` (and re-exported by `cli.ts`) with full JSDoc.
 - **Clean file list & ESM-only:** Zero new dependencies, zero `drizzle-kit`/`drizzle-orm`, zero `with { type: 'text'|'json' }` in published source, zero top-level `fromFileUrl`, zero self-referential `@netscript/mcp/*` imports.

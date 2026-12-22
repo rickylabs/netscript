@@ -22,11 +22,17 @@ import type {
 
 /** Audited summary of a verified human approval attached to a mutating execution. */
 export interface VerifiedApprovalAudit {
+  /** Principal identifier authorized by the approval. */
   readonly principal: string;
+  /** Credential-free physical database target fingerprint. */
   readonly physicalTarget: string;
+  /** Server-bound deployment environment name. */
   readonly environment: string;
+  /** Artifact category bound into the verified approval. */
   readonly artifactKind: CommandApprovalArtifactKind;
+  /** Lowercase SHA-256 hex digest of the verified artifact. */
   readonly artifactHash: string;
+  /** Consumed single-use approval nonce. */
   readonly nonce: string;
 }
 
@@ -163,8 +169,11 @@ function findRuleByName(policy: CommandPolicy, name: string): readonly string[] 
 
 /** Single shared policy & cryptographic approval enforcement boundary for `execute_command` and named DB tools. */
 export class DbPolicyBoundary {
+  /** Effective three-tier command policy enforced by this boundary. */
   readonly policy: CommandPolicy;
+  /** Server-bound deployment environment name used in approval verification. */
   readonly environment: string;
+  /** Single-use nonce store shared across all tools bound to this boundary. */
   readonly nonceStore: CommandApprovalNonceStore;
   readonly #approvalSecret?: string;
   readonly #allowedPrincipals?: readonly string[];

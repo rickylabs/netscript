@@ -22,21 +22,40 @@ export interface SanitizedTailResult {
   readonly truncated: boolean;
 }
 
-const URI_CREDENTIALS_RE =
-  /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'`<>]+(?::[^\s/@"'`<>]*)?)@/gi;
+const URI_CREDENTIALS_RE = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'`<>]+(?::[^\s/@"'`<>]*)?)@/gi;
 const QUERY_SECRET_RE =
   /([?&](?:authToken|auth_token|password|pwd|pass|token|secret|api_key|apikey|access_token|sas|sig|key)=)([^&\s"'`<>]+)/gi;
 const KV_SECRET_RE =
   /\b(Password|Pwd|AccessToken|AccountKey|SharedAccessKey|AuthToken|Secret|ApiKey|NETSCRIPT_MCP_APPROVAL_SECRET)\s*=\s*([^;\s"'`<>]+)/gi;
 const BEARER_TOKEN_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi;
 const JWT_TOKEN_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
-const API_KEY_PREFIX_RE = /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/g;
+const API_KEY_PREFIX_RE =
+  /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/g;
 const PG_DETAIL_KEY_RE = /\bDETAIL:\s+Key\s+\([^)]+\)=\([^)]*\)/gi;
 const PG_DETAIL_ROW_RE = /\bDETAIL:\s+Failing row contains\s+\([^)]*\)/gi;
 
-const ANSI_ESCAPE_RE = /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+const ESC = String.fromCharCode(0x1b);
+const BEL = String.fromCharCode(0x07);
+const ANSI_ESCAPE_RE = new RegExp(
+  `${ESC}(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\))`,
+  'g',
+);
 const BIDI_CONTROL_RE = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
-const DISALLOWED_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g;
+
+function stripDisallowedControls(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (
+      (code <= 0x1f && code !== 0x09 && code !== 0x0a) ||
+      (code >= 0x7f && code <= 0x9f)
+    ) {
+      continue;
+    }
+    out += text[i]!;
+  }
+  return out;
+}
 
 const TRIVIAL_SELECT_ONE_RE = /^SELECT\s+1\s*;?$/i;
 const DOLLAR_QUOTED_RE = /\$[a-zA-Z0-9_]*\$[\s\S]*?\$[a-zA-Z0-9_]*\$/g;
@@ -75,10 +94,11 @@ export function sanitizeDbDiagnostics(raw: string): string {
  */
 export function sanitizeReviewableArtifact(raw: string): string {
   const scrubbed = sanitizeDbDiagnostics(raw).replace(/\r\n/g, '\n');
-  return scrubbed
-    .replace(ANSI_ESCAPE_RE, '')
-    .replace(BIDI_CONTROL_RE, '')
-    .replace(DISALLOWED_CONTROL_RE, '');
+  return stripDisallowedControls(
+    scrubbed
+      .replace(ANSI_ESCAPE_RE, '')
+      .replace(BIDI_CONTROL_RE, ''),
+  );
 }
 
 /**

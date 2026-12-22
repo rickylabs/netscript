@@ -3,10 +3,7 @@ import { isRecord } from '../../domain/schema.ts';
 import type { ToolExecutionResult, ToolFailure, ToolFlow } from '../../domain/tool-types.ts';
 import type { DbControlPlanePort } from '../../ports/db-control-plane-port.ts';
 import { ConfinedPullError } from '../../infrastructure/db/confined-pull-stager.ts';
-import {
-  type DbPolicyBoundary,
-  parseSignedApprovalInput,
-} from './db-policy-boundary.ts';
+import { type DbPolicyBoundary, parseSignedApprovalInput } from './db-policy-boundary.ts';
 import { paginateUntrustedDbText } from './db-read-flows.ts';
 
 function readOptionalString(input: unknown, key: string): string | undefined {

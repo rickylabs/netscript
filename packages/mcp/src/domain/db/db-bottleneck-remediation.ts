@@ -1,5 +1,17 @@
-import type { TelemetrySpan } from '@netscript/telemetry/query';
-import type { DbRuntimeMetricSample } from '../../ports/db-metrics-snapshot-port.ts';
+import type { DbRuntimeMetricsSummary } from './db-runtime-metrics.ts';
+export { type DbRuntimeMetricsSummary, summarizeDbRuntimeMetrics } from './db-runtime-metrics.ts';
+
+/** Minimal span shape inspected by database bottleneck labeling and remediation detectors. */
+export interface DbTelemetrySpanLike {
+  /** Span name used as the final fallback label. */
+  readonly name: string;
+  /** Trace identifier used to detect repeated query bursts. */
+  readonly traceId: string;
+  /** OpenTelemetry status code (`2` indicates error). */
+  readonly statusCode: number;
+  /** OpenTelemetry and NetScript span attributes. */
+  readonly attributes: Readonly<Record<string, unknown>>;
+}
 
 /** Stable Drizzle bottleneck recommendation categories. */
 export type DbBottleneckRecommendationKind =
@@ -25,34 +37,17 @@ export interface DbBottleneckRecommendation {
   readonly operation?: string;
 }
 
-/** Aggregated runtime database meter summary (fields omitted when no samples exist). */
-export interface DbRuntimeMetricsSummary {
-  /** Total number of matching database metric observations. */
-  readonly sampleCount: number;
-  /** Maximum observed `db.client.connection.count` value. */
-  readonly poolConnectionsMax?: number;
-  /** Maximum observed `db.client.connection.pending_requests` value. */
-  readonly poolPendingMax?: number;
-  /** Nearest-rank p95 of `db.client.connection.use_time` normalized to milliseconds. */
-  readonly poolUseTimeMsP95?: number;
-  /** Nearest-rank p95 of `db.client.connection.wait_time` normalized to milliseconds. */
-  readonly poolWaitMsP95?: number;
-  /** Nearest-rank p95 of `netscript.db.cdc.lag_ms` in milliseconds. */
-  readonly cdcWalLagMsP95?: number;
-  /** Maximum observed `netscript.db.cdc.lag_ms` in milliseconds. */
-  readonly cdcWalLagMsMax?: number;
-  /** Maximum observed `netscript.db.lock.wait_ms` normalized to milliseconds. */
-  readonly lockWaitMsMax?: number;
-  /** Maximum observed `netscript.db.batch.size`. */
-  readonly batchSizeMax?: number;
-}
-
 /** Minimal grouped operation shape consumed by remediation detectors. */
 export interface BottleneckOperationSnapshot {
+  /** Normalized database or KV operation label. */
   readonly operation: string;
+  /** Completed span count in the window. */
   readonly count: number;
+  /** Sum of completed durations in milliseconds. */
   readonly totalDurationMs: number;
+  /** Nearest-rank p95 latency in milliseconds. */
   readonly p95DurationMs: number;
+  /** Count of error spans recorded for this operation. */
   readonly errorCount: number;
 }
 
@@ -68,90 +63,19 @@ const RQB_HINT_RE = /\b(?:db\.query\.|rqb\b|with:)/i;
 const N_PLUS_ONE_THRESHOLD = 10;
 const SLOW_RQB_P95_MS = 100;
 
-function nearestRank(values: readonly number[], percentile: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.max(0, Math.ceil(percentile * sorted.length) - 1)] ?? 0;
-}
-
-function toMilliseconds(sample: DbRuntimeMetricSample, defaultUnit: 's' | 'ms'): number {
-  const unit = sample.unit ?? defaultUnit;
-  return unit === 's' ? sample.value * 1_000 : sample.value;
-}
-
-function attributeString(span: TelemetrySpan, key: string): string | undefined {
+function attributeString(span: DbTelemetrySpanLike, key: string): string | undefined {
   const value = span.attributes[key];
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
-/** Summarize real OTel/NetScript database runtime meter samples without fabricating missing instruments. */
-export function summarizeDbRuntimeMetrics(
-  samples: readonly DbRuntimeMetricSample[],
-): DbRuntimeMetricsSummary | undefined {
-  if (samples.length === 0) return undefined;
-
-  const connCounts: number[] = [];
-  const pendingCounts: number[] = [];
-  const useTimeMs: number[] = [];
-  const waitTimeMs: number[] = [];
-  const cdcLagMs: number[] = [];
-  const lockWaitMs: number[] = [];
-  const batchSizes: number[] = [];
-
-  for (const sample of samples) {
-    if (!Number.isFinite(sample.value)) continue;
-    switch (sample.name) {
-      case 'db.client.connection.count':
-        connCounts.push(sample.value);
-        break;
-      case 'db.client.connection.pending_requests':
-        pendingCounts.push(sample.value);
-        break;
-      case 'db.client.connection.use_time':
-        useTimeMs.push(toMilliseconds(sample, 's'));
-        break;
-      case 'db.client.connection.wait_time':
-        waitTimeMs.push(toMilliseconds(sample, 's'));
-        break;
-      case 'netscript.db.cdc.lag_ms':
-        cdcLagMs.push(toMilliseconds(sample, 'ms'));
-        break;
-      case 'netscript.db.lock.wait_ms':
-        lockWaitMs.push(toMilliseconds(sample, 'ms'));
-        break;
-      case 'netscript.db.batch.size':
-        batchSizes.push(sample.value);
-        break;
-      default:
-        break;
-    }
-  }
-
-  return {
-    sampleCount: samples.length,
-    ...(connCounts.length > 0 ? { poolConnectionsMax: Math.max(...connCounts) } : {}),
-    ...(pendingCounts.length > 0 ? { poolPendingMax: Math.max(...pendingCounts) } : {}),
-    ...(useTimeMs.length > 0 ? { poolUseTimeMsP95: nearestRank(useTimeMs, 0.95) } : {}),
-    ...(waitTimeMs.length > 0 ? { poolWaitMsP95: nearestRank(waitTimeMs, 0.95) } : {}),
-    ...(cdcLagMs.length > 0
-      ? {
-        cdcWalLagMsP95: nearestRank(cdcLagMs, 0.95),
-        cdcWalLagMsMax: Math.max(...cdcLagMs),
-      }
-      : {}),
-    ...(lockWaitMs.length > 0 ? { lockWaitMsMax: Math.max(...lockWaitMs) } : {}),
-    ...(batchSizes.length > 0 ? { batchSizeMax: Math.max(...batchSizes) } : {}),
-  };
-}
-
-function isSelectSpan(span: TelemetrySpan, label: string): boolean {
+function isSelectSpan(span: DbTelemetrySpanLike, label: string): boolean {
   const op = attributeString(span, 'db.operation.name')?.toUpperCase();
   if (op === 'SELECT') return true;
   const withoutSpace = label.replace(/^\[[^\]]+\]\s+/, '').trim().toUpperCase();
   return withoutSpace.startsWith('SELECT ');
 }
 
-function isRqbSpan(span: TelemetrySpan, label: string): boolean {
+function isRqbSpan(span: DbTelemetrySpanLike, label: string): boolean {
   if (attributeString(span, 'netscript.db.query_mode')?.toLowerCase() === 'rqb') return true;
   const summary = attributeString(span, 'db.query.summary') ?? '';
   return RQB_HINT_RE.test(summary) || RQB_HINT_RE.test(span.name) || RQB_HINT_RE.test(label);
@@ -159,8 +83,8 @@ function isRqbSpan(span: TelemetrySpan, label: string): boolean {
 
 /** Detect Drizzle-native bottleneck patterns from spans and optional runtime meter metrics. */
 export function detectDbBottleneckRecommendations(input: {
-  readonly spans: readonly TelemetrySpan[];
-  readonly labelsBySpan: ReadonlyMap<TelemetrySpan, string>;
+  readonly spans: readonly DbTelemetrySpanLike[];
+  readonly labelsBySpan: ReadonlyMap<DbTelemetrySpanLike, string>;
   readonly operations: readonly BottleneckOperationSnapshot[];
   readonly metrics?: DbRuntimeMetricsSummary;
 }): readonly DbBottleneckRecommendation[] {
@@ -219,7 +143,8 @@ export function detectDbBottleneckRecommendations(input: {
 
   // 3. Pool exhaustion detector (span errors AND/OR meter samples).
   const poolErrorSpans = input.spans.filter(
-    (span) => span.statusCode === 2 && POOL_ERROR_TYPES.has(attributeString(span, 'error.type') ?? ''),
+    (span) =>
+      span.statusCode === 2 && POOL_ERROR_TYPES.has(attributeString(span, 'error.type') ?? ''),
   );
   const poolMetricTrigger = input.metrics !== undefined && (
     (input.metrics.poolPendingMax ?? 0) > 0 ||
@@ -239,7 +164,11 @@ export function detectDbBottleneckRecommendations(input: {
         : 'warn',
       signalSource,
       summary: poolMetricTrigger
-        ? `Connection pool contention detected (pending max=${input.metrics?.poolPendingMax ?? 0}, use_time p95=${Math.round(input.metrics?.poolUseTimeMsP95 ?? 0)} ms, pool errors=${poolErrorSpans.length}).`
+        ? `Connection pool contention detected (pending max=${
+          input.metrics?.poolPendingMax ?? 0
+        }, use_time p95=${
+          Math.round(input.metrics?.poolUseTimeMsP95 ?? 0)
+        } ms, pool errors=${poolErrorSpans.length}).`
         : `Observed ${poolErrorSpans.length} database connection pool timeout/unavailable error span(s).`,
       advice:
         'Keep db.transaction() blocks short, move HTTP/queue/external I/O outside database transactions, and review target PoolSize configuration.',
@@ -248,7 +177,8 @@ export function detectDbBottleneckRecommendations(input: {
 
   // 4. Lock wait / deadlock detector (span errors AND/OR lock wait meter).
   const lockErrorSpans = input.spans.filter(
-    (span) => span.statusCode === 2 && LOCK_ERROR_TYPES.has(attributeString(span, 'error.type') ?? ''),
+    (span) =>
+      span.statusCode === 2 && LOCK_ERROR_TYPES.has(attributeString(span, 'error.type') ?? ''),
   );
   const lockMetricTrigger = (input.metrics?.lockWaitMsMax ?? 0) >= 100;
   if (lockErrorSpans.length > 0 || lockMetricTrigger) {
@@ -262,7 +192,9 @@ export function detectDbBottleneckRecommendations(input: {
       severity: lockErrorSpans.length > 0 ? 'fail' : 'warn',
       signalSource,
       summary: lockMetricTrigger
-        ? `Database lock contention observed (max lock wait=${Math.round(input.metrics?.lockWaitMsMax ?? 0)} ms, deadlock/serialization errors=${lockErrorSpans.length}).`
+        ? `Database lock contention observed (max lock wait=${
+          Math.round(input.metrics?.lockWaitMsMax ?? 0)
+        } ms, deadlock/serialization errors=${lockErrorSpans.length}).`
         : `Observed ${lockErrorSpans.length} deadlock or serialization-failure error span(s).`,
       advice:
         'Acquire row locks in a consistent key order, use FOR UPDATE SKIP LOCKED on Postgres/MySQL (or lease columns on SQLite/Turso), and shorten transaction critical sections.',
@@ -277,8 +209,9 @@ export function detectDbBottleneckRecommendations(input: {
       kind: 'cdc_wal_lag',
       severity: cdcMax >= 5_000 ? 'fail' : 'warn',
       signalSource: 'metrics',
-      summary:
-        `PostgreSQL logical replication CDC lag elevated (p95=${Math.round(cdcP95)} ms, max=${Math.round(cdcMax)} ms).`,
+      summary: `PostgreSQL logical replication CDC lag elevated (p95=${
+        Math.round(cdcP95)
+      } ms, max=${Math.round(cdcMax)} ms).`,
       advice:
         'Run `netscript db doctor`, inspect PostgreSQL logical replication slot backlog, and verify @netscript/plugin-streams consumer throughput.',
     });

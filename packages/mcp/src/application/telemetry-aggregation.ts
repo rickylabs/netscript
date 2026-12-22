@@ -20,6 +20,7 @@ import {
   type TelemetryDomain,
 } from '../domain/telemetry/telemetry-summaries.ts';
 import {
+  type DbTelemetrySpanLike,
   detectDbBottleneckRecommendations,
   summarizeDbRuntimeMetrics,
 } from '../domain/db/db-bottleneck-remediation.ts';
@@ -411,7 +412,7 @@ function isDbSpan(span: TelemetrySpan): boolean {
  * 4. sanitized `db.statement`
  * 5. `span.name`
  */
-export function formatDbOperationLabel(span: TelemetrySpan): string {
+export function formatDbOperationLabel(span: DbTelemetrySpanLike): string {
   const kv = nonEmptyAttr(span, KVAttributes.KV_OPERATION);
   const summary = nonEmptyAttr(span, DB_QUERY_SUMMARY);
   const space = nonEmptyAttr(span, DB_SPACE);
@@ -434,7 +435,7 @@ export function formatDbOperationLabel(span: TelemetrySpan): string {
     ? normalized
     : `${normalized.slice(0, MAX_DB_LABEL_LENGTH - 1)}…`;
 }
-function nonEmptyAttr(span: TelemetrySpan, key: string): string | undefined {
+function nonEmptyAttr(span: DbTelemetrySpanLike, key: string): string | undefined {
   const value = span.attributes[key];
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();

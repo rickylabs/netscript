@@ -16,11 +16,19 @@ import type {
   DbPlanSnapshot,
   DbPullInstallResult,
   DbPullStageSnapshot,
-  DbSpaceSummary,
   DbTargetSummary,
 } from '../../ports/db-control-plane-port.ts';
 import { SpawnCommandExecutor } from '../spawn-command-executor.ts';
 import { assertValidSpaceId, ConfinedPullStager } from './confined-pull-stager.ts';
+import {
+  deriveWorkspaceCommandArgsArtifact,
+  exportWorkspaceDdl,
+  extractOptionValue,
+  inspectWorkspaceSpaces,
+  parseJsonObjectFromOutput,
+  readTextIfExists,
+  resolveWorkspaceTargetSummary,
+} from './workspace-db-inventory.ts';
 
 /** Options for constructing `WorkspaceDbControlPlane`. */
 export interface WorkspaceDbControlPlaneOptions {
@@ -30,99 +38,6 @@ export interface WorkspaceDbControlPlaneOptions {
   readonly cliIdentity?: CliExecutionIdentity;
   /** Optional injected high-capacity command executor for tests or custom hosts. */
   readonly executor?: CommandExecutorPort;
-}
-
-interface RawAppsettings {
-  readonly NetScript?: {
-    readonly PrimaryDatabase?: string;
-    readonly Databases?: Record<
-      string,
-      {
-        readonly Name?: string;
-        readonly Driver?: string;
-        readonly Engine?: string;
-        readonly RoleScoped?: boolean;
-      }
-    >;
-  };
-}
-
-async function readTextIfExists(path: string): Promise<string | undefined> {
-  try {
-    return await Deno.readTextFile(path);
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return undefined;
-    throw error;
-  }
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function parseJsonObjectFromOutput(raw: string): Record<string, unknown> {
-  const trimmed = raw.trim();
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (lastBrace >= 0) {
-    for (let idx = trimmed.indexOf('{'); idx >= 0 && idx < lastBrace; idx = trimmed.indexOf('{', idx + 1)) {
-      try {
-        const parsed: unknown = JSON.parse(trimmed.slice(idx, lastBrace + 1));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          return parsed as Record<string, unknown>;
-        }
-      } catch {
-        // try next opening brace
-      }
-    }
-  }
-  throw new Error(`Expected JSON control-plane payload from CLI; received: ${sanitizeDbDiagnostics(trimmed.slice(0, 240))}`);
-}
-
-function extractOptionValue(args: readonly string[], names: readonly string[]): string | undefined {
-  for (let i = 0; i < args.length; i += 1) {
-    const token = args[i]!;
-    if (names.includes(token)) return args[i + 1];
-    for (const name of names) {
-      if (token.startsWith(`${name}=`)) return token.slice(name.length + 1);
-    }
-  }
-  return undefined;
-}
-
-async function readSpaceInventory(spacesRoot: string): Promise<readonly DbSpaceSummary[]> {
-  if (!(await pathExists(spacesRoot))) return [];
-  const names: string[] = [];
-  for await (const entry of Deno.readDir(spacesRoot)) {
-    if (entry.isDirectory) names.push(entry.name);
-  }
-  names.sort((a, b) => a.localeCompare(b));
-
-  const summaries: DbSpaceSummary[] = [];
-  for (const id of names) {
-    const dir = join(spacesRoot, id);
-    const migDir = join(dir, 'migrations');
-    let migrationCount = 0;
-    if (await pathExists(migDir)) {
-      for await (const entry of Deno.readDir(migDir)) {
-        if (entry.isDirectory && (await pathExists(join(migDir, entry.name, 'migration.sql')))) {
-          migrationCount += 1;
-        }
-      }
-    }
-    summaries.push({
-      id,
-      hasSchema: await pathExists(join(dir, 'schema.ts')),
-      hasSnapshot: await pathExists(join(dir, 'snapshot.json')),
-      hasMigrationsModule: await pathExists(join(dir, 'migrations.generated.ts')),
-      migrationCount,
-    });
-  }
-  return summaries;
 }
 
 /** Workspace-backed `DbControlPlanePort` using static file inspection, 1 MiB CLI calls, and confined staging. */
@@ -159,52 +74,8 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     }
   }
 
-  async #resolveTargetSummary(requestedTarget?: string): Promise<DbTargetSummary> {
-    const targets = await this.inspectSpaces(
-      requestedTarget ? { target: requestedTarget } : undefined,
-    );
-    const first = targets[0];
-    if (!first) {
-      return {
-        configKey: requestedTarget ?? 'main',
-        name: requestedTarget ?? 'main',
-        driver: 'drizzle',
-        engine: 'postgres',
-        physicalTarget: `postgres://${requestedTarget ?? 'main'}`,
-        roleScoped: false,
-        spaces: [],
-      };
-    }
-    return first;
-  }
-
   async inspectSpaces(input?: { readonly target?: string }): Promise<readonly DbTargetSummary[]> {
-    const root = await this.#realRoot();
-    const rawSettings = await readTextIfExists(join(root, 'appsettings.json'));
-    const parsed = rawSettings ? (JSON.parse(rawSettings) as RawAppsettings) : {};
-    const databases = parsed.NetScript?.Databases ?? {};
-    const entries = Object.entries(databases);
-    const filtered = input?.target
-      ? entries.filter(([key, value]) => key === input.target || value?.Name === input.target)
-      : entries;
-
-    const results: DbTargetSummary[] = [];
-    for (const [configKey, cfg] of filtered) {
-      const engine = (cfg?.Engine ?? 'postgres').toLowerCase();
-      const driver = (cfg?.Driver ?? 'prisma').toLowerCase();
-      const spacesRoot = join(root, 'database', engine, 'spaces');
-      const spaces = await readSpaceInventory(spacesRoot);
-      results.push({
-        configKey,
-        name: cfg?.Name ?? configKey,
-        driver,
-        engine,
-        physicalTarget: `${engine}://${configKey}`,
-        roleScoped: cfg?.RoleScoped === true,
-        spaces,
-      });
-    }
-    return results;
+    return await inspectWorkspaceSpaces(await this.#realRoot(), input?.target);
   }
 
   async plan(input?: { readonly target?: string }): Promise<DbPlanSnapshot> {
@@ -220,15 +91,17 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
       throw new Error(sanitizeDbDiagnostics(result.outputTail || 'db plan failed'));
     }
     const envelope = parseJsonObjectFromOutput(result.outputTail);
-    const data = (envelope.data && typeof envelope.data === 'object'
-      ? envelope.data
-      : envelope) as Record<string, unknown>;
+    const data =
+      (envelope.data && typeof envelope.data === 'object' ? envelope.data : envelope) as Record<
+        string,
+        unknown
+      >;
     const target = typeof envelope.target === 'string'
       ? envelope.target
       : (typeof data.target === 'string' ? data.target : input?.target ?? 'main');
     const physicalTarget = typeof data.physicalTarget === 'string'
       ? data.physicalTarget
-      : (await this.#resolveTargetSummary(target)).physicalTarget;
+      : (await resolveWorkspaceTargetSummary(root, target)).physicalTarget;
     const planHash = typeof data.digest === 'string' ? data.digest : await sha256Hex('');
     const baselineDigest = typeof data.baselineDigest === 'string' ? data.baselineDigest : '';
     const spaceIds = Array.isArray(data.spaceIds)
@@ -260,10 +133,9 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
         statementCount: sqlText.split(';').map((s) => s.trim()).filter(Boolean).length,
       };
     });
-    const sqlBlocks = migrations.map((m) => {
-      const text = sqlById.get(m.id)?.sql ?? '';
-      return `-- space: ${m.spaceId} | migration: ${m.id}\n${text}`;
-    });
+    const sqlBlocks = migrations.map((m) =>
+      `-- space: ${m.spaceId} | migration: ${m.id}\n${sqlById.get(m.id)?.sql ?? ''}`
+    );
     return {
       target,
       physicalTarget,
@@ -284,12 +156,14 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
       args,
       env: { NETSCRIPT_DB_GOVERNED_POLICY: '1' },
     });
-    const summaryTarget = await this.#resolveTargetSummary(input?.target);
+    const summaryTarget = await resolveWorkspaceTargetSummary(root, input?.target);
     try {
       const envelope = parseJsonObjectFromOutput(result.outputTail);
-      const data = (envelope.data && typeof envelope.data === 'object'
-        ? envelope.data
-        : envelope) as Record<string, unknown>;
+      const data =
+        (envelope.data && typeof envelope.data === 'object' ? envelope.data : envelope) as Record<
+          string,
+          unknown
+        >;
       const ok = envelope.ok === true || (result.exitCode === 0 && data.ok !== false);
       const physicalTarget = typeof data.physicalTarget === 'string'
         ? data.physicalTarget
@@ -322,39 +196,7 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     readonly target?: string;
     readonly space?: string;
   }): Promise<DbExportDdlSnapshot> {
-    const root = await this.#realRoot();
-    const summary = await this.#resolveTargetSummary(input?.target);
-    const spacesRoot = join(root, 'database', summary.engine, 'spaces');
-    const selectedSpaces = input?.space
-      ? [assertValidSpaceId(input.space)]
-      : summary.spaces.map((s) => s.id);
-    const blocks: string[] = [];
-    const includedSpaces: string[] = [];
-    for (const spaceId of selectedSpaces) {
-      const migDir = join(spacesRoot, spaceId, 'migrations');
-      if (!(await pathExists(migDir))) continue;
-      const migNames: string[] = [];
-      for await (const entry of Deno.readDir(migDir)) {
-        if (entry.isDirectory) migNames.push(entry.name);
-      }
-      migNames.sort((a, b) => a.localeCompare(b));
-      let hadSql = false;
-      for (const migId of migNames) {
-        const sql = await readTextIfExists(join(migDir, migId, 'migration.sql'));
-        if (sql === undefined) continue;
-        hadSql = true;
-        blocks.push(`-- space: ${spaceId} | migration: ${migId}\n${sql.trim()}`);
-      }
-      if (hadSql) includedSpaces.push(spaceId);
-    }
-    const ddlText = blocks.join('\n\n');
-    return {
-      target: summary.configKey,
-      physicalTarget: summary.physicalTarget,
-      spaceIds: includedSpaces,
-      ddlHash: await sha256Hex(ddlText),
-      ddlText,
-    };
+    return await exportWorkspaceDdl(await this.#realRoot(), input);
   }
 
   async prepareGenerate(input: {
@@ -363,25 +205,24 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     readonly argsDigest: string;
   }): Promise<DbCommandArtifactContext> {
     const root = await this.#realRoot();
-    const summary = await this.#resolveTargetSummary(input.target);
+    const summary = await resolveWorkspaceTargetSummary(root, input.target);
     const spaceId = summary.spaces[0]?.id ?? 'app';
     const spaceDir = join(root, 'database', summary.engine, 'spaces', spaceId);
     const schemaSrc = (await readTextIfExists(join(spaceDir, 'schema.ts'))) ?? '';
     const migSrc = (await readTextIfExists(join(spaceDir, 'migrations.generated.ts'))) ?? '';
-    const artifactHash = await sha256Hex(
-      JSON.stringify([
-        'db-generate-v1',
-        summary.physicalTarget,
-        spaceId,
-        await sha256Hex(schemaSrc),
-        await sha256Hex(migSrc),
-        input.argsDigest,
-      ]),
-    );
     return {
       physicalTarget: summary.physicalTarget,
       artifactKind: 'commandArgsHash',
-      artifactHash,
+      artifactHash: await sha256Hex(
+        JSON.stringify([
+          'db-generate-v1',
+          summary.physicalTarget,
+          spaceId,
+          await sha256Hex(schemaSrc),
+          await sha256Hex(migSrc),
+          input.argsDigest,
+        ]),
+      ),
     };
   }
 
@@ -391,17 +232,14 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     readonly expectedTarget: string;
   }): Promise<DbGenerateResult> {
     const root = await this.#realRoot();
-    const summary = await this.#resolveTargetSummary(input.target);
+    const summary = await resolveWorkspaceTargetSummary(root, input.target);
     const args = ['--mode', 'direct', '--project-root', root, '--json'];
     if (input.target) args.push('--db', input.target);
     if (input.name) args.push('--name', input.name);
     const result = await this.#executor.execute({
       path: ['db', 'generate'],
       args,
-      env: {
-        NETSCRIPT_DB_GOVERNED_POLICY: '1',
-        NETSCRIPT_DB_GOVERNED_APPROVED: '1',
-      },
+      env: { NETSCRIPT_DB_GOVERNED_POLICY: '1', NETSCRIPT_DB_GOVERNED_APPROVED: '1' },
     });
     return {
       target: summary.configKey,
@@ -420,7 +258,7 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     readonly expectedTarget: string;
   }): Promise<DbMigrateResult> {
     const root = await this.#realRoot();
-    const summary = await this.#resolveTargetSummary(input.target);
+    const summary = await resolveWorkspaceTargetSummary(root, input.target);
     const args = [
       '--mode',
       'direct',
@@ -436,20 +274,20 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     const result = await this.#executor.execute({
       path: ['db', 'migrate'],
       args,
-      env: {
-        NETSCRIPT_DB_GOVERNED_POLICY: '1',
-        NETSCRIPT_DB_GOVERNED_APPROVED: '1',
-      },
+      env: { NETSCRIPT_DB_GOVERNED_POLICY: '1', NETSCRIPT_DB_GOVERNED_APPROVED: '1' },
     });
     let appliedCount = 0;
     try {
       const envelope = parseJsonObjectFromOutput(result.outputTail);
-      const data = (envelope.data && typeof envelope.data === 'object'
-        ? envelope.data
-        : envelope) as Record<string, unknown>;
-      const receipt = (data.receipt && typeof data.receipt === 'object'
-        ? data.receipt
-        : undefined) as Record<string, unknown> | undefined;
+      const data =
+        (envelope.data && typeof envelope.data === 'object' ? envelope.data : envelope) as Record<
+          string,
+          unknown
+        >;
+      const receipt =
+        (data.receipt && typeof data.receipt === 'object' ? data.receipt : undefined) as
+          | Record<string, unknown>
+          | undefined;
       if (Array.isArray(receipt?.applied)) appliedCount = receipt.applied.length;
     } catch { /* fallback count 0 */ }
     return {
@@ -471,7 +309,7 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     readonly stageId?: string;
   }): Promise<DbPullStageSnapshot> {
     const root = await this.#realRoot();
-    const summary = await this.#resolveTargetSummary(input.target);
+    const summary = await resolveWorkspaceTargetSummary(root, input.target);
     const space = assertValidSpaceId(input.space ?? summary.spaces[0]?.id ?? 'app');
     const prepared = await this.#stager.prepareStageDir(input.stageId);
     const args = [
@@ -498,9 +336,11 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     let physicalTarget = summary.physicalTarget;
     try {
       const envelope = parseJsonObjectFromOutput(result.outputTail);
-      const data = (envelope.data && typeof envelope.data === 'object'
-        ? envelope.data
-        : envelope) as Record<string, unknown>;
+      const data =
+        (envelope.data && typeof envelope.data === 'object' ? envelope.data : envelope) as Record<
+          string,
+          unknown
+        >;
       if (typeof data.physicalTarget === 'string') physicalTarget = data.physicalTarget;
     } catch { /* fallback to summary physicalTarget */ }
     return await this.#stager.finalizeStage({
@@ -540,7 +380,7 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     const root = await this.#realRoot();
     const cmd = input.path.join(' ');
     const targetArg = extractOptionValue(input.args, ['--db', '--target']);
-    const summary = await this.#resolveTargetSummary(targetArg);
+    const summary = await resolveWorkspaceTargetSummary(root, targetArg);
 
     if (cmd === 'db migrate' || cmd === 'db deploy') {
       const planned = await this.plan(targetArg ? { target: targetArg } : undefined);
@@ -584,42 +424,12 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
       });
     }
 
-    const extraDigests: string[] = [];
-    if (cmd === 'db add' || cmd === 'db remove') {
-      extraDigests.push(await sha256Hex((await readTextIfExists(join(root, 'appsettings.json'))) ?? ''));
-    } else if (cmd === 'db seed') {
-      extraDigests.push(
-        await sha256Hex(
-          (await readTextIfExists(join(root, 'database', summary.engine, 'seed.ts'))) ?? '',
-        ),
-      );
-    } else if (cmd === 'db dto-emit') {
-      for (const space of summary.spaces) {
-        extraDigests.push(
-          await sha256Hex(
-            (await readTextIfExists(
-              join(root, 'database', summary.engine, 'spaces', space.id, 'schema.ts'),
-            )) ?? '',
-          ),
-        );
-      }
-    } else if (cmd === 'plugin db emit') {
-      const pluginArg = extractOptionValue(input.args, ['--plugin']) ?? root;
-      const dialect = extractOptionValue(input.args, ['--dialect']) ?? 'postgres';
-      const emissionArg = extractOptionValue(input.args, ['--emission']);
-      const emissionPath = emissionArg
-        ? resolve(root, emissionArg)
-        : join(resolve(root, pluginArg), 'database', dialect, 'emission.ts');
-      extraDigests.push(await sha256Hex((await readTextIfExists(emissionPath)) ?? ''));
-    }
-
-    return {
-      physicalTarget: summary.physicalTarget,
-      artifactKind: 'commandArgsHash',
-      artifactHash: await sha256Hex(
-        JSON.stringify([cmd, summary.physicalTarget, ...extraDigests, input.argsDigest]),
-      ),
-      ...(cmd === 'db seed' ? { enforcedArgs: ['--expected-target', summary.physicalTarget] } : {}),
-    };
+    return await deriveWorkspaceCommandArgsArtifact(
+      root,
+      cmd,
+      summary,
+      input.args,
+      input.argsDigest,
+    );
   }
 }

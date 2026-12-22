@@ -1,3 +1,9 @@
+import type { CommandApprovalNonceStore } from './approval-nonce-store.ts';
+export {
+  type CommandApprovalNonceStore,
+  MemoryApprovalNonceStore,
+} from './approval-nonce-store.ts';
+
 /** Artifact category bound into a signed human approval. */
 export type CommandApprovalArtifactKind = 'planHash' | 'stagedDiffHash' | 'commandArgsHash';
 
@@ -47,62 +53,6 @@ export type ApprovalFailureCode =
 export type ApprovalVerificationResult =
   | { readonly ok: true; readonly binding: CommandApprovalBinding }
   | { readonly ok: false; readonly code: ApprovalFailureCode; readonly message: string };
-
-/** Replay-protection store tracking consumed single-use approval nonces. */
-export interface CommandApprovalNonceStore {
-  /** Return true when `nonce` has already been consumed and has not expired. */
-  has(nonce: string, nowMs?: number): boolean;
-  /**
-   * Atomically record `nonce` until `expiresAtMs`.
-   * Returns `false` if `nonce` was already consumed and unexpired, `true` otherwise.
-   */
-  consume(nonce: string, expiresAtMs: number, nowMs?: number): boolean;
-}
-
-/** Bounded in-memory single-use nonce store shared across all MCP tools in one server instance. */
-export class MemoryApprovalNonceStore implements CommandApprovalNonceStore {
-  readonly #consumed = new Map<string, number>();
-  readonly #maxEntries: number;
-
-  /** Create a bounded nonce store with an optional entry ceiling (default 10,000). */
-  constructor(maxEntries = 10_000) {
-    this.#maxEntries = Math.max(1, Math.floor(maxEntries));
-  }
-
-  #evictExpired(nowMs: number): void {
-    for (const [key, expiresAtMs] of this.#consumed) {
-      if (expiresAtMs <= nowMs) {
-        this.#consumed.delete(key);
-      }
-    }
-  }
-
-  has(nonce: string, nowMs: number = Date.now()): boolean {
-    const expiresAtMs = this.#consumed.get(nonce);
-    if (expiresAtMs === undefined) return false;
-    if (expiresAtMs <= nowMs) {
-      this.#consumed.delete(nonce);
-      return false;
-    }
-    return true;
-  }
-
-  consume(nonce: string, expiresAtMs: number, nowMs: number = Date.now()): boolean {
-    this.#evictExpired(nowMs);
-    const existing = this.#consumed.get(nonce);
-    if (existing !== undefined && existing > nowMs) {
-      return false;
-    }
-    if (this.#consumed.size >= this.#maxEntries) {
-      const oldest = this.#consumed.keys().next().value;
-      if (oldest !== undefined) {
-        this.#consumed.delete(oldest);
-      }
-    }
-    this.#consumed.set(nonce, expiresAtMs);
-    return true;
-  }
-}
 
 /** Input required to verify a signed approval against server-derived expectations. */
 export interface VerifyCommandApprovalInput {
@@ -231,17 +181,17 @@ function validateBindingFormat(approval: SignedCommandApproval): string | undefi
   if (!PRINCIPAL_PATTERN.test(binding.principal)) {
     return 'Approval principal must match ^[a-zA-Z0-9._:@/-]{1,128}$.';
   }
-  if (binding.physicalTarget.trim().length === 0) {
-    return 'Approval physicalTarget must be non-empty.';
+  for (
+    const [name, value] of [
+      ['physicalTarget', binding.physicalTarget],
+      ['environment', binding.environment],
+      ['command', binding.command],
+    ] as const
+  ) {
+    if (value.trim().length === 0) return `Approval ${name} must be non-empty.`;
   }
-  if (binding.environment.trim().length === 0) {
-    return 'Approval environment must be non-empty.';
-  }
-  if (binding.command.trim().length === 0) {
-    return 'Approval command must be non-empty.';
-  }
-  if (!HEX64_PATTERN.test(binding.argsDigest)) {
-    return 'Approval argsDigest must be a 64-character lowercase SHA-256 hex digest.';
+  if (!HEX64_PATTERN.test(binding.argsDigest) || !HEX64_PATTERN.test(binding.artifactHash)) {
+    return 'Approval argsDigest and artifactHash must be 64-character lowercase SHA-256 hex digests.';
   }
   if (
     binding.artifactKind !== 'planHash' &&
@@ -250,14 +200,10 @@ function validateBindingFormat(approval: SignedCommandApproval): string | undefi
   ) {
     return 'Approval artifactKind is unsupported.';
   }
-  if (!HEX64_PATTERN.test(binding.artifactHash)) {
-    return 'Approval artifactHash must be a 64-character lowercase SHA-256 hex digest.';
-  }
   if (!NONCE_PATTERN.test(binding.nonce)) {
     return 'Approval nonce must match ^[a-zA-Z0-9_-]{8,128}$.';
   }
-  const expiresAtMs = Date.parse(binding.expiresAt);
-  if (!Number.isFinite(expiresAtMs)) {
+  if (!Number.isFinite(Date.parse(binding.expiresAt))) {
     return 'Approval expiresAt must be a valid ISO-8601 timestamp.';
   }
   return undefined;

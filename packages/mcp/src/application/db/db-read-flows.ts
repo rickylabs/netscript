@@ -49,7 +49,10 @@ export function paginateUntrustedDbText(
       };
     }
     offset = Number(match[1]);
-    if (!Number.isSafeInteger(offset) || offset < 0 || (totalBytes > 0 && offset >= totalBytes) || (totalBytes === 0 && offset > 0)) {
+    if (
+      !Number.isSafeInteger(offset) || offset < 0 || (totalBytes > 0 && offset >= totalBytes) ||
+      (totalBytes === 0 && offset > 0)
+    ) {
       return {
         ok: false,
         error: {

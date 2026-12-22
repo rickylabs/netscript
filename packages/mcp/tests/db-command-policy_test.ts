@@ -68,7 +68,7 @@ function makeFakeControlPlane(
           checksum: 'c'.repeat(64),
           statementCount: 1,
         }],
-        sqlText: "CREATE TABLE \"app\".\"orders\" (status text DEFAULT 'pending');",
+        sqlText: 'CREATE TABLE "app"."orders" (status text DEFAULT \'pending\');',
       }),
     check: () =>
       Promise.resolve({
@@ -85,7 +85,7 @@ function makeFakeControlPlane(
         physicalTarget: 'postgres://db.internal:5432/app',
         spaceIds: ['app'],
         ddlHash: 'd'.repeat(64),
-        ddlText: "CREATE TABLE \"app\".\"orders\" (status text DEFAULT 'pending');\n".repeat(400),
+        ddlText: 'CREATE TABLE "app"."orders" (status text DEFAULT \'pending\');\n'.repeat(400),
       }),
     prepareGenerate: async ({ argsDigest }) => ({
       physicalTarget: 'postgres://db.internal:5432/app',
@@ -110,8 +110,7 @@ function makeFakeControlPlane(
         summary: 'Applied 1 migration',
         outputTail: 'applied 0001_init',
       }),
-    stagePull: ({ stageId }) =>
-      stager.inspectStage(stageId ?? 'missing_stage'),
+    stagePull: ({ stageId }) => stager.inspectStage(stageId ?? 'missing_stage'),
     inspectStagedPull: ({ stageId }) => stager.inspectStage(stageId),
     installStagedPull: ({ stageId, expectedDiffHash }) =>
       stager.installStage({ stageId, expectedDiffHash }),
@@ -152,7 +151,17 @@ Deno.test('DEFAULT_COMMAND_POLICY defeats Cliffy option-smuggling on db sync and
     ['db', 'sync', 'status', '--db', 'main', '--json'],
     ['db', 'sync', 'status', '--target=replica'],
     ['plugin', 'db', 'emit', '--verify'],
-    ['plugin', 'db', 'emit', '--plugin', 'plugins/workers', '--dialect', 'postgres', '--verify', '--json'],
+    [
+      'plugin',
+      'db',
+      'emit',
+      '--plugin',
+      'plugins/workers',
+      '--dialect',
+      'postgres',
+      '--verify',
+      '--json',
+    ],
     ['plugin', 'db', 'emit', '--dialect=mysql', '--verify'],
   ];
   for (const tokens of allowedCases) {
@@ -595,8 +604,9 @@ Deno.test('SpawnCommandExecutor strips approval secrets and scrubs credentials B
     assertFalse(envRes.outputTail.includes('super-secret-signing-key'));
 
     // Mid-URI truncation test: place password right across the 64-byte tail boundary.
-    const secretLine =
-      `${'prefix '.repeat(20)}postgres://admin:SENTINELPW@db.internal:5432/orders?authToken=SECRETTOK trailing ok`;
+    const secretLine = `${
+      'prefix '.repeat(20)
+    }postgres://admin:SENTINELPW@db.internal:5432/orders?authToken=SECRETTOK trailing ok`;
     const truncated = truncateSanitizedTail(secretLine, 64);
     assert(truncated.truncated);
     assertFalse(truncated.text.includes('SENTINELPW'));
@@ -674,7 +684,10 @@ Deno.test('WorkspaceDbControlPlane statically inspects spaces and exports DDL wi
     await Deno.mkdir(join(spaceDir, 'migrations', '0001_init'), { recursive: true });
     await Deno.writeTextFile(join(spaceDir, 'schema.ts'), 'export const t = 1;\n');
     await Deno.writeTextFile(join(spaceDir, 'snapshot.json'), '{}\n');
-    await Deno.writeTextFile(join(spaceDir, 'migrations.generated.ts'), 'export const migrations = [];\n');
+    await Deno.writeTextFile(
+      join(spaceDir, 'migrations.generated.ts'),
+      'export const migrations = [];\n',
+    );
     await Deno.writeTextFile(
       join(spaceDir, 'migrations', '0001_init', 'migration.sql'),
       'CREATE TABLE "app"."orders" ("id" uuid PRIMARY KEY);\n',

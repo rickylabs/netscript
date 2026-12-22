@@ -6,10 +6,11 @@ templateEngine: [vento, md]
 
 # `@netscript/mcp`
 
-The Model Context Protocol server for NetScript workspaces. It publishes 28 token-bounded MCP tools
-that let a coding agent monitor a running app, debug a correlated execution, read telemetry, run the
-doctor, search the documentation, discover package exports inspect UI registries and trigger allowlisted CLI commands,
-over newline-delimited JSON-RPC on stdio, with no npm MCP SDK in the dependency graph.
+The Model Context Protocol server for NetScript workspaces. It publishes 35 token-bounded MCP tools
+that let a coding agent monitor a running app, debug a correlated execution, inspect and run
+governed Drizzle database workflows, read telemetry, run the doctor, search the documentation,
+discover package exports, inspect UI registries, and trigger policy-checked CLI commands over
+newline-delimited JSON-RPC on stdio, with no npm MCP SDK in the dependency graph.
 
 Most consumers never import this package: `netscript agent init` installs it as an MCP server and
 `netscript agent mcp` runs it. See [Agent tooling](/ai/agent-tooling/) for how the CLI, skills and
@@ -35,7 +36,7 @@ MCP fit together. The complete symbol list is in
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `createMcpServer` | function | Create the MCP server with `initialize` / `tools/list` / `tools/call` support. |
-| `createToolRegistry` | function | Immutable, enumerable definitions of the 28 tools. |
+| `createToolRegistry` | function | Immutable, enumerable definitions of the 35 tools. |
 | `McpServer` | interface | Callable server subset: `handle(message)` plus the registered `tools`. |
 | `McpServerOptions` | interface | Composition seams: `probe`, `environment`, `flows`, `truncation`. |
 | `MCP_PROTOCOL_VERSION` | const | The MCP protocol version the runner implements (`2025-11-25`). |
@@ -44,14 +45,14 @@ MCP fit together. The complete symbol list is in
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `TOOL_NAMES` | const | The 28 tool names, in registry order. |
+| `TOOL_NAMES` | const | The 35 tool names, in registry order. |
 | `TOOL_INPUT_SCHEMAS` | const | Standard Schema input contract per tool. |
 | `TOOL_OUTPUT_SCHEMAS` | const | Standard Schema output contract per tool. |
 | `validateSchema` | function | Validate a value against a tool schema, throwing on drift. |
 | `ToolDefinition` | interface | A tool's name, contracts, and flow. |
 | `ToolFlow` | type alias | The function a tool executes; depends only on ports. |
 | `TelemetryProvenance` | interface | Window, sample counts, serving version, observed revisions and snapshot completeness carried by telemetry results and errors. |
-| `ToolName` | type alias | Union of the 28 tool names. |
+| `ToolName` | type alias | Union of the 35 tool names. |
 
 ### Per-tool field overview
 
@@ -69,7 +70,7 @@ required result fields are in the Standard Schema contracts (`TOOL_INPUT_SCHEMAS
 | `get_recent_errors`           | `service`, `domain`, `sinceUnixMs`, `limit`           | `count`, `groups`                                                                                                                                                 |
 | `get_last_job_result`         | `jobId`, `jobName`, `service`, `sinceUnixMs`          | `found`, `jobName`, `jobId`, `status`, `outcome`, `exitCode`, `startUnixMs`, `completedUnixMs`, `durationMs`, `errorMessage`, `traceId`                           |
 | `analyze_service_performance` | **`service`**, `sinceUnixMs`, `limit`                 | `service`, `sinceUnixMs`, `sampleCount`, `errorCount`, `errorRate`, `averageDurationMs`, `p50DurationMs`, `p95DurationMs`, `throughputPerMinute`, `topOperations`, `provenance` |
-| `analyze_db_bottlenecks`      | `service`, `sinceUnixMs`, `limit`                     | `sinceUnixMs`, `sampleCount`, `operations`, `provenance` |
+| `analyze_db_bottlenecks`      | `service`, `sinceUnixMs`, `limit`                     | `sinceUnixMs`, `sampleCount`, `operations`, optional `metrics`, optional `recommendations`, `provenance` |
 | `doctor`                      | `endpoint`                                            | `status`, `endpoint`, `counts`, `checks`, `families`                                                                                                              |
 | `search_docs`                 | **`query`**, `limit`                                  | `count`, `matches`                                                                                                                                                |
 | `list_docs`                   | `limit`                                               | `count`, `docs`, and `corpus` (`kind`, resolved `root`, total `documentCount`)                                                                                    |
@@ -80,8 +81,15 @@ required result fields are in the Standard Schema contracts (`TOOL_INPUT_SCHEMAS
 | `get_export`                  | **`symbol`**, `package`, `subpath`                    | One exact declaration signature and JSDoc with explicit `truncated`; ambiguity is refused with bounded candidates                                                 |
 | `search_exports`              | **`query`**, `package`, `kind`, `limit`               | Ranked partial-name or declaration-shape matches with signatures, scores, totals, and `truncated`                                                                 |
 | `list_commands`               | `filter`, `limit`                                     | `count`, `commands`                                                                                                                                               |
-| `execute_command`             | **`command`**, `args`                                 | `exitCode`, `durationMs`, `outputTail`, `truncated`, `timedOut`                                                                                                   |
+| `execute_command`             | **`command`**, `args`, `approval`                     | `executor`, `status`, `exitCode`, `durationMs`, sanitized `outputTail`, `truncated`, `timedOut`, optional `approvalAudit`                                         |
 | `record_drift`                | **`resource`**, **`summary`**, `details`              | `recorded`, `resource`, `receipt`                                                                                                                                 |
+| `db_inspect_spaces`           | `target`                                              | Static target and space inventory (`targets`) with credential-free `physicalTarget` fingerprints                                                                  |
+| `db_plan`                     | `target`, `cursor`                                    | `target`, `physicalTarget`, `environment`, `planHash`, `baselineDigest`, `pendingCount`, `spaceIds`, `migrations`, untrusted-wrapped `sql`, `totalBytes`, `nextCursor` |
+| `db_check`                    | `target`                                              | `target`, `physicalTarget`, `status`, `driftDetected`, untrusted-wrapped `diagnostics`, `summary`                                                                 |
+| `db_export_ddl`               | `target`, `space`, `cursor`                           | `target`, `physicalTarget`, `spaceIds`, `ddlHash`, untrusted-wrapped `ddl`, `totalBytes`, `nextCursor`                                                            |
+| `db_generate`                 | `target`, `name`, `approval`                          | `target`, `physicalTarget`, `status`, `summary`, sanitized `outputTail`, `approvalAudit`                                                                          |
+| `db_migrate`                  | `target`, `expectedDigest`, `approval`                | `target`, `physicalTarget`, `planHash`, `status`, `appliedCount`, `summary`, sanitized `outputTail`, `approvalAudit`                                              |
+| `db_pull`                     | **`action`**, `target`, `space`, `stageId`, `cursor`, `approval` | `action`, `target`, `physicalTarget`, `environment`, `space`, `stageId`, `destinationDir`, `stagedDiffHash`, `fileCount`, `files`, optional `diff`/`nextCursor`, `installed`, optional `approvalAudit` |
 | `list_api_services`           | —                                                     | Service status, URLs, optional operation count, conflicts, and verbatim discovery source outcomes                                                                 |
 | `list_service_operations`     | **`service`**, `filter`, `limit`                      | Bounded operation rows with optional `access`, plus `truncated` metadata                                                                                          |
 | `get_operation_schema`        | **`service`**, **`operation`**, `view`                | Projected schema view, operation identity, optional `access`, access-aware `curlExample`, and `authNote`                                                          |
@@ -207,6 +215,9 @@ flood the model's context.
 - `get_doc` is exempt from these recursive cuts; it uses the
   [faithful retrieval](#faithful-documentation-retrieval) budget and checks the complete MCP
   response against 64 KiB.
+- `db_plan`, `db_export_ddl`, and `db_pull` are also exempt from generic 2,000-character cuts and
+  deliver complete sanitized SQL, DDL, and staged diffs in 12 KiB cursor-paged slices wrapped in
+  `<<<UNTRUSTED_DB_DATA>>>` delimiters under the 64 KiB envelope ceiling.
 - The analytics tools (`analyze_service_performance`, `analyze_db_bottlenecks`) never return raw
   spans; their results are computed aggregates.
 - `execute_command` returns only a bounded combined output tail (4,096 bytes by default) and flags
@@ -222,20 +233,29 @@ flood the model's context.
 
 ## Command policy
 
-`execute_command` is default-deny: a normalized command path must match an allow rule and no deny
-rule. Deny beats allow; anything unmatched is denied.
+`execute_command` and all governed database tools enforce one three-tier policy (`allow`,
+`confirm`, `deny`): `deny` wins unconditionally, ties between `confirm` and `allow` fail closed to
+`confirm`, and unmatched commands return `default_deny`. Conditional allow rules (`db sync status`
+and `plugin db emit --verify`) parse options strictly and reject `--` or unrecognized flags into
+`confirm`. Confirm-tier operations require an out-of-band HMAC-SHA256 `SignedCommandApproval` bound
+to `(principal, physicalTarget, environment, command, argsDigest, artifactHash, expiresAt, nonce)`
+verified against a single-use nonce store. Direct `--url` overrides on MCP database commands are
+always refused.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `decideCommand` | function | Decide whether a normalized command path is allowed by a policy. |
-| `DEFAULT_COMMAND_POLICY` | const | Conservative allowlist shipped with the server. |
-| `CommandPolicy` | interface | Ordered `allow` / `deny` prefix rules. |
-| `CommandPolicyDecision` | type alias | The decision returned for a command path. |
+| `decideCommand` | function | Decide the policy tier (`allow`, `confirm`, or `deny`) for a normalized command path and arguments. |
+| `DEFAULT_COMMAND_POLICY` | const | Canonical three-tier policy shipped across MCP and governed CLI execution. |
+| `CommandPolicy` | interface | Ordered `allow`, `confirm`, and `deny` prefix rules. |
+| `CommandPolicyDecision` | interface | The decision (`tier`, `allowed`, `requiresConfirmation`, `rule`) returned for a command path. |
+| `signCommandApproval` | function | Mint an HMAC-SHA256 `SignedCommandApproval` out-of-band using `NETSCRIPT_MCP_APPROVAL_SECRET`. |
+| `verifyCommandApproval` | function | Verify secret, principal allowlist, expiry, binding, signature, and single-use nonce store. |
 
 | Default policy | Commands |
 | --- | --- |
-| Allow | `db init\|generate\|migrate\|seed\|status\|introspect`, `generate`, `contract`, `service list`, `plugin install\|list\|sync\|doctor`, `ui:add\|ui:init\|ui:list\|ui:update` |
-| Deny | `deploy`, `init`, `marketplace`, `db reset`, `plugin remove`, `ui:remove` |
+| Allow | `db list\|plan\|check\|status\|doctor`, `db sync status`, `plugin db emit --verify`, `generate`, `contract`, `service list`, `plugin install\|list\|sync\|doctor`, `ui:add\|ui:init\|ui:list\|ui:update` |
+| Confirm | `db add\|remove\|generate\|migrate\|deploy\|pull\|seed\|resolve\|dto-emit\|adopt\|sync`, `plugin db emit` |
+| Deny | `deploy`, `init`, `marketplace`, `db reset`, `db push`, `db studio`, `plugin remove`, `ui:remove` (plus unmatched legacy commands such as `db init` and `db introspect`) |
 
 ## Ports
 
@@ -250,6 +270,8 @@ composition root.
 | `ExportSurfaceCorpusPort` | interface | Version-pinned normalized `deno doc --json` export data. |
 | `CommandCatalogPort` | interface | Supplies the live CLI command tree to `list_commands`. |
 | `CommandExecutorPort` | interface | Runs an allowed command, returning structured process data. |
+| `DbControlPlanePort` | interface | Drizzle workspace inspection, read-only planning/checking, digest-pinned migration, and confined pull staging. |
+| `DbMetricsSnapshotPort` | interface | Optional runtime database meter samples (`db.client.connection.*`, `netscript.db.cdc.lag_ms`) for `analyze_db_bottlenecks`. |
 | `ProjectDoctorPort` | interface | Typed project and plugin diagnostics. |
 | `DoctorCheckFamily` | interface | One group of doctor checks aggregated into the verdict. |
 
@@ -337,10 +359,14 @@ flow injections retain their existing contract and identify their evidence as `i
 
 ## Data boundary
 
-The server reads telemetry, project metadata, generated registries, public documentation, and its
-package-embedded public export corpus. It never returns project source, environment-variable values,
-credentials, or secrets. Stdio is process-local; outbound telemetry traffic consists of authenticated reads and reachability probes
-to the selected dashboard.
+The server reads telemetry, project metadata, generated registries, public documentation, its
+package-embedded public export corpus, and workspace database migration/schema artifacts needed for
+`db_inspect_spaces`, `db_plan`, `db_check`, `db_export_ddl`, and staged `db_pull`. Database DDL and
+staged diffs are sanitized, delimited as untrusted data, and delivered in bounded 12 KiB pages; the
+server never returns arbitrary application source, environment-variable values, credentials, or
+secrets. Child processes spawned by `SpawnCommandExecutor` strip `NETSCRIPT_MCP_APPROVAL_SECRET`
+and any `*_APPROVAL_SECRET` variable before execution. Stdio is process-local; outbound telemetry
+traffic consists of authenticated reads and reachability probes to the selected dashboard.
 
 ## Declared plugin runtime health
 

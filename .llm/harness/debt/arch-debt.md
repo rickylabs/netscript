@@ -2628,7 +2628,16 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 - **Linked plan:** `.llm/runs/release-0.0.5--orchestration/slices/w3-b1-1102/plan.md`; issue #1102;
   PR #1404.
 - **Created:** 2026-08-09
-- **Status:** open, DEBT_ACCEPTED for #1404; recorded after IMPL-EVAL cycle 1.
+- **Status:** closed 2026-12-22 by #2798 / PR #3228 (RFC 0019 W8). Docs/guidance tool schemas
+  (`src/domain/docs/docs-tool-contracts.ts`), telemetry/doctor tool schemas
+  (`src/domain/telemetry/telemetry-tool-contracts.ts`), and governed database tool schemas
+  (`src/domain/db/db-tool-contracts.ts`) were extracted out of `src/domain/tool-contracts.ts`,
+  reducing `tool-contracts.ts` from 493 lines to 240 lines (eliminating its F-1 over-cap warning).
+  All new database domain and infrastructure modules are grouped into single cohesive subfolders
+  (`src/domain/db/`, `src/infrastructure/db/`), adding only +1 subfolder each while keeping
+  `src/domain/docs/` (12), `src/domain/telemetry/` (6), `src/domain/db/` (5), `src/ports/` (6),
+  and `src/application/` (10) at or under the F-16 cardinality cap. Existing pre-W8 root-folder
+  cardinality on `src/domain` and `src/infrastructure` remains tracked under `MCP-A6-V2-SHAPE`.
 - **Gate:** Split docs/guidance input and output schemas into one role-named domain module consumed
   by the central contract registry; package tests, scoped gates, public schema parity, doctrine,
   doc-lint, and publish dry-run must remain green.

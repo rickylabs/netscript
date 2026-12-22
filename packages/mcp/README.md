@@ -4,9 +4,9 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**The Model Context Protocol server for NetScript: 28 token-bounded tools for app health, correlated
-execution debugging, framework telemetry, CLI diagnostics, intent-aware documentation guidance, and
-first-party export discovery over stdio.**
+**The Model Context Protocol server for NetScript: 35 token-bounded tools for app health, correlated
+execution debugging, governed Drizzle database operations, framework telemetry, CLI diagnostics,
+intent-aware documentation guidance, and first-party export discovery over stdio.**
 
 Point Claude Code or VS Code at a running NetScript app and the agent can ask _"is the app
 healthy?"_, _"why did the last import job fail?"_, and _"what is slowing down `checkout`?"_ — and
@@ -24,15 +24,17 @@ Aspire's own MCP server: Aspire speaks resources and containers; this server spe
 
 ## Why agents like it
 
-- **28 token-bounded tools** — every successful result is capped server-side (50 array items, 2,000
-  characters per string) before it reaches the model; the analytics tools never return raw spans at
-  all.
+- **35 token-bounded tools** — every successful result is capped server-side (50 array items, 2,000
+  characters per string) before it reaches the model, with 12 KiB cursor-paged exemptions for
+  `get_doc`, `db_plan`, `db_export_ddl`, and `db_pull`; the analytics tools never return raw spans.
 - **Framework-semantic trace intelligence** — tools classify telemetry into `worker`, `saga`,
   `trigger`, `stream`, and `service` domains and correlate whole executions by id, because they
   understand the `netscript.*` attribute conventions the framework emits.
-- **Default-deny CLI gate** — `execute_command` matches commands against an ordered prefix policy;
-  deny beats allow, anything unmatched is denied, and the shipped policy explicitly denies `deploy`,
-  `init`, `marketplace`, `db reset`, `plugin remove`, and `ui:remove`.
+- **Three-tier default-deny command policy** — `execute_command` and all governed database tools
+  share one `allow` / `confirm` / `deny` policy: read-only inspection is allowed, mutating DB verbs
+  require a single-use HMAC-SHA256 `SignedCommandApproval` bound to `(principal, physicalTarget,
+  environment, command, argsDigest, artifactHash)`, and destructive commands (`deploy`, `init`,
+  `marketplace`, `db reset`, `db push`, `db studio`, `plugin remove`, `ui:remove`) are denied.
 - **One-command install** — `netscript agent init` detects your agent host, writes the MCP
   configuration, and installs the matching NetScript skills.
 - **Matched agent surface** — `netscript agent init` writes host configuration pinned to your
@@ -49,7 +51,7 @@ Aspire's own MCP server: Aspire speaks resources and containers; this server spe
 
 ```mermaid
 flowchart LR
-    A["Agent host<br/>(Claude Code, VS Code, ...)"] <-- "JSON-RPC / stdio" --> S["netscript agent mcp<br/>28 tools · bounded results"]
+    A["Agent host<br/>(Claude Code, VS Code, ...)"] <-- "JSON-RPC / stdio" --> S["netscript agent mcp<br/>35 tools · bounded results"]
     S --> T["Telemetry endpoint<br/>(OTLP read model)"]
     S --> D["Docs corpus<br/>(public Markdown)"]
     S --> E["Export corpus<br/>(pinned deno doc JSON)"]
@@ -222,7 +224,7 @@ flow injections retain their existing contract and identify their evidence as `i
 | `get_recent_errors`           | —                              | Recent errors grouped by service and domain                                           |
 | `get_last_job_result`         | —                              | The latest matching job outcome                                                       |
 | `analyze_service_performance` | `service`                      | Duration percentiles, throughput, error rate                                          |
-| `analyze_db_bottlenecks`      | —                              | Ranked database and KV operations                                                     |
+| `analyze_db_bottlenecks`      | —                              | Ranked database and KV operations, optional runtime meter metrics, and Drizzle remediation advice |
 | `doctor`                      | —                              | Telemetry, Aspire, wiring, and plugin checks; suggested fixes on problems             |
 | `search_docs`                 | `query`                        | Ranked public-document matches with snippets                                          |
 | `list_docs`                   | —                              | Public-document summaries                                                             |
@@ -232,8 +234,15 @@ flow injections retain their existing contract and identify their evidence as `i
 | `get_export`                  | `symbol`                       | One bounded declaration signature and JSDoc block                                     |
 | `search_exports`              | `query`                        | Ranked partial-name and declaration-shape matches                                     |
 | `list_commands`               | —                              | Live CLI descriptors plus resolved executor mode, version, and command                |
-| `execute_command`             | `command`; `resource` optional | Executor identity, status, exit code, duration, and bounded output tail               |
+| `execute_command`             | `command`; `resource` optional | Executor identity, status, exit code, duration, and sanitized bounded output tail     |
 | `record_drift`                | `resource`, `summary`          | Evidence-gated drift entry appended to project drift log                              |
+| `db_inspect_spaces`           | —                              | Static inventory of configured Drizzle targets and spaces without credentials         |
+| `db_plan`                     | —                              | Read-only migration plan, `planHash`, `physicalTarget`, and 12 KiB cursor-paged SQL   |
+| `db_check`                    | —                              | Read-only schema, snapshot, and migration drift diagnostics                           |
+| `db_export_ddl`               | —                              | Sanitized workspace migration DDL delivered in 12 KiB cursor-paged slices             |
+| `db_generate`                 | `approval`                     | Approval-gated Drizzle migration generation bound to workspace inputs                 |
+| `db_migrate`                  | `approval`                     | Approval-gated migration apply pinned to `physicalTarget` and `planHash`              |
+| `db_pull`                     | `action`                       | Confined scratch staging with 12 KiB cursor-paged diff review and hash-pinned install |
 | `list_api_services`           | —                              | Discovered services, live spec status, source outcomes, and operation counts          |
 | `list_service_operations`     | `service`                      | Bounded OpenAPI operation rows, optional `access`, and honest truncation metadata     |
 | `get_operation_schema`        | `service`, `operation`         | Request, response, and error views, optional `access`, and access-aware curl guidance |
@@ -442,17 +451,21 @@ agent filesystem fallback is a separate optional receipt.
 - **Service endpoint discovery** (library surface): `.netscript/agent-mcp.json` override, then the
   Aspire CLI machine-readable query, then an identity-bound run manifest, then
   `aspire/appsettings.json`; lower-priority disagreements remain visible as conflicts.
-- **Command policy**: the shipped default allows the prefixes
-  `db init|generate|migrate|seed|status|introspect`, `generate`, `contract`, `service list`,
-  `plugin install|list|sync|doctor`, and `ui:add|ui:init|ui:list|ui:update`, and denies `deploy`,
-  `init`, `marketplace`, `db reset`, `plugin remove`, and `ui:remove` — deny beats allow, anything
-  unmatched is denied. Embedders can pass their own policy.
+- **Command policy**: the shipped default uses three tiers (`allow`, `confirm`, `deny`). It allows
+  `db list|plan|check|status|doctor`, `db sync status`, `plugin db emit --verify`, `generate`,
+  `contract`, `service list`, `plugin install|list|sync|doctor`, and
+  `ui:add|ui:init|ui:list|ui:update`; requires signed human approval (`confirm`) for
+  `db add|remove|generate|migrate|deploy|pull|seed|resolve|dto-emit|adopt|sync` and
+  `plugin db emit`; and denies `deploy`, `init`, `marketplace`, `db reset`, `db push`, `db studio`,
+  `plugin remove`, and `ui:remove` (plus unmatched legacy commands such as `db init` and
+  `db introspect`). Pre-Drizzle Prisma scaffolds must run mutating DB verbs interactively in a
+  terminal or provide signed approvals for `confirm`-tier commands.
 
 The full flag reference, policy table, and composition options are on the docs site.
 
 ## Docs
 
-- **MCP reference — the 28-tool field overview, policy, and exports**:
+- **MCP reference — the 35-tool field overview, policy, and exports**:
   [rickylabs.github.io/netscript/reference/mcp/](https://rickylabs.github.io/netscript/reference/mcp/)
 - **Agent tooling — install, flags, troubleshooting, CLI × skills × MCP**:
   [rickylabs.github.io/netscript/capabilities/agent-tooling/](https://rickylabs.github.io/netscript/capabilities/agent-tooling/)
@@ -464,8 +477,10 @@ The **server** requires Deno 2.9+ (both entrypoints use `Deno.*` APIs); Node.js 
 supported as server runtimes. The **client** side is unconstrained: any MCP-capable host — Claude
 Code, VS Code, and others — only has to spawn the process and speak JSON-RPC over stdio. The
 executable needs `--allow-env`, `--allow-net`, `--allow-read`, and `--allow-run`; the `netscript`
-binary grants these at its edge. The server never returns project source, environment-variable
-values, credentials, or secrets.
+binary grants these at its edge. The server returns telemetry summaries, public documentation,
+generated export metadata, and bounded, sanitized database schema DDL or staged pull diffs wrapped
+as untrusted data; it never returns arbitrary application source, environment-variable values,
+credentials, or secrets.
 
 ## License
 

@@ -1,8 +1,5 @@
 import type { CommandExecutorPort } from '../../domain/command-executor-port.ts';
-import {
-  type CommandPolicy,
-  DEFAULT_COMMAND_POLICY,
-} from '../../domain/command-policy.ts';
+import { type CommandPolicy, DEFAULT_COMMAND_POLICY } from '../../domain/command-policy.ts';
 import { sanitizeDbDiagnostics } from '../../domain/db/db-sanitization.ts';
 import { isRecord } from '../../domain/schema.ts';
 import type { ToolExecutionResult, ToolFlow } from '../../domain/tool-types.ts';
