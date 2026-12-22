@@ -338,6 +338,203 @@ Deno.test('shipped WorkOS registry accepts raw AuthKit bearer JWTs on /me, split
   }
 });
 
+Deno.test('WorkOS dual-credential requests enforce consistent bearer-first precedence on /me, /session, and /signout', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const keyPair = await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify'],
+  );
+  const jwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const jwksServer = Deno.serve(
+    { port: 0 },
+    () => Response.json({ keys: [{ ...jwk, kid: 'k1', alg: 'RS256', use: 'sig' }] }),
+  );
+  const toBase64Url = (bytes: Uint8Array): string =>
+    btoa(String.fromCharCode(...bytes))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replaceAll('=', '');
+  const signRs256 = async (payload: Record<string, unknown>): Promise<string> => {
+    const enc = new TextEncoder();
+    const header = toBase64Url(enc.encode(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' })));
+    const body = toBase64Url(enc.encode(JSON.stringify(payload)));
+    const sig = new Uint8Array(
+      await crypto.subtle.sign(
+        'RSASSA-PKCS1-v1_5',
+        keyPair.privateKey,
+        enc.encode(`${header}.${body}`),
+      ),
+    );
+    return `${header}.${body}.${toBase64Url(sig)}`;
+  };
+  try {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const aliceJwt = `h.${btoa(JSON.stringify({ iat: nowSec - 10, exp: nowSec + 3600 }))}.s`;
+    const bobJwt = await signRs256({
+      sub: 'user_bob',
+      sid: 'sess_bob',
+      iss: 'https://api.workos.com/user_management/client_123',
+      iat: nowSec,
+      exp: nowSec + 300,
+      auth_time: nowSec - 5,
+      client_id: 'client_123',
+    });
+    const { WorkOS } = await import('@workos-inc/node');
+    const sdk = new WorkOS('sk_test_123', {
+      clientId: 'client_123',
+      apiHostname: '127.0.0.1',
+      port: jwksServer.addr.port,
+      https: false,
+    });
+    const revokedUpstream: string[] = [];
+    let aliceRefreshes = 0;
+    const workos: NonNullable<AuthPluginServiceContext['workos']> = {
+      userManagement: {
+        loadSealedSession: ({ sessionData }) => ({
+          authenticate: () => {
+            if (sessionData === 'alice-expired') {
+              return Promise.resolve({ authenticated: false as const, reason: 'invalid_jwt' });
+            }
+            if (sessionData === 'alice-cookie') {
+              return Promise.resolve({
+                authenticated: true as const,
+                accessToken: aliceJwt,
+                sessionId: 'sess_alice',
+                user: { id: 'user_alice' },
+              });
+            }
+            return Promise.resolve({
+              authenticated: false as const,
+              reason: 'invalid_session_cookie',
+            });
+          },
+          refresh: () => {
+            aliceRefreshes++;
+            return Promise.resolve({
+              authenticated: true as const,
+              sessionId: 'sess_alice',
+              sealedSession: 'alice-rotated',
+              session: { accessToken: aliceJwt },
+              user: { id: 'user_alice' },
+            });
+          },
+        }),
+        verifyAccessToken: (token: string) => sdk.userManagement.verifyAccessToken(token),
+        listSessions: () => Promise.resolve({ data: [], listMetadata: {} }),
+        revokeSession: ({ sessionId }) => {
+          revokedUpstream.push(sessionId);
+          return Promise.resolve();
+        },
+      },
+    } as NonNullable<AuthPluginServiceContext['workos']>;
+
+    const dualCtx: AuthPluginServiceContext = {
+      env: {
+        PORT: '0',
+        NETSCRIPT_AUTH_BACKEND: 'workos',
+        WORKOS_CLIENT_ID: 'client_123',
+        WORKOS_COOKIE_PASSWORD: 'x'.repeat(32),
+        NETSCRIPT_AUTH_COOKIE_NAME: 'wos-session',
+      },
+      kv,
+      workos,
+      db: { getClient: () => Promise.resolve(undefined) },
+      contracts: {},
+      logger: {},
+    };
+    const service = await createAuthService(dualCtx);
+    try {
+      const origin = `http://127.0.0.1:${service.addr.port}`;
+      // Dual-credential (Alice's expired cookie + Bob's valid JWT): Bob wins on /me and /session,
+      // and Alice's cookie is never refreshed or emitted in Set-Cookie.
+      const dualHeaders = {
+        cookie: 'wos-session=alice-expired',
+        authorization: `Bearer ${bobJwt}`,
+      };
+      const meRes = await fetch(`${origin}/api/v1/auth/me`, { headers: dualHeaders });
+      assertEquals(meRes.status, 200);
+      assertEquals(meRes.headers.getSetCookie(), []);
+      assertEquals(aliceRefreshes, 0);
+      const meBody = await meRes.json();
+      assertEquals(meBody.authenticated, true);
+      assertEquals(meBody.user.id, 'user_bob');
+      assertEquals(meBody.session.id, 'sess_bob');
+
+      const sessRes = await fetch(`${origin}/api/v1/auth/session`, { headers: dualHeaders });
+      assertEquals(sessRes.status, 200);
+      assertEquals((await sessRes.json()).session.id, 'sess_bob');
+
+      // Invalid bearer + Alice's valid cookie must NOT fall back to Alice.
+      const invalidDual = {
+        cookie: 'wos-session=alice-cookie',
+        authorization: 'Bearer not-a-valid-token',
+      };
+      assertEquals(
+        (await (await fetch(`${origin}/api/v1/auth/me`, { headers: invalidDual })).json())
+          .authenticated,
+        false,
+      );
+      assertEquals(
+        (await (await fetch(`${origin}/api/v1/auth/session`, { headers: invalidDual })).json())
+          .authenticated,
+        false,
+      );
+
+      // Malformed authorization header is not a bearer credential: falls back to Alice's cookie on both.
+      for (const badAuth of ['Bearer', 'Basic abc', 'Bearer a b', 'Bearer a,b']) {
+        const headers = { cookie: 'wos-session=alice-cookie', authorization: badAuth };
+        assertEquals(
+          (await (await fetch(`${origin}/api/v1/auth/me`, { headers })).json()).session.id,
+          'sess_alice',
+        );
+        assertEquals(
+          (await (await fetch(`${origin}/api/v1/auth/session`, { headers })).json()).session.id,
+          'sess_alice',
+        );
+      }
+
+      // Dual-credential /signout (Alice's valid cookie + Bob's valid JWT): revokes Bob's session cleanly
+      // and leaves Alice's cookie session untouched.
+      const signoutRes = await fetch(`${origin}/api/v1/auth/signout`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: 'wos-session=alice-cookie',
+          authorization: `Bearer ${bobJwt}`,
+        },
+        body: JSON.stringify({}),
+      });
+      assertEquals(signoutRes.status, 200);
+      assertEquals((await signoutRes.json()).signedOut, true);
+      assertEquals(revokedUpstream, ['sess_bob']);
+
+      // Bob is now revoked; Alice's cookie session remains active.
+      assertEquals(
+        (await (await fetch(`${origin}/api/v1/auth/me`, {
+          headers: { authorization: `Bearer ${bobJwt}` },
+        })).json()).authenticated,
+        false,
+      );
+      assertEquals(
+        (await (await fetch(`${origin}/api/v1/auth/me`, {
+          headers: { cookie: 'wos-session=alice-cookie' },
+        })).json()).user.id,
+        'user_alice',
+      );
+    } finally {
+      await service.stop();
+    }
+  } finally {
+    await jwksServer.shutdown();
+  }
+});
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   Deno.test(`shipped main drains its shutdown hook on ${signal}`, async () => {
     const child = new Deno.Command(Deno.execPath(), {

@@ -22,10 +22,14 @@ import {
 import {
   createWorkosAuthenticator,
   isWorkosSessionRevoked,
+  principalFromWorkosSession,
   type WorkosAuthenticatorOptions,
   type WorkosSessionAuthenticationResult,
 } from './workos-authenticator.ts';
-import { isWorkosSessionAlreadyEndedError } from './workos-errors.ts';
+import {
+  isWorkosSessionAlreadyEndedError,
+  WorkosProviderUnavailableError,
+} from './workos-errors.ts';
 import {
   authSessionFromAccessToken,
   authSessionFromWorkos,
@@ -119,17 +123,24 @@ export function createWorkosBackend<
     },
     sessions: {
       async getSession(lookup: AuthSessionLookup): Promise<AuthSession | undefined> {
-        const bearerToken = lookup.token ??
+        const explicitToken = lookup.token ??
           (lookup.request ? bearerTokenFromRequest(lookup.request) : undefined);
-        if (bearerToken && bearerVerifier && isRawJwt(bearerToken)) {
-          const verified = await bearerVerifier(bearerToken);
-          return verified.ok ? authSessionFromAccessToken(verified) : undefined;
+        if (explicitToken !== undefined) {
+          if (bearerVerifier && isRawJwt(explicitToken)) {
+            const verified = await bearerVerifier(explicitToken);
+            return verified.ok ? authSessionFromAccessToken(verified) : undefined;
+          }
+          const result = await authenticateSealedSessionToken(explicitToken, options);
+          if (!result.authenticated || await isWorkosSessionRevoked(result, options.revocations)) {
+            return undefined;
+          }
+          return authSessionFromWorkos(result);
         }
-        const token = lookup.token ?? lookup.request?.cookie(cookieName);
-        if (!token) {
+        const cookieToken = lookup.request?.cookie(cookieName);
+        if (!cookieToken) {
           return undefined;
         }
-        const result = await authenticateSealedSessionToken(token, options);
+        const result = await authenticateSealedSessionToken(cookieToken, options);
         if (!result.authenticated || await isWorkosSessionRevoked(result, options.revocations)) {
           return undefined;
         }
@@ -208,15 +219,32 @@ export function createWorkosBackend<
       },
     },
     async authenticate(request: AuthnRequest): Promise<AuthnResult> {
-      if (request.cookie(cookieName)) {
-        return await authenticator.authenticate(request);
-      }
-      if (bearerVerifier) {
-        const bearerToken = bearerTokenFromRequest(request);
-        if (bearerToken) {
+      const bearerToken = bearerTokenFromRequest(request);
+      if (bearerToken !== undefined) {
+        if (bearerVerifier && isRawJwt(bearerToken)) {
           const verified = await bearerVerifier(bearerToken);
           return verified.ok ? { ok: true, principal: verified.principal } : verified;
         }
+        let result: WorkosSessionAuthenticationResult<{ readonly id: string }>;
+        try {
+          result = await authenticateSealedSessionToken(bearerToken, options);
+        } catch (error) {
+          throw new WorkosProviderUnavailableError(
+            'workos_provider_unavailable',
+            'WorkOS authentication service unavailable.',
+            { cause: error },
+          );
+        }
+        if (!result.authenticated) {
+          return { ok: false, reason: `workos_${result.reason}` };
+        }
+        if (await isWorkosSessionRevoked(result, options.revocations)) {
+          return { ok: false, reason: 'workos_subject_revoked' };
+        }
+        return {
+          ok: true,
+          principal: principalFromWorkosSession(result, result.accessToken),
+        };
       }
       return await authenticator.authenticate(request);
     },

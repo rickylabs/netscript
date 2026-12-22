@@ -14,6 +14,10 @@
 
 import type { Principal } from '../domain/mod.ts';
 
+const SENSITIVE_EXACT_KEYS: ReadonlySet<string> = new Set([
+  'name',
+]);
+
 const SENSITIVE_CLAIM_FRAGMENTS: readonly string[] = [
   'token',
   'secret',
@@ -34,6 +38,9 @@ const SENSITIVE_CLAIM_FRAGMENTS: readonly string[] = [
   'lastname',
   'displayname',
   'profilepicture',
+  'picture',
+  'imageurl',
+  'address',
   'phone',
 ];
 
@@ -120,7 +127,8 @@ function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown
 
 function isSensitiveClaimKey(key: string): boolean {
   const normalized = key.replaceAll(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  return SENSITIVE_CLAIM_FRAGMENTS.some((fragment) => normalized.includes(fragment));
+  return SENSITIVE_EXACT_KEYS.has(normalized) ||
+    SENSITIVE_CLAIM_FRAGMENTS.some((fragment) => normalized.includes(fragment));
 }
 
 function toHex(bytes: Uint8Array): string {

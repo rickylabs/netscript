@@ -232,18 +232,13 @@ export function hasRequiredWorkosUserAccessTokenClaims(
     payload.client_id === expectedClientId;
 }
 
-/** Extract a raw Bearer token from an incoming `AuthnRequest`. */
+/** Extract one unambiguous Bearer token from an incoming `AuthnRequest` (matches `readBearerCredential`). */
 export function bearerTokenFromRequest(request: AuthnRequest): string | undefined {
   const header = request.header('authorization') ?? request.header('Authorization');
   if (!header) {
     return undefined;
   }
-
-  const [scheme, token] = header.split(/\s+/, 2);
-  if (scheme?.toLowerCase() !== 'bearer' || !token) {
-    return undefined;
-  }
-  return token;
+  return /^Bearer[\t ]+([^\s,]+)$/i.exec(header)?.[1];
 }
 
 function principalFromAccessToken(

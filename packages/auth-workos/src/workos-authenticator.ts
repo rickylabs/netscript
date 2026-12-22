@@ -343,7 +343,8 @@ async function refreshVerifiedSession(
   };
 }
 
-function principalFromWorkosSession(
+/** Map a verified WorkOS sealed-session payload onto a NetScript `Principal` with numeric `exp`. */
+export function principalFromWorkosSession(
   session:
     | WorkosSessionAuthenticationSuccess<{ readonly id: string }>
     | WorkosSessionRefreshSuccess<{ readonly id: string }>,
