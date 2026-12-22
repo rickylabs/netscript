@@ -6,6 +6,8 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'config',
   'cron',
   'database',
+  'database-drizzle',
+  'database-drizzle-postgres',
   'email',
   'fresh',
   'fresh-runtime',
