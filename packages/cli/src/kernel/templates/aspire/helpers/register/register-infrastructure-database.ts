@@ -258,7 +258,9 @@ export function buildDatabaseRegistrationBlocks(
     }
     if (emitPgWeb) {
       chainLines.push(
-        `    .withPgWeb({ configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })`,
+        `    .withPgWeb({ containerName: ${
+          JSON.stringify(`${name}-pgweb`)
+        }, configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })`,
       );
     }
 

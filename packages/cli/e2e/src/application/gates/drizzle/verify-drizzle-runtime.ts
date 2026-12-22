@@ -102,6 +102,7 @@ async function describeTopology(appHost: string): Promise<{
     appHost,
     '--format',
     'Json',
+    '--include-hidden',
     '--non-interactive',
     '--nologo',
   ]);
@@ -269,15 +270,28 @@ async function verifyAutoMigratePolicyBoot(options: {
         (await describeTopology(options.appHost)).resources,
         'users',
       );
-      await runCmd('aspire', [
+      const usersResourceName = usersForRestart?.name ?? 'users';
+      const usersAction = usersForRestart?.state === 'Running' ? 'restart' : 'start';
+      const restartUsers = await runCmd('aspire', [
         'resource',
-        usersForRestart?.name ?? 'users',
-        'restart',
+        usersResourceName,
+        usersAction,
         '--apphost',
         options.appHost,
         '--non-interactive',
         '--nologo',
       ]);
+      if (restartUsers.code !== 0) {
+        await runCmd('aspire', [
+          'resource',
+          usersResourceName,
+          usersAction === 'restart' ? 'start' : 'restart',
+          '--apphost',
+          options.appHost,
+          '--non-interactive',
+          '--nologo',
+        ]);
+      }
       const waitUsers = await runCmd('aspire', [
         'wait',
         'users',
@@ -358,7 +372,16 @@ async function main(): Promise<void> {
     resources.find((r) => (r.displayName ?? r.name ?? '').toLowerCase().includes('pgweb'));
   if (!pgwebRes) {
     throw new Error(
-      'Expected explicit-start PgWeb resource in aspire describe for Drizzle PG 18',
+      `Expected explicit-start PgWeb resource in aspire describe for Drizzle PG 18 (saw: ${
+        resources.map((r) => r.displayName ?? r.name).join(', ')
+      })`,
+    );
+  }
+  if (pgwebRes.state !== 'NotStarted') {
+    throw new Error(
+      `Expected PgWeb resource to remain NotStarted under withExplicitStart(), got ${
+        JSON.stringify(pgwebRes.state)
+      }`,
     );
   }
   const usersRes = findResource(resources, 'users');

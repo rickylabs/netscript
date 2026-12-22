@@ -830,7 +830,7 @@ describe('generateRegisterInfrastructure', () => {
     );
     assertStringIncludes(
       output,
-      '.withPgWeb({ configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })',
+      '.withPgWeb({ containerName: "main-pgweb", configureContainer: async (pgweb) => { await pgweb.withExplicitStart(); } })',
     );
     assertStringIncludes(output, 'builder.addParameter("main-runtime-password"');
     assertStringIncludes(output, 'builder.addParameter("main-cdc-password"');

@@ -164,6 +164,7 @@ export async function startPgWebResource(input: {
       'resource',
       pgwebResource,
       'start',
+      '--include-hidden',
       '--apphost',
       apphostPath,
       '--non-interactive',
