@@ -73,7 +73,8 @@ export interface WorkosRevocationClient {
       readonly data: readonly {
         readonly id: string;
         readonly userId: string;
-        readonly createdAt: string;
+        /** Session creation timestamp (`Date` in `@workos-inc/node` v12, or ISO 8601 string). */
+        readonly createdAt: Date | string;
       }[];
       readonly listMetadata: { readonly after?: string | null };
     }>;

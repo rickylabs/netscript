@@ -14,10 +14,8 @@ import {
 import {
   createWorkosBackend,
   createWorkosRevocationStore,
-  type WorkosCookieSession,
   type WorkosRevocationClient,
-  type WorkosSessionAuthenticationResult,
-  type WorkosSessionRefreshResult,
+  type WorkosSessionClient,
 } from '@netscript/auth-workos';
 import { getKv, MemoryKvAdapter, type WatchableKv } from '@netscript/kv';
 import { AuthConfigSchema, type AuthRateLimitConfig } from '@netscript/plugin-auth-core/config';
@@ -65,55 +63,7 @@ export type CreateAuthServiceBackendRegistryOptions = Readonly<{
   /** Scheduling dependencies for the service-owned WorkOS worker. */
   workosRevocationWorkerOptions?: WorkosRevocationWorkerOptions;
   /** Official WorkOS SDK seam, supplied by hosts or contract tests. */
-  workos?: WorkosRevocationClient & {
-    readonly userManagement: {
-      loadSealedSession(
-        options: { sessionData: string; cookiePassword: string },
-      ): WorkosSdkCookieSession;
-    };
-  };
-}>;
-
-type WorkosSdkAuthenticationFailure = Readonly<{
-  authenticated: false;
-  reason: string;
-}>;
-
-type WorkosSdkAuthenticationSuccess = Readonly<{
-  authenticated: true;
-  accessToken: string;
-  authenticationMethod?: string;
-  sessionId: string;
-  organizationId?: string;
-  role?: string;
-  roles?: readonly string[];
-  permissions?: readonly string[];
-  entitlements?: readonly string[];
-  featureFlags?: readonly string[];
-  user: { readonly id: string };
-  impersonator?: unknown;
-}>;
-
-type WorkosSdkAuthenticationResult =
-  | WorkosSdkAuthenticationSuccess
-  | WorkosSdkAuthenticationFailure;
-
-type WorkosSdkRefreshSuccess =
-  & Omit<WorkosSdkAuthenticationSuccess, 'accessToken'>
-  & Readonly<{
-    authenticated: true;
-    sealedSession?: string;
-    session?: unknown;
-  }>;
-
-type WorkosSdkRefreshResult = WorkosSdkRefreshSuccess | WorkosSdkAuthenticationFailure;
-
-type WorkosSdkCookieSession = Readonly<{
-  authenticate(): Promise<WorkosSdkAuthenticationResult>;
-  refresh(options?: {
-    readonly cookiePassword?: string;
-    readonly organizationId?: string;
-  }): Promise<WorkosSdkRefreshResult>;
+  workos?: WorkosSessionClient<{ readonly id: string }> & WorkosRevocationClient;
 }>;
 
 /** Resolved auth backend registry and its service cookie policy. */
@@ -237,12 +187,7 @@ async function createActiveBackend(
         },
       },
       cookie: { name: env.NETSCRIPT_AUTH_COOKIE_NAME },
-      workos: {
-        userManagement: {
-          loadSealedSession: (sessionOptions) =>
-            createWorkosCookieSession(workos.userManagement.loadSealedSession(sessionOptions)),
-        },
-      },
+      workos,
       cookiePassword: requiredEnv(env, 'WORKOS_COOKIE_PASSWORD'),
       providers: [{ id: 'workos', displayName: 'WorkOS' }],
     });
@@ -313,6 +258,8 @@ async function createWorkosSdk(env: Readonly<Record<string, string | undefined>>
   const { WorkOS } = await import('@workos-inc/node');
   return new WorkOS(requiredEnv(env, 'WORKOS_API_KEY'), {
     clientId: requiredEnv(env, 'WORKOS_CLIENT_ID'),
+    ...(env.WORKOS_ISSUER ? { issuer: env.WORKOS_ISSUER } : {}),
+    ...(env.WORKOS_API_HOSTNAME ? { apiHostname: env.WORKOS_API_HOSTNAME } : {}),
   });
 }
 
@@ -322,43 +269,6 @@ function positiveMilliseconds(value: string | undefined, fallback: number): numb
     throw new RangeError('WorkOS lifetime and skew must be positive integer milliseconds.');
   }
   return parsed;
-}
-
-function createWorkosCookieSession(
-  session: WorkosSdkCookieSession,
-): WorkosCookieSession {
-  return {
-    async authenticate(): Promise<WorkosSessionAuthenticationResult> {
-      return normalizeWorkosAuthentication(await session.authenticate());
-    },
-    async refresh(options): Promise<WorkosSessionRefreshResult> {
-      return normalizeWorkosRefresh(await session.refresh(options));
-    },
-  };
-}
-
-function normalizeWorkosAuthentication(
-  result: WorkosSdkAuthenticationResult,
-): WorkosSessionAuthenticationResult {
-  if (!result.authenticated) {
-    return result;
-  }
-  return {
-    ...result,
-    user: { id: result.user.id },
-  };
-}
-
-function normalizeWorkosRefresh(
-  result: WorkosSdkRefreshResult,
-): WorkosSessionRefreshResult {
-  if (!result.authenticated) {
-    return result;
-  }
-  return {
-    ...result,
-    user: { id: result.user.id },
-  };
 }
 
 function requiredEnv(env: Readonly<Record<string, string | undefined>>, name: string): string {

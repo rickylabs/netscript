@@ -22,8 +22,9 @@ is a browser session or an API client. `createWorkosBackend` bundles the cookie 
   crypto, and principal mapping.
 - **Sealed-session authenticator** — `createWorkosAuthenticator(options)` verifies AuthKit
   sealed-session cookies and plugs directly into `@netscript/service` authentication.
-- **Bearer JWT authenticator** — `createWorkosAccessTokenAuthenticator(options)` verifies access
-  tokens against the WorkOS JWKS, with an optional issuer constraint.
+- **Bearer JWT authenticator** — `createWorkosAccessTokenAuthenticator(options)` verifies user
+  access tokens against the WorkOS JWKS, rejects non-user environment tokens (agent `sub_profile`
+  and widget `sub_type`), and accepts a single issuer or allowed issuer list.
 - **Faithful principal mapping** — the WorkOS user id or JWT `sub` becomes `subject`, WorkOS
   permissions become `scopes`, and `organizationId` / `sessionId` surface as claims.
 - **Honest capability boundaries** — WorkOS owns session creation, refresh, and revocation, so
@@ -159,9 +160,10 @@ The always-current symbol list is
 ## Compatibility
 
 Designed for Deno; needs `--allow-net` (WorkOS API and JWKS) and `--allow-env` (credentials). The
-package accepts the official `@workos-inc/node` SDK directly through its structural sealed-session
-port. Session types accept a user type parameter for SDK-specific fields; omitting it preserves
-extra-field access as `unknown` for existing consumers.
+package accepts the official `@workos-inc/node` 12 SDK directly through its structural
+sealed-session and revocation ports (including `Date` timestamps on `User` and `Session`). Session
+types accept a user type parameter for SDK-specific fields; omitting it preserves extra-field access
+as `unknown` for existing consumers.
 
 ## License
 

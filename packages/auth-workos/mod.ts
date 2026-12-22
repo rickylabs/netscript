@@ -32,6 +32,7 @@ export {
   type WorkosSessionAuthenticationResult,
   type WorkosSessionAuthenticationSuccess,
   type WorkosSessionClient,
+  type WorkosSessionRefreshFailure,
   type WorkosSessionRefreshResult,
   type WorkosSessionRefreshSuccess,
 } from './src/workos-authenticator.ts';

@@ -94,6 +94,33 @@ checks, and index deletes:
 2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
    stored documents.
 
+## WorkOS and `@workos-inc/node` 12
+
+[`@netscript/auth-workos`](/reference/auth-workos/) and
+[`@netscript/plugin-auth`](/reference/plugin-auth/) now use `@workos-inc/node` `^12.6.0` (requiring
+Node 22.11+ compatibility).
+
+- **`Date` timestamps on `User` and `Session`:** `@workos-inc/node` 12 deserializes API and sealed
+  session timestamps (`createdAt`, `updatedAt`, `lastSignInAt`, `expiresAt`, `endedAt`) as `Date`
+  objects instead of ISO 8601 strings. Update code reading `principal.claims.workosUser` or
+  constructing typed `User` test fixtures accordingly. `WorkosRevocationClient.listSessions` accepts
+  `Date | string` for `createdAt`, and `revokeWorkosSubjectPage` preserves millisecond precision on
+  `Date` objects across the `clockSkewMs` boundary.
+- **Full `workosUser` preservation and plugin SDK env forwarding:** `@netscript/plugin-auth` passes
+  the WorkOS SDK client directly into `createWorkosBackend`, so `principal.claims.workosUser` now
+  retains the full `User` object instead of stripping it to `{ id }`. When `WORKOS_ISSUER` or
+  `WORKOS_API_HOSTNAME` is set in the auth plugin environment, `createAuthServiceBackendRegistry`
+  forwards it to `new WorkOS(...)`.
+- **Bearer access-token hardening:** `createWorkosAccessTokenAuthenticator` now rejects non-user
+  tokens signed by the same WorkOS environment JWKS (agent tokens whose `sub_profile` is not
+  `'user'` and widget session tokens carrying `sub_type`), mirroring
+  `userManagement.verifyAccessToken()`. The `issuer` option now accepts `string | readonly string[]`
+  and throws `RangeError` on an empty string or empty array.
+- **Direct `@workos-inc/node` callers:** `SSO` `Profile` nullable fields are typed as `T | null`,
+  `DirectorySync` renames `adminEmails` to `itContactEmails`, `RefreshSessionResponse` failures
+  expose `retryable` and `retryAfter`, and `CookieSession.getLogoutUrl()` works on expired access
+  tokens.
+
 ## Redis and ioredis 6
 
 [`@netscript/kv/redis`](/reference/kv/#netscriptkvredis),

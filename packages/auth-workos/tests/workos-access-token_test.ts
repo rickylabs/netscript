@@ -1,4 +1,4 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertThrows } from '@std/assert';
 import { createWorkosAccessTokenAuthenticator } from '../mod.ts';
 import type { AuthnRequest } from '@netscript/service/auth';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -115,6 +115,76 @@ Deno.test('WorkOS bearer fence refuses two unexpired signed tokens and preserves
       );
     }
     assert((await authenticator.authenticate(requestWithAuthorization(`Bearer ${bob}`))).ok);
+  } finally {
+    await server.shutdown();
+  }
+});
+
+Deno.test('createWorkosAccessTokenAuthenticator rejects non-user tokens and supports multi-issuer allowlists', async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = await exportJWK(publicKey);
+  const server = Deno.serve(
+    { port: 0 },
+    () => Response.json({ keys: [{ ...jwk, kid: 'k1', alg: 'RS256', use: 'sig' }] }),
+  );
+  try {
+    assertThrows(
+      () => createWorkosAccessTokenAuthenticator({ clientId: 'client_123', issuer: '' }),
+      RangeError,
+    );
+    assertThrows(
+      () => createWorkosAccessTokenAuthenticator({ clientId: 'client_123', issuer: [] }),
+      RangeError,
+    );
+
+    const authenticator = createWorkosAccessTokenAuthenticator({
+      clientId: 'client_123',
+      issuer: ['https://issuer-a.example.test', 'https://issuer-b.example.test'],
+      jwksUrl: `http://127.0.0.1:${server.addr.port}/jwks`,
+    });
+
+    const mint = (claims: Record<string, unknown>, iss = 'https://issuer-b.example.test') =>
+      new SignJWT(claims)
+        .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+        .setSubject('user_123')
+        .setAudience('client_123')
+        .setIssuer(iss)
+        .setExpirationTime('5m')
+        .sign(privateKey);
+
+    const userToken = await mint({ sid: 'sess_1', sub_profile: 'user' });
+    const userResult = await authenticator.authenticate(
+      requestWithAuthorization(`Bearer ${userToken}`),
+    );
+    assert(userResult.ok);
+    assertEquals(userResult.principal.subject, 'user_123');
+
+    const agentToken = await mint({ sid: 'sess_agent', sub_profile: 'agent' });
+    const agentResult = await authenticator.authenticate(
+      requestWithAuthorization(`Bearer ${agentToken}`),
+    );
+    assertEquals(agentResult, {
+      ok: false,
+      reason: 'workos_bearer_token_invalid: non-user access token',
+    });
+
+    const widgetToken = await mint({ sid: 'sess_widget', sub_type: 'widget' });
+    const widgetResult = await authenticator.authenticate(
+      requestWithAuthorization(`Bearer ${widgetToken}`),
+    );
+    assertEquals(widgetResult, {
+      ok: false,
+      reason: 'workos_bearer_token_invalid: non-user access token',
+    });
+
+    const wrongIssuerToken = await mint({ sid: 'sess_bad_iss' }, 'https://untrusted.example.test');
+    const wrongIssuerResult = await authenticator.authenticate(
+      requestWithAuthorization(`Bearer ${wrongIssuerToken}`),
+    );
+    assertEquals(wrongIssuerResult.ok, false);
+    if (!wrongIssuerResult.ok) {
+      assert(wrongIssuerResult.reason.startsWith('workos_bearer_token_invalid'));
+    }
   } finally {
     await server.shutdown();
   }

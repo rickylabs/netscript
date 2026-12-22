@@ -38,7 +38,7 @@ Deno.test('shipped WorkOS registry and main share the host KV, cookie policy, wo
         entered.resolve();
         await release.promise;
         return {
-          data: [{ id: 'a', userId: 'alice', createdAt: '2026-01-01T00:00:00.000Z' }],
+          data: [{ id: 'a', userId: 'alice', createdAt: new Date('2026-01-01T00:00:00.000Z') }],
           listMetadata: {},
         };
       },
@@ -96,6 +96,49 @@ Deno.test('shipped WorkOS registry and main share the host KV, cookie policy, wo
       stage: 'delivery',
     },
   }]);
+});
+
+Deno.test('shipped WorkOS registry preserves full SDK User claims without stripping to { id }', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const richUser = {
+    id: 'user_ada',
+    email: 'ada@example.com',
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
+  const registry = await createAuthServiceBackendRegistry({
+    env: {
+      NETSCRIPT_AUTH_BACKEND: 'workos',
+      WORKOS_COOKIE_PASSWORD: 'x'.repeat(32),
+      NETSCRIPT_AUTH_COOKIE_NAME: 'wos-session',
+    },
+    kv,
+    workos: {
+      userManagement: {
+        loadSealedSession: () => ({
+          authenticate: () =>
+            Promise.resolve({
+              authenticated: true as const,
+              accessToken: `h.${btoa(JSON.stringify({ iat: 1767225600, exp: 1767312000 }))}.s`,
+              sessionId: 'sess_ada',
+              user: richUser,
+            }),
+          refresh: () =>
+            Promise.resolve({
+              authenticated: true as const,
+              sessionId: 'sess_ada',
+              user: richUser,
+            }),
+        }),
+        listSessions: () => Promise.resolve({ data: [], listMetadata: {} }),
+        revokeSession: () => Promise.resolve(),
+      },
+    },
+  });
+  const authn = await registry.resolveBackend().authenticate(sessionRequest('user_ada:sess_ada'));
+  assert(authn.ok);
+  assertEquals(authn.principal.claims.workosUser, richUser);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

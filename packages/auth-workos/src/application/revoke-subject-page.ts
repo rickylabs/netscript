@@ -45,7 +45,7 @@ export async function revokeWorkosSubjectPage(
     if (session.userId !== job.subject) {
       throw new Error('WorkOS returned a foreign subject session.');
     }
-    const createdAt = Date.parse(session.createdAt);
+    const createdAt = parseSessionCreatedAt(session.createdAt);
     if (!Number.isFinite(createdAt)) {
       throw new Error('WorkOS returned an invalid session creation time.');
     }
@@ -57,4 +57,8 @@ export async function revokeWorkosSubjectPage(
   }
   signal.throwIfAborted();
   await store.checkpoint(delivery, after ? { ...job, after, attempt: 0 } : undefined);
+}
+
+function parseSessionCreatedAt(value: Date | string): number {
+  return value instanceof Date ? value.getTime() : Date.parse(value);
 }

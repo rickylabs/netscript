@@ -9,10 +9,16 @@ import {
   type AuthnRequest,
   createWorkosAuthenticator,
   createWorkosBackend,
+  type WorkosRevocationClient,
+  type WorkosSessionClient,
 } from '@netscript/auth-workos';
 
-Deno.test('real WorkOS SDK client is accepted by both sealed-session factories', async () => {
+Deno.test('real WorkOS SDK client is accepted by sealed-session and revocation ports', async () => {
   const workos = new WorkOS('sk_test_123', { clientId: 'client_123' });
+  const sessionClient: WorkosSessionClient<User> = workos;
+  const revocationClient: WorkosRevocationClient = workos;
+  assertStrictEquals(sessionClient, workos);
+  assertStrictEquals(revocationClient, workos);
   const cookiePassword = 'x'.repeat(32);
   const backend = createWorkosBackend({ workos, cookiePassword });
   const authenticator = createWorkosAuthenticator({ workos, cookiePassword });
@@ -37,8 +43,8 @@ const user: User = {
   lastName: 'Lovelace',
   lastSignInAt: null,
   locale: 'en',
-  createdAt: '2026-01-01T00:00:00.000Z',
-  updatedAt: '2026-01-01T00:00:00.000Z',
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   externalId: 'external_123',
   metadata: { team: 'engineering' },
 };
@@ -129,4 +135,33 @@ Deno.test('SDK authentication and refresh retain user and principal/session mapp
   assertEquals(rotated.setCookies, [
     'wos-session=rotated-session; Path=/; HttpOnly; SameSite=Lax; Secure',
   ]);
+});
+
+Deno.test('SDK v12 retryable refresh failures fail closed with workos_<reason>', async () => {
+  const retryableFailure: Extract<RefreshSessionResponse, { authenticated: false }> = {
+    authenticated: false,
+    reason: 'rate_limit_exceeded' as Extract<
+      RefreshSessionResponse,
+      { retryable: true }
+    >['reason'],
+    retryable: true,
+    retryAfter: 30,
+  };
+  const workos: WorkosSessionClient<User> = {
+    userManagement: {
+      loadSealedSession: () => ({
+        authenticate: () => Promise.resolve(authenticated),
+        refresh: () => Promise.resolve(retryableFailure),
+      }),
+    },
+  };
+  const authenticator = createWorkosAuthenticator({
+    workos,
+    cookiePassword: 'x'.repeat(32),
+    refresh: 'always',
+  });
+  assertEquals(
+    await authenticator.authenticate({ ...request, cookie: () => 'sealed-session' }),
+    { ok: false, reason: 'workos_rate_limit_exceeded' },
+  );
 });

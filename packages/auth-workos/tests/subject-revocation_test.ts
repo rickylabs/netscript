@@ -316,6 +316,74 @@ Deno.test('WorkOS provider clock ahead of logout is covered by the skew margin a
   assertEquals(await store.isRevoked('bob', 'skewed', Date.parse(cutoff)), false);
 });
 
+Deno.test('WorkOS v12 Date session timestamps preserve millisecond precision across the skew boundary and reject invalid Date', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const store = createWorkosRevocationStore(kv);
+  await store.revokeSubject('alice', cutoff);
+  const delivery = await store.nextDelivery(Date.parse(cutoff));
+  assert(delivery);
+  const revoked: string[] = [];
+  await revokeWorkosSubjectPage(
+    store,
+    {
+      userManagement: {
+        listSessions: () =>
+          Promise.resolve({
+            data: [
+              {
+                id: 'boundary-date',
+                userId: 'alice',
+                createdAt: new Date('2026-10-11T12:01:00.000Z'),
+              },
+              {
+                id: 'after-1ms-date',
+                userId: 'alice',
+                createdAt: new Date('2026-10-11T12:01:00.001Z'),
+              },
+            ],
+            listMetadata: {},
+          }),
+        revokeSession: ({ sessionId }) => {
+          revoked.push(sessionId);
+          return Promise.resolve();
+        },
+      },
+    },
+    delivery,
+    new AbortController().signal,
+  );
+  assertEquals(revoked, ['boundary-date']);
+  assertEquals(await store.isRevoked('alice', 'boundary-date', Date.parse(cutoff) + 60_000), true);
+  assertEquals(
+    await store.isRevoked('alice', 'after-1ms-date', Date.parse(cutoff) + 60_001),
+    false,
+  );
+
+  await store.revokeSubject('carol', cutoff);
+  const carolDelivery = await store.nextDelivery(Date.parse(cutoff));
+  assert(carolDelivery);
+  await assertRejects(
+    () =>
+      revokeWorkosSubjectPage(
+        store,
+        {
+          userManagement: {
+            listSessions: () =>
+              Promise.resolve({
+                data: [{ id: 'bad', userId: 'carol', createdAt: new Date(NaN) }],
+                listMetadata: {},
+              }),
+            revokeSession: () => Promise.resolve(),
+          },
+        },
+        carolDelivery,
+        new AbortController().signal,
+      ),
+    Error,
+    'invalid session creation time',
+  );
+});
+
 Deno.test('WorkOS refresh identity changes have a distinct reason without emitting a cookie', async () => {
   await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
   const revocations = createWorkosRevocationStore(kv);

@@ -20,7 +20,7 @@ import {
   type WorkosSessionAuthenticationResult,
   type WorkosSessionAuthenticationSuccess,
 } from './workos-authenticator.ts';
-import type { JWTPayload } from 'jose';
+import { decodeJwt, type JWTPayload } from 'jose';
 
 export { AuthBackendOperationUnsupportedError } from '@netscript/plugin-auth-core';
 
@@ -256,13 +256,8 @@ function decodeJwtPayload(token: string | undefined): JWTPayload {
   if (!token) {
     return {};
   }
-  const [, payload] = token.split('.');
-  if (!payload) {
-    return {};
-  }
   try {
-    const claims: JWTPayload = JSON.parse(base64UrlDecode(payload));
-    return claims;
+    return decodeJwt(token);
   } catch {
     return {};
   }
@@ -270,13 +265,4 @@ function decodeJwtPayload(token: string | undefined): JWTPayload {
 
 function dateFromSecondsClaim(value: unknown): string | undefined {
   return typeof value === 'number' ? new Date(value * 1000).toISOString() : undefined;
-}
-
-function base64UrlDecode(value: string): string {
-  const padded = value.replaceAll('-', '+').replaceAll('_', '/').padEnd(
-    Math.ceil(value.length / 4) * 4,
-    '=',
-  );
-  const binary = atob(padded);
-  return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
 }

@@ -65,7 +65,7 @@
     "npm:@tanstack/query-core@^5.108.9": "5.108.9",
     "npm:@tanstack/query-db-collection@1.4.8": "1.4.8_@tanstack+query-core@5.108.9_typescript@7.1.2",
     "npm:@tanstack/react-db@0.5.12": "0.5.12_react@19.3.1_typescript@7.1.2",
-    "npm:@workos-inc/node@^10.4.0": "10.14.0",
+    "npm:@workos-inc/node@^12.6.0": "12.6.0",
     "npm:amqplib@^2.4.4": "2.4.4",
     "npm:better-auth@^1.7.31": "1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@effect+sql-pg@4.2.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_effect@4.2.1_postgres@4.3.0_typebox@1.4.10_typescript@7.1.2",
     "npm:clsx@^2.1.1": "2.1.1",
@@ -1668,8 +1668,8 @@
         "internmap"
       ]
     },
-    "@workos-inc/node@10.14.0": {
-      "integrity": "sha512-SnY9OHTzTyOmgJQj9+/6x116m+d+zJoQw5e8teNWKUuGe8FOKngVdBXRvZgdFxaL+3UfQbMlp95V67t43VYOWQ=="
+    "@workos-inc/node@12.6.0": {
+      "integrity": "sha512-XlNmNTa9B771FEw50KVO+Tc+ZL3u+v7qOLF28VbBpakNAYHW75ACKspMaQ0z1qlJ2sxIec4YwCUMJ+Cge3cEJg=="
     },
     "abort-controller@3.0.0": {
       "integrity": "sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==",
@@ -3048,12 +3048,12 @@
         "dependencies": [
           "jsr:@netscript/kv@0.0.12",
           "jsr:@std/assert@1",
-          "npm:@workos-inc/node@^10.4.0",
+          "npm:@workos-inc/node@^12.6.0",
           "npm:jose@^6.3.1"
         ],
         "packageJson": {
           "dependencies": [
-            "npm:@workos-inc/node@^10.4.0",
+            "npm:@workos-inc/node@^12.6.0",
             "npm:jose@^6.3.1"
           ]
         }

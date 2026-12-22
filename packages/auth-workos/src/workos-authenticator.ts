@@ -112,12 +112,22 @@ export type WorkosSessionRefreshSuccess<
     readonly session?: unknown;
   };
 
+/** Failed WorkOS sealed-session refresh result (mirrors `@workos-inc/node` v12 terminal/retryable failures). */
+export interface WorkosSessionRefreshFailure extends WorkosSessionAuthenticationFailure {
+  /** Whether WorkOS classified the refresh failure as transient and safe to retry later. */
+  readonly retryable?: boolean;
+  /** Optional `Retry-After` delay in seconds reported by WorkOS on rate-limited refreshes. */
+  readonly retryAfter?: number;
+  /** Optional underlying transport or SDK error surfaced for retryable refresh failures. */
+  readonly error?: unknown;
+}
+
 /** WorkOS sealed-session refresh result. */
 export type WorkosSessionRefreshResult<
   TUser extends { readonly id: string } = { readonly id: string; readonly [key: string]: unknown },
 > =
   | WorkosSessionRefreshSuccess<TUser>
-  | WorkosSessionAuthenticationFailure;
+  | WorkosSessionRefreshFailure;
 
 /** Options for creating a WorkOS AuthKit sealed-session authenticator. */
 export interface WorkosAuthenticatorOptions<
@@ -141,8 +151,8 @@ export interface WorkosAccessTokenAuthenticatorOptions {
   readonly clientId: string;
   /** WorkOS JWKS URL. Defaults to `https://api.workos.com/sso/jwks/<clientId>`. */
   readonly jwksUrl?: string | URL;
-  /** Expected JWT issuer. Omit when a WorkOS environment uses a custom issuer. */
-  readonly issuer?: string;
+  /** Expected JWT issuer or allowed issuer list. Omit when a WorkOS environment uses a custom issuer. */
+  readonly issuer?: string | readonly string[];
   /** Use the same durable fence as the sealed-session backend for global logout. */
   readonly revocations?: WorkosRevocationStore;
 }
@@ -232,6 +242,7 @@ export function createWorkosAuthenticator<
 export function createWorkosAccessTokenAuthenticator(
   options: WorkosAccessTokenAuthenticatorOptions,
 ): AuthenticatorPort {
+  const issuer = normalizeExpectedIssuer(options.issuer);
   const jwks = createRemoteJWKSet(
     new URL(options.jwksUrl ?? `https://api.workos.com/sso/jwks/${options.clientId}`),
   );
@@ -247,7 +258,7 @@ export function createWorkosAccessTokenAuthenticator(
       try {
         const verified = await jwtVerify(token, jwks, {
           audience: options.clientId,
-          ...(options.issuer ? { issuer: options.issuer } : {}),
+          ...(issuer !== undefined ? { issuer } : {}),
         });
         payload = verified.payload;
       } catch (error) {
@@ -368,6 +379,15 @@ function collectRoles(
 }
 
 function principalFromAccessToken(payload: JWTPayload): Principal {
+  // Reject non-user WorkOS tokens signed by the same environment JWKS (mirrors
+  // `@workos-inc/node` v12 UserManagement.hasRequiredAccessTokenClaims: agent tokens set a
+  // non-'user' `sub_profile`, and widget session tokens carry `sub_type`).
+  if (
+    (payload.sub_profile !== undefined && payload.sub_profile !== 'user') ||
+    payload.sub_type !== undefined
+  ) {
+    throw new Error('non-user access token');
+  }
   const subject = stringClaim(payload.sub);
   if (!subject) {
     throw new Error('missing subject claim');
@@ -384,6 +404,22 @@ function principalFromAccessToken(payload: JWTPayload): Principal {
       ...payload,
     },
   };
+}
+
+function normalizeExpectedIssuer(
+  issuer: string | readonly string[] | undefined,
+): string | string[] | undefined {
+  if (issuer === undefined) return undefined;
+  if (typeof issuer === 'string') {
+    if (issuer.length === 0) {
+      throw new RangeError('WorkOS expected issuer must not be empty.');
+    }
+    return issuer;
+  }
+  if (issuer.length === 0 || issuer.some((entry) => entry.length === 0)) {
+    throw new RangeError('WorkOS expected issuer list must contain non-empty strings.');
+  }
+  return [...issuer];
 }
 
 function collectAccessTokenRoles(payload: JWTPayload): readonly string[] {
