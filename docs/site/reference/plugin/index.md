@@ -67,6 +67,8 @@ health surfaces a plugin contributes.
 | `PluginContributions`             | interface  | Contribution groups supported by plugin manifests.             |
 | `BackgroundProcessorContribution` | interface  | Background processor contributed by a plugin.                  |
 | `ContractVersionContribution`     | interface  | Contract version contributed by a plugin.                      |
+| `DatabaseSpaceContribution`       | interface  | Compiled Drizzle database space contributed by a plugin.       |
+| `evaluateDatabaseSpaceCondition`  | function   | Evaluate a space contribution's optional `when` guard against resolved config. |
 | `DbSchemaContribution`            | interface  | Database schema file contributed by a plugin.                  |
 | `E2eContribution`                 | interface  | End-to-end test contribution.                                  |
 | `MigrationContribution`           | interface  | Data or schema migration contribution.                         |
@@ -105,6 +107,7 @@ Each contribution key has one identity and scope:
 | `e2e`                  | `name`                    | root           |
 | `telemetry`            | `name`                    | root           |
 | `cli`                  | each `doctorChecks` entry | root           |
+| `databaseSpaces`       | `id`                      | root           |
 | `contractVersions`     | `version`                 | plugin         |
 | `databaseSchemas`      | `path`                    | plugin         |
 | `migrations`           | `name`                    | plugin         |

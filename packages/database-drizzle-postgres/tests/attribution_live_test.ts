@@ -1,0 +1,418 @@
+/**
+ * Live PostgreSQL 18 concurrent SQL span attribution proof (`#3057`).
+ *
+ * Spawns 50 simultaneous HTTP requests synchronized on a barrier against a
+ * contended `max: 4` pool, exercising `space.execute`, `db.transaction`, and
+ * `db.withSpaces` under both `verbose` (per-query registered operations +
+ * structured completion log) and `compact` (`defaultOperation` only) tracing
+ * configurations. Proves 50/50 request traces own strictly their own single
+ * `SpanKind.CLIENT` SQL span with zero cross-trace contamination and zero raw
+ * SQL or parameter sentinel leakage.
+ *
+ * Active whenever `DRIZZLE_POSTGRES_URL` or `NETSCRIPT_TEST_POSTGRES_URL` is set
+ * (ignored only in offline unit-only shards without PostgreSQL).
+ */
+
+import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  type Context,
+  context,
+  type ContextManager,
+  ROOT_CONTEXT,
+  type Span,
+  type SpanContext,
+  SpanKind,
+  type SpanStatusCode,
+  trace,
+} from '@opentelemetry/api';
+import { assert, assertEquals, assertFalse } from '@std/assert';
+import { type DbQueryRecord, instrument } from '@netscript/database-drizzle/telemetry';
+import { createDbHooks } from '@netscript/database-drizzle/hooks';
+import { sql } from 'drizzle-orm';
+import { defineDatabase, defineDbSpace, postgres, unwrapDrizzle } from '../mod.ts';
+import { createTestDatabase } from '../src/testing/mod.ts';
+
+const REQUESTS = 50;
+const SENTINEL = 'SENTINEL_ATTRIBUTION_SECRET_99';
+
+const adminUrl = Deno.env.get('DRIZZLE_POSTGRES_URL')?.trim() ||
+  Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL')?.trim() ||
+  '';
+const enabled = adminUrl.length > 0;
+
+interface RecordedSqlSpan {
+  readonly name: string;
+  readonly kind: SpanKind;
+  readonly traceId: string;
+  readonly spanId: string;
+  readonly parentSpanId?: string;
+  readonly attributes: Record<string, string | boolean | number>;
+  readonly exceptions: { name: string; message: string }[];
+  status?: { code: SpanStatusCode };
+  ended: boolean;
+}
+
+function randomHex(bytes: number): string {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function createFakeRequestSpan(): Span {
+  const spanContext: SpanContext = {
+    traceId: randomHex(16),
+    spanId: randomHex(8),
+    traceFlags: 1,
+  };
+  let recording = true;
+  const span: Span = {
+    spanContext: () => spanContext,
+    setAttribute: () => span,
+    setAttributes: () => span,
+    addEvent: () => span,
+    addLink: () => span,
+    addLinks: () => span,
+    setStatus: () => span,
+    updateName: () => span,
+    end: () => {
+      recording = false;
+    },
+    isRecording: () => recording,
+    recordException: () => {},
+  };
+  return span;
+}
+
+function installAlsContextManager(): AsyncLocalStorage<Context> {
+  const als = new AsyncLocalStorage<Context>();
+  const manager: ContextManager = {
+    active: () => als.getStore() ?? ROOT_CONTEXT,
+    with: <A extends unknown[], F extends (...args: A) => ReturnType<F>>(
+      ctx: Context,
+      fn: F,
+      thisArg?: ThisParameterType<F>,
+      ...args: A
+    ): ReturnType<F> => als.run(ctx, () => fn.apply(thisArg, args)),
+    bind: <T>(_ctx: Context, target: T): T => target,
+    enable() {
+      return this;
+    },
+    disable() {
+      return this;
+    },
+  };
+  context.disable();
+  context.setGlobalContextManager(manager);
+  return als;
+}
+
+type QueryMode = 'execute' | 'transaction' | 'withSpaces';
+type TraceMode = 'verbose' | 'compact';
+
+const attributionSpace = defineDbSpace('attribution', { schema: {} });
+
+Deno.test({
+  name:
+    '#3057: 50 concurrent HTTP requests keep their own SQL span on Drizzle PG 18 (verbose & compact)',
+  ignore: !enabled,
+  async fn() {
+    installAlsContextManager();
+    const testDb = await createTestDatabase({ adminUrl });
+    try {
+      for (const traceMode of ['verbose', 'compact'] as const satisfies readonly TraceMode[]) {
+        const finishedSpans: RecordedSqlSpan[] = [];
+        const logs: DbQueryRecord[] = [];
+        const hookObservations: { traceId?: string; spanId?: string; space: string }[] = [];
+
+        const telemetry = instrument({
+          target: 'main',
+          database: testDb.databaseName,
+          operations: [
+            {
+              name: 'query',
+              space: 'attribution',
+              namespace: 'attribution',
+              operation: 'SELECT',
+              collection: 'items',
+            },
+            {
+              name: 'attribution.execute',
+              space: 'attribution',
+              namespace: 'attribution',
+              operation: 'SELECT',
+              collection: 'items',
+            },
+            {
+              name: 'attribution.transaction',
+              space: 'attribution',
+              namespace: 'attribution',
+              operation: 'SELECT',
+              collection: 'items',
+            },
+            {
+              name: 'attribution.with_spaces',
+              space: 'attribution',
+              namespace: 'attribution',
+              operation: 'SELECT',
+              collection: 'items',
+            },
+          ],
+          meter: {
+            getMeter: () =>
+              ({
+                createCounter: () => ({ add: () => {} }),
+                createHistogram: () => ({ record: () => {} }),
+                createUpDownCounter: () => ({ add: () => {} }),
+                createObservableGauge: () => ({ addCallback: () => {}, removeCallback: () => {} }),
+              }) as unknown as ReturnType<
+                ReturnType<
+                  (typeof import('@netscript/telemetry/otel'))['createOtelDenoMeter']
+                >['getMeter']
+              >,
+            forceFlush: () => {},
+          },
+          tracer: {
+            startSpan(name, opts, parent) {
+              const parentSpan = trace.getSpan(parent);
+              const parentCtx = parentSpan?.spanContext();
+              const rec: RecordedSqlSpan = {
+                name,
+                kind: opts.kind,
+                traceId: parentCtx?.traceId ?? randomHex(16),
+                spanId: randomHex(8),
+                parentSpanId: parentCtx?.spanId,
+                attributes: { ...opts.attributes },
+                exceptions: [],
+                ended: false,
+              };
+              return {
+                setAttribute: (k, v) => {
+                  rec.attributes[k] = v;
+                },
+                recordException: (ex) => {
+                  rec.exceptions.push(ex);
+                },
+                setStatus: (st) => {
+                  rec.status = st;
+                },
+                end: () => {
+                  rec.ended = true;
+                  finishedSpans.push(rec);
+                },
+              };
+            },
+          },
+          ...(traceMode === 'verbose' ? { log: (record) => logs.push(record) } : {}),
+        });
+
+        const hooks = createDbHooks([
+          {
+            name: 'attribution-observer',
+            query: {
+              beforeQuery: (ctx) => {
+                const active = trace.getActiveSpan()?.spanContext();
+                hookObservations.push({
+                  traceId: active?.traceId,
+                  spanId: active?.spanId,
+                  space: ctx.space,
+                });
+              },
+            },
+          },
+        ]);
+
+        const db = await defineDatabase({
+          targets: {
+            main: postgres({
+              connection: testDb.url,
+              max: 4,
+              hooks,
+              telemetry,
+              defaultOperation: 'query',
+            }),
+          },
+          spaces: { main: [attributionSpace] },
+        }).connect();
+
+        try {
+          for (
+            const queryMode of [
+              'execute',
+              'transaction',
+              'withSpaces',
+            ] as const satisfies readonly QueryMode[]
+          ) {
+            finishedSpans.length = 0;
+            logs.length = 0;
+            hookObservations.length = 0;
+
+            const ready = Promise.withResolvers<void>();
+            let waiting = 0;
+
+            const server = Deno.serve(
+              { port: 0, hostname: '127.0.0.1', onListen() {} },
+              (request) => {
+                const reqId = new URL(request.url).pathname.slice(1);
+                const reqSpan = createFakeRequestSpan();
+                const reqCtx = trace.setSpan(ROOT_CONTEXT, reqSpan);
+
+                return context.with(reqCtx, async () => {
+                  try {
+                    if (++waiting === REQUESTS) ready.resolve();
+                    await ready.promise;
+
+                    const opName = traceMode === 'verbose'
+                      ? (queryMode === 'execute'
+                        ? 'attribution.execute'
+                        : queryMode === 'transaction'
+                        ? 'attribution.transaction'
+                        : 'attribution.with_spaces')
+                      : undefined;
+
+                    let returnedId = '';
+                    if (queryMode === 'execute') {
+                      const res = await db.spaces.attribution.execute(
+                        (d) =>
+                          d.execute(
+                            sql`SELECT ${reqId}::text AS req_id, ${SENTINEL}::text AS hidden_tag`,
+                          ),
+                        opName ? { operationName: opName } : undefined,
+                      );
+                      returnedId = String(
+                        (res as { rows?: readonly { req_id?: unknown }[] }).rows?.[0]?.req_id ?? '',
+                      );
+                    } else if (queryMode === 'transaction') {
+                      const res = await db.transaction(async (tx) => {
+                        const d = unwrapDrizzle(
+                          db,
+                          attributionSpace,
+                          tx,
+                          opName ? { operationName: opName } : undefined,
+                        );
+                        return await d.execute(
+                          sql`SELECT ${reqId}::text AS req_id, ${SENTINEL}::text AS hidden_tag`,
+                        );
+                      });
+                      returnedId = String(
+                        (res as { rows?: readonly { req_id?: unknown }[] }).rows?.[0]?.req_id ?? '',
+                      );
+                    } else {
+                      const res = await db.withSpaces(
+                        [attributionSpace],
+                        (handles) =>
+                          handles.attribution.execute(
+                            sql`SELECT ${reqId}::text AS req_id, ${SENTINEL}::text AS hidden_tag`,
+                          ),
+                        opName ? { operationName: opName } : undefined,
+                      );
+                      returnedId = String(
+                        (res as { rows?: readonly { req_id?: unknown }[] }).rows?.[0]?.req_id ?? '',
+                      );
+                    }
+
+                    return Response.json({
+                      reqId,
+                      returnedId,
+                      traceId: reqSpan.spanContext().traceId,
+                      spanId: reqSpan.spanContext().spanId,
+                    });
+                  } finally {
+                    reqSpan.end();
+                  }
+                });
+              },
+            );
+
+            try {
+              const results = await Promise.all(
+                Array.from({ length: REQUESTS }, async (_, index) => {
+                  const id = `request-${index}`;
+                  const response = await fetch(`http://127.0.0.1:${server.addr.port}/${id}`, {
+                    signal: AbortSignal.timeout(15_000),
+                  });
+                  assertEquals(response.status, 200);
+                  return (await response.json()) as {
+                    reqId: string;
+                    returnedId: string;
+                    traceId: string;
+                    spanId: string;
+                  };
+                }),
+              );
+
+              const traceIds = new Set(results.map((r) => r.traceId));
+              assertEquals(
+                traceIds.size,
+                REQUESTS,
+                `${traceMode}/${queryMode}: expected ${REQUESTS} distinct traceIds`,
+              );
+
+              const clientSpans = finishedSpans.filter((s) => s.kind === SpanKind.CLIENT);
+              assertEquals(
+                clientSpans.length,
+                REQUESTS,
+                `${traceMode}/${queryMode}: expected exactly ${REQUESTS} SQL client spans`,
+              );
+              assert(
+                clientSpans.every((s) => traceIds.has(s.traceId)),
+                `${traceMode}/${queryMode}: SQL span recorded outside every request trace`,
+              );
+
+              for (const req of results) {
+                assertEquals(req.returnedId, req.reqId);
+                const own = clientSpans.filter((s) => s.traceId === req.traceId);
+                assertEquals(
+                  own.length,
+                  1,
+                  `${traceMode}/${queryMode}: request ${req.reqId} had ${own.length} SQL spans`,
+                );
+                assertEquals(own[0]!.parentSpanId, req.spanId);
+                assertEquals(own[0]!.ended, true);
+                assertEquals(own[0]!.attributes['db.query.summary'], 'SELECT items');
+              }
+
+              const hookTraceIds = new Set(hookObservations.map((h) => h.traceId));
+              assertEquals(
+                hookTraceIds.size,
+                REQUESTS,
+                `${traceMode}/${queryMode}: beforeQuery hook missed trace attribution`,
+              );
+              for (const traceId of traceIds) {
+                assert(hookTraceIds.has(traceId));
+              }
+
+              if (traceMode === 'verbose') {
+                assertEquals(logs.length, REQUESTS);
+              } else {
+                assertEquals(logs.length, 0);
+              }
+
+              const serialized = JSON.stringify({ clientSpans, logs });
+              assertFalse(
+                serialized.includes(SENTINEL),
+                `${traceMode}/${queryMode}: leaked SQL parameter sentinel`,
+              );
+              assertFalse(
+                serialized.includes('hidden_tag'),
+                `${traceMode}/${queryMode}: leaked raw SQL column alias`,
+              );
+              assertFalse(
+                serialized.includes('::text'),
+                `${traceMode}/${queryMode}: leaked raw SQL text`,
+              );
+            } finally {
+              ready.resolve();
+              await server.shutdown();
+            }
+          }
+        } finally {
+          await db.close();
+          await telemetry.shutdown();
+        }
+      }
+    } finally {
+      await testDb.drop();
+      context.disable();
+    }
+  },
+});

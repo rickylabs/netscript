@@ -50,7 +50,7 @@ export interface NetscriptBetterAuthDrizzleOptions {
     readonly descriptor: {
       readonly id: string;
       readonly dialect: DbDialect;
-      readonly schema: Record<string, unknown>;
+      readonly schema: object;
     };
     execute<T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T>;
   };
@@ -59,7 +59,7 @@ export interface NetscriptBetterAuthDrizzleOptions {
     readonly descriptor: {
       readonly id: string;
       readonly dialect: DbDialect;
-      readonly schema: Record<string, unknown>;
+      readonly schema: object;
     };
   }[];
   /** Optional explicit dialect override validated via {@link betterAuthProvider}. */

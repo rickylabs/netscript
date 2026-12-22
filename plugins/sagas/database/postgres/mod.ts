@@ -134,17 +134,20 @@ export type DrizzlePostgresSagaProjection = ProjectionImpl;
 /** Create an atomic Drizzle PostgreSQL 18 saga transition/outbox store over `ns_sagas`. */
 export function createDrizzlePostgresSagaTransitionStore(
   db: {
-    readonly spaces: Readonly<{
-      readonly ns_sagas: {
-        execute<T>(
-          work: (db: never) => Promise<T>,
-          options?: { readonly signal?: AbortSignal; readonly operationName?: string },
-        ): Promise<T>;
-      };
-    }>;
+    readonly spaces: Readonly<
+      Record<
+        string,
+        {
+          execute<T>(
+            work: (db: unknown) => Promise<T>,
+            options?: { readonly signal?: AbortSignal; readonly operationName?: string },
+          ): Promise<T>;
+        } | undefined
+      >
+    >;
     withSpaces<T>(
       selectedSpaces: readonly SagasPostgresSpaceDescriptor[],
-      fn: (handles: Readonly<Record<string, never>>) => Promise<T>,
+      fn: (handles: Readonly<Record<string, unknown>>) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },
@@ -157,7 +160,7 @@ export function createDrizzlePostgresSagaTransitionStore(
 export function createDrizzlePostgresSagaProjection(
   space: {
     execute<T>(
-      work: (db: never) => Promise<T>,
+      work: (db: unknown) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },

@@ -82,8 +82,19 @@ const postResponse = await app.fetch(
 | `createHealthHandler` | function | `function createHealthHandler(options?: HealthHandlerOptions): ServiceHandler` | Creates a comprehensive health check handler that runs all checks in parallel. |
 | `createLivenessHandler` | function | `function createLivenessHandler(): ServiceHandler` | Creates a simple liveness check handler. |
 | `createReadinessHandler` | function | `function createReadinessHandler(checks: Array<() => Promise<boolean>>): ServiceHandler` | Creates a readiness check handler that runs multiple async checks. |
-| `healthChecks` | const | `const healthChecks: { database; kv; service; custom }` | Pre-built health checks for common dependencies (`database`, `kv`, `service`, `custom`). |
+| `healthChecks` | const | `const healthChecks: { database; kv; service; custom }` | Pre-built health checks for common dependencies (`database`, `kv`, `service`, `custom`). `healthChecks.database()` supports both `DbHealthPort.checkHealth()` and legacy `$queryRaw` clients. |
 | `HEALTH_STATUS` | const | `const HEALTH_STATUS: { healthy; degraded; unhealthy }` | Health status values emitted by service health handlers. |
+
+### Database execution context
+
+Call `ServiceBuilder.withDbExecutionContext(resolver)` or set `dbExecutionContext` in
+`DefineServiceOptions` to bind verified `Principal` identity (`{ tenantId, actorId }`) into
+`@netscript/database/runtime`'s `withDbExecutionContext` scope once per authenticated procedure
+invocation across HTTP OpenAPI, HTTP RPC, and in-process `createRouterClient` calls. Nested calls
+with identical context reuse the active binding; mismatched nested identities fail closed with
+`DbError('db.tx.context_mismatch')`. Detached async-iterator streams drop request identity after
+the procedure returns. `StartedService.stop()` closes attached databases via `close()`,
+`[Symbol.asyncDispose]()`, or legacy `$disconnect()`.
 
 ## RPC, OpenAPI, and docs handlers
 

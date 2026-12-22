@@ -12,7 +12,7 @@
 
 import { DbError } from '@netscript/database/contracts';
 import type { DbDialect } from '@netscript/database/ports';
-import { type Connection, drizzle } from 'drizzle-orm/postgres';
+import { createPool, drizzle } from 'drizzle-orm/postgres';
 
 /** Better Auth Drizzle adapter provider names supported by NetScript. */
 export type BetterAuthSupportedProvider = 'pg' | 'mysql' | 'sqlite';
@@ -23,7 +23,7 @@ export interface BetterAuthSpaceHandleLike {
   readonly descriptor: {
     readonly id: string;
     readonly dialect: DbDialect;
-    readonly schema: Record<string, unknown>;
+    readonly schema: object;
   };
   /** Execute a callback with a lifetime-fenced Drizzle database instance for this space. */
   execute<T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T>;
@@ -35,7 +35,7 @@ export interface BetterAuthExtensionSpaceLike {
   readonly descriptor: {
     readonly id: string;
     readonly dialect: DbDialect;
-    readonly schema: Record<string, unknown>;
+    readonly schema: object;
   };
 }
 
@@ -98,14 +98,23 @@ export function betterAuthProvider(dialect: DbDialect): BetterAuthSupportedProvi
   }
 }
 
+function isBridgedQueryClient(value: unknown): value is BridgedQueryClient {
+  return typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'query') === 'function';
+}
+
+function isTxCallback(
+  value: unknown,
+): value is (txClient: BridgedQueryClient) => Promise<unknown> {
+  return typeof value === 'function';
+}
+
 function readUnderlyingClient(drizzleDb: unknown): BridgedQueryClient {
   if (typeof drizzleDb === 'object' && drizzleDb !== null) {
     const client = Reflect.get(drizzleDb, '$client');
-    if (
-      typeof client === 'object' && client !== null &&
-      typeof Reflect.get(client, 'query') === 'function'
-    ) {
-      return client as BridgedQueryClient;
+    if (isBridgedQueryClient(client)) {
+      return client;
     }
   }
   throw new DbError('db.tx.context_mismatch');
@@ -144,7 +153,7 @@ export function toBetterAuthDrizzleConfig(
     readonly descriptor: {
       readonly id: string;
       readonly dialect: DbDialect;
-      readonly schema: Record<string, unknown>;
+      readonly schema: object;
     };
     execute<T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T>;
   },
@@ -152,7 +161,7 @@ export function toBetterAuthDrizzleConfig(
     readonly descriptor: {
       readonly id: string;
       readonly dialect: DbDialect;
-      readonly schema: Record<string, unknown>;
+      readonly schema: object;
     };
   }[],
 ): BetterAuthDrizzleConfig {
@@ -187,7 +196,7 @@ export function toBetterAuthDrizzleConfig(
     },
     transaction(arg1, arg2) {
       const fn = typeof arg1 === 'function' ? arg1 : arg2;
-      if (typeof fn !== 'function') {
+      if (!isTxCallback(fn)) {
         throw new DbError('db.tx.context_mismatch', { space: space.descriptor.id });
       }
       return space.execute((drizzleDb) => {
@@ -195,7 +204,7 @@ export function toBetterAuthDrizzleConfig(
         if (typeof client.transaction === 'function') {
           return client.transaction(arg1, arg2);
         }
-        return (fn as (txClient: BridgedQueryClient) => Promise<unknown>)(client);
+        return fn(client);
       });
     },
     begin(arg1, arg2) {
@@ -203,8 +212,21 @@ export function toBetterAuthDrizzleConfig(
     },
   };
 
+  // Lazy Pool shell never opens a socket; every query/tx dispatches via space.execute(...).
+  const lazyShell = createPool({ url: 'postgresql://127.0.0.1:1/netscript_bridge', max: 1 });
+  const proxiedPool = new Proxy(lazyShell, {
+    get(target, prop, receiver) {
+      if (prop === 'query') return bridgedClient.query;
+      if (prop === 'bulkInsert') return bridgedClient.bulkInsert;
+      if (prop === 'bulkUpdate') return bridgedClient.bulkUpdate;
+      if (prop === 'transaction') return bridgedClient.transaction;
+      if (prop === 'begin') return bridgedClient.begin;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+
   const db = drizzle({
-    client: bridgedClient as Connection,
+    client: proxiedPool,
     paramsInErrors: false,
   });
 

@@ -64,13 +64,14 @@
     "npm:@tanstack/react-db@0.5.12": "0.5.12_react@19.3.1_typescript@7.1.2",
     "npm:@workos-inc/node@^10.4.0": "10.14.0",
     "npm:amqplib@^2.4.1": "2.4.4",
-    "npm:better-auth@^1.7.28": "1.7.31_@prisma+client@7.10.1_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_typescript@7.1.2",
+    "npm:better-auth@^1.7.28": "1.7.31_@prisma+client@7.10.1_drizzle-orm@1.0.0-rc.6_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_postgres@4.2.0_typebox@1.4.10_typescript@7.1.2",
     "npm:clsx@^2.1.1": "2.1.1",
+    "npm:drizzle-orm@1.0.0-rc.6": "1.0.0-rc.6_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_pg@8.23.1_postgres@4.2.0_typebox@1.4.10_zod@4.6.7",
     "npm:highlight.js@11": "11.13.0",
     "npm:ioredis@^5.11.1": "5.11.1",
     "npm:jose@^6.2.18": "6.3.1",
     "npm:jsonc-parser@^3.3.1": "3.3.1",
-    "npm:magic-string@^1.4.2": "1.5.1",
+    "npm:magic-string@^1.4.2": "1.5.2",
     "npm:nitro@3.0.261103-rc": "3.0.261103-rc",
     "npm:pg@^8.23.1": "8.23.1",
     "npm:postgres@4.2.0": "4.2.0",
@@ -362,11 +363,15 @@
         "@opentelemetry/api@1.10.0"
       ]
     },
-    "@better-auth/drizzle-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_@better-fetch+fetch@1.3.3_@opentelemetry+api@1.10.0_better-call@1.4.6_jose@6.3.1_kysely@0.29.10_nanostores@1.5.5": {
+    "@better-auth/drizzle-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_drizzle-orm@1.0.0-rc.6_@better-fetch+fetch@1.3.3_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_better-call@1.4.6_jose@6.3.1_kysely@0.29.10_nanostores@1.5.5_pg@8.23.1_postgres@4.2.0_typebox@1.4.10_zod@4.6.7": {
       "integrity": "sha512-UyqcnIVP2lFqMxKsCJBjs0KWYiVhXu7pF6iYBHdVgn2r5ID9CizpOhf5IciMncph+rGkLrl/w33wNPWiLaSxwg==",
       "dependencies": [
         "@better-auth/core",
-        "@better-auth/utils"
+        "@better-auth/utils",
+        "drizzle-orm"
+      ],
+      "optionalPeers": [
+        "drizzle-orm"
       ]
     },
     "@better-auth/kysely-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_kysely@0.29.10_@better-fetch+fetch@1.3.3_@opentelemetry+api@1.10.0_better-call@1.4.6_jose@6.3.1_nanostores@1.5.5": {
@@ -1647,7 +1652,7 @@
     "base64-js@1.5.1": {
       "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="
     },
-    "better-auth@1.7.31_@prisma+client@7.10.1_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_typescript@7.1.2": {
+    "better-auth@1.7.31_@prisma+client@7.10.1_drizzle-orm@1.0.0-rc.6_pg@8.23.1_prisma@7.10.1_react@19.3.1_react-dom@19.3.1_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_@types+react@19.3.4_postgres@4.2.0_typebox@1.4.10_typescript@7.1.2": {
       "integrity": "sha512-TfrkmNSNjK+EqOr3yyul66CpYbuNo9mjQdjcZLkbwKugdgWQTX8v39QOpSrL/awmMGgFJ5K8P+qPZumqv8qR6g==",
       "dependencies": [
         "@better-auth/core",
@@ -1664,6 +1669,7 @@
         "@prisma/client",
         "better-call",
         "defu",
+        "drizzle-orm",
         "jose",
         "kysely",
         "nanostores",
@@ -1675,6 +1681,7 @@
       ],
       "optionalPeers": [
         "@prisma/client",
+        "drizzle-orm",
         "pg",
         "prisma",
         "react",
@@ -1898,6 +1905,25 @@
     },
     "dotenv@17.4.2": {
       "integrity": "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="
+    },
+    "drizzle-orm@1.0.0-rc.6_@electric-sql+pglite@0.4.3_@opentelemetry+api@1.10.0_pg@8.23.1_postgres@4.2.0_typebox@1.4.10_zod@4.6.7": {
+      "integrity": "sha512-z/2UDIuD/IbA862MbficiLc0BZodaWoXqSrv3Opdi1k0lx5oK4iX+rayJ1RwHbwFvvDGJpVP2mTYwxefar1xEg==",
+      "dependencies": [
+        "@electric-sql/pglite",
+        "@opentelemetry/api@1.10.0",
+        "pg",
+        "postgres@4.2.0",
+        "typebox",
+        "zod"
+      ],
+      "optionalPeers": [
+        "@electric-sql/pglite",
+        "@opentelemetry/api@1.10.0",
+        "pg",
+        "postgres@4.2.0",
+        "typebox",
+        "zod"
+      ]
     },
     "ecdsa-sig-formatter@1.0.11": {
       "integrity": "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==",
@@ -2290,8 +2316,8 @@
     "lru.min@1.1.5": {
       "integrity": "sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA=="
     },
-    "magic-string@1.5.1": {
-      "integrity": "sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==",
+    "magic-string@1.5.2": {
+      "integrity": "sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==",
       "dependencies": [
         "@jridgewell/sourcemap-codec"
       ]
@@ -2917,8 +2943,12 @@
       },
       "packages/auth-better-auth": {
         "dependencies": [
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
           "jsr:@std/assert@1",
-          "npm:better-auth@^1.7.28"
+          "npm:better-auth@^1.7.28",
+          "npm:drizzle-orm@1.0.0-rc.6"
         ],
         "packageJson": {
           "dependencies": [

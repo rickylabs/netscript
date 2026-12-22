@@ -8,18 +8,15 @@
  * @module
  */
 
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { PostgresDatabase } from 'drizzle-orm/postgres';
-import { z } from 'zod';
-import {
-  SAGA_DURABILITY_TIERS,
-  SAGA_INSTANCE_STATUSES,
-  type SagaCorrelationKey,
-  type SagaId,
-  type SagaInstanceId,
-  type SagaState,
-  type SagaStateEnvelope,
-  type SagaTransitionRecord,
+import type {
+  SagaCorrelationKey,
+  SagaId,
+  SagaInstanceId,
+  SagaState,
+  SagaStateEnvelope,
+  SagaTransitionRecord,
 } from '@netscript/plugin-sagas-core/domain';
 import type {
   SagaCorrelationIndexEntry,
@@ -28,20 +25,22 @@ import type {
   SagaTransitionCommitResult,
   SagaTransitionStore,
 } from '@netscript/plugin-sagas-core/ports';
-import {
-  SAGA_INSTANCE_PROJECTION_VERSION,
-  type SagaInstanceProjection,
-  type SagaInstanceProjectionPort,
-} from '../../src/runtime/saga-instance-projection.ts';
+import { hydrateEnvelope, hydrateHistory, serializeJson } from './codec.ts';
 import {
   netscriptCommandOutbox,
-  sagaInstances,
   sagaRuntimeCommandAppliedKey,
   sagaRuntimeCorrelation,
   sagaRuntimeState,
   sagaRuntimeTransition,
 } from './schema.ts';
 import { space as emittedSpace } from './space.generated.ts';
+
+export {
+  createDrizzlePostgresSagaProjection,
+  type DrizzlePostgresSagaProjection,
+  type DrizzleSagaProjectionListOptions,
+  type ProjectedSagaInstanceRecord,
+} from './projection.ts';
 
 /** Structural compiled space descriptor passed to `withSpaces(...)`. */
 export interface SagasSpaceRef {
@@ -79,7 +78,7 @@ export interface SagasPostgresSpaceHandle {
 /** Minimal Drizzle PostgreSQL database handle consumed by the atomic saga store. */
 export interface SagasPostgresDatabaseHandle {
   /** Registered spaces containing `ns_sagas`. */
-  readonly spaces: Readonly<{ readonly ns_sagas: SagasPostgresSpaceHandle }>;
+  readonly spaces: Readonly<Record<string, SagasPostgresSpaceHandle | undefined>>;
   /** Execute a single atomic PostgreSQL transaction across the selected spaces. */
   withSpaces<T>(
     selectedSpaces: readonly SagasSpaceRef[],
@@ -104,50 +103,12 @@ export interface DrizzlePostgresSagaTransitionStore extends SagaTransitionStore 
   ): Promise<readonly SagaTransitionRecord<TState>[]>;
 }
 
-/** Projected row stored in `ns_sagas.saga_instances`. */
-export interface ProjectedSagaInstanceRecord {
-  /** Saga instance identifier. */
-  readonly id: string;
-  /** Saga definition name. */
-  readonly sagaName: string;
-  /** Correlation identifier. */
-  readonly correlationId: string;
-  /** Optimistic concurrency version. */
-  readonly version: number;
-  /** Canonical lifecycle status. */
-  readonly status: SagaStateEnvelope['metadata']['status'];
-  /** Whether the saga reached `completed`. */
-  readonly isCompleted: boolean;
-  /** Projected JSON read model document. */
-  readonly state: Record<string, unknown>;
-  /** Creation timestamp. */
-  readonly createdAt: Date;
-  /** Last update timestamp. */
-  readonly updatedAt: Date;
-}
-
-/** Filter options for listing projected saga instances from `ns_sagas.saga_instances`. */
-export interface DrizzleSagaProjectionListOptions {
-  /** Optional saga definition name filter. */
-  readonly sagaName?: string;
-  /** Optional canonical status filter. */
-  readonly status?: SagaStateEnvelope['metadata']['status'];
-  /** Optional maximum number of rows returned. */
-  readonly limit?: number;
-}
-
-/** Drizzle PostgreSQL 18 implementation of {@link SagaInstanceProjectionPort} with read helpers. */
-export interface DrizzlePostgresSagaProjection extends SagaInstanceProjectionPort {
-  /** Look up one projected saga instance by `(sagaName, id)`. */
-  findById(sagaName: string, id: string): Promise<ProjectedSagaInstanceRecord | undefined>;
-  /** List projected saga instances ordered by most recent update. */
-  list(options?: DrizzleSagaProjectionListOptions): Promise<readonly ProjectedSagaInstanceRecord[]>;
-}
-
 /** Runtime guard recognizing a Drizzle PostgreSQL database handle that includes `ns_sagas`. */
 export function isDrizzleSagaDatabaseHandle(
   value: unknown,
-): value is SagasPostgresDatabaseHandle {
+): value is SagasPostgresDatabaseHandle & {
+  readonly spaces: Readonly<{ readonly ns_sagas: SagasPostgresSpaceHandle }>;
+} {
   if (typeof value !== 'object' || value === null) return false;
   if (typeof Reflect.get(value, 'withSpaces') !== 'function') return false;
   const spaces = Reflect.get(value, 'spaces');
@@ -155,83 +116,6 @@ export function isDrizzleSagaDatabaseHandle(
   const nsSagas = Reflect.get(spaces, 'ns_sagas');
   return typeof nsSagas === 'object' && nsSagas !== null &&
     typeof Reflect.get(nsSagas, 'execute') === 'function';
-}
-
-const metadataSchema = z.object({
-  instanceId: z.string(),
-  version: z.number().int().nonnegative(),
-  status: z.enum(SAGA_INSTANCE_STATUSES),
-  durability: z.enum(SAGA_DURABILITY_TIERS),
-  createdAt: z.union([z.iso.datetime(), z.date()]),
-  updatedAt: z.union([z.iso.datetime(), z.date()]),
-  completedAt: z.union([z.iso.datetime(), z.date()]).optional(),
-  traceparent: z.string().optional(),
-  tracestate: z.string().optional(),
-  compensationError: z.object({ name: z.string(), message: z.string() }).optional(),
-}).passthrough();
-
-const envelopeSchema = z.object({
-  metadata: metadataSchema,
-  state: z.record(z.string(), z.unknown()),
-});
-
-const historySchema = z.object({
-  version: z.number().int().positive(),
-  transition: z.object({
-    from: z.record(z.string(), z.unknown()),
-    to: z.record(z.string(), z.unknown()),
-    status: metadataSchema.shape.status,
-    occurredAt: z.union([z.iso.datetime(), z.date()]),
-    message: z.object({
-      type: z.string(),
-      payload: z.unknown(),
-      occurredAt: z.union([z.iso.datetime(), z.date()]).optional(),
-    }).passthrough(),
-  }),
-});
-
-function toDate(value: string | Date): Date {
-  return value instanceof Date ? value : new Date(value);
-}
-
-function serializeJson<T>(value: T): unknown {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function hydrateEnvelope<TState extends SagaState>(value: unknown): SagaStateEnvelope<TState> {
-  const parsed = envelopeSchema.parse(value);
-  const metadata = parsed.metadata;
-  return {
-    metadata: {
-      ...metadata,
-      instanceId: metadata.instanceId as SagaInstanceId,
-      createdAt: toDate(metadata.createdAt),
-      updatedAt: toDate(metadata.updatedAt),
-      ...(metadata.completedAt !== undefined
-        ? { completedAt: toDate(metadata.completedAt) }
-        : { completedAt: undefined }),
-    },
-    state: parsed.state as TState,
-  };
-}
-
-function hydrateHistory<TState extends SagaState>(value: unknown): SagaTransitionRecord<TState> {
-  const parsed = historySchema.parse(value);
-  return {
-    version: parsed.version,
-    transition: {
-      ...parsed.transition,
-      from: parsed.transition.from as TState,
-      to: parsed.transition.to as TState,
-      occurredAt: toDate(parsed.transition.occurredAt),
-      message: {
-        ...parsed.transition.message,
-        ...(parsed.transition.message.occurredAt !== undefined
-          ? { occurredAt: toDate(parsed.transition.message.occurredAt) }
-          : { occurredAt: undefined }),
-      },
-    },
-  };
 }
 
 async function writeStateRow(
@@ -338,6 +222,9 @@ export function createDrizzlePostgresSagaTransitionStore(
   }
 
   const space = db.spaces.ns_sagas;
+  if (!space) {
+    throw new TypeError('Drizzle saga transition store requires the ns_sagas space handle.');
+  }
 
   return {
     id: 'drizzle-postgres-saga-transition-store',
@@ -356,63 +243,78 @@ export function createDrizzlePostgresSagaTransitionStore(
       const effectiveSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
       const { envelope, correlation, record, commands, expectedVersion, appliedKeyHash } = request;
 
-      return await db.withSpaces(
-        [sagasSpaceRef],
-        async (handles) => {
-          const tx = handles.ns_sagas!;
-          effectiveSignal.throwIfAborted();
+      let domainConflict: Error | undefined;
+      try {
+        return await db.withSpaces(
+          [sagasSpaceRef],
+          async (handles) => {
+            const tx = handles.ns_sagas!;
+            effectiveSignal.throwIfAborted();
 
-          if (appliedKeyHash !== undefined) {
-            const marked = await tx
-              .insert(sagaRuntimeCommandAppliedKey)
-              .values({
-                instanceId: envelope.metadata.instanceId,
-                keyHash: appliedKeyHash,
-              })
-              .onConflictDoNothing()
-              .returning({ instanceId: sagaRuntimeCommandAppliedKey.instanceId });
-            if (marked.length === 0) {
-              return { committed: false };
+            if (appliedKeyHash !== undefined) {
+              const marked = await tx
+                .insert(sagaRuntimeCommandAppliedKey)
+                .values({
+                  instanceId: envelope.metadata.instanceId,
+                  keyHash: appliedKeyHash,
+                })
+                .onConflictDoNothing()
+                .returning({ instanceId: sagaRuntimeCommandAppliedKey.instanceId });
+              if (marked.length === 0) {
+                return { committed: false };
+              }
             }
-          }
 
-          effectiveSignal.throwIfAborted();
-          await writeStateRow(tx, envelope, correlation.sagaId, expectedVersion);
+            effectiveSignal.throwIfAborted();
+            try {
+              await writeStateRow(tx, envelope, correlation.sagaId, expectedVersion);
+              effectiveSignal.throwIfAborted();
+              await writeCorrelationRow(tx, correlation);
+            } catch (conflictError) {
+              if (
+                conflictError instanceof Error &&
+                conflictError.message.startsWith('Atomic saga ')
+              ) {
+                domainConflict = conflictError;
+              }
+              throw conflictError;
+            }
 
-          effectiveSignal.throwIfAborted();
-          await writeCorrelationRow(tx, correlation);
+            effectiveSignal.throwIfAborted();
+            await tx.insert(sagaRuntimeTransition).values({
+              instanceId: envelope.metadata.instanceId,
+              version: record.version,
+              record: serializeJson(record),
+            });
 
-          effectiveSignal.throwIfAborted();
-          await tx.insert(sagaRuntimeTransition).values({
-            instanceId: envelope.metadata.instanceId,
-            version: record.version,
-            record: serializeJson(record),
-          });
+            effectiveSignal.throwIfAborted();
+            if (commands.length > 0) {
+              await tx.insert(netscriptCommandOutbox).values(
+                commands.map((cmd) => ({
+                  id: cmd.id,
+                  executionId: cmd.executionId,
+                  commandName: cmd.commandName,
+                  commandVersion: cmd.commandVersion,
+                  destination: cmd.destination,
+                  topic: cmd.topic,
+                  payloadJson: cmd.payloadJson,
+                  dedupeKey: cmd.dedupeKey,
+                  correlationId: cmd.correlationId,
+                  traceparent: cmd.traceparent ?? null,
+                  tracestate: cmd.tracestate ?? null,
+                  availableAt: cmd.availableAt,
+                })),
+              );
+            }
 
-          effectiveSignal.throwIfAborted();
-          if (commands.length > 0) {
-            await tx.insert(netscriptCommandOutbox).values(
-              commands.map((cmd) => ({
-                id: cmd.id,
-                executionId: cmd.executionId,
-                commandName: cmd.commandName,
-                commandVersion: cmd.commandVersion,
-                destination: cmd.destination,
-                topic: cmd.topic,
-                payloadJson: cmd.payloadJson,
-                dedupeKey: cmd.dedupeKey,
-                correlationId: cmd.correlationId,
-                traceparent: cmd.traceparent ?? null,
-                tracestate: cmd.tracestate ?? null,
-                availableAt: cmd.availableAt,
-              })),
-            );
-          }
-
-          return { committed: true };
-        },
-        { signal: effectiveSignal },
-      );
+            return { committed: true };
+          },
+          { signal: effectiveSignal },
+        );
+      } catch (error) {
+        if (domainConflict) throw domainConflict;
+        throw error;
+      }
     },
 
     async hasAppliedTransition(instanceId: SagaInstanceId, keyHash: string): Promise<boolean> {
@@ -526,114 +428,5 @@ export function createDrizzlePostgresSagaTransitionStore(
       );
       return Object.freeze(rows.map((row) => hydrateHistory<TState>(row.record)));
     },
-  };
-}
-
-/**
- * Create a Drizzle PostgreSQL 18 `SagaInstanceProjectionPort` backed by `ns_sagas.saga_instances`,
- * with concrete read helpers `findById` and `list`.
- */
-export function createDrizzlePostgresSagaProjection(
-  space: SagasPostgresSpaceHandle,
-): DrizzlePostgresSagaProjection {
-  return {
-    async upsert(projection: SagaInstanceProjection): Promise<void> {
-      const metadata = projection.envelope.metadata;
-      const createdAt = metadata.createdAt instanceof Date
-        ? metadata.createdAt
-        : new Date(metadata.createdAt);
-      const updatedAt = metadata.updatedAt instanceof Date
-        ? metadata.updatedAt
-        : new Date(metadata.updatedAt);
-      const doc = {
-        projectionVersion: SAGA_INSTANCE_PROJECTION_VERSION,
-        sagaName: projection.sagaId,
-        sagaId: projection.sagaId,
-        instanceId: projection.instanceId,
-        correlationId: projection.correlationKey,
-        correlationKey: projection.correlationKey,
-        state: projection.envelope.state,
-        status: metadata.status,
-        version: metadata.version,
-        lastMessageType: projection.transition.transition.message.type,
-        createdAt: createdAt.toISOString(),
-        updatedAt: updatedAt.toISOString(),
-      };
-      await space.execute(async (drizzleDb) => {
-        await drizzleDb
-          .insert(sagaInstances)
-          .values({
-            id: projection.instanceId,
-            sagaName: projection.sagaId,
-            correlationId: projection.correlationKey,
-            version: metadata.version,
-            status: metadata.status,
-            isCompleted: metadata.status === 'completed',
-            state: serializeJson(doc),
-            createdAt,
-            updatedAt,
-          })
-          .onConflictDoUpdate({
-            target: [sagaInstances.sagaName, sagaInstances.id],
-            set: {
-              correlationId: projection.correlationKey,
-              version: metadata.version,
-              status: metadata.status,
-              isCompleted: metadata.status === 'completed',
-              state: serializeJson(doc),
-              updatedAt,
-            },
-          });
-      });
-    },
-
-    async findById(
-      sagaName: string,
-      id: string,
-    ): Promise<ProjectedSagaInstanceRecord | undefined> {
-      const rows = await space.execute((drizzleDb) =>
-        drizzleDb
-          .select()
-          .from(sagaInstances)
-          .where(and(eq(sagaInstances.sagaName, sagaName), eq(sagaInstances.id, id)))
-      );
-      const row = rows[0];
-      return row ? mapProjectedRow(row) : undefined;
-    },
-
-    async list(
-      options: DrizzleSagaProjectionListOptions = {},
-    ): Promise<readonly ProjectedSagaInstanceRecord[]> {
-      const rows = await space.execute((drizzleDb) => {
-        const filters = [];
-        if (options.sagaName !== undefined) {
-          filters.push(eq(sagaInstances.sagaName, options.sagaName));
-        }
-        if (options.status !== undefined) {
-          filters.push(eq(sagaInstances.status, options.status));
-        }
-        const base = drizzleDb
-          .select()
-          .from(sagaInstances)
-          .where(filters.length > 0 ? and(...filters) : undefined)
-          .orderBy(desc(sagaInstances.updatedAt));
-        return options.limit !== undefined ? base.limit(options.limit) : base;
-      });
-      return Object.freeze(rows.map(mapProjectedRow));
-    },
-  };
-}
-
-function mapProjectedRow(row: Record<string, unknown>): ProjectedSagaInstanceRecord {
-  return {
-    id: String(row.id),
-    sagaName: String(row.sagaName),
-    correlationId: String(row.correlationId),
-    version: Number(row.version),
-    status: String(row.status) as SagaStateEnvelope['metadata']['status'],
-    isCompleted: Boolean(row.isCompleted),
-    state: (row.state && typeof row.state === 'object' ? row.state : {}) as Record<string, unknown>,
-    createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(String(row.createdAt)),
-    updatedAt: row.updatedAt instanceof Date ? row.updatedAt : new Date(String(row.updatedAt)),
   };
 }

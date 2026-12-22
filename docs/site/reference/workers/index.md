@@ -30,6 +30,7 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-workers/streams` | `./streams/mod.ts` | [Browser-facing StreamDB factory and entity schemas](#netscriptplugin-workersstreams). |
 | `@netscript/plugin-workers/streams/server` | `./streams/server.ts` | [Server-side durable stream producer wiring](#netscriptplugin-workersstreamsserver). |
 | `@netscript/plugin-workers/worker` | `./worker/mod.ts` | [Worker and Scheduler runtime processes](#netscriptplugin-workersworker). |
+| `@netscript/plugin-workers/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_workers`)](#postgresql-database-space), job storage, idempotency store, and Realtime enqueue handler. |
 
 ## Plugin manifest (`@netscript/plugin-workers`)
 
@@ -39,6 +40,14 @@ The plugin manifest consumed by the NetScript host. Inspect it with `inspectPlug
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `workersPlugin` | const | Plugin manifest for NetScript background workers. |
+
+## PostgreSQL database space
+
+`@netscript/plugin-workers/database/postgres` exports the compiled PostgreSQL 18 Drizzle space
+(`nsWorkersSpace`, `nsWorkersSchema`, `nsWorkersMigrations`), durable job storage
+(`createDrizzlePostgresJobStorage`), worker idempotency store
+(`createDrizzlePostgresWorkerIdempotency`), and the idempotent `(event.pk, lsn)` Realtime enqueue
+bridge (`createRealtimeWorkerEnqueueHandler`).
 
 ## `@netscript/plugin-workers/aspire`
 

@@ -127,7 +127,7 @@ export type RealtimeWorkerEnqueueHandler<
 export function createDrizzlePostgresJobStorage(
   space: {
     execute<T>(
-      work: (db: never) => Promise<T>,
+      work: (db: unknown) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },
@@ -139,7 +139,7 @@ export function createDrizzlePostgresJobStorage(
 export function createDrizzlePostgresWorkerIdempotency(
   space: {
     execute<T>(
-      work: (db: never) => Promise<T>,
+      work: (db: unknown) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },

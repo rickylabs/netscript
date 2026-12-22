@@ -144,7 +144,7 @@ export type RealtimeTriggerHandler<
 export function createDrizzlePostgresTriggerEventStore(
   space: {
     execute<T>(
-      work: (db: never) => Promise<T>,
+      work: (db: unknown) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },
@@ -157,7 +157,7 @@ export function createDrizzlePostgresTriggerEventStore(
 export function createDrizzlePostgresTriggerIdempotency(
   space: {
     execute<T>(
-      work: (db: never) => Promise<T>,
+      work: (db: unknown) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },
@@ -170,7 +170,7 @@ export function createDrizzlePostgresTriggerIdempotency(
 export function createDrizzlePostgresTriggerDlq(
   space: {
     execute<T>(
-      work: (db: never) => Promise<T>,
+      work: (db: unknown) => Promise<T>,
       options?: { readonly signal?: AbortSignal; readonly operationName?: string },
     ): Promise<T>;
   },

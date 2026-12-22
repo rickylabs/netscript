@@ -29,12 +29,21 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-triggers/services` | `./services/src/main.ts` | Trigger ingress/management HTTP service entrypoint. |
 | `@netscript/plugin-triggers/streams` | `./streams/mod.ts` | Stream integration surface. |
 | `@netscript/plugin-triggers/streams/server` | `./streams/server.ts` | Stream server entrypoint. |
+| `@netscript/plugin-triggers/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_triggers`)](#postgresql-database-space), event store, idempotency store, DLQ store, and Realtime dispatch handler. |
 
 ## Plugin manifest
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
 | `triggersPlugin` | const | `const triggersPlugin: PluginManifest` | Plugin manifest for NetScript triggers. |
+
+## PostgreSQL database space
+
+`@netscript/plugin-triggers/database/postgres` exports the compiled PostgreSQL 18 Drizzle space
+(`nsTriggersSpace`, `nsTriggersSchema`, `nsTriggersMigrations`), durable event, idempotency, and
+dead-letter stores (`createDrizzlePostgresTriggerEventStore`,
+`createDrizzlePostgresTriggerIdempotency`, `createDrizzlePostgresTriggerDlq`), and the idempotent
+`(event.pk, lsn)` Realtime dispatch bridge (`createRealtimeTriggerHandler`).
 
 ## Manifest constants
 

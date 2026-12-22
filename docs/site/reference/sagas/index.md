@@ -32,6 +32,7 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-sagas/services` | `./services/src/main.ts` | Saga API service entrypoint. |
 | `@netscript/plugin-sagas/e2e` | `./src/e2e/mod.ts` | End-to-end test contributions. |
 | `@netscript/plugin-sagas/streams/server` | `./streams/server.ts` | Server-side stream wiring. |
+| `@netscript/plugin-sagas/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle space (`ns_sagas`)](#postgresql-database-space), atomic transition/outbox store, and read-model projection. |
 
 ## Plugin manifest (`@netscript/plugin-sagas`)
 
@@ -45,6 +46,16 @@ The plugin manifest and stable identifiers. Inspect the manifest with `inspectPl
 | `SAGAS_PLUGIN_VERSION` | const | `"1.0.0"` | Plugin manifest version advertised to the NetScript host. |
 | `SAGAS_API_SERVICE_NAME` | const | `"sagas-api"` | Service contribution name for the sagas API process. |
 | `SAGAS_API_DEFAULT_PORT` | const | `8092` | Deprecated compatibility metadata; endpoint resolution does not use this value as an HTTP fallback. |
+
+## PostgreSQL database space
+
+`@netscript/plugin-sagas/database/postgres` exports the compiled PostgreSQL 18 Drizzle space
+(`nsSagasSpace`, `nsSagasSchema`, `nsSagasMigrations`), wire DTO schemas (`SagaInstanceSchema`,
+`NetScriptCommandOutboxSchema`), atomic transition and command-outbox store
+(`createDrizzlePostgresSagaTransitionStore`), and read-model projection
+(`createDrizzlePostgresSagaProjection`). Native PostgreSQL `CHECK` constraints and partial outbox
+indexes are bundled in the compiled migration SQL. Set `NETSCRIPT_SAGA_STORE=database` or
+`NETSCRIPT_SAGA_PROJECTION=database` to bind the Drizzle PostgreSQL store and projection.
 
 ## Runtime (`@netscript/plugin-sagas/runtime`)
 
