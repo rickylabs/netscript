@@ -143,7 +143,7 @@ function isPgTxCallback(value: unknown): value is (tx: BridgedPgClient) => Promi
  *
  * Fails closed with `DbError('db.capability.unsupported')` for `'mssql'` (which routes
  * through NetScript's dedicated SQL Server Drizzle adapter inside `createNetscriptBetterAuth`)
- * and `'pglite'` (gated in RFC 0019 §9).
+ * and `'pglite'` (unsupported for Better Auth).
  */
 export function betterAuthProvider(dialect: DbDialect): BetterAuthSupportedProvider {
   switch (dialect) {

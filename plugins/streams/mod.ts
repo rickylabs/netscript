@@ -17,6 +17,7 @@ export {
   type DatabaseSpaceCondition,
   type DatabaseSpaceContribution,
   type DatabaseSpaceDialect,
+  type DatabaseSpaceDialectBinding,
   type DatabaseSpaceModuleRef,
   type DatabaseSpaceRequirement,
   type DbSchemaContribution,
