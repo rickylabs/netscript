@@ -74,7 +74,7 @@ export function createAuthPluginCommand(
         .option('--client-id <value:string>', 'OAuth or WorkOS client id')
         .option('--client-secret <value:string>', 'OAuth client secret')
         .option('--redirect-uri <value:string>', 'OAuth callback URI')
-        .option('--issuer <value:string>', 'OIDC issuer for tenant presets')
+        .option('--issuer <value:string>', 'OIDC or WorkOS issuer URL')
         .option('--api-key <value:string>', 'WorkOS API key')
         .option('--cookie-password <value:string>', 'WorkOS cookie password')
         .option('--secret <value:string>', 'better-auth secret')

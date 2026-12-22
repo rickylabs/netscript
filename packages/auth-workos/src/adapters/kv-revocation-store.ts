@@ -109,8 +109,27 @@ export function createWorkosRevocationStore(
       throw new Error('WorkOS subject revocation contention budget exceeded.');
     },
     async isRevoked(subject, sessionId, issuedAt, expiresAt): Promise<boolean> {
+      if (sessionId) {
+        const direct = await kv.get<SessionTombstone>([...prefix, 'session-id', sessionId]);
+        if (
+          direct !== null &&
+          (direct.value.expiresAt === undefined || direct.value.expiresAt > now())
+        ) {
+          return true;
+        }
+      }
       const fence = await kv.get<SubjectFence>(fenceKey(subject));
-      if (!fence) return false;
+      if (!fence) {
+        if (!sessionId) return false;
+        const tombstone = await kv.get<SessionTombstone>([
+          ...prefix,
+          'session',
+          subject,
+          sessionId,
+        ]);
+        return tombstone !== null &&
+          (tombstone.value.expiresAt === undefined || tombstone.value.expiresAt > now());
+      }
       // Verified credentials exceeding the retention bound must never outlive a tombstone.
       if (
         expiresAt !== undefined && (!Number.isFinite(expiresAt) || issuedAt === undefined ||
@@ -150,6 +169,26 @@ export function createWorkosRevocationStore(
       if (!result.ok) throw new Error('WorkOS tombstone commit failed; replay required.');
     },
     confirmSessionRevoked: confirm,
+    async revokeSessionId(sessionId): Promise<void> {
+      const result = await atomic([], [
+        { type: 'set', key: [...prefix, 'session-id', sessionId], value: { jobId: 'single' } },
+      ]);
+      if (!result.ok) throw new Error('WorkOS session tombstone commit failed.');
+    },
+    async confirmSessionIdRevoked(sessionId): Promise<void> {
+      const key: KvKey = [...prefix, 'session-id', sessionId];
+      const entry = await kv.get<SessionTombstone>(key);
+      if (!entry) return;
+      const expiresAt = entry.value.expiresAt ?? now() + lifetime + skew;
+      const expireIn = Math.max(1, expiresAt - now());
+      const result = await atomic([{ key, versionstamp: entry.versionstamp }], [{
+        type: 'set',
+        key,
+        value: { ...entry.value, expiresAt },
+        expireIn,
+      }]);
+      if (!result.ok) throw new Error('WorkOS session tombstone retention contention.');
+    },
     async checkpoint(delivery, next): Promise<boolean> {
       const key = jobKey(delivery.job);
       const checks: AtomicCheck[] = [{ key, versionstamp: delivery.versionstamp }];

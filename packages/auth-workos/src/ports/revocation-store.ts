@@ -57,6 +57,10 @@ export interface WorkosRevocationStore {
   revokeSession(subject: string, sessionId: string, jobId: string): Promise<void>;
   /** Start bounded retention only after upstream revocation succeeds. */
   confirmSessionRevoked(subject: string, sessionId: string, jobId: string): Promise<void>;
+  /** Persist a standalone session-id tombstone before single-session upstream revocation. */
+  revokeSessionId?(sessionId: string): Promise<void>;
+  /** Start bounded retention on a standalone session-id tombstone after upstream success. */
+  confirmSessionIdRevoked?(sessionId: string): Promise<void>;
   /** CAS checkpoint/retry, or finish this job without clearing a newer subject fence. */
   checkpoint(delivery: WorkosRevocationDelivery, next?: WorkosRevocationJob): Promise<boolean>;
 }
@@ -73,7 +77,10 @@ export interface WorkosRevocationClient {
       readonly data: readonly {
         readonly id: string;
         readonly userId: string;
-        readonly createdAt: string;
+        /** Session creation timestamp (`Date` in `@workos-inc/node` v12, or ISO 8601 string). */
+        readonly createdAt: Date | string;
+        /** Optional session status returned by WorkOS (`active`, `ended`, `expired`, `revoked`). */
+        readonly status?: string;
       }[];
       readonly listMetadata: { readonly after?: string | null };
     }>;

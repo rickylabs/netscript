@@ -129,7 +129,7 @@
     "npm:@tanstack/react-db@0.5.12": "0.5.12_react@19.3.1_typescript@7.1.2",
     "npm:@types/amqplib@~0.10.7": "0.10.8",
     "npm:@types/mdast@^4.0.4": "4.0.4",
-    "npm:@workos-inc/node@^10.4.0": "10.14.0",
+    "npm:@workos-inc/node@^12.6.0": "12.6.0",
     "npm:ajv@8.20.0": "8.20.0",
     "npm:amqplib@^2.4.4": "2.4.4",
     "npm:asn1js@^3.0.10": "3.1.0",
@@ -2322,8 +2322,8 @@
         "internmap"
       ]
     },
-    "@workos-inc/node@10.14.0": {
-      "integrity": "sha512-SnY9OHTzTyOmgJQj9+/6x116m+d+zJoQw5e8teNWKUuGe8FOKngVdBXRvZgdFxaL+3UfQbMlp95V67t43VYOWQ=="
+    "@workos-inc/node@12.6.0": {
+      "integrity": "sha512-XlNmNTa9B771FEw50KVO+Tc+ZL3u+v7qOLF28VbBpakNAYHW75ACKspMaQ0z1qlJ2sxIec4YwCUMJ+Cge3cEJg=="
     },
     "@zip.js/zip.js@2.28.0": {
       "integrity": "sha512-yqKlftN+fOTLFoxJSHQaJ5PuZSq24insaQQOStErUUHvmkeNnCdHQVYWppfch9HHCFIOjmim8E16O6uMuuqKkw=="
@@ -4760,7 +4760,7 @@
         ],
         "packageJson": {
           "dependencies": [
-            "npm:@workos-inc/node@^10.4.0",
+            "npm:@workos-inc/node@^12.6.0",
             "npm:jose@^6.3.1"
           ]
         }
@@ -5364,7 +5364,7 @@
             "npm:@orpc/contract@2.0.0-beta.55",
             "npm:@orpc/server@2.0.0-beta.55",
             "npm:@orpc/zod@2.0.0-beta.55",
-            "npm:@workos-inc/node@^10.4.0"
+            "npm:@workos-inc/node@^12.6.0"
           ]
         }
       },

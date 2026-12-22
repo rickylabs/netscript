@@ -94,6 +94,56 @@ checks, and index deletes:
 2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
    stored documents.
 
+## WorkOS and `@workos-inc/node` 12
+
+[`@netscript/auth-workos`](/reference/auth-workos/) and
+[`@netscript/plugin-auth`](/reference/plugin-auth/) now use `@workos-inc/node` `^12.6.0` (requiring
+Node 22.11+ compatibility).
+
+- **`Date` timestamps on `User` and `Session`:** `@workos-inc/node` 12 deserializes API and sealed
+  session timestamps (`createdAt`, `updatedAt`, `lastSignInAt`, `expiresAt`, `endedAt`) as `Date`
+  objects instead of ISO 8601 strings. Update code reading in-process `principal.claims.workosUser`
+  or constructing typed `User` test fixtures accordingly. `WorkosRevocationClient.listSessions`
+  accepts `Date | string` for `createdAt`, and `revokeWorkosSubjectPage` preserves millisecond
+  precision on `Date` objects across the `clockSkewMs` boundary.
+- **Bearer access-token verification matches AuthKit defaults:** default WorkOS AuthKit user access
+  tokens omit `aud` and bind the application through `client_id`. `createWorkosAccessTokenAuthenticator`
+  no longer requires `aud === clientId` by default; it now enforces `client_id === options.clientId`,
+  the full `@workos-inc/node` v12 user access-token claim set (`sub`, `sid`, `iss`, `exp`, `iat`,
+  `auth_time`, no non-`'user'` `sub_profile`, no `sub_type`), and `algorithms: ['RS256']`. M2M
+  tokens, third-party Connect tokens, agent tokens, and widget session tokens are rejected. Pass
+  optional `audience` when your WorkOS JWT template emits `aud`, or pass `{ workos, clientId }` to
+  delegate signature, expiry, and issuer verification to `workos.userManagement.verifyAccessToken()`
+  while keeping NetScript's `client_id` and revocation checks.
+- **503 infrastructure separation and refresh resilience:** JWT validation failures return stable
+  reason codes (`workos_bearer_token_expired` or `workos_bearer_token_invalid`) without raw
+  upstream error text, while JWKS or WorkOS outages throw `WorkosProviderUnavailableError` so
+  service auth middleware returns HTTP 503. `WorkosRefreshMode` adds `'on-expiry'` (used by the
+  official auth plugin, which now forwards `Set-Cookie` on `/api/v1/auth/me` and sets
+  `mayEmitSetCookies: true` plus `claims.exp`). Under `refresh: 'always'`, transient refresh
+  failures (`retryable: true` or unclassified network/5xx throws) recheck the revocation fence and
+  preserve the verified principal without `Set-Cookie` instead of signing the user out.
+- **Session claims, `/me`, durable streams, and single-session signout:** in-process
+  `authenticate()` principals retain the full WorkOS `User` on `principal.claims.workosUser`.
+  `AuthSession.claims.workosUser` (returned by `/api/v1/auth/me` and `/api/v1/auth/session`)
+  projects an allowlist with ISO timestamps and no `metadata` or `externalId`, alongside validated
+  `name`, `email`, `email_verified`, and `picture` claims so `/me` populates user profile fields.
+  Durable `authSession` stream upserts strip `workosUser`, `accessTokenClaims`, and personal profile
+  fields before writing, and `redactAuthPrincipal` serializes `Date` values to ISO strings while
+  redacting user/PII claims. When a revocation store and WorkOS SDK client are configured,
+  `createWorkosBackend` now supports single-session `sessions.revokeSession` and raw AuthKit bearer
+  JWTs, treats 404 from `listSessions` (deleted user) as completion, and isolates per-session
+  failures within a revocation page.
+- **Plugin SDK defaults and environment variables:** `@netscript/plugin-auth` constructs
+  `new WorkOS(...)` with `timeout: 10_000` and `maxRetries: 0` (preventing multi-minute SDK
+  `Retry-After` stalls), splits comma-separated `WORKOS_ISSUER`, forwards `WORKOS_API_HOSTNAME`,
+  `WORKOS_API_HTTPS`, and `WORKOS_API_PORT`, and preserves non-credential WorkOS config keys in
+  `appsettings.json`.
+- **Direct `@workos-inc/node` callers:** `SSO` `Profile` nullable fields are typed as `T | null`,
+  `DirectorySync` renames `adminEmails` to `itContactEmails`, `RefreshSessionResponse` failures
+  expose `retryable` and `retryAfter`, and `CookieSession.getLogoutUrl()` works on expired access
+  tokens.
+
 ## Redis and ioredis 6
 
 [`@netscript/kv/redis`](/reference/kv/#netscriptkvredis),
