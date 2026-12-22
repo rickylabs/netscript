@@ -80,6 +80,41 @@ export function toAuthnRequest(
   };
 }
 
+/** Replace the active session cookie on `serviceRequest` when refresh-on-read emitted a rotated cookie. */
+export function applyRefreshedCookie(
+  serviceRequest: AuthServiceRequest | undefined,
+  setCookies: readonly string[] | undefined,
+  cookieName: string | undefined,
+): AuthServiceRequest | undefined {
+  if (!serviceRequest || !setCookies || setCookies.length === 0) {
+    return serviceRequest;
+  }
+  const targetName = cookieName ?? '__Host-ns_session';
+  let rotatedPair: string | undefined;
+  for (const header of setCookies) {
+    const pair = header.split(';', 1)[0]?.trim();
+    if (!pair) continue;
+    const eq = pair.indexOf('=');
+    if (eq > 0 && pair.slice(0, eq) === targetName) {
+      rotatedPair = pair;
+    }
+  }
+  if (!rotatedPair) {
+    return serviceRequest;
+  }
+  const headers = new Headers(serviceRequest.headers ?? {});
+  const existing = headers.get('cookie');
+  const filtered = existing
+    ? existing.split(';').map((part) => part.trim()).filter((part) => {
+      const eq = part.indexOf('=');
+      return eq > 0 && part.slice(0, eq) !== targetName;
+    })
+    : [];
+  filtered.push(rotatedPair);
+  headers.set('cookie', filtered.join('; '));
+  return { ...serviceRequest, headers };
+}
+
 /** Extract a redirect location from a backend flow response. */
 export function responseLocation(response: Response): string | undefined {
   return response.headers.get('location') ?? undefined;

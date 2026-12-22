@@ -107,7 +107,20 @@ export async function revokeSignoutSessions(
     throw new AuthServiceHandlerError('UNAUTHORIZED', NO_ACTIVE_SESSION_REASON);
   }
   const owned = selected ?? await requireOwnedSession(backend, principal, sessionId, request);
-  return { sessionId, revoked: [await backend.sessions.revokeSession(owned.id)] };
+  const revoked = await backend.sessions.revokeSession(owned.id);
+  return {
+    sessionId,
+    revoked: [{
+      ...owned,
+      ...revoked,
+      userId: revoked.userId === 'unknown' ? owned.userId : revoked.userId,
+      subject: revoked.subject === 'unknown' ? owned.subject : revoked.subject,
+      issuedAt: owned.issuedAt,
+      expiresAt: owned.expiresAt,
+      state: 'revoked',
+      revokedAt: revoked.revokedAt ?? new Date().toISOString(),
+    }],
+  };
 }
 
 async function requireOwnedSession(

@@ -14,7 +14,11 @@
 
 import type { Principal } from '../domain/mod.ts';
 
-const TOKEN_FIELD_FRAGMENTS: readonly string[] = [
+const SENSITIVE_EXACT_KEYS: ReadonlySet<string> = new Set([
+  'name',
+]);
+
+const SENSITIVE_CLAIM_FRAGMENTS: readonly string[] = [
   'token',
   'secret',
   'credential',
@@ -26,6 +30,18 @@ const TOKEN_FIELD_FRAGMENTS: readonly string[] = [
   'accesstoken',
   'refreshtoken',
   'jwttoken',
+  'workosuser',
+  'metadata',
+  'externalid',
+  'email',
+  'firstname',
+  'lastname',
+  'displayname',
+  'profilepicture',
+  'picture',
+  'imageurl',
+  'address',
+  'phone',
 ];
 
 const textEncoder = new TextEncoder();
@@ -92,6 +108,9 @@ function redactClaims(
 }
 
 function redactClaimValue(value: unknown): unknown {
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value.toISOString() : null;
+  }
   if (Array.isArray(value)) {
     return Object.freeze(value.map((entry) => redactClaimValue(entry)));
   }
@@ -102,12 +121,14 @@ function redactClaimValue(value: unknown): unknown {
 }
 
 function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    !(value instanceof Date);
 }
 
 function isSensitiveClaimKey(key: string): boolean {
   const normalized = key.replaceAll(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  return TOKEN_FIELD_FRAGMENTS.some((fragment) => normalized.includes(fragment));
+  return SENSITIVE_EXACT_KEYS.has(normalized) ||
+    SENSITIVE_CLAIM_FRAGMENTS.some((fragment) => normalized.includes(fragment));
 }
 
 function toHex(bytes: Uint8Array): string {

@@ -22,8 +22,12 @@
 
 export {
   createWorkosAccessTokenAuthenticator,
-  createWorkosAuthenticator,
   type WorkosAccessTokenAuthenticatorOptions,
+  type WorkosAccessTokenVerifier,
+} from './src/workos-access-token.ts';
+
+export {
+  createWorkosAuthenticator,
   type WorkosAuthenticatorOptions,
   type WorkosCookieOptions,
   type WorkosCookieSession,
@@ -32,9 +36,12 @@ export {
   type WorkosSessionAuthenticationResult,
   type WorkosSessionAuthenticationSuccess,
   type WorkosSessionClient,
+  type WorkosSessionRefreshFailure,
   type WorkosSessionRefreshResult,
   type WorkosSessionRefreshSuccess,
 } from './src/workos-authenticator.ts';
+
+export { WorkosProviderUnavailableError, type WorkosUnavailableCode } from './src/workos-errors.ts';
 
 export {
   AuthBackendOperationUnsupportedError,

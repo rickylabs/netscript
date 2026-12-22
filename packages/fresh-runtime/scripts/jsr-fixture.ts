@@ -149,12 +149,37 @@ async function startJsrRegistry(
   return { name, version, exports, npm, prefix, requests, host, env, registry };
 }
 
+interface RootLock {
+  readonly specifiers?: Readonly<Record<string, string>>;
+  readonly npm?: Readonly<Record<string, unknown>>;
+}
+
+async function readRootLock(): Promise<RootLock> {
+  return JSON.parse(await Deno.readTextFile(new URL('../../deno.lock', root)));
+}
+
+/**
+ * Seed the offline fixture with the root lock's npm resolution graph before
+ * `deno install --entrypoint` runs behind the loopback-only proxy. Otherwise a
+ * fresh npm `registry.json` (primed by CI metadata refresh) can select a newer
+ * transitive patch version whose tarball is not in the local Deno cache.
+ */
+async function seedOfflineNpmLock(dir: string, rootLock: RootLock): Promise<void> {
+  const specifiers = Object.fromEntries(
+    Object.entries(rootLock.specifiers ?? {}).filter(([key]) => key.startsWith('npm:')),
+  );
+  await Deno.writeTextFile(
+    join(dir, 'deno.lock'),
+    JSON.stringify({ version: '5', specifiers, npm: rootLock.npm ?? {} }),
+  );
+}
+
 /** Serve checksummed JSR metadata on loopback and retire the registry before Vite runs. */
 export async function installJsrConsumer(
   dir: string,
   format: 'source' | 'pack',
 ): Promise<() => Promise<void>> {
-  const rootLock = JSON.parse(await Deno.readTextFile(new URL('../../deno.lock', root)));
+  const rootLock = await readRootLock();
   const lockedNpm = (pkg: string): string => {
     const id = Object.keys(rootLock.npm ?? {}).find((key) => key.startsWith(pkg + '@'))
       ?.split('_')[0];
@@ -195,6 +220,7 @@ export async function installJsrConsumer(
       join(dir, 'server-peer.ts'),
       `import 'npm:${preact}/compat/server';`,
     );
+    await seedOfflineNpmLock(dir, rootLock);
     await command(dir, [
       'install',
       '--entrypoint',
@@ -213,6 +239,7 @@ export async function installJsrConsumer(
 /** Verify JSR dev resolves framework deps and updates a partial lockfile while build stays frozen. */
 export async function verifyJsrDevPartialLock(): Promise<void> {
   const dir = await Deno.makeTempDir();
+  const rootLock = await readRootLock();
   const { name, version, npm, host, env, registry } = await startJsrRegistry(dir, 'source', {
     '@fixture/route-dep': { '/mod.ts': "export const extraLabel = 'from-jsr-route-dep';\n" },
   });
@@ -276,6 +303,7 @@ export async function verifyJsrDevPartialLock(): Promise<void> {
       await Deno.writeTextFile(target, contents);
     }
     // Lock only the Vite config entry (dev.ts), leaving @fixture/route-dep out of deno.lock.
+    await seedOfflineNpmLock(dir, rootLock);
     await command(dir, ['install', '--entrypoint', '--allow-import=' + host, 'dev.ts'], env);
     const buildApp = () =>
       command(dir, ['run', '--cached-only', '--frozen', '-A', 'build.ts'], env);

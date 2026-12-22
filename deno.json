@@ -287,7 +287,7 @@
     "@prisma/client": "^7.10.1",
     "@prisma/driver-adapter-utils": "^7.10.1",
     "@prisma/instrumentation-contract": "^7.10.1",
-    "@workos-inc/node": "^10.4.0",
+    "@workos-inc/node": "^12.6.0",
     "@saga-bus/core": "^0.2.2",
     "@tanstack/db": "0.15.2",
     "@tanstack/preact-query": "^5.108.9",
