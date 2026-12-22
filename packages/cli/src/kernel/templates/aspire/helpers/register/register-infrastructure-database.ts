@@ -43,6 +43,7 @@ export interface DatabaseRegistrationOutput {
   readonly usesResolvedDataPath: boolean;
   readonly usesApplyDenoPermissions: boolean;
   readonly usesResolveWorkspacePath: boolean;
+  readonly usesResolveOptionalHostEnv: boolean;
 }
 
 /** Generate Aspire registration blocks and import needs for every configured database. */
@@ -64,6 +65,7 @@ export function buildDatabaseRegistrationBlocks(
   let usesResolvedDataPath = false;
   let usesApplyDenoPermissions = false;
   let usesResolveWorkspacePath = false;
+  let usesResolveOptionalHostEnv = false;
 
   for (const [databaseIndex, [name, entry]] of entries.entries()) {
     const id = `db_${databaseIndex}`;
@@ -126,6 +128,7 @@ export function buildDatabaseRegistrationBlocks(
         usesDenoNodeModulesDirMode = true;
         usesApplyDenoPermissions = true;
         usesResolveWorkspacePath = true;
+        usesResolveOptionalHostEnv = true;
         appendAutoMigrateLines(lines, id, name, entry, false, false);
       }
       blocks.push(lines.join('\n'));
@@ -158,6 +161,7 @@ export function buildDatabaseRegistrationBlocks(
         usesDenoNodeModulesDirMode = true;
         usesApplyDenoPermissions = true;
         usesResolveWorkspacePath = true;
+        if (entry.Engine === 'Turso') usesResolveOptionalHostEnv = true;
         appendAutoMigrateLines(lines, id, name, entry, false, false);
       }
       blocks.push(lines.join('\n'));
@@ -421,6 +425,7 @@ export function buildDatabaseRegistrationBlocks(
     usesResolvedDataPath,
     usesApplyDenoPermissions,
     usesResolveWorkspacePath,
+    usesResolveOptionalHostEnv,
   };
 }
 
@@ -449,18 +454,28 @@ function appendPostgresCredentialReadinessLines(
   );
 }
 
-function buildMigratorPermissions(entry: DatabaseEntry, name: string): readonly string[] {
-  const perms: string[] = [...MIGRATOR_PERMISSIONS];
+function buildMigratorPermissionExprs(entry: DatabaseEntry, name: string): readonly string[] {
+  const exprs: string[] = [
+    ...MIGRATOR_PERMISSIONS.map((flag) =>
+      flag.startsWith('--allow-write=')
+        ? `\`--allow-write=\${resolveWorkspacePath(appHostDir, ${
+          JSON.stringify(flag.slice('--allow-write='.length))
+        })}\``
+        : JSON.stringify(flag)
+    ),
+  ];
   const mode = entry.Mode ??
     (entry.Engine === 'Turso' || entry.Engine === 'Sqlite' ? 'Local' : 'Container');
   if (entry.Engine === 'Turso' && mode !== 'External') {
-    perms.push('--allow-ffi');
+    exprs.push(JSON.stringify('--allow-ffi'));
   }
+  const seenDirs = new Set<string>(['.netscript']);
   for (const dir of resolveDatabaseWritePaths(entry, name)) {
-    const flag = `--allow-write=${dir}`;
-    if (!perms.includes(flag)) perms.push(flag);
+    if (seenDirs.has(dir)) continue;
+    seenDirs.add(dir);
+    exprs.push(`\`--allow-write=\${resolveWorkspacePath(appHostDir, ${JSON.stringify(dir)})}\``);
   }
-  return perms;
+  return exprs;
 }
 
 function appendAutoMigrateLines(
@@ -475,7 +490,7 @@ function appendAutoMigrateLines(
   const envKey = `${toEnvPrefix(name)}_URI`;
   const autoSeed = entry.AutoSeed ?? 'manual';
   const migrateName = `db-migrate-${name}`;
-  const migratorPermissions = buildMigratorPermissions(entry, name);
+  const migratorPermExprs = buildMigratorPermissionExprs(entry, name);
   const mode = entry.Mode ??
     (entry.Engine === 'Turso' || entry.Engine === 'Sqlite' ? 'Local' : 'Container');
   const isFileParam = entry.Engine === 'Sqlite' ||
@@ -487,12 +502,15 @@ function appendAutoMigrateLines(
     });`,
   );
   lines.push(
+    `  const ${id}_migrate_perms = [${migratorPermExprs.join(', ')}];`,
+  );
+  lines.push(
     `  const ${id}_migrate = builder.addDenoApp(${
       JSON.stringify(migrateName)
     }, ${id}_migrate_workdir, 'scripts/migrate.ts');`,
   );
   lines.push(
-    `  await applyDenoPermissions(${id}_migrate, ${JSON.stringify([...migratorPermissions])});`,
+    `  await applyDenoPermissions(${id}_migrate, ${id}_migrate_perms);`,
   );
   lines.push(
     `  await ${id}_migrate.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
@@ -526,6 +544,14 @@ function appendAutoMigrateLines(
         });`,
       );
     }
+    lines.push(
+      `  const ${id}_sync_url = resolveOptionalHostEnv(${
+        entry.SyncUrlEnv ? JSON.stringify(entry.SyncUrlEnv) : 'undefined'
+      }, 'TURSO_DATABASE_URL');`,
+    );
+    lines.push(
+      `  if (${id}_sync_url) await ${id}_migrate.withEnvironment('NETSCRIPT_DB_SYNC_URL', ${id}_sync_url);`,
+    );
     if (entry.AuthTokenEnv) {
       lines.push(
         `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTH_TOKEN_ENV', ${
@@ -533,6 +559,14 @@ function appendAutoMigrateLines(
         });`,
       );
     }
+    lines.push(
+      `  const ${id}_auth_token = resolveOptionalHostEnv(${
+        entry.AuthTokenEnv ? JSON.stringify(entry.AuthTokenEnv) : 'undefined'
+      }, 'TURSO_AUTH_TOKEN');`,
+    );
+    lines.push(
+      `  if (${id}_auth_token) await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTH_TOKEN', ${id}_auth_token);`,
+    );
   }
   if (isRoleScoped) {
     lines.push(
@@ -567,9 +601,7 @@ function appendAutoMigrateLines(
       }, ${id}_migrate_workdir, 'scripts/migrate.ts');`,
     );
     lines.push(
-      `  await applyDenoPermissions(${id}_watch, ${
-        JSON.stringify(['--watch', ...migratorPermissions])
-      });`,
+      `  await applyDenoPermissions(${id}_watch, ['--watch', ...${id}_migrate_perms]);`,
     );
     lines.push(
       `  await ${id}_watch.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
@@ -592,6 +624,31 @@ function appendAutoMigrateLines(
     lines.push(
       `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_AUTO_SEED', 'manual');`,
     );
+    if (entry.Engine === 'Turso') {
+      lines.push(
+        `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_TURSO_MODE', ${JSON.stringify(mode)});`,
+      );
+      if (entry.SyncUrlEnv) {
+        lines.push(
+          `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_SYNC_URL_ENV', ${
+            JSON.stringify(entry.SyncUrlEnv)
+          });`,
+        );
+      }
+      lines.push(
+        `  if (${id}_sync_url) await ${id}_watch.withEnvironment('NETSCRIPT_DB_SYNC_URL', ${id}_sync_url);`,
+      );
+      if (entry.AuthTokenEnv) {
+        lines.push(
+          `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_AUTH_TOKEN_ENV', ${
+            JSON.stringify(entry.AuthTokenEnv)
+          });`,
+        );
+      }
+      lines.push(
+        `  if (${id}_auth_token) await ${id}_watch.withEnvironment('NETSCRIPT_DB_AUTH_TOKEN', ${id}_auth_token);`,
+      );
+    }
     if (isRoleScoped) {
       lines.push(
         `  await ${id}_watch.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`,

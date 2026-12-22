@@ -47,23 +47,8 @@ export {
   resolvePermissions,
 } from '@netscript/aspire/application';
 export type { OtelMode, ViteEnvVarNames } from '@netscript/aspire/application';
-export {
-  createEndpointListenerReadinessCheck,
-  createListenerReadinessCheck,
-  createRespPingCheck,
-} from './_apphost-readiness.mts';
-export type {
-  DockerLocalityProbe,
-  EndpointListenerReadinessCheckOptions,
-  ListenerEndpoint,
-  ListenerReadinessCheckOptions,
-  RespPingCheckOptions,
-} from './_apphost-readiness.mts';
-export { createPostgresCredentialReadinessCheck } from './_apphost-postgres-readiness.mts';
-export type {
-  PostgresCredentialFailureClass,
-  PostgresCredentialReadinessCheckOptions,
-} from './_apphost-postgres-readiness.mts';
+export * from './_apphost-readiness.mts';
+export * from './_apphost-postgres-readiness.mts';
 
 const GARNET_TOOL_RESTORE_TIMEOUT_MS = 10_000;
 const PW_SETS = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#%^-_=+'];
@@ -160,8 +145,7 @@ export function ensureContainerDataPath(dataPath: string): string {
 
 function generateComplexDatabasePassword(): string {
   const all = PW_SETS.join('');
-  const bytes = new Uint8Array(64);
-  crypto.getRandomValues(bytes);
+  const bytes = crypto.getRandomValues(new Uint8Array(64));
   const chars = PW_SETS.map((set, i) => set[bytes[i] % set.length]);
   for (let i = chars.length; i < 32; i++) chars.push(all[bytes[i] % all.length]);
   for (let i = chars.length - 1; i > 0; i--) {
@@ -210,20 +194,44 @@ export function buildDatabaseUriEnvKey(c: Pick<NetScriptConfig, 'PrimaryDatabase
   return p ? `${p}_URI` : null;
 }
 
+export function resolveOptionalHostEnv(
+  primaryKey: string | undefined,
+  fallbackKey: string,
+): string | undefined {
+  return (primaryKey ? process.env[primaryKey]?.trim() : undefined) ||
+    process.env[fallbackKey]?.trim() || undefined;
+}
+
 export function buildDatabaseProviderEnvVars(
-  config: Pick<NetScriptConfig, 'PrimaryDatabase'>,
+  config: Pick<NetScriptConfig, 'PrimaryDatabase'> & Partial<Pick<NetScriptConfig, 'Databases'>>,
 ): Record<string, string> {
-  return config.PrimaryDatabase
-    ? { DB_PROVIDER: config.PrimaryDatabase, DATABASE_PROVIDER: config.PrimaryDatabase }
-    : {};
+  if (!config.PrimaryDatabase) return {};
+  const env: Record<string, string> = {
+    DB_PROVIDER: config.PrimaryDatabase,
+    DATABASE_PROVIDER: config.PrimaryDatabase,
+  };
+  const primary = config.Databases?.[config.PrimaryDatabase];
+  if (primary?.Engine === 'Turso') {
+    env.NETSCRIPT_DB_TURSO_MODE = primary.Mode ?? 'Local';
+    if (primary.SyncUrlEnv) env.NETSCRIPT_DB_SYNC_URL_ENV = primary.SyncUrlEnv;
+    const syncUrl = resolveOptionalHostEnv(primary.SyncUrlEnv, 'TURSO_DATABASE_URL');
+    if (syncUrl) env.NETSCRIPT_DB_SYNC_URL = syncUrl;
+    if (primary.AuthTokenEnv) env.NETSCRIPT_DB_AUTH_TOKEN_ENV = primary.AuthTokenEnv;
+    const authToken = resolveOptionalHostEnv(primary.AuthTokenEnv, 'TURSO_AUTH_TOKEN');
+    if (authToken) env.NETSCRIPT_DB_AUTH_TOKEN = authToken;
+  }
+  return env;
 }
 
 export function buildSqliteDatabaseUrl(
   appHostDir: string,
   databaseKey: string,
   databaseName: string,
+  dataPath?: string,
 ): string {
-  return resolveDenoScriptUrl(appHostDir, join('database', databaseKey, databaseName));
+  return dataPath
+    ? resolveDataPath(appHostDir, dataPath, databaseKey)
+    : resolveDenoScriptUrl(appHostDir, join('database', databaseKey, databaseName));
 }
 
 export interface CacheWiring {
@@ -233,16 +241,8 @@ export interface CacheWiring {
   readonly local: boolean;
 }
 
-interface CacheConsumerBuilder {
-  withEnvironment(key: string, value: unknown): unknown;
-  withReference(reference: unknown): unknown;
-  waitFor(resource: unknown): unknown;
-}
-
 export function generateAccessToken(): string {
-  const bytes = new Uint8Array(15);
-  crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes));
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(15))));
 }
 
 export function isDockerAvailable(): boolean {
@@ -260,20 +260,18 @@ export function shouldUseContainerCache(): boolean {
 }
 
 export function isRootlessContainerRuntime(
-  runtime: string = process.env.ASPIRE_CONTAINER_RUNTIME?.trim() ||
+  runtime = process.env.ASPIRE_CONTAINER_RUNTIME?.trim() ||
     process.env.DOTNET_ASPIRE_CONTAINER_RUNTIME?.trim() || 'docker',
 ): boolean {
   try {
-    const format = runtime === 'podman' ? '{{.Host.Security.Rootless}}' : '{{.SecurityOptions}}';
-    const out = execFileSync(runtime, ['info', '--format', format], {
+    const fmt = runtime === 'podman' ? '{{.Host.Security.Rootless}}' : '{{.SecurityOptions}}';
+    const out = execFileSync(runtime, ['info', '--format', fmt], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 3000,
     });
     return typeof out === 'string' &&
-      (runtime === 'podman'
-        ? out.trim().toLowerCase() === 'true'
-        : out.toLowerCase().includes('rootless'));
+      (runtime === 'podman' ? out.trim().toLowerCase() === 'true' : /rootless/i.test(out));
   } catch {
     return false;
   }
@@ -286,12 +284,8 @@ export function resolveContainerBindMountRuntimeArgs(options?: {
   readonly isRootless?: () => boolean;
 }): string[] {
   const platform = options?.platform ?? process.platform;
-  const getUid = options && 'getUid' in options
-    ? options.getUid
-    : (typeof process.getuid === 'function' ? () => process.getuid!() : undefined);
-  const getGid = options && 'getGid' in options
-    ? options.getGid
-    : (typeof process.getgid === 'function' ? () => process.getgid!() : undefined);
+  const getUid = options && 'getUid' in options ? options.getUid : process.getuid?.bind(process);
+  const getGid = options && 'getGid' in options ? options.getGid : process.getgid?.bind(process);
   if (platform !== 'linux' || typeof getUid !== 'function' || typeof getGid !== 'function') {
     return [];
   }
@@ -312,14 +306,14 @@ export function ensureGarnetToolManifest(appHostDir: string, version: string): s
     try {
       manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'));
       manifest.tools ??= {};
-    } catch { /* fall back to default manifest */ }
+    } catch { /* fall back */ }
   }
-  const garnetTool = manifest.tools['garnet-server'];
-  if (!garnetTool || garnetTool.version !== version) {
+  const tool = manifest.tools['garnet-server'];
+  if (!tool || tool.version !== version) {
     manifest.tools['garnet-server'] = {
-      ...garnetTool,
+      ...tool,
       version,
-      commands: garnetTool?.commands ?? ['garnet-server'],
+      commands: tool?.commands ?? ['garnet-server'],
     };
     mkdirSync(configDir, { recursive: true });
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
@@ -330,7 +324,7 @@ export function ensureGarnetToolManifest(appHostDir: string, version: string): s
       stdio: 'ignore',
       timeout: GARNET_TOOL_RESTORE_TIMEOUT_MS,
     });
-  } catch { /* restore failures surface when the executable resource starts */ }
+  } catch { /* surfaced when resource starts */ }
   return appHostDir;
 }
 
@@ -339,7 +333,11 @@ export async function withCacheReference<T>(
   wiring: CacheWiring | undefined | null,
 ): Promise<T> {
   if (!wiring || wiring.local) return builder;
-  const target = builder as unknown as CacheConsumerBuilder;
+  const target = builder as unknown as {
+    withEnvironment(k: string, v: unknown): unknown;
+    withReference(r: unknown): unknown;
+    waitFor(r: unknown): unknown;
+  };
   if (wiring.reference) await target.withReference(wiring.reference);
   for (const key of Object.keys(wiring.env)) await target.withEnvironment(key, wiring.env[key]);
   if (wiring.resource) await target.waitFor(wiring.resource);

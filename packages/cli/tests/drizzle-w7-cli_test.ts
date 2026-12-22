@@ -8,13 +8,18 @@ import { StringTemplateAdapter } from '../src/kernel/adapters/scaffold/template-
 import { DatabaseScaffolder } from '../src/kernel/adapters/database/scaffolder.ts';
 import { inspectDrizzleWorkspace } from '../src/kernel/adapters/database/drizzle/db-check-fast-path.ts';
 import {
+  parseExpectedCatalogFromDdl,
   readDrizzleCliContext,
   runDrizzleCheck,
   runDrizzleMigrate,
   runDrizzlePlan,
+  runDrizzleReset,
   runDrizzleSync,
 } from '../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
-import { diagnoseDrizzleTarget } from '../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
+import {
+  diagnoseDrizzleTarget,
+  provisionScopedRoles,
+} from '../src/kernel/adapters/database/drizzle/role-and-seed-adapter.ts';
 import { emitPluginDbSpace } from '../src/kernel/application/database/emit-plugin-db-space.ts';
 import { runDrizzleDbOperation } from '../src/kernel/application/database/run-drizzle-db-operation.ts';
 import { generateAppsettings } from '../src/kernel/templates/aspire/generate-appsettings.ts';
@@ -262,7 +267,15 @@ Deno.test('HelpersGeneratorPipeline wires zero-FFI Drizzle SQLite and External T
   const sqliteFiles = await pipeline.execute({ config: drizzleSqliteCfg, generateAppHost: false });
   const sqliteServices = sqliteFiles.find((f) => f.path.endsWith('register-services.mts'))!;
   assert(!sqliteServices.content.includes('--allow-ffi'));
-  assertStringIncludes(sqliteServices.content, '--allow-write=.data/main');
+  assertStringIncludes(sqliteServices.content, '".data/main"');
+  assertStringIncludes(
+    sqliteServices.content,
+    '.map((dir) => `--allow-write=${resolveWorkspacePath(appHostDir, dir)}`)',
+  );
+  assertStringIncludes(
+    sqliteServices.content,
+    'buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? `${config.PrimaryDatabase}.db`, sqliteDatabase.DataPath)',
+  );
 
   const tursoExtCfg = NetScriptConfigSchema.parse({
     Name: 'turso-ext-app',
@@ -297,5 +310,209 @@ Deno.test('HelpersGeneratorPipeline wires zero-FFI Drizzle SQLite and External T
   const tursoLocalFiles = await pipeline.execute({ config: tursoLocalCfg, generateAppHost: false });
   const tursoLocalServices = tursoLocalFiles.find((f) => f.path.endsWith('register-services.mts'))!;
   assertStringIncludes(tursoLocalServices.content, '--allow-ffi');
-  assertStringIncludes(tursoLocalServices.content, '--allow-write=.data/edge');
+  assertStringIncludes(tursoLocalServices.content, '".data/edge"');
+  assertStringIncludes(
+    tursoLocalServices.content,
+    '.map((dir) => `--allow-write=${resolveWorkspacePath(appHostDir, dir)}`)',
+  );
+});
+
+Deno.test('Live SQLite db check catches out-of-band column drift and DDL parser handles MySQL/MSSQL options', async () => {
+  await DEFAULT_TEMPLATE_REGISTRY.hydrate();
+  await withTempProject(async (dir) => {
+    const fs = new DenoFileSystem();
+    const tpl = new StringTemplateAdapter(fs);
+    const dbScaffolder = new DatabaseScaffolder(new Scaffolder(tpl, fs), fs, tpl);
+
+    await fs.writeFile(
+      join(dir, 'appsettings.json'),
+      generateAppsettings({
+        name: 'drift-sqlite',
+        dbEngine: 'sqlite',
+        databaseDriver: 'drizzle',
+        service: { name: 'orders' },
+      }),
+    );
+
+    await dbScaffolder.scaffold({
+      projectName: 'drift-sqlite',
+      targetPath: dir,
+      engine: 'sqlite',
+      driver: 'drizzle',
+      configKey: 'main',
+      modelName: 'Order',
+      importMode: 'jsr',
+      overwrite: true,
+    });
+
+    const dbFile = join(dir, 'nested', 'dir', 'drift.db');
+    const ctx = await readDrizzleCliContext({ projectRoot: dir, url: `file:${dbFile}` });
+
+    await runDrizzleMigrate({
+      target: ctx.target,
+      engine: ctx.engine,
+      workspaceDir: ctx.workspaceDir,
+      connectionUrl: ctx.connectionUrl!,
+    });
+
+    const clean = await runDrizzleCheck({
+      projectRoot: dir,
+      target: ctx.target,
+      engine: ctx.engine,
+      workspaceDir: ctx.workspaceDir,
+      live: true,
+      connectionUrl: ctx.connectionUrl!,
+    });
+    assertEquals(clean.ok, true);
+    assertEquals(clean.exitCode, 0);
+
+    // Mutate the live table out-of-band and verify live check detects catalog drift.
+    const { DatabaseSync } = await import('node:sqlite');
+    const raw = new DatabaseSync(dbFile);
+    try {
+      raw.exec('ALTER TABLE "app__orders" DROP COLUMN "status"');
+    } finally {
+      raw.close();
+    }
+
+    const drifted = await runDrizzleCheck({
+      projectRoot: dir,
+      target: ctx.target,
+      engine: ctx.engine,
+      workspaceDir: ctx.workspaceDir,
+      live: true,
+      connectionUrl: ctx.connectionUrl!,
+    });
+    assertEquals(drifted.ok, false);
+    assertEquals(drifted.exitCode, 4);
+    assertEquals(drifted.changedSpaces, ['app']);
+  });
+
+  const mysqlCatalog = parseExpectedCatalogFromDdl(
+    'CREATE TABLE IF NOT EXISTS `app__orders` (`id` int PRIMARY KEY NOT NULL, `name` varchar(255) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;',
+    'mysql',
+  );
+  assertEquals(mysqlCatalog.get('app__orders')?.get('name')?.typeNorm, 'varchar(255)');
+
+  const mssqlCatalog = parseExpectedCatalogFromDdl(
+    "IF OBJECT_ID('[app].[orders]', 'U') IS NULL CREATE TABLE [app].[orders] ([id] int IDENTITY(1,1) PRIMARY KEY NOT NULL, [name] nvarchar(255) NOT NULL);",
+    'mssql',
+  );
+  assertEquals(mssqlCatalog.get('orders')?.get('name')?.typeNorm, 'nvarchar(255)');
+});
+
+Deno.test('Generated non-PG scripts wire role provisioning, Turso Sync/External env, and fail-closed resets', async () => {
+  await DEFAULT_TEMPLATE_REGISTRY.hydrate();
+
+  for (const engine of ['mysql', 'mssql', 'sqlite', 'turso'] as const) {
+    await withTempProject(async (dir) => {
+      const fs = new DenoFileSystem();
+      const tpl = new StringTemplateAdapter(fs);
+      const dbScaffolder = new DatabaseScaffolder(new Scaffolder(tpl, fs), fs, tpl);
+
+      await fs.writeFile(
+        join(dir, 'appsettings.json'),
+        generateAppsettings({
+          name: `gen-${engine}`,
+          dbEngine: engine,
+          databaseDriver: 'drizzle',
+          service: { name: 'orders' },
+        }),
+      );
+      await dbScaffolder.scaffold({
+        projectName: `gen-${engine}`,
+        targetPath: dir,
+        engine,
+        driver: 'drizzle',
+        configKey: 'main',
+        modelName: 'Order',
+        importMode: 'jsr',
+        overwrite: true,
+      });
+
+      const migrateSrc = await Deno.readTextFile(
+        join(dir, 'database', engine, 'scripts', 'migrate.ts'),
+      );
+      const seedSrc = await Deno.readTextFile(
+        join(dir, 'database', engine, 'scripts', 'seed.ts'),
+      );
+      const registrySrc = await Deno.readTextFile(join(dir, 'database', 'registry.ts'));
+
+      if (engine === 'mysql') {
+        assertStringIncludes(migrateSrc, 'NETSCRIPT_DB_ROLE_SCOPED');
+        assertStringIncludes(migrateSrc, 'mysqlStringLiteral');
+        assertStringIncludes(migrateSrc, 'quoteMysqlGrantDatabase');
+        assert(!migrateSrc.includes('FLUSH PRIVILEGES'));
+        assertStringIncludes(migrateSrc, "ESCAPE '\\\\\\\\'");
+      } else if (engine === 'mssql') {
+        assertStringIncludes(migrateSrc, 'NETSCRIPT_DB_ROLE_SCOPED');
+        assertStringIncludes(migrateSrc, 'sys.foreign_keys');
+      } else if (engine === 'sqlite') {
+        assertStringIncludes(migrateSrc, 'Deno.mkdir(parentDir, { recursive: true })');
+        assertStringIncludes(migrateSrc, '--reset');
+      } else if (engine === 'turso') {
+        assertStringIncludes(registrySrc, 'NETSCRIPT_DB_TURSO_MODE');
+        assertStringIncludes(registrySrc, 'NETSCRIPT_DB_SYNC_URL');
+        assertStringIncludes(registrySrc, 'NETSCRIPT_DB_AUTH_TOKEN');
+        assertStringIncludes(migrateSrc, '--sync');
+        assertStringIncludes(migrateSrc, 'NETSCRIPT_DB_SYNC_URL');
+        assertStringIncludes(seedSrc, 'NETSCRIPT_DB_TURSO_MODE');
+      }
+    });
+  }
+
+  // Fail-closed role provisioning when runtimePassword is missing on MySQL/MSSQL.
+  await assertRejects(
+    () =>
+      provisionScopedRoles({
+        target: 'main',
+        engine: 'mysql',
+        ownerUrl: 'mysql://root:pw@127.0.0.1:3306/app',
+        schemas: ['app'],
+      }),
+    DbError,
+    'db.policy.denied',
+  );
+  await assertRejects(
+    () =>
+      provisionScopedRoles({
+        target: 'main',
+        engine: 'mssql',
+        ownerUrl: 'Server=127.0.0.1,1433;Database=app;User ID=sa;Password=pw',
+        schemas: ['app'],
+      }),
+    DbError,
+    'db.policy.denied',
+  );
+
+  // Fail-closed db reset on remote Turso Sync/External targets.
+  await withTempProject(async (dir) => {
+    const fs = new DenoFileSystem();
+    const tpl = new StringTemplateAdapter(fs);
+    const dbScaffolder = new DatabaseScaffolder(new Scaffolder(tpl, fs), fs, tpl);
+    await dbScaffolder.scaffold({
+      projectName: 'turso-reset',
+      targetPath: dir,
+      engine: 'turso',
+      driver: 'drizzle',
+      configKey: 'edge',
+      modelName: 'Order',
+      importMode: 'jsr',
+      overwrite: true,
+    });
+    for (const mode of ['Sync', 'External'] as const) {
+      await assertRejects(
+        () =>
+          runDrizzleReset({
+            target: 'edge',
+            engine: 'turso',
+            mode,
+            workspaceDir: join(dir, 'database', 'turso'),
+            connectionUrl: mode === 'External' ? 'libsql://example.turso.io' : 'file:replica.db',
+          }),
+        DbError,
+        'db.capability.unsupported',
+      );
+    }
+  });
 });

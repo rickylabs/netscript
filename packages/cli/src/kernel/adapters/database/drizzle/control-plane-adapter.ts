@@ -286,6 +286,7 @@ export async function runDrizzleCheck(options: {
   for (const item of loaded) {
     if (item.expectedCatalog) {
       expectedBySpace.set(item.space.id, item.expectedCatalog);
+      expectedBySpace.set(item.space.namespace, item.expectedCatalog);
     }
   }
   await using port = await createMigrationPortForEngine({
@@ -293,9 +294,7 @@ export async function runDrizzleCheck(options: {
     target: options.target,
     connectionUrl: options.connectionUrl,
     spaces: loaded.map((l) => l.space),
-    ...(engine === 'postgres'
-      ? { matchesCatalog: buildMatchesCatalogCallback(expectedBySpace) }
-      : {}),
+    matchesCatalog: buildMatchesCatalogCallback(expectedBySpace, engine),
     ...(engine === 'turso'
       ? {
         tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
@@ -421,7 +420,10 @@ export async function runDrizzleReset(options: {
       await Deno.remove(`${filePath}-wal`).catch(() => {});
       await Deno.remove(`${filePath}-shm`).catch(() => {});
     }
-  } else if (engine === 'turso' && options.mode !== 'External' && options.mode !== 'Sync') {
+  } else if (engine === 'turso') {
+    if (options.mode === 'External' || options.mode === 'Sync') {
+      throw new DbError('db.capability.unsupported', { target: options.target });
+    }
     const filePath = url.replace(/^file:/, '');
     if (filePath !== ':memory:') {
       await Deno.remove(filePath).catch(() => {});
@@ -441,8 +443,13 @@ export async function runDrizzleReset(options: {
       await handle.spaces.ns_reset_admin!.execute(async (d) => {
         await d.execute(sql.raw('SET FOREIGN_KEY_CHECKS = 0'));
         for (const item of loaded) {
+          const escapedPrefix = item.space.id
+            .replaceAll('\\', '\\\\')
+            .replaceAll('%', '\\%')
+            .replaceAll('_', '\\_');
+          const likePattern = `${escapedPrefix}\\_\\_%`;
           const rawResult: unknown = await d.execute(
-            sql`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE ${`${item.space.id}__%`}`,
+            sql`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE ${likePattern} ESCAPE '\\\\'`,
           );
           const rows: readonly Record<string, unknown>[] =
             Array.isArray(rawResult) && Array.isArray(rawResult[0])
@@ -475,11 +482,17 @@ export async function runDrizzleReset(options: {
           const schemaName = item.space.id.replaceAll("'", "''");
           await d.execute(
             sql.raw(
-              `DECLARE @sql NVARCHAR(MAX) = N'';
-               SELECT @sql += N'DROP TABLE [' + s.name + N'].[' + t.name + N'];'
+              `DECLARE @fkSql NVARCHAR(MAX) = N'';
+               SELECT @fkSql += N'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + N'.' + QUOTENAME(OBJECT_NAME(fk.parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(fk.name) + N';'
+               FROM sys.foreign_keys fk
+               WHERE OBJECT_SCHEMA_NAME(fk.parent_object_id) = N'${schemaName}'
+                  OR OBJECT_SCHEMA_NAME(fk.referenced_object_id) = N'${schemaName}';
+               EXEC sp_executesql @fkSql;
+               DECLARE @tblSql NVARCHAR(MAX) = N'';
+               SELECT @tblSql += N'DROP TABLE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N';'
                FROM sys.tables t INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
                WHERE s.name = N'${schemaName}';
-               EXEC sp_executesql @sql;`,
+               EXEC sp_executesql @tblSql;`,
             ),
           );
         }

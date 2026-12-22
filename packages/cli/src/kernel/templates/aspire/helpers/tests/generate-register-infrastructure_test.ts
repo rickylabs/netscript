@@ -963,7 +963,10 @@ describe('generateRegisterInfrastructure', () => {
       primaryDatabase: 'main',
     });
     assertStringIncludes(sqliteOut, 'builder.addDenoApp("db-migrate-main"');
-    assertStringIncludes(sqliteOut, '--allow-write=.data/main');
+    assertStringIncludes(
+      sqliteOut,
+      '`--allow-write=${resolveWorkspacePath(appHostDir, ".data/main")}`',
+    );
     assert(!sqliteOut.includes('--allow-ffi'));
 
     const tursoSyncOut = generateRegisterInfrastructure({
@@ -985,10 +988,21 @@ describe('generateRegisterInfrastructure', () => {
     assertStringIncludes(tursoSyncOut, 'builder.addParameter("edge"');
     assertStringIncludes(tursoSyncOut, 'builder.addDenoApp("db-migrate-edge"');
     assertStringIncludes(tursoSyncOut, '--allow-ffi');
-    assertStringIncludes(tursoSyncOut, '--allow-write=.data/edge');
+    assertStringIncludes(
+      tursoSyncOut,
+      '`--allow-write=${resolveWorkspacePath(appHostDir, ".data/edge")}`',
+    );
     assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_TURSO_MODE\', "Sync"');
     assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_SYNC_URL_ENV\', "TURSO_DATABASE_URL"');
+    assertStringIncludes(
+      tursoSyncOut,
+      'resolveOptionalHostEnv("TURSO_DATABASE_URL", \'TURSO_DATABASE_URL\')',
+    );
     assertStringIncludes(tursoSyncOut, '\'NETSCRIPT_DB_AUTH_TOKEN_ENV\', "TURSO_AUTH_TOKEN"');
+    assertStringIncludes(
+      tursoSyncOut,
+      'resolveOptionalHostEnv("TURSO_AUTH_TOKEN", \'TURSO_AUTH_TOKEN\')',
+    );
 
     const tursoExtOut = generateRegisterInfrastructure({
       databases: {

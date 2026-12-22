@@ -32,10 +32,10 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     databaseDriver,
     databaseWritePaths,
   } = options;
-  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined ||
-      databaseWritePaths !== undefined
-    ? { mode: databaseMode, driver: databaseDriver, writePaths: databaseWritePaths }
+  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined
+    ? { mode: databaseMode, driver: databaseDriver }
     : undefined;
+  const scopedWritePaths = databaseWritePaths ?? [];
   const entries = Object.entries(services);
 
   // --- Pass 1 blocks: create all service resources ---
@@ -57,16 +57,37 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     lines.push(`  {`);
 
     // Resolve permissions — services use HMR watch
-    lines.push(`    const perms = resolvePermissions(`);
-    if (entryPermissions) {
-      lines.push(`      ${JSON.stringify(entryPermissions)},`);
+    if (scopedWritePaths.length > 0) {
+      lines.push(`    const basePerms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      ${watchMode},`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
+      lines.push(`    );`);
+      lines.push(
+        `    const dbWriteFlags = ${
+          JSON.stringify([...scopedWritePaths])
+        }.map((dir) => \`--allow-write=\${resolveWorkspacePath(appHostDir, dir)}\`);`,
+      );
+      lines.push(
+        `    const perms = basePerms.includes('--allow-all') || basePerms.includes('-A') || basePerms.includes('--allow-write') ? basePerms : [...basePerms, ...dbWriteFlags.filter((flag) => !basePerms.includes(flag))];`,
+      );
     } else {
-      lines.push(`      undefined,`);
+      lines.push(`    const perms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      ${watchMode},`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
+      lines.push(`    );`);
     }
-    lines.push(`      ${JSON.stringify(defaultPermissions)},`);
-    lines.push(`      ${watchMode},`);
-    lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
-    lines.push(`    );`);
 
     // Resolve working directory
     lines.push(`    const workdir = resolveWorkspacePath(appHostDir, '${workdir}');`);
@@ -132,7 +153,7 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     );
     lines.push(`    if (sqliteDatabase?.Engine === 'Sqlite' && config.PrimaryDatabase) {`);
     lines.push(
-      `      const sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`);`,
+      `      const sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`, sqliteDatabase.DataPath);`,
     );
     lines.push(`      await resource.withEnvironment('DATABASE_URL', sqliteUrl);`);
     lines.push(`      if (databaseEnvKey) {`);

@@ -54,8 +54,33 @@ export function generateNonPgDrizzleSeedScript(options: {
   const labelPrefix = toKebabCase(options.modelName).replace(/-/g, ' ');
   const adapter = ADAPTER_MOD[engine];
   const seedTable = engine === 'mssql' ? `[${spaceDir}].[__ns_seeds]` : `${spaceDir}__ns_seeds`;
+  const tursoResolverHelper = engine === 'turso'
+    ? `
+function resolveTursoConfig(connection: string) {
+  const mode =
+    (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ??
+      'Local';
+  const syncEnvKey = Deno.env.get('NETSCRIPT_DB_SYNC_URL_ENV');
+  const authEnvKey = Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN_ENV');
+  const syncUrl = (syncEnvKey ? Deno.env.get(syncEnvKey) : undefined) ??
+    Deno.env.get('NETSCRIPT_DB_SYNC_URL') ??
+    Deno.env.get('TURSO_DATABASE_URL');
+  const authToken = (authEnvKey ? Deno.env.get(authEnvKey) : undefined) ??
+    Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN') ??
+    Deno.env.get('TURSO_AUTH_TOKEN');
+  return turso({
+    mode,
+    connection,
+    ...(mode === 'Sync' && syncUrl
+      ? { sync: { remoteUrl: syncUrl, ...(authToken ? { authToken } : {}), pullOnConnect: false } }
+      : {}),
+    ...(mode === 'External' && authToken ? { authToken } : {}),
+  });
+}
+`
+    : '';
   const targetExpr = engine === 'turso'
-    ? `turso({ mode: (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ?? 'Local', connection })`
+    ? 'resolveTursoConfig(connection)'
     : `${engine}({ connection })`;
 
   let bodySql: string;
@@ -143,7 +168,7 @@ export function resolveOwnerConnectionUrl(target: string = TARGET): string {
     Deno.env.get('DATABASE_URL');
   return (direct ?? fromAspire(target)()).trim();
 }
-
+${tursoResolverHelper}
 export async function runSeed(options: SeedRunOptions = {}): Promise<SeedRunResult> {
   const mode = options.mode ??
     (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty' ? 'on-empty' : 'manual');
@@ -196,14 +221,345 @@ export function generateNonPgDrizzleMigrateScript(options: {
   const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
   const adapter = ADAPTER_MOD[engine];
+  const needsSqlAndDb = engine === 'mysql' || engine === 'mssql' || engine === 'turso';
+
+  const tursoHelpers = engine === 'turso'
+    ? `
+function resolveTursoMode(): 'Local' | 'Sync' | 'External' {
+  const raw = Deno.env.get('NETSCRIPT_DB_TURSO_MODE');
+  return raw === 'Sync' || raw === 'External' ? raw : 'Local';
+}
+
+function resolveTursoSyncUrl(): string | undefined {
+  const envKey = Deno.env.get('NETSCRIPT_DB_SYNC_URL_ENV');
+  return (envKey ? Deno.env.get(envKey) : undefined) ??
+    Deno.env.get('NETSCRIPT_DB_SYNC_URL') ??
+    Deno.env.get('TURSO_DATABASE_URL');
+}
+
+function resolveTursoAuthToken(): string | undefined {
+  const envKey = Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN_ENV');
+  return (envKey ? Deno.env.get(envKey) : undefined) ??
+    Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN') ??
+    Deno.env.get('TURSO_AUTH_TOKEN');
+}
+`
+    : '';
+
+  const roleProvisionHelper = engine === 'mysql'
+    ? `
+function mysqlStringLiteral(value: string): string {
+  return \`'\${value.replaceAll('\\\\', '\\\\\\\\').replaceAll("'", "''")}'\`;
+}
+
+function quoteMysqlGrantDatabase(dbName: string): string {
+  return '\`' +
+    dbName
+      .replaceAll('\\\\', '\\\\\\\\')
+      .replaceAll('\`', '\`\`')
+      .replaceAll('_', '\\\\_')
+      .replaceAll('%', '\\\\%') +
+    '\`';
+}
+
+async function provisionScopedRoles(target: string, ownerUrl: string): Promise<void> {
+  const runtimePassword = Deno.env.get('NETSCRIPT_DB_RUNTIME_PASSWORD');
+  const roleScoped = Deno.env.get('NETSCRIPT_DB_ROLE_SCOPED') === 'true' ||
+    Boolean(runtimePassword);
+  if (!roleScoped) return;
+  if (!runtimePassword) {
+    throw new DbError('db.policy.denied', { target });
+  }
+  const runtimeUser = Deno.env.get('NETSCRIPT_DB_RUNTIME_ROLE') ?? 'netscript_app';
+  const normalizedUrl = /^mysql:\\/\\//i.test(ownerUrl)
+    ? ownerUrl
+    : (() => {
+      const s = normalizeMysqlConnectionString(ownerUrl);
+      const sslParam = s.sslMode ? \`?sslMode=\${encodeURIComponent(s.sslMode)}\` : '';
+      return \`mysql://\${encodeURIComponent(s.user)}:\${encodeURIComponent(s.password)}@\${s.host}:\${s.port}/\${encodeURIComponent(s.database)}\${sslParam}\`;
+    })();
+  const parsedUrl = new URL(normalizedUrl);
+  const dbName = decodeURIComponent(parsedUrl.pathname.replace(/^\\//, '')) || 'mysql';
+  const adminSpace = defineDbSpace('ns_role_admin', { schema: {}, migrations: [] });
+  const handle = await defineDatabase({
+    targets: { [target]: mysql({ connection: normalizedUrl, max: 1 }) },
+    spaces: { [target]: [adminSpace] },
+  }).connect();
+  try {
+    await handle.spaces.ns_role_admin.execute(async (d) => {
+      const userLit = mysqlStringLiteral(runtimeUser);
+      const passLit = mysqlStringLiteral(runtimePassword);
+      await d.execute(sql.raw(\`CREATE USER IF NOT EXISTS \${userLit}@'%' IDENTIFIED BY \${passLit}\`));
+      await d.execute(sql.raw(\`ALTER USER \${userLit}@'%' IDENTIFIED BY \${passLit}\`));
+      await d.execute(sql.raw(\`REVOKE ALL PRIVILEGES, GRANT OPTION FROM \${userLit}@'%'\`));
+      await d.execute(
+        sql.raw(
+          \`GRANT SELECT, INSERT, UPDATE, DELETE ON \${quoteMysqlGrantDatabase(dbName)}.* TO \${userLit}@'%'\`,
+        ),
+      );
+    });
+  } finally {
+    await handle.close();
+  }
+}
+`
+    : engine === 'mssql'
+    ? `
+function quoteMssqlIdent(identifier: string): string {
+  return '[' + identifier.replaceAll(']', ']]') + ']';
+}
+
+function sqlStringLiteral(value: string): string {
+  return \`'\${value.replaceAll("'", "''")}'\`;
+}
+
+async function provisionScopedRoles(
+  target: string,
+  ownerUrl: string,
+  schemas: readonly string[],
+): Promise<void> {
+  const runtimePassword = Deno.env.get('NETSCRIPT_DB_RUNTIME_PASSWORD');
+  const roleScoped = Deno.env.get('NETSCRIPT_DB_ROLE_SCOPED') === 'true' ||
+    Boolean(runtimePassword);
+  if (!roleScoped) return;
+  if (!runtimePassword) {
+    throw new DbError('db.policy.denied', { target });
+  }
+  const runtimeUser = Deno.env.get('NETSCRIPT_DB_RUNTIME_ROLE') ?? 'netscript_app';
+  const adminSpace = defineDbSpace('ns_role_admin', { schema: {}, migrations: [] });
+  const handle = await defineDatabase({
+    targets: { [target]: mssql({ connection: ownerUrl, max: 1 }) },
+    spaces: { [target]: [adminSpace] },
+  }).connect();
+  try {
+    await handle.spaces.ns_role_admin.execute(async (d) => {
+      const userQ = quoteMssqlIdent(runtimeUser);
+      const userLit = sqlStringLiteral(runtimeUser);
+      const passLit = sqlStringLiteral(runtimePassword);
+      await d.execute(
+        sql.raw(
+          \`IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N\${userLit}) CREATE LOGIN \${userQ} WITH PASSWORD = N\${passLit}, CHECK_POLICY = OFF ELSE ALTER LOGIN \${userQ} WITH PASSWORD = N\${passLit}\`,
+        ),
+      );
+      await d.execute(
+        sql.raw(
+          \`IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N\${userLit}) CREATE USER \${userQ} FOR LOGIN \${userQ}\`,
+        ),
+      );
+      for (const schemaName of schemas) {
+        await d.execute(
+          sql.raw(
+            \`GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::\${quoteMssqlIdent(schemaName)} TO \${userQ}\`,
+          ),
+        );
+      }
+    });
+  } finally {
+    await handle.close();
+  }
+}
+`
+    : '';
+
+  const resetBlock = engine === 'mysql'
+    ? `  if (args.has('--reset')) {
+    if (Deno.env.get('CI') === 'true' || Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      throw new DbError('db.policy.denied', { target });
+    }
+    const adminSpace = defineDbSpace('ns_reset_admin', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [target]: mysql({ connection: ownerUrl, max: 1 }) },
+      spaces: { [target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_reset_admin.execute(async (d) => {
+        await d.execute(sql.raw('SET FOREIGN_KEY_CHECKS = 0'));
+        for (const sp of registeredSpaces) {
+          const escapedPrefix = sp.id.replaceAll('\\\\', '\\\\\\\\').replaceAll('%', '\\\\%').replaceAll('_', '\\\\_');
+          const likePattern = \`\${escapedPrefix}\\\\_\\\\_%\`;
+          const rawResult: unknown = await d.execute(
+            sql\`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE \${likePattern} ESCAPE '\\\\\\\\'\`,
+          );
+          const rows = Array.isArray(rawResult) && Array.isArray(rawResult[0])
+            ? rawResult[0] as Record<string, unknown>[]
+            : [];
+          for (const row of rows) {
+            const name = String(row.table_name ?? row.TABLE_NAME ?? '');
+            if (name) await d.execute(sql.raw(\`DROP TABLE IF EXISTS \\\`\${name.replaceAll('\`', '\`\`')}\\\`\`));
+          }
+        }
+        await d.execute(sql.raw('SET FOREIGN_KEY_CHECKS = 1'));
+      });
+    } finally {
+      await handle.close();
+    }
+  }`
+    : engine === 'mssql'
+    ? `  if (args.has('--reset')) {
+    if (Deno.env.get('CI') === 'true' || Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      throw new DbError('db.policy.denied', { target });
+    }
+    const adminSpace = defineDbSpace('ns_reset_admin', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [target]: mssql({ connection: ownerUrl, max: 1 }) },
+      spaces: { [target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_reset_admin.execute(async (d) => {
+        for (const sp of registeredSpaces) {
+          const schemaLit = sp.id.replaceAll("'", "''");
+          await d.execute(
+            sql.raw(
+              \`DECLARE @fkSql NVARCHAR(MAX) = N'';
+               SELECT @fkSql += N'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + N'.' + QUOTENAME(OBJECT_NAME(fk.parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(fk.name) + N';'
+               FROM sys.foreign_keys fk
+               WHERE OBJECT_SCHEMA_NAME(fk.parent_object_id) = N'\${schemaLit}'
+                  OR OBJECT_SCHEMA_NAME(fk.referenced_object_id) = N'\${schemaLit}';
+               EXEC sp_executesql @fkSql;
+               DECLARE @tblSql NVARCHAR(MAX) = N'';
+               SELECT @tblSql += N'DROP TABLE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N';'
+               FROM sys.tables t INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
+               WHERE s.name = N'\${schemaLit}';
+               EXEC sp_executesql @tblSql;\`,
+            ),
+          );
+        }
+      });
+    } finally {
+      await handle.close();
+    }
+  }`
+    : engine === 'turso'
+    ? `  if (args.has('--reset')) {
+    if (Deno.env.get('CI') === 'true' || Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      throw new DbError('db.policy.denied', { target });
+    }
+    const mode = resolveTursoMode();
+    if (mode === 'Sync' || mode === 'External') {
+      throw new DbError('db.capability.unsupported', { target });
+    }
+    const filePath = ownerUrl.replace(/^file:/, '');
+    if (filePath !== ':memory:') {
+      await Deno.remove(filePath).catch(() => {});
+      await Deno.remove(\`\${filePath}-wal\`).catch(() => {});
+      await Deno.remove(\`\${filePath}-shm\`).catch(() => {});
+    }
+  }`
+    : `  if (args.has('--reset')) {
+    if (Deno.env.get('CI') === 'true' || Deno.env.get('NETSCRIPT_ENV') === 'production') {
+      throw new DbError('db.policy.denied', { target });
+    }
+    const filePath = ownerUrl.replace(/^file:/, '');
+    if (filePath !== ':memory:') {
+      await Deno.remove(filePath).catch(() => {});
+      await Deno.remove(\`\${filePath}-wal\`).catch(() => {});
+      await Deno.remove(\`\${filePath}-shm\`).catch(() => {});
+    }
+  }`;
+
+  const syncBlock = engine === 'turso'
+    ? `
+  if (args.has('--sync')) {
+    const mode = resolveTursoMode();
+    if (mode !== 'Sync') {
+      throw new DbError('db.capability.unsupported', { target });
+    }
+    const syncUrl = resolveTursoSyncUrl();
+    if (!syncUrl) {
+      throw new DbError('db.connection.unavailable', { target });
+    }
+    const authToken = resolveTursoAuthToken();
+    const syncSpace = defineDbSpace('ns_sync', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: {
+        [target]: turso({
+          mode: 'Sync',
+          connection: ownerUrl,
+          sync: { remoteUrl: syncUrl, ...(authToken ? { authToken } : {}), pullOnConnect: false },
+        }),
+      },
+      spaces: { [target]: [syncSpace] },
+    }).connect();
+    try {
+      const syncHandle = handle.syncTargets[target] ?? handle.sync;
+      if (!syncHandle) throw new DbError('db.capability.unsupported', { target });
+      const action = args.has('--push')
+        ? 'push'
+        : args.has('--status')
+        ? 'status'
+        : 'pull';
+      if (action === 'pull') await syncHandle.pull();
+      else if (action === 'push') await syncHandle.push();
+      const status = await syncHandle.status();
+      console.log(JSON.stringify({ target, action, status, ok: true }, null, 2));
+    } finally {
+      await handle.close();
+    }
+    return;
+  }
+`
+    : '';
+
+  const ensureDirBlock = engine === 'sqlite'
+    ? `  if (ownerUrl !== ':memory:' && !ownerUrl.startsWith('file::memory:')) {
+    const localFile = ownerUrl.replace(/^file:/, '');
+    const parentDir = dirname(localFile);
+    if (parentDir && parentDir !== '.') {
+      await Deno.mkdir(parentDir, { recursive: true }).catch(() => {});
+    }
+  }
+`
+    : engine === 'turso'
+    ? `  const tursoMode = resolveTursoMode();
+  if (tursoMode !== 'External' && ownerUrl !== ':memory:' && !ownerUrl.startsWith('file::memory:')) {
+    const localFile = ownerUrl.replace(/^file:/, '');
+    const parentDir = dirname(localFile);
+    if (parentDir && parentDir !== '.') {
+      await Deno.mkdir(parentDir, { recursive: true }).catch(() => {});
+    }
+  }
+`
+    : '';
+
   const portExpr = engine === 'turso'
-    ? `${adapter.migFn}({ target, mode: (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ?? 'Local', connection: ownerUrl, spaces: [...registeredSpaces] })`
+    ? `(() => {
+    const mode = tursoMode;
+    const syncUrl = resolveTursoSyncUrl();
+    const authToken = resolveTursoAuthToken();
+    return ${adapter.migFn}({
+      target,
+      mode,
+      connection: ownerUrl,
+      ...(mode === 'Sync' && syncUrl
+        ? { sync: { remoteUrl: syncUrl, ...(authToken ? { authToken } : {}), pullOnConnect: false } }
+        : {}),
+      ...(mode === 'External' && authToken ? { authToken } : {}),
+      spaces: [...registeredSpaces],
+    });
+  })()`
     : `${adapter.migFn}({ target, connection: ownerUrl, spaces: [...registeredSpaces] })`;
 
+  const roleCall = engine === 'mysql'
+    ? '  await provisionScopedRoles(target, ownerUrl);\n'
+    : engine === 'mssql'
+    ? '  await provisionScopedRoles(target, ownerUrl, registeredSpaces.map((sp) => sp.id));\n'
+    : '';
+
   return `import { dirname, fromFileUrl, join } from '@std/path';
-import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
+${
+    needsSqlAndDb
+      ? "import { sql } from 'drizzle-orm';\n"
+      : ''
+  }import { DbError } from '@netscript/database/contracts';
+${
+    engine === 'mysql'
+      ? "import { normalizeMysqlConnectionString } from '@netscript/database/connection-strings/mysql';\n"
+      : ''
+  }import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
-import { fromAspire } from '${adapter.pkg}';
+import { ${
+    needsSqlAndDb ? `defineDatabase, defineDbSpace, ${engine}, ` : ''
+  }fromAspire } from '${adapter.pkg}';
 import { ${adapter.migFn} } from '${adapter.migPkg}';
 import { appSpace } from '../spaces/${spaceDir}/space.ts';
 import { runSeed } from './seed.ts';
@@ -219,7 +575,7 @@ function resolveOwnerConnectionUrl(target: string = TARGET): string {
     Deno.env.get('DATABASE_URL');
   return (direct ?? fromAspire(target)()).trim();
 }
-
+${tursoHelpers}${roleProvisionHelper}
 async function main(): Promise<void> {
   const args = new Set(Deno.args);
   const targetIdx = Deno.args.indexOf('--target');
@@ -269,13 +625,18 @@ async function main(): Promise<void> {
   }
 
   const ownerUrl = resolveOwnerConnectionUrl(target);
-
+${ensureDirBlock}${syncBlock}
   if (args.has('--pull')) {
     const pulled = await runKit({
       operation: 'pull',
       dialect: ${JSON.stringify(engine)},
       live: true,
       url: ownerUrl,
+      ${
+    engine === 'turso'
+      ? '...(resolveTursoAuthToken() ? { authToken: resolveTursoAuthToken() } : {}),'
+      : ''
+  }
       space: appSpace.id,
     });
     if (pulled.status === 'ok') {
@@ -292,6 +653,8 @@ async function main(): Promise<void> {
     }
     return;
   }
+
+${resetBlock}
 
   await using port = ${portExpr};
 
@@ -316,7 +679,7 @@ async function main(): Promise<void> {
 
   const plan = await port.plan(target);
   const receipt = await port.apply(plan);
-
+${roleCall}
   let seedResult: unknown = undefined;
   if (Deno.env.get('NETSCRIPT_DB_AUTO_SEED') === 'on-empty') {
     seedResult = await runSeed({ mode: 'on-empty', target, connectionUrl: ownerUrl });

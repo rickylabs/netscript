@@ -219,14 +219,61 @@ export function generateDrizzleDatabaseRegistry(
   engine: DbEngine = 'postgres',
 ): string {
   const label = ENGINE_DISPLAY[engine];
-  const targetExpr = engine === 'turso'
-    ? `turso({
-      mode: (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ?? 'Local',
-      connection: fromAspire(primaryTarget),
-    })`
-    : `${engine}({
-      connection: fromAspire(primaryTarget),
-    })`;
+  if (engine === 'turso') {
+    return `import {
+  appSpace,
+  defineDatabase,
+  fromAspire,
+  turso,
+} from './turso/mod.ts';
+
+/** Logical database target key matching \`appsettings.json\`. */
+export const primaryTarget = ${JSON.stringify(configKey)} as const;
+
+/** Registered Drizzle ${label} spaces owned by this workspace. */
+export const spaces = {
+  [primaryTarget]: [appSpace] as const,
+} as const;
+
+function resolveTursoTarget() {
+  const mode =
+    (Deno.env.get('NETSCRIPT_DB_TURSO_MODE') as 'Local' | 'Sync' | 'External' | undefined) ??
+      'Local';
+  const syncEnvKey = Deno.env.get('NETSCRIPT_DB_SYNC_URL_ENV');
+  const authEnvKey = Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN_ENV');
+  const syncUrl = (syncEnvKey ? Deno.env.get(syncEnvKey) : undefined) ??
+    Deno.env.get('NETSCRIPT_DB_SYNC_URL') ??
+    Deno.env.get('TURSO_DATABASE_URL');
+  const authToken = (authEnvKey ? Deno.env.get(authEnvKey) : undefined) ??
+    Deno.env.get('NETSCRIPT_DB_AUTH_TOKEN') ??
+    Deno.env.get('TURSO_AUTH_TOKEN');
+  return turso({
+    mode,
+    connection: fromAspire(primaryTarget),
+    ...(mode === 'Sync' && syncUrl
+      ? {
+        sync: {
+          remoteUrl: syncUrl,
+          ...(authToken ? { authToken } : {}),
+          pullOnConnect: false,
+        },
+      }
+      : {}),
+    ...(mode === 'External' && authToken ? { authToken } : {}),
+  });
+}
+
+/** Lazy ${label} database definition resolved from Aspire or environment variables. */
+export const database = defineDatabase({
+  targets: {
+    [primaryTarget]: resolveTursoTarget(),
+  },
+  spaces: {
+    [primaryTarget]: [appSpace],
+  },
+});
+`;
+  }
   return `import {
   appSpace,
   defineDatabase,
@@ -245,7 +292,9 @@ export const spaces = {
 /** Lazy ${label} database definition resolved from Aspire or environment variables. */
 export const database = defineDatabase({
   targets: {
-    [primaryTarget]: ${targetExpr},
+    [primaryTarget]: ${engine}({
+      connection: fromAspire(primaryTarget),
+    }),
   },
   spaces: {
     [primaryTarget]: [appSpace],

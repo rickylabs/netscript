@@ -3,7 +3,7 @@
  *
  * Executes role-scoped DML-only provisioning (`Postgres`, `Mysql`, `Mssql`),
  * idempotent workspace seed ledger execution, and cross-dialect `db doctor`
- * diagnostics (including RFC 0019 §9 multi-writer Local advisory warnings)
+ * diagnostics (including multi-writer Local advisory warnings)
  * using lazy per-dialect driver loading.
  */
 
@@ -69,16 +69,32 @@ function quotePgIdent(identifier: string): string {
   return '"' + identifier.replaceAll('"', '""') + '"';
 }
 
-function quoteMysqlIdent(identifier: string): string {
-  return '`' + identifier.replaceAll('`', '``') + '`';
-}
-
 function quoteMssqlIdent(identifier: string): string {
   return '[' + identifier.replaceAll(']', ']]') + ']';
 }
 
 function sqlStringLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
+}
+
+function mysqlStringLiteral(value: string): string {
+  return `'${value.replaceAll('\\', '\\\\').replaceAll("'", "''")}'`;
+}
+
+function quoteMysqlGrantDatabase(dbName: string): string {
+  return '`' +
+    dbName
+      .replaceAll('\\', '\\\\')
+      .replaceAll('`', '``')
+      .replaceAll('_', '\\_')
+      .replaceAll('%', '\\%') +
+    '`';
+}
+
+function parseMysqlVersionNum(rawVersion: string): number {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(rawVersion.trim());
+  if (!m) return 0;
+  return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]);
 }
 
 /**
@@ -98,7 +114,9 @@ export async function provisionScopedRoles(
   if (engine === 'mysql') {
     const runtimeUser = options.runtimeRole ?? 'netscript_app';
     const password = options.runtimePassword;
-    if (!password) return;
+    if (!password) {
+      throw new DbError('db.policy.denied', { target: options.target });
+    }
     const { defineDatabase, defineDbSpace, mysql } = await import(
       '@netscript/database-drizzle-mysql'
     );
@@ -111,8 +129,8 @@ export async function provisionScopedRoles(
     }).connect();
     try {
       await handle.spaces.ns_role_admin!.execute(async (d) => {
-        const userLit = sqlStringLiteral(runtimeUser);
-        const passLit = sqlStringLiteral(password);
+        const userLit = mysqlStringLiteral(runtimeUser);
+        const passLit = mysqlStringLiteral(password);
         await d.execute(
           sql.raw(`CREATE USER IF NOT EXISTS ${userLit}@'%' IDENTIFIED BY ${passLit}`),
         );
@@ -121,7 +139,7 @@ export async function provisionScopedRoles(
         await d.execute(
           sql.raw(
             `GRANT SELECT, INSERT, UPDATE, DELETE ON ${
-              quoteMysqlIdent(dbName)
+              quoteMysqlGrantDatabase(dbName)
             }.* TO ${userLit}@'%'`,
           ),
         );
@@ -135,7 +153,9 @@ export async function provisionScopedRoles(
   if (engine === 'mssql') {
     const runtimeUser = options.runtimeRole ?? 'netscript_app';
     const password = options.runtimePassword;
-    if (!password) return;
+    if (!password) {
+      throw new DbError('db.policy.denied', { target: options.target });
+    }
     const { defineDatabase, defineDbSpace, mssql } = await import(
       '@netscript/database-drizzle-mssql'
     );
@@ -500,8 +520,19 @@ export async function diagnoseDrizzleTarget(options: {
     try {
       const issues: string[] = [];
       let runtimeRolePresent = false;
+      let serverVersionNum = 0;
       const runtimeUser = options.runtimeRole ?? 'netscript_app';
       await handle.spaces.ns_doctor!.execute(async (d) => {
+        const [verRows] = await d.execute(sql`SELECT VERSION() AS version`) as unknown as [
+          readonly { readonly version?: unknown }[],
+        ];
+        const rawVer = String(verRows[0]?.version ?? '');
+        serverVersionNum = parseMysqlVersionNum(rawVer);
+        if (serverVersionNum < 80000) {
+          issues.push(
+            `MySQL server version "${rawVer || 'unknown'}" is below 8.0.0.`,
+          );
+        }
         if (options.roleScopedExpected) {
           const [rows] = await d.execute(
             sql`SELECT user FROM mysql.user WHERE user = ${runtimeUser} LIMIT 1`,
@@ -516,7 +547,7 @@ export async function diagnoseDrizzleTarget(options: {
         ok: issues.length === 0,
         target: options.target,
         engine,
-        serverVersionNum: 80000,
+        serverVersionNum,
         pg18Compatible: false,
         walLevel: 'n/a',
         roleScopedExpected: options.roleScopedExpected,

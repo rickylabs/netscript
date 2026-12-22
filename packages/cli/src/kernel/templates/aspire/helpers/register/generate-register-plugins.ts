@@ -60,10 +60,10 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
     databaseDriver,
     databaseWritePaths,
   } = options;
-  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined ||
-      databaseWritePaths !== undefined
-    ? { mode: databaseMode, driver: databaseDriver, writePaths: databaseWritePaths }
+  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined
+    ? { mode: databaseMode, driver: databaseDriver }
     : undefined;
+  const scopedWritePaths = databaseWritePaths ?? [];
   const entries = Object.entries(plugins);
 
   if (entries.length === 0) {
@@ -97,16 +97,37 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
     lines.push(`  {`);
 
     // Resolve permissions — plugins use --watch-hmr
-    lines.push(`    const perms = resolvePermissions(`);
-    if (entryPermissions) {
-      lines.push(`      ${JSON.stringify(entryPermissions)},`);
+    if (scopedWritePaths.length > 0) {
+      lines.push(`    const basePerms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      config.Defaults.Deno.WatchMode,`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
+      lines.push(`    );`);
+      lines.push(
+        `    const dbWriteFlags = ${
+          JSON.stringify([...scopedWritePaths])
+        }.map((dir) => \`--allow-write=\${resolveWorkspacePath(appHostDir, dir)}\`);`,
+      );
+      lines.push(
+        `    const perms = basePerms.includes('--allow-all') || basePerms.includes('-A') || basePerms.includes('--allow-write') ? basePerms : [...basePerms, ...dbWriteFlags.filter((flag) => !basePerms.includes(flag))];`,
+      );
     } else {
-      lines.push(`      undefined,`);
+      lines.push(`    const perms = resolvePermissions(`);
+      if (entryPermissions) {
+        lines.push(`      ${JSON.stringify(entryPermissions)},`);
+      } else {
+        lines.push(`      undefined,`);
+      }
+      lines.push(`      ${JSON.stringify(defaultPermissions)},`);
+      lines.push(`      config.Defaults.Deno.WatchMode,`);
+      lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
+      lines.push(`    );`);
     }
-    lines.push(`      ${JSON.stringify(defaultPermissions)},`);
-    lines.push(`      config.Defaults.Deno.WatchMode,`);
-    lines.push(`      '${RESOURCE_DEFAULTS.WatchHmrFlag}',`);
-    lines.push(`    );`);
 
     // Resolve working directory
     lines.push(
@@ -228,7 +249,7 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
       );
       lines.push(`    if (sqliteDatabase?.Engine === 'Sqlite' && config.PrimaryDatabase) {`);
       lines.push(
-        `      const sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`);`,
+        `      const sqliteUrl = buildSqliteDatabaseUrl(appHostDir, config.PrimaryDatabase, sqliteDatabase.DatabaseName ?? \`\${config.PrimaryDatabase}.db\`, sqliteDatabase.DataPath);`,
       );
       lines.push(`      await resource.withEnvironment('DATABASE_URL', sqliteUrl);`);
       lines.push(`      if (databaseEnvKey) {`);
