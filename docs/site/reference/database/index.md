@@ -385,7 +385,7 @@ Exported from `@netscript/database/pg-fast` for opt-in high-throughput SQL workl
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `createPgFastClient` | function | Creates an opt-in `PgFastSqlClient` backed by `postgres@4.2.0` with normalized TLS and PgBouncer transaction-mode guards. |
+| `createPgFastClient` | function | Creates an opt-in `PgFastSqlClient` backed by `postgres@4.3.0` with normalized TLS and PgBouncer transaction-mode guards. |
 | `resolvePgFastConfig` | function | Resolves connection string, TLS, and prepared-statement safety settings cleanly without opening a socket. |
 | `PgFastOptions` | interface | Connection and pool configuration accepted by `createPgFastClient`. |
 | `PgFastParameter` | type alias | Parameter value type accepted in tagged template and parameterised SQL calls. |

@@ -23,10 +23,10 @@ Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and cano
   assertEquals(surface.memberCount, 53);
   assertEquals(Object.keys(surface.catalog).length, expectedCatalogCount);
   assertEquals(surface.imports['@babel/parser'], 'npm:@babel/parser@7.29.9');
-  assertEquals(surface.imports['@effect/sql-pg'], 'npm:@effect/sql-pg@4.2.0');
+  assertEquals(surface.imports['@effect/sql-pg'], 'npm:@effect/sql-pg@4.2.1');
   assertEquals(surface.imports['drizzle-kit'], 'npm:drizzle-kit@1.0.0-rc.6');
   assertEquals(surface.imports['drizzle-orm'], 'npm:drizzle-orm@1.0.0-rc.6');
-  assertEquals(surface.imports['effect'], 'npm:effect@4.2.0');
+  assertEquals(surface.imports['effect'], 'npm:effect@4.2.1');
   assert(
     surface.imports['@netscript/database-drizzle/dto'].endsWith('/database-drizzle/src/dto/mod.ts'),
   );
@@ -62,11 +62,11 @@ Deno.test('only rou3 is owner-scoped and Fresh consumers share the workspace Vit
     [packages + '/fresh-runtime/']: { rou3: 'npm:rou3@^1.0.0' },
   });
   assertEquals(imports.rou3, undefined);
-  assertEquals(imports.vite, 'npm:vite@8.4.1');
-  assertEquals(imports.preact, 'npm:preact@^11.2.0');
-  assertEquals(imports['preact-render-to-string'], 'npm:preact-render-to-string@^6.8.3');
-  assertEquals(imports['preact/jsx-runtime'], 'npm:preact@^11.2.0/jsx-runtime');
-  assertEquals(imports['preact/jsx-dev-runtime'], 'npm:preact@^11.2.0/jsx-dev-runtime');
+  assertEquals(imports.vite, 'npm:vite@8.4.4');
+  assertEquals(imports.preact, 'npm:preact@^11.3.0');
+  assertEquals(imports['preact-render-to-string'], 'npm:preact-render-to-string@^6.8.4');
+  assertEquals(imports['preact/jsx-runtime'], 'npm:preact@^11.3.0/jsx-runtime');
+  assertEquals(imports['preact/jsx-dev-runtime'], 'npm:preact@^11.3.0/jsx-dev-runtime');
 });
 
 Deno.test('split router versions compile through scopes without relaxing other conflicts', async () => {

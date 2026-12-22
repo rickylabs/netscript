@@ -184,7 +184,7 @@ export async function installJsrConsumer(
     // The graph must be valid before Vite can reject a server module.
     await Deno.writeTextFile(
       join(dir, 'server-peer.ts'),
-      "import 'npm:preact@11.2.0/compat/server';",
+      "import 'npm:preact@11.3.0/compat/server';",
     );
     await command(dir, [
       'install',

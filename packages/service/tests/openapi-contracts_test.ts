@@ -4,7 +4,7 @@ import { assertEquals, assertStringIncludes } from '@std/assert';
 import { eventIterator, os } from '@orpc/server';
 import { typeboxSchema } from '@netscript/contracts/typebox';
 import { configure, type LogRecord, resetLogging } from '@netscript/logger';
-import Type from 'npm:typebox@^1.4.7';
+import Type from 'npm:typebox@^1.4.10';
 import { z } from 'zod';
 import { createOpenAPISpec, createService } from '../mod.ts';
 import { createOpenAPIGenerator } from '@netscript/sdk';

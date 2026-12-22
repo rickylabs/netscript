@@ -21,7 +21,7 @@ Deno.test('RPC and query dependencies use the cut-over releases', async () => {
     assertEquals(config.catalog[`@orpc/${name}`], '2.0.0-beta.55', `@orpc/${name}`);
   }
   for (const name of ['query-core', 'preact-query']) {
-    assertEquals(config.catalog[`@tanstack/${name}`], '^5.108.4', name);
+    assertEquals(config.catalog[`@tanstack/${name}`], '^5.108.9', name);
   }
   assertEquals(config.catalog.zod, '^4.6.7');
   const hono = 'jsr:@hono/hono@5.0.3';

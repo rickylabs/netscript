@@ -1,6 +1,6 @@
-import { Fragment, h } from 'npm:preact@^11.2.0';
+import { Fragment, h } from 'npm:preact@^11.3.0';
 globalThis.React = { createElement: h, Fragment };
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { toFileUrl } from 'jsr:@std/path@^1';
 const root = Deno.args[0], output = Deno.args[1];
 const cases = [];

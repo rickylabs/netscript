@@ -64,7 +64,7 @@ for (const version of ['1.2.4', '1.2.4-canary.1']) {
       assertStringIncludes(bumped, `jsr:@netscript/sdk@${version}/auto-update`);
       assertStringIncludes(bumped, `jsr:@netscript/sdk@${version}/desktop`);
       assertStringIncludes(bumped, `jsr:@netscript/ai@${version}`);
-      assertStringIncludes(bumped, 'npm:preact@^11.2.0');
+      assertStringIncludes(bumped, 'npm:preact@^11.3.0');
       assertEquals(await findVersionResidue(root, '1.2.3'), []);
       assertEquals(await findVersionResidue(root, manifest.version), []);
 

@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import { h, hydrate, render as renderDom } from 'preact';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import {
   flushPreactTicks,
   installMinimalDom,

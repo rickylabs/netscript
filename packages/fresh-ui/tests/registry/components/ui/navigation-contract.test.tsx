@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
 import { options } from 'preact';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Button } from '../../../../registry/components/ui/button.tsx';
 import { HoverCard } from '../../../../registry/components/ui/hover-card.tsx';
 import { IconButton } from '../../../../registry/components/ui/icon-button.tsx';

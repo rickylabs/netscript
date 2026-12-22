@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { getInputProps } from '../../../../registry/components/ui/control-props.ts';
 import { Checkbox } from '../../../../registry/components/ui/checkbox.tsx';
 import { FormField } from '../../../../registry/components/ui/form-field.tsx';

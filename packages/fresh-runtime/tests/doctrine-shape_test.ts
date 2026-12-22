@@ -41,14 +41,14 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
   assert(manifest.publish.include.includes('THIRD_PARTY_NOTICES.md'));
   for (
     const [name, range] of Object.entries({
-      '@prefresh/vite': '^4.0.1',
-      'magic-string': '^1.4.2',
+      '@prefresh/vite': '^4.0.2',
+      'magic-string': '^1.5.2',
       nitro: '3.0.261103-rc',
-      preact: '^11.2.0',
-      'preact-render-to-string': '^6.8.3',
-      rolldown: '^1.2.12',
-      srvx: '^1.0.8',
-      vite: '8.4.1',
+      preact: '^11.3.0',
+      'preact-render-to-string': '^6.8.4',
+      rolldown: '^1.5.1',
+      srvx: '^1.0.11',
+      vite: '8.4.4',
     })
   ) {
     assertEquals(workspace.catalog[name], range, name);
@@ -93,8 +93,8 @@ Deno.test('Fresh, UI and the runtime share the Preact 11 and Vite 8 peer graph',
     const { specifiers } = JSON.parse(await Deno.readTextFile(new URL(path, root)));
     assertEquals(specifiers['npm:preact@^10.29.8'], undefined);
     assertEquals(specifiers['npm:vite@7.3.8'], undefined);
-    assertMatch(specifiers['npm:preact@^11.2.0'], /^11\./);
-    assertMatch(specifiers['npm:@prefresh/vite@^4.0.1'], /_preact@11\..*_vite@8\./);
+    assertMatch(specifiers['npm:preact@^11.3.0'], /^11\./);
+    assertMatch(specifiers['npm:@prefresh/vite@^4.0.2'], /_preact@11\..*_vite@8\./);
     for (const [key, resolution] of Object.entries<string>(specifiers)) {
       if (
         /^npm:(@preact\/signals|@tanstack\/(ai-preact|preact-query)|preact-render-to-string)@/.test(

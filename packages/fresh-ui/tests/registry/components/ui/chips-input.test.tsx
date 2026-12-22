@@ -1,6 +1,6 @@
 import { assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import { createRef } from 'preact';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import {
   Combobox,
   commitChipTokens,
