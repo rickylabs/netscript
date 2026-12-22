@@ -322,6 +322,7 @@ export async function verifyCredentialRejection(
     startMetadata.dashboardUrl,
     dashboardTargets,
     secrets,
+    { target },
   );
   console.info(
     `#2259 proof: target=${target} consumers=[${

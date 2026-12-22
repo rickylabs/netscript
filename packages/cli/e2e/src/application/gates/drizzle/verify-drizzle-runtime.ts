@@ -233,9 +233,10 @@ async function verifyAutoMigratePolicyBoot(options: {
         );
       }
       // Explicitly start db-migrate-main on demand and verify it finishes cleanly.
+      const migratorResourceName = migrator.name ?? 'db-migrate-main';
       const startMigrator = await runCmd('aspire', [
         'resource',
-        'db-migrate-main',
+        migratorResourceName,
         'start',
         '--apphost',
         options.appHost,
@@ -264,9 +265,13 @@ async function verifyAutoMigratePolicyBoot(options: {
           'explicit AutoMigrate db-migrate-main did not reach Finished state',
         );
       }
+      const usersForRestart = findResource(
+        (await describeTopology(options.appHost)).resources,
+        'users',
+      );
       await runCmd('aspire', [
         'resource',
-        'users',
+        usersForRestart?.name ?? 'users',
         'restart',
         '--apphost',
         options.appHost,

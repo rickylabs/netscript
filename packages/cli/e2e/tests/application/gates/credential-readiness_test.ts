@@ -696,6 +696,44 @@ Deno.test('#2259 Prisma Studio /bff read proves live DB query success and reject
   assertEquals(leakErr.message.includes(REAL_PASSWORD), false);
 });
 
+Deno.test('#2259 dashboard resource detail observation parameterizes target URI env key for main', () => {
+  const mainRows = [
+    { name: 'ConnectionStrings__main', valueText: '••••••••', masked: true },
+    { name: 'DATABASE_URL', valueText: '••••••••', masked: true },
+    { name: 'MAIN_URI', valueText: '••••••••', masked: true },
+  ];
+  assertEquals(
+    verifyDashboardResourceDetailObservation(
+      {
+        resourceName: 'users-99999999',
+        html: '<div>••••••••</div>',
+        text: 'DATABASE_URL •••••••• MAIN_URI ••••••••',
+        envRows: mainRows,
+      },
+      'users-99999999',
+      SECRETS,
+      { target: 'main' },
+    ),
+    ['DATABASE_URL', 'MAIN_URI', 'ConnectionStrings__main'],
+  );
+  assertThrows(
+    () =>
+      verifyDashboardResourceDetailObservation(
+        {
+          resourceName: 'users-99999999',
+          html: '<div/>',
+          text: 'x',
+          envRows: mainRows.slice(0, 2),
+        },
+        'users-99999999',
+        SECRETS,
+        { target: 'main' },
+      ),
+    Error,
+    'omitted MAIN_URI',
+  );
+});
+
 Deno.test('#2259 dashboard resource detail observation requires exact target and masked connection rows', () => {
   const validRows = [
     { name: 'ConnectionStrings__postgres', valueText: '••••••••', masked: true },
