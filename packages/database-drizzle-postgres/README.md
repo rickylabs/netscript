@@ -47,6 +47,7 @@ module.
 | Use `pgvector`, PostGIS, `citext` and typed operators | `@netscript/database-drizzle-postgres/extensions` | `pgVectorExtension`, `postgisExtension`, `citextExtension`, `cosineSimilarity` |
 | Define three-principal RLS and verify view invoker rights | `@netscript/database-drizzle-postgres/rls` | `tenantColumn`, `tenantIsolation`, `buildPrincipalProvisioningSql`, `verifyRlsPrincipals` |
 | Run PostgreSQL queries in Effect 4 fibers | `@netscript/database-drizzle-postgres/effect` | `makeNetScriptEffectDbLayer`, `NetScriptEffectDb`, `withEffectDbExecutionContext` |
+| Stream logical WAL realtime collections, CDC projections and materialized views | `@netscript/database-drizzle-postgres/realtime` | `defineRealtimeQueries`, `createEmbeddedRealtime`, `defineCdcStreamProjection`, `createPostgresCdcPort`, `createMaterializedViewRefresher` |
 | Isolate PostgreSQL test databases and rollbacks | `@netscript/database-drizzle-postgres/testing` | `createTestDatabase`, `withRollback`, `provisionTestPrincipals` |
 
 ## Enforce tenant isolation
@@ -85,6 +86,9 @@ export const orders = ordersSchema.table(
 - **`/effect`:** imports `effect` and `@effect/sql-pg` exclusively on this subpath
   and requires `--allow-net` to the PostgreSQL host. Mixed Promise and Effect
   ambient transactions fail closed with `db.tx.context_mismatch`.
+- **`/realtime`:** imports `drizzle-pulse`, `@drizzle-team/minipg` and
+  `@netscript/kv/singleflight` exclusively on this subpath and requires
+  `--allow-net` to a PostgreSQL 18 host running with `wal_level = logical`.
 - **`/testing`:** requires administrative `--allow-net` access to create and drop
   isolated databases and test principals.
 

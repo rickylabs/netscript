@@ -80,6 +80,7 @@
     "jsr:@std/ulid@1": "1.0.0",
     "jsr:@zod/zod@4.4.3": "4.4.3",
     "npm:@babel/parser@7.29.9": "7.29.9",
+    "npm:@drizzle-team/minipg@0.4.4": "0.4.4_effect@4.2.0",
     "npm:@durable-streams/client@0.2.7": "0.2.7",
     "npm:@durable-streams/client@~0.2.6": "0.2.7",
     "npm:@durable-streams/server@0.3.9": "0.3.9_@tanstack+db@0.15.2_typescript@7.0.2",
@@ -165,6 +166,7 @@
     "npm:dotenv@^16.4.7": "16.6.1",
     "npm:drizzle-kit@1.0.0-rc.6": "1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.0_effect@4.2.0",
     "npm:drizzle-orm@1.0.0-rc.6": "1.0.0-rc.6_@effect+sql-pg@4.2.0_@opentelemetry+api@1.10.0_effect@4.2.0_mysql2@3.26.1_pg@8.23.1_postgres@4.2.0_typebox@1.4.7_zod@4.6.7",
+    "npm:drizzle-pulse@0.5.0": "0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_effect@4.2.0",
     "npm:effect@4.2.0": "4.2.0",
     "npm:elkjs@0.12.2": "0.12.2",
     "npm:es-toolkit@^1.46.1": "1.54.0",
@@ -977,6 +979,15 @@
       "dependencies": [
         "ky",
         "undici@6.29.2"
+      ]
+    },
+    "@drizzle-team/minipg@0.4.4_effect@4.2.0": {
+      "integrity": "sha512-/0gI44Gy9HjSdklhww27ZvYHm2Zo8FPKNx+o3ZJ/7dGt9aaogATYUDimQbCNT/c+FRWxXapnd+Ou8OzSDC33eQ==",
+      "dependencies": [
+        "effect@4.2.0"
+      ],
+      "optionalPeers": [
+        "effect@4.2.0"
       ]
     },
     "@durable-streams/client@0.2.7": {
@@ -3053,6 +3064,9 @@
     "cookie@2.0.2": {
       "integrity": "sha512-SL0cVuEdETEp7pN0FuZb01toc3vnODEfVUCooxG1SJN0yIirh7JMb9X9bvfCFf0vzzbT68RdbKDHYTiWy7a7iw=="
     },
+    "copy-anything@4.1.5": {
+      "integrity": "sha512-vePst2VLTSqPglW7Q98VwFpGiGpOHTyXIo81MO5VyLecA5zMbZw/P/V1vmwD1jksa2iJpn/YkDrJ3XhTfzUyhQ=="
+    },
     "cors@2.8.6": {
       "integrity": "sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==",
       "dependencies": [
@@ -3264,6 +3278,19 @@
         "postgres@4.2.0",
         "typebox",
         "zod@4.6.7"
+      ]
+    },
+    "drizzle-pulse@0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_effect@4.2.0": {
+      "integrity": "sha512-PxgT9RFWK1Ao9ZiWp8yXamhaA6v/UAWHAQtJoL+ejBWBU/RtyAcz5MVbwtQ6NNtjn9RHJEmxzZCXgmT2mVnXzQ==",
+      "dependencies": [
+        "@drizzle-team/minipg",
+        "drizzle-orm",
+        "react",
+        "superjson",
+        "zod@4.6.7"
+      ],
+      "optionalPeers": [
+        "react"
       ]
     },
     "dunder-proto@1.0.1": {
@@ -5235,6 +5262,12 @@
       ],
       "bin": true
     },
+    "superjson@2.2.7": {
+      "integrity": "sha512-QK/H+tosbovdRvIuGqcWn8g3IxPZY7B8ZPowCAmWsV8bPvCk+bGMlZt90C4AxZjnzMO2WBRDacr1+0i1AOy/5g==",
+      "dependencies": [
+        "copy-anything"
+      ]
+    },
     "tagged-tag@1.0.0": {
       "integrity": "sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng=="
     },
@@ -5724,10 +5757,13 @@
         "dependencies": [
           "jsr:@netscript/database-drizzle@0.0.12",
           "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
+          "npm:@drizzle-team/minipg@0.4.4",
           "npm:@effect/sql-pg@4.2.0",
           "npm:@opentelemetry/api@^1.10.0",
           "npm:drizzle-orm@1.0.0-rc.6",
+          "npm:drizzle-pulse@0.5.0",
           "npm:effect@4.2.0",
           "npm:zod@^4.6.7"
         ]
@@ -5971,6 +6007,7 @@
       "packages/plugin-streams-core": {
         "dependencies": [
           "jsr:@logtape/logtape@2",
+          "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/service@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/assert@1"
@@ -6063,6 +6100,7 @@
       },
       "packages/sdk": {
         "dependencies": [
+          "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
           "jsr:@netscript/service@0.0.12",
           "jsr:@standard-schema/spec@1.1.0",

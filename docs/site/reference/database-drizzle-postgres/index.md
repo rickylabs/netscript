@@ -20,6 +20,7 @@ See [database ports](../database/index.md) for the kernel contracts and
 | `@netscript/database-drizzle-postgres/extensions` | `./src/extensions/mod.ts` | [Vector, PostGIS and citext extension helpers](#extensions). |
 | `@netscript/database-drizzle-postgres/rls` | `./src/rls/mod.ts` | [Three-principal row-level security and catalog checks](#row-level-security). |
 | `@netscript/database-drizzle-postgres/effect` | `./src/effect/mod.ts` | [Optional Effect 4 runtime layer and fiber-scoped RLS](#effect-runtime). |
+| `@netscript/database-drizzle-postgres/realtime` | `./src/realtime/mod.ts` | [Embedded realtime collections, logical WAL `DbCdcPort` and materialized-view refresh](#realtime-cdc-and-materialized-views). |
 | `@netscript/database-drizzle-postgres/testing` | `./src/testing/mod.ts` | [Template databases, rollbacks and test principals](#testing-kit). |
 
 ## Targets and transactions
@@ -124,6 +125,43 @@ transactions fails closed with `db.tx.context_mismatch` in both directions.
 | `EffectDbQueryOptions`, `EffectDbSpaceSelection` | Per-operation RLS and space metadata options. |
 | `EFFECT_TX_PROBE_NAME` | Global active-store probe name used to refuse mixed Promise and Effect ambient transactions. |
 | `EffectProgram`, `EffectLayer`, `EffectService` | Typed Effect computation, layer and service key aliases preserving full inference under isolated declarations. |
+
+## Realtime, CDC and materialized views
+
+Import `@netscript/database-drizzle-postgres/realtime` to subscribe to PostgreSQL 18 logical WAL
+streams (`wal_level = logical`) without loading `drizzle-pulse`, `@drizzle-team/minipg` or
+`@netscript/kv` in default database or compiled-binary entrypoints.
+
+`createEmbeddedRealtime` runs `drizzle-pulse/embedded` strictly in process (`pull: false`) with
+zero HTTP polling routes, bridges synchronous Standard Schema v1 argument validators, enforces
+explicit column pruning and refuses composite primary-key tables fail-closed with
+`db.capability.unsupported`.
+
+For multi-tenant composite primary-key tables, declare a `CdcStreamProjection` with
+`defineCdcStreamProjection` and run `createPostgresCdcPort` over `drizzle-orm/postgres/cdc`. The
+port verifies `wal_level = logical`, publication ownership and tenant-carrying `REPLICA IDENTITY`
+at preflight and on every mid-stream relation announce, streams exported-snapshot
+`REPEATABLE READ` backfills, assembles chunked (`done: false`) transactions before delivery,
+emits paired delete-and-upsert changes on tenant moves and advances PostgreSQL WAL acknowledgement
+strictly after `handlers.deliver(commit)` resolves.
+
+For PostgreSQL materialized views, run `ensureMaterializedViewWatermarkTable` under
+`migration_owner` credentials and coordinate updates with `createMaterializedViewRefresher`. The
+refresher coalesces bursts inside one 100 ms debounce window, caps concurrent refreshes across
+replicas through a dedicated `netscript:mv:*` PostgreSQL advisory lock, verifies unique indexes
+and cross-tenant zero-grant rules and publishes the updated watermark strictly after
+`REFRESH MATERIALIZED VIEW CONCURRENTLY` commits.
+
+| Symbol | Purpose |
+| --- | --- |
+| `defineRealtimeQueries`, `RealtimeQueryConfig` | Validate single-PK embedded realtime queries, synchronous Standard Schema v1 args and column allowlists. |
+| `createEmbeddedRealtime`, `EmbeddedRealtimeRuntime`, `RealtimeCollection`, `RealtimeEvent` | Run in-process PostgreSQL WAL collections and commit-ordered event listeners without HTTP polling routes. |
+| `defineCdcStreamProjection`, `CdcStreamProjectionOptions`, `CdcStreamProjection`, `CdcProjectedChange` | Declare tenant-scoped, column-pruned CDC projections with deterministic `ns_<space>_<name>` slots and fail-closed routing keys. |
+| `verifyCdcPrerequisites`, `PostgresCdcPreflightReport` | Audit `wal_level = logical`, slot/sender capacity, publication tables, `REPLICA IDENTITY` keys and cluster identity fail-closed. |
+| `createPostgresCdcPort`, `PostgresCdcPortOptions` | Implement `@netscript/database` `DbCdcPort` over `drizzle-orm/postgres/cdc` with snapshot backfill, chunk assembly and ack-after-delivery. |
+| `ensureMaterializedViewWatermarkTable`, `createMaterializedViewRefresher`, `MaterializedViewRefresher` | Provision `<space>.__ns_mv_watermarks` and run debounced, singleflight- and advisory-locked concurrent materialized-view refreshes. |
+| `createCdcFanoutDeliverer`, `CdcDurableSink` | Compose durable downstream sinks so PostgreSQL WAL advances only when every sink reports `{ status: 'delivered' }`. |
+| `makeRealtimeIdempotencyKey` | Derive deterministic reconnect-safe `(pk, lsn)` idempotency keys for downstream worker and trigger deduplication. |
 
 ## Testing kit
 

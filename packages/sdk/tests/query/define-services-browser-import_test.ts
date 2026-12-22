@@ -135,4 +135,33 @@ Deno.test('defineServices entries remain browser-safe and do not install the ser
       }`,
     );
   }
+
+  // @netscript/sdk/cache/db-invalidation uses @netscript/kv/singleflight (pure TS)
+  // and structural ports, so it must remain strictly free of ioredis and node:* static edges.
+  const dbInvalidationEntry = new URL('../../src/cache/db-invalidation.ts', import.meta.url);
+  const dbInvalidationGraph = await readInfoGraph(dbInvalidationEntry);
+  const disallowedInvalidationEdges = new Set<string>();
+  for (const module of dbInvalidationGraph.modules) {
+    if (
+      module.specifier.startsWith('node:') ||
+      module.specifier.includes('ioredis')
+    ) {
+      disallowedInvalidationEdges.add(module.specifier);
+    }
+    for (const dependency of module.dependencies ?? []) {
+      if (
+        dependency.specifier.startsWith('node:') ||
+        dependency.specifier.includes('ioredis')
+      ) {
+        disallowedInvalidationEdges.add(`${module.specifier} -> ${dependency.specifier}`);
+      }
+    }
+  }
+  if (disallowedInvalidationEdges.size > 0) {
+    throw new Error(
+      `${dbInvalidationEntry.pathname} reaches disallowed ioredis/node edges:\n${
+        [...disallowedInvalidationEdges].sort().join('\n')
+      }`,
+    );
+  }
 });

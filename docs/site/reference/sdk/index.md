@@ -18,6 +18,7 @@ factories and query utils from a single service map, so a component imports read
 | `@netscript/sdk/auto-update` | `./src/auto-update/mod.ts` | Auto-update client-side primitives. |
 | `@netscript/sdk/desktop` | `./src/desktop/mod.ts` | Native desktop capability helpers and bindings. |
 | `@netscript/sdk/cache` | `./src/cache/mod.ts` | [Server-side KV-backed cache engine and explicit provider-registration seam](#cache-engine-netscriptsdkcache). |
+| `@netscript/sdk/cache/db-invalidation` | `./src/cache/db-invalidation.ts` | [Monotonic 64-bit LSN cache invalidation, generation fencing and singleflight coordination](#database-cache-invalidation-netscriptsdkcachedb-invalidation). |
 | `@netscript/sdk/client` | `./src/client/mod.ts` | [`createServiceClient` and the contract algebra](#service-clients-netscriptsdkclient). |
 | `@netscript/sdk/collections` | `./src/collections/mod.ts` | [TanStack DB collection backed by TanStack Query](#collections-netscriptsdkcollections). |
 | `@netscript/sdk/discovery` | `./src/discovery/mod.ts` | [Aspire service URL and database/KV connection discovery](#service-discovery-netscriptsdkdiscovery). |
@@ -582,6 +583,36 @@ Available from the root export.
 | `OpenAPIConfig`          | interface  | Shared OpenAPI configuration contract used by higher-level packages.  |
 | `OpenAPIDocument`        | type alias | Public OpenAPI document shape returned by the SDK.                    |
 | `OpenAPIGeneratorLike`   | interface  | Minimal generator contract exposed by the SDK.                        |
+
+## Database cache invalidation (`@netscript/sdk/cache/db-invalidation`)
+
+Coordinate server query caches across replicas from committed PostgreSQL LSN watermarks without
+importing `ioredis` or `node:*`. Watermarks encode to fixed-width 16-character lowercase hex
+strings for exact 64-bit lexicographic comparison in Redis and Garnet Lua scripts. Reads coalesce
+concurrent misses through `@netscript/kv/singleflight`, fence in-flight loads against concurrent
+generation advances and bypass directly to the authorized live loader during store outages while
+queueing pending invalidations durably through `PendingInvalidationStorePort`.
+
+| Symbol                                | Kind       | Description                                                                                             |
+| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
+| `encodeMonotonicWatermark`            | function   | Encode a PostgreSQL LSN (`hi/lo`) or unsigned 64-bit integer into a 16-char lowercase hex watermark.    |
+| `compareWatermarks`                   | function   | Compare two LSN or encoded watermarks (`-1 \| 0 \| 1`).                                                 |
+| `buildDbCachePrefix`                  | function   | Derive a tenant-, public- or cross-tenant-scoped cache prefix fail-closed.                              |
+| `buildDbCacheQueryKey`                | function   | Build a generation-fenced `CacheQuery` key tuple rooted at the entity cache prefix.                     |
+| `defineDbCacheRegistry`               | function   | Freeze a declarative entity and derived-view cache dependency registry.                                 |
+| `createMemoryDbCacheGenerationStore`  | function   | Create an in-memory monotonic generation and watermark store for single-process execution and tests.    |
+| `createRedisDbCacheGenerationStore`   | function   | Create a Redis/Garnet monotonic generation store executing atomic 64-bit hex Lua scripts.               |
+| `createDbCacheCoordinator`            | function   | Create a generation-fenced, singleflight-coalesced server cache coordinator with outage recovery.       |
+| `DbCacheScope`                        | type alias | Entity isolation scope (`'tenant' \| 'public' \| 'cross-tenant'`).                                      |
+| `DbCacheRegistryEntry`                | interface  | Declarative cache registration for one table or materialized view and its source dependencies.          |
+| `DbCacheRegistry`                     | interface  | Immutable registry resolving direct and dependent cache entries for committed changes.                  |
+| `DbCacheGenerationStore`              | interface  | Shared monotonic generation and watermark persistence contract.                                         |
+| `PendingInvalidationRecord`           | interface  | Durable record retaining one queued invalidation across cache-store outages and restarts.               |
+| `PendingInvalidationStorePort`        | interface  | Durable pending-invalidation store contract (`enqueue`, `list`, `acknowledge`).                         |
+| `RedisEvalClient`                     | interface  | Minimal structural Redis/Garnet `eval`/`get`/`mget` client port without an `ioredis` dependency.        |
+| `DbCacheCommitInput`                  | interface  | Committed database change input advancing matching and dependent cache prefixes.                        |
+| `DbCacheCoordinatorOptions`           | interface  | Options wiring registry, generation store, optional `CacheQuery`, pending store and singleflight TTLs.  |
+| `DbCacheCoordinator`                  | interface  | Generation-fenced read, metadata read, commit invalidation, recovery flush and local eviction handle.   |
 
 ## Related guides
 

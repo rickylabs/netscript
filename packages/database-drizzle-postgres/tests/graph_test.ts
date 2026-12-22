@@ -72,6 +72,12 @@ async function graph(entry: URL, subpath: string) {
         `effect leaked into ${subpath}: ${id}`,
       );
     }
+    if (subpath !== './realtime') {
+      assertFalse(
+        record.name === 'drizzle-pulse' || record.name === '@drizzle-team/minipg',
+        `realtime npm dependency leaked into ${subpath}: ${id}`,
+      );
+    }
     const opt = optionalPeers(record.localPath);
     for (const sub of record.dependencies ?? []) {
       const subRec = data.npmPackages[sub];
@@ -108,7 +114,7 @@ async function graph(entry: URL, subpath: string) {
   return data.modules;
 }
 
-Deno.test('all six entrypoints obey Doctrine 05 layering and isolate Effect, testing, and drizzle-kit', async () => {
+Deno.test('all seven entrypoints obey Doctrine 05 layering and isolate Effect, realtime, testing, and drizzle-kit', async () => {
   const sources = new Set<string>();
 
   for (const [subpath, relPath] of Object.entries<string>(manifest.exports)) {
@@ -123,6 +129,19 @@ Deno.test('all six entrypoints obey Doctrine 05 layering and isolate Effect, tes
           m.npmPackage?.startsWith('effect@') || m.npmPackage?.startsWith('@effect/')
         ),
         `effect leaked into ${subpath}`,
+      );
+    }
+
+    if (subpath === './realtime') {
+      assert(mods.some((m) => m.npmPackage?.startsWith('drizzle-pulse@')));
+    } else {
+      assertFalse(
+        mods.some((m) =>
+          m.npmPackage?.startsWith('drizzle-pulse@') ||
+          m.npmPackage?.startsWith('@drizzle-team/minipg@') ||
+          m.specifier.includes('/packages/kv/')
+        ),
+        `realtime dependency leaked into ${subpath}`,
       );
     }
 
@@ -141,6 +160,9 @@ Deno.test('all six entrypoints obey Doctrine 05 layering and isolate Effect, tes
       }
       if (subpath !== './effect') {
         assertFalse(relative.startsWith('effect/'), `src/effect leaked into ${subpath}`);
+      }
+      if (subpath !== './realtime') {
+        assertFalse(relative.startsWith('realtime/'), `src/realtime leaked into ${subpath}`);
       }
 
       for (const edge of mod.dependencies ?? []) {
@@ -198,6 +220,15 @@ Deno.test('all six entrypoints obey Doctrine 05 layering and isolate Effect, tes
               `src/rls violation in ${relative} -> ${dest}`,
             );
           }
+
+          // 7. src/realtime/: ZERO effect, ZERO testing, ZERO drizzle-kit
+          if (relative.startsWith('realtime/')) {
+            assertFalse(
+              dest.includes('/effect/') || dest.includes('/testing/') ||
+                dest.includes('drizzle-kit'),
+              `src/realtime violation in ${relative} -> ${dest}`,
+            );
+          }
         }
       }
     }
@@ -210,6 +241,10 @@ Deno.test('all six entrypoints obey Doctrine 05 layering and isolate Effect, tes
       'adapters/migration-store.ts',
       'adapters/audit-sink.ts',
       'effect/runtime.ts',
+      'realtime/mod.ts',
+      'realtime/embedded.ts',
+      'realtime/cdc-port.ts',
+      'realtime/materialized-view.ts',
       'testing/database.ts',
     ]
   ) {

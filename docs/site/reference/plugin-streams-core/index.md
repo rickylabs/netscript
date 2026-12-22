@@ -20,6 +20,7 @@ into durable topics.
 | ----------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@netscript/plugin-streams-core`                      | `./mod.ts`                    | Schema definition, the durable producer, endpoint resolution, diagnostics, and the v1 producer port vocabulary. See [details](#root-surface-netscriptplugin-streams-core).                                                                         |
 | `@netscript/plugin-streams-core/admin`                | `./admin.ts`                  | Upstream whole-stream administrative adapter and signature types; helpers live in the root. See [details](#bounded-streams-retention-and-trim).                                                                                                    |
+| `@netscript/plugin-streams-core/cdc`                  | `./cdc.ts`                    | Authorized, revocable CDC projection SSE stream proxy mount (`bindCdcStreamProxy`) and ack-gated durable commit publisher (`createCdcStreamPublisher`). See [details](#cdc-stream-proxy-and-publisher-netscriptplugin-streams-corecdc).            |
 | `@netscript/plugin-streams-core/config`               | `./src/public/config.ts`      | Resolve stream URLs and headers in browsers and servers. See [endpoint resolution](#endpoint-resolution-and-diagnostics). |
 | `@netscript/plugin-streams-core/proxy`                | `./proxy.ts`                  | Revocable authorizing SSE stream proxy runtime with fail-closed admission, credential/CSRF guards, bounded SSE framing, monotonic invalidation fencing, and reader caps. See [details](#revocable-stream-proxy-netscriptplugin-streams-coreproxy). |
 | `@netscript/plugin-streams-core/sse`                  | `./src/sse/mod.ts`            | The single versioned authority for the stream SSE wire contract: named-frame parsing, validated consumer outcomes, and replay state. See [details](#the-sse-contract-netscriptplugin-streams-coresse).                                             |
@@ -308,6 +309,31 @@ is cooperative around completion; the supplied producer retains lifecycle and pe
 | `CommandOutboxDelivery`         | type alias | Service-owned decoded delivery.                      |
 | `CommandOutboxSink`             | interface  | Service-owned documented acceptance boundary.        |
 | `CommandOutboxAcceptance`       | type alias | Service-owned normalized identity/time.              |
+
+## CDC stream proxy and publisher (`@netscript/plugin-streams-core/cdc`)
+
+Bridge PostgreSQL logical WAL projections onto tenant-scoped Durable Streams without exposing raw
+database polling endpoints or acknowledging WAL commits before durable stream delivery completes.
+`createCdcStreamPublisher` validates every producer receipt (`accepted === true`, positive integer
+`id`, `Promise` `completion` and `status === 'delivered'` with positive `attempts`), throwing
+`CdcStreamDeliveryError` on `rejected`, `cancelled`, `delivery-unknown` or malformed responses.
+`bindCdcStreamProxy` composes `bindStreamProxy` with deterministic
+`/${projection.slotName}/${encodeURIComponent(streamKey)}` path binding, `endpoint.clientAuth`
+enforcement and mid-stream subscriber revocation over both default `ReadableStream` SSE and opt-in
+`tcpConnSse` streams services.
+
+| Symbol                           | Kind       | Description                                                                                                          |
+| -------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| `bindCdcStreamProxy`             | function   | Bind a stream endpoint contract and CDC projection to a revocable SSE stream proxy mount.                            |
+| `createCdcStreamPublisher`       | function   | Create an ack-gated Durable Streams CDC commit publisher throwing on any non-`'delivered'` outcome.                  |
+| `CdcStreamDeliveryError`         | class      | Error carrying the machine-readable failure reason, stream key and event identifier when durable publication fails.  |
+| `CdcProjectionContract`          | interface  | Structural CDC projection contract (`space`, `name`, `slotName`, `entityType`, `tenantScoped`, `fields`).            |
+| `CdcChangePayloadContract`       | interface  | Column-pruned CDC change envelope (`upsert` or `delete`, `streamKey`, `pk`, `row`, `oldRow`).                        |
+| `CdcCommitContract`              | interface  | Structural committed CDC batch (`checkpoint` and ordered `changes`).                                                 |
+| `CdcStreamProxyOptions`          | interface  | Authorization, `resolveStreamKey`, recheck, revocation and upstream options for `bindCdcStreamProxy`.                |
+| `CdcStreamPublisherOptions`      | interface  | Projection, per-stream producer resolver and path-prefix options for `createCdcStreamPublisher`.                     |
+| `CdcStreamPublisher`             | interface  | Ack-gated CDC publisher exposing `publishCommit()` and `CdcDurableSink`-compatible `deliver()`.                      |
+| `CdcStreamDeliveryFailureReason` | type alias | Exhaustive failure reason (`'rejected' \| 'cancelled' \| 'delivery-unknown' \| 'invalid-change' \| 'invalid-response'`). |
 
 ## Discovery metadata
 

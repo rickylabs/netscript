@@ -21,9 +21,11 @@ bindings, and a real-engine PostgreSQL test kit behind `@netscript/database` and
 - `src/adapters/`: Drizzle `drizzle-orm/postgres` pure-TS wire pool, lifetime-
   fenced connection proxy, `PostgresMigrationStore` using dedicated session
   advisory locks, and out-of-transaction durable PostgreSQL audit sink.
-- `src/{migrations,extensions,rls,effect,testing}/`: 1:1 public subpath modules.
+- `src/{migrations,extensions,rls,effect,realtime,testing}/`: 1:1 public subpath modules.
   Only `src/effect/` may import `effect`, `@effect/sql-pg`, or
-  `drizzle-orm/effect-postgres`. `drizzle-kit` never appears in any subpath.
+  `drizzle-orm/effect-postgres`. Only `src/realtime/` may import `drizzle-pulse`,
+  `@drizzle-team/minipg`, `drizzle-orm/postgres/cdc`, or `@netscript/kv/singleflight`.
+  `drizzle-kit` never appears in any subpath.
 
 ## Isolation and retirement
 

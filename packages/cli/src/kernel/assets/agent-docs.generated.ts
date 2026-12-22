@@ -33,7 +33,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/database-drizzle": [".","./control-plane","./dto","./hooks","./migrations","./telemetry"],
 
-  "@netscript/database-drizzle-postgres": [".","./effect","./extensions","./migrations","./rls","./testing"],
+  "@netscript/database-drizzle-postgres": [".","./effect","./extensions","./migrations","./realtime","./rls","./testing"],
 
   "@netscript/devtools-core": [".","./contracts/v1"],
 
@@ -79,7 +79,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-streams": [".","./adapter-cli","./aspire","./cli","./e2e","./scaffold","./service","./services"],
 
-  "@netscript/plugin-streams-core": [".","./admin","./config","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
+  "@netscript/plugin-streams-core": [".","./admin","./cdc","./config","./discovery","./integration/commands","./proxy","./sse","./tcp-sse","./telemetry","./testing"],
 
   "@netscript/plugin-triggers": [".","./adapter-cli","./aspire","./cli","./plugin","./public","./runtime","./scaffold","./service","./services","./streams","./streams/server"],
 
@@ -99,7 +99,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/runtime-config": ["."],
 
-  "@netscript/sdk": [".","./auto-update","./cache","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./query-client/hydration","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
+  "@netscript/sdk": [".","./auto-update","./cache","./cache/db-invalidation","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./query-client/hydration","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
 
   "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./http","./internal-credential","./mcp","./rate-limit","./rpc-path"],
 

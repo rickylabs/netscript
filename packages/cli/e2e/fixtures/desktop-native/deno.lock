@@ -267,6 +267,7 @@
         "dependencies": [
           "jsr:@netscript/database-drizzle@0.0.12",
           "jsr:@netscript/database@0.0.12",
+          "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/telemetry@0.0.12"
         ]
       },
@@ -464,6 +465,7 @@
       "jsr:@netscript/plugin-streams-core@0.0.12": {
         "dependencies": [
           "jsr:@logtape/logtape@2",
+          "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/service@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/assert@1"
@@ -581,6 +583,7 @@
       },
       "jsr:@netscript/sdk@0.0.12": {
         "dependencies": [
+          "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
           "jsr:@netscript/service@0.0.12",
           "jsr:@standard-schema/spec@1.1.0",
