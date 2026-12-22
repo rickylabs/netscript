@@ -1,0 +1,190 @@
+import { DbError } from '@netscript/database/contracts';
+import type {
+  ExtensionRequirement,
+  ExtensionState,
+  MigrationSession,
+  MigrationState,
+  MigrationStep,
+  MigrationStore,
+} from '@netscript/database-drizzle/migrations';
+import { resolveSqliteLocation } from '../domain/capabilities.ts';
+import { mapSqliteError } from '../domain/errors.ts';
+import { quoteIdent, sha256Hex, sqliteNamespace, targetIdentifier } from '../domain/identifiers.ts';
+import type { SqliteConnectionPort } from '../ports/connection.ts';
+import { openNodeSqliteConnection } from './node-sqlite.ts';
+
+/** Options for constructing a SQLite `MigrationStore`. */
+export interface SqliteMigrationStoreOptions {
+  /** Logical target identifier. */
+  readonly target: string;
+  /** SQLite file path, `:memory:`, `file:` URL, or lazy resolver. */
+  readonly connection: string | (() => string);
+  /** SQLite busy timeout in milliseconds. Defaults to `5000`. */
+  readonly busyTimeoutMs?: number;
+  /** Optional custom catalog verification hook. */
+  readonly matchesCatalog?: (
+    namespace: string,
+    catalogRows: readonly Record<string, unknown>[],
+  ) => boolean;
+}
+
+function checkAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('Migration cancelled.', 'AbortError');
+  }
+}
+
+function journalTableName(namespace: string): string {
+  return `${sqliteNamespace(namespace)}ns_migrations`;
+}
+
+async function inspectWithConnection(
+  conn: SqliteConnectionPort,
+  namespace: string,
+  matchesCatalog?: (namespace: string, rows: readonly Record<string, unknown>[]) => boolean,
+): Promise<MigrationState> {
+  const safeNs = sqliteNamespace(namespace);
+  const journalTable = journalTableName(safeNs);
+  const likePattern = `${safeNs.replaceAll('_', '\\_')}%`;
+
+  const catalogRows = (await conn.all(
+    `SELECT type, name, tbl_name, sql
+       FROM sqlite_master
+      WHERE name LIKE ? ESCAPE '\\'
+        AND name <> ?
+      ORDER BY type ASC, name ASC`,
+    [likePattern, journalTable],
+    'object',
+  )) as Record<string, unknown>[];
+
+  const hasJournal = await conn.get(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`,
+    [journalTable],
+    'object',
+  );
+
+  let journal: readonly {
+    readonly id: string;
+    readonly digest: string;
+    readonly appliedAt: string;
+  }[] = Object.freeze([]);
+
+  if (hasJournal) {
+    const quoted = quoteIdent(journalTable, 'journal table');
+    const rows = (await conn.all(
+      `SELECT id, digest, applied_at FROM ${quoted} ORDER BY seq ASC, applied_at ASC, id ASC`,
+      [],
+      'object',
+    )) as { readonly id: string; readonly digest: string; readonly applied_at: string }[];
+    journal = Object.freeze(
+      rows.map((row) =>
+        Object.freeze({
+          id: String(row.id),
+          digest: String(row.digest),
+          appliedAt: String(row.applied_at),
+        })
+      ),
+    );
+  }
+
+  const catalogDigest = await sha256Hex(JSON.stringify([safeNs, catalogRows]));
+  const matchesSchema = matchesCatalog ? matchesCatalog(safeNs, catalogRows) : true;
+  return Object.freeze({ catalogDigest, matchesSchema, journal });
+}
+
+/**
+ * Create a live `node:sqlite` `MigrationStore` executing atomic `BEGIN IMMEDIATE`
+ * DDL commits into `<space>__ns_migrations`.
+ */
+export function createSqliteMigrationStore(
+  options: SqliteMigrationStoreOptions,
+): MigrationStore & AsyncDisposable {
+  const target = targetIdentifier(options.target);
+  const location = resolveSqliteLocation(options.connection, target);
+  const conn = openNodeSqliteConnection({
+    target,
+    location,
+    busyTimeoutMs: options.busyTimeoutMs,
+  });
+
+  return {
+    target,
+    inspect(namespace: string): Promise<MigrationState> {
+      return inspectWithConnection(conn, namespace, options.matchesCatalog);
+    },
+    extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
+      return Promise.resolve(undefined);
+    },
+    withLock<T>(
+      work: (session: MigrationSession) => Promise<T>,
+      signal?: AbortSignal,
+    ): Promise<T> {
+      checkAborted(signal);
+      return conn.withExclusive((exclusive) => {
+        const session: MigrationSession = {
+          inspect(namespace: string): Promise<MigrationState> {
+            return inspectWithConnection(exclusive, namespace, options.matchesCatalog);
+          },
+          extension(_req: ExtensionRequirement): Promise<ExtensionState | undefined> {
+            return Promise.resolve(undefined);
+          },
+          install(): Promise<void> {
+            return Promise.reject(new DbError('db.capability.unsupported', { target }));
+          },
+          async commit(step: MigrationStep, stepSignal?: AbortSignal): Promise<void> {
+            checkAborted(stepSignal);
+            const journalTable = journalTableName(step.namespace);
+            const quoted = quoteIdent(journalTable, 'journal table');
+            let commitPhase = false;
+            try {
+              await exclusive.exec('BEGIN IMMEDIATE');
+              exclusive.inTransaction = true;
+              await exclusive.exec(
+                `CREATE TABLE IF NOT EXISTS ${quoted} (
+                  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                  id TEXT NOT NULL UNIQUE,
+                  digest TEXT NOT NULL,
+                  applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                )`,
+              );
+              for (const stmt of step.statements) {
+                checkAborted(stepSignal);
+                await exclusive.exec(stmt);
+              }
+              await exclusive.run(
+                `INSERT INTO ${quoted} (id, digest) VALUES (?, ?)`,
+                [step.id, step.digest],
+              );
+              commitPhase = true;
+              await exclusive.exec('COMMIT');
+              exclusive.inTransaction = false;
+            } catch (error) {
+              if (commitPhase) {
+                exclusive.inTransaction = false;
+                const mapped = mapSqliteError(error, { target, commitPhase: true });
+                throw mapped.code === 'db.tx.unknown_commit_outcome'
+                  ? mapped
+                  : new DbError('db.tx.unknown_commit_outcome', { target });
+              }
+              if (exclusive.inTransaction) {
+                try {
+                  await exclusive.exec('ROLLBACK');
+                } finally {
+                  exclusive.inTransaction = false;
+                }
+              }
+              if (stepSignal?.aborted) {
+                throw new DOMException('Migration cancelled.', 'AbortError');
+              }
+              throw mapSqliteError(error, { target });
+            }
+          },
+        };
+        return work(session);
+      }, signal);
+    },
+    async [Symbol.asyncDispose](): Promise<void> {
+      await conn.close();
+    },
+  };
+}

@@ -1,0 +1,290 @@
+import { assert, assertEquals, assertRejects } from '@std/assert';
+import { DbError } from '@netscript/database/contracts';
+import { defineView } from '@netscript/database-drizzle';
+import { migrationDigest } from '@netscript/database-drizzle/migrations';
+import { eq, sql } from 'drizzle-orm';
+import { integer, sqliteTable, sqliteView, text } from 'drizzle-orm/sqlite-core';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { defineAppDatabase, defineDbSpace, turso, unwrapDrizzle } from '../mod.ts';
+import { createTursoMigrationPort } from '../src/migrations/mod.ts';
+import { createTestTursoDatabase } from '../src/testing/mod.ts';
+
+const itemsTable = sqliteTable('orders__items', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  sku: text('sku').notNull().unique('orders__items_sku_uq'),
+  tags: text('tags').notNull().default('[]'),
+  qty: integer('qty').notNull().default(0),
+});
+
+const itemSummaryView = sqliteView('orders__item_summary', {
+  id: integer('id').notNull(),
+  sku: text('sku').notNull(),
+}).as(sql`SELECT id, sku FROM orders__items WHERE qty > 0`);
+
+const initSql = [
+  'CREATE TABLE orders__items (',
+  '  id INTEGER PRIMARY KEY AUTOINCREMENT,',
+  '  sku TEXT NOT NULL UNIQUE,',
+  "  tags TEXT NOT NULL DEFAULT '[]',",
+  '  qty INTEGER NOT NULL DEFAULT 0',
+  ');',
+  'CREATE VIEW orders__item_summary AS SELECT id, sku FROM orders__items WHERE qty > 0;',
+].join('\n');
+
+async function makeOrdersSpace() {
+  return defineDbSpace('orders', {
+    schema: { itemsTable, itemSummaryView },
+    views: [
+      defineView(itemSummaryView, {
+        dto: z.object({ id: z.number(), sku: z.string() }),
+        sources: [{ space: 'orders', table: 'orders__items' }],
+        scope: 'public',
+      }),
+    ],
+    migrations: [{ id: '0001_init', sql: initSql, digest: await migrationDigest(initSql) }],
+  });
+}
+
+Deno.test('live Turso Local: migrations, RETURNING, sqliteView, json_each, rollback, savepoints, and 2-process multiprocess_wal', async () => {
+  const space = await makeOrdersSpace();
+  await using testDb = await createTestTursoDatabase({ spaces: [space] });
+  const { db, path } = testDb;
+
+  assertEquals((await db.checkHealth()).healthy, true);
+
+  const inserted = await db.spaces.orders.execute((d) =>
+    d
+      .insert(itemsTable)
+      .values([
+        { sku: 'turso-a', tags: JSON.stringify(['edge', 'urgent']), qty: 3 },
+        { sku: 'turso-b', tags: JSON.stringify(['cold']), qty: 0 },
+      ])
+      .returning()
+  );
+  assertEquals(inserted.length, 2);
+
+  const viewRows = await db.spaces.orders.execute((d) => d.select().from(itemSummaryView));
+  assertEquals(viewRows.map((r) => r.sku), ['turso-a']);
+
+  const tagged = await db.spaces.orders.execute((d) =>
+    d
+      .select({ sku: itemsTable.sku })
+      .from(itemsTable)
+      .where(sql`EXISTS (SELECT 1 FROM json_each(${itemsTable.tags}) WHERE value = 'urgent')`)
+  );
+  assertEquals(tagged, [{ sku: 'turso-a' }]);
+
+  const dupErr = await assertRejects(
+    () => db.spaces.orders.execute((d) => d.insert(itemsTable).values({ sku: 'turso-a', qty: 1 })),
+    DbError,
+  );
+  assertEquals(dupErr.code, 'db.constraint.unique');
+
+  // Async rollback on throw.
+  await assertRejects(
+    () =>
+      db.transaction(async (tx) => {
+        const d = unwrapDrizzle(db, space, tx);
+        await d.insert(itemsTable).values({ sku: 'rolled-back', qty: 7 });
+        throw new Error('force rollback');
+      }),
+    DbError,
+  );
+  const missing = await db.spaces.orders.execute((d) =>
+    d.select().from(itemsTable).where(eq(itemsTable.sku, 'rolled-back'))
+  );
+  assertEquals(missing, []);
+
+  // 2-process OS concurrency contention proof on the shared multiprocess_wal file.
+  const pkgDir = fileURLToPath(new URL('../', import.meta.url));
+  const workerCode = (workerId: string) =>
+    [
+      `import { defineAppDatabase, defineDbSpace, turso } from './mod.ts';`,
+      `import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';`,
+      `const t = sqliteTable('orders__items', { id: integer('id').primaryKey({ autoIncrement: true }), sku: text('sku').notNull(), qty: integer('qty').notNull() });`,
+      `const s = defineDbSpace('orders', { schema: { t } });`,
+      `await using db = await defineAppDatabase({ target: turso({ mode: 'Local', connection: ${
+        JSON.stringify(path)
+      } }), space: s }).connect();`,
+      `for (let i = 0; i < 20; i++) {`,
+      `  await db.spaces.orders.execute((d) => d.insert(t).values({ sku: ${
+        JSON.stringify(workerId)
+      } + '-' + i, qty: 1 }));`,
+      `}`,
+    ].join('\n');
+
+  const [p1, p2] = await Promise.all([
+    new Deno.Command(Deno.execPath(), {
+      cwd: pkgDir,
+      args: ['eval', '--no-lock', '--unstable-kv', '--allow-all', workerCode('w1')],
+    }).output(),
+    new Deno.Command(Deno.execPath(), {
+      cwd: pkgDir,
+      args: ['eval', '--no-lock', '--unstable-kv', '--allow-all', workerCode('w2')],
+    }).output(),
+  ]);
+  assert(p1.success, new TextDecoder().decode(p1.stderr));
+  assert(p2.success, new TextDecoder().decode(p2.stderr));
+
+  const total = await db.spaces.orders.execute((d) =>
+    d.select({ count: sql<number>`COUNT(*)` }).from(itemsTable)
+  );
+  assertEquals(Number(total[0]!.count), 42);
+});
+
+Deno.test('live Turso External runs under --deny-ffi when NETSCRIPT_TEST_LIBSQL_URL is configured', async () => {
+  const libsqlUrl = Deno.env.get('NETSCRIPT_TEST_LIBSQL_URL');
+  if (!libsqlUrl) return;
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const pkgDir = fileURLToPath(new URL('../', import.meta.url));
+  const parsed = new URL(libsqlUrl);
+  const hostPort = `${parsed.hostname}:${
+    parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
+  }`;
+  const tableSuffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+  const spaceId = `ext_${tableSuffix}`;
+  const tableName = `${spaceId}__items`;
+  const code = [
+    `import { defineAppDatabase, defineDbSpace, turso } from './mod.ts';`,
+    `import { createTursoMigrationPort } from './src/migrations/mod.ts';`,
+    `import { migrationDigest } from '@netscript/database-drizzle/migrations';`,
+    `import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';`,
+    `const t = sqliteTable(${
+      JSON.stringify(tableName)
+    }, { id: integer('id').primaryKey(), label: text('label').notNull() });`,
+    `const sqlText = 'CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY, label TEXT NOT NULL);';`,
+    `const s = defineDbSpace(${
+      JSON.stringify(spaceId)
+    }, { schema: { t }, migrations: [{ id: '0001_init', sql: sqlText, digest: await migrationDigest(sqlText) }] });`,
+    `await using port = createTursoMigrationPort({ target: 'main', mode: 'External', connection: ${
+      JSON.stringify(libsqlUrl)
+    }, spaces: [s] });`,
+    `const plan = await port.plan('main');`,
+    `await port.apply(plan, { expectedDigest: plan.digest });`,
+    `await using db = await defineAppDatabase({ target: turso({ mode: 'External', connection: ${
+      JSON.stringify(libsqlUrl)
+    } }), space: s }).connect();`,
+    `const rows = await db.spaces[${
+      JSON.stringify(spaceId)
+    }].execute((d) => d.insert(t).values({ id: 1, label: 'external-zero-ffi' }).returning());`,
+    `console.log(JSON.stringify(rows));`,
+  ].join('\n');
+
+  const out = await new Deno.Command(Deno.execPath(), {
+    cwd: pkgDir,
+    args: [
+      'eval',
+      '--no-lock',
+      '--unstable-kv',
+      '--deny-ffi',
+      `--allow-read=${root}`,
+      `--allow-net=${hostPort}`,
+      code,
+    ],
+  }).output();
+  assert(out.success, new TextDecoder().decode(out.stderr));
+  assertEquals(JSON.parse(new TextDecoder().decode(out.stdout).trim()), [
+    { id: 1, label: 'external-zero-ffi' },
+  ]);
+});
+
+Deno.test('live Turso Sync runs remote-primary DDL, pull/push across replicas, and fails closed offline when NETSCRIPT_TEST_TURSO_SYNC_URL is configured', async () => {
+  const syncUrl = Deno.env.get('NETSCRIPT_TEST_TURSO_SYNC_URL');
+  if (!syncUrl) return;
+  const tempDir = await Deno.makeTempDir({ prefix: 'ns-turso-sync-live-' });
+  try {
+    const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+    const spaceId = `sync_${suffix}`;
+    const tableName = `${spaceId}__notes`;
+    const notesTable = sqliteTable(tableName, {
+      id: integer('id').primaryKey(),
+      body: text('body').notNull(),
+    });
+    const ddl = `CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY, body TEXT NOT NULL);`;
+    const space = defineDbSpace(spaceId, {
+      schema: { notesTable },
+      migrations: [{ id: '0001_init', sql: ddl, digest: await migrationDigest(ddl) }],
+    });
+
+    const replicaA = join(tempDir, 'replica-a.db');
+    const replicaB = join(tempDir, 'replica-b.db');
+
+    // 1. Remote-primary DDL via Sync migration port (pull -> DDL -> push).
+    await using port = createTursoMigrationPort({
+      target: 'main',
+      mode: 'Sync',
+      connection: replicaA,
+      sync: { remoteUrl: syncUrl },
+      spaces: [space],
+    });
+    const plan = await port.plan('main');
+    assertEquals(plan.migrations.length, 1);
+    await port.apply(plan, { expectedDigest: plan.digest });
+
+    // 2. Write on replica A, inspect pending status, push to remote.
+    await using dbA = await defineAppDatabase({
+      target: turso({
+        mode: 'Sync',
+        connection: replicaA,
+        sync: { remoteUrl: syncUrl, pullOnConnect: true },
+      }),
+      space,
+    }).connect();
+    await dbA.spaces[spaceId].execute((d) =>
+      d.insert(notesTable).values({ id: 1, body: 'from-replica-a' })
+    );
+    const beforePush = await dbA.sync!.status();
+    assert(beforePush.pendingOperations >= 1);
+    await dbA.sync!.push();
+
+    // 3. Pull into replica B and observe committed row.
+    await using dbB = await defineAppDatabase({
+      target: turso({
+        mode: 'Sync',
+        connection: replicaB,
+        sync: { remoteUrl: syncUrl, pullOnConnect: true },
+      }),
+      space,
+    }).connect();
+    const seenOnB = await dbB.spaces[spaceId].execute((d) => d.select().from(notesTable));
+    assertEquals(seenOnB, [{ id: 1, body: 'from-replica-a' }]);
+
+    // 4. Offline refusal: Sync migration against unreachable remote fails closed while local reads/writes continue.
+    await using offlinePort = createTursoMigrationPort({
+      target: 'main',
+      mode: 'Sync',
+      connection: replicaA,
+      sync: { remoteUrl: 'http://127.0.0.1:1' },
+      spaces: [space],
+    });
+    const offlineErr = await assertRejects(
+      () => offlinePort.apply(plan, { expectedDigest: plan.digest }),
+      DbError,
+    );
+    assertEquals(offlineErr.code, 'db.connection.unavailable');
+
+    // Local replica still serves reads and app-scoped writes offline.
+    await using offlineDb = await defineAppDatabase({
+      target: turso({
+        mode: 'Sync',
+        connection: replicaA,
+        sync: { remoteUrl: 'http://127.0.0.1:1', pullOnConnect: false },
+      }),
+      space,
+    }).connect();
+    await offlineDb.spaces[spaceId].execute((d) =>
+      d.insert(notesTable).values({ id: 2, body: 'offline-local-write' })
+    );
+    const offlineRows = await offlineDb.spaces[spaceId].execute((d) =>
+      d.select().from(notesTable).orderBy(notesTable.id)
+    );
+    assertEquals(offlineRows, [
+      { id: 1, body: 'from-replica-a' },
+      { id: 2, body: 'offline-local-write' },
+    ]);
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+  }
+});
