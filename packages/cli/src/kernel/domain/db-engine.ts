@@ -9,7 +9,7 @@ export type { ScaffoldResult } from './core-types.ts';
 export type { PackageSourceMode } from './scaffold/scaffold-options.ts';
 
 /** Database engines that have scaffolded workspace support. */
-export type DbEngine = 'postgres' | 'mysql' | 'mssql' | 'sqlite';
+export type DbEngine = 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso';
 
 /** Database driver families supported by NetScript scaffolding. */
 export type DatabaseDriver = 'prisma' | 'drizzle';
@@ -26,6 +26,7 @@ export const DB_ENGINE_CHOICES: readonly DbEngineChoice[] = [
   'mysql',
   'mssql',
   'sqlite',
+  'turso',
   'none',
 ] as const;
 
@@ -48,8 +49,8 @@ export interface EngineCapabilities {
 export interface DbEngineProvider {
   /** CLI engine identifier. */
   readonly engine: DbEngine;
-  /** Prisma schema provider identifier. */
-  readonly prismaProvider: PrismaProvider;
+  /** Prisma schema provider identifier (omitted for Drizzle-only engines such as `turso`). */
+  readonly prismaProvider?: PrismaProvider;
   /** Human-readable engine name. */
   readonly displayName: string;
   /** Directory name under `database/`. */
@@ -72,7 +73,7 @@ export interface DatabaseScaffoldOptions {
   readonly targetPath: string;
   /** Database engine to scaffold. */
   readonly engine: DbEngine;
-  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  /** Database driver family (`prisma` default; `drizzle` supported across postgres, mysql, mssql, sqlite, and turso). */
   readonly driver?: DatabaseDriver;
   /** Config key under `NetScript.Databases`; defaults to the engine name (`main` for Drizzle). */
   readonly configKey?: string;
@@ -131,6 +132,7 @@ export type DbOperation =
   | 'check'
   | 'adopt'
   | 'pull'
+  | 'sync'
   | 'dto-emit'
   | 'doctor'
   | 'seed'

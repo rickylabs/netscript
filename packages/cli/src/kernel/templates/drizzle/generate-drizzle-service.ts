@@ -5,6 +5,7 @@
  */
 
 import { toCamelCase, toPascalCase } from '@std/text';
+import type { DbEngine } from '../../domain/db-engine.ts';
 import { deriveDrizzleTableSymbol } from './generate-drizzle-workspace.ts';
 
 /** Options for generating Drizzle service files. */
@@ -13,6 +14,7 @@ export interface DrizzleServiceTemplateOptions {
   readonly entityName: string;
   readonly modelName: string;
   readonly servicePort: number;
+  readonly dbEngine?: DbEngine;
   readonly authImports?: string;
   readonly authPolicy?: string;
 }
@@ -67,9 +69,203 @@ export function generateDrizzleServiceRepository(options: DrizzleServiceTemplate
   const servicePascal = toPascalCase(options.serviceName);
   const modelName = options.modelName || servicePascal;
   const tableSymbol = deriveDrizzleTableSymbol(modelName);
+  const engine = options.dbEngine ?? 'postgres';
 
-  return `/** Drizzle PostgreSQL 18 implementation of the ${modelName} repository port. */
-import { and, asc, count, desc, eq, ilike, type SQL } from 'drizzle-orm';
+  if (engine === 'mysql') {
+    return `/** Drizzle MySQL implementation of the ${modelName} repository port. */
+import { and, asc, count, desc, eq, like, sql, type SQL } from 'drizzle-orm';
+import { ${servicePascal}${modelName}SchemaV1 as entitySchema } from '../../../../contracts/versions/v1/${options.serviceName}.contract.ts';
+import { type AppDb, appSchema } from '@database';
+import type { ${servicePascal}Repository } from '../application/${options.entityName}.ts';
+
+const table = appSchema.${tableSymbol};
+
+function toDtoRow(row: typeof table.$inferSelect) {
+  return entitySchema.parse({
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    createdAt: row.createdAt instanceof Date
+      ? row.createdAt.toISOString()
+      : new Date(row.createdAt).toISOString(),
+  });
+}
+
+function resolveOrderColumn(field: string) {
+  switch (field) {
+    case 'name':
+      return table.name;
+    case 'status':
+      return table.status;
+    case 'createdAt':
+      return table.createdAt;
+    default:
+      return table.id;
+  }
+}
+
+export function createDrizzle${servicePascal}Repository(database: AppDb): ${servicePascal}Repository {
+  return {
+    async list(query) {
+      return await database.spaces.app.execute(async (d) => {
+        const conditions: SQL[] = [];
+        if (query.where.status) conditions.push(eq(table.status, query.where.status));
+        if (query.where.name?.contains) {
+          conditions.push(like(table.name, \`%\${query.where.name.contains}%\`));
+        }
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+        const orderExprs = query.orderBy.map((entry) => {
+          const [field, dir] = Object.entries(entry)[0] ?? ['id', 'asc'];
+          const col = resolveOrderColumn(field);
+          return dir === 'desc' ? desc(col) : asc(col);
+        });
+        const [rows, totalRows] = await Promise.all([
+          d.select().from(table).where(whereClause).orderBy(...orderExprs).limit(query.take).offset(query.skip),
+          d.select({ value: count() }).from(table).where(whereClause),
+        ]);
+        return { data: rows.map(toDtoRow), total: Number(totalRows[0]?.value ?? 0) };
+      });
+    },
+    async getById(id) {
+      return await database.spaces.app.execute(async (d) => {
+        const rows = await d.select().from(table).where(eq(table.id, id)).limit(1);
+        return rows[0] ? toDtoRow(rows[0]) : null;
+      });
+    },
+    async create(input) {
+      return await database.spaces.app.execute(async (d) => {
+        await d.insert(table).values({
+          name: input.name,
+          ...(input.status !== undefined ? { status: input.status } : {}),
+        });
+        const rows = await d.select().from(table).where(eq(table.id, sql\`LAST_INSERT_ID()\`)).limit(1);
+        return toDtoRow(rows[0]!);
+      });
+    },
+    async update(id, input) {
+      return await database.spaces.app.execute(async (d) => {
+        const patch: Partial<typeof table.$inferInsert> = {};
+        if (input.name !== undefined) patch.name = input.name;
+        if (input.status !== undefined) patch.status = input.status;
+        if (Object.keys(patch).length > 0) {
+          await d.update(table).set(patch).where(eq(table.id, id));
+        }
+        const rows = await d.select().from(table).where(eq(table.id, id)).limit(1);
+        return rows[0] ? toDtoRow(rows[0]) : null;
+      });
+    },
+    async delete(id) {
+      return await database.spaces.app.execute(async (d) => {
+        const existing = await d.select().from(table).where(eq(table.id, id)).limit(1);
+        if (!existing[0]) return null;
+        await d.delete(table).where(eq(table.id, id));
+        return toDtoRow(existing[0]);
+      });
+    },
+  };
+}
+`;
+  }
+
+  if (engine === 'mssql') {
+    return `/** Drizzle SQL Server 2022 implementation of the ${modelName} repository port. */
+import { and, asc, count, desc, eq, like, type SQL } from 'drizzle-orm';
+import { ${servicePascal}${modelName}SchemaV1 as entitySchema } from '../../../../contracts/versions/v1/${options.serviceName}.contract.ts';
+import { type AppDb, appSchema } from '@database';
+import type { ${servicePascal}Repository } from '../application/${options.entityName}.ts';
+
+const table = appSchema.${tableSymbol};
+
+function toDtoRow(row: typeof table.$inferSelect) {
+  return entitySchema.parse({
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    createdAt: row.createdAt instanceof Date
+      ? row.createdAt.toISOString()
+      : new Date(row.createdAt).toISOString(),
+  });
+}
+
+function resolveOrderColumn(field: string) {
+  switch (field) {
+    case 'name':
+      return table.name;
+    case 'status':
+      return table.status;
+    case 'createdAt':
+      return table.createdAt;
+    default:
+      return table.id;
+  }
+}
+
+export function createDrizzle${servicePascal}Repository(database: AppDb): ${servicePascal}Repository {
+  return {
+    async list(query) {
+      return await database.spaces.app.execute(async (d) => {
+        const conditions: SQL[] = [];
+        if (query.where.status) conditions.push(eq(table.status, query.where.status));
+        if (query.where.name?.contains) {
+          conditions.push(like(table.name, \`%\${query.where.name.contains}%\`));
+        }
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+        const orderExprs = query.orderBy.map((entry) => {
+          const [field, dir] = Object.entries(entry)[0] ?? ['id', 'asc'];
+          const col = resolveOrderColumn(field);
+          return dir === 'desc' ? desc(col) : asc(col);
+        });
+        const [rows, totalRows] = await Promise.all([
+          d.select().from(table).where(whereClause).orderBy(...orderExprs).offset(query.skip).fetch(query.take),
+          d.select({ value: count() }).from(table).where(whereClause),
+        ]);
+        return { data: rows.map(toDtoRow), total: Number(totalRows[0]?.value ?? 0) };
+      });
+    },
+    async getById(id) {
+      return await database.spaces.app.execute(async (d) => {
+        const rows = await d.select().top(1).from(table).where(eq(table.id, id));
+        return rows[0] ? toDtoRow(rows[0]) : null;
+      });
+    },
+    async create(input) {
+      return await database.spaces.app.execute(async (d) => {
+        const rows = await d.insert(table).output().values({
+          name: input.name,
+          ...(input.status !== undefined ? { status: input.status } : {}),
+        });
+        return toDtoRow(rows[0]!);
+      });
+    },
+    async update(id, input) {
+      return await database.spaces.app.execute(async (d) => {
+        const patch: Partial<typeof table.$inferInsert> = {};
+        if (input.name !== undefined) patch.name = input.name;
+        if (input.status !== undefined) patch.status = input.status;
+        if (Object.keys(patch).length === 0) {
+          const existing = await d.select().top(1).from(table).where(eq(table.id, id));
+          return existing[0] ? toDtoRow(existing[0]) : null;
+        }
+        const rows = await d.update(table).set(patch).output().where(eq(table.id, id));
+        return rows[0] ? toDtoRow(rows[0]) : null;
+      });
+    },
+    async delete(id) {
+      return await database.spaces.app.execute(async (d) => {
+        const rows = await d.delete(table).output().where(eq(table.id, id));
+        return rows[0] ? toDtoRow(rows[0]) : null;
+      });
+    },
+  };
+}
+`;
+  }
+
+  const filterFn = engine === 'postgres' ? 'ilike' : 'like';
+  return `/** Drizzle ${
+    engine === 'postgres' ? 'PostgreSQL 18' : engine
+  } implementation of the ${modelName} repository port. */
+import { and, asc, count, desc, eq, ${filterFn}, type SQL } from 'drizzle-orm';
 import { ${servicePascal}${modelName}SchemaV1 as entitySchema } from '../../../../contracts/versions/v1/${options.serviceName}.contract.ts';
 import { type AppDb, appSchema } from '@database';
 import type { ${servicePascal}Repository } from '../application/${options.entityName}.ts';
@@ -109,7 +305,7 @@ export function createDrizzle${servicePascal}Repository(database: AppDb): ${serv
           conditions.push(eq(table.status, query.where.status));
         }
         if (query.where.name?.contains) {
-          conditions.push(ilike(table.name, \`%\${query.where.name.contains}%\`));
+          conditions.push(${filterFn}(table.name, \`%\${query.where.name.contains}%\`));
         }
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
         const orderExprs = query.orderBy.map((entry) => {

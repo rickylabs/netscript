@@ -5,12 +5,13 @@
  * comparator for `@netscript/database-drizzle-postgres/migrations`.
  */
 
-import { join, resolve } from '@std/path';
+import { basename, join, resolve } from '@std/path';
 import {
   migrationDigest,
   type MigrationSpace,
-  splitPostgresSql,
+  splitSqlForDialect,
 } from '@netscript/database-drizzle/migrations';
+import type { DbEngine } from '../../../domain/db-engine.ts';
 import { parseMigrationsModule } from './fast-schema-parser.ts';
 import { findPluginAdoptSpace } from './plugin-adopt-catalog.ts';
 
@@ -91,14 +92,15 @@ export function parseExpectedCatalogFromSnapshot(
 /** Parse expected tables & columns from canonical `CREATE TABLE` SQL DDL. */
 export function parseExpectedCatalogFromDdl(
   ddlSql: string,
+  dialect: DbEngine = 'postgres',
 ): ExpectedSpaceCatalog {
   const tables = new Map<
     string,
     Map<string, { readonly typeNorm: string; readonly notNull: boolean }>
   >();
-  for (const stmt of splitPostgresSql(ddlSql)) {
+  for (const stmt of splitSqlForDialect(dialect, ddlSql)) {
     const match =
-      /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?\.)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\(([\s\S]+)\)\s*$/i
+      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:["`[]?[a-zA-Z_][a-zA-Z0-9_]*["`\]]?\.)?["`[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s*\(([\s\S]+)\)\s*$/i
         .exec(stmt.trim());
     if (!match) continue;
     const cols = new Map<
@@ -214,11 +216,23 @@ async function readTextIfExists(path: string): Promise<string | undefined> {
   }
 }
 
-/** Discover and load all workspace spaces under `database/postgres/spaces/`. */
+function inferEngineFromWorkspaceDir(workspaceDir: string, explicit?: DbEngine): DbEngine {
+  if (explicit) return explicit;
+  const dir = basename(resolve(workspaceDir)).toLowerCase();
+  if (dir === 'mysql' || dir === 'mssql' || dir === 'sqlite' || dir === 'turso') return dir;
+  return 'postgres';
+}
+
+/** Discover and load all workspace spaces under `database/<engine>/spaces/`. */
 export async function loadWorkspaceSpaces(
   workspaceDir: string,
-  options: { readonly includePluginSpaces?: readonly string[] } = {},
+  options: {
+    readonly engine?: DbEngine;
+    readonly includePluginSpaces?: readonly string[];
+  } = {},
 ): Promise<readonly LoadedWorkspaceSpace[]> {
+  const engine = inferEngineFromWorkspaceDir(workspaceDir, options.engine);
+  const prefixed = engine === 'mysql' || engine === 'sqlite' || engine === 'turso';
   const spacesRoot = join(resolve(workspaceDir), 'spaces');
   const loaded: LoadedWorkspaceSpace[] = [];
   const seen = new Set<string>();
@@ -260,6 +274,7 @@ export async function loadWorkspaceSpaces(
       : migrations.length > 0
       ? parseExpectedCatalogFromDdl(
         migrations.map((m) => m.sql).join('\n'),
+        engine,
       )
       : undefined;
 
@@ -268,9 +283,9 @@ export async function loadWorkspaceSpaces(
       expectedCatalog,
       space: {
         id,
-        namespace: id,
-        dialect: 'postgres',
-        ...(id === 'public' ? { adoptPublic: true } : {}),
+        namespace: prefixed ? `${id}__` : id,
+        dialect: engine,
+        ...(engine === 'postgres' && id === 'public' ? { adoptPublic: true } : {}),
         dependsOn,
         extensions: [],
         migrations,

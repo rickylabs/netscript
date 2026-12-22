@@ -152,7 +152,7 @@ Deno.test('Drizzle PG 18 scaffold emits main target, RoleScoped, AutoSeed, zero 
   });
 });
 
-Deno.test('Drizzle driver rejects non-PostgreSQL engines with DbError(db.capability.unsupported)', async () => {
+Deno.test('Drizzle driver supports all five engines while Prisma rejects Drizzle-only Turso', async () => {
   await withTempProject(async (dir) => {
     const fs = new DenoFileSystem();
     const tpl = new StringTemplateAdapter(fs);
@@ -161,20 +161,29 @@ Deno.test('Drizzle driver rejects non-PostgreSQL engines with DbError(db.capabil
       fs,
       tpl,
     );
-    for (const engine of ['mysql', 'mssql', 'sqlite'] as const) {
-      const err = await assertRejects(
-        () =>
-          dbScaffolder.scaffold({
-            projectName: 'demo',
-            targetPath: dir,
-            engine,
-            driver: 'drizzle',
-            importMode: 'jsr',
-          }),
-        DbError,
-      );
-      assertEquals(err.code, 'db.capability.unsupported');
+    for (const engine of ['mysql', 'mssql', 'sqlite', 'turso'] as const) {
+      const result = await dbScaffolder.scaffold({
+        projectName: 'demo',
+        targetPath: dir,
+        engine,
+        driver: 'drizzle',
+        importMode: 'jsr',
+        overwrite: true,
+      });
+      assertStringIncludes(result.workspaceDir, `database/${engine}`);
     }
+    const err = await assertRejects(
+      () =>
+        dbScaffolder.scaffold({
+          projectName: 'demo',
+          targetPath: dir,
+          engine: 'turso',
+          driver: 'prisma',
+          importMode: 'jsr',
+        }),
+      DbError,
+    );
+    assertEquals(err.code, 'db.capability.unsupported');
   });
 });
 

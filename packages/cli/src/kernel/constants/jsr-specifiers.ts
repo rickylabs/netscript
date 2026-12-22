@@ -13,6 +13,10 @@ export type NetscriptPackage =
   | 'database'
   | 'database-drizzle'
   | 'database-drizzle-postgres'
+  | 'database-drizzle-mysql'
+  | 'database-drizzle-mssql'
+  | 'database-drizzle-turso'
+  | 'database-drizzle-sqlite'
   | 'email'
   | 'fresh'
   | 'fresh-runtime'
@@ -67,6 +71,10 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   database: netscriptJsrSpecifier('database'),
   'database-drizzle': netscriptJsrSpecifier('database-drizzle'),
   'database-drizzle-postgres': netscriptJsrSpecifier('database-drizzle-postgres'),
+  'database-drizzle-mysql': netscriptJsrSpecifier('database-drizzle-mysql'),
+  'database-drizzle-mssql': netscriptJsrSpecifier('database-drizzle-mssql'),
+  'database-drizzle-turso': netscriptJsrSpecifier('database-drizzle-turso'),
+  'database-drizzle-sqlite': netscriptJsrSpecifier('database-drizzle-sqlite'),
   email: netscriptJsrSpecifier('email'),
   fresh: netscriptJsrSpecifier('fresh'),
   'fresh-runtime': netscriptJsrSpecifier('fresh-runtime'),

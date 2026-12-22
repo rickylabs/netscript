@@ -73,7 +73,7 @@ export interface DatabaseEntry extends BaseEntry {
   Sync?: DatabaseSyncConfig;
   /** Count of CDC projections backed by logical replication on PostgreSQL. */
   CdcProjections?: number;
-  /** Whether the AppHost wires three-principal role-scoped PostgreSQL connection strings. */
+  /** Whether the AppHost wires role-scoped runtime connection strings (`Postgres`, `Mysql`, `Mssql`). */
   RoleScoped?: boolean;
   /** Explicit-start Studio tool override for PostgreSQL targets. */
   Studio?: DatabaseStudioTool;
@@ -214,7 +214,6 @@ export const DatabaseEntryZod: z.ZodType<DatabaseEntry> = z.object({
       const pgOnlyField of [
         'ApprovedExtensions',
         'CdcProjections',
-        'RoleScoped',
         'Studio',
       ] as const
     ) {
@@ -226,6 +225,19 @@ export const DatabaseEntryZod: z.ZodType<DatabaseEntry> = z.object({
         });
       }
     }
+  }
+  if (
+    entry.RoleScoped !== undefined &&
+    entry.Engine !== 'Postgres' &&
+    entry.Engine !== 'Mysql' &&
+    entry.Engine !== 'Mssql'
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['RoleScoped'],
+      message:
+        `RoleScoped is only valid for Engine "Postgres", "Mysql", or "Mssql" (got "${entry.Engine}").`,
+    });
   }
   if (entry.Engine === 'Turso' && effectiveMode === 'Sync') {
     if (!entry.SyncUrlEnv) {

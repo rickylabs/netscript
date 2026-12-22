@@ -51,7 +51,19 @@ const DENO_NO_LEGACY_ABORT_FLAG = '--unstable-no-legacy-abort';
  * @returns Generated TypeScript source as a string
  */
 export function generateRegisterPlugins(options: RegisterPluginsOptions): string {
-  const { plugins, version: _version, denoDefaults, databaseEngine } = options;
+  const {
+    plugins,
+    version: _version,
+    denoDefaults,
+    databaseEngine,
+    databaseMode,
+    databaseDriver,
+    databaseWritePaths,
+  } = options;
+  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined ||
+      databaseWritePaths !== undefined
+    ? { mode: databaseMode, driver: databaseDriver, writePaths: databaseWritePaths }
+    : undefined;
   const entries = Object.entries(plugins);
 
   if (entries.length === 0) {
@@ -74,11 +86,11 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
     }
     const entrypoint = entry.Entrypoint;
     const entryPermissions = entry.Permissions
-      ? withDatabasePermissions(entry.Permissions, databaseEngine)
+      ? withDatabasePermissions(entry.Permissions, databaseEngine, dbPermOptions)
       : undefined;
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
-      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
+      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine, dbPermOptions);
 
     const lines: string[] = [];
     lines.push(`  // --- plugin ${pluginIndex} ---`);
@@ -221,6 +233,33 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
       lines.push(`      await resource.withEnvironment('DATABASE_URL', sqliteUrl);`);
       lines.push(`      if (databaseEnvKey) {`);
       lines.push(`        await resource.withEnvironment(databaseEnvKey, sqliteUrl);`);
+      lines.push(`      }`);
+      lines.push(
+        `      await resource.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, sqliteUrl);`,
+      );
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+      );
+      lines.push(`      }`);
+      lines.push(
+        `    } else if (sqliteDatabase?.Engine === 'Turso' && sqliteDatabase.Mode !== 'External' && infrastructure.primaryDatabase && config.PrimaryDatabase) {`,
+      );
+      lines.push(
+        `      await resource.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      if (databaseEnvKey) {`);
+      lines.push(
+        `        await resource.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      }`);
+      lines.push(
+        `      await resource.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, infrastructure.primaryDatabase);`,
+      );
+      lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+      lines.push(
+        `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+      );
       lines.push(`      }`);
       lines.push(`    } else if (infrastructure.primaryDatabase) {`);
       const roleConnExpr = name === 'streams'

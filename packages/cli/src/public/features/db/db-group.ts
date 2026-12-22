@@ -23,6 +23,7 @@ import {
   createDbPlanCommand,
   createDbPullCommand,
   createDbPushCommand,
+  createDbSyncCommand,
 } from './operations/drizzle-verb-commands.ts';
 import type { PublicCliHost } from '../root/public-command-tree.ts';
 import type { PublicCommandDependencies } from '../root/public-command-dependencies.ts';
@@ -63,6 +64,7 @@ export function createDbCommand(
     .command('push', createDbPushCommand(dependencies.dbOperationDependencies))
     .command('adopt', createDbAdoptCommand(dependencies.dbOperationDependencies))
     .command('pull', createDbPullCommand(dependencies.dbOperationDependencies))
+    .command('sync', createDbSyncCommand(dependencies.dbOperationDependencies))
     .command('dto-emit', createDbDtoEmitCommand(dependencies.dbOperationDependencies))
     .command('doctor', createDbDoctorCommand(dependencies.dbOperationDependencies));
 }

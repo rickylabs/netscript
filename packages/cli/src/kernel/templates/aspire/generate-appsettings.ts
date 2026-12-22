@@ -59,8 +59,8 @@ export interface AppsettingsOptions {
 /** JSON shape of a Databases entry. */
 export interface DatabaseBlock {
   readonly Enabled?: boolean;
-  readonly Engine: 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite';
-  readonly Mode?: 'Container' | 'External';
+  readonly Engine: 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite' | 'Turso';
+  readonly Mode?: 'Container' | 'External' | 'Local' | 'Sync';
   readonly DatabaseName?: string;
   readonly Persistent?: boolean;
   readonly DataPath?: string;
@@ -183,6 +183,22 @@ export function buildDatabaseBlock(
         },
       };
     case 'mysql':
+      if (driver === 'drizzle') {
+        return {
+          key: 'main',
+          block: {
+            Enabled: true,
+            Engine: 'Mysql',
+            Mode: 'Container',
+            DatabaseName: kebabDbName,
+            Persistent: true,
+            DataPath: '.data/main',
+            AutoMigrate: 'on-start',
+            AutoSeed: 'on-empty',
+            RoleScoped: true,
+          },
+        };
+      }
       return {
         key: 'mysql',
         block: {
@@ -194,6 +210,21 @@ export function buildDatabaseBlock(
         },
       };
     case 'mssql':
+      if (driver === 'drizzle') {
+        return {
+          key: 'main',
+          block: {
+            Enabled: true,
+            Engine: 'Mssql',
+            Mode: 'Container',
+            DatabaseName: kebabDbName,
+            Persistent: true,
+            AutoMigrate: 'on-start',
+            AutoSeed: 'on-empty',
+            RoleScoped: true,
+          },
+        };
+      }
       return {
         key: 'mssql',
         block: {
@@ -204,11 +235,38 @@ export function buildDatabaseBlock(
         },
       };
     case 'sqlite':
+      if (driver === 'drizzle') {
+        return {
+          key: 'main',
+          block: {
+            Enabled: true,
+            Engine: 'Sqlite',
+            Mode: 'Local',
+            DatabaseName: sqliteDbFile,
+            DataPath: `.data/main/${sqliteDbFile}`,
+            AutoMigrate: 'on-start',
+            AutoSeed: 'on-empty',
+          },
+        };
+      }
       return {
         key: 'sqlite',
         block: {
           Engine: 'Sqlite',
           DatabaseName: sqliteDbFile,
+        },
+      };
+    case 'turso':
+      return {
+        key: 'main',
+        block: {
+          Enabled: true,
+          Engine: 'Turso',
+          Mode: 'Local',
+          DatabaseName: sqliteDbFile,
+          DataPath: `.data/main/${sqliteDbFile}`,
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
         },
       };
   }

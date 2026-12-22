@@ -97,6 +97,7 @@ export function generateTsAspireConfig(options?: TsAspireConfigOptions): string 
           SCAFFOLD_ASPIRE_INTEGRATIONS.MSSQL.VERSION;
         break;
       case 'sqlite':
+      case 'turso':
       case 'none':
         // No integration NuGet needed.
         break;

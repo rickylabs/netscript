@@ -11,6 +11,7 @@
 
 import { DbError } from '@netscript/database/contracts';
 import type { DatabaseEntry } from '@netscript/aspire/types';
+import { resolveDatabaseWritePaths } from './database-permissions.ts';
 
 /** Maps container database engine names to Aspire SDK builder methods. */
 const DB_ENGINE_METHODS: Readonly<Record<string, string>> = {
@@ -67,12 +68,15 @@ export function buildDatabaseRegistrationBlocks(
   for (const [databaseIndex, [name, entry]] of entries.entries()) {
     const id = `db_${databaseIndex}`;
     const mode = entry.Mode ??
-      (entry.Engine === 'Turso' ? 'Local' : 'Container');
+      (entry.Engine === 'Turso' || entry.Engine === 'Sqlite' ? 'Local' : 'Container');
 
-    if (
-      entry.Engine === 'Turso' || mode === 'Sync' ||
-      (mode === 'Local' && entry.Engine !== 'Sqlite')
-    ) {
+    if (entry.Engine === 'Turso' && mode === 'Container') {
+      throw new DbError('db.capability.unsupported', { target: name });
+    }
+    if (mode === 'Sync' && entry.Engine !== 'Turso') {
+      throw new DbError('db.capability.unsupported', { target: name });
+    }
+    if (mode === 'Local' && entry.Engine !== 'Sqlite' && entry.Engine !== 'Turso') {
       throw new DbError('db.capability.unsupported', { target: name });
     }
 
@@ -84,14 +88,47 @@ export function buildDatabaseRegistrationBlocks(
       usesResolvedDataPath = true;
       const sqlitePath = entry.DataPath ?? entry.DatabaseName ??
         `${name}.sqlite`;
-      blocks.push(
-        `  // database ${databaseIndex} (Sqlite, resolved file-backed resource)
-  const ${id} = await builder.addParameter(${JSON.stringify(name)}, {
-    value: resolveDataPath(appHostDir, ${JSON.stringify(sqlitePath)}, ${JSON.stringify(name)}),
-    secret: false,
-  });
-  databases.set(${JSON.stringify(name)}, ${id});`,
-      );
+      const lines: string[] = [
+        `  // database ${databaseIndex} (Sqlite, resolved file-backed resource)`,
+        `  const ${id} = await builder.addParameter(${JSON.stringify(name)}, {`,
+        `    value: resolveDataPath(appHostDir, ${JSON.stringify(sqlitePath)}, ${
+          JSON.stringify(name)
+        }),`,
+        `    secret: false,`,
+        `  });`,
+        `  databases.set(${JSON.stringify(name)}, ${id});`,
+      ];
+      if (hasAutoMigrateResource(entry)) {
+        usesDenoNodeModulesDirMode = true;
+        usesApplyDenoPermissions = true;
+        usesResolveWorkspacePath = true;
+        appendAutoMigrateLines(lines, id, name, entry, false, false);
+      }
+      blocks.push(lines.join('\n'));
+      continue;
+    }
+
+    if (entry.Engine === 'Turso' && mode !== 'External') {
+      usesResolvedDataPath = true;
+      const tursoPath = entry.DataPath ?? entry.DatabaseName ??
+        `${name}.db`;
+      const lines: string[] = [
+        `  // database ${databaseIndex} (Turso, ${mode} file-backed resource)`,
+        `  const ${id} = await builder.addParameter(${JSON.stringify(name)}, {`,
+        `    value: resolveDataPath(appHostDir, ${JSON.stringify(tursoPath)}, ${
+          JSON.stringify(name)
+        }),`,
+        `    secret: false,`,
+        `  });`,
+        `  databases.set(${JSON.stringify(name)}, ${id});`,
+      ];
+      if (hasAutoMigrateResource(entry)) {
+        usesDenoNodeModulesDirMode = true;
+        usesApplyDenoPermissions = true;
+        usesResolveWorkspacePath = true;
+        appendAutoMigrateLines(lines, id, name, entry, false, false);
+      }
+      blocks.push(lines.join('\n'));
       continue;
     }
 
@@ -132,7 +169,7 @@ export function buildDatabaseRegistrationBlocks(
     const isServerEngine = isPostgres || entry.Engine === 'Mysql' ||
       entry.Engine === 'Mssql';
     const hasCdc = isPostgres && (entry.CdcProjections ?? 0) > 0;
-    const isRoleScoped = isPostgres && entry.RoleScoped === true;
+    const isRoleScoped = isServerEngine && entry.RoleScoped === true;
     const emitPgWeb = isPostgres &&
       (entry.Studio === 'pgweb' ||
         (entry.Studio === undefined && !hasLegacyPrismaStudio));
@@ -177,10 +214,13 @@ export function buildDatabaseRegistrationBlocks(
     }
 
     if (isRoleScoped) {
-      lines.push(
-        `  const ${id}_runtime_password_value = ensureDatabasePassword(appHostDir, ${
+      const runtimePwCall = entry.Engine === 'Mssql'
+        ? `ensureDatabasePassword(appHostDir, ${
           JSON.stringify(`${name}-runtime`)
-        });`,
+        }, { requireComplexity: true })`
+        : `ensureDatabasePassword(appHostDir, ${JSON.stringify(`${name}-runtime`)})`;
+      lines.push(
+        `  const ${id}_runtime_password_value = ${runtimePwCall};`,
       );
       lines.push(
         `  const ${id}_runtime_password = await builder.addParameter(${
@@ -323,9 +363,19 @@ export function buildDatabaseRegistrationBlocks(
       lines.push(
         `  const ${id}_tcpPort = await ${id}_tcpEndpoint.property(EndpointProperty.Port);`,
       );
-      lines.push(
-        `  const ${id}_runtime_conn = refExpr\`postgresql://netscript_tenant_runtime:\${${id}_runtime_password}@\${${id}_tcpHost}:\${${id}_tcpPort}/${dbName}\`;`,
-      );
+      if (entry.Engine === 'Postgres') {
+        lines.push(
+          `  const ${id}_runtime_conn = refExpr\`postgresql://netscript_tenant_runtime:\${${id}_runtime_password}@\${${id}_tcpHost}:\${${id}_tcpPort}/${dbName}\`;`,
+        );
+      } else if (entry.Engine === 'Mysql') {
+        lines.push(
+          `  const ${id}_runtime_conn = refExpr\`mysql://netscript_app:\${${id}_runtime_password}@\${${id}_tcpHost}:\${${id}_tcpPort}/${dbName}\`;`,
+        );
+      } else if (entry.Engine === 'Mssql') {
+        lines.push(
+          `  const ${id}_runtime_conn = refExpr\`Server=\${${id}_tcpHost},\${${id}_tcpPort};Database=${dbName};User ID=netscript_app;Password=\${${id}_runtime_password};Encrypt=true;TrustServerCertificate=true\`;`,
+        );
+      }
       lines.push(
         `  databaseRuntimeConnectionStrings.set(${JSON.stringify(name)}, ${id}_runtime_conn);`,
       );
@@ -399,6 +449,20 @@ function appendPostgresCredentialReadinessLines(
   );
 }
 
+function buildMigratorPermissions(entry: DatabaseEntry, name: string): readonly string[] {
+  const perms: string[] = [...MIGRATOR_PERMISSIONS];
+  const mode = entry.Mode ??
+    (entry.Engine === 'Turso' || entry.Engine === 'Sqlite' ? 'Local' : 'Container');
+  if (entry.Engine === 'Turso' && mode !== 'External') {
+    perms.push('--allow-ffi');
+  }
+  for (const dir of resolveDatabaseWritePaths(entry, name)) {
+    const flag = `--allow-write=${dir}`;
+    if (!perms.includes(flag)) perms.push(flag);
+  }
+  return perms;
+}
+
 function appendAutoMigrateLines(
   lines: string[],
   id: string,
@@ -411,6 +475,11 @@ function appendAutoMigrateLines(
   const envKey = `${toEnvPrefix(name)}_URI`;
   const autoSeed = entry.AutoSeed ?? 'manual';
   const migrateName = `db-migrate-${name}`;
+  const migratorPermissions = buildMigratorPermissions(entry, name);
+  const mode = entry.Mode ??
+    (entry.Engine === 'Turso' || entry.Engine === 'Sqlite' ? 'Local' : 'Container');
+  const isFileParam = entry.Engine === 'Sqlite' ||
+    (entry.Engine === 'Turso' && mode !== 'External');
 
   lines.push(
     `  const ${id}_migrate_workdir = resolveWorkspacePath(appHostDir, ${
@@ -423,7 +492,7 @@ function appendAutoMigrateLines(
     }, ${id}_migrate_workdir, 'scripts/migrate.ts');`,
   );
   lines.push(
-    `  await applyDenoPermissions(${id}_migrate, ${JSON.stringify([...MIGRATOR_PERMISSIONS])});`,
+    `  await applyDenoPermissions(${id}_migrate, ${JSON.stringify([...migratorPermissions])});`,
   );
   lines.push(
     `  await ${id}_migrate.withDenoNodeModulesDir({ mode: DenoNodeModulesDirMode.None });`,
@@ -446,6 +515,25 @@ function appendAutoMigrateLines(
   lines.push(
     `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTO_SEED', ${JSON.stringify(autoSeed)});`,
   );
+  if (entry.Engine === 'Turso') {
+    lines.push(
+      `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_TURSO_MODE', ${JSON.stringify(mode)});`,
+    );
+    if (entry.SyncUrlEnv) {
+      lines.push(
+        `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_SYNC_URL_ENV', ${
+          JSON.stringify(entry.SyncUrlEnv)
+        });`,
+      );
+    }
+    if (entry.AuthTokenEnv) {
+      lines.push(
+        `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_AUTH_TOKEN_ENV', ${
+          JSON.stringify(entry.AuthTokenEnv)
+        });`,
+      );
+    }
+  }
   if (isRoleScoped) {
     lines.push(
       `  await ${id}_migrate.withEnvironment('NETSCRIPT_DB_ROLE_SCOPED', 'true');`,
@@ -459,7 +547,9 @@ function appendAutoMigrateLines(
       );
     }
   }
-  lines.push(`  await ${id}_migrate.withReference(${id}).waitFor(${id});`);
+  if (!isFileParam) {
+    lines.push(`  await ${id}_migrate.withReference(${id}).waitFor(${id});`);
+  }
 
   if (entry.AutoMigrate === 'explicit') {
     lines.push(`  await ${id}_migrate.withExplicitStart();`);
@@ -478,7 +568,7 @@ function appendAutoMigrateLines(
     );
     lines.push(
       `  await applyDenoPermissions(${id}_watch, ${
-        JSON.stringify(['--watch', ...MIGRATOR_PERMISSIONS])
+        JSON.stringify(['--watch', ...migratorPermissions])
       });`,
     );
     lines.push(
@@ -515,9 +605,13 @@ function appendAutoMigrateLines(
         );
       }
     }
-    lines.push(
-      `  await ${id}_watch.withReference(${id}).waitForCompletion(${id}_migrate);`,
-    );
+    if (isFileParam) {
+      lines.push(`  await ${id}_watch.waitForCompletion(${id}_migrate);`);
+    } else {
+      lines.push(
+        `  await ${id}_watch.withReference(${id}).waitForCompletion(${id}_migrate);`,
+      );
+    }
   }
 }
 

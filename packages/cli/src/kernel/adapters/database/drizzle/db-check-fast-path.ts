@@ -222,10 +222,13 @@ export async function inspectDrizzleWorkspace(options: {
       code: 'missing_config',
       message: `Missing drizzle.config.ts in ${workspaceDir}.`,
     });
-  } else if (!/dialect\s*:\s*['"]postgresql['"]/.test(drizzleConfigRaw)) {
+  } else if (
+    !/dialect\s*:\s*['"](?:postgresql|mysql|mssql|sqlite|turso)['"]/.test(drizzleConfigRaw)
+  ) {
     findings.push({
       code: 'invalid_config',
-      message: `drizzle.config.ts must declare dialect: 'postgresql'.`,
+      message:
+        `drizzle.config.ts must declare a supported dialect ('postgresql' | 'mysql' | 'mssql' | 'sqlite' | 'turso').`,
     });
   }
 
@@ -267,7 +270,7 @@ export async function inspectDrizzleWorkspace(options: {
     const pgSchemaName = (schemaSource
       ? extractQuotedString(
         schemaSource,
-        /pgSchema\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
+        /(?:pgSchema|mssqlSchema)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/,
       )
       : undefined) ??
       (schemaSource && /\bpgTable\s*\(/.test(schemaSource) ? 'public' : spaceId);

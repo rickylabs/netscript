@@ -59,6 +59,7 @@ export function offlinePlaceholderDatabaseUrl(engine: DbEngine): string {
     case 'mssql':
       return 'sqlserver://127.0.0.1:1433;database=offline';
     case 'sqlite':
+    case 'turso':
       return 'file:./offline.db';
   }
 }

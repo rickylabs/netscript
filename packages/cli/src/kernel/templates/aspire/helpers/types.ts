@@ -17,6 +17,7 @@ import type {
   ServiceEntry,
   ToolEntry,
 } from '@netscript/aspire/types';
+import type { DatabaseDriver } from '../../../domain/db-engine.ts';
 
 /** A generated file with its relative output path and content. */
 export interface GeneratedFile {
@@ -34,6 +35,8 @@ export interface HelpersGeneratorOptions {
   readonly configPath?: string;
   /** Whether to generate the apphost.mts entry point (default: true). */
   readonly generateAppHost?: boolean;
+  /** Optional explicit driver family override (`'drizzle'` omits `--allow-ffi` on SQLite). */
+  readonly databaseDriver?: DatabaseDriver;
 }
 
 /** Options for config-schema.mts generation. */
@@ -69,6 +72,12 @@ export interface RegisterServicesOptions {
   readonly denoDefaults: DenoDefaults;
   /** Selected primary database engine, used for engine-required runtime permissions. */
   readonly databaseEngine?: DatabaseEntry['Engine'];
+  /** Provisioning mode for the primary database (`Local`, `Sync`, `External`, `Container`). */
+  readonly databaseMode?: DatabaseEntry['Mode'];
+  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  readonly databaseDriver?: DatabaseDriver;
+  /** Scoped write directories required for file-backed SQLite / Turso targets. */
+  readonly databaseWritePaths?: readonly string[];
 }
 
 /** Options for register-plugins.mts generation. */
@@ -78,6 +87,12 @@ export interface RegisterPluginsOptions {
   readonly denoDefaults: DenoDefaults;
   /** Selected primary database engine, used for engine-required runtime permissions. */
   readonly databaseEngine?: DatabaseEntry['Engine'];
+  /** Provisioning mode for the primary database (`Local`, `Sync`, `External`, `Container`). */
+  readonly databaseMode?: DatabaseEntry['Mode'];
+  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  readonly databaseDriver?: DatabaseDriver;
+  /** Scoped write directories required for file-backed SQLite / Turso targets. */
+  readonly databaseWritePaths?: readonly string[];
 }
 
 /** Options for register-background.mts generation. */
@@ -87,6 +102,12 @@ export interface RegisterBackgroundOptions {
   readonly denoDefaults: DenoDefaults;
   /** Selected primary database engine, used for engine-required runtime permissions. */
   readonly databaseEngine?: DatabaseEntry['Engine'];
+  /** Provisioning mode for the primary database (`Local`, `Sync`, `External`, `Container`). */
+  readonly databaseMode?: DatabaseEntry['Mode'];
+  /** Active database driver family (`'prisma'` vs `'drizzle'`). */
+  readonly databaseDriver?: DatabaseDriver;
+  /** Scoped write directories required for file-backed SQLite / Turso targets. */
+  readonly databaseWritePaths?: readonly string[];
 }
 
 /** Options for register-apps.mts generation. */

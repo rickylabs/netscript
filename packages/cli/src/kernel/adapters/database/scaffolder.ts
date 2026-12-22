@@ -6,6 +6,7 @@
 
 import { join } from '@std/path';
 import { normalize as normalizePosix } from '@std/path/posix';
+import { DbError } from '@netscript/database/contracts';
 
 import { SCAFFOLD_DIRS } from '../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../constants/scaffold/scaffold-files.ts';
@@ -132,6 +133,9 @@ export class DatabaseScaffolder {
     }
     const start = performance.now();
     const provider = this.registry.get(options.engine);
+    if (!provider.prismaProvider) {
+      throw new DbError('db.capability.unsupported', { target: options.engine });
+    }
     const configKey = options.configKey ?? provider.engine;
     const databaseName = provider.engine === 'sqlite'
       ? deriveSqliteDbFileName(options.projectName)

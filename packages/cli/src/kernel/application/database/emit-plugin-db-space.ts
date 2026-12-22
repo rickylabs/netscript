@@ -34,12 +34,14 @@ export interface EmitPluginDbSpacePort {
   ) => Promise<PluginSpaceEmitOutcome>;
 }
 
+const EMITTABLE_DIALECTS = new Set(['postgres', 'mysql', 'mssql', 'sqlite']);
+
 /** Validate dialect capability and delegate to the plugin emission adapter. */
 export async function emitPluginDbSpace(
   request: EmitPluginDbSpaceRequest,
   port: EmitPluginDbSpacePort,
 ): Promise<PluginSpaceEmitOutcome> {
-  if (request.dialect !== 'postgres') {
+  if (!EMITTABLE_DIALECTS.has(request.dialect)) {
     throw new DbError('db.capability.unsupported', { target: request.dialect });
   }
   return await port.execute(request);

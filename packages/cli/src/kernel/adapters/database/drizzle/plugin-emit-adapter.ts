@@ -40,13 +40,15 @@ async function readTextIfExists(path: string): Promise<string> {
   }
 }
 
+const EMITTABLE_DIALECTS = new Set(['postgres', 'mysql', 'mssql', 'sqlite']);
+
 /** Resolve the `emission.ts` file for a plugin root and dialect. */
 export async function resolvePluginEmissionPath(options: {
   readonly pluginRoot: string;
   readonly dialect: string;
   readonly emissionPath?: string;
 }): Promise<string> {
-  if (options.dialect !== 'postgres') {
+  if (!EMITTABLE_DIALECTS.has(options.dialect)) {
     throw new DbError('db.capability.unsupported', { target: options.dialect });
   }
   const candidate = options.emissionPath ? resolve(options.pluginRoot, options.emissionPath) : join(

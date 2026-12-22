@@ -23,7 +23,19 @@ import { renderDeclaredEnvironmentLines } from './resolve-resource-environment.t
  * resources first, then wires cross-references in a second pass.
  */
 export function generateRegisterServices(options: RegisterServicesOptions): string {
-  const { services, version: _version, denoDefaults, databaseEngine } = options;
+  const {
+    services,
+    version: _version,
+    denoDefaults,
+    databaseEngine,
+    databaseMode,
+    databaseDriver,
+    databaseWritePaths,
+  } = options;
+  const dbPermOptions = databaseMode !== undefined || databaseDriver !== undefined ||
+      databaseWritePaths !== undefined
+    ? { mode: databaseMode, driver: databaseDriver, writePaths: databaseWritePaths }
+    : undefined;
   const entries = Object.entries(services);
 
   // --- Pass 1 blocks: create all service resources ---
@@ -34,11 +46,11 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     const workdir = entry.Workdir ?? `${SCAFFOLD_DIRS.SERVICES}/${name}`;
     const watchMode = denoDefaults.WatchMode;
     const entryPermissions = entry.Permissions
-      ? withDatabasePermissions(entry.Permissions, databaseEngine)
+      ? withDatabasePermissions(entry.Permissions, databaseEngine, dbPermOptions)
       : undefined;
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
-      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
+      : withDatabasePermissions(denoDefaults.Permissions, databaseEngine, dbPermOptions);
 
     const lines: string[] = [];
     lines.push(`  // --- ${name} ---`);
@@ -125,6 +137,33 @@ export function generateRegisterServices(options: RegisterServicesOptions): stri
     lines.push(`      await resource.withEnvironment('DATABASE_URL', sqliteUrl);`);
     lines.push(`      if (databaseEnvKey) {`);
     lines.push(`        await resource.withEnvironment(databaseEnvKey, sqliteUrl);`);
+    lines.push(`      }`);
+    lines.push(
+      `      await resource.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, sqliteUrl);`,
+    );
+    lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+    lines.push(
+      `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+    );
+    lines.push(`      }`);
+    lines.push(
+      `    } else if (sqliteDatabase?.Engine === 'Turso' && sqliteDatabase.Mode !== 'External' && infrastructure.primaryDatabase && config.PrimaryDatabase) {`,
+    );
+    lines.push(
+      `      await resource.withEnvironment('DATABASE_URL', infrastructure.primaryDatabase);`,
+    );
+    lines.push(`      if (databaseEnvKey) {`);
+    lines.push(
+      `        await resource.withEnvironment(databaseEnvKey, infrastructure.primaryDatabase);`,
+    );
+    lines.push(`      }`);
+    lines.push(
+      `      await resource.withEnvironment(\`ConnectionStrings__\${config.PrimaryDatabase}\`, infrastructure.primaryDatabase);`,
+    );
+    lines.push(`      if (infrastructure.primaryDatabaseStartupMigrator) {`);
+    lines.push(
+      `        await resource.waitForCompletion(infrastructure.primaryDatabaseStartupMigrator);`,
+    );
     lines.push(`      }`);
     lines.push(`    } else if (infrastructure.primaryDatabase) {`);
     lines.push(`      const runtimeConn = infrastructure.primaryDatabaseRuntimeConnectionString;`);

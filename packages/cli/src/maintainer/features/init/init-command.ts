@@ -71,7 +71,9 @@ export function createMaintainerInitCommand(
     .option('--db <engine:string>', `Database engine (${DB_ENGINE_CHOICES.join(' | ')})`)
     .option(
       '--database-driver <driver:string>',
-      `Database driver (${DB_DRIVERS.join(' | ')}; drizzle supports postgres)`,
+      `Database driver (${
+        DB_DRIVERS.join(' | ')
+      }; drizzle supports postgres, mysql, mssql, sqlite, turso)`,
     )
     .option('--service [enabled:boolean]', 'Scaffold an example oRPC service', { default: false })
     .option('--service-name <name:string>', 'Example service name')

@@ -168,6 +168,7 @@ export class ServiceScaffolder {
           entityName,
           modelName: options.modelName || options.serviceName,
           servicePort: options.servicePort,
+          dbEngine: options.dbEngine,
         }),
         options.force,
         filesCreated,

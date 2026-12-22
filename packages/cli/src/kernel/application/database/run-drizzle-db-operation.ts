@@ -7,9 +7,10 @@
  */
 
 import { DbError } from '@netscript/database/contracts';
+import type { DbEngine } from '../../domain/db-engine.ts';
 import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
 
-/** Supported unified Drizzle PostgreSQL 18 CLI verbs. */
+/** Supported unified Drizzle multi-engine CLI verbs. */
 export type DrizzleDbVerb =
   | 'plan'
   | 'generate'
@@ -20,6 +21,7 @@ export type DrizzleDbVerb =
   | 'seed'
   | 'reset'
   | 'pull'
+  | 'sync'
   | 'dto-emit'
   | 'doctor'
   | 'studio';
@@ -29,16 +31,22 @@ export interface RunDrizzleDbOperationRequest {
   readonly verb: DrizzleDbVerb;
   readonly projectRoot: string;
   readonly target: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
   readonly workspaceDir: string;
   readonly spaceId?: string;
   readonly migrationName?: string;
+  readonly syncAction?: 'pull' | 'push' | 'status';
   readonly live?: boolean;
   readonly tool?: string;
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly roleScoped?: boolean;
   readonly cdcEnabled?: boolean;
+  readonly writerCount?: number;
   readonly includePluginSpaces?: readonly string[];
   readonly connectionUrl?: string;
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly runtimePassword?: string;
   readonly cdcPassword?: string;
   readonly defaultTableName?: string;
@@ -53,16 +61,25 @@ interface KitLikeOutcome {
 export interface DrizzleDbOperationPorts {
   readonly plan: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+    readonly syncUrl?: string;
+    readonly authToken?: string;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
   }) => Promise<unknown>;
   readonly generate: (input: {
     readonly workspaceDir: string;
+    readonly engine?: DbEngine;
     readonly spaceId: string;
     readonly name?: string;
   }) => Promise<KitLikeOutcome>;
   readonly migrate: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+    readonly syncUrl?: string;
+    readonly authToken?: string;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
   }) => Promise<
@@ -73,6 +90,10 @@ export interface DrizzleDbOperationPorts {
   >;
   readonly reset: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+    readonly syncUrl?: string;
+    readonly authToken?: string;
     readonly workspaceDir: string;
     readonly connectionUrl: string;
   }) => Promise<
@@ -83,6 +104,8 @@ export interface DrizzleDbOperationPorts {
   >;
   readonly push: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly authToken?: string;
     readonly workspaceDir: string;
     readonly spaceId: string;
     readonly connectionUrl: string;
@@ -91,6 +114,10 @@ export interface DrizzleDbOperationPorts {
   readonly check: (input: {
     readonly projectRoot: string;
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+    readonly syncUrl?: string;
+    readonly authToken?: string;
     readonly workspaceDir: string;
     readonly live: boolean;
     readonly connectionUrl?: string;
@@ -98,16 +125,28 @@ export interface DrizzleDbOperationPorts {
   }) => Promise<{ readonly ok: boolean; readonly exitCode: 0 | 4 }>;
   readonly pull: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly authToken?: string;
     readonly workspaceDir: string;
     readonly spaceId: string;
     readonly connectionUrl: string;
   }) => Promise<KitLikeOutcome>;
+  readonly sync?: (input: {
+    readonly engine: DbEngine;
+    readonly mode?: string;
+    readonly target: string;
+    readonly connectionUrl: string;
+    readonly syncUrl?: string;
+    readonly authToken?: string;
+    readonly action: 'pull' | 'push' | 'status';
+  }) => Promise<unknown>;
   readonly dtoEmit: (input: {
     readonly workspaceDir: string;
     readonly spaceId?: string;
   }) => Promise<unknown>;
   readonly provisionRoles: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
     readonly ownerUrl: string;
     readonly schemas: readonly string[];
     readonly runtimePassword?: string;
@@ -115,6 +154,8 @@ export interface DrizzleDbOperationPorts {
   }) => Promise<void>;
   readonly seed: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly tursoMode?: 'Local' | 'Sync' | 'External';
     readonly ownerUrl: string;
     readonly workspaceDir?: string;
     readonly tableName: string;
@@ -123,7 +164,12 @@ export interface DrizzleDbOperationPorts {
   }) => Promise<unknown>;
   readonly doctor: (input: {
     readonly target: string;
+    readonly engine?: DbEngine;
+    readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+    readonly writerCount?: number;
     readonly ownerUrl: string;
+    readonly syncUrl?: string;
+    readonly authToken?: string;
     readonly roleScopedExpected: boolean;
     readonly cdcRoleExpected: boolean;
   }) => Promise<{ readonly ok: boolean }>;
@@ -184,11 +230,12 @@ export async function runDrizzleDbOperation(
   ports: DrizzleDbOperationPorts,
 ): Promise<RunDrizzleDbOperationResult> {
   const { verb, target, projectRoot, workspaceDir } = request;
+  const engine = request.engine ?? 'postgres';
 
   switch (verb) {
     case 'studio': {
       const tool = request.tool ?? 'pgweb';
-      if (tool === 'drizzle-studio' || tool !== 'pgweb') {
+      if (tool === 'drizzle-studio' || tool !== 'pgweb' || engine !== 'postgres') {
         throw new DbError('db.capability.unsupported', { target });
       }
       const outcome = await ports.startPgWeb({ projectRoot, target });
@@ -201,6 +248,10 @@ export async function runDrizzleDbOperation(
       const report = await ports.check({
         projectRoot,
         target,
+        engine,
+        mode: request.mode,
+        syncUrl: request.syncUrl,
+        authToken: request.authToken,
         workspaceDir,
         live: request.live === true,
         connectionUrl: request.connectionUrl,
@@ -225,6 +276,7 @@ export async function runDrizzleDbOperation(
     case 'generate': {
       const outcome = await ports.generate({
         workspaceDir,
+        engine,
         spaceId: request.spaceId ?? 'app',
         name: request.migrationName,
       });
@@ -239,6 +291,10 @@ export async function runDrizzleDbOperation(
         target,
         data: await ports.plan({
           target,
+          engine,
+          mode: request.mode,
+          syncUrl: request.syncUrl,
+          authToken: request.authToken,
           workspaceDir,
           connectionUrl: requireUrl(request),
         }),
@@ -248,11 +304,31 @@ export async function runDrizzleDbOperation(
       if (verb === 'reset') refuseDevOnlyInCiOrProd(request);
       const connectionUrl = requireUrl(request);
       const outcome = verb === 'reset'
-        ? await ports.reset({ target, workspaceDir, connectionUrl })
-        : await ports.migrate({ target, workspaceDir, connectionUrl });
-      if (request.roleScoped || request.runtimePassword !== undefined) {
+        ? await ports.reset({
+          target,
+          engine,
+          mode: request.mode,
+          syncUrl: request.syncUrl,
+          authToken: request.authToken,
+          workspaceDir,
+          connectionUrl,
+        })
+        : await ports.migrate({
+          target,
+          engine,
+          mode: request.mode,
+          syncUrl: request.syncUrl,
+          authToken: request.authToken,
+          workspaceDir,
+          connectionUrl,
+        });
+      if (
+        (engine === 'postgres' || engine === 'mysql' || engine === 'mssql') &&
+        (request.roleScoped || request.runtimePassword !== undefined)
+      ) {
         await ports.provisionRoles({
           target,
+          engine,
           ownerUrl: connectionUrl,
           schemas: outcome.schemas,
           runtimePassword: request.runtimePassword,
@@ -262,6 +338,10 @@ export async function runDrizzleDbOperation(
       const seed = request.autoSeed === 'on-empty' && request.defaultTableName
         ? await ports.seed({
           target,
+          engine,
+          tursoMode: request.mode === 'Sync' || request.mode === 'External'
+            ? request.mode
+            : 'Local',
           ownerUrl: connectionUrl,
           workspaceDir,
           tableName: request.defaultTableName,
@@ -281,6 +361,8 @@ export async function runDrizzleDbOperation(
       refuseDevOnlyInCiOrProd(request);
       const outcome = await ports.push({
         target,
+        engine,
+        authToken: request.authToken,
         workspaceDir,
         spaceId: request.spaceId ?? 'app',
         connectionUrl: requireUrl(request),
@@ -291,11 +373,28 @@ export async function runDrizzleDbOperation(
     case 'pull': {
       const outcome = await ports.pull({
         target,
+        engine,
+        authToken: request.authToken,
         workspaceDir,
         spaceId: request.spaceId ?? 'app',
         connectionUrl: requireUrl(request),
       });
       return mapKitOutcome(verb, target, outcome);
+    }
+    case 'sync': {
+      if (engine !== 'turso' || request.mode !== 'Sync' || !ports.sync) {
+        throw new DbError('db.capability.unsupported', { target });
+      }
+      const data = await ports.sync({
+        engine,
+        mode: request.mode,
+        target,
+        connectionUrl: requireUrl(request),
+        syncUrl: request.syncUrl,
+        authToken: request.authToken,
+        action: request.syncAction ?? 'pull',
+      });
+      return { ok: true, exitCode: DB_CLI_EXIT_CODES.OK, verb, target, data };
     }
     case 'seed':
       return {
@@ -305,6 +404,10 @@ export async function runDrizzleDbOperation(
         target,
         data: await ports.seed({
           target,
+          engine,
+          tursoMode: request.mode === 'Sync' || request.mode === 'External'
+            ? request.mode
+            : 'Local',
           ownerUrl: requireUrl(request),
           workspaceDir,
           tableName: request.defaultTableName ?? 'example_records',
@@ -315,7 +418,12 @@ export async function runDrizzleDbOperation(
     case 'doctor': {
       const report = await ports.doctor({
         target,
+        engine,
+        mode: request.mode,
+        writerCount: request.writerCount,
         ownerUrl: requireUrl(request),
+        syncUrl: request.syncUrl,
+        authToken: request.authToken,
         roleScopedExpected: request.roleScoped === true,
         cdcRoleExpected: request.cdcEnabled === true,
       });

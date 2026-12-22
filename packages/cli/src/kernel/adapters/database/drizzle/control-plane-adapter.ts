@@ -1,15 +1,15 @@
 /**
  * @module kernel/adapters/database/drizzle/control-plane-adapter
  *
- * Bridges `@netscript/database-drizzle/control-plane` and
- * `@netscript/database-drizzle-postgres/migrations` with live `pg_catalog`
- * `matchesCatalog` drift detection for Drizzle PostgreSQL 18 CLI operations.
+ * Bridges `@netscript/database-drizzle/control-plane` and lazy per-engine
+ * `@netscript/database-drizzle-{postgres,mysql,mssql,sqlite,turso}/migrations`
+ * for all Drizzle CLI operations (`plan`, `generate`, `migrate`, `reset`,
+ * `push`, `pull`, `check`, `dto-emit`, `sync`).
  */
 
-import { dirname, join, resolve } from '@std/path';
+import { basename, dirname, join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
 import { DbError } from '@netscript/database/contracts';
-import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
 import {
   emitDto,
   type KitResult,
@@ -18,8 +18,7 @@ import {
   type WireFields,
 } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
-import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
-import { createPostgresMigrationPort } from '@netscript/database-drizzle-postgres/migrations';
+import type { DbEngine } from '../../../domain/db-engine.ts';
 import { inspectDrizzleWorkspace } from './db-check-fast-path.ts';
 import { parseMigrationsModule } from './fast-schema-parser.ts';
 import { drizzleTargetEnvKey } from '../../../templates/drizzle/generate-drizzle-config.ts';
@@ -28,6 +27,10 @@ import {
   type ExpectedSpaceCatalog,
   loadWorkspaceSpaces,
 } from './catalog-matcher.ts';
+import {
+  createMigrationPortForEngine,
+  normalizeConnectionForEngine,
+} from './dialect-port-loader.ts';
 
 export {
   buildMatchesCatalogCallback,
@@ -38,6 +41,7 @@ export {
   parseExpectedCatalogFromDdl,
   parseExpectedCatalogFromSnapshot,
 } from './catalog-matcher.ts';
+export { runDrizzleTursoSync as runDrizzleSync } from './dialect-port-loader.ts';
 
 async function readTextIfExists(path: string): Promise<string | undefined> {
   try {
@@ -48,22 +52,49 @@ async function readTextIfExists(path: string): Promise<string | undefined> {
   }
 }
 
+function inferEngine(workspaceDir: string, explicit?: DbEngine): DbEngine {
+  if (explicit) return explicit;
+  const dir = basename(resolve(workspaceDir)).toLowerCase();
+  if (dir === 'mysql' || dir === 'mssql' || dir === 'sqlite' || dir === 'turso') return dir;
+  return 'postgres';
+}
+
 /** Resolved runtime context for executing Drizzle CLI verbs against a project root. */
 export interface DrizzleCliContext {
   readonly projectRoot: string;
   readonly target: string;
+  readonly engine: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
   readonly workspaceDir: string;
   readonly autoSeed: 'on-empty' | 'manual';
   readonly roleScoped: boolean;
   readonly cdcEnabled: boolean;
+  readonly writerCount: number;
   readonly defaultTableName: string;
   readonly connectionUrl?: string;
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly runtimePassword?: string;
   readonly cdcPassword?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-/** Read target metadata, default app table, and connection URL for Drizzle CLI execution. */
+function parseConfigEngine(raw?: string): DbEngine {
+  switch ((raw ?? 'postgres').toLowerCase()) {
+    case 'mysql':
+      return 'mysql';
+    case 'mssql':
+      return 'mssql';
+    case 'sqlite':
+      return 'sqlite';
+    case 'turso':
+      return 'turso';
+    default:
+      return 'postgres';
+  }
+}
+
+/** Read target metadata, engine, mode, writer count, and connection URL for Drizzle CLI execution. */
 export async function readDrizzleCliContext(options: {
   readonly projectRoot: string;
   readonly target?: string;
@@ -72,10 +103,15 @@ export async function readDrizzleCliContext(options: {
   const projectRoot = resolve(options.projectRoot);
   const env = Deno.env.toObject();
   let target = options.target ?? 'main';
+  let engine: DbEngine = 'postgres';
+  let mode: 'Container' | 'External' | 'Local' | 'Sync' | undefined;
   let workspaceDir = join(projectRoot, 'database', 'postgres');
   let autoSeed: 'on-empty' | 'manual' = 'manual';
   let roleScoped = false;
   let cdcEnabled = false;
+  let syncUrlEnv: string | undefined;
+  let authTokenEnv: string | undefined;
+  let writerCount = 0;
 
   const raw = await readTextIfExists(join(projectRoot, 'appsettings.json'));
   if (raw) {
@@ -87,11 +123,17 @@ export async function readDrizzleCliContext(options: {
             string,
             {
               Engine?: string;
+              Mode?: 'Container' | 'External' | 'Local' | 'Sync';
               AutoSeed?: string;
               RoleScoped?: boolean;
               CdcProjections?: number;
+              SyncUrlEnv?: string;
+              AuthTokenEnv?: string;
             }
           >;
+          Services?: Record<string, { Enabled?: boolean }>;
+          Plugins?: Record<string, { Enabled?: boolean; RequiresDb?: boolean }>;
+          BackgroundProcessors?: Record<string, { Enabled?: boolean; RequiresDb?: boolean }>;
         };
       };
       const databases = parsed.NetScript?.Databases ?? {};
@@ -100,19 +142,30 @@ export async function readDrizzleCliContext(options: {
       if (key && databases[key]) {
         const entry = databases[key];
         target = key;
-        workspaceDir = join(
-          projectRoot,
-          'database',
-          String(entry.Engine ?? 'postgres').toLowerCase(),
-        );
+        engine = parseConfigEngine(entry.Engine);
+        mode = entry.Mode ?? (engine === 'sqlite' || engine === 'turso' ? 'Local' : 'Container');
+        workspaceDir = join(projectRoot, 'database', engine);
         autoSeed = entry.AutoSeed === 'on-empty' ? 'on-empty' : 'manual';
         roleScoped = entry.RoleScoped === true;
         cdcEnabled = (entry.CdcProjections ?? 0) > 0;
+        syncUrlEnv = entry.SyncUrlEnv;
+        authTokenEnv = entry.AuthTokenEnv;
+      }
+      for (const svc of Object.values(parsed.NetScript?.Services ?? {})) {
+        if (svc?.Enabled !== false) writerCount++;
+      }
+      for (const plg of Object.values(parsed.NetScript?.Plugins ?? {})) {
+        if (plg?.Enabled !== false && plg?.RequiresDb) writerCount++;
+      }
+      for (const bg of Object.values(parsed.NetScript?.BackgroundProcessors ?? {})) {
+        if (bg?.Enabled !== false && bg?.RequiresDb) writerCount++;
       }
     } catch { /* keep defaults */ }
   }
 
-  let defaultTableName = 'example_records';
+  let defaultTableName = engine === 'mysql' || engine === 'sqlite' || engine === 'turso'
+    ? 'app__example_records'
+    : 'example_records';
   const snapRaw = (await readTextIfExists(
     join(workspaceDir, 'spaces', 'app', 'snapshot.json'),
   )) ??
@@ -133,16 +186,23 @@ export async function readDrizzleCliContext(options: {
     env[`ConnectionStrings__${target}`] ??
     env[drizzleTargetEnvKey(target)] ??
     env.DATABASE_URL;
+  const syncUrl = (syncUrlEnv ? env[syncUrlEnv] : undefined) ?? env.TURSO_DATABASE_URL;
+  const authToken = (authTokenEnv ? env[authTokenEnv] : undefined) ?? env.TURSO_AUTH_TOKEN;
 
   return {
     projectRoot,
     target,
+    engine,
+    mode,
     workspaceDir,
     autoSeed,
     roleScoped,
     cdcEnabled,
+    writerCount,
     defaultTableName,
     connectionUrl,
+    syncUrl,
+    authToken,
     runtimePassword: env.NETSCRIPT_DB_RUNTIME_PASSWORD,
     cdcPassword: env.NETSCRIPT_DB_CDC_PASSWORD,
     env,
@@ -185,6 +245,10 @@ export async function runDrizzleCheck(options: {
   readonly projectRoot: string;
   readonly target: string;
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly live: boolean;
   readonly connectionUrl?: string;
   readonly includePluginSpaces?: readonly string[];
@@ -213,8 +277,9 @@ export async function runDrizzleCheck(options: {
   if (!options.connectionUrl) {
     throw new DbError('db.connection.unavailable', { target: options.target });
   }
-  const url = normalizePostgresConnectionString(options.connectionUrl);
+  const engine = inferEngine(options.workspaceDir, options.engine);
   const loaded = await loadWorkspaceSpaces(options.workspaceDir, {
+    engine,
     includePluginSpaces: options.includePluginSpaces,
   });
   const expectedBySpace = new Map<string, ExpectedSpaceCatalog>();
@@ -223,11 +288,21 @@ export async function runDrizzleCheck(options: {
       expectedBySpace.set(item.space.id, item.expectedCatalog);
     }
   }
-  await using port = createPostgresMigrationPort({
+  await using port = await createMigrationPortForEngine({
+    engine,
     target: options.target,
-    connection: url,
+    connectionUrl: options.connectionUrl,
     spaces: loaded.map((l) => l.space),
-    matchesCatalog: buildMatchesCatalogCallback(expectedBySpace),
+    ...(engine === 'postgres'
+      ? { matchesCatalog: buildMatchesCatalogCallback(expectedBySpace) }
+      : {}),
+    ...(engine === 'turso'
+      ? {
+        tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
+        syncUrl: options.syncUrl,
+        authToken: options.authToken,
+      }
+      : {}),
   });
   const report = await port.verifyNoDrift(options.target);
   const ok = offlineReport.ok && report.changedSpaces.length === 0;
@@ -241,68 +316,175 @@ export async function runDrizzleCheck(options: {
   };
 }
 
-/** Plan pending PostgreSQL 18 migrations without mutating the database. */
+/** Plan pending migrations without mutating the database across any Drizzle engine. */
 export async function runDrizzlePlan(options: {
   readonly target: string;
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly connectionUrl: string;
 }) {
-  const loaded = await loadWorkspaceSpaces(options.workspaceDir);
-  await using port = createPostgresMigrationPort({
+  const engine = inferEngine(options.workspaceDir, options.engine);
+  const loaded = await loadWorkspaceSpaces(options.workspaceDir, { engine });
+  await using port = await createMigrationPortForEngine({
+    engine,
     target: options.target,
-    connection: normalizePostgresConnectionString(options.connectionUrl),
+    connectionUrl: options.connectionUrl,
     spaces: loaded.map((l) => l.space),
+    ...(engine === 'turso'
+      ? {
+        tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
+        syncUrl: options.syncUrl,
+        authToken: options.authToken,
+      }
+      : {}),
   });
   return await port.plan(options.target);
 }
 
-/** Apply planned PostgreSQL 18 migrations under the target advisory lock. */
+/** Apply planned migrations under the engine's advisory/exclusive lock. */
 export async function runDrizzleMigrate(options: {
   readonly target: string;
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly connectionUrl: string;
 }) {
-  const loaded = await loadWorkspaceSpaces(options.workspaceDir);
-  await using port = createPostgresMigrationPort({
+  const engine = inferEngine(options.workspaceDir, options.engine);
+  const loaded = await loadWorkspaceSpaces(options.workspaceDir, { engine });
+  await using port = await createMigrationPortForEngine({
+    engine,
     target: options.target,
-    connection: normalizePostgresConnectionString(options.connectionUrl),
+    connectionUrl: options.connectionUrl,
     spaces: loaded.map((l) => l.space),
+    ...(engine === 'turso'
+      ? {
+        tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
+        syncUrl: options.syncUrl,
+        authToken: options.authToken,
+      }
+      : {}),
   });
   const plan = await port.plan(options.target);
   const receipt = await port.apply(plan);
   return { plan, receipt, schemas: loaded.map((l) => l.space.id) };
 }
 
-/** Reset registered spaces cleanly via owner transaction (safe for `public`-only workspaces). */
+/** Reset registered spaces cleanly via owner transaction (dev-only). */
 export async function runDrizzleReset(options: {
   readonly target: string;
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly connectionUrl: string;
 }) {
-  const url = normalizePostgresConnectionString(options.connectionUrl);
-  const loaded = await loadWorkspaceSpaces(options.workspaceDir);
-  const adminSpace = defineDbSpace('ns_reset_admin', {
-    schema: {},
-    migrations: [],
-    rls: { enabled: false },
-  });
-  const handle = await defineDatabase({
-    targets: { [options.target]: postgres({ connection: url, max: 1 }) },
-    spaces: { [options.target]: [adminSpace] },
-  }).connect();
-  try {
-    await handle.spaces.ns_reset_admin!.execute(async (d) => {
-      for (const item of loaded) {
-        const quoted = '"' + item.space.id.replaceAll('"', '""') + '"';
-        await d.execute(sql.raw(`DROP SCHEMA IF EXISTS ${quoted} CASCADE`));
-        if (item.space.id === 'public') {
-          await d.execute(sql.raw('CREATE SCHEMA "public"'));
-        }
-      }
+  const engine = inferEngine(options.workspaceDir, options.engine);
+  const url = await normalizeConnectionForEngine(engine, options.connectionUrl);
+  const loaded = await loadWorkspaceSpaces(options.workspaceDir, { engine });
+
+  if (engine === 'postgres') {
+    const { defineDatabase, defineDbSpace, postgres } = await import(
+      '@netscript/database-drizzle-postgres'
+    );
+    const adminSpace = defineDbSpace('ns_reset_admin', {
+      schema: {},
+      migrations: [],
+      rls: { enabled: false },
     });
-  } finally {
-    await handle.close();
+    const handle = await defineDatabase({
+      targets: { [options.target]: postgres({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_reset_admin!.execute(async (d) => {
+        for (const item of loaded) {
+          const quoted = '"' + item.space.id.replaceAll('"', '""') + '"';
+          await d.execute(sql.raw(`DROP SCHEMA IF EXISTS ${quoted} CASCADE`));
+          if (item.space.id === 'public') {
+            await d.execute(sql.raw('CREATE SCHEMA "public"'));
+          }
+        }
+      });
+    } finally {
+      await handle.close();
+    }
+  } else if (engine === 'sqlite') {
+    const filePath = url.replace(/^file:/, '');
+    if (filePath !== ':memory:') {
+      await Deno.remove(filePath).catch(() => {});
+      await Deno.remove(`${filePath}-wal`).catch(() => {});
+      await Deno.remove(`${filePath}-shm`).catch(() => {});
+    }
+  } else if (engine === 'turso' && options.mode !== 'External' && options.mode !== 'Sync') {
+    const filePath = url.replace(/^file:/, '');
+    if (filePath !== ':memory:') {
+      await Deno.remove(filePath).catch(() => {});
+      await Deno.remove(`${filePath}-wal`).catch(() => {});
+      await Deno.remove(`${filePath}-shm`).catch(() => {});
+    }
+  } else if (engine === 'mysql') {
+    const { defineDatabase, defineDbSpace, mysql } = await import(
+      '@netscript/database-drizzle-mysql'
+    );
+    const adminSpace = defineDbSpace('ns_reset_admin', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [options.target]: mysql({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_reset_admin!.execute(async (d) => {
+        await d.execute(sql.raw('SET FOREIGN_KEY_CHECKS = 0'));
+        for (const item of loaded) {
+          const [rows] = await d.execute(
+            sql`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE ${`${item.space.id}__%`}`,
+          ) as unknown as [{ table_name?: string; TABLE_NAME?: string }[]];
+          for (const row of rows) {
+            const name = String(row.table_name ?? row.TABLE_NAME ?? '');
+            if (name) {
+              await d.execute(sql.raw(`DROP TABLE IF EXISTS \`${name.replaceAll('`', '``')}\``));
+            }
+          }
+        }
+        await d.execute(sql.raw('SET FOREIGN_KEY_CHECKS = 1'));
+      });
+    } finally {
+      await handle.close();
+    }
+  } else if (engine === 'mssql') {
+    const { defineDatabase, defineDbSpace, mssql } = await import(
+      '@netscript/database-drizzle-mssql'
+    );
+    const adminSpace = defineDbSpace('ns_reset_admin', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [options.target]: mssql({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_reset_admin!.execute(async (d) => {
+        for (const item of loaded) {
+          const schemaName = item.space.id.replaceAll("'", "''");
+          await d.execute(
+            sql.raw(
+              `DECLARE @sql NVARCHAR(MAX) = N'';
+               SELECT @sql += N'DROP TABLE [' + s.name + N'].[' + t.name + N'];'
+               FROM sys.tables t INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
+               WHERE s.name = N'${schemaName}';
+               EXEC sp_executesql @sql;`,
+            ),
+          );
+        }
+      });
+    } finally {
+      await handle.close();
+    }
   }
+
   return await runDrizzleMigrate(options);
 }
 
@@ -310,6 +492,8 @@ export async function runDrizzleReset(options: {
 export async function runDrizzlePush(options: {
   readonly target: string;
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
+  readonly authToken?: string;
   readonly spaceId: string;
   readonly connectionUrl: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -321,30 +505,38 @@ export async function runDrizzlePush(options: {
       space: options.spaceId,
     });
   }
-  const url = normalizePostgresConnectionString(options.connectionUrl);
+  const engine = inferEngine(options.workspaceDir, options.engine);
+  const url = await normalizeConnectionForEngine(engine, options.connectionUrl);
   const schema = await Deno.readTextFile(
     join(resolve(options.workspaceDir), 'spaces', options.spaceId, 'schema.ts'),
   );
   return await runKit({
     operation: 'push',
+    dialect: engine,
     live: true,
     space: options.spaceId,
     url,
+    ...(options.authToken ? { authToken: options.authToken } : {}),
     schema,
   });
 }
 
-/** Pull live PostgreSQL schema via Drizzle Kit + `normalizePull`, writing pulled files on `ok`. */
+/** Pull live schema via Drizzle Kit + `normalizePull`, writing pulled files on `ok`. */
 export async function runDrizzlePull(options: {
   readonly target: string;
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
+  readonly authToken?: string;
   readonly spaceId: string;
   readonly connectionUrl: string;
 }): Promise<KitResult & { readonly filesWritten?: readonly string[] }> {
+  const engine = inferEngine(options.workspaceDir, options.engine);
   const result = await runKit({
     operation: 'pull',
+    dialect: engine,
     live: true,
-    url: normalizePostgresConnectionString(options.connectionUrl),
+    url: await normalizeConnectionForEngine(engine, options.connectionUrl),
+    ...(options.authToken ? { authToken: options.authToken } : {}),
     space: options.spaceId,
   });
   if (result.status !== 'ok') return result;
@@ -368,9 +560,11 @@ export async function runDrizzlePull(options: {
 /** Generate staged migration SQL via Drizzle Kit and persist SQL + `migrations.generated.ts`. */
 export async function runDrizzleGenerate(options: {
   readonly workspaceDir: string;
+  readonly engine?: DbEngine;
   readonly spaceId: string;
   readonly name?: string;
 }): Promise<KitResult & { readonly filesWritten?: readonly string[] }> {
+  const engine = inferEngine(options.workspaceDir, options.engine);
   const spaceDir = join(
     resolve(options.workspaceDir),
     'spaces',
@@ -394,6 +588,7 @@ export async function runDrizzleGenerate(options: {
 
   const result = await runKit({
     operation: 'generate',
+    dialect: engine,
     space: options.spaceId,
     name: migrationName,
     schema,
@@ -481,7 +676,8 @@ function extractWireEntitiesFromSchema(
   schemaSource: string,
 ): Record<string, WireFields> {
   const entities: Record<string, WireFields> = {};
-  const tableStartRe = /(?:\bpgTable|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
+  const tableStartRe =
+    /(?:\b(?:pgTable|mysqlTable|mssqlTable|sqliteTable)|\w+\.table)\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]\s*,\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = tableStartRe.exec(schemaSource)) !== null) {
     const bodyStart = match.index + match[0].length;
@@ -512,8 +708,10 @@ function extractWireEntitiesFromSchema(
         : { ...base, ...(nullable ? { nullable: true } : {}) };
     }
     if (Object.keys(fields).length > 0) {
-      const t = match[1];
-      const singular = t.endsWith('s') && t.length > 1 ? t.slice(0, -1) : t;
+      const rawTable = match[1].includes('__') ? match[1].split('__').slice(1).join('_') : match[1];
+      const singular = rawTable.endsWith('s') && rawTable.length > 1
+        ? rawTable.slice(0, -1)
+        : rawTable;
       const entity = singular.split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) =>
         p[0].toUpperCase() + p.slice(1)
       ).join('');
@@ -531,13 +729,17 @@ function mapDrizzleColumnToWireField(
     case 'uuid':
       return { kind: 'uuid' };
     case 'serial':
+    case 'int':
     case 'integer':
     case 'smallint':
       return { kind: 'integer' };
     case 'boolean':
+    case 'bit':
       return { kind: 'boolean' };
     case 'timestamp':
     case 'timestamptz':
+    case 'datetime':
+    case 'datetime2':
       return { kind: 'timestamp' };
     case 'date':
       return { kind: 'date' };
@@ -551,7 +753,8 @@ function mapDrizzleColumnToWireField(
         scale: s ? Number(s[1]) : 4,
       };
     }
-    case 'varchar': {
+    case 'varchar':
+    case 'nvarchar': {
       const l = /length\s*:\s*(\d+)/.exec(args);
       return { kind: 'string', min: 0, max: l ? Number(l[1]) : 255 };
     }

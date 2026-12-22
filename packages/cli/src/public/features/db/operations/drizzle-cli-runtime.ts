@@ -33,6 +33,7 @@ import {
   runDrizzlePull,
   runDrizzlePush,
   runDrizzleReset,
+  runDrizzleSync,
   startPgWebResource,
 } from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import {
@@ -113,7 +114,7 @@ export async function shouldRouteDrizzleToAspire(options: {
   if (mode === 'direct' || options.url !== undefined) return false;
   if (
     options.verb === 'dto-emit' || options.verb === 'studio' ||
-    options.verb === 'push'
+    options.verb === 'push' || options.verb === 'sync'
   ) {
     return false;
   }
@@ -153,6 +154,7 @@ export async function executeDrizzleCliVerb(options: {
   readonly target?: string;
   readonly spaceId?: string;
   readonly migrationName?: string;
+  readonly syncAction?: 'pull' | 'push' | 'status';
   readonly mode?: DbExecutionMode;
   readonly live?: boolean;
   readonly tool?: string;
@@ -218,16 +220,22 @@ export async function executeDrizzleCliVerb(options: {
       verb: options.verb,
       projectRoot: ctx.projectRoot,
       target: ctx.target,
+      engine: ctx.engine,
+      mode: ctx.mode,
       workspaceDir: ctx.workspaceDir,
       spaceId: options.spaceId,
       migrationName: options.migrationName,
+      syncAction: options.syncAction,
       live: options.live,
       tool: options.tool,
       autoSeed: effectiveAutoSeed,
       roleScoped: ctx.roleScoped,
       cdcEnabled: ctx.cdcEnabled,
+      writerCount: ctx.writerCount,
       includePluginSpaces: options.includePluginSpaces,
       connectionUrl: ctx.connectionUrl,
+      syncUrl: ctx.syncUrl,
+      authToken: ctx.authToken,
       runtimePassword: ctx.runtimePassword,
       cdcPassword: ctx.cdcPassword,
       defaultTableName: ctx.defaultTableName,
@@ -241,6 +249,7 @@ export async function executeDrizzleCliVerb(options: {
       push: runDrizzlePush,
       check: runDrizzleCheck,
       pull: runDrizzlePull,
+      sync: runDrizzleSync,
       dtoEmit: runDrizzleDtoEmit,
       provisionRoles: provisionScopedRoles,
       seed: runWorkspaceSeed,

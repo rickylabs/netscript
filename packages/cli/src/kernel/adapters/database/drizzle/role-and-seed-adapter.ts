@@ -1,23 +1,22 @@
 /**
  * @module kernel/adapters/database/drizzle/role-and-seed-adapter
  *
- * Executes three-principal role provisioning, idempotent `__ns_seeds` ledger
- * seeding, and `db doctor` PostgreSQL 18 catalog diagnostics using owner
- * `db.transaction<T>` boundaries (never `MigrationSession.commit`).
+ * Executes role-scoped DML-only provisioning (`Postgres`, `Mysql`, `Mssql`),
+ * idempotent workspace seed ledger execution, and cross-dialect `db doctor`
+ * diagnostics (including RFC 0019 §9 multi-writer Local advisory warnings)
+ * using lazy per-dialect driver loading.
  */
 
 import { join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
-import { normalizePostgresConnectionString } from '@netscript/database/connection-strings/postgres';
-import { defineDatabase, defineDbSpace, postgres } from '@netscript/database-drizzle-postgres';
-import {
-  buildPrincipalProvisioningSql,
-  TENANT_ROLE_NAME,
-} from '@netscript/database-drizzle-postgres/rls';
+import { DbError } from '@netscript/database/contracts';
+import type { DbEngine } from '../../../domain/db-engine.ts';
+import { normalizeConnectionForEngine } from './dialect-port-loader.ts';
 
-/** Options for owner-transaction three-principal role provisioning. */
+/** Options for owner-transaction role provisioning (`Postgres`, `Mysql`, `Mssql`). */
 export interface ProvisionScopedRolesOptions {
   readonly target: string;
+  readonly engine?: DbEngine;
   readonly ownerUrl: string;
   readonly schemas: readonly string[];
   readonly runtimeRole?: string;
@@ -29,12 +28,14 @@ export interface ProvisionScopedRolesOptions {
 /** Options for running the idempotent workspace seed ledger. */
 export interface RunWorkspaceSeedOptions {
   readonly target: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'on-empty' | 'manual';
+  readonly tursoMode?: 'Local' | 'Sync' | 'External';
   readonly ownerUrl: string;
   readonly workspaceDir?: string;
   readonly tableName: string;
   readonly schemaName?: string;
   readonly seedId?: string;
-  readonly mode: 'on-empty' | 'manual';
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -49,6 +50,7 @@ export interface WorkspaceSeedOutcome {
 export interface DrizzleDoctorReport {
   readonly ok: boolean;
   readonly target: string;
+  readonly engine?: DbEngine;
   readonly serverVersionNum: number;
   readonly pg18Compatible: boolean;
   readonly walLevel: string;
@@ -59,38 +61,135 @@ export interface DrizzleDoctorReport {
   readonly cdcRolePresent: boolean;
   readonly cdcRoleReplication: boolean;
   readonly issues: readonly string[];
+  readonly warnings?: readonly string[];
   readonly nextAction?: string;
 }
 
-function quoteIdent(identifier: string): string {
+function quotePgIdent(identifier: string): string {
   return '"' + identifier.replaceAll('"', '""') + '"';
 }
 
-function createAdminSpace(name = 'app') {
-  return defineDbSpace(name, {
-    schema: {},
-    migrations: [],
-    rls: { enabled: false },
-  });
+function quoteMysqlIdent(identifier: string): string {
+  return '`' + identifier.replaceAll('`', '``') + '`';
+}
+
+function quoteMssqlIdent(identifier: string): string {
+  return '[' + identifier.replaceAll(']', ']]') + ']';
+}
+
+function sqlStringLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
 /**
- * Provision `netscript_app_tenant`, `netscript_tenant_runtime`, optional
- * `netscript_replication_reader`, database CONNECT, schema USAGE, table/sequence
- * DML, and default privileges inside an owner `db.transaction<T>`.
+ * Provision DML-only runtime roles across `postgres`, `mysql`, and `mssql`.
+ * Fails closed on `sqlite` / `turso` when invoked explicitly.
  */
 export async function provisionScopedRoles(
   options: ProvisionScopedRolesOptions,
 ): Promise<void> {
-  const url = normalizePostgresConnectionString(options.ownerUrl);
+  const engine = options.engine ?? 'postgres';
+  const url = await normalizeConnectionForEngine(engine, options.ownerUrl);
+
+  if (engine === 'sqlite' || engine === 'turso') {
+    throw new DbError('db.capability.unsupported', { target: options.target });
+  }
+
+  if (engine === 'mysql') {
+    const runtimeUser = options.runtimeRole ?? 'netscript_app';
+    const password = options.runtimePassword;
+    if (!password) return;
+    const { defineDatabase, defineDbSpace, mysql } = await import(
+      '@netscript/database-drizzle-mysql'
+    );
+    const parsed = new URL(url);
+    const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, '')) || 'mysql';
+    const adminSpace = defineDbSpace('ns_role_admin', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [options.target]: mysql({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_role_admin!.execute(async (d) => {
+        const userLit = sqlStringLiteral(runtimeUser);
+        const passLit = sqlStringLiteral(password);
+        await d.execute(
+          sql.raw(`CREATE USER IF NOT EXISTS ${userLit}@'%' IDENTIFIED BY ${passLit}`),
+        );
+        await d.execute(sql.raw(`ALTER USER ${userLit}@'%' IDENTIFIED BY ${passLit}`));
+        await d.execute(sql.raw(`REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${userLit}@'%'`));
+        await d.execute(
+          sql.raw(
+            `GRANT SELECT, INSERT, UPDATE, DELETE ON ${
+              quoteMysqlIdent(dbName)
+            }.* TO ${userLit}@'%'`,
+          ),
+        );
+        await d.execute(sql.raw('FLUSH PRIVILEGES'));
+      });
+    } finally {
+      await handle.close();
+    }
+    return;
+  }
+
+  if (engine === 'mssql') {
+    const runtimeUser = options.runtimeRole ?? 'netscript_app';
+    const password = options.runtimePassword;
+    if (!password) return;
+    const { defineDatabase, defineDbSpace, mssql } = await import(
+      '@netscript/database-drizzle-mssql'
+    );
+    const adminSpace = defineDbSpace('ns_role_admin', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [options.target]: mssql({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [adminSpace] },
+    }).connect();
+    try {
+      await handle.spaces.ns_role_admin!.execute(async (d) => {
+        const userQ = quoteMssqlIdent(runtimeUser);
+        const userLit = sqlStringLiteral(runtimeUser);
+        const passLit = sqlStringLiteral(password);
+        await d.execute(
+          sql.raw(
+            `IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N${userLit}) CREATE LOGIN ${userQ} WITH PASSWORD = N${passLit}, CHECK_POLICY = OFF ELSE ALTER LOGIN ${userQ} WITH PASSWORD = N${passLit}`,
+          ),
+        );
+        await d.execute(
+          sql.raw(
+            `IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N${userLit}) CREATE USER ${userQ} FOR LOGIN ${userQ}`,
+          ),
+        );
+        for (const schemaName of options.schemas) {
+          const schemaQ = quoteMssqlIdent(schemaName);
+          await d.execute(
+            sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::${schemaQ} TO ${userQ}`),
+          );
+        }
+      });
+    } finally {
+      await handle.close();
+    }
+    return;
+  }
+
+  const { defineDatabase, defineDbSpace, postgres } = await import(
+    '@netscript/database-drizzle-postgres'
+  );
+  const { buildPrincipalProvisioningSql, TENANT_ROLE_NAME } = await import(
+    '@netscript/database-drizzle-postgres/rls'
+  );
   const parsed = new URL(url);
-  const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, '')) ||
-    'postgres';
+  const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, '')) || 'postgres';
   const runtimeRole = options.runtimeRole ?? 'netscript_tenant_runtime';
   const cdcRole = options.cdcPassword !== undefined
     ? (options.cdcRole ?? 'netscript_replication_reader')
     : undefined;
-  const adminSpace = createAdminSpace(options.schemas[0] ?? 'app');
+  const adminSpace = defineDbSpace(options.schemas[0] ?? 'app', {
+    schema: {},
+    migrations: [],
+    rls: { enabled: false },
+  });
 
   const handle = await defineDatabase({
     targets: { [options.target]: postgres({ connection: url, max: 1 }) },
@@ -110,34 +209,28 @@ export async function provisionScopedRoles(
           ...(options.cdcPassword !== undefined ? { replicationReader: options.cdcPassword } : {}),
         },
       });
-      for (const stmt of statements) {
-        await d.execute(sql.raw(stmt));
-      }
+      for (const stmt of statements) await d.execute(sql.raw(stmt));
       await d.execute(
         sql.raw(
-          `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${quoteIdent(runtimeRole)}`,
+          `GRANT CONNECT ON DATABASE ${quotePgIdent(dbName)} TO ${quotePgIdent(runtimeRole)}`,
         ),
       );
       if (cdcRole) {
         await d.execute(
-          sql.raw(
-            `GRANT CONNECT ON DATABASE ${quoteIdent(dbName)} TO ${quoteIdent(cdcRole)}`,
-          ),
+          sql.raw(`GRANT CONNECT ON DATABASE ${quotePgIdent(dbName)} TO ${quotePgIdent(cdcRole)}`),
         );
       }
       for (const schemaName of options.schemas) {
-        const schema = quoteIdent(schemaName);
-        const rt = quoteIdent(runtimeRole);
-        const tenant = quoteIdent(TENANT_ROLE_NAME);
+        const schema = quotePgIdent(schemaName);
+        const rt = quotePgIdent(runtimeRole);
+        const tenant = quotePgIdent(TENANT_ROLE_NAME);
         await d.execute(
           sql.raw(
             `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${schema} TO ${rt}, ${tenant}`,
           ),
         );
         await d.execute(
-          sql.raw(
-            `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${rt}, ${tenant}`,
-          ),
+          sql.raw(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${rt}, ${tenant}`),
         );
         await d.execute(
           sql.raw(
@@ -150,10 +243,8 @@ export async function provisionScopedRoles(
           ),
         );
         if (cdcRole) {
-          const cdc = quoteIdent(cdcRole);
-          await d.execute(
-            sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${cdc}`),
-          );
+          const cdc = quotePgIdent(cdcRole);
+          await d.execute(sql.raw(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${cdc}`));
           await d.execute(
             sql.raw(
               `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT SELECT ON TABLES TO ${cdc}`,
@@ -167,33 +258,27 @@ export async function provisionScopedRoles(
   }
 }
 
-/** Run idempotent `__ns_seeds` ledger inside an owner `db.transaction<T>`. */
+/** Run idempotent workspace seed ledger inside an owner transaction. */
 export async function runWorkspaceSeed(
   options: RunWorkspaceSeedOptions,
 ): Promise<WorkspaceSeedOutcome> {
+  const mode = options.mode ?? 'manual';
   const env = options.env ?? Deno.env.toObject();
-  if (options.mode === 'on-empty') {
-    if (env.CI === 'true') {
-      return { seeded: false, skippedReason: 'ci', insertedRows: 0 };
-    }
+  if (mode === 'on-empty') {
+    if (env.CI === 'true') return { seeded: false, skippedReason: 'ci', insertedRows: 0 };
     if (env.NETSCRIPT_ENV === 'production') {
       return { seeded: false, skippedReason: 'production', insertedRows: 0 };
     }
   }
 
+  const engine = options.engine ?? 'postgres';
   const schemaName = options.schemaName ?? 'app';
   const seedId = options.seedId ?? '0001_initial_records';
-  const url = normalizePostgresConnectionString(options.ownerUrl);
+  const url = await normalizeConnectionForEngine(engine, options.ownerUrl);
 
-  // Respect the workspace's own `scripts/seed.ts` when present.
   if (options.workspaceDir) {
-    const seedScript = join(
-      resolve(options.workspaceDir),
-      'scripts',
-      'seed.ts',
-    );
-    const scriptExists = await Deno.stat(seedScript).then((s) => s.isFile)
-      .catch(() => false);
+    const seedScript = join(resolve(options.workspaceDir), 'scripts', 'seed.ts');
+    const scriptExists = await Deno.stat(seedScript).then((s) => s.isFile).catch(() => false);
     if (scriptExists) {
       const childEnv: Record<string, string> = {};
       for (const [k, v] of Object.entries(env)) {
@@ -202,19 +287,18 @@ export async function runWorkspaceSeed(
       childEnv.DATABASE_URL = url;
       childEnv[`ConnectionStrings__${options.target}`] = url;
       childEnv.NETSCRIPT_DB_TARGET = options.target;
-      childEnv.NETSCRIPT_DB_AUTO_SEED = options.mode;
+      childEnv.NETSCRIPT_DB_AUTO_SEED = mode;
+      const permFlags = [
+        '--allow-net',
+        '--allow-env',
+        '--allow-read',
+        ...(engine === 'sqlite' || (engine === 'turso' && options.tursoMode !== 'External')
+          ? ['--allow-write']
+          : []),
+        ...(engine === 'turso' && options.tursoMode !== 'External' ? ['--allow-ffi'] : []),
+      ];
       const out = await new Deno.Command(Deno.execPath(), {
-        args: [
-          'run',
-          '--allow-net',
-          '--allow-env',
-          '--allow-read',
-          seedScript,
-          '--mode',
-          options.mode,
-          '--target',
-          options.target,
-        ],
+        args: ['run', ...permFlags, seedScript, '--mode', mode, '--target', options.target],
         cwd: resolve(options.workspaceDir),
         env: childEnv,
         clearEnv: true,
@@ -223,9 +307,7 @@ export async function runWorkspaceSeed(
       }).output();
       if (!out.success) {
         const stderr = new TextDecoder().decode(out.stderr).trim();
-        throw new Error(
-          `Workspace seed script failed (${out.code}): ${stderr}`,
-        );
+        throw new Error(`Workspace seed script failed (${out.code}): ${stderr}`);
       }
       const stdout = new TextDecoder().decode(out.stdout).trim();
       const lastLine = stdout.split(/\r?\n/).filter(Boolean).at(-1) ?? '{}';
@@ -238,15 +320,23 @@ export async function runWorkspaceSeed(
             insertedRows: typeof parsed.insertedRows === 'number' ? parsed.insertedRows : 0,
           };
         }
-      } catch {
-        // Non-JSON custom seed script succeeded cleanly.
-      }
+      } catch { /* non-JSON custom script */ }
       return { seeded: true, insertedRows: 0 };
     }
   }
 
-  const adminSpace = createAdminSpace(schemaName);
+  if (engine !== 'postgres') {
+    return { seeded: false, insertedRows: 0 };
+  }
 
+  const { defineDatabase, defineDbSpace, postgres } = await import(
+    '@netscript/database-drizzle-postgres'
+  );
+  const adminSpace = defineDbSpace(schemaName, {
+    schema: {},
+    migrations: [],
+    rls: { enabled: false },
+  });
   const handle = await defineDatabase({
     targets: { [options.target]: postgres({ connection: url, max: 1 }) },
     spaces: { [options.target]: [adminSpace] },
@@ -254,8 +344,8 @@ export async function runWorkspaceSeed(
 
   try {
     return await handle.spaces[adminSpace.id]!.execute(async (d) => {
-      const schemaQ = quoteIdent(schemaName);
-      const tableQ = quoteIdent(options.tableName);
+      const schemaQ = quotePgIdent(schemaName);
+      const tableQ = quotePgIdent(options.tableName);
       await d.execute(
         sql.raw(`
           CREATE TABLE IF NOT EXISTS ${schemaQ}."__ns_seeds" (
@@ -268,22 +358,14 @@ export async function runWorkspaceSeed(
         sql`SELECT 1 AS ok FROM ${sql.raw(schemaQ)}."__ns_seeds" WHERE "id" = ${seedId} LIMIT 1`,
       );
       if (recorded.rows.length > 0) {
-        return {
-          seeded: false,
-          skippedReason: 'already_seeded',
-          insertedRows: 0,
-        } as const;
+        return { seeded: false, skippedReason: 'already_seeded', insertedRows: 0 } as const;
       }
-      if (options.mode === 'on-empty') {
+      if (mode === 'on-empty') {
         const existing = await d.execute(
           sql.raw(`SELECT 1 AS ok FROM ${schemaQ}.${tableQ} LIMIT 1`),
         );
         if (existing.rows.length > 0) {
-          return {
-            seeded: false,
-            skippedReason: 'not_empty',
-            insertedRows: 0,
-          } as const;
+          return { seeded: false, skippedReason: 'not_empty', insertedRows: 0 } as const;
         }
       }
 
@@ -311,19 +393,208 @@ export async function runWorkspaceSeed(
   }
 }
 
-/** Diagnose PostgreSQL 18 version, `wal_level`, and `pg_roles` for `netscript db doctor`. */
+/** Diagnose target engine version, role health, and Local multi-writer advisory warnings. */
 export async function diagnoseDrizzleTarget(options: {
   readonly target: string;
+  readonly engine?: DbEngine;
+  readonly mode?: 'Container' | 'External' | 'Local' | 'Sync';
+  readonly writerCount?: number;
   readonly ownerUrl: string;
+  readonly syncUrl?: string;
+  readonly authToken?: string;
   readonly roleScopedExpected: boolean;
   readonly cdcRoleExpected: boolean;
   readonly runtimeRole?: string;
   readonly cdcRole?: string;
 }): Promise<DrizzleDoctorReport> {
+  const engine = options.engine ?? 'postgres';
+  const url = await normalizeConnectionForEngine(engine, options.ownerUrl);
+  const warnings: string[] = [];
+
+  if (engine === 'sqlite' || engine === 'turso') {
+    const effectiveMode = options.mode ?? 'Local';
+    if (effectiveMode === 'Local' && (options.writerCount ?? 0) > 1) {
+      warnings.push(
+        `Target "${options.target}" uses ${engine} Mode "Local" with ${options.writerCount} writer services/processors. ` +
+          `Prefer a single writer process, Turso Mode "External", or PostgreSQL for heavy multi-process writes.`,
+      );
+    }
+    const issues: string[] = [];
+    if (engine === 'sqlite') {
+      const { defineDatabase, defineDbSpace, sqlite } = await import(
+        '@netscript/database-drizzle-sqlite'
+      );
+      const sp = defineDbSpace('ns_doctor', { schema: {}, migrations: [] });
+      const handle = await defineDatabase({
+        targets: { [options.target]: sqlite({ connection: url }) },
+        spaces: { [options.target]: [sp] },
+      }).connect();
+      try {
+        const h = await handle.checkHealth();
+        if (!h.healthy) issues.push(`SQLite target "${options.target}" failed health probe.`);
+      } finally {
+        await handle.close();
+      }
+    } else {
+      const { defineDatabase, defineDbSpace, turso } = await import(
+        '@netscript/database-drizzle-turso'
+      );
+      const sp = defineDbSpace('ns_doctor', { schema: {}, migrations: [] });
+      const tursoMode = effectiveMode === 'Sync' || effectiveMode === 'External'
+        ? effectiveMode
+        : 'Local';
+      const handle = await defineDatabase({
+        targets: {
+          [options.target]: turso({
+            mode: tursoMode,
+            connection: url,
+            ...(tursoMode === 'Sync' && options.syncUrl
+              ? {
+                sync: {
+                  remoteUrl: options.syncUrl,
+                  ...(options.authToken ? { authToken: options.authToken } : {}),
+                  pullOnConnect: false,
+                },
+              }
+              : {}),
+            ...(tursoMode === 'External' && options.authToken
+              ? { authToken: options.authToken }
+              : {}),
+          }),
+        },
+        spaces: { [options.target]: [sp] },
+      }).connect();
+      try {
+        const h = await handle.checkHealth();
+        if (!h.healthy) issues.push(`Turso target "${options.target}" failed health probe.`);
+      } finally {
+        await handle.close();
+      }
+    }
+    return {
+      ok: issues.length === 0,
+      target: options.target,
+      engine,
+      serverVersionNum: 0,
+      pg18Compatible: false,
+      walLevel: 'n/a',
+      roleScopedExpected: false,
+      runtimeRolePresent: false,
+      runtimeRoleNoBypassRls: false,
+      cdcRoleExpected: false,
+      cdcRolePresent: false,
+      cdcRoleReplication: false,
+      issues,
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
+  }
+
+  if (engine === 'mysql') {
+    const { defineDatabase, defineDbSpace, mysql } = await import(
+      '@netscript/database-drizzle-mysql'
+    );
+    const sp = defineDbSpace('ns_doctor', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [options.target]: mysql({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [sp] },
+    }).connect();
+    try {
+      const issues: string[] = [];
+      let runtimeRolePresent = false;
+      const runtimeUser = options.runtimeRole ?? 'netscript_app';
+      await handle.spaces.ns_doctor!.execute(async (d) => {
+        if (options.roleScopedExpected) {
+          const [rows] = await d.execute(
+            sql`SELECT user FROM mysql.user WHERE user = ${runtimeUser} LIMIT 1`,
+          ) as unknown as [unknown[]];
+          runtimeRolePresent = rows.length > 0;
+          if (!runtimeRolePresent) {
+            issues.push(`Scoped MySQL runtime user "${runtimeUser}" is missing.`);
+          }
+        }
+      });
+      return {
+        ok: issues.length === 0,
+        target: options.target,
+        engine,
+        serverVersionNum: 80000,
+        pg18Compatible: false,
+        walLevel: 'n/a',
+        roleScopedExpected: options.roleScopedExpected,
+        runtimeRolePresent,
+        runtimeRoleNoBypassRls: false,
+        cdcRoleExpected: false,
+        cdcRolePresent: false,
+        cdcRoleReplication: false,
+        issues,
+      };
+    } finally {
+      await handle.close();
+    }
+  }
+
+  if (engine === 'mssql') {
+    const { defineDatabase, defineDbSpace, mssql } = await import(
+      '@netscript/database-drizzle-mssql'
+    );
+    const sp = defineDbSpace('ns_doctor', { schema: {}, migrations: [] });
+    const handle = await defineDatabase({
+      targets: { [options.target]: mssql({ connection: url, max: 1 }) },
+      spaces: { [options.target]: [sp] },
+    }).connect();
+    try {
+      const issues: string[] = [];
+      let runtimeRolePresent = false;
+      let majorVer = 0;
+      const runtimeUser = options.runtimeRole ?? 'netscript_app';
+      await handle.spaces.ns_doctor!.execute(async (d) => {
+        const verRes = await d.execute(
+          sql`SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) AS major`,
+        ) as { recordset?: { major?: number }[] };
+        majorVer = Number(verRes.recordset?.[0]?.major ?? 0);
+        if (majorVer < 16) {
+          issues.push(`SQL Server major version ${majorVer} is below 16 (SQL Server 2022).`);
+        }
+        if (options.roleScopedExpected) {
+          const roleRes = await d.execute(
+            sql`SELECT name FROM sys.database_principals WHERE name = ${runtimeUser}`,
+          ) as { recordset?: unknown[] };
+          runtimeRolePresent = (roleRes.recordset?.length ?? 0) > 0;
+          if (!runtimeRolePresent) {
+            issues.push(`Scoped SQL Server runtime principal "${runtimeUser}" is missing.`);
+          }
+        }
+      });
+      return {
+        ok: issues.length === 0,
+        target: options.target,
+        engine,
+        serverVersionNum: majorVer,
+        pg18Compatible: false,
+        walLevel: 'n/a',
+        roleScopedExpected: options.roleScopedExpected,
+        runtimeRolePresent,
+        runtimeRoleNoBypassRls: false,
+        cdcRoleExpected: false,
+        cdcRolePresent: false,
+        cdcRoleReplication: false,
+        issues,
+      };
+    } finally {
+      await handle.close();
+    }
+  }
+
   const runtimeRole = options.runtimeRole ?? 'netscript_tenant_runtime';
   const cdcRole = options.cdcRole ?? 'netscript_replication_reader';
-  const url = normalizePostgresConnectionString(options.ownerUrl);
-  const adminSpace = createAdminSpace('app');
+  const { defineDatabase, defineDbSpace, postgres } = await import(
+    '@netscript/database-drizzle-postgres'
+  );
+  const adminSpace = defineDbSpace('app', {
+    schema: {},
+    migrations: [],
+    rls: { enabled: false },
+  });
 
   const handle = await defineDatabase({
     targets: { [options.target]: postgres({ connection: url, max: 1 }) },
@@ -339,12 +610,10 @@ export async function diagnoseDrizzleTarget(options: {
       );
 
       const serverVersionNum = Number(
-        (verRes.rows[0] as { server_version_num?: string } | undefined)
-          ?.server_version_num ?? 0,
+        (verRes.rows[0] as { server_version_num?: string } | undefined)?.server_version_num ?? 0,
       );
       const walLevel = String(
-        (walRes.rows[0] as { wal_level?: string } | undefined)?.wal_level ??
-          'unknown',
+        (walRes.rows[0] as { wal_level?: string } | undefined)?.wal_level ?? 'unknown',
       );
       const roles = new Map<
         string,
@@ -368,36 +637,26 @@ export async function diagnoseDrizzleTarget(options: {
       const cdc = roles.get(cdcRole);
       const pg18Compatible = serverVersionNum >= 180000;
       const runtimeRolePresent = rt !== undefined;
-      const runtimeRoleNoBypassRls = rt !== undefined && !rt.rolsuper &&
-        !rt.rolbypassrls;
+      const runtimeRoleNoBypassRls = rt !== undefined && !rt.rolsuper && !rt.rolbypassrls;
       const cdcRolePresent = cdc !== undefined;
-      const cdcRoleReplication = cdc !== undefined && cdc.rolreplication &&
-        !cdc.rolsuper;
+      const cdcRoleReplication = cdc !== undefined && cdc.rolreplication && !cdc.rolsuper;
 
       const issues: string[] = [];
       let nextAction: string | undefined;
 
       if (!pg18Compatible) {
-        issues.push(
-          `PostgreSQL server_version_num=${serverVersionNum} is below 180000 (PG 18).`,
-        );
+        issues.push(`PostgreSQL server_version_num=${serverVersionNum} is below 180000 (PG 18).`);
       }
       if (options.roleScopedExpected && !runtimeRolePresent) {
-        issues.push(
-          `Scoped runtime role "${runtimeRole}" is missing from pg_roles.`,
-        );
+        issues.push(`Scoped runtime role "${runtimeRole}" is missing from pg_roles.`);
         nextAction =
           `Run 'netscript db migrate --db ${options.target}' (or start 'db-migrate-${options.target}' in Aspire Dashboard) to provision scoped roles.`;
       } else if (options.roleScopedExpected && !runtimeRoleNoBypassRls) {
-        issues.push(
-          `Scoped runtime role "${runtimeRole}" must be NOSUPERUSER NOBYPASSRLS.`,
-        );
+        issues.push(`Scoped runtime role "${runtimeRole}" must be NOSUPERUSER NOBYPASSRLS.`);
         nextAction = `Run 'netscript db migrate --db ${options.target}' to repair role attributes.`;
       }
       if (options.cdcRoleExpected && (!cdcRolePresent || !cdcRoleReplication)) {
-        issues.push(
-          `CDC replication role "${cdcRole}" is missing or lacks REPLICATION attribute.`,
-        );
+        issues.push(`CDC replication role "${cdcRole}" is missing or lacks REPLICATION attribute.`);
         nextAction ??=
           `Run 'netscript db migrate --db ${options.target}' to provision the CDC role.`;
       }
@@ -408,6 +667,7 @@ export async function diagnoseDrizzleTarget(options: {
       return {
         ok: issues.length === 0,
         target: options.target,
+        engine,
         serverVersionNum,
         pg18Compatible,
         walLevel,

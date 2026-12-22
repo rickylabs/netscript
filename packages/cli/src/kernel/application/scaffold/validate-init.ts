@@ -104,7 +104,7 @@ export async function validateOptions(
   // 7. Validate example service fields (only when enabled).
   const dbEngine = options.dbEngine ?? SCAFFOLD_DEFAULTS.DB_ENGINE;
   const databaseDriver = options.databaseDriver ?? 'prisma';
-  if (databaseDriver === 'drizzle' && dbEngine !== 'postgres') {
+  if (databaseDriver === 'prisma' && dbEngine === 'turso') {
     throw new DbError('db.capability.unsupported', { target: dbEngine });
   }
   const includeExampleService = options.includeExampleService ?? false;

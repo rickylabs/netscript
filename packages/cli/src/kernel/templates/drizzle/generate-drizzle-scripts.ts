@@ -6,15 +6,30 @@
  */
 
 import { toKebabCase } from '@std/text';
+import type { DbEngine } from '../../domain/db-engine.ts';
 import { drizzleTargetEnvKey } from './generate-drizzle-config.ts';
+import {
+  generateNonPgDrizzleMigrateScript,
+  generateNonPgDrizzleSeedScript,
+} from './generate-drizzle-non-pg-scripts.ts';
 
-/** Generate `database/postgres/scripts/seed.ts` with idempotent `__ns_seeds` ledger. */
+/** Generate `database/<engine>/scripts/seed.ts` with idempotent seed ledger. */
 export function generateDrizzleSeedScript(options: {
   readonly configKey: string;
   readonly modelName: string;
   readonly tableName: string;
+  readonly engine?: DbEngine;
   readonly spaceDir?: 'app' | 'public';
 }): string {
+  if (options.engine && options.engine !== 'postgres') {
+    return generateNonPgDrizzleSeedScript({
+      engine: options.engine,
+      configKey: options.configKey,
+      modelName: options.modelName,
+      tableName: options.tableName,
+      spaceDir: options.spaceDir,
+    });
+  }
   const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
   const labelPrefix = toKebabCase(options.modelName).replace(/-/g, ' ');
@@ -129,11 +144,19 @@ if (import.meta.main) {
 `;
 }
 
-/** Generate `database/postgres/scripts/migrate.ts` (migrations, role provisioning, kit tasks, AutoSeed). */
+/** Generate `database/<engine>/scripts/migrate.ts` (migrations, role provisioning, kit tasks, AutoSeed). */
 export function generateDrizzleMigrateScript(options: {
   readonly configKey: string;
+  readonly engine?: DbEngine;
   readonly spaceDir?: 'app' | 'public';
 }): string {
+  if (options.engine && options.engine !== 'postgres') {
+    return generateNonPgDrizzleMigrateScript({
+      engine: options.engine,
+      configKey: options.configKey,
+      spaceDir: options.spaceDir,
+    });
+  }
   const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
   return `import { dirname, fromFileUrl, join } from '@std/path';

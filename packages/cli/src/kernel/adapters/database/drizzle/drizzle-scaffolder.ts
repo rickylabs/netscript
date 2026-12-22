@@ -7,7 +7,6 @@
 
 import { join } from '@std/path';
 import { normalize as normalizePosix } from '@std/path/posix';
-import { DbError } from '@netscript/database/contracts';
 
 import { SCAFFOLD_DIRS } from '../../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../../constants/scaffold/scaffold-files.ts';
@@ -15,7 +14,10 @@ import type { ScaffoldResult } from '../../../domain/core-types.ts';
 import type { DatabaseScaffoldOptions, DatabaseScaffoldResult } from '../../../domain/db-engine.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
 import type { ScaffolderPort } from '../../../ports/template-port.ts';
-import { deriveContainerDbResourceName } from '../../../templates/aspire/generate-appsettings.ts';
+import {
+  deriveContainerDbResourceName,
+  deriveSqliteDbFileName,
+} from '../../../templates/aspire/generate-appsettings.ts';
 import { generateDrizzleConfig } from '../../../templates/drizzle/generate-drizzle-config.ts';
 import {
   generateDrizzleAppSpaceBundle,
@@ -34,24 +36,22 @@ export class DrizzleScaffolder {
     private readonly fs: FileSystemPort,
   ) {}
 
-  /** Scaffold all Drizzle PG 18 files for a project. */
+  /** Scaffold all Drizzle workspace files for any supported engine. */
   async scaffold(options: DatabaseScaffoldOptions): Promise<DatabaseScaffoldResult> {
     const start = performance.now();
-    if (options.engine !== 'postgres') {
-      throw new DbError('db.capability.unsupported', {
-        target: options.configKey ?? options.engine,
-      });
-    }
-
+    const engine = options.engine;
     const configKey = options.configKey ?? 'main';
-    const databaseName = configKey === 'main' || configKey === 'postgres'
+    const isFileBacked = engine === 'sqlite' || engine === 'turso';
+    const databaseName = isFileBacked
+      ? deriveSqliteDbFileName(options.projectName)
+      : configKey === 'main' || configKey === engine
       ? deriveContainerDbResourceName(options.projectName)
       : deriveContainerDbResourceName(options.projectName, configKey);
     const modelName = options.modelName ?? 'ExampleRecord';
     const overwrite = options.overwrite ?? false;
 
     const databaseRoot = join(options.targetPath, SCAFFOLD_DIRS.DATABASE);
-    const workspaceDir = join(databaseRoot, 'postgres');
+    const workspaceDir = join(databaseRoot, engine);
     const spacesDir = join(workspaceDir, 'spaces');
     const appSpaceDir = join(spacesDir, 'app');
     const scriptsDir = join(workspaceDir, 'scripts');
@@ -77,23 +77,33 @@ export class DrizzleScaffolder {
       ? rebaseLocalImportBase(options.localBase ?? '../..')
       : undefined;
 
-    const appBundle = await generateDrizzleAppSpaceBundle({ modelName });
+    const appBundle = await generateDrizzleAppSpaceBundle({ modelName, engine });
 
-    await write(join(databaseRoot, 'registry.ts'), generateDrizzleDatabaseRegistry(configKey));
-    await write(join(databaseRoot, SCAFFOLD_FILES.MOD), generateDrizzleDatabaseFacadeMod());
+    await write(
+      join(databaseRoot, 'registry.ts'),
+      generateDrizzleDatabaseRegistry(configKey, engine),
+    );
+    await write(
+      join(databaseRoot, SCAFFOLD_FILES.MOD),
+      generateDrizzleDatabaseFacadeMod(engine),
+    );
     await write(
       join(workspaceDir, SCAFFOLD_FILES.DENO_JSON),
       generateDrizzleDatabaseDenoJson({
         projectName: options.projectName,
         configKey,
+        engine,
         importMode: options.importMode,
         localBase,
       }),
     );
-    await write(join(workspaceDir, SCAFFOLD_FILES.MOD), generateDrizzleEngineMod(configKey));
+    await write(
+      join(workspaceDir, SCAFFOLD_FILES.MOD),
+      generateDrizzleEngineMod(configKey, 'app', engine),
+    );
     await write(
       join(workspaceDir, 'drizzle.config.ts'),
-      generateDrizzleConfig({ configKey }),
+      generateDrizzleConfig({ configKey, engine }),
     );
     await write(join(appSpaceDir, 'schema.ts'), appBundle.schemaTs);
     await write(join(appSpaceDir, 'dto.ts'), appBundle.dtoTs);
@@ -102,12 +112,13 @@ export class DrizzleScaffolder {
     await write(join(appSpaceDir, 'snapshot.json'), appBundle.snapshotJson);
     await write(
       join(scriptsDir, 'migrate.ts'),
-      generateDrizzleMigrateScript({ configKey }),
+      generateDrizzleMigrateScript({ configKey, engine }),
     );
     await write(
       join(scriptsDir, 'seed.ts'),
       generateDrizzleSeedScript({
         configKey,
+        engine,
         modelName,
         tableName: appBundle.tableName,
       }),
