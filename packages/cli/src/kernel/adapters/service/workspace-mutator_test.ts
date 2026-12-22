@@ -20,7 +20,7 @@ import {
   regenerateAspireHelpers,
   regenerateAspireHelpersWithDependencies,
 } from './workspace-mutator.ts';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
 import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
@@ -293,7 +293,7 @@ Deno.test('Aspire helper regeneration declares pg in aspire/deno.json for an exi
       'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
       'left-pad': 'npm:left-pad@1.3.0',
       'drizzle-orm/postgres/client':
-        `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+        `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
     });
 
     const again = await regenerateAspireHelpersWithDependencies(

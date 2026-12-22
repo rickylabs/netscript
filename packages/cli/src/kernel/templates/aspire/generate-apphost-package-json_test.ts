@@ -5,7 +5,7 @@
 import { assertEquals, assertThrows } from 'jsr:@std/assert@^1';
 import { describe, it } from 'jsr:@std/testing@^1/bdd';
 
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import {
   appHostRuntimeDependencies,
   generateAppHostPackageJson,
@@ -22,7 +22,7 @@ describe('generateAppHostPackageJson', () => {
     assertEquals(postgres.name, 'shop-apphost');
     assertEquals(postgres.dependencies, {
       'vscode-jsonrpc': '8.2.0',
-      'drizzle-orm': SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM,
+      'drizzle-orm': SCAFFOLD_APP_CATALOG.DRIZZLE_ORM,
     });
     assertEquals(sqlite.dependencies, { 'vscode-jsonrpc': '8.2.0' });
     assertEquals(postgres.devDependencies, sqlite.devDependencies);
@@ -31,7 +31,7 @@ describe('generateAppHostPackageJson', () => {
 
   it('pins drizzle-orm exactly because the AppHost has no lockfile', () => {
     assertEquals(
-      /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM),
+      /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(SCAFFOLD_APP_CATALOG.DRIZZLE_ORM),
       true,
     );
     for (const engine of ['mysql', 'mssql', 'sqlite', 'none'] as const) {
@@ -59,7 +59,7 @@ describe('reconcileAppHostPackageJson', () => {
       dependencies: {
         'vscode-jsonrpc': '8.2.0',
         'left-pad': '1.3.0',
-        'drizzle-orm': SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM,
+        'drizzle-orm': SCAFFOLD_APP_CATALOG.DRIZZLE_ORM,
       },
       devDependencies: { tsx: '4.21.0' },
       scripts: { lint: 'tsc --noEmit' },

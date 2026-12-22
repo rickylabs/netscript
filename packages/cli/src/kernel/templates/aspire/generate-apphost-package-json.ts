@@ -9,7 +9,7 @@
  * credential readiness check that loads `drizzle-orm/postgres/client` at evaluation time.
  */
 
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import type { DbEngineChoice } from '../../domain/db-engine.ts';
 
 /** Options for generating the AppHost `package.json`. */
@@ -41,9 +41,7 @@ export function appHostRuntimeDependencies(
 ): Record<string, string> {
   return {
     ...APPHOST_BASE_DEPENDENCIES,
-    ...(dbEngines.includes('postgres')
-      ? { 'drizzle-orm': SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM }
-      : {}),
+    ...(dbEngines.includes('postgres') ? { 'drizzle-orm': SCAFFOLD_APP_CATALOG.DRIZZLE_ORM } : {}),
   };
 }
 

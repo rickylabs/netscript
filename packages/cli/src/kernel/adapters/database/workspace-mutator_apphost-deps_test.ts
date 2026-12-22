@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from '@std/assert';
 import { join } from '@std/path';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import { DenoGeneratedSourceFormatter } from '../runtime/process/deno-generated-source-formatter.ts';
 import { DenoProcess } from '../runtime/process/deno-process.ts';
@@ -47,7 +47,7 @@ Deno.test('regenerating Aspire config declares pg in aspire/deno.json once a Pos
     assertEquals(denoJson.imports, {
       'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
       'drizzle-orm/postgres/client':
-        `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+        `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
     });
   } finally {
     await Deno.remove(root, { recursive: true });

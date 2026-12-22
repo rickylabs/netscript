@@ -12,7 +12,7 @@
 import { resolveLocalImportSpecifier } from '../../adapters/scaffold/import-resolver.ts';
 import { JSR_SPECIFIERS } from '../../constants/jsr-specifiers.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import type { DbEngineChoice } from '../../domain/db-engine.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
@@ -54,7 +54,7 @@ export function appHostDenoRuntimeImports(
     ...(dbEngines.includes('postgres')
       ? {
         'drizzle-orm/postgres/client':
-          `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+          `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
       }
       : {}),
   };
@@ -110,7 +110,7 @@ export function reconcileAppHostDenoJson(
     ...(dbEngines.includes('postgres')
       ? {
         'drizzle-orm/postgres/client':
-          `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+          `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
       }
       : {}),
   };

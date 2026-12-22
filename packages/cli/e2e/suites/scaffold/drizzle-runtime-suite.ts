@@ -17,7 +17,7 @@ import { DATABASE, PACKAGE_SOURCE, REPORT_FORMAT } from '../../src/domain/extens
 import type { GateDefinition } from '../../src/domain/gate-definition.ts';
 import type { RunOptions } from '../../src/domain/run-context.ts';
 import type { SuiteDefinition } from '../../src/domain/suite-definition.ts';
-import { commandGate } from '../../src/application/gates/scaffold/gate-factory.ts';
+import { cli, commandGate } from '../../src/application/gates/scaffold/gate-factory.ts';
 import { createPreflightGates } from '../../src/application/gates/scaffold/scaffold-gates.ts';
 import { createCredentialReadinessGates } from '../../src/application/gates/scaffold/runtime/credential-readiness-gates.ts';
 import {
@@ -74,6 +74,14 @@ export function createDrizzleRuntimeSuite(
       '--path',
       context.project.smokeRoot,
     ],
+  );
+
+  const agentInitGate: GateDefinition = commandGate(
+    GATE.SCAFFOLD_AGENT_INIT,
+    'Install generated Claude agent integration (.mcp.json)',
+    GATE_PHASE.SCAFFOLD,
+    (context) => cli(context, 'agent', 'init', '--host', 'claude'),
+    (context) => context.project.projectRoot,
   );
 
   const fixtureGate: GateDefinition = commandGate(
@@ -176,6 +184,7 @@ export function createDrizzleRuntimeSuite(
     gates: Object.freeze([
       ...createPreflightGates(),
       initGate,
+      agentInitGate,
       fixtureGate,
       restoreGate,
       checkGate,

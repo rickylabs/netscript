@@ -10,7 +10,6 @@
 import { resolveNetScriptImports } from '../../adapters/scaffold/import-resolver.ts';
 import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
 import type { DatabaseDriver } from '../../domain/db-engine.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
@@ -83,7 +82,7 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
       ...(options.hasDatabase ? { '@database': '../../database/mod.ts' } : {}),
       ...(options.hasDatabase && options.databaseDriver === 'drizzle'
         ? {
-          'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}`,
+          'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}`,
           [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
             resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES],
         }

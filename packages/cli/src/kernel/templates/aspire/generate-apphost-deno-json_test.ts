@@ -5,7 +5,7 @@
 import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1';
 import { fromFileUrl, join } from '@std/path';
 import { JSR_SPECIFIERS } from '../../constants/jsr-specifiers.ts';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
+import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
 import { generateAppHostDenoJson, reconcileAppHostDenoJson } from './generate-apphost-deno-json.ts';
 
@@ -26,7 +26,7 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     zod: 'catalog:',
     'drizzle-orm/postgres/client':
-      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+      `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
   });
 
   const localMembersSqlite = JSON.parse(
@@ -55,7 +55,7 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     zod: 'catalog:',
     'drizzle-orm/postgres/client':
-      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+      `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
     '@netscript/aspire': '../../../packages/aspire/mod.ts',
     '@netscript/aspire/config': '../../../packages/aspire/config.ts',
     '@netscript/aspire/constants': '../../../packages/aspire/constants.ts',
@@ -91,7 +91,7 @@ Deno.test('generateAppHostDenoJson emits imports-only config across all 3 scaffo
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     zod: 'catalog:',
     'drizzle-orm/postgres/client':
-      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+      `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
     '@netscript/aspire': JSR_SPECIFIERS.aspire,
   });
 
@@ -126,7 +126,7 @@ Deno.test('reconcileAppHostDenoJson adds pg when needed, preserves user entries,
     'vscode-jsonrpc/node.js': 'npm:vscode-jsonrpc@8.2.0/node.js',
     custom: 'npm:custom@1.0.0',
     'drizzle-orm/postgres/client':
-      `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}/postgres/client`,
+      `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}/postgres/client`,
   });
 
   // Idempotent on second pass and never removes declared pg when engines change.

@@ -11,7 +11,6 @@ import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { resolveNetScriptImports } from '../../adapters/scaffold/import-resolver.ts';
 import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
-import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
 export {
@@ -126,7 +125,7 @@ export function generateDrizzleDatabaseDenoJson(
       [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]: resolved[
         SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME
       ],
-      'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_VERSIONS.APPHOST_DRIZZLE_ORM}`,
+      'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}`,
       zod: `npm:zod@${SCAFFOLD_APP_CATALOG.ZOD}`,
       '@std/path': resolved[SCAFFOLD_PACKAGES.STD_PATH],
     },
