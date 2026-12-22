@@ -226,6 +226,14 @@ Node 22.11+ compatibility).
   `initialize`. Ensure custom stdio or HTTP JSON-RPC MCP servers reply with error `-32601` (Method
   not found) for unsupported request methods instead of leaving the request unanswered.
 
+## Database control plane and `@babel/parser` 8
+
+[`@netscript/database-drizzle`](/reference/database-drizzle/) now uses `@babel/parser` `8.1.9`,
+which ships as ESM-only and requires Node 22.18+ or 24.11+. Direct `@babel/parser` callers must
+update for Babel 8 AST and tokenizer changes: dynamic `import()` emits `ImportExpression` by
+default, `TSImportType` renames `argument` to `source`, and tokenized template literals emit
+`templateNonTail` and `templateTail` tokens instead of `template`.
+
 ## Database migration status
 
 [RFC 0019](https://github.com/rickylabs/netscript/blob/next/rfcs/0019-drizzle-v1-database-architecture.md)

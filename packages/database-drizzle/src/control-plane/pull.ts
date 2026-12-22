@@ -4,7 +4,10 @@ import { posix } from 'node:path';
 import type { StagedFiles } from '../ports/kit-runner.ts';
 import { checkedFiles } from './files.ts';
 
-function sourceRanges(text: string): { start: number; end: number; value: string }[] {
+function sourceRanges(
+  text: string,
+  fileName: string,
+): { start: number; end: number; value: string }[] {
   const ranges: { start: number; end: number; value: string }[] = [];
   const add = (source: unknown) => {
     if (
@@ -13,7 +16,7 @@ function sourceRanges(text: string): { start: number; end: number; value: string
       !('value' in source) || typeof source.value !== 'string' ||
       !('start' in source) || typeof source.start !== 'number' ||
       !('end' in source) || typeof source.end !== 'number'
-    ) throw new TypeError('Expected a literal module specifier.');
+    ) throw new TypeError(`Expected a literal module specifier in ${fileName}.`);
     ranges.push({ start: source.start, end: source.end, value: source.value });
   };
   const walk = (node: unknown) => {
@@ -22,24 +25,21 @@ function sourceRanges(text: string): { start: number; end: number; value: string
       switch (node.type) {
         case 'ImportDeclaration':
         case 'ExportAllDeclaration':
-        case 'ExportNamedDeclaration':
         case 'ImportExpression':
+        case 'TSImportType':
+          add('source' in node ? node.source : undefined);
+          break;
+        case 'ExportNamedDeclaration':
           if ('source' in node && node.source) add(node.source);
           break;
-        case 'TSImportType':
-          if ('argument' in node) add(node.argument);
-          break;
         case 'TSExternalModuleReference':
-          if ('expression' in node) add(node.expression);
+          add('expression' in node ? node.expression : undefined);
           break;
       }
     }
     for (const child of Object.values(node)) walk(child);
   };
-  walk(
-    parse(text, { sourceType: 'module', plugins: ['typescript'], createImportExpressions: true })
-      .program,
-  );
+  walk(parse(text, { sourceType: 'module', plugins: ['typescript'] }).program);
   return ranges.sort((a, b) => b.start - a.start);
 }
 
@@ -53,17 +53,19 @@ export function normalizePull(input: StagedFiles): StagedFiles {
   for (const [name, source] of Object.entries(files)) {
     let text = source;
     if (/\.[cm]?ts$/i.test(name)) {
-      for (const { value, end } of sourceRanges(source)) {
+      for (const { value, end } of sourceRanges(source, name)) {
         if (/^(?:\/|file:|[a-z]:)/i.test(value) || value.includes('\\')) {
-          throw new TypeError('Absolute module reference.');
+          throw new TypeError(`Absolute module reference "${value}" in ${name}.`);
         }
         if (!value.startsWith('.')) continue;
         if (!/^\.{1,2}\//.test(value) || /[%?#]/.test(value)) {
-          throw new TypeError('Invalid relative import.');
+          throw new TypeError(`Invalid relative import "${value}" in ${name}.`);
         }
         const suffix = posix.extname(value) ? '' : '.ts';
         const target = posix.join(posix.dirname(name), value + suffix);
-        if (!Object.hasOwn(files, target)) throw new TypeError('Unresolved staged import.');
+        if (!Object.hasOwn(files, target)) {
+          throw new TypeError(`Unresolved staged import "${value}" in ${name}.`);
+        }
         if (suffix) text = text.slice(0, end - 1) + suffix + text.slice(end - 1);
       }
     }
@@ -76,7 +78,7 @@ export function normalizePull(input: StagedFiles): StagedFiles {
 // Resolve only literal ORM specifiers through the integration's own locked package.
 export function resolveSchema(source: string): string {
   let text = source;
-  for (const { value, start, end } of sourceRanges(source)) {
+  for (const { value, start, end } of sourceRanges(source, 'schema.ts')) {
     const resolved = ormSpecifier(value);
     const specifier = resolved.startsWith('file:') ? fileURLToPath(resolved) : resolved;
     text = text.slice(0, start) + JSON.stringify(specifier) + text.slice(end);
@@ -102,6 +104,8 @@ function ormSpecifier(value: string): string {
     case 'drizzle-orm/relations':
       return import.meta.resolve('drizzle-orm/relations');
     default:
-      throw new TypeError('Expected a self-contained Drizzle schema.');
+      throw new TypeError(
+        `Expected a self-contained Drizzle schema; unsupported module specifier "${value}".`,
+      );
   }
 }

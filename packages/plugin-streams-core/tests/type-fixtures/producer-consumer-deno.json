@@ -1,7 +1,7 @@
 {
   "workspace": [],
   "catalog": {
-    "@babel/parser": "7.29.9",
+    "@babel/parser": "8.1.9",
     "@drizzle-team/minipg": "0.4.4",
     "@durable-streams/client": "0.2.7",
     "@durable-streams/state": "0.3.2",
