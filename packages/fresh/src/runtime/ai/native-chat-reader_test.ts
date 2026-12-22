@@ -143,9 +143,16 @@ Deno.test('native reader exposes stored parts and replays cold bootstrap through
       processor.getMessages().find((message) => message.id === 'future'),
       messages[3],
     );
+    // `@tanstack/ai` 1.x StreamProcessor copies matching `tool-result.metadata`
+    // onto the paired `tool-call` part as `resultMetadata` during snapshot replay.
+    const expectedReducedParts = nativeUiMessage.parts.map((part) =>
+      part.type === 'tool-call' && part.id === 'call-1'
+        ? { ...part, resultMetadata: { retained: true } }
+        : part
+    );
     assertEquals(
       processor.getMessages().find((message) => message.id === nativeUiMessage.id)?.parts,
-      nativeUiMessage.parts,
+      expectedReducedParts,
     );
     assertEquals(await resolveChatSnapshot({ target: stream.target }), seed);
   } finally {

@@ -44,9 +44,9 @@ inspect.
   design-system-agnostic TypeScript macro engine with transactional `'host-only'` data isolation;
   `@netscript/ai/a2ui/mcp` adds the A2UI MCP Catalog (`McpApp`, `callMcpTool`, pure-TS JMESPath
   `transformData`, linear-time `regexCapture`) and `application/a2ui+json` A2UI-over-MCP resources.
-- **MCP Apps protocol & sandbox security** — `@netscript/ai/mcp-apps` provides `io.modelcontextprotocol/ui`
-  (`2026-01-26`) metadata schemas, visibility enforcement, separate Proxy vs Guest CSP builders,
-  and pre-serialization bridge payload guards.
+- **MCP Apps protocol & sandbox security** — `@netscript/ai/mcp-apps` provides
+  `io.modelcontextprotocol/ui` (`2026-01-26`) metadata schemas, visibility enforcement, separate
+  Proxy vs Guest CSP builders, and pre-serialization bridge payload guards.
 - **Agent skills** — `@netscript/ai/skills` validates a small `SKILL.md` standard, matches by tag or
   opt-in embeddings, and loads full instruction bodies only on demand.
 - **Ports with safe defaults** — telemetry defaults to a no-op; capabilities that need a real
@@ -144,14 +144,15 @@ const anthropic = new AnthropicModelProvider({
 const opus = anthropic.createChatClient('claude-opus-5-5');
 ```
 
-For the exact Opus 5.5 and Fable 5.1 IDs, adaptive thinking remains on: neutral
-`reasoningEffort: 'off'` emits no disabling field. Sonnet 5.5 maps `off` to
-`thinking: { type: 'between_tools' }`, its supported mode without up-front reasoning. Other IDs
-retain the generic mapping. Use `output_config.effort` in `providerOptions` or per-call
-`modelOptions` for Anthropic's native effort levels, including `xhigh` and `max`. The final merged
-options are checked before IO; disabled/manual thinking, forced tool choices and non-default
-sampling reject for those three IDs. Sonnet's `between_tools` cannot be combined with `xhigh`/`max`
-or extra thinking fields. See
+For reasoning and extended thinking, pass `options.reasoning` (structured `{ level, budgetTokens?, summary? }`) or shorthand `options.reasoningEffort` (`'off'`, `'minimal'`, `'low'`, `'medium'`, `'high'`, `'xhigh'`, `'max'`) on `GenerationOptions`. Each model follows its exact Anthropic Messages contract:
+
+- Models with mandatory adaptive thinking (Opus 5.5, Fable 5.x, Mythos 5.x) clamp `'off'` to `'low'`.
+- Sonnet 5.5 maps `'off'` to `thinking: { type: 'between_tools' }`.
+- Opus 4.5–4.8 and Sonnet 4.6 omit `thinking` on `'off'` so thinking stays off; Opus 5, Sonnet 5, Haiku 5.5, and Haiku 4.5 send `thinking: { type: 'disabled' }`.
+- Budget-thinking models clamp `budgetTokens` below `maxOutputTokens` (and drop thinking when the cap is `<= 1024`) so `max_tokens` is never silently raised above the requested limit.
+- Additive 4.7+/5.x IDs outside the bundled catalog (such as `claude-opus-5-6` or `claude-sonnet-5-6`) emit adaptive thinking plus `output_config.effort` without sending `disabled`; dated snapshot IDs reuse their canonical catalog profile.
+
+Pass `options.toolChoice` (`'auto' | 'none' | 'required' | { type: 'tool', name }`) for tool selection. Merged `modelOptions` are validated against `@tanstack/ai-anthropic` 1.x's supported allowlist before IO: `thinking`, `output_config`, `system`, and unsupported keys throw `InvalidModelOptionsError` instead of being silently dropped; non-default sampling rejects on Claude 4.7+/5.x; forced tool choices reject on Fable/Mythos 5.1+, Opus/Sonnet 5.5+, and budget-thinking models with active reasoning. See
 [Anthropic's thinking modes](https://platform.claude.com/docs/en/build-with-claude/thinking) and
 [Opus migration guide](https://platform.claude.com/docs/en/models/opus-5-5/migration-guide).
 
@@ -200,9 +201,10 @@ fall back to that default. This configuration applies to chat; embedding SDK ret
 unchanged.
 
 The wrapper retries a busy error event or thrown failure only **before any event reaches the
-caller**. It never replays text, reasoning or tool calls after partial output. On exhaustion, including
-`maxAttempts: 1`, it throws `AiRateLimitError` with the original status/delay and actual attempt count;
-the agent loop converts this back to its error chunk. Unwrapped chat clients keep error events.
+caller**. It never replays text, reasoning or tool calls after partial output. On exhaustion,
+including `maxAttempts: 1`, it throws `AiRateLimitError` with the original status/delay and actual
+attempt count; the agent loop converts this back to its error chunk. Unwrapped chat clients keep
+error events.
 
 `Retry-After` is a minimum, not a delay to shorten. For both retry wrappers (chat and embeddings), a
 provider delay above `maxDelayMs` fails immediately without another request or a sleep; the typed
@@ -255,7 +257,7 @@ per-turn spans and tool-call events.
 Some state belongs to one run but must stay invisible to the model — the ids of documents just
 ingested, the tenant or auth subject, a correlation id. `AgentLoopInput.context` is the supported
 channel for it. Anything else you might reach for is a path _to_ the provider:
-`GenerationOptions.providerOptions` merges verbatim into the adapter's `modelOptions`, and message
+`GenerationOptions.providerOptions` merges into the adapter's validated `modelOptions`, and message
 text is, of course, exactly what the model reads.
 
 ```typescript
@@ -283,7 +285,7 @@ exactly two places:
 
 | Consumer               | How it arrives                                                                                                                      |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| TanStack AI middleware | `chat({ context, metadata })` — `metadata` is documented as never forwarded onto the provider wire request                          |
+| TanStack AI middleware | `chat({ context })`: local middleware and server-tool context only, never forwarded to wire `metadata`                              |
 | Tool handlers          | `ToolInvocationOptions.context` on a `ToolHandler`; `AiToolInvocationContext.metadata` on a `defineAiTool(...).server()` definition |
 
 ```typescript

@@ -116,12 +116,12 @@
     "npm:@prisma/driver-adapter-utils@^7.10.1": "7.10.1",
     "npm:@prisma/instrumentation-contract@^7.10.1": "7.10.1_@opentelemetry+api@1.10.0",
     "npm:@saga-bus/core@~0.2.2": "0.2.2_typescript@7.1.2",
-    "npm:@tanstack/ai-anthropic@0.21.1": "0.21.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0_zod@4.6.7",
-    "npm:@tanstack/ai-client@0.39.2": "0.39.2_@opentelemetry+api@1.10.0_zod@4.6.7",
-    "npm:@tanstack/ai-mcp@0.8.3": "0.8.3_@opentelemetry+api@1.10.0_zod@4.6.7",
-    "npm:@tanstack/ai-openai@0.29.1": "0.29.1_@tanstack+ai@0.68.0_undici@7.30.5",
-    "npm:@tanstack/ai-preact@0.20.3": "0.20.3_@tanstack+ai@0.68.0_preact@11.3.0_@opentelemetry+api@1.10.0_preact-render-to-string@6.8.4_zod@4.6.7",
-    "npm:@tanstack/ai@0.68.0": "0.68.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+    "npm:@tanstack/ai-anthropic@1.4.1": "1.4.1_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+    "npm:@tanstack/ai-client@1.6.0": "1.6.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+    "npm:@tanstack/ai-mcp@1.5.0": "1.5.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+    "npm:@tanstack/ai-openai@1.5.0": "1.5.0_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_undici@7.30.5_zod@4.6.7",
+    "npm:@tanstack/ai-preact@1.3.0": "1.3.0_@tanstack+ai@1.15.0_preact@11.3.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+    "npm:@tanstack/ai@1.15.0": "1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
     "npm:@tanstack/db@0.15.2": "0.15.2_typescript@7.1.2",
     "npm:@tanstack/preact-query@^5.108.9": "5.108.9_preact@11.3.0_preact-render-to-string@6.8.4",
     "npm:@tanstack/query-core@^5.108.9": "5.108.9",
@@ -517,9 +517,10 @@
         "zod"
       ]
     },
-    "@anthropic-ai/sdk@0.97.1_zod@4.6.7": {
-      "integrity": "sha512-wOf7AUeJPitcVpvKO4UMu63mWH5SaVipkGd7OOQJt/G6VYGlV8D2Gp9dLxOrttDJh/9gqPqdaBwDGcBevumeAg==",
+    "@anthropic-ai/sdk@0.135.0_zod@4.6.7": {
+      "integrity": "sha512-WWrdL57JhU5KoynpTjt9GXK6k7ud9nPw2uw/Trn+oBXh6s0KpjhAccWZm2Qxw08ARYG1UDQj5iC+JO42j1rt/g==",
       "dependencies": [
+        "@opentelemetry/api@1.10.0",
         "json-schema-to-ts",
         "standardwebhooks",
         "zod"
@@ -814,6 +815,9 @@
         "stream",
         "util@0.12.5"
       ]
+    },
+    "@cfworker/json-schema@4.1.9": {
+      "integrity": "sha512-H7IlKgkw7PsiKYpvVEPPZgQAv7kEKuobC4LWVdOW3REgcedGVx214jIwIOWlLSIrKl7497rUlr8upIZG5YqPRQ=="
     },
     "@digitalbazaar/http-client@4.4.0": {
       "integrity": "sha512-ODhCGmElUPmR3IR+KZmBNkRAFyjJ01rxvk2E+/qQ2h2EGPJH5k6bz3N24ympGc5+i4YCGk/ipIpmkwc0+iSmRg==",
@@ -1877,40 +1881,42 @@
     "@standard-server/shared@0.16.0": {
       "integrity": "sha512-biBTEcL1dbAOW8ou5DorzWNPmMZyXmu9CpxHd724RbrKvqo91fpzrJrS8QoyGUIr7hbgR8xHqejL6GYM6za6Dw=="
     },
-    "@tanstack/ai-anthropic@0.21.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
-      "integrity": "sha512-Barggy99BMv2q7t6Qqhlbll5xQLULZus0estLqwCWJXHK0BIC0bgd2/gbE9Qal7I3esDqt0M5k3v86tkWkc9qQ==",
+    "@tanstack/ai-anthropic@1.4.1_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-vlHCbCKN5HVNVpzy+FealYHhjQgVRioyCzcOcto/24uHWTpocGhRMOfMcyuO7/vGZ5cLAtTUMDPkNwDAv+OjvQ==",
       "dependencies": [
         "@anthropic-ai/sdk",
         "@tanstack/ai",
         "@tanstack/ai-utils"
       ]
     },
-    "@tanstack/ai-client@0.39.2_@opentelemetry+api@1.10.0_zod@4.6.7": {
-      "integrity": "sha512-AAAqgpou//LbucooWGTmkG+c7ZZYtBNC1bwxvwPwwDxe3+7KUIZg7/LKiO7MqpzMsuII3EIC9dKmmxuVEHEU2Q==",
+    "@tanstack/ai-client@1.6.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-invej7Sxdi+sIfoWaCS/CEQ53X/ZdJeHlRKHmBbczAqMPLqDksOpPFZUhhG7qNuznA+NqQVpfVnQXDYIUIDGmg==",
       "dependencies": [
         "@tanstack/ai",
         "@tanstack/ai-event-client",
-        "@tanstack/ai-utils"
+        "@tanstack/ai-utils",
+        "@tanstack/store"
       ]
     },
-    "@tanstack/ai-event-client@0.13.1": {
-      "integrity": "sha512-lCPcshu6Sd4tFNeMSr+HXgdqCGupYU2cpJZVUent4GkFx41dXzrBaKkwOgkji6olDBT99OBagWCce1NZ15XeJA==",
+    "@tanstack/ai-event-client@1.2.0": {
+      "integrity": "sha512-TvGe2ph27AiDjqCbERQu7ots/Q1E747JO5oPigw/t3wG0H9BRGmobPQGVI7ti4hjx3dcHTzOKgBweeyzTxQqRg==",
       "dependencies": [
         "@tanstack/devtools-event-client"
       ]
     },
-    "@tanstack/ai-mcp@0.8.3_@opentelemetry+api@1.10.0_zod@4.6.7": {
-      "integrity": "sha512-PCAlwQs4yXU/qrcX6Mhc57Q+KWH38OXeKiA3A4vR15EQg8Lb+W5XUskntJTRXkQvED4qHxLeKlX3yi9ydFrsCQ==",
+    "@tanstack/ai-mcp@1.5.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-HCiAzBD3s9MSGMW1u54ge6MAIj22f2j2FPWAZIBqhlGCOEDlvCHySt6EiNFF10+SXwk1cIdeff83qgv5Nkq1+A==",
       "dependencies": [
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/server",
         "@tanstack/ai",
+        "jiti",
         "jose"
       ],
       "bin": true
     },
-    "@tanstack/ai-openai@0.29.1_@tanstack+ai@0.68.0_undici@7.30.5": {
-      "integrity": "sha512-K9pSPL22ML6VhXoGFjKRLzp2k5EZwIpLZTz+HYloEEqlBOf1ybb5SkA9iHgtUMOWwHhw8cRZT9L2jHBP41DxEw==",
+    "@tanstack/ai-openai@1.5.0_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_undici@7.30.5_zod@4.6.7": {
+      "integrity": "sha512-JWieJupc9fxrbORfsr/lMfURo4YWk94iD/xZ751QElF6Fqm6CMERW0QocnPumGowuOS50DDxf9QTfO8riHUqlw==",
       "dependencies": [
         "@tanstack/ai",
         "@tanstack/ai-utils",
@@ -1918,21 +1924,22 @@
         "openai"
       ]
     },
-    "@tanstack/ai-preact@0.20.3_@tanstack+ai@0.68.0_preact@11.3.0_@opentelemetry+api@1.10.0_preact-render-to-string@6.8.4_zod@4.6.7": {
-      "integrity": "sha512-8PD6bKfnwEigpW18tqZoP0zONMrihM7DKdGqVbanTDUNardMNH7ix0Mlq9voadwwB4YcFqPBysEh83Mbuss/LQ==",
+    "@tanstack/ai-preact@1.3.0_@tanstack+ai@1.15.0_preact@11.3.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-NC5s1oCaTMpgk3RxOI35SH5Oi3AUBT3e7fm/e03Q4rJmMa49HwGzsz9OU9MVq1w1R77IKx1+hvPendg6F1LCHg==",
       "dependencies": [
         "@tanstack/ai",
         "@tanstack/ai-client",
         "preact"
       ]
     },
-    "@tanstack/ai-utils@0.4.2": {
-      "integrity": "sha512-ucSgSK9kLloInqr/7s0VZlp1IFtbpgPnskISvnLXti/hc8koqXc4Zv9pfTTc8V80WzIKYWMf+ZgSIDeFM50eCw=="
+    "@tanstack/ai-utils@1.2.0": {
+      "integrity": "sha512-qIq7PMGwo9G6KBxh0XwJeT/LI88exq0ixbq+seMrEW6Mpz3rAOaxcqf6lT5gBndaWG9Ede8QdCzVcmL2dldQDg=="
     },
-    "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
-      "integrity": "sha512-l++ORsrL5dAC/nNJ2ZyQiTkDmxNo2Xh0lsS4m0QbWzUVyvmSmFriDemqQmAiko+zMvVeeQ8QlTXUMOLLPfZyEQ==",
+    "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-Rf0vtWvErq8GbB4pCgiOjSilw0HnkviFetRfObRWA+pgVxZB0ct6fbqX0+xSeZ7iR9z8kN2oqhDKYxQnj9GW0w==",
       "dependencies": [
         "@ag-ui/core",
+        "@cfworker/json-schema",
         "@opentelemetry/api@1.10.0",
         "@standard-schema/spec",
         "@tanstack/ai-event-client",
@@ -1964,8 +1971,8 @@
       "integrity": "sha512-6T5Yop/793YI+H+5J8Hsyj4kCih9sl4t3ElLgKioW5hk3ocn+ZdSJ94tT7vL7uabxSugWYBZlOTMPzEw2puvQw==",
       "bin": true
     },
-    "@tanstack/openai-base@0.13.1_@tanstack+ai@0.68.0_undici@7.30.5": {
-      "integrity": "sha512-TDqq3uR+jYKDqZ+VBLHUBitn88R/MgrvnqR3ID8G47pe816AjzrEzfvWxd/8Wjkl7XgHaRaidYlCYZ1q2Cw4yg==",
+    "@tanstack/openai-base@1.4.0_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_undici@7.30.5_zod@4.6.7": {
+      "integrity": "sha512-H7UuXumjAFC4jWEKgzhR5Syk8Ml1CeKKJO2cNQJOeQ3KjZeuECgwz32ZguIUSxCTVYrJ9uOPnU5GPTwyM+21Jw==",
       "dependencies": [
         "@tanstack/ai",
         "@tanstack/ai-utils",
@@ -2000,6 +2007,9 @@
         "@tanstack/db",
         "react"
       ]
+    },
+    "@tanstack/store@0.11.3": {
+      "integrity": "sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w=="
     },
     "@tediousjs/connection-string@1.1.3": {
       "integrity": "sha512-9ZCb//U/Ua1XCDRPyeGPUXG5HGHpoq/6QxPv79q17ntBD5YeEGBQ0q2WlAfr9YvYOkcMRAXFUNY/qfJ6dheWDg=="
@@ -4720,10 +4730,10 @@
         "dependencies": [
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
-          "npm:@tanstack/ai-anthropic@0.21.1",
-          "npm:@tanstack/ai-mcp@0.8.3",
-          "npm:@tanstack/ai-openai@0.29.1",
-          "npm:@tanstack/ai@0.68.0"
+          "npm:@tanstack/ai-anthropic@1.4.1",
+          "npm:@tanstack/ai-mcp@1.5.0",
+          "npm:@tanstack/ai-openai@1.5.0",
+          "npm:@tanstack/ai@1.15.0"
         ]
       },
       "packages/aspire": {
@@ -4952,9 +4962,9 @@
           "npm:@orpc/client@2.0.0-beta.55",
           "npm:@orpc/tanstack-query@2.0.0-beta.55",
           "npm:@preact/signals@2.12.0",
-          "npm:@tanstack/ai-client@0.39.2",
-          "npm:@tanstack/ai-preact@0.20.3",
-          "npm:@tanstack/ai@0.68.0",
+          "npm:@tanstack/ai-client@1.6.0",
+          "npm:@tanstack/ai-preact@1.3.0",
+          "npm:@tanstack/ai@1.15.0",
           "npm:@tanstack/preact-query@^5.108.9",
           "npm:@tanstack/query-core@^5.108.9",
           "npm:@tanstack/react-db@0.5.12",

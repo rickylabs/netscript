@@ -55,14 +55,22 @@ export interface ChatClientRequest {
    */
   readonly options?: GenerationOptions;
   /**
+   * Stable conversation/thread identifier forwarded to `@tanstack/ai` 1.x for
+   * AG-UI event correlation (and used as the default `prompt_cache_key` on
+   * OpenAI-compatible providers that opt into `promptCacheKey: true`). When
+   * omitted (or empty), the adapter generates a fresh opaque UUID per turn.
+   * Never derived from {@linkcode ChatClientRequest.context}.
+   */
+  readonly threadId?: string;
+  /**
    * Request-local application state for this turn. **Never reaches the model.**
    *
    * This is the exact inverse of {@linkcode ChatClientRequest.options}: that
    * field is a path *to* the provider, this one is deliberately closed to it.
    * An adapter must not serialize the context into messages, system prompts,
-   * tool descriptors, or `modelOptions`; it may only hand it to seams its
-   * underlying library guarantees are off the wire (the TanStack bridge
-   * forwards it to `chat({ context, metadata })`). Additive and optional.
+   * tool descriptors, `modelOptions`, or provider wire `metadata`; the TanStack
+   * bridge forwards it strictly to `chat({ context })` (middleware and server
+   * tools only, never on the provider wire request).
    */
   readonly context?: RequestContext;
 }
@@ -115,8 +123,12 @@ export interface ChatTextEvent {
 export interface ChatReasoningEvent {
   /** Discriminant. */
   readonly type: 'reasoning';
-  /** The reasoning fragment produced this tick. */
+  /** The reasoning fragment produced this tick (empty when carrying only a signature/redacted payload). */
   readonly delta: string;
+  /** Provider-issued integrity signature or encrypted payload for multi-turn thinking replay. */
+  readonly signature?: string;
+  /** True when `signature` holds a provider-encrypted redacted thinking block. */
+  readonly redacted?: boolean;
 }
 
 /** A fully-assembled tool call the model requested this turn. */
@@ -145,6 +157,8 @@ export interface ChatErrorEvent {
   readonly message: string;
   /** Underlying cause, when available. */
   readonly cause?: unknown;
+  /** Provider-reported usage recorded before the error, when available. */
+  readonly usage?: Usage;
 }
 
 /**

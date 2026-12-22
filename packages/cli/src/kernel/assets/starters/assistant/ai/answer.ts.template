@@ -416,6 +416,7 @@ export async function runAnswerTurn(
             messages,
             tools: registry.list(),
             system,
+            threadId: claimed.threadId,
           },
           { signal: runController.signal },
         );

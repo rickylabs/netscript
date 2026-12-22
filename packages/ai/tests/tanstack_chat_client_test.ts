@@ -39,8 +39,10 @@ const FULL_USAGE = {
     textTokens: 305,
     documentTokens: 306,
   },
-  durationSeconds: 401,
-  unitsBilled: 402,
+  billed: {
+    quantity: 401,
+    unit: 'seconds',
+  },
   providerUsageDetails: {
     providerRequestId: 'usage-sentinel-403',
   },
@@ -254,4 +256,56 @@ Deno.test('TanStack bridge converts 0.52 AG-UI usage arrays', async () => {
     usage: { promptTokens: 2, completionTokens: 3, totalTokens: 6 },
     finishReason: 'stop',
   }]);
+});
+
+Deno.test('TanStack bridge forwards threadId, reasoning, and promptCache onto chat() options', async () => {
+  interface SeenChatOptions {
+    readonly threadId?: unknown;
+    readonly reasoning?: unknown;
+    readonly promptCache?: unknown;
+  }
+  let seen: SeenChatOptions | undefined;
+  const adapter: AnyTextAdapter = {
+    kind: 'text',
+    name: 'capture',
+    model: 'capture-model',
+    '~types': {
+      providerOptions: {},
+      inputModalities: [],
+      messageMetadataByModality: {},
+      toolCapabilities: [],
+      toolCallMetadata: {},
+      systemPromptMetadata: {},
+    },
+    chatStream(options: SeenChatOptions): AsyncIterable<StreamChunk> {
+      seen = {
+        threadId: options.threadId,
+        reasoning: options.reasoning,
+        promptCache: options.promptCache,
+      };
+      return (async function* () {})();
+    },
+    structuredOutput(): Promise<never> {
+      return Promise.reject(new Error('not used'));
+    },
+  };
+  const client = toTanstackChatClient(adapter, {
+    name: 'capture',
+    kind: 'text',
+    mapReasoning: (options) => options.reasoningEffort,
+  });
+
+  for await (
+    const _event of client.stream({
+      messages: [{ role: 'user', content: 'hello' }],
+      threadId: 'thread-stable-42',
+      options: { reasoningEffort: 'xhigh', promptCache: { retention: 'long', key: 'cache-k' } },
+    })
+  ) {
+    // Drain empty stream.
+  }
+
+  assertEquals(seen?.threadId, 'thread-stable-42');
+  assertEquals(seen?.reasoning, { level: 'xhigh', summary: true });
+  assertEquals(seen?.promptCache, { retention: 'long', key: 'cache-k' });
 });
