@@ -254,8 +254,8 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   });
   expect(homeAudit.controlBorderRatio).toBeGreaterThanOrEqual(3);
   expect(homeAudit.activeTabRatio).toBeGreaterThanOrEqual(4.5);
-  expect(homeAudit.tabRingClearance).toBeGreaterThanOrEqual(5);
-  expect(homeAudit.cardTitleSize).toBeGreaterThanOrEqual(18);
+  expect(homeAudit.tabRingClearance).toBeGreaterThanOrEqual(6);
+  expect(homeAudit.cardTitleSize).toBeGreaterThanOrEqual(19);
   expect(homeAudit.cardActionDelta).toBeLessThanOrEqual(2);
 
   await firstTab.focus();
@@ -271,6 +271,7 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   });
   expect(focusOutline.style).not.toBe('none');
   expect(focusOutline.width).toBeGreaterThanOrEqual(2);
+  expect(focusOutline.width + focusOutline.offset).toBeLessThanOrEqual(6);
 
   const hoverLane = page.locator(desktopLanes + ' a:not([aria-current])').first();
   await hoverLane.hover();

@@ -4,9 +4,9 @@
   "settings": {
     "primary": "#f54b1b",
     "primary-dark": "#ff6741",
-    "gray": "neutral",
+    "gray": "slate",
     "tint": "low",
-    "ground": "soft",
+    "ground": "white",
     "sidebar": "page",
     "topbar": "page",
     "scheme": "light",

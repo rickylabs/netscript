@@ -7,6 +7,7 @@ import { pagefindIndex, shard } from './pagefind.ts';
 const additions = new Set([
   'explore/index.html',
   'benchmarks/index.html',
+  'docs-favicon.svg',
   PROVENANCE,
   'search.json',
   'THIRD_PARTY_NOTICES.txt',

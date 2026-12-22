@@ -145,19 +145,19 @@
   min-width: 100px;
 }
 .ns-prose th {
-  background: var(--ns-bg);
+  background: var(--ns-container);
   font-weight: 500;
 }
 .ns-callout,
 .ns-file-tree--root,
 blockquote {
-  background: var(--ns-card);
+  background: var(--ns-container);
   border: var(--line);
   padding: 16px 20px;
   margin: 24px 0;
 }
 .ns-callout {
-  border-left: 3px solid var(--ns-brand);
+  border-left: 2px solid var(--ns-fg);
 }
 .ns-callout__head {
   display: flex;
@@ -196,10 +196,11 @@ blockquote {
   padding: 20px;
   background: var(--ns-card);
   border: var(--line);
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 .ns-prose a.ns-card:hover {
   border-color: var(--ns-fg);
+  background: var(--ns-container);
   color: var(--ns-fg);
 }
 .ns-prose :is(a, div).ns-card :is(.ns-card__head, .ns-card__title) {
@@ -276,7 +277,7 @@ blockquote {
   min-height: 32px;
 }
 .manifest-shell [data-scope='sidebar'][data-part='nav-item'][aria-current='page'] {
-  background: var(--ns-card);
+  background: var(--ns-container);
   color: var(--ns-fg);
   font-weight: 500;
 }
@@ -286,7 +287,7 @@ blockquote {
   bottom: 4px;
   width: 2px;
   height: auto;
-  background: var(--ns-brand);
+  background: var(--ns-fg);
 }
 .manifest-shell .ns-dashboard__nav-marker {
   display: none;

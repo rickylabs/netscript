@@ -36,84 +36,45 @@
 }
 .ns-hero__ctas {
   display: flex;
-  gap: 18px;
+  gap: 14px;
   flex-wrap: wrap;
   margin-top: 28px;
-  padding-left: 4px;
 }
 .ns-hero__cta {
-  --d: 3px;
-  --sl: #7c8188;
-  --sb: #b1b5b8;
-  position: relative;
   display: inline-flex;
   align-items: center;
   height: 46px;
   padding: 0 22px;
   border: 1px solid var(--ctrl);
-  background: var(--ns-card);
+  background: var(--ns-bg);
   color: var(--ns-fg);
   text-decoration: none;
   font-weight: 500;
   font-size: 15px;
-  transition: background .16s ease, color .16s ease, transform .08s ease;
-}
-.ns-hero__cta::before,
-.ns-hero__cta::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  transition: all .16s ease;
-}
-.ns-hero__cta::before {
-  background: var(--sl);
-  width: var(--d);
-  left: calc(-3px - var(--d));
-  top: 1px;
-  bottom: calc(-2px - var(--d));
-  clip-path: polygon(100% 0, 100% calc(100% - var(--d)), 0 100%, 0 var(--d));
-}
-.ns-hero__cta::after {
-  background: var(--sb);
-  height: var(--d);
-  bottom: calc(-3px - var(--d));
-  left: calc(-2px - var(--d));
-  right: 1px;
-  clip-path: polygon(var(--d) 0, 100% 0, calc(100% - var(--d)) 100%, 0 100%);
+  transition: background .16s ease, border-color .16s ease, transform .08s ease;
 }
 .ns-hero__cta[data-variant=primary] {
   background: var(--ns-fg);
   border-color: var(--ns-fg);
   color: var(--ns-bg);
-  --sl: #000;
-  --sb: #3a3c40;
-}
-[data-scheme=dark] .ns-hero__cta {
-  --sl: #6b727b;
-  --sb: #464c54;
-}
-[data-scheme=dark] .ns-hero__cta[data-variant=primary] {
-  --sl: #8b9096;
-  --sb: #5b6067;
 }
 @media (hover: hover) {
   .ns-hero__cta:hover {
-    --d: 6px;
+    background: var(--ns-container);
     color: var(--ns-fg);
     border-color: var(--ns-fg);
   }
   .ns-hero__cta[data-variant=primary]:hover {
+    background: color-mix(in srgb, var(--ns-fg) 86%, var(--ns-bg));
+    border-color: color-mix(in srgb, var(--ns-fg) 86%, var(--ns-bg));
     color: var(--ns-bg);
   }
 }
 .ns-hero__cta:active {
-  --d: 0px;
-  transform: translate(-2px, 2px);
+  transform: translateY(1px);
 }
 @media (prefers-reduced-motion: reduce) {
-  .ns-hero__cta,
-  .ns-hero__cta::before,
-  .ns-hero__cta::after {
+  .ns-hero__cta {
     transition: none;
   }
 }

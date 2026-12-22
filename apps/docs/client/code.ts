@@ -6,6 +6,11 @@ export function prepareExamples(): void {
     const group = block.querySelector<HTMLElement>('[role=tablist]');
     if (group) {
       group.dataset.orientation = 'horizontal';
+      group.addEventListener('focusin', (e) => {
+        if (e.target instanceof HTMLElement && e.target.matches('[role=tab]:focus-visible')) {
+          e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      });
       for (const panel of block.querySelectorAll<HTMLElement>('[role=tabpanel]')) {
         const tab = document.getElementById(panel.getAttribute('aria-labelledby')!);
         panel.hidden = tab?.getAttribute('aria-selected') !== 'true';
