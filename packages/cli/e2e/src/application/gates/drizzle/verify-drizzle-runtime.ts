@@ -29,6 +29,7 @@ interface DescribeResource {
   readonly name?: string;
   readonly displayName?: string;
   readonly state?: string;
+  readonly exitCode?: number;
   readonly urls?: readonly (string | { readonly url?: string })[];
 }
 
@@ -132,6 +133,21 @@ async function verifyAutoMigratePolicyBoot(options: {
     `${JSON.stringify(raw, null, 2)}\n`,
   );
 
+  // Remove any previously spliced register-infrastructure.mts (e.g. from the #1726
+  // credential-fault fixture) so `netscript generate aspire` regenerates a fresh
+  // policy-specific helper instead of preserving it as user-authored.
+  const infraHelperPath = join(
+    options.projectRoot,
+    'aspire',
+    '.helpers',
+    'register-infrastructure.mts',
+  );
+  try {
+    await Deno.remove(infraHelperPath);
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+
   const regen = await runCmd(Deno.execPath(), [
     'run',
     '--allow-all',
@@ -144,6 +160,11 @@ async function verifyAutoMigratePolicyBoot(options: {
   if (regen.code !== 0) {
     throw new Error(
       `generate aspire (${options.policy}) failed: ${regen.stderr}`,
+    );
+  }
+  if (regen.stdout.includes('Skipped') && regen.stdout.includes('register-infrastructure.mts')) {
+    throw new Error(
+      `generate aspire (${options.policy}) unexpectedly skipped register-infrastructure.mts: ${regen.stdout}`,
     );
   }
 
@@ -199,20 +220,20 @@ async function verifyAutoMigratePolicyBoot(options: {
       if (!migrator) {
         throw new Error('explicit AutoMigrate policy omitted db-migrate-main');
       }
-      const infraSrc = await Deno.readTextFile(
-        join(
-          options.projectRoot,
-          'aspire',
-          '.helpers',
-          'register-infrastructure.mts',
-        ),
-      );
-      if (!infraSrc.includes('withExplicitStart()')) {
+      if (migrator.state !== 'NotStarted') {
         throw new Error(
-          'explicit AutoMigrate policy omitted withExplicitStart()',
+          `explicit AutoMigrate db-migrate-main must remain NotStarted before manual start, got ${
+            JSON.stringify(migrator.state)
+          }`,
         );
       }
-      if (infraSrc.includes('databaseStartupMigrators.set("main"')) {
+      const infraSrc = await Deno.readTextFile(infraHelperPath);
+      if (!/db_0_migrate\.withExplicitStart\(\)/.test(infraSrc)) {
+        throw new Error(
+          'explicit AutoMigrate policy omitted db_0_migrate.withExplicitStart()',
+        );
+      }
+      if (/databaseStartupMigrators\.set\(\s*['"]main['"]/.test(infraSrc)) {
         throw new Error(
           'explicit AutoMigrate policy must not register a startup waitForCompletion edge',
         );
@@ -241,6 +262,7 @@ async function verifyAutoMigratePolicyBoot(options: {
         'start',
         '--apphost',
         options.appHost,
+        '--include-hidden',
         '--non-interactive',
         '--nologo',
       ]);
@@ -252,18 +274,31 @@ async function verifyAutoMigratePolicyBoot(options: {
         );
       }
       let migratorFinished = false;
+      let lastMigratorState: string | undefined;
+      let lastMigratorExitCode: number | undefined;
       for (let attempt = 0; attempt < 60; attempt++) {
         const snap = await describeTopology(options.appHost);
         const m = findResource(snap.resources, 'db-migrate-main');
-        if (m?.state === 'Finished' || m?.state === 'Exited') {
-          migratorFinished = m.state === 'Finished';
+        lastMigratorState = m?.state;
+        lastMigratorExitCode = m?.exitCode;
+        if (m?.state === 'Finished') {
+          migratorFinished = true;
+          break;
+        }
+        if (m?.state === 'Exited') {
+          migratorFinished = m.exitCode === 0;
+          break;
+        }
+        if (m?.state === 'FailedToStart') {
           break;
         }
         await new Promise((r) => setTimeout(r, 1_000));
       }
       if (!migratorFinished) {
         throw new Error(
-          'explicit AutoMigrate db-migrate-main did not reach Finished state',
+          `explicit AutoMigrate db-migrate-main did not finish cleanly (state=${
+            JSON.stringify(lastMigratorState)
+          }, exitCode=${JSON.stringify(lastMigratorExitCode)})`,
         );
       }
       const usersForRestart = findResource(
