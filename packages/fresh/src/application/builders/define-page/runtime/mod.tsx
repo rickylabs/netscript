@@ -226,7 +226,7 @@ export async function executePagePipeline<
                 ? result.data
                 : (result as UnknownRecord | null | undefined) ?? undefined;
               const renderStreamLayerInline = Boolean(
-                config.streaming && descriptor.config.delivery === 'stream',
+                config.streaming && descriptor.config.delivery === 'stream' && !isBlockingStale,
               );
               const component = data || renderStreamLayerInline
                 ? renderLayerComponent(descriptor.component, data)

@@ -364,7 +364,7 @@ Deno.test('definePage withStreaming survives a fast-failing loader on the first 
         h('html', null, h('body', null, h(Component, null))),
     });
     app.use(async (ctx) => {
-      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 5));
       return await ctx.next();
     });
     app.route('/race', { default: route.default, handlers: route.handler } as never);
@@ -416,7 +416,7 @@ Deno.test('definePage withStreaming re-renders cleanly on invalid withForm POST 
       delivery: 'stream',
       fallback: <p>loaded-stream-fallback</p>,
       loader: async () => {
-        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 10));
         return { label: 'loaded-stream-content' };
       },
     })
@@ -444,7 +444,7 @@ Deno.test('definePage withStreaming re-renders cleanly on invalid withForm POST 
       delivery: 'stream',
       fallback: <p>handler-loaded-fallback</p>,
       loader: async () => {
-        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 10));
         return { label: 'handler-loaded-content' };
       },
     })
@@ -553,4 +553,54 @@ Deno.test('definePage withStreaming renders loaderless stream layers on partial 
     'Expected loaderless stream layer not to remain on fallback during partial navigation',
   );
   assert(html.includes('count:7'), 'Expected loaded stream layer on partial navigation');
+});
+
+Deno.test('definePage withStreaming renders fallback for blocking-stale stream layers on partial and POST re-renders', async () => {
+  const route = definePage()
+    .withStreaming()
+    .withLayer('staleStream', (props: { title: string }) => <p>{props.title.toUpperCase()}</p>, {
+      delivery: 'stream',
+      fallback: <p>stale-stream-fallback</p>,
+      staleTime: 1_000,
+      staleReloadMode: 'blocking',
+      loader: () =>
+        Promise.resolve({
+          data: { title: 'expired' },
+          cachedAt: Date.now() - 60_000,
+        }),
+    })
+    .withHandler('POST', () => ({ data: { submitted: true } }))
+    .withLayout((slots) => <main>{slots.staleStream()}</main>)
+    .build();
+
+  const app = new App({
+    app: ({ Component }: PageProps<unknown, Record<string, unknown>>) => (
+      <html>
+        <body>
+          <Component />
+        </body>
+      </html>
+    ),
+  });
+  app.route('/stale-stream', { default: route.default, handlers: route.handler } as never);
+
+  const partialRes = await app.fetch(
+    new Request('http://localhost/stale-stream', {
+      headers: { 'Fresh-Partial': 'true' },
+    }),
+  );
+  assert(partialRes.status === 200, `Expected 200 on partial navigation, got ${partialRes.status}`);
+  const partialHtml = await partialRes.text();
+  assert(
+    partialHtml.includes('stale-stream-fallback'),
+    `Expected fallback for blocking-stale stream layer on partial navigation, got: ${partialHtml}`,
+  );
+
+  const postRes = await app.fetch(new Request('http://localhost/stale-stream', { method: 'POST' }));
+  assert(postRes.status === 200, `Expected 200 on POST re-render, got ${postRes.status}`);
+  const postHtml = await postRes.text();
+  assert(
+    postHtml.includes('stale-stream-fallback'),
+    `Expected fallback for blocking-stale stream layer on POST re-render, got: ${postHtml}`,
+  );
 });
