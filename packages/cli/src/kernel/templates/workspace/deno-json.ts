@@ -50,9 +50,14 @@ export function generateDenoJson(options: WorkspaceDenoJsonOptions): string {
     : [];
   const dbEngine = options.dbEngines?.[0];
   const generatedImports = dbEngine
-    ? {
-      '@database/zod': `./${SCAFFOLD_DIRS.DATABASE}/${dbEngine}/schema/.generated/zod/crud.ts`,
-    }
+    ? options.databaseDriver === 'drizzle' && dbEngine === 'postgres'
+      ? {
+        '@database/dto': `./${SCAFFOLD_DIRS.DATABASE}/postgres/spaces/app/dto.ts`,
+        '@database/zod': `./${SCAFFOLD_DIRS.DATABASE}/postgres/spaces/app/dto.ts`,
+      }
+      : {
+        '@database/zod': `./${SCAFFOLD_DIRS.DATABASE}/${dbEngine}/schema/.generated/zod/crud.ts`,
+      }
     : {};
   const jsrImports = options.importMode === 'jsr'
     ? {

@@ -23,18 +23,30 @@ export class MigrateDbCommand extends CliCommand<CliffyCommand> {
   define(): CliffyCommand {
     return new Command()
       .name('migrate')
-      .description('Create and apply a Prisma migration')
+      .description('Apply database migrations')
       .option('--db <target:string>', 'Database target (config key, database name, or "all")')
+      .option('--target <target:string>', 'Alias for --db')
       .option('--project-root <path:string>', 'Project root directory')
+      .option('--mode <mode:string>', 'Execution routing mode (auto | aspire | direct)')
+      .option('--url <url:string>', 'Explicit database connection URL override')
+      .option('--json', 'Emit a single machine-readable JSON document', { default: false })
       .option('--name <name:string>', 'Migration name')
       .action(async (options: {
         readonly db?: string;
+        readonly target?: string;
         readonly projectRoot?: string;
+        readonly mode?: string;
+        readonly url?: string;
+        readonly json?: boolean;
         readonly name?: string;
       }): Promise<void> => {
         const code = await runDbOperation('migrate', {
           db: options.db,
+          target: options.target,
           projectRoot: options.projectRoot,
+          mode: options.mode,
+          url: options.url,
+          json: options.json,
           migrationName: options.name,
         }, this.dependencies);
         exitWithCode(code);

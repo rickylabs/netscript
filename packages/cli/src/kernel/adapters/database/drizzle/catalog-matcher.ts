@@ -1,0 +1,255 @@
+/**
+ * @module kernel/adapters/database/drizzle/catalog-matcher
+ *
+ * Expected-catalog builders and live `matchesCatalog(namespace, catalogRows)`
+ * comparator for `@netscript/database-drizzle-postgres/migrations`.
+ */
+
+import { join, resolve } from '@std/path';
+import {
+  migrationDigest,
+  type MigrationSpace,
+  splitPostgresSql,
+} from '@netscript/database-drizzle/migrations';
+import { parseMigrationsModule } from './fast-schema-parser.ts';
+import { findPluginAdoptSpace } from './plugin-adopt-catalog.ts';
+
+/** Expected table -> column -> `{ typeNorm, notNull }` catalog model. */
+export type ExpectedSpaceCatalog = ReadonlyMap<
+  string,
+  ReadonlyMap<string, { readonly typeNorm: string; readonly notNull: boolean }>
+>;
+
+/** Loaded workspace space metadata ready for `MigrationPort` and catalog matching. */
+export interface LoadedWorkspaceSpace {
+  readonly space: MigrationSpace;
+  readonly dir: string;
+  readonly expectedCatalog?: ExpectedSpaceCatalog;
+}
+
+const INTERNAL_TABLES = new Set(['__ns_migrations', '__ns_seeds']);
+
+/** Normalize PostgreSQL DDL / `format_type()` type names for drift comparison. */
+export function normalizePgTypeName(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^pg_catalog\./, '');
+  if (cleaned === 'serial' || cleaned === 'int' || cleaned === 'int4') return 'integer';
+  if (cleaned === 'bigserial' || cleaned === 'int8') return 'bigint';
+  if (cleaned === 'smallserial' || cleaned === 'int2') return 'smallint';
+  if (cleaned === 'bool') return 'boolean';
+  if (cleaned === 'timestamptz') return 'timestamp with time zone';
+  const tstzPrec = /^timestamptz\((\d+)\)$/.exec(cleaned);
+  if (tstzPrec) return `timestamp(${tstzPrec[1]}) with time zone`;
+  const tsPrec = /^timestamp\((\d+)\)\s+without time zone$/.exec(cleaned);
+  if (tsPrec) return `timestamp(${tsPrec[1]}) without time zone`;
+  const vc = /^varchar\((\d+)\)$/.exec(cleaned);
+  if (vc) return `character varying(${vc[1]})`;
+  const dec = /^decimal\((\d+)\s*,\s*(\d+)\)$/.exec(cleaned);
+  if (dec) return `numeric(${dec[1]},${dec[2]})`;
+  const num = /^numeric\((\d+)\s*,\s*(\d+)\)$/.exec(cleaned);
+  if (num) return `numeric(${num[1]},${num[2]})`;
+  if (cleaned === 'text[]' || cleaned === '_text') return 'text[]';
+  return cleaned;
+}
+
+/** Parse expected tables & columns from a space's `snapshot.json`. */
+export function parseExpectedCatalogFromSnapshot(snapshotRaw: string): ExpectedSpaceCatalog {
+  const parsed = JSON.parse(snapshotRaw) as {
+    tables?: Record<string, { columns?: Record<string, { type?: string; notNull?: boolean }> }>;
+  };
+  const tables = new Map<
+    string,
+    Map<string, { readonly typeNorm: string; readonly notNull: boolean }>
+  >();
+  for (const [tableName, spec] of Object.entries(parsed.tables ?? {})) {
+    const cols = new Map<string, { readonly typeNorm: string; readonly notNull: boolean }>();
+    for (const [colName, colSpec] of Object.entries(spec.columns ?? {})) {
+      cols.set(colName, {
+        typeNorm: normalizePgTypeName(colSpec.type ?? 'text'),
+        notNull: Boolean(colSpec.notNull),
+      });
+    }
+    tables.set(tableName, cols);
+  }
+  return tables;
+}
+
+/** Parse expected tables & columns from canonical `CREATE TABLE` SQL DDL. */
+export function parseExpectedCatalogFromDdl(ddlSql: string): ExpectedSpaceCatalog {
+  const tables = new Map<
+    string,
+    Map<string, { readonly typeNorm: string; readonly notNull: boolean }>
+  >();
+  for (const stmt of splitPostgresSql(ddlSql)) {
+    const match =
+      /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"?[a-zA-Z_][a-zA-Z0-9_]*"?\.)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s*\(([\s\S]+)\)\s*$/i
+        .exec(stmt.trim());
+    if (!match) continue;
+    const cols = new Map<string, { readonly typeNorm: string; readonly notNull: boolean }>();
+    for (const part of splitTopLevelComma(match[2])) {
+      const trimmed = part.trim();
+      if (!trimmed || /^(?:CONSTRAINT|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY|CHECK)\b/i.test(trimmed)) {
+        continue;
+      }
+      const colMatch =
+        /^"?([a-zA-Z_][a-zA-Z0-9_]*)"?\s+([a-zA-Z_][a-zA-Z0-9_\s(),\[\]]*?)(?:\s+(?:PRIMARY\s+KEY|NOT\s+NULL|NULL|DEFAULT|UNIQUE|REFERENCES|CHECK|CONSTRAINT)\b|$)/i
+          .exec(trimmed);
+      if (!colMatch) continue;
+      cols.set(colMatch[1], {
+        typeNorm: normalizePgTypeName(colMatch[2].trim()),
+        notNull: /\bNOT\s+NULL\b/i.test(trimmed) || /\bPRIMARY\s+KEY\b/i.test(trimmed),
+      });
+    }
+    tables.set(match[1], cols);
+  }
+  return tables;
+}
+
+function splitTopLevelComma(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inSingle = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "'" && text[i - 1] !== '\\') inSingle = !inSingle;
+    else if (!inSingle) {
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === ',' && depth === 0) {
+        parts.push(text.slice(start, i));
+        start = i + 1;
+      }
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/** Build a concrete `matchesCatalog` callback for `createPostgresMigrationStore`. */
+export function buildMatchesCatalogCallback(
+  expectedBySpace: ReadonlyMap<string, ExpectedSpaceCatalog>,
+): (namespace: string, catalogRows: readonly Record<string, unknown>[]) => boolean {
+  return (namespace: string, catalogRows: readonly Record<string, unknown>[]): boolean => {
+    const expected = expectedBySpace.get(namespace);
+    if (!expected) return true;
+
+    const liveTables = new Map<string, Map<string, { typeNorm: string; notNull: boolean }>>();
+    for (const row of catalogRows) {
+      const rel = row.rel == null ? undefined : String(row.rel);
+      const col = row.col == null ? undefined : String(row.col);
+      if (!rel || INTERNAL_TABLES.has(rel)) continue;
+      let cols = liveTables.get(rel);
+      if (!cols) {
+        cols = new Map();
+        liveTables.set(rel, cols);
+      }
+      if (col) {
+        cols.set(col, {
+          typeNorm: normalizePgTypeName(String(row.typ ?? '')),
+          notNull: Boolean(row.not_null),
+        });
+      }
+    }
+
+    if (liveTables.size !== expected.size) return false;
+    for (const [tableName, expectedCols] of expected.entries()) {
+      const liveCols = liveTables.get(tableName);
+      if (!liveCols || liveCols.size !== expectedCols.size) return false;
+      for (const [colName, expectedCol] of expectedCols.entries()) {
+        const liveCol = liveCols.get(colName);
+        if (!liveCol) return false;
+        if (liveCol.typeNorm !== expectedCol.typeNorm || liveCol.notNull !== expectedCol.notNull) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+}
+
+async function readTextIfExists(path: string): Promise<string | undefined> {
+  try {
+    return await Deno.readTextFile(path);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return undefined;
+    throw error;
+  }
+}
+
+/** Discover and load all workspace spaces under `database/postgres/spaces/`. */
+export async function loadWorkspaceSpaces(
+  workspaceDir: string,
+  options: { readonly includePluginSpaces?: readonly string[] } = {},
+): Promise<readonly LoadedWorkspaceSpace[]> {
+  const spacesRoot = join(resolve(workspaceDir), 'spaces');
+  const loaded: LoadedWorkspaceSpace[] = [];
+  const seen = new Set<string>();
+
+  const dirs: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(spacesRoot)) {
+      if (entry.isDirectory) dirs.push(entry.name);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  dirs.sort();
+
+  for (const dirName of dirs) {
+    const dir = join(spacesRoot, dirName);
+    const spaceSource = (await readTextIfExists(join(dir, 'space.ts'))) ??
+      (await readTextIfExists(join(dir, 'space.generated.ts')));
+    const migrationsSource = await readTextIfExists(join(dir, 'migrations.generated.ts'));
+    const snapshotRaw = await readTextIfExists(join(dir, 'snapshot.json'));
+
+    const id = (spaceSource
+      ? /defineDbSpace\s*\(\s*['"]([a-zA-Z_][a-zA-Z0-9_]*)['"]/.exec(spaceSource)?.[1]
+      : undefined) ?? dirName;
+    const dependsOn: string[] = [];
+    const depsMatch = spaceSource ? /dependsOn\s*:\s*\[([^\]]*)\]/s.exec(spaceSource) : null;
+    if (depsMatch) {
+      for (const m of depsMatch[1].matchAll(/['"`]([A-Za-z0-9_]+)['"`]/g)) {
+        dependsOn.push(m[1]);
+      }
+    }
+    const migrations = migrationsSource ? parseMigrationsModule(migrationsSource) : [];
+    const expectedCatalog = snapshotRaw
+      ? parseExpectedCatalogFromSnapshot(snapshotRaw)
+      : migrations.length > 0
+      ? parseExpectedCatalogFromDdl(
+        migrations.map((m) =>
+          m.sql
+        ).join('\n'),
+      )
+      : undefined;
+
+    loaded.push({
+      dir,
+      expectedCatalog,
+      space: { id, namespace: id, dialect: 'postgres', dependsOn, extensions: [], migrations },
+    });
+    seen.add(id);
+  }
+
+  for (const pluginSpaceId of options.includePluginSpaces ?? []) {
+    if (seen.has(pluginSpaceId)) continue;
+    const spec = findPluginAdoptSpace(pluginSpaceId);
+    if (!spec) continue;
+    const digest = await migrationDigest(spec.initSql);
+    loaded.push({
+      dir: workspaceDir,
+      expectedCatalog: parseExpectedCatalogFromDdl(spec.initSql),
+      space: {
+        id: spec.spaceId,
+        namespace: spec.spaceId,
+        dialect: 'postgres',
+        dependsOn: [],
+        extensions: [],
+        migrations: [{ id: '0001_init', sql: spec.initSql, digest }],
+      },
+    });
+    seen.add(pluginSpaceId);
+  }
+
+  return loaded;
+}

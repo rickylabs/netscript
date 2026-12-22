@@ -2,7 +2,7 @@ import { AGENT_HOSTS } from '../agent/init/init-agent-input.ts';
 import { Command } from '@cliffy/command';
 import type { CliffyCommand } from '../../../kernel/presentation/command-types.ts';
 import { CACHE_BACKEND_CHOICES } from '../../../kernel/domain/cache-backend.ts';
-import { DB_ENGINE_CHOICES } from '../../../kernel/domain/db-engine.ts';
+import { DB_DRIVERS, DB_ENGINE_CHOICES } from '../../../kernel/domain/db-engine.ts';
 import { EDITOR_CHOICES } from '../../../kernel/domain/scaffold/workspace-config.ts';
 import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 import {
@@ -33,6 +33,10 @@ export function createInitCommand(
     .arguments('[name:string]')
     .option('--app-name <name:string>', 'Frontend application name (kebab-case)')
     .option('--db <engine:string>', `Database engine (${DB_ENGINE_CHOICES.join(' | ')})`)
+    .option(
+      '--database-driver <driver:string>',
+      `Database driver (${DB_DRIVERS.join(' | ')}; drizzle supports postgres)`,
+    )
     .option('--service [enabled:boolean]', 'Scaffold an example oRPC service')
     .option('--service-name <name:string>', 'Example service name')
     .option('--model-name <name:string>', 'Prisma model name for the scaffolded CRUD surface')

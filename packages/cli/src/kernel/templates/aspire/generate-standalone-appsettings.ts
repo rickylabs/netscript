@@ -8,7 +8,7 @@
 
 import { SCAFFOLD_DEFAULTS } from '../../constants/scaffold/scaffold-defaults.ts';
 import type { CacheBackendChoice } from '../../domain/cache-backend.ts';
-import type { DbEngineChoice } from '../../domain/db-engine.ts';
+import type { DatabaseDriver, DbEngineChoice } from '../../domain/db-engine.ts';
 import {
   buildCacheBlock,
   buildDatabaseBlock,
@@ -30,6 +30,8 @@ export interface StandaloneAppsettingsOptions {
   readonly name: string;
   /** Database engine to register. `'none'` leaves `Databases` empty. */
   readonly dbEngine?: DbEngineChoice;
+  /** Database driver family (`'prisma'` default; `'drizzle'` for PostgreSQL 18). */
+  readonly databaseDriver?: DatabaseDriver;
   /** Whether to register a shared cache resource. */
   readonly cache?: boolean;
   /** Shared cache backend to register. */
@@ -77,7 +79,7 @@ export function generateStandaloneAppsettings(options: StandaloneAppsettingsOpti
   const cacheEnabled = options.cache ?? SCAFFOLD_DEFAULTS.CACHE_ENABLED;
   const cacheBackend = options.cacheBackend ?? SCAFFOLD_DEFAULTS.CACHE_BACKEND;
 
-  const db = buildDatabaseBlock(dbEngine, options.name);
+  const db = buildDatabaseBlock(dbEngine, options.name, options.databaseDriver ?? 'prisma');
   const cache = cacheEnabled ? buildCacheBlock(cacheBackend) : undefined;
   const services: Record<string, unknown> = options.service
     ? {

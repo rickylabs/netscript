@@ -11,6 +11,12 @@ export type { PackageSourceMode } from './scaffold/scaffold-options.ts';
 /** Database engines that have scaffolded workspace support. */
 export type DbEngine = 'postgres' | 'mysql' | 'mssql' | 'sqlite';
 
+/** Database driver families supported by NetScript scaffolding. */
+export type DatabaseDriver = 'prisma' | 'drizzle';
+
+/** Ordered database driver choices accepted by scaffold commands. */
+export const DB_DRIVERS: readonly DatabaseDriver[] = ['prisma', 'drizzle'] as const;
+
 /** Database engine selection accepted by init, including the no-database option. */
 export type DbEngineChoice = DbEngine | 'none';
 
@@ -66,7 +72,9 @@ export interface DatabaseScaffoldOptions {
   readonly targetPath: string;
   /** Database engine to scaffold. */
   readonly engine: DbEngine;
-  /** Config key under `NetScript.Databases`; defaults to the engine name. */
+  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  readonly driver?: DatabaseDriver;
+  /** Config key under `NetScript.Databases`; defaults to the engine name (`main` for Drizzle). */
   readonly configKey?: string;
   /** Prisma domain model name to emit in the base schema. */
   readonly modelName?: string;
@@ -96,8 +104,10 @@ export interface DiscoveredDatabase {
   readonly configKey: string;
   /** Resolved CLI engine identifier. */
   readonly engine: DbEngine;
-  /** Configured provisioning mode (`Container`, `External`, or `File`). */
-  readonly mode?: 'Container' | 'External' | 'File';
+  /** Configured provisioning mode (`Container`, `External`, `File`, `Local`, or `Sync`). */
+  readonly mode?: 'Container' | 'External' | 'File' | 'Local' | 'Sync';
+  /** Detected or configured database driver family. */
+  readonly driver?: DatabaseDriver;
   /** Concrete database resource name. */
   readonly databaseName: string;
   /** Workspace directory relative to the project root. */
@@ -113,9 +123,16 @@ export type ResolvedTarget =
 
 /** Database operations supported by the CLI command family. */
 export type DbOperation =
+  | 'plan'
   | 'generate'
   | 'init'
   | 'migrate'
+  | 'push'
+  | 'check'
+  | 'adopt'
+  | 'pull'
+  | 'dto-emit'
+  | 'doctor'
   | 'seed'
   | 'studio'
   | 'introspect'

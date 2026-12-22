@@ -6,6 +6,7 @@ import type { FrameworkVerb } from './dispatch/dispatch-plugin-verb.ts';
 import { createPluginInstallCommand } from './install/install-plugin-command.ts';
 import { createDoctorPluginCommand } from './doctor/doctor-plugin-command.ts';
 import { createHostPluginCommand } from './host/host-plugin-command.ts';
+import { createPluginDbCommand } from './host/plugin-db-command.ts';
 import { createInfoPluginCommand } from './info/info-plugin-command.ts';
 import { createPluginListCommand } from './list/list-plugins-command.ts';
 import { createNewPluginCommand } from './new/new-plugin-command.ts';
@@ -126,6 +127,10 @@ export function createPluginCommand(
         sessions: dependencies.authSessionHttp,
         regenerateAspire: dependencies.authRegenerateAspire,
       }),
+    )
+    .command(
+      'db',
+      createPluginDbCommand({ cwd: dependencies.dbOperationDependencies.cwd }),
     );
 
   for (

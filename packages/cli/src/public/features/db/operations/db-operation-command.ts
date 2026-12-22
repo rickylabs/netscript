@@ -9,20 +9,38 @@ import { Command } from '@cliffy/command';
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { CliCommand } from '../../../../kernel/application/abstracts/cli-command.ts';
 import {
+  type DbExecutionMode,
   isOfflineDbOperation,
   selectDbOperationExecutor,
 } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import { DbWorkspaceResolver } from '../../../../kernel/adapters/database/workspace-resolver.ts';
+import type { DrizzleDbVerb } from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
 import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { DbOperation } from '../../../../kernel/domain/db-engine.ts';
+import { executeDrizzleCliVerb } from './drizzle-cli-runtime.ts';
 
 /** Common options for database operation commands. */
 export interface DbOperationCommandOptions {
   /** Database target: config key, database name, or `all`. */
   readonly db?: string;
 
+  /** Alias for `--db`. */
+  readonly target?: string;
+
   /** Project root directory. */
   readonly projectRoot?: string;
+
+  /** Execution routing mode (`auto`, `aspire`, or `direct`). */
+  readonly mode?: DbExecutionMode | string;
+
+  /** Explicit PostgreSQL URL override for direct Drizzle runs. */
+  readonly url?: string;
+
+  /** Emit a single machine-readable JSON document on stdout. */
+  readonly json?: boolean;
+
+  /** Studio tool override (`pgweb` default on Drizzle PG; `drizzle-studio` refused fail-closed). */
+  readonly tool?: string;
 
   /** Run directly in the database workspace without starting or contacting Aspire (`validate`/`generate` only). */
   readonly offline?: boolean;
@@ -54,7 +72,11 @@ export class DbOperationCommand extends CliCommand<CliffyCommand> {
       .name(this.operation)
       .description(this.descriptionText)
       .option('--db <target:string>', 'Database target (config key, database name, or "all")')
-      .option('--project-root <path:string>', 'Project root directory');
+      .option('--target <target:string>', 'Alias for --db')
+      .option('--project-root <path:string>', 'Project root directory')
+      .option('--mode <mode:string>', 'Execution routing mode (auto | aspire | direct)')
+      .option('--url <url:string>', 'Explicit database connection URL override')
+      .option('--json', 'Emit a single machine-readable JSON document', { default: false });
     if (isOfflineDbOperation(this.operation)) {
       command.option(
         '--offline',
@@ -78,6 +100,27 @@ export function createDbOperationCommand(
   return new DbOperationCommand(operation, description, dependencies).define();
 }
 
+const DRIZZLE_DIRECT_VERBS = new Set<DrizzleDbVerb>([
+  'plan',
+  'generate',
+  'migrate',
+  'push',
+  'check',
+  'status',
+  'seed',
+  'reset',
+  'pull',
+  'dto-emit',
+  'doctor',
+  'studio',
+]);
+
+function parseMode(raw: string | undefined): DbExecutionMode | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === 'auto' || raw === 'aspire' || raw === 'direct') return raw;
+  throw new Error(`--mode must be one of: auto, aspire, direct`);
+}
+
 /** Execute a database operation from CLI options. */
 export async function runDbOperation(
   operation: DbOperation,
@@ -85,12 +128,33 @@ export async function runDbOperation(
   dependencies: DbOperationCommandDependencies,
 ): Promise<number> {
   const projectRoot = resolve(options.projectRoot ?? dependencies.cwd());
+  const mode = parseMode(options.mode);
+  const targetArg = options.target ?? options.db;
   const fs = new DenoFileSystem();
   const resolver = new DbWorkspaceResolver(fs);
   const databases = await resolver.discoverDatabases(projectRoot);
-  const target = resolver.resolveTarget(databases, options.db);
+  const target = resolver.resolveTarget(databases, targetArg);
+
+  const selected = target.kind === 'single' ? target.database : target.databases[0];
+  if (
+    selected?.driver === 'drizzle' &&
+    mode !== 'aspire' &&
+    DRIZZLE_DIRECT_VERBS.has(operation as DrizzleDbVerb)
+  ) {
+    const res = await executeDrizzleCliVerb({
+      verb: operation as DrizzleDbVerb,
+      projectRoot,
+      target: selected.configKey,
+      tool: options.tool,
+      url: options.url,
+      json: options.json,
+    });
+    return res.exitCode;
+  }
+
   const executor = await selectDbOperationExecutor(projectRoot, fs, {
     offline: options.offline,
+    mode,
     operation,
   });
   return await executor.execute({

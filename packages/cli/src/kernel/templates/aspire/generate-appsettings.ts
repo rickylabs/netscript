@@ -13,7 +13,7 @@ import { PORT_RANGES } from '../../constants/port-ranges.ts'
 import { SCAFFOLD_DEFAULTS } from '../../constants/scaffold/scaffold-defaults.ts'
 import { deriveDefaultAppName } from '../../domain/scaffold/app-name.ts'
 import type { CacheBackendChoice } from '../../domain/cache-backend.ts'
-import type { DbEngineChoice } from '../../domain/db-engine.ts'
+import type { DatabaseDriver, DbEngineChoice } from '../../domain/db-engine.ts'
 
 const MSSQL_SA_PASSWORD = 'NetscriptE2e!Sql2026'
 
@@ -46,6 +46,8 @@ export interface AppsettingsOptions {
   readonly dashboardPort?: number
   /** Database engine to register. `'none'` omits the Databases block. */
   readonly dbEngine?: DbEngineChoice
+  /** Database driver family (`'prisma'` default; `'drizzle'` for PostgreSQL 18). */
+  readonly databaseDriver?: DatabaseDriver
   /** Whether to register a shared cache resource. */
   readonly cache?: boolean
   /** Shared cache backend to register. */
@@ -56,11 +58,15 @@ export interface AppsettingsOptions {
 
 /** JSON shape of a Databases entry. */
 export interface DatabaseBlock {
+  readonly Enabled?: boolean
   readonly Engine: 'Postgres' | 'Mysql' | 'Mssql' | 'Sqlite'
   readonly Mode?: 'Container' | 'External'
   readonly DatabaseName?: string
   readonly Persistent?: boolean
   readonly DataPath?: string
+  readonly AutoMigrate?: 'on-start' | 'watch' | 'explicit' | 'off'
+  readonly AutoSeed?: 'on-empty' | 'manual'
+  readonly RoleScoped?: boolean
 }
 
 interface ToolBlock {
@@ -140,6 +146,7 @@ export function deriveSqliteDbFileName(projectName: string): string {
 export function buildDatabaseBlock(
   engine: DbEngineChoice,
   projectName: string,
+  driver: DatabaseDriver = 'prisma',
 ): { readonly key: string; readonly block: DatabaseBlock } | undefined {
   if (engine === 'none') return undefined
   // Container engines use the kebab-safe name. SQLite is
@@ -149,6 +156,22 @@ export function buildDatabaseBlock(
   const sqliteDbFile = deriveSqliteDbFileName(projectName)
   switch (engine) {
     case 'postgres':
+      if (driver === 'drizzle') {
+        return {
+          key: 'main',
+          block: {
+            Enabled: true,
+            Engine: 'Postgres',
+            Mode: 'Container',
+            DatabaseName: kebabDbName,
+            Persistent: true,
+            DataPath: '.data/main',
+            AutoMigrate: 'on-start',
+            AutoSeed: 'on-empty',
+            RoleScoped: true,
+          },
+        }
+      }
       return {
         key: 'postgres',
         block: {
@@ -202,8 +225,9 @@ export function buildDatabaseBlock(
  */
 export function buildDefaultTools(
   primaryDatabase?: string,
+  driver: DatabaseDriver = 'prisma',
 ): Record<string, ToolBlock> {
-  if (!primaryDatabase) {
+  if (!primaryDatabase || driver === 'drizzle') {
     return {}
   }
 
@@ -275,10 +299,11 @@ export function generateAppsettings(options?: AppsettingsOptions): string {
   const appPort = options?.appPort
   const otelPort = options?.otelPort ?? PORT_RANGES.OTEL_COLLECTOR
   const dbEngine = options?.dbEngine ?? SCAFFOLD_DEFAULTS.DB_ENGINE
+  const databaseDriver = options?.databaseDriver ?? 'prisma'
   const cacheEnabled = options?.cache ?? SCAFFOLD_DEFAULTS.CACHE_ENABLED
   const cacheBackend = options?.cacheBackend ?? SCAFFOLD_DEFAULTS.CACHE_BACKEND
 
-  const db = buildDatabaseBlock(dbEngine, name)
+  const db = buildDatabaseBlock(dbEngine, name, databaseDriver)
   const cache = cacheEnabled ? buildCacheBlock(cacheBackend) : undefined
 
   const services: Record<string, unknown> = {}
@@ -322,7 +347,7 @@ export function generateAppsettings(options?: AppsettingsOptions): string {
           : {}),
       },
     },
-    Tools: buildDefaultTools(db?.key),
+    Tools: buildDefaultTools(db?.key, databaseDriver),
   })
 
   const parameters = db?.block.Engine === 'Mssql'

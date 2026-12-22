@@ -4913,6 +4913,7 @@
           "jsr:@std/path@1",
           "jsr:@std/semver@1",
           "jsr:@std/text@1",
+          "npm:drizzle-orm@1.0.0-rc.6",
           "npm:jsonc-parser@^3.3.1",
           "npm:zod@^4.6.7"
         ],

@@ -17,6 +17,7 @@ export async function renderDbWorkspace(
     projectName: plan.projectName,
     targetPath: plan.projectRoot,
     engine: plan.engine,
+    driver: plan.driver,
     configKey: plan.configKey,
     importMode: 'jsr',
     overwrite: plan.overwrite,

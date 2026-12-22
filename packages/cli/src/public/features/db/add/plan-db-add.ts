@@ -1,7 +1,8 @@
 import { join } from '@std/path';
+import { DbError } from '@netscript/database/contracts';
 
 import { DbEngineRegistry } from '../../../../kernel/application/registries/db-engine-registry.ts';
-import type { DbEngine } from '../../../../kernel/domain/db-engine.ts';
+import type { DatabaseDriver, DbEngine } from '../../../../kernel/domain/db-engine.ts';
 import { SCAFFOLD_FILES } from '../../../../kernel/constants/scaffold/scaffold-files.ts';
 import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
@@ -23,12 +24,17 @@ export async function planDbAdd(
 ): Promise<DbAddPlan> {
   const registry = dependencies.registry ?? new DbEngineRegistry();
   const engine = parseDbEngine(request.engine, registry);
+  const driver: DatabaseDriver = request.driver ?? 'prisma';
+  if (driver === 'drizzle' && engine !== 'postgres') {
+    throw new DbError('db.capability.unsupported', { target: engine });
+  }
   const provider = registry.get(engine);
-  const configKey = request.configKey ?? provider.engine;
+  const configKey = request.configKey ?? (driver === 'drizzle' ? 'main' : provider.engine);
   const projectName = await readProjectName(dependencies.fs, request.projectRoot);
 
   return {
     engine,
+    driver,
     configKey,
     projectName,
     projectRoot: request.projectRoot,

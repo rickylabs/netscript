@@ -1,6 +1,13 @@
+import { resolve } from '@std/path';
+import { DbError } from '@netscript/database/contracts';
 import { formatError } from '../../kernel/domain/errors.ts';
 import { CliExitError, RemoteError } from '../../kernel/domain/errors/cli-exit-error.ts';
+import {
+  DB_CLI_EXIT_CODES,
+  DbCliExitError,
+} from '../../kernel/domain/errors/db-cli-exit-codes.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../kernel/application/registries/template-registry.ts';
+import { outputError, outputText } from '../../kernel/presentation/output/default-output.ts';
 import { createPublicCli, type PublicCliCommand, type PublicCliHost } from './create-public-cli.ts';
 
 let cachedDefaultReservedPluginSubcommands: ReadonlySet<string> | undefined;
@@ -26,14 +33,70 @@ export async function runPublicCli(runtime: PublicCliRuntime): Promise<void> {
       normalizePluginItemArgs([...runtime.args], collectReservedPluginSubcommands(cli)),
     );
   } catch (error) {
+    const jsonRequested = runtime.args.includes('--json');
+    if (error instanceof DbCliExitError && error.silent) {
+      throw error;
+    }
     const exitError = error instanceof CliExitError
       ? error
+      : error instanceof DbError
+      ? new DbCliExitError(DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR, error.message, {
+        cause: error,
+        context: { code: error.code },
+        silent: jsonRequested,
+      })
       : new RemoteError(1, formatError(error), { cause: error });
+
+    if (jsonRequested && (runtime.args[0] === 'db' || runtime.args[0] === 'plugin')) {
+      outputText(
+        JSON.stringify({
+          ok: false,
+          kind: error instanceof DbError ? 'db_error' : 'usage_error',
+          ...(error instanceof DbError ? { code: error.code } : {}),
+          exitCode: exitError.exitCode,
+          message: exitError.message,
+        }),
+      );
+      throw new DbCliExitError(
+        exitError.exitCode as 0 | 1 | 2 | 3 | 4,
+        exitError.message,
+        { cause: exitError, silent: true },
+      );
+    }
+
     runtime.error(`Error: ${exitError.message}`);
     for (const [key, value] of Object.entries(exitError.context ?? {})) {
       runtime.error(`  ${key}: ${value}`);
     }
     throw exitError;
+  }
+}
+
+/**
+ * Execute the full public CLI from `bin/netscript.ts` with static `@std/path` resolution
+ * (ensuring JSR rewrites bare imports cleanly at publish time) and return the process exit code.
+ */
+export async function executePublicCliBinary(
+  args: readonly string[],
+  cwd: () => string,
+): Promise<number> {
+  try {
+    await runPublicCli({
+      args,
+      cwd,
+      resolvePath: (path) => resolve(cwd(), path ?? '.'),
+      error: outputError,
+    });
+    return 0;
+  } catch (error) {
+    if (error instanceof DbCliExitError) {
+      return error.exitCode;
+    }
+    if (error instanceof CliExitError) {
+      return error.exitCode;
+    }
+    outputError(`Error: ${formatError(error)}`);
+    return 1;
   }
 }
 

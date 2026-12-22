@@ -1,9 +1,16 @@
-import type { DatabaseScaffoldResult, DbEngine } from '../../kernel/domain/db-engine.ts';
+import type {
+  DatabaseDriver,
+  DatabaseScaffoldResult,
+  DbEngine,
+} from '../../kernel/domain/db-engine.ts';
 
 /** User request for adding one database workspace to a NetScript project. */
 export interface DbAddRequest {
   /** Raw engine name received from the command surface. */
   readonly engine: string;
+
+  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  readonly driver?: DatabaseDriver;
 
   /** Config key under `NetScript.Databases`; defaults to the engine name. */
   readonly configKey?: string;
@@ -19,6 +26,9 @@ export interface DbAddRequest {
 export interface DbAddPlan {
   /** Database engine identifier. */
   readonly engine: DbEngine;
+
+  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  readonly driver: DatabaseDriver;
 
   /** Config key under `NetScript.Databases`. */
   readonly configKey: string;

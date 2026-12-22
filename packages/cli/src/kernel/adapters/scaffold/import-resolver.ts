@@ -42,8 +42,40 @@ const PACKAGE_TO_JSR: Record<string, string> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_LOGGER_ORPC]: `${JSR_SPECIFIERS.logger}/orpc`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_TELEMETRY]: JSR_SPECIFIERS.telemetry,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE]: JSR_SPECIFIERS.database,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]: `${JSR_SPECIFIERS.database}/contracts`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES]: `${
+    JSR_SPECIFIERS.database
+  }/connection-strings/postgres`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_SCRIPTS]: `${JSR_SPECIFIERS.database}/scripts`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TESTING]: `${JSR_SPECIFIERS.database}/testing`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TRACING]: `${JSR_SPECIFIERS.database}/tracing`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]: JSR_SPECIFIERS['database-drizzle'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]: `${
+    JSR_SPECIFIERS['database-drizzle']
+  }/control-plane`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
+    JSR_SPECIFIERS['database-drizzle-postgres'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/migrations`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/extensions`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/rls`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/realtime`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EFFECT]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/effect`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_TESTING]: `${
+    JSR_SPECIFIERS['database-drizzle-postgres']
+  }/testing`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE]: JSR_SPECIFIERS['plugin-auth-core'],
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE_CONFIG]: `${
     JSR_SPECIFIERS['plugin-auth-core']
@@ -152,8 +184,31 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_LOGGER_ORPC]: 'packages/logger/orpc.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_TELEMETRY]: 'packages/telemetry/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE]: 'packages/database/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONTRACTS]: 'packages/database/src/contracts/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_CONNECTION_STRINGS_POSTGRES]:
+    'packages/database/connection-strings/postgres.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_SCRIPTS]: 'packages/database/scripts/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TESTING]: 'packages/database/testing/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_TRACING]: 'packages/database/prisma-tracing.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE]: 'packages/database-drizzle/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_MIGRATIONS]:
+    'packages/database-drizzle/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_CONTROL_PLANE]:
+    'packages/database-drizzle/src/control-plane/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
+    'packages/database-drizzle-postgres/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_MIGRATIONS]:
+    'packages/database-drizzle-postgres/src/migrations/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EXTENSIONS]:
+    'packages/database-drizzle-postgres/src/extensions/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_RLS]:
+    'packages/database-drizzle-postgres/src/rls/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_REALTIME]:
+    'packages/database-drizzle-postgres/src/realtime/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_EFFECT]:
+    'packages/database-drizzle-postgres/src/effect/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES_TESTING]:
+    'packages/database-drizzle-postgres/src/testing/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE]: 'packages/plugin-auth-core/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_PLUGIN_AUTH_CORE_CONFIG]:
     'packages/plugin-auth-core/src/config/mod.ts',
