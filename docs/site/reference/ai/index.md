@@ -107,7 +107,8 @@ everything.
 | Model identity | `ModelId`, `ModelDescriptor`, `ModelCapabilities`, `ModelSelector`, `ModelRef`, `ModelHandle` |
 | Agent stream chunks | `AgentChunk`, `AgentChunkType`, `TextChunk`, `ReasoningChunk`, `ToolCallChunk`, `ToolResultChunk`, `A2uiMessageChunk`, `A2uiStreamStatusChunk`, `McpAppResourceChunk`, `MessageChunk`, `UsageChunk`, `ErrorChunk`, `DoneChunk` |
 | Tools | `ToolDescriptor`, `ToolParameters`, `ToolCall`, `ToolResult`, `ToolCallState`, `ToolResultState`, `ToolInputIssue`, `JsonSchema`, `RenderUiToolDescriptor`, `RenderUiResult`, `UiResource` |
-| Usage | `Usage`, `UsageCostBreakdown`, `PromptTokensDetails`, `CompletionTokensDetails`, `ProviderUsageDetails` |
+| Generation options | `GenerationOptions`, `ReasoningEffort`, `PromptCacheRetention`, `PromptCacheOptions` |
+| Usage | `Usage`, `BilledUsage`, `UsageCostBreakdown`, `PromptTokensDetails`, `CompletionTokensDetails`, `ProviderUsageDetails` |
 | Request context | `RequestContext` — opaque, request-local app state a run carries. Reaches middleware and tool handlers; never a provider wire request. |
 | Errors | `AiError`, `AiNotConfiguredError`, `InvalidModelRefError`, `ModelProviderNotFoundError`, `ToolNotFoundError`, `ToolInputValidationError` |
 
@@ -120,9 +121,9 @@ model, embedding and vision registries. Primary surface:
 | --- | --- |
 | Model registry | `registerModelProvider`, `getModelProvider`, `getModel`, `parseModelRef`, `listModelProviders`, `isModelProviderRegistered`, `resetModelRegistry`, `ModelProviderPort`, `ModelProviderFactory`, `ModelProviderConfig` |
 | Embedding / vision registries | `registerEmbeddingProvider`, `getEmbeddingProvider`, `listEmbeddingProviders`, `isEmbeddingProviderRegistered`, `resetEmbeddingRegistry`, `registerVisionProvider`, `getVisionProvider`, `listVisionProviders`, `isVisionProviderRegistered`, `resetVisionRegistry` |
-| Chat | `ChatClientPort`, `ChatModelProviderPort`, `ChatClientRequest` (incl. the provider-invisible `context`), `ChatClientCallOptions`, `ChatClientEvent`, `ChatTextEvent`, `ChatToolCallEvent`, `ChatFinishEvent`, `ChatErrorEvent`, `ChatFinishReason` |
+| Chat | `ChatClientPort`, `ChatModelProviderPort`, `ChatClientRequest` (incl. `threadId` and provider-invisible `context`), `ChatClientCallOptions`, `ChatClientEvent`, `ChatTextEvent`, `ChatToolCallEvent`, `ChatFinishEvent`, `ChatErrorEvent`, `ChatFinishReason` |
 | Embeddings / vision | `EmbeddingProviderPort`, `EmbeddingCallOptions`, `EmbeddingResponse`, `VisionProviderPort`, `VisionCallOptions`, `VisionResponse` |
-| Agent | `AgentLoopPort`, `AgentLoopInput` (incl. the provider-invisible `context`), `AgentLoopOptions`, `AgentMemoryPort`, `MemoryRecord`, `RecallQuery`, `RecallResult` |
+| Agent | `AgentLoopPort`, `AgentLoopInput` (incl. `threadId` and provider-invisible `context`), `AgentLoopOptions`, `AgentMemoryPort`, `MemoryRecord`, `RecallQuery`, `RecallResult` |
 | Tools / skills / telemetry | `ToolRegistryPort`, `ToolHandler`, `ToolInvocationOptions`, `SkillLoaderPort`, `SkillDescriptor`, `TelemetryPort`, `TelemetrySpan`, `TelemetryAttributes`, `TelemetryAttributeValue` |
 | MCP | `McpTransportPort`, `McpTransportKind`, `McpConnectorConfig`, `McpClientConnection`, `McpConnectOptions`, `McpConnectionState`, `McpAuthConfig`, `McpAuthMode`, `McpToolRegistry`, `McpToolDescriptor`, `McpToolResult` |
 | Retrieval | `RetrieverPort`, `RetrievalResult`, `CitationProvenance`, `CitationSpan`, `RetrievalMatchKind`, `RETRIEVAL_MATCH_KINDS` |
@@ -188,7 +189,7 @@ one wire divergence being reasoning: OpenRouter expects a top-level `reasoning: 
 | `OPENROUTER_API_KEY_ENV` | const | `"OPENROUTER_API_KEY"` — the env var read when `apiKey` is omitted. |
 | `openRouterReasoningModelOptions` | function | Pure normalizer: `ReasoningEffort` → `{ reasoning: { effort } }` (or `undefined`). |
 | `OpenRouterModelProviderConfig` | interface | Provider configuration (below). |
-| `ReasoningEffort` | type alias | `"off" \| "low" \| "medium" \| "high"`. |
+| `ReasoningEffort` | type alias | `"off" \| "minimal" \| "low" \| "medium" \| "high" \| "xhigh" \| "max"`. |
 
 | Config field | Type | Default |
 | --- | --- | --- |

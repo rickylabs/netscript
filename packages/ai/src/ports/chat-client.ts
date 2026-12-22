@@ -55,6 +55,13 @@ export interface ChatClientRequest {
    */
   readonly options?: GenerationOptions;
   /**
+   * Stable conversation/thread identifier forwarded to `@tanstack/ai` 1.x for
+   * AG-UI event correlation and automatic prompt-cache key locality. When
+   * omitted (or empty), the adapter generates a fresh opaque UUID per turn.
+   * Never derived from {@linkcode ChatClientRequest.context}.
+   */
+  readonly threadId?: string;
+  /**
    * Request-local application state for this turn. **Never reaches the model.**
    *
    * This is the exact inverse of {@linkcode ChatClientRequest.options}: that

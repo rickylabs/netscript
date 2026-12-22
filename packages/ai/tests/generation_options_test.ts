@@ -17,6 +17,7 @@ import type { ChatClientEvent } from '../src/ports/chat-client.ts';
 import type { AgentChunk } from '../src/contracts/chunk.ts';
 import {
   anthropicGenerationModelOptions,
+  anthropicReasoningOption,
   validateAnthropicModelOptions,
 } from '../src/adapters/anthropic.adapter.ts';
 import {
@@ -45,22 +46,18 @@ async function collect(iterable: AsyncIterable<AgentChunk>): Promise<AgentChunk[
 
 // --- Anthropic mapping -------------------------------------------------------
 
-Deno.test('anthropic: effort tier maps to output_config.effort (never deprecated budget_tokens)', () => {
-  assertEquals(anthropicGenerationModelOptions({ reasoningEffort: 'high' }), {
-    output_config: { effort: 'high' },
-  });
-  assertEquals(anthropicGenerationModelOptions({ reasoningEffort: 'low' }), {
-    output_config: { effort: 'low' },
-  });
-});
-
-Deno.test('anthropic: off disables extended thinking; max tokens maps to max_tokens', () => {
-  assertEquals(anthropicGenerationModelOptions({ reasoningEffort: 'off' }), {
-    thinking: { type: 'disabled' },
-  });
+Deno.test('anthropic: effort tier maps to top-level chat({ reasoning }) and maxOutputTokens maps to max_tokens', () => {
+  assertEquals(anthropicReasoningOption({ reasoningEffort: 'high' }, 'claude-sonnet-5-5'), 'high');
+  assertEquals(anthropicReasoningOption({ reasoningEffort: 'xhigh' }, 'claude-opus-5-5'), 'xhigh');
+  assertEquals(anthropicReasoningOption({ reasoningEffort: 'off' }, 'claude-sonnet-5-5'), 'off');
+  assertEquals(
+    anthropicReasoningOption({ reasoningEffort: 'high' }, 'claude-future-test'),
+    undefined,
+  );
+  assertEquals(anthropicGenerationModelOptions({ reasoningEffort: 'high' }), undefined);
   assertEquals(
     anthropicGenerationModelOptions({ reasoningEffort: 'medium', maxOutputTokens: 2_048 }),
-    { output_config: { effort: 'medium' }, max_tokens: 2_048 },
+    { max_tokens: 2_048 },
   );
   assertEquals(anthropicGenerationModelOptions({}), undefined);
 });
@@ -164,9 +161,9 @@ Deno.test('per-call modelOptions: exact provider request shapes pass through', (
     resolveModelOptions(
       { name: 'anthropic', kind: 'text', validateModelOptions: validateAnthropicModelOptions },
       request,
-      { modelOptions: { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } } },
+      { modelOptions: { max_tokens: 4_096, tool_choice: { type: 'auto' } } },
     ),
-    { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } },
+    { max_tokens: 4_096, tool_choice: { type: 'auto' } },
   );
   assertEquals(
     resolveModelOptions(
@@ -203,18 +200,26 @@ Deno.test('per-call modelOptions override static options; omission is unchanged'
   assertEquals(resolveModelOptions({ name: 'ollama', kind: 'text' }, request), undefined);
 });
 
-Deno.test('anthropic rejects deprecated enabled + budget_tokens with typed 400 error', () => {
-  const error = assertThrows(
-    () =>
-      resolveModelOptions(
-        { name: 'anthropic', kind: 'text', validateModelOptions: validateAnthropicModelOptions },
-        { messages: [] },
-        { modelOptions: { thinking: { type: 'enabled', budget_tokens: 2_048 } } },
-      ),
-    InvalidModelOptionsError,
-  );
-  assertEquals(error.provider, 'anthropic');
-  assertEquals(error.statusCode, 400);
+Deno.test('anthropic rejects dropped thinking and output_config modelOptions with typed 400 error', () => {
+  for (
+    const modelOptions of [
+      { thinking: { type: 'enabled', budget_tokens: 2_048 } },
+      { thinking: { type: 'adaptive' } },
+      { output_config: { effort: 'high' } },
+    ]
+  ) {
+    const error = assertThrows(
+      () =>
+        resolveModelOptions(
+          { name: 'anthropic', kind: 'text', validateModelOptions: validateAnthropicModelOptions },
+          { messages: [] },
+          { modelOptions },
+        ),
+      InvalidModelOptionsError,
+    );
+    assertEquals(error.provider, 'anthropic');
+    assertEquals(error.statusCode, 400);
+  }
 });
 
 // --- Reasoning chunk through the loop ----------------------------------------
@@ -255,8 +260,8 @@ Deno.test('probe: eis-chat per-message effort picker threads through shipped ada
 
   // The same neutral options render natively per shipped provider.
   const perMessage = pickEffort('high');
+  assertEquals(anthropicReasoningOption(perMessage, 'claude-sonnet-5-5'), 'high');
   assertEquals(anthropicGenerationModelOptions(perMessage), {
-    output_config: { effort: 'high' },
     max_tokens: 1_024,
   });
   assertEquals(openAiCompatibleGenerationModelOptions(perMessage), {

@@ -28,8 +28,10 @@ import type {
   AnyTool,
   ChatMiddleware,
   ContentPart as TanstackContentPart,
+  FetchWrapper,
   JSONSchema as TanstackJsonSchema,
   ModelMessage,
+  ReasoningOption,
   SpecTokenUsage,
   StreamChunk,
   TokenUsage as TanstackTokenUsage,
@@ -99,6 +101,23 @@ export interface ChatClientMeta {
   readonly mapModelOptions?: (
     options: GenerationOptions,
   ) => Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Provider-native mapper for `@tanstack/ai` 1.x's top-level `chat({ reasoning })`
+   * option. Adapters whose upstream TanStack adapter consumes `options.reasoning`
+   * natively (such as Anthropic) supply this instead of writing `thinking` or
+   * `output_config` into `modelOptions`.
+   */
+  readonly mapReasoning?: (
+    options: GenerationOptions,
+  ) => ReasoningOption | undefined;
+  /**
+   * Optional per-turn fetch wrapper forwarded to `@tanstack/ai` 1.x's
+   * `chat({ wrapFetch })` seam (for example, forwarding reasoning overrides for
+   * day-0 additive model IDs outside the bundled upstream reasoning table).
+   */
+  readonly createWrapFetch?: (
+    request: ChatClientRequest,
+  ) => FetchWrapper | undefined;
   /** Validate provider-native per-call options before starting transport IO. */
   readonly validateModelOptions?: (
     options: Readonly<Record<string, unknown>>,
@@ -205,11 +224,27 @@ export function toTanstackChatClient(
         const resolvedAdapter = typeof adapter === 'function'
           ? adapter(options?.connection)
           : adapter;
+        const threadId = request.threadId !== undefined && request.threadId.trim().length > 0
+          ? request.threadId
+          : crypto.randomUUID();
+        const reasoning = request.options !== undefined
+          ? meta.mapReasoning?.(request.options)
+          : undefined;
+        const wrapFetch = meta.createWrapFetch?.(request);
         const streamed = chat({
           adapter: resolvedAdapter,
           messages,
           systemPrompts,
           tools,
+          // `@tanstack/ai` 1.x requires a non-empty AG-UI threadId per `chat()` call.
+          // Reuse caller-supplied `request.threadId` for prompt-cache locality, or
+          // mint a fresh opaque UUID so `request.context` never reaches the wire.
+          threadId,
+          ...(reasoning !== undefined ? { reasoning } : {}),
+          ...(request.options?.promptCache !== undefined
+            ? { promptCache: request.options.promptCache }
+            : {}),
+          ...(wrapFetch !== undefined ? { wrapFetch } : {}),
           abortController: controller,
           // This port owns one model turn; the NetScript agent loop executes
           // tools and supplies their results in the next call. TanStack's
@@ -292,7 +327,7 @@ function translateChunk(
     }
     case EventType.TOOL_CALL_START: {
       pending.set(chunk.toolCallId, {
-        name: chunk.toolCallName ?? chunk.toolName ?? '',
+        name: chunk.toolCallName ?? '',
         args: '',
       });
       return null;

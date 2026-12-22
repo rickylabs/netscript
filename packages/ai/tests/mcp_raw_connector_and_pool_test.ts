@@ -645,6 +645,16 @@ Deno.test('raw HTTP, TanStack HTTP, and TanStack stdio MCP connectors report @ne
             },
           });
           await Deno.stdout.write(encoder.encode(reply + '\\n'));
+        } else if (msg.id !== undefined) {
+          // JSON-RPC 2.0 servers must answer unknown request methods (such as MCP
+          // 2026-07-28 server/discover probes) with -32601 so auto-negotiation
+          // falls back to initialize immediately instead of timing out.
+          const reply = JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            error: { code: -32601, message: 'Method not found' },
+          });
+          await Deno.stdout.write(encoder.encode(reply + '\\n'));
         }
       }
     }

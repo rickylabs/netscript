@@ -83,6 +83,7 @@ import { searchDocs } from '../../../lib/tools/search-docs.ts';
 const source = chat({
   adapter: anthropicText('claude-sonnet-4-5'),
   messages,
+  threadId: sessionId,
   systemPrompts: ['You are a helpful assistant. Use searchDocs for product questions.'],
   tools: [searchDocs],
 });

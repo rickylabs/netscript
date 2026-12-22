@@ -119,6 +119,9 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
     let sawUsage = false;
     const working: Message[] = [...input.messages];
     const modelId = resolveModelId(input.model);
+    const threadId = input.threadId !== undefined && input.threadId.trim().length > 0
+      ? input.threadId
+      : crypto.randomUUID();
     const runSpan = telemetry.startSpan('gen_ai.chat', {
       'gen_ai.provider.name': provider.id,
       'gen_ai.request.model': modelId,
@@ -164,6 +167,7 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
                 system: input.system,
                 tools: input.tools,
                 options: input.options,
+                threadId,
                 context: input.context,
               },
               { signal },

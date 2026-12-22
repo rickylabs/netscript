@@ -60,6 +60,7 @@ export const handler = {
     const source = chat({
       adapter,
       messages,
+      threadId: sessionId,
       systemPrompts: ['You are a helpful assistant.'],
     });
 

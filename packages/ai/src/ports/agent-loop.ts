@@ -37,6 +37,13 @@ export interface AgentLoopInput {
    */
   readonly options?: GenerationOptions;
   /**
+   * Stable conversation/thread identifier reused across every step of this run
+   * (and across turns when supplied by the caller) for AG-UI correlation and
+   * automatic prompt-cache locality. When omitted, the loop mints one opaque
+   * UUID for the run. Never derived from {@linkcode AgentLoopInput.context}.
+   */
+  readonly threadId?: string;
+  /**
    * Request-local application state for this run. **Never reaches the model.**
    *
    * The loop threads it into every

@@ -322,3 +322,45 @@ Deno.test('tokenBudgetHistory: tiny budgets preserve system framing even when it
 
   assertEquals(tokenBudgetHistory({ budget: 1 }).apply(history), [system]);
 });
+
+Deno.test('agent loop: reuses one stable threadId across every step of a run', async () => {
+  const provider = createFakeChatModelProvider(MODEL, [
+    [
+      { type: 'tool-call', toolCall: { id: 'c1', name: 'echo', arguments: '{}' } },
+      { type: 'finish', finishReason: 'tool-calls' },
+    ],
+    [
+      { type: 'text', delta: 'done' },
+      { type: 'finish', finishReason: 'stop' },
+    ],
+  ]);
+  const tools = createInMemoryToolRegistry();
+  tools.register(
+    { name: 'echo', description: 'echo', parameters: { type: 'object' } },
+    (call) => ({ toolCallId: call.id, content: 'ok', state: 'complete' }),
+  );
+  const loop = createAgentLoop({ modelProvider: provider, tools });
+
+  // Explicit caller threadId propagates identically to every step.
+  await collect(loop.run({ ...userInput('hi'), threadId: 'conv-123' }));
+  assertEquals(provider.requests.length, 2);
+  assertEquals(provider.requests.map((req) => req.threadId), ['conv-123', 'conv-123']);
+
+  // Omitted threadId mints one shared non-empty UUID across all steps of the run.
+  const autoProvider = createFakeChatModelProvider(MODEL, [
+    [
+      { type: 'tool-call', toolCall: { id: 'c2', name: 'echo', arguments: '{}' } },
+      { type: 'finish', finishReason: 'tool-calls' },
+    ],
+    [
+      { type: 'text', delta: 'done' },
+      { type: 'finish', finishReason: 'stop' },
+    ],
+  ]);
+  const autoLoop = createAgentLoop({ modelProvider: autoProvider, tools });
+  await collect(autoLoop.run(userInput('hi again')));
+  assertEquals(autoProvider.requests.length, 2);
+  const generated = autoProvider.requests[0]?.threadId;
+  assert(typeof generated === 'string' && generated.length > 0);
+  assertEquals(autoProvider.requests[1]?.threadId, generated);
+});

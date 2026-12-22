@@ -94,6 +94,33 @@ checks, and index deletes:
 2. Run `await db.<collection>.updateMany({})` to rebuild v4 primary and secondary indexes from the
    stored documents.
 
+## AI stack and TanStack AI 1.x
+
+[`@netscript/ai`](/reference/ai/) and [`@netscript/fresh/ai`](/reference/fresh/) now use the
+`@tanstack/ai` 1.x family (`@tanstack/ai@1.15.0`, `@tanstack/ai-anthropic@1.4.1`,
+`@tanstack/ai-client@1.6.0`, `@tanstack/ai-mcp@1.5.0`, `@tanstack/ai-openai@1.5.0`, and
+`@tanstack/ai-preact@1.3.0`).
+
+- **Required `threadId` on direct `chat()` calls:** pass a non-empty `threadId` (such as the
+  conversation or session ID) to every direct `@tanstack/ai` `chat({ adapter, messages, threadId })`
+  call. Through `@netscript/ai`, pass optional `threadId` on `AgentLoopInput` or
+  `ChatClientRequest` to reuse one prompt-cache key across turns; omitting it generates one opaque
+  UUID per agent run or single turn.
+- **Top-level reasoning and prompt caching:** `@tanstack/ai-anthropic` 1.x drops `thinking` and
+  `output_config` from `modelOptions`. Set `options.reasoningEffort` (`'off'`, `'minimal'`, `'low'`,
+  `'medium'`, `'high'`, `'xhigh'`, or `'max'`) on `GenerationOptions` (or `chat({ reasoning })`
+  directly); passing `thinking` or `output_config` inside Anthropic `modelOptions` or
+  `providerOptions` now throws `InvalidModelOptionsError` before transport IO. Set
+  `options.promptCache` (`'none'`, `'short'`, `'long'`, or `{ retention, key }`) to control
+  automatic prompt caching (default `'short'`).
+- **Stream chunk and usage updates:** `ToolCallStartEvent` exposes `toolCallName` only (the
+  `toolName` alias was removed). `TokenUsage` replaces `durationSeconds` and `unitsBilled` with
+  `billed: { quantity, unit }`. `StreamProcessor` copies paired `tool-result.metadata` onto the
+  matching `tool-call` part as `resultMetadata` during snapshot replay.
+- **MCP auto-negotiation:** `@tanstack/ai-mcp` 1.x probes `server/discover` before falling back to
+  `initialize`. Ensure custom stdio or HTTP JSON-RPC MCP servers reply with error `-32601` (Method
+  not found) for unsupported request methods instead of leaving the request unanswered.
+
 ## Database migration status
 
 [RFC 0019](https://github.com/rickylabs/netscript/blob/next/rfcs/0019-drizzle-v1-database-architecture.md)

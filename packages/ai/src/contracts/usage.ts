@@ -16,6 +16,8 @@ export interface PromptTokensDetails {
   readonly cachedTokens?: number;
   /** Tokens written to cache. */
   readonly cacheWriteTokens?: number;
+  /** Tokens written to the 1-hour cache tier, when reported separately. */
+  readonly cacheWrite1hTokens?: number;
   /** Audio input tokens. */
   readonly audioTokens?: number;
   /** Image input tokens. */
@@ -48,6 +50,14 @@ export interface UsageCostBreakdown {
   readonly upstreamOutputCost?: number;
 }
 
+/** Non-token billed quantity (e.g. seconds of audio/video or opaque units). */
+export interface BilledUsage {
+  /** Priced quantity billed by the provider. */
+  readonly quantity: number;
+  /** Unit of measure for `quantity` (e.g. `'seconds'`, `'units'`, `'images'`). */
+  readonly unit: string;
+}
+
 /**
  * Open, serializable bag for provider-specific usage fields not covered by the
  * canonical shape. Constrained to non-nullish values so `Usage` stays
@@ -72,6 +82,8 @@ export interface Usage {
   readonly promptTokensDetails?: PromptTokensDetails;
   /** Per-category completion token breakdown. */
   readonly completionTokensDetails?: CompletionTokensDetails;
+  /** Primary non-token billed quantity, when reported by the provider. */
+  readonly billed?: BilledUsage;
   /** Provider-reported cost for the request, when available. */
   readonly cost?: number;
   /** Provider-reported cost breakdown, when available. */

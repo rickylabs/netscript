@@ -59,6 +59,7 @@ const adapter = anthropicText('claude-sonnet-4-5');
 const source = chat({
   adapter,
   messages: [{ role: 'user', content: 'Hello!' }],
+  threadId: 'demo-1',
   systemPrompts: ['You are a helpful assistant.'],
 });
 // `source` is an AsyncIterable of TanStack stream chunks.
@@ -117,6 +118,7 @@ export const handler = {
     const source = chat({
       adapter: anthropicText('claude-sonnet-4-5'),
       messages,
+      threadId: sessionId,
       systemPrompts: ['You are a helpful assistant.'],
     });
 

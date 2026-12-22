@@ -13,13 +13,14 @@
  */
 
 import { createModel, extendAdapter } from '@tanstack/ai';
+import type { FetchWrapper, ReasoningOption } from '@tanstack/ai';
 import { ANTHROPIC_MODELS, anthropicText, createAnthropicChat } from '@tanstack/ai-anthropic';
 
-import type { GenerationOptions } from '../contracts/generation.ts';
+import type { GenerationOptions, ReasoningEffort } from '../contracts/generation.ts';
 import type { ModelDescriptor, ModelHandle, ModelId } from '../contracts/model.ts';
 import { AiError, InvalidModelOptionsError } from '../contracts/errors.ts';
 import type { ModelProviderPort } from '../ports/model-provider.ts';
-import type { ChatClientPort } from '../ports/chat-client.ts';
+import type { ChatClientPort, ChatClientRequest } from '../ports/chat-client.ts';
 import { type ProviderUsageObserver, toTanstackChatClient } from './tanstack-chat-client.ts';
 
 /**
@@ -27,56 +28,70 @@ import { type ProviderUsageObserver, toTanstackChatClient } from './tanstack-cha
  */
 export const ANTHROPIC_PROVIDER_ID = 'anthropic' as const;
 
+const BUNDLED_MODEL_IDS: readonly string[] = ANTHROPIC_MODELS;
+
 /**
- * Map per-turn {@linkcode GenerationOptions} to Anthropic's native request-body
- * keys. A reasoning tier maps to the modern `output_config: { effort }` control;
- * `'off'` uses the selected model's supported mode: Sonnet 5.5 uses
- * `between_tools`, Opus 5.5/Fable 5.1 retain mandatory adaptive thinking, and
- * legacy or otherwise unknown models keep the generic disabled-thinking mapping.
- * `maxOutputTokens` maps to `max_tokens`. Returns `undefined` when nothing is
- * set.
+ * Map per-turn {@linkcode GenerationOptions} to Anthropic's native `modelOptions`
+ * request-body keys.
  *
- * The deprecated `thinking: { type: 'enabled', budget_tokens }` shape is
- * deliberately **never** emitted — recent Anthropic models reject it — so effort
- * always flows through `output_config`. Pure and unit-testable; the caller's
- * `providerOptions` escape hatch is merged separately by the bridge.
+ * In `@tanstack/ai-anthropic` 1.x, thinking and `output_config.effort` moved to
+ * the top-level `chat({ reasoning })` option (mapped by
+ * {@linkcode anthropicReasoningOption}); `modelOptions` carries only non-reasoning
+ * fields such as `max_tokens`. Returns `undefined` when nothing is set.
  */
 export function anthropicGenerationModelOptions(
   options: GenerationOptions,
-  model?: ModelId,
 ): Readonly<Record<string, unknown>> | undefined {
-  const modelOptions: Record<string, unknown> = {};
-  const effort = options.reasoningEffort;
-  if (effort === 'off') {
-    if (model === 'claude-sonnet-5-5') {
-      modelOptions.thinking = { type: 'between_tools' };
-    } else if (!hasMandatoryThinking(model)) {
-      modelOptions.thinking = { type: 'disabled' };
-    }
-  } else if (effort !== undefined) {
-    modelOptions.output_config = { effort };
-  }
-  if (options.maxOutputTokens !== undefined) {
-    modelOptions.max_tokens = options.maxOutputTokens;
-  }
-  return Object.keys(modelOptions).length > 0 ? modelOptions : undefined;
+  if (options.maxOutputTokens === undefined) return undefined;
+  return { max_tokens: options.maxOutputTokens };
 }
 
-/** Reject Anthropic's deprecated fixed-budget thinking shape before transport. */
+/**
+ * Map per-turn {@linkcode GenerationOptions} to `@tanstack/ai` 1.x's top-level
+ * `chat({ reasoning })` option for bundled Anthropic models.
+ *
+ * Cataloged models in `ANTHROPIC_MODELS` (including Sonnet 5.5, Opus 5.5,
+ * Fable 5.1/5.2, and Sonnet 4.5) are translated natively by
+ * `@tanstack/ai-anthropic` 1.x using each model's exact reasoning table
+ * (`between_tools`, mandatory adaptive thinking, `output_config.effort`, or
+ * legacy budget-based thinking). Uncataloged day-0 additive model IDs return
+ * `undefined` here and are handled via {@linkcode createAdditiveReasoningWrapFetch}
+ * so the upstream adapter never emits an ignored-reasoning warning.
+ */
+export function anthropicReasoningOption(
+  options: GenerationOptions,
+  model?: ModelId,
+): ReasoningOption | undefined {
+  if (options.reasoningEffort === undefined) return undefined;
+  if (model !== undefined && !BUNDLED_MODEL_IDS.includes(model)) return undefined;
+  return options.reasoningEffort;
+}
+
+/**
+ * Validate Anthropic `modelOptions` before transport IO.
+ *
+ * Rejects `thinking` and `output_config` in `modelOptions` / `providerOptions`
+ * because `@tanstack/ai-anthropic` 1.x drops unknown `modelOptions` keys and
+ * reads reasoning solely from `chat({ reasoning })` (`options.reasoningEffort`).
+ * Also rejects incompatible sampling (`temperature`, `top_p`, `top_k`) and
+ * forced `tool_choice` values on Claude 4.7+/5.x models before hitting the wire.
+ */
 export function validateAnthropicModelOptions(
   options: Readonly<Record<string, unknown>>,
   model?: ModelId,
 ): void {
-  const thinking = options.thinking;
-  if (
-    typeof thinking === 'object' && thinking !== null &&
-    'type' in thinking && thinking.type === 'enabled' &&
-    'budget_tokens' in thinking
-  ) {
+  if ('thinking' in options && options.thinking !== undefined) {
     throw new InvalidModelOptionsError(
       ANTHROPIC_PROVIDER_ID,
-      '`thinking: { type: "enabled", budget_tokens }` is deprecated; use ' +
-        '`thinking: { type: "adaptive" }` with `output_config.effort`.',
+      '`modelOptions.thinking` is not honored by `@tanstack/ai-anthropic` 1.x; ' +
+        'set `options.reasoningEffort` instead.',
+    );
+  }
+  if ('output_config' in options && options.output_config !== undefined) {
+    throw new InvalidModelOptionsError(
+      ANTHROPIC_PROVIDER_ID,
+      '`modelOptions.output_config` is not honored by `@tanstack/ai-anthropic` 1.x; ' +
+        'set `options.reasoningEffort` instead.',
     );
   }
   if (!isCurrentClaude(model)) return;
@@ -84,30 +99,6 @@ export function validateAnthropicModelOptions(
   const reject = (message: string): never => {
     throw new InvalidModelOptionsError(ANTHROPIC_PROVIDER_ID, message);
   };
-  const outputConfig = options.output_config;
-  const effort = typeof outputConfig === 'object' && outputConfig !== null &&
-      'effort' in outputConfig
-    ? outputConfig.effort
-    : options.effort;
-  if (
-    effort !== undefined && effort !== null &&
-    (typeof effort !== 'string' || !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort))
-  ) reject('This model accepts output_config.effort low, medium, high, xhigh, max or null.');
-
-  if (thinking !== undefined) {
-    if (typeof thinking !== 'object' || thinking === null || !('type' in thinking)) {
-      return reject('Use an omitted thinking field or an adaptive thinking object.');
-    }
-    const betweenTools = model === 'claude-sonnet-5-5' && thinking.type === 'between_tools';
-    if (thinking.type !== 'adaptive' && !betweenTools) {
-      reject('This model rejects disabled and manual thinking; use adaptive thinking.');
-    }
-    if ('budget_tokens' in thinking) reject('Adaptive thinking does not accept a manual budget.');
-    if (
-      betweenTools &&
-      (effort === 'xhigh' || effort === 'max' || Object.keys(thinking).length !== 1)
-    ) reject('Sonnet between_tools accepts only type and requires high effort or below.');
-  }
 
   const toolChoice = options.tool_choice;
   const toolType = typeof toolChoice === 'string'
@@ -126,12 +117,50 @@ export function validateAnthropicModelOptions(
   }
 }
 
-function hasMandatoryThinking(model: ModelId | undefined): boolean {
-  return model === 'claude-opus-5-5' || model === 'claude-fable-5-1';
+function isCurrentClaude(model: ModelId | undefined): boolean {
+  return model !== undefined &&
+    /^claude-(?:opus|sonnet|haiku|fable|mythos)-(?:4-[7-9]|5\b)/.test(model);
 }
 
-function isCurrentClaude(model: ModelId | undefined): boolean {
-  return hasMandatoryThinking(model) || model === 'claude-sonnet-5-5';
+/**
+ * Forward `options.reasoningEffort` onto the Anthropic Messages JSON body for
+ * explicitly configured day-0 additive models outside `ANTHROPIC_MODELS`.
+ */
+function createAdditiveReasoningWrapFetch(
+  model: ModelId,
+): (request: ChatClientRequest) => FetchWrapper | undefined {
+  if (BUNDLED_MODEL_IDS.includes(model)) return () => undefined;
+  return (request) => {
+    const effort: ReasoningEffort | undefined = request.options?.reasoningEffort;
+    if (effort === undefined) return undefined;
+    return (next) => async (input, init) => {
+      if (typeof init?.body !== 'string') return await next(input, init);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(init.body);
+      } catch {
+        return await next(input, init);
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        return await next(input, init);
+      }
+      const patched: Record<string, unknown> = { ...(parsed as Record<string, unknown>) };
+      if (effort === 'off') {
+        patched.thinking = { type: 'disabled' };
+      } else {
+        const existingOutputConfig =
+          typeof patched.output_config === 'object' && patched.output_config !== null &&
+            !Array.isArray(patched.output_config)
+            ? patched.output_config as Record<string, unknown>
+            : {};
+        patched.output_config = {
+          ...existingOutputConfig,
+          effort: effort === 'minimal' ? 'low' : effort,
+        };
+      }
+      return await next(input, { ...init, body: JSON.stringify(patched) });
+    };
+  };
 }
 
 /**
@@ -156,16 +185,13 @@ export interface AnthropicModelProviderConfig {
 
 const INPUT_MODALITIES = ['text', 'image', 'document'] as const;
 
-// The API serves Sonnet 5.5 before the wrapped adapter's catalog includes it.
-// Use TanStack's model extension seam to pass this exact id to the native SDK.
-const BUNDLED_MODEL_IDS = [...ANTHROPIC_MODELS, 'claude-sonnet-5-5'];
-
 /**
  * A {@linkcode ModelProviderPort} backed by `@tanstack/ai-anthropic`.
  *
- * The model catalog combines the wrapped package's `ANTHROPIC_MODELS` with
- * Sonnet 5.5 and explicitly configured API IDs through TanStack's public
- * model extension seam. Additional IDs do not imply capability metadata.
+ * The model catalog is taken verbatim from the wrapped package's
+ * `ANTHROPIC_MODELS`, extended with explicitly configured API IDs through
+ * TanStack's public model extension seam. Additional IDs do not imply
+ * capability metadata.
  * Streaming clients created by
  * {@linkcode AnthropicModelProvider.createChatClient} are cancelled by passing
  * an `AbortController` to the TanStack `chat()` / `chatStream()` call — the
@@ -280,7 +306,9 @@ export class AnthropicModelProvider implements ModelProviderPort {
     }, {
       name: ANTHROPIC_PROVIDER_ID,
       kind: 'text',
-      mapModelOptions: (options) => anthropicGenerationModelOptions(options, resolved),
+      mapModelOptions: anthropicGenerationModelOptions,
+      mapReasoning: (options) => anthropicReasoningOption(options, resolved),
+      createWrapFetch: createAdditiveReasoningWrapFetch(resolved),
       validateModelOptions: (options) => validateAnthropicModelOptions(options, resolved),
       createUsageObserver: createAnthropicUsageObserver,
     });
@@ -291,6 +319,7 @@ export class AnthropicModelProvider implements ModelProviderPort {
 function createAnthropicUsageObserver(): ProviderUsageObserver {
   const counts: Record<string, number> = {};
   const serverCounts: Record<string, number> = {};
+  let iterations: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
   const recordCounts = (
@@ -322,25 +351,54 @@ function createAnthropicUsageObserver(): ProviderUsageObserver {
         'cache_creation_input_tokens',
         'cache_read_input_tokens',
       ], counts);
+      if (isRecord(reported.cache_creation)) {
+        recordCounts(reported.cache_creation, ['ephemeral_1h_input_tokens'], counts);
+      }
+      if (isRecord(reported.output_tokens_details)) {
+        recordCounts(reported.output_tokens_details, ['thinking_tokens'], counts);
+      }
       if (isRecord(reported.server_tool_use)) {
         recordCounts(reported.server_tool_use, [
           'web_search_requests',
           'web_fetch_requests',
         ], serverCounts);
       }
+      if (Array.isArray(reported.iterations) && reported.iterations.length > 0) {
+        const mapped: Record<string, unknown>[] = [];
+        for (const item of reported.iterations) {
+          if (!isRecord(item)) continue;
+          mapped.push({
+            ...(item.type !== undefined && { type: item.type }),
+            ...(typeof item.model === 'string' && item.model.length > 0 && { model: item.model }),
+            ...(item.input_tokens !== undefined && { inputTokens: item.input_tokens }),
+            ...(item.output_tokens !== undefined && { outputTokens: item.output_tokens }),
+            ...(item.cache_creation_input_tokens !== undefined &&
+              { cacheCreationInputTokens: item.cache_creation_input_tokens }),
+            ...(item.cache_read_input_tokens !== undefined &&
+              { cacheReadInputTokens: item.cache_read_input_tokens }),
+          });
+        }
+        if (mapped.length > 0) iterations = mapped;
+      }
     },
     read() {
       if (Object.keys(counts).length === 0) return undefined;
       // Messages input_tokens excludes cache reads/writes. The owned total
-      // input contract follows TanStack 0.21 and includes both exactly once.
+      // input contract follows TanStack 1.x and includes both exactly once.
       const promptTokens = (counts.input_tokens ?? 0) +
         (counts.cache_read_input_tokens ?? 0) + (counts.cache_creation_input_tokens ?? 0);
       const completionTokens = counts.output_tokens ?? 0;
       const promptTokensDetails = {
         ...(counts.cache_creation_input_tokens !== undefined &&
           { cacheWriteTokens: counts.cache_creation_input_tokens }),
+        ...(counts.ephemeral_1h_input_tokens !== undefined &&
+          { cacheWrite1hTokens: counts.ephemeral_1h_input_tokens }),
         ...(counts.cache_read_input_tokens !== undefined &&
           { cachedTokens: counts.cache_read_input_tokens }),
+      };
+      const completionTokensDetails = {
+        ...(counts.thinking_tokens !== undefined &&
+          { reasoningTokens: counts.thinking_tokens }),
       };
       const serverToolUse = {
         ...(serverCounts.web_search_requests !== undefined &&
@@ -348,13 +406,17 @@ function createAnthropicUsageObserver(): ProviderUsageObserver {
         ...(serverCounts.web_fetch_requests !== undefined &&
           { webFetchRequests: serverCounts.web_fetch_requests }),
       };
+      const providerUsageDetails = {
+        ...(Object.keys(serverToolUse).length > 0 && { serverToolUse }),
+        ...(iterations !== undefined && { iterations }),
+      };
       return {
         promptTokens,
         completionTokens,
         totalTokens: promptTokens + completionTokens,
         ...(Object.keys(promptTokensDetails).length > 0 && { promptTokensDetails }),
-        ...(Object.keys(serverToolUse).length > 0 &&
-          { providerUsageDetails: { serverToolUse } }),
+        ...(Object.keys(completionTokensDetails).length > 0 && { completionTokensDetails }),
+        ...(Object.keys(providerUsageDetails).length > 0 && { providerUsageDetails }),
       };
     },
   };
