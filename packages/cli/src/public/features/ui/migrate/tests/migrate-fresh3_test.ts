@@ -5,6 +5,7 @@ import { createUiMigrateCommand } from '../migrate-ui-command.ts';
 import { createBuiltInAppCodemod, MigrateUiAppUseCase } from '../migrate-ui-variants-use-case.ts';
 import { migrateWorkspaceConfig } from '../codemods/fresh3-config.ts';
 import { JsonConfig } from '../codemods/json-config.ts';
+import { PREACT_PINS } from '../codemods/dependency-pins.ts';
 import { preact11Codemod } from '../codemods/preact11-codemod.ts';
 
 Deno.test('preact11 codemod rewrites JSX DOM types, useRef(), sidebar-shell role, and pins idempotently', () => {
@@ -48,10 +49,14 @@ Deno.test('preact11 codemod rewrites JSX DOM types, useRef(), sidebar-shell role
   assertStringIncludes(sidebar, 'useRef<number>(undefined)');
   assertStringIncludes(sidebar, "<div key='home' role='listitem'><a href='/'>Home</a></div>");
   const manifest = JSON.parse(first.files.get('deno.json')!);
-  assert(manifest.imports.preact.startsWith('npm:preact@^11.'));
-  assert(manifest.imports['@preact/signals'].startsWith('npm:@preact/signals@2.11.'));
-  assert(
-    manifest.imports['preact-render-to-string'].startsWith('npm:preact-render-to-string@^6.8.'),
+  assertEquals(manifest.imports.preact, `npm:preact@${PREACT_PINS.preact}`);
+  assertEquals(
+    manifest.imports['@preact/signals'],
+    `npm:@preact/signals@${PREACT_PINS['@preact/signals']}`,
+  );
+  assertEquals(
+    manifest.imports['preact-render-to-string'],
+    `npm:preact-render-to-string@${PREACT_PINS['preact-render-to-string']}`,
   );
 
   // Idempotent second pass changes zero files.

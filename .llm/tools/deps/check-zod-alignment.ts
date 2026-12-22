@@ -9,10 +9,13 @@ const WORKSPACE_ZOD_SPECIFIER = 'catalog:';
 const ORPC_ZOD_V4_SPECIFIER = '@orpc/zod';
 const DOCUMENTED_V3_JSR_PARENT = '@olli/kvdex@3.6.7';
 const AI_MCP_ZOD4_PACKAGES = [
+  '@ag-ui/core@',
   '@anthropic-ai/sdk@',
-  '@modelcontextprotocol/sdk@',
+  '@modelcontextprotocol/client@',
+  '@modelcontextprotocol/core@',
+  '@modelcontextprotocol/ext-apps@',
+  '@modelcontextprotocol/server@',
   'openai@',
-  'zod-to-json-schema@',
 ] as const;
 
 export interface ZodMemberImport {

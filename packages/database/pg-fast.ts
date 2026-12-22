@@ -1,7 +1,7 @@
 /**
  * @module @netscript/database/pg-fast
  *
- * Opt-in high-throughput PostgreSQL client powered by `postgres` (`postgres@4.2.0`)
+ * Opt-in high-throughput PostgreSQL client powered by `postgres` (`postgres@4.3.0`)
  * with PgBouncer transaction-mode safety guards (`prepare: false`).
  *
  * @example

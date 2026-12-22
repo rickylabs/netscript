@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { Icon } from '../../../../primitives.tsx';
 import { AlertDialog } from '../../../../registry/components/ui/alert-dialog.tsx';
 import { Badge } from '../../../../registry/components/ui/badge.tsx';

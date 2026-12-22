@@ -9,10 +9,13 @@ const aligned: ZodAlignmentInput = {
       '@olli/kvdex@3.6.7': { dependencies: ['npm:zod@^3.24.0'] },
     },
     npm: {
+      '@ag-ui/core@1.0.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
       '@anthropic-ai/sdk@0.97.1_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
-      '@modelcontextprotocol/sdk@1.29.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
+      '@modelcontextprotocol/client@2.6.0': { dependencies: ['zod@4.4.3'] },
+      '@modelcontextprotocol/core@2.6.0': { dependencies: ['zod@4.4.3'] },
+      '@modelcontextprotocol/ext-apps@2.2.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
+      '@modelcontextprotocol/server@2.6.0': { dependencies: ['zod@4.4.3'] },
       'openai@6.45.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
-      'zod-to-json-schema@3.25.2_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
       'zod@3.25.76': {},
       'zod@4.4.3': {},
     },
@@ -65,11 +68,8 @@ Deno.test('zod alignment rejects an AI or MCP package resolving through v3', () 
   const report = analyzeZodAlignment({
     ...aligned,
     lockText: aligned.lockText.replace(
-      '@modelcontextprotocol/sdk@1.29.0_zod@4.4.3',
-      '@modelcontextprotocol/sdk@1.29.0_zod@3.25.76',
-    ).replace(
-      '"@modelcontextprotocol/sdk@1.29.0_zod@3.25.76":{"dependencies":["zod@4.4.3"]}',
-      '"@modelcontextprotocol/sdk@1.29.0_zod@3.25.76":{"dependencies":["zod@3.25.76"]}',
+      '"@modelcontextprotocol/server@2.6.0":{"dependencies":["zod@4.4.3"]}',
+      '"@modelcontextprotocol/server@2.6.0":{"dependencies":["zod@3.25.76"]}',
     ),
   });
   assertEquals(report.findings.some((finding) => finding.code === 'PEER_CLUSTER'), true);

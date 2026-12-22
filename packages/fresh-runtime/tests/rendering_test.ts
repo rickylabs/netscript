@@ -415,6 +415,22 @@ Deno.test('programmatic responses wrap fragments once and preserve explicit docu
           h(() => h('html', { lang: 'fr' }, h('head', null), h('body', null, 'Bonjour')), null),
         ),
     );
+    app.get(
+      '/document-head',
+      (ctx) =>
+        ctx.render(
+          h(
+            () =>
+              h(
+                'html',
+                { lang: 'fr' },
+                h('head', null),
+                h('body', null, h(Head, null, h('title', null, 'Salut')), 'Bonjour'),
+              ),
+            null,
+          ),
+        ),
+    );
     assertEquals(
       await (await app.fetch(req('/fragment'))).text(),
       '<!DOCTYPE html><html><head></head><body><div>Hello</div></body></html>',
@@ -422,6 +438,10 @@ Deno.test('programmatic responses wrap fragments once and preserve explicit docu
     assertEquals(
       await (await app.fetch(req('/document'))).text(),
       '<!DOCTYPE html><html lang="fr"><head></head><body>Bonjour</body></html>',
+    );
+    assertEquals(
+      await (await app.fetch(req('/document-head'))).text(),
+      '<!DOCTYPE html><html lang="fr"><head><title>Salut</title></head><body>Bonjour</body></html>',
     );
   }
 });

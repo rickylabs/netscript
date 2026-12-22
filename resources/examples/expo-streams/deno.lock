@@ -346,7 +346,7 @@
       },
       "jsr:@netscript/contracts@0.0.12": {
         "dependencies": [
-          "npm:typebox@^1.4.7"
+          "npm:typebox@^1.4.10"
         ]
       },
       "jsr:@netscript/cron@0.0.12": {
@@ -371,7 +371,7 @@
       },
       "jsr:@netscript/database@0.0.12": {
         "dependencies": [
-          "npm:postgres@4.2.0"
+          "npm:postgres@4.3.0"
         ]
       },
       "jsr:@netscript/devtools-core@0.0.12": {
@@ -663,7 +663,6 @@
           "jsr:@fedify/amqp@^2.4.7",
           "jsr:@fedify/denokv@^2.4.7",
           "jsr:@fedify/fedify@^2.4.7",
-          "jsr:@fedify/redis@^2.4.7",
           "jsr:@std/assert@1",
           "jsr:@std/async@1"
         ]
@@ -681,7 +680,7 @@
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:@tanstack/db@0.15.2",
-          "npm:@tanstack/query-core@^5.108.4",
+          "npm:@tanstack/query-core@^5.108.9",
           "npm:@tanstack/query-db-collection@1.4.8",
           "npm:@tanstack/react-db@0.5.12",
           "npm:react@^19.3.1"

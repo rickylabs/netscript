@@ -1,5 +1,5 @@
 import { assertEquals, assertMatch, assertStrictEquals, assertStringIncludes } from '@std/assert';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { MinimalNode } from '../../../_fixtures/minimal-dom.ts';
 import { NotificationToast } from '../../../../registry/islands/NotificationToast.tsx';
 import type { Select } from '../../../../registry/components/ui/select.tsx';

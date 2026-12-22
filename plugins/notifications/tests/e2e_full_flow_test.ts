@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { h } from 'npm:preact@^11.2.0';
-import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { h } from 'npm:preact@^11.3.0';
+import { render } from 'npm:preact-render-to-string@^6.8.4';
 import { DenoKvAdapter } from '@netscript/kv';
 import {
   defineNotificationContract,
