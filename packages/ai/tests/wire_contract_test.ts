@@ -19,12 +19,18 @@
 
 import { assert, assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
 
+import { EventType } from '@tanstack/ai';
+import type { AnyTextAdapter, StreamChunk } from '@tanstack/ai';
+
 import { AnthropicModelProvider } from '../anthropic.ts';
+import { createAgentLoop } from '../agent.ts';
 import { OpenAiCompatibleModelProvider } from '../openai-compatible.ts';
 import { OpenRouterModelProvider } from '../openrouter.ts';
 import { OllamaModelProvider } from '../ollama.ts';
 import { AiRateLimitError, withRetryingChatClient } from '../mod.ts';
 import { InvalidModelOptionsError } from '../src/contracts/errors.ts';
+import { toTanstackChatClient } from '../src/adapters/tanstack-chat-client.ts';
+import { createInMemoryToolRegistry } from '../src/testing/mod.ts';
 import type {
   ChatClientEvent,
   ChatClientPort,
@@ -418,12 +424,23 @@ Deno.test({
           );
         }
 
-        // Budget-thinking model with reasoning enabled rejects forced tool before IO.
+        // Budget-thinking AND adaptive-thinking models with reasoning enabled reject forced tool before IO.
         const budgetClient = new AnthropicModelProvider({ apiKey: 'k' })
           .createChatClient('claude-sonnet-4-5');
         await assertRejects(
           () =>
             drain(budgetClient, {
+              messages: [{ role: 'user', content: 'hi' }],
+              tools,
+              options: { reasoningEffort: 'high', toolChoice: 'required' },
+            }),
+          InvalidModelOptionsError,
+        );
+        const adaptiveClient = new AnthropicModelProvider({ apiKey: 'k' })
+          .createChatClient('claude-opus-5');
+        await assertRejects(
+          () =>
+            drain(adaptiveClient, {
               messages: [{ role: 'user', content: 'hi' }],
               tools,
               options: { reasoningEffort: 'high', toolChoice: 'required' },
@@ -561,6 +578,160 @@ Deno.test({
         );
       },
     );
+  },
+});
+
+Deno.test({
+  name:
+    'wire contract (I3): omitted-summary thinking (summary: false) replays as thinking, not redacted_thinking, and tool-call signatures are ignored',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    let turn = 0;
+    await withStubbedFetch(
+      (wire) => {
+        turn++;
+        if (turn === 1) {
+          // Turn 1: `display: 'omitted'` thinking block (zero thinking_delta, only signature_delta)
+          // plus a redacted_thinking block plus a tool_use call.
+          const frames = [
+            {
+              type: 'message_start',
+              message: {
+                id: 'msg_1',
+                type: 'message',
+                role: 'assistant',
+                model: wire.body.model,
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                usage: { input_tokens: 10, output_tokens: 1 },
+              },
+            },
+            {
+              type: 'content_block_start',
+              index: 0,
+              content_block: { type: 'thinking', thinking: '' },
+            },
+            {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'signature_delta', signature: 'sig_omitted_summary' },
+            },
+            { type: 'content_block_stop', index: 0 },
+            {
+              type: 'content_block_start',
+              index: 1,
+              content_block: { type: 'redacted_thinking', data: 'enc_redacted_blob' },
+            },
+            { type: 'content_block_stop', index: 1 },
+            {
+              type: 'content_block_start',
+              index: 2,
+              content_block: { type: 'tool_use', id: 'tool_1', name: 'lookup', input: {} },
+            },
+            {
+              type: 'content_block_delta',
+              index: 2,
+              delta: { type: 'input_json_delta', partial_json: '{"q":"hi"}' },
+            },
+            { type: 'content_block_stop', index: 2 },
+            {
+              type: 'message_delta',
+              delta: { stop_reason: 'tool_use', stop_sequence: null },
+              usage: { output_tokens: 5 },
+            },
+            { type: 'message_stop' },
+          ];
+          return new Response(
+            frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
+              .join(''),
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        }
+        return anthropicOkSse(String(wire.body.model));
+      },
+      async (captured) => {
+        const provider = new AnthropicModelProvider({ apiKey: 'k' });
+        const tools = createInMemoryToolRegistry();
+        tools.register(
+          { name: 'lookup', description: 'lookup', parameters: { type: 'object' } },
+          (call) => ({ toolCallId: call.id, content: 'found', state: 'complete' }),
+        );
+        const loop = createAgentLoop({ modelProvider: provider, tools });
+        await Array.fromAsync(
+          loop.run({
+            model: 'anthropic:claude-sonnet-5-5',
+            messages: [{ role: 'user', content: 'search' }],
+            tools: tools.list(),
+            options: { reasoning: { level: 'high', summary: false } },
+          }),
+        );
+
+        assertEquals(captured.length, 2);
+        const turn2Messages = captured[1]!.body.messages as Array<{
+          role: string;
+          content: Array<Record<string, unknown>>;
+        }>;
+        const assistant = turn2Messages.find((m) => m.role === 'assistant');
+        assert(assistant);
+        assert(
+          assistant.content.some((b) =>
+            b.type === 'thinking' && b.thinking === '' && b.signature === 'sig_omitted_summary'
+          ),
+          `omitted-summary thinking must replay as type 'thinking', got ${
+            JSON.stringify(assistant.content)
+          }`,
+        );
+        assert(
+          assistant.content.some((b) =>
+            b.type === 'redacted_thinking' && b.data === 'enc_redacted_blob'
+          ),
+          `redacted_thinking block must replay as type 'redacted_thinking', got ${
+            JSON.stringify(assistant.content)
+          }`,
+        );
+      },
+    );
+
+    // `subtype: 'tool-call'` encrypted values must NOT be emitted as assistant thinking events.
+    const toolSigAdapter: AnyTextAdapter = {
+      kind: 'text',
+      name: 'tool-sig',
+      model: 'tool-sig-model',
+      '~types': {
+        providerOptions: {},
+        inputModalities: [],
+        messageMetadataByModality: {},
+        toolCapabilities: [],
+        toolCallMetadata: {},
+        systemPromptMetadata: {},
+      },
+      chatStream(): AsyncIterable<StreamChunk> {
+        return (async function* (): AsyncGenerator<StreamChunk> {
+          yield {
+            type: EventType.REASONING_ENCRYPTED_VALUE,
+            subtype: 'tool-call',
+            entityId: 'call_1',
+            encryptedValue: 'tool_thought_sig',
+          };
+          yield {
+            type: EventType.RUN_FINISHED,
+            threadId: 't1',
+            runId: 'r1',
+            finishReason: 'stop',
+          };
+        })();
+      },
+      structuredOutput(): Promise<never> {
+        return Promise.reject(new Error('not used'));
+      },
+    };
+    const events = await drain(
+      toTanstackChatClient(toolSigAdapter, { name: 'tool-sig', kind: 'text' }),
+      { messages: [{ role: 'user', content: 'hi' }] },
+    );
+    assertEquals(events.filter((e) => e.type === 'reasoning'), []);
   },
 });
 

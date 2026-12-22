@@ -428,6 +428,12 @@ function recordUsage(span: TelemetrySpan, usage: Usage): void {
       usage.promptTokensDetails.cacheWriteTokens,
     );
   }
+  if (usage.promptTokensDetails?.cacheWrite1hTokens !== undefined) {
+    span.setAttribute(
+      'netscript.ai.usage.cache_write_1h_tokens',
+      usage.promptTokensDetails.cacheWrite1hTokens,
+    );
+  }
   if (usage.completionTokensDetails?.reasoningTokens !== undefined) {
     span.setAttribute(
       'netscript.ai.usage.reasoning_tokens',

@@ -23,6 +23,7 @@
  */
 
 import { chat, EventType, fromSpecTokenUsage, maxIterations } from '@tanstack/ai';
+import { REDACTED_THINKING_ID_PREFIX } from '@tanstack/ai/adapter-internals';
 import type {
   AnyTextAdapter,
   AnyTool,
@@ -216,7 +217,6 @@ export function toTanstackChatClient(
 
       // Accumulate streamed tool-call fragments keyed by call id.
       const pending = new Map<string, { name: string; args: string }>();
-      const activeReasoningTextIds = new Set<string>();
       const rawUsageByRunId = new Map<string, TanstackTokenUsage>();
       const usageObserver = meta.createUsageObserver?.();
       const preserveUsageIdentity: ChatMiddleware = {
@@ -303,7 +303,7 @@ export function toTanstackChatClient(
           if (external?.aborted) {
             return;
           }
-          const event = translateChunk(chunk, pending, activeReasoningTextIds, rawUsageByRunId);
+          const event = translateChunk(chunk, pending, rawUsageByRunId);
           if (event) {
             if (event.type === 'finish' && usageObserver !== undefined) {
               yield { ...event, usage: usageObserver.read() ?? event.usage };
@@ -331,7 +331,6 @@ export function toTanstackChatClient(
 function translateChunk(
   chunk: StreamChunk,
   pending: Map<string, { name: string; args: string }>,
-  activeReasoningTextIds: Set<string>,
   rawUsageByRunId: Map<string, TanstackTokenUsage>,
 ): ChatClientEvent | null {
   switch (chunk.type) {
@@ -339,25 +338,30 @@ function translateChunk(
       return { type: 'text', delta: chunk.delta };
     }
     case EventType.REASONING_MESSAGE_CONTENT: {
-      if (chunk.messageId !== undefined) {
-        activeReasoningTextIds.add(chunk.messageId);
-      }
       // The AG-UI reasoning-content event becomes the owned reasoning event.
       return { type: 'reasoning', delta: chunk.delta };
     }
     case EventType.REASONING_ENCRYPTED_VALUE: {
-      if (typeof chunk.encryptedValue !== 'string' || chunk.encryptedValue.length === 0) {
+      // Only message-level thinking signatures belong on assistant `thinking`
+      // blocks; ignore `subtype: 'tool-call'` (tool-call thought signatures).
+      if (
+        chunk.subtype !== 'message' ||
+        typeof chunk.encryptedValue !== 'string' ||
+        chunk.encryptedValue.length === 0
+      ) {
         return null;
       }
-      const hadText = chunk.entityId !== undefined && activeReasoningTextIds.has(chunk.entityId);
-      if (chunk.entityId !== undefined) {
-        activeReasoningTextIds.delete(chunk.entityId);
-      }
+      // Upstream AG-UI marks Anthropic `redacted_thinking` blocks via the
+      // canonical `REDACTED_THINKING_ID_PREFIX` (`'redacted_thinking-'`),
+      // distinguishing them from omitted-summary (`summary: false`) thinking
+      // blocks that emit a signature with zero `thinking_delta` chunks.
+      const isRedacted = typeof chunk.entityId === 'string' &&
+        chunk.entityId.startsWith(REDACTED_THINKING_ID_PREFIX);
       return {
         type: 'reasoning',
         delta: '',
         signature: chunk.encryptedValue,
-        ...(hadText ? {} : { redacted: true }),
+        ...(isRedacted ? { redacted: true } : {}),
       };
     }
     case EventType.TOOL_CALL_START: {

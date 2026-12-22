@@ -102,13 +102,15 @@ function canonicalAnthropicModelId(model: ModelId): string {
 function rejectsSampling(model: ModelId | undefined): boolean {
   if (model === undefined) return false;
   const canonical = canonicalAnthropicModelId(model);
-  return /^claude-(?:opus|sonnet|haiku|fable|mythos)-(?:4-[7-9]|5\b)/.test(canonical);
+  return /^claude-(?:opus|sonnet|haiku|fable|mythos)-(?:4-(?:[7-9]|[1-9]\d+)|[5-9]\b|[1-9]\d+\b)/
+    .test(canonical);
 }
 
 function rejectsForcedTool(model: ModelId | undefined): boolean {
   if (model === undefined) return false;
   const canonical = canonicalAnthropicModelId(model);
-  return /^claude-(?:(?:fable|mythos)-5-[1-9]|(?:opus|sonnet)-5-[5-9])/.test(canonical);
+  return /^claude-(?:(?:fable|mythos)-5-(?:[1-9]\d*)|(?:opus|sonnet)-5-(?:[5-9]|[1-9]\d+))/
+    .test(canonical);
 }
 
 function usesBudgetThinking(
@@ -256,8 +258,8 @@ export function validateAnthropicModelOptions(
     if (rejectsForcedTool(model)) {
       reject('This model accepts only auto or none tool_choice.');
     }
-    if (model !== undefined && isBudgetThinkingActive(model, options, request)) {
-      reject('Forced tool_choice cannot be combined with active budget thinking.');
+    if (model !== undefined && isThinkingActive(model, options, request)) {
+      reject('Forced tool_choice cannot be combined with active thinking.');
     }
   }
 
@@ -287,19 +289,34 @@ function isForcedToolChoice(
   return neutralToolChoice === 'required' || typeof neutralToolChoice === 'object';
 }
 
-function isBudgetThinkingActive(
+function isThinkingActive(
   model: ModelId,
   options: Readonly<Record<string, unknown>>,
   request: ChatClientRequest | undefined,
 ): boolean {
   const reasoning = resolveGenerationReasoning(request?.options);
-  if (reasoning === undefined || reasoning.level === 'off') return false;
+  if (reasoning === undefined) return false;
   const canonical = canonicalAnthropicModelId(model);
-  if (!usesBudgetThinking(canonical, reasoning.budgetTokens)) return false;
-  const cap = typeof options.max_tokens === 'number' && Number.isFinite(options.max_tokens)
-    ? options.max_tokens
-    : request?.options?.maxOutputTokens;
-  return clampBudgetForCap(reasoning.level, reasoning.budgetTokens, cap) !== null;
+  if (reasoning.level === 'off') {
+    // Models that omit or disable thinking on `'off'` leave thinking inactive.
+    if (
+      OMIT_THINKING_ON_OFF_MODELS.has(canonical) ||
+      canonical === 'claude-opus-5' ||
+      NATIVE_DISABLED_ON_OFF_MODELS.has(canonical)
+    ) {
+      return false;
+    }
+    // Mandatory adaptive models (and uncataloged 4.7+/5.x additive IDs) keep
+    // thinking active even on `'off'`.
+    return BUNDLED_MODEL_IDS.includes(canonical) || rejectsSampling(model);
+  }
+  if (usesBudgetThinking(canonical, reasoning.budgetTokens)) {
+    const cap = typeof options.max_tokens === 'number' && Number.isFinite(options.max_tokens)
+      ? options.max_tokens
+      : request?.options?.maxOutputTokens;
+    return clampBudgetForCap(reasoning.level, reasoning.budgetTokens, cap) !== null;
+  }
+  return true;
 }
 
 /**
