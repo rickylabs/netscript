@@ -52,6 +52,7 @@ CREATE INDEX IF NOT EXISTS "ns_triggers__defs_source_idx" ON "ns_triggers__trigg
 CREATE TABLE IF NOT EXISTS "ns_triggers__trigger_idempotency" (
   "key" text PRIMARY KEY NOT NULL,
   "state" text NOT NULL,
+  "owner_token" text,
   "expires_at" integer NOT NULL,
   "created_at" integer NOT NULL,
   "updated_at" integer NOT NULL

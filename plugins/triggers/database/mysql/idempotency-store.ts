@@ -5,6 +5,10 @@
  */
 
 import { and, eq, lte } from 'drizzle-orm';
+import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
+  type TriggerIdempotencyTerminalStatus,
+} from '@netscript/plugin-triggers-core/domain';
 import type {
   TriggerIdempotencyClaim,
   TriggerIdempotencyKeyInput,
@@ -13,7 +17,9 @@ import type {
 import { triggerIdempotency } from './schema.ts';
 import type { TriggersMysqlSpaceHandle } from './store.ts';
 
-const DEFAULT_ACTIVE_CLAIM_TTL_MS = 15 * 60_000;
+const DEFAULT_ACTIVE_CLAIM_TTL_MS = DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
+const MYSQL_MAX_KEY_LEN = 255;
+const HASH_KEY_PREFIX = 'ns:key-sha256:';
 
 /** Typed Drizzle MySQL 8 trigger idempotency store implementing {@link TriggerIdempotencyPort}. */
 export interface DrizzleMysqlTriggerIdempotency extends TriggerIdempotencyPort {
@@ -25,7 +31,7 @@ export interface DrizzleMysqlTriggerIdempotency extends TriggerIdempotencyPort {
 
 /** Options configuring the MySQL trigger idempotency store. */
 export interface DrizzleMysqlTriggerIdempotencyOptions {
-  /** Active claim lease TTL in milliseconds (default: 15 minutes). */
+  /** Active claim lease TTL in milliseconds (default: 3 seconds). */
   readonly activeClaimTtlMs?: number;
   /** Clock provider for expiry checks. */
   readonly now?: () => Date;
@@ -49,6 +55,20 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function toMysqlStorageKey(logicalKey: string): Promise<string> {
+  if (logicalKey.length <= MYSQL_MAX_KEY_LEN && !logicalKey.startsWith(HASH_KEY_PREFIX)) {
+    return logicalKey;
+  }
+  return `${HASH_KEY_PREFIX}${await sha256Hex(logicalKey)}`;
+}
+
+function toTerminalStatus(state: unknown): TriggerIdempotencyTerminalStatus | undefined {
+  if (state === 'completed' || state === 'dlq' || state === 'deferred') {
+    return state;
+  }
+  return undefined;
+}
+
 function readHeader(
   headers: Readonly<Record<string, string>> | undefined,
   name: string,
@@ -68,8 +88,11 @@ export function createDrizzleMysqlTriggerIdempotency(
 ): DrizzleMysqlTriggerIdempotency {
   const activeClaimTtlMs = options.activeClaimTtlMs ?? DEFAULT_ACTIVE_CLAIM_TTL_MS;
   const nowFn = options.now ?? (() => new Date());
+  const ownedTokens = new Map<string, string>();
 
   return {
+    activeClaimTtlMs,
+
     async resolveKey(
       input: TriggerIdempotencyKeyInput,
     ): Promise<TriggerIdempotencyClaim & Readonly<{ alreadyCompleted?: boolean }>> {
@@ -93,59 +116,112 @@ export function createDrizzleMysqlTriggerIdempotency(
       }
 
       const key = `${input.event.triggerId}:${source}:${rawKey}`;
+      const storageKey = await toMysqlStorageKey(key);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
+      const token = crypto.randomUUID();
 
       return await space.execute(async (drizzleDb) => {
         const inserted = await drizzleDb
           .insert(triggerIdempotency)
           .ignore()
           .values({
-            key,
+            key: storageKey,
             state: 'claimed',
+            ownerToken: token,
             expiresAt,
             createdAt: now,
             updatedAt: now,
           });
         if (readAffectedRows(inserted) === 1) {
+          ownedTokens.set(key, token);
           return { claimed: true, key, source };
         }
         const reclaimed = await drizzleDb
           .update(triggerIdempotency)
-          .set({ state: 'claimed', expiresAt, updatedAt: now })
-          .where(and(eq(triggerIdempotency.key, key), lte(triggerIdempotency.expiresAt, now)));
+          .set({ state: 'claimed', ownerToken: token, expiresAt, updatedAt: now })
+          .where(
+            and(eq(triggerIdempotency.key, storageKey), lte(triggerIdempotency.expiresAt, now)),
+          );
         if (readAffectedRows(reclaimed) === 1) {
+          ownedTokens.set(key, token);
           return { claimed: true, key, source };
         }
         const existingRows = await drizzleDb
           .select({ state: triggerIdempotency.state, expiresAt: triggerIdempotency.expiresAt })
           .from(triggerIdempotency)
-          .where(eq(triggerIdempotency.key, key))
+          .where(eq(triggerIdempotency.key, storageKey))
           .limit(1);
         const existing = existingRows[0];
-        const alreadyCompleted = existing?.state === 'completed' &&
-          (!(existing.expiresAt instanceof Date) || existing.expiresAt.getTime() > now.getTime());
-        return { claimed: false, key, source, alreadyCompleted };
+        const terminalStatus = toTerminalStatus(existing?.state);
+        const alreadyCompleted = terminalStatus !== undefined &&
+          (!(existing?.expiresAt instanceof Date) || existing.expiresAt.getTime() > now.getTime());
+        return alreadyCompleted
+          ? { claimed: false, key, source, alreadyCompleted: true, terminalStatus }
+          : { claimed: false, key, source, alreadyCompleted: false };
       });
     },
 
-    async markCompleted(key: string, ttlMs: number): Promise<void> {
+    async markCompleted(
+      key: string,
+      ttlMs: number,
+      terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+    ): Promise<void> {
+      const token = ownedTokens.get(key);
+      ownedTokens.delete(key);
+      if (token === undefined) return;
+      const storageKey = await toMysqlStorageKey(key);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + ttlMs);
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .update(triggerIdempotency)
-          .set({ state: 'completed', expiresAt, updatedAt: now })
-          .where(eq(triggerIdempotency.key, key));
+          .set({ state: terminalStatus, ownerToken: null, expiresAt, updatedAt: now })
+          .where(and(
+            eq(triggerIdempotency.key, storageKey),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ));
       });
     },
 
     async release(key: string): Promise<void> {
+      const token = ownedTokens.get(key);
+      ownedTokens.delete(key);
+      if (token === undefined) return;
+      const storageKey = await toMysqlStorageKey(key);
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .delete(triggerIdempotency)
-          .where(and(eq(triggerIdempotency.key, key), eq(triggerIdempotency.state, 'claimed')));
+          .where(and(
+            eq(triggerIdempotency.key, storageKey),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ));
       });
+    },
+
+    async renew(key: string): Promise<boolean> {
+      const token = ownedTokens.get(key);
+      if (token === undefined) return false;
+      const storageKey = await toMysqlStorageKey(key);
+      const now = nowFn();
+      const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
+      const updated = await space.execute((drizzleDb) =>
+        drizzleDb
+          .update(triggerIdempotency)
+          .set({ expiresAt, updatedAt: now })
+          .where(and(
+            eq(triggerIdempotency.key, storageKey),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ))
+      );
+      if (readAffectedRows(updated) !== 1) {
+        ownedTokens.delete(key);
+        return false;
+      }
+      return true;
     },
   };
 }

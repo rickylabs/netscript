@@ -23,6 +23,7 @@ import {
   quarantineWorkerDelivery,
   recordsetLength,
   serializeJsonString,
+  toMssqlWorkerStorageKey,
 } from './idempotency-settlement.ts';
 import { workerIdempotency } from './schema.ts';
 import type { WorkersMssqlSpaceHandle } from './store.ts';
@@ -78,6 +79,7 @@ export function createDrizzleMssqlWorkerIdempotency(
 
     async claim(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim> {
       const resolved = await resolveWorkerIdempotencyKey(input);
+      const storageKey = await toMssqlWorkerStorageKey(resolved.key);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeTtlMs);
       const token = crypto.randomUUID();
@@ -106,7 +108,7 @@ export function createDrizzleMssqlWorkerIdempotency(
         const merged = allowTakeover
           ? await drizzleDb.execute(sql`
             MERGE [ns_workers].[worker_idempotency] WITH (HOLDLOCK) AS t
-            USING (SELECT ${resolved.key} AS [key]) AS s
+            USING (SELECT ${storageKey} AS [key]) AS s
             ON t.[key] = s.[key]
             WHEN MATCHED
               AND t.[state] <> N'quarantined'
@@ -127,14 +129,14 @@ export function createDrizzleMssqlWorkerIdempotency(
               [applied_metadata] = ${metaJson}, [pending_completion] = 0, [expires_at] = ${expiresAt}, [updated_at] = ${now}
             WHEN NOT MATCHED THEN
               INSERT ([key], [state], [owner_token], [concept], [target_id], [execution_id], [message_id], [applied_metadata], [pending_completion], [expires_at], [created_at], [updated_at])
-              VALUES (${resolved.key}, N'claimed', ${token}, ${input.concept}, ${input.targetId}, NULL, ${
+              VALUES (${storageKey}, N'claimed', ${token}, ${input.concept}, ${input.targetId}, NULL, ${
             input.messageId ?? null
           }, ${metaJson}, 0, ${expiresAt}, ${now}, ${now})
             OUTPUT inserted.[key];
           `)
           : await drizzleDb.execute(sql`
             MERGE [ns_workers].[worker_idempotency] WITH (HOLDLOCK) AS t
-            USING (SELECT ${resolved.key} AS [key]) AS s
+            USING (SELECT ${storageKey} AS [key]) AS s
             ON t.[key] = s.[key]
             WHEN MATCHED
               AND t.[state] <> N'quarantined'
@@ -148,7 +150,7 @@ export function createDrizzleMssqlWorkerIdempotency(
               [applied_metadata] = ${metaJson}, [pending_completion] = 0, [expires_at] = ${expiresAt}, [updated_at] = ${now}
             WHEN NOT MATCHED THEN
               INSERT ([key], [state], [owner_token], [concept], [target_id], [execution_id], [message_id], [applied_metadata], [pending_completion], [expires_at], [created_at], [updated_at])
-              VALUES (${resolved.key}, N'claimed', ${token}, ${input.concept}, ${input.targetId}, NULL, ${
+              VALUES (${storageKey}, N'claimed', ${token}, ${input.concept}, ${input.targetId}, NULL, ${
             input.messageId ?? null
           }, ${metaJson}, 0, ${expiresAt}, ${now}, ${now})
             OUTPUT inserted.[key];
@@ -168,7 +170,7 @@ export function createDrizzleMssqlWorkerIdempotency(
           .select()
           .top(1)
           .from(workerIdempotency)
-          .where(eq(workerIdempotency.key, resolved.key));
+          .where(eq(workerIdempotency.key, storageKey));
         const existing = existingRows[0];
         if (!existing) {
           return {
@@ -239,6 +241,7 @@ export function createDrizzleMssqlWorkerIdempotency(
       metadata?: WorkerIdempotencyAppliedMetadata,
     ): Promise<void> {
       const ttlMs = expiryMs('markApplied ttlMs', ttl);
+      const storageKey = await toMssqlWorkerStorageKey(key);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + ttlMs);
       const trackPending = Boolean(metadata?.executionId);
@@ -258,7 +261,7 @@ export function createDrizzleMssqlWorkerIdempotency(
             })
             .where(
               and(
-                eq(workerIdempotency.key, key),
+                eq(workerIdempotency.key, storageKey),
                 eq(workerIdempotency.state, 'claimed'),
                 eq(workerIdempotency.ownerToken, token),
               ),
@@ -276,12 +279,12 @@ export function createDrizzleMssqlWorkerIdempotency(
             expiresAt,
             updatedAt: now,
           })
-          .where(eq(workerIdempotency.key, key))
+          .where(eq(workerIdempotency.key, storageKey))
           .output();
         if (updated.length === 0 && (ttlMs > 0 || trackPending)) {
           await drizzleDb.execute(sql`
             MERGE [ns_workers].[worker_idempotency] WITH (HOLDLOCK) AS t
-            USING (SELECT ${key} AS [key]) AS s
+            USING (SELECT ${storageKey} AS [key]) AS s
             ON t.[key] = s.[key]
             WHEN MATCHED THEN
               UPDATE SET [state] = N'applied', [execution_id] = ${
@@ -289,7 +292,7 @@ export function createDrizzleMssqlWorkerIdempotency(
           }, [applied_metadata] = ${metaJson}, [pending_completion] = ${trackPending}, [expires_at] = ${expiresAt}, [updated_at] = ${now}
             WHEN NOT MATCHED THEN
               INSERT ([key], [state], [owner_token], [concept], [target_id], [execution_id], [applied_metadata], [pending_completion], [expires_at], [created_at], [updated_at])
-              VALUES (${key}, N'applied', NULL, N'job', N'unknown', ${
+              VALUES (${storageKey}, N'applied', NULL, N'job', N'unknown', ${
             metadata?.executionId ?? null
           }, ${metaJson}, ${trackPending}, ${expiresAt}, ${now}, ${now});
           `);
@@ -300,14 +303,15 @@ export function createDrizzleMssqlWorkerIdempotency(
     },
 
     async release(key: string, token?: string): Promise<void> {
+      const storageKey = await toMssqlWorkerStorageKey(key);
       await space.execute(async (drizzleDb) => {
         const whereClause = token !== undefined
           ? and(
-            eq(workerIdempotency.key, key),
+            eq(workerIdempotency.key, storageKey),
             eq(workerIdempotency.state, 'claimed'),
             eq(workerIdempotency.ownerToken, token),
           )
-          : and(eq(workerIdempotency.key, key), eq(workerIdempotency.state, 'claimed'));
+          : and(eq(workerIdempotency.key, storageKey), eq(workerIdempotency.state, 'claimed'));
         await drizzleDb.delete(workerIdempotency).where(whereClause);
       });
     },
@@ -319,12 +323,15 @@ export function createDrizzleMssqlWorkerIdempotency(
     },
 
     async getQuarantined(key: string): Promise<WorkerIdempotencyQuarantineRecord | null> {
+      const storageKey = await toMssqlWorkerStorageKey(key);
       const rows = await space.execute(async (drizzleDb) =>
         await drizzleDb
           .select({ quarantineRecord: workerIdempotency.quarantineRecord })
           .top(1)
           .from(workerIdempotency)
-          .where(and(eq(workerIdempotency.key, key), eq(workerIdempotency.state, 'quarantined')))
+          .where(
+            and(eq(workerIdempotency.key, storageKey), eq(workerIdempotency.state, 'quarantined')),
+          )
       );
       return rows[0]?.quarantineRecord
         ? (parseJson(rows[0].quarantineRecord) as WorkerIdempotencyQuarantineRecord)

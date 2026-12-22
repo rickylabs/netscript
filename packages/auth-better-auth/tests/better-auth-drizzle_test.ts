@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { DbError } from '@netscript/database/contracts';
-import { mssqlSchema, nvarchar } from 'drizzle-orm/mssql-core';
+import { MsSqlDialect, mssqlSchema, nvarchar } from 'drizzle-orm/mssql-core';
 import { mysqlTable, varchar as mysqlVarchar } from 'drizzle-orm/mysql-core';
 import { pgSchema, varchar } from 'drizzle-orm/pg-core';
 import { sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core';
@@ -10,6 +10,7 @@ import {
   toBetterAuthDrizzleConfig,
 } from '../mod.ts';
 import { configureNetscriptBetterAuthOptions } from '../src/better-auth.ts';
+import { buildMssqlWhere } from '../src/mssql-where.ts';
 
 Deno.test('betterAuthProvider maps supported dialects and fails closed on mssql and pglite', () => {
   assertEquals(betterAuthProvider('postgres'), 'pg');
@@ -243,4 +244,26 @@ Deno.test('configureNetscriptBetterAuthOptions routes mssql spaces through dedic
     DbError,
     'db.capability.unsupported',
   );
+});
+
+Deno.test('buildMssqlWhere escapes %, _, and [ LIKE metacharacters with ESCAPE clause (N4)', () => {
+  const nsAuth = mssqlSchema('ns_auth');
+  const authUsers = nsAuth.table('auth_users', {
+    id: nvarchar('id', { length: 191 }).primaryKey(),
+    email: nvarchar('email', { length: 320 }).notNull(),
+  });
+  const where = buildMssqlWhere(
+    authUsers as unknown as Record<string, unknown>,
+    [{
+      field: 'email',
+      operator: 'contains',
+      value: '50%_off[vip]\\x',
+      connector: 'AND',
+      mode: 'sensitive',
+    }],
+    (f) => f,
+  );
+  const compiled = new MsSqlDialect().sqlToQuery(where!);
+  assertEquals(compiled.sql.includes("ESCAPE '\\'"), true);
+  assertEquals(compiled.params, ['%50\\%\\_off\\[vip]\\\\x%']);
 });

@@ -23,6 +23,7 @@ import {
   quarantineWorkerDelivery,
   readMysqlAffectedRows,
   serializeJson,
+  toMysqlWorkerStorageKey,
 } from './idempotency-settlement.ts';
 import { workerIdempotency } from './schema.ts';
 import type { WorkersMysqlSpaceHandle } from './store.ts';
@@ -87,6 +88,7 @@ export function createDrizzleMysqlWorkerIdempotency(
 
     async claim(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim> {
       const resolved = await resolveWorkerIdempotencyKey(input);
+      const storageKey = await toMysqlWorkerStorageKey(resolved.key);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeTtlMs);
       const token = crypto.randomUUID();
@@ -112,7 +114,7 @@ export function createDrizzleMysqlWorkerIdempotency(
           .insert(workerIdempotency)
           .ignore()
           .values({
-            key: resolved.key,
+            key: storageKey,
             state: 'claimed',
             ownerToken: token,
             concept: input.concept,
@@ -162,7 +164,7 @@ export function createDrizzleMysqlWorkerIdempotency(
           })
           .where(
             and(
-              eq(workerIdempotency.key, resolved.key),
+              eq(workerIdempotency.key, storageKey),
               sql`${workerIdempotency.state} <> 'quarantined'`,
               eq(workerIdempotency.pendingCompletion, false),
               takeoverCond
@@ -183,7 +185,7 @@ export function createDrizzleMysqlWorkerIdempotency(
         const existingRows = await drizzleDb
           .select()
           .from(workerIdempotency)
-          .where(eq(workerIdempotency.key, resolved.key))
+          .where(eq(workerIdempotency.key, storageKey))
           .limit(1);
         const existing = existingRows[0];
         if (!existing) {
@@ -256,6 +258,7 @@ export function createDrizzleMysqlWorkerIdempotency(
       metadata?: WorkerIdempotencyAppliedMetadata,
     ): Promise<void> {
       const ttlMs = expiryMs('markApplied ttlMs', ttl);
+      const storageKey = await toMysqlWorkerStorageKey(key);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + ttlMs);
       const trackPending = Boolean(metadata?.executionId);
@@ -274,7 +277,7 @@ export function createDrizzleMysqlWorkerIdempotency(
             })
             .where(
               and(
-                eq(workerIdempotency.key, key),
+                eq(workerIdempotency.key, storageKey),
                 eq(workerIdempotency.state, 'claimed'),
                 eq(workerIdempotency.ownerToken, token),
               ),
@@ -291,12 +294,12 @@ export function createDrizzleMysqlWorkerIdempotency(
             expiresAt,
             updatedAt: now,
           })
-          .where(eq(workerIdempotency.key, key));
+          .where(eq(workerIdempotency.key, storageKey));
         if (readMysqlAffectedRows(updated) === 0 && (ttlMs > 0 || trackPending)) {
           await drizzleDb
             .insert(workerIdempotency)
             .values({
-              key,
+              key: storageKey,
               state: 'applied',
               ownerToken: null,
               concept: 'job',
@@ -325,14 +328,15 @@ export function createDrizzleMysqlWorkerIdempotency(
     },
 
     async release(key: string, token?: string): Promise<void> {
+      const storageKey = await toMysqlWorkerStorageKey(key);
       await space.execute(async (drizzleDb) => {
         const whereClause = token !== undefined
           ? and(
-            eq(workerIdempotency.key, key),
+            eq(workerIdempotency.key, storageKey),
             eq(workerIdempotency.state, 'claimed'),
             eq(workerIdempotency.ownerToken, token),
           )
-          : and(eq(workerIdempotency.key, key), eq(workerIdempotency.state, 'claimed'));
+          : and(eq(workerIdempotency.key, storageKey), eq(workerIdempotency.state, 'claimed'));
         await drizzleDb.delete(workerIdempotency).where(whereClause);
       });
     },
@@ -344,11 +348,14 @@ export function createDrizzleMysqlWorkerIdempotency(
     },
 
     async getQuarantined(key: string): Promise<WorkerIdempotencyQuarantineRecord | null> {
+      const storageKey = await toMysqlWorkerStorageKey(key);
       const rows = await space.execute((drizzleDb) =>
         drizzleDb
           .select({ quarantineRecord: workerIdempotency.quarantineRecord })
           .from(workerIdempotency)
-          .where(and(eq(workerIdempotency.key, key), eq(workerIdempotency.state, 'quarantined')))
+          .where(
+            and(eq(workerIdempotency.key, storageKey), eq(workerIdempotency.state, 'quarantined')),
+          )
           .limit(1)
       );
       return rows[0]?.quarantineRecord

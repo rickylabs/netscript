@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS \`ns_triggers__trigger_events\` (
   KEY \`ns_triggers__events_trigger_type_idx\` (\`trigger_type\`),
   KEY \`ns_triggers__events_created_at_idx\` (\`created_at\`),
   KEY \`ns_triggers__events_trigger_status_idx\` (\`trigger_id\`, \`status\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_triggers__trigger_definitions\` (
   \`id\` varchar(100) NOT NULL PRIMARY KEY,
   \`name\` varchar(255) NOT NULL,
@@ -49,16 +49,17 @@ CREATE TABLE IF NOT EXISTS \`ns_triggers__trigger_definitions\` (
   KEY \`ns_triggers__defs_topic_idx\` (\`topic\`),
   KEY \`ns_triggers__defs_source_idx\` (\`source\`),
   KEY \`ns_triggers__defs_tags_mv_idx\` ((CAST(\`tags\` AS CHAR(128) ARRAY)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_triggers__trigger_idempotency\` (
   \`key\` varchar(255) NOT NULL PRIMARY KEY,
   \`state\` varchar(20) NOT NULL,
+  \`owner_token\` varchar(64),
   \`expires_at\` datetime(3) NOT NULL,
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   \`updated_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY \`ns_triggers__idemp_state_idx\` (\`state\`),
   KEY \`ns_triggers__idemp_expires_at_idx\` (\`expires_at\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_triggers__trigger_dlq\` (
   \`id\` varchar(191) NOT NULL PRIMARY KEY,
   \`trigger_id\` varchar(100) NOT NULL,
@@ -69,7 +70,7 @@ CREATE TABLE IF NOT EXISTS \`ns_triggers__trigger_dlq\` (
   \`replayed_at\` datetime(3),
   KEY \`ns_triggers__dlq_trigger_id_idx\` (\`trigger_id\`),
   KEY \`ns_triggers__dlq_failed_at_idx\` (\`failed_at\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;
 
 /** Authoritative `emitSpace` specification for `ns_triggers` on MySQL 8. */

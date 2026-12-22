@@ -5,6 +5,10 @@
  */
 
 import { and, eq, lte } from 'drizzle-orm';
+import {
+  DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS,
+  type TriggerIdempotencyTerminalStatus,
+} from '@netscript/plugin-triggers-core/domain';
 import type {
   TriggerIdempotencyClaim,
   TriggerIdempotencyKeyInput,
@@ -13,7 +17,7 @@ import type {
 import { triggerIdempotency } from './schema.ts';
 import type { TriggersSqliteSpaceHandle } from './store.ts';
 
-const DEFAULT_ACTIVE_CLAIM_TTL_MS = 15 * 60_000;
+const DEFAULT_ACTIVE_CLAIM_TTL_MS = DEFAULT_TRIGGER_ACTIVE_CLAIM_TTL_MS;
 
 /** Typed Drizzle SQLite/Turso trigger idempotency store implementing {@link TriggerIdempotencyPort}. */
 export interface DrizzleSqliteTriggerIdempotency extends TriggerIdempotencyPort {
@@ -25,7 +29,7 @@ export interface DrizzleSqliteTriggerIdempotency extends TriggerIdempotencyPort 
 
 /** Options configuring the SQLite/Turso trigger idempotency store. */
 export interface DrizzleSqliteTriggerIdempotencyOptions {
-  /** Active claim lease TTL in milliseconds (default: 15 minutes). */
+  /** Active claim lease TTL in milliseconds (default: 3 seconds). */
   readonly activeClaimTtlMs?: number;
   /** Clock provider for expiry checks. */
   readonly now?: () => Date;
@@ -35,6 +39,13 @@ async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function toTerminalStatus(state: unknown): TriggerIdempotencyTerminalStatus | undefined {
+  if (state === 'completed' || state === 'dlq' || state === 'deferred') {
+    return state;
+  }
+  return undefined;
 }
 
 function readHeader(
@@ -56,8 +67,11 @@ export function createDrizzleSqliteTriggerIdempotency(
 ): DrizzleSqliteTriggerIdempotency {
   const activeClaimTtlMs = options.activeClaimTtlMs ?? DEFAULT_ACTIVE_CLAIM_TTL_MS;
   const nowFn = options.now ?? (() => new Date());
+  const ownedTokens = new Map<string, string>();
 
   return {
+    activeClaimTtlMs,
+
     async resolveKey(
       input: TriggerIdempotencyKeyInput,
     ): Promise<TriggerIdempotencyClaim & Readonly<{ alreadyCompleted?: boolean }>> {
@@ -83,6 +97,7 @@ export function createDrizzleSqliteTriggerIdempotency(
       const key = `${input.event.triggerId}:${source}:${rawKey}`;
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
+      const token = crypto.randomUUID();
 
       const inserted = await space.execute((drizzleDb) =>
         drizzleDb
@@ -90,6 +105,7 @@ export function createDrizzleSqliteTriggerIdempotency(
           .values({
             key,
             state: 'claimed',
+            ownerToken: token,
             expiresAt,
             createdAt: now,
             updatedAt: now,
@@ -98,6 +114,7 @@ export function createDrizzleSqliteTriggerIdempotency(
             target: triggerIdempotency.key,
             set: {
               state: 'claimed',
+              ownerToken: token,
               expiresAt,
               updatedAt: now,
             },
@@ -107,6 +124,7 @@ export function createDrizzleSqliteTriggerIdempotency(
       );
 
       if (inserted.length === 1) {
+        ownedTokens.set(key, token);
         return { claimed: true, key, source };
       }
 
@@ -121,27 +139,71 @@ export function createDrizzleSqliteTriggerIdempotency(
       const expiresMs = existing?.expiresAt instanceof Date
         ? existing.expiresAt.getTime()
         : Number(existing?.expiresAt ?? 0);
-      const alreadyCompleted = existing?.state === 'completed' && expiresMs > now.getTime();
-      return { claimed: false, key, source, alreadyCompleted };
+      const terminalStatus = toTerminalStatus(existing?.state);
+      const alreadyCompleted = terminalStatus !== undefined && expiresMs > now.getTime();
+      return alreadyCompleted
+        ? { claimed: false, key, source, alreadyCompleted: true, terminalStatus }
+        : { claimed: false, key, source, alreadyCompleted: false };
     },
 
-    async markCompleted(key: string, ttlMs: number): Promise<void> {
+    async markCompleted(
+      key: string,
+      ttlMs: number,
+      terminalStatus: TriggerIdempotencyTerminalStatus = 'completed',
+    ): Promise<void> {
+      const token = ownedTokens.get(key);
+      ownedTokens.delete(key);
+      if (token === undefined) return;
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + ttlMs);
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .update(triggerIdempotency)
-          .set({ state: 'completed', expiresAt, updatedAt: now })
-          .where(eq(triggerIdempotency.key, key));
+          .set({ state: terminalStatus, ownerToken: null, expiresAt, updatedAt: now })
+          .where(and(
+            eq(triggerIdempotency.key, key),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ));
       });
     },
 
     async release(key: string): Promise<void> {
+      const token = ownedTokens.get(key);
+      ownedTokens.delete(key);
+      if (token === undefined) return;
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .delete(triggerIdempotency)
-          .where(and(eq(triggerIdempotency.key, key), eq(triggerIdempotency.state, 'claimed')));
+          .where(and(
+            eq(triggerIdempotency.key, key),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ));
       });
+    },
+
+    async renew(key: string): Promise<boolean> {
+      const token = ownedTokens.get(key);
+      if (token === undefined) return false;
+      const now = nowFn();
+      const expiresAt = new Date(now.getTime() + activeClaimTtlMs);
+      const updated = await space.execute((drizzleDb) =>
+        drizzleDb
+          .update(triggerIdempotency)
+          .set({ expiresAt, updatedAt: now })
+          .where(and(
+            eq(triggerIdempotency.key, key),
+            eq(triggerIdempotency.state, 'claimed'),
+            eq(triggerIdempotency.ownerToken, token),
+          ))
+          .returning({ key: triggerIdempotency.key })
+      );
+      if (updated.length !== 1) {
+        ownedTokens.delete(key);
+        return false;
+      }
+      return true;
     },
   };
 }

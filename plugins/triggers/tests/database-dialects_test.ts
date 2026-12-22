@@ -79,12 +79,36 @@ async function exerciseTriggersConformance(
 
   const first = await idemp.resolveKey({ event: ev });
   assertEquals(first.claimed, true);
+  assertEquals(await idemp.renew?.(first.key), true);
   const dup = await idemp.resolveKey({ event: ev });
   assertEquals(dup.claimed, false);
-  await idemp.markCompleted(first.key, 60_000);
+  await idemp.markCompleted(first.key, 60_000, 'completed');
   const completed = await idemp.resolveKey({ event: ev });
   assertEquals(completed.claimed, false);
   assertEquals(completed.alreadyCompleted, true);
+  assertEquals(completed.terminalStatus, 'completed');
+  assertEquals(await idemp.renew?.(first.key), false);
+
+  // Renewable lease + terminalStatus ('dlq'), case-sensitivity, and long (>255) key non-collision (B7, B14).
+  const caseLower = await idemp.resolveKey({ event: { ...ev, idempotencyKey: 'case-key' } });
+  const caseUpper = await idemp.resolveKey({ event: { ...ev, idempotencyKey: 'CASE-KEY' } });
+  assertEquals(caseLower.claimed, true);
+  assertEquals(caseUpper.claimed, true);
+  await idemp.markCompleted(caseLower.key, 60_000, 'dlq');
+  const dlqReplay = await idemp.resolveKey({ event: { ...ev, idempotencyKey: 'case-key' } });
+  assertEquals(dlqReplay.claimed, false);
+  assertEquals(dlqReplay.alreadyCompleted, true);
+  assertEquals(dlqReplay.terminalStatus, 'dlq');
+  await idemp.release(caseUpper.key);
+
+  const longPrefix = 'k'.repeat(280);
+  const longA = await idemp.resolveKey({ event: { ...ev, idempotencyKey: `${longPrefix}-A` } });
+  const longB = await idemp.resolveKey({ event: { ...ev, idempotencyKey: `${longPrefix}-B` } });
+  assertEquals(longA.claimed, true);
+  assertEquals(longB.claimed, true);
+  assertEquals(await idemp.renew?.(longA.key), true);
+  await idemp.release(longA.key);
+  await idemp.release(longB.key);
 
   await dlq.enqueue({
     id: 'ev-1' as TriggerEventId,

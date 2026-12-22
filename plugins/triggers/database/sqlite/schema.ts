@@ -75,6 +75,7 @@ const triggerIdempotencyTable = sqliteTable(
   {
     key: text('key').primaryKey(),
     state: text('state').notNull(),
+    ownerToken: text('owner_token'),
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
@@ -143,6 +144,7 @@ export interface TriggerDefinitionsTable extends SQLiteTable {
 export interface TriggerIdempotencyTable extends SQLiteTable {
   readonly key: SQLiteColumn;
   readonly state: SQLiteColumn;
+  readonly ownerToken: SQLiteColumn;
   readonly expiresAt: SQLiteColumn;
   readonly createdAt: SQLiteColumn;
   readonly updatedAt: SQLiteColumn;

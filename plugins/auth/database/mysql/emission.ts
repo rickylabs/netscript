@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS \`ns_auth__auth_users\` (
   \`image\` text,
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   \`updated_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_auth__auth_sessions\` (
   \`id\` varchar(191) NOT NULL PRIMARY KEY,
   \`expires_at\` datetime(3) NOT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS \`ns_auth__auth_sessions\` (
   \`user_id\` varchar(191) NOT NULL,
   KEY \`ns_auth__auth_sessions_user_id_idx\` (\`user_id\`),
   CONSTRAINT \`ns_auth__auth_sessions_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`ns_auth__auth_users\`(\`id\`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_auth__auth_accounts\` (
   \`id\` varchar(191) NOT NULL PRIMARY KEY,
   \`account_id\` varchar(191) NOT NULL,
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS \`ns_auth__auth_accounts\` (
   UNIQUE KEY \`ns_auth__auth_accounts_provider_account\` (\`provider_id\`, \`account_id\`),
   KEY \`ns_auth__auth_accounts_user_id_idx\` (\`user_id\`),
   CONSTRAINT \`ns_auth__auth_accounts_user_fk\` FOREIGN KEY (\`user_id\`) REFERENCES \`ns_auth__auth_users\`(\`id\`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_auth__auth_verifications\` (
   \`id\` varchar(191) NOT NULL PRIMARY KEY,
   \`identifier\` varchar(255) NOT NULL,
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS \`ns_auth__auth_verifications\` (
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   \`updated_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY \`ns_auth__auth_verifications_identifier_idx\` (\`identifier\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;
 
 /** Authoritative `emitSpace` specification for `ns_auth` on MySQL 8. */

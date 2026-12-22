@@ -36,6 +36,7 @@ async function verifyBetterAuthRoundTrip(
 ): Promise<void> {
   const auth = createNetscriptBetterAuth({
     space,
+    transaction: true,
     baseURL: 'http://localhost:8787',
     secret: SECRET,
     advanced: { disableCSRFCheck: true },

@@ -98,6 +98,53 @@ async function exerciseWorkersConformance(
   });
   assertEquals(settled?.alreadyApplied, true);
   assertEquals(settled?.receiptSettled, true);
+
+  // Case sensitivity + long (>255) key non-collision + settled receipt for long key (B7).
+  const caseA = await idemp.claim({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: 'CaseKey',
+    messageId: 'm-case-a',
+  });
+  const caseB = await idemp.claim({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: 'casekey',
+    messageId: 'm-case-b',
+  });
+  assertEquals(caseA.claimed, true);
+  assertEquals(caseB.claimed, true);
+  await idemp.release(caseA.key, caseA.token);
+  await idemp.release(caseB.key, caseB.token);
+
+  const longPrefix = 'w'.repeat(280);
+  const longA = await idemp.claim({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: `${longPrefix}-A`,
+    messageId: 'm-long-a',
+  });
+  const longB = await idemp.claim({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: `${longPrefix}-B`,
+    messageId: 'm-long-b',
+  });
+  assertEquals(longA.claimed, true);
+  assertEquals(longB.claimed, true);
+  await idemp.markApplied(longA.key, 60_000, longA.token, { executionId: 'exec-long-a' });
+  await idemp.clearPendingCompletion?.(longA.key, 'exec-long-a', {
+    recordSettledReceipt: true,
+    settledMessageId: 'm-long-a',
+  });
+  const longSettled = await idemp.inspect?.({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: `${longPrefix}-A`,
+    messageId: 'm-long-a',
+  });
+  assertEquals(longSettled?.receiptSettled, true);
+  await idemp.release(longB.key, longB.token);
 }
 
 Deno.test('plugin-workers verifyEmission & manifest verification pass across all dialects', async () => {

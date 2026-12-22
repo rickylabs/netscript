@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS \`ns_workers__job_definitions\` (
   KEY \`ns_workers__job_defs_enabled_idx\` (\`enabled\`),
   KEY \`ns_workers__job_defs_schedule_idx\` (\`schedule\`),
   KEY \`ns_workers__job_defs_tags_mv_idx\` ((CAST(\`tags\` AS CHAR(128) ARRAY)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_workers__task_definitions\` (
   \`id\` varchar(100) NOT NULL PRIMARY KEY,
   \`name\` varchar(255) NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS \`ns_workers__task_definitions\` (
   KEY \`ns_workers__task_defs_plugin_id_idx\` (\`plugin_id\`),
   KEY \`ns_workers__task_defs_tags_mv_idx\` ((CAST(\`tags\` AS CHAR(128) ARRAY))),
   CONSTRAINT \`ns_workers__task_defs_job_fk\` FOREIGN KEY (\`job_id\`) REFERENCES \`ns_workers__job_definitions\`(\`id\`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_workers__wrapper_types\` (
   \`type\` varchar(50) NOT NULL PRIMARY KEY,
   \`name\` varchar(255) NOT NULL,
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS \`ns_workers__wrapper_types\` (
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   \`updated_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY \`ns_workers__wrapper_types_plugin_id_idx\` (\`plugin_id\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_workers__job_execution_history\` (
   \`id\` varchar(191) NOT NULL PRIMARY KEY,
   \`job_id\` varchar(100) NOT NULL,
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS \`ns_workers__job_execution_history\` (
   KEY \`ns_workers__job_exec_hist_job_id_idx\` (\`job_id\`),
   KEY \`ns_workers__job_exec_hist_status_idx\` (\`status\`),
   KEY \`ns_workers__job_exec_hist_trig_at_idx\` (\`triggered_at\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_workers__worker_idempotency\` (
   \`key\` varchar(255) NOT NULL PRIMARY KEY,
   \`state\` varchar(20) NOT NULL,
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS \`ns_workers__worker_idempotency\` (
   KEY \`ns_workers__idemp_state_idx\` (\`state\`),
   KEY \`ns_workers__idemp_expires_at_idx\` (\`expires_at\`),
   KEY \`ns_workers__idemp_settled_msg_idx\` (\`settled_message_id\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;
 
 /** Authoritative `emitSpace` specification for `ns_workers` on MySQL 8. */

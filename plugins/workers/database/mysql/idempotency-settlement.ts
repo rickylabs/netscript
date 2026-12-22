@@ -18,6 +18,21 @@ import { workerIdempotency } from './schema.ts';
 import type { WorkersMysqlSpaceHandle } from './store.ts';
 
 export const RECEIPT_STATE = 'settled_receipt';
+const MYSQL_MAX_KEY_LEN = 255;
+const HASH_KEY_PREFIX = 'ns:key-sha256:';
+
+async function sha256Hex(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function toMysqlWorkerStorageKey(logicalKey: string): Promise<string> {
+  if (logicalKey.length <= MYSQL_MAX_KEY_LEN && !logicalKey.startsWith(HASH_KEY_PREFIX)) {
+    return logicalKey;
+  }
+  return `${HASH_KEY_PREFIX}${await sha256Hex(logicalKey)}`;
+}
 
 export function serializeJson<T>(value: T): unknown {
   return JSON.parse(JSON.stringify(value));
@@ -27,8 +42,8 @@ export function parseJson(value: unknown): unknown {
   return typeof value === 'string' ? JSON.parse(value) : value;
 }
 
-export function receiptRowKey(key: string, messageId: string): string {
-  return `ns:settled-receipt:${JSON.stringify([key, messageId])}`;
+export async function receiptRowKey(key: string, messageId: string): Promise<string> {
+  return `ns:settled-receipt:${await sha256Hex(JSON.stringify([key, messageId]))}`;
 }
 
 export function isLiveAt(expiresAt: unknown, now: Date): boolean {
@@ -54,6 +69,7 @@ export async function findLiveReceipt(
   messageId: string,
   now: Date,
 ): Promise<Readonly<{ executionId: string | null; messageId: string | null }> | undefined> {
+  const rKey = await receiptRowKey(key, messageId);
   const rows = await drizzleDb
     .select({
       executionId: workerIdempotency.executionId,
@@ -62,7 +78,7 @@ export async function findLiveReceipt(
     .from(workerIdempotency)
     .where(
       and(
-        eq(workerIdempotency.key, receiptRowKey(key, messageId)),
+        eq(workerIdempotency.key, rKey),
         eq(workerIdempotency.state, RECEIPT_STATE),
         gt(workerIdempotency.expiresAt, now),
       ),
@@ -81,6 +97,7 @@ export async function quarantineWorkerDelivery(
   record: WorkerIdempotencyQuarantineRecord,
   now: Date,
 ): Promise<WorkerIdempotencyQuarantineResult> {
+  const storageKey = await toMysqlWorkerStorageKey(record.key);
   return await space.execute(async (drizzleDb) => {
     if (record.messageId) {
       const receipt = await findLiveReceipt(drizzleDb, record.key, record.messageId, now);
@@ -94,7 +111,7 @@ export async function quarantineWorkerDelivery(
     const existing = await drizzleDb
       .select()
       .from(workerIdempotency)
-      .where(eq(workerIdempotency.key, record.key))
+      .where(eq(workerIdempotency.key, storageKey))
       .limit(1);
     const row = existing[0];
     if (
@@ -111,7 +128,7 @@ export async function quarantineWorkerDelivery(
     await drizzleDb
       .insert(workerIdempotency)
       .values({
-        key: record.key,
+        key: storageKey,
         state: 'quarantined',
         ownerToken: record.token ?? null,
         concept: record.concept,
@@ -143,6 +160,7 @@ export async function inspectWorkerIdempotency(
   now: Date,
 ): Promise<WorkerIdempotencyClaim | null> {
   const resolved = await resolveWorkerIdempotencyKey(input);
+  const storageKey = await toMysqlWorkerStorageKey(resolved.key);
   return await space.execute(async (drizzleDb) => {
     if (input.messageId) {
       const receipt = await findLiveReceipt(drizzleDb, resolved.key, input.messageId, now);
@@ -161,7 +179,7 @@ export async function inspectWorkerIdempotency(
     const rows = await drizzleDb
       .select()
       .from(workerIdempotency)
-      .where(eq(workerIdempotency.key, resolved.key))
+      .where(eq(workerIdempotency.key, storageKey))
       .limit(1);
     const row = rows[0];
     if (!row) return null;
@@ -215,11 +233,12 @@ export async function clearWorkerPendingCompletion(
   clearOptions?: Readonly<{ recordSettledReceipt?: boolean; settledMessageId?: string }>,
 ): Promise<void> {
   const recording = clearOptions?.recordSettledReceipt === true;
+  const storageKey = await toMysqlWorkerStorageKey(key);
   await space.execute(async (drizzleDb) => {
     const rows = await drizzleDb
       .select()
       .from(workerIdempotency)
-      .where(eq(workerIdempotency.key, key))
+      .where(eq(workerIdempotency.key, storageKey))
       .limit(1);
     const row = rows[0];
     const hasPending = Boolean(row?.pendingCompletion);
@@ -240,11 +259,11 @@ export async function clearWorkerPendingCompletion(
     if (hasPending) {
       const whereClause = executionId !== undefined
         ? and(
-          eq(workerIdempotency.key, key),
+          eq(workerIdempotency.key, storageKey),
           eq(workerIdempotency.pendingCompletion, true),
           eq(workerIdempotency.executionId, executionId),
         )
-        : and(eq(workerIdempotency.key, key), eq(workerIdempotency.pendingCompletion, true));
+        : and(eq(workerIdempotency.key, storageKey), eq(workerIdempotency.pendingCompletion, true));
       await drizzleDb
         .update(workerIdempotency)
         .set({ pendingCompletion: false, updatedAt: now })
@@ -252,7 +271,7 @@ export async function clearWorkerPendingCompletion(
     }
 
     if (ownerMessageId) {
-      const rKey = receiptRowKey(key, ownerMessageId);
+      const rKey = await receiptRowKey(key, ownerMessageId);
       const rExpiresAt = new Date(now.getTime() + receiptTtlMs);
       await drizzleDb
         .insert(workerIdempotency)

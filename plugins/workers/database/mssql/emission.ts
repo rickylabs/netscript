@@ -10,7 +10,7 @@ const NS_WORKERS_MSSQL_INIT_SQL = `
 IF SCHEMA_ID(N'ns_workers') IS NULL EXEC(N'CREATE SCHEMA [ns_workers]');
 IF OBJECT_ID(N'[ns_workers].[job_definitions]', N'U') IS NULL
 CREATE TABLE [ns_workers].[job_definitions] (
-  [id] nvarchar(100) NOT NULL PRIMARY KEY,
+  [id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [name] nvarchar(255) NOT NULL,
   [description] nvarchar(max) NULL,
   [topic] nvarchar(100) NOT NULL CONSTRAINT [DF_ns_workers_job_topic] DEFAULT N'default',
@@ -55,7 +55,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'job_definitions_schedule
 CREATE INDEX [job_definitions_schedule_idx] ON [ns_workers].[job_definitions] ([schedule]);
 IF OBJECT_ID(N'[ns_workers].[task_definitions]', N'U') IS NULL
 CREATE TABLE [ns_workers].[task_definitions] (
-  [id] nvarchar(100) NOT NULL PRIMARY KEY,
+  [id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [name] nvarchar(255) NOT NULL,
   [description] nvarchar(max) NULL,
   [type] nvarchar(20) NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE [ns_workers].[task_definitions] (
   [runtime_config] nvarchar(max) NULL,
   [tags] nvarchar(max) NOT NULL CONSTRAINT [DF_ns_workers_task_tags] DEFAULT N'[]',
   [metadata] nvarchar(max) NULL,
-  [job_id] nvarchar(100) NULL,
+  [job_id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NULL,
   [created_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_workers_task_created] DEFAULT SYSUTCDATETIME(),
   [updated_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_workers_task_updated] DEFAULT SYSUTCDATETIME(),
   CONSTRAINT [task_definitions_tags_json_chk] CHECK (ISJSON([tags]) = 1),
@@ -87,7 +87,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'task_definitions_plugin_
 CREATE INDEX [task_definitions_plugin_id_idx] ON [ns_workers].[task_definitions] ([plugin_id]);
 IF OBJECT_ID(N'[ns_workers].[wrapper_types]', N'U') IS NULL
 CREATE TABLE [ns_workers].[wrapper_types] (
-  [type] nvarchar(50) NOT NULL PRIMARY KEY,
+  [type] nvarchar(50) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [name] nvarchar(255) NOT NULL,
   [description] nvarchar(max) NULL,
   [entrypoint] nvarchar(500) NULL,
@@ -100,8 +100,8 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'wrapper_types_plugin_id_
 CREATE INDEX [wrapper_types_plugin_id_idx] ON [ns_workers].[wrapper_types] ([plugin_id]);
 IF OBJECT_ID(N'[ns_workers].[job_execution_history]', N'U') IS NULL
 CREATE TABLE [ns_workers].[job_execution_history] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
-  [job_id] nvarchar(100) NOT NULL,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
+  [job_id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
   [topic] nvarchar(100) NOT NULL CONSTRAINT [DF_ns_workers_hist_topic] DEFAULT N'default',
   [concept] nvarchar(16) NOT NULL CONSTRAINT [DF_ns_workers_hist_concept] DEFAULT N'job',
   [status] nvarchar(20) NOT NULL,
@@ -123,17 +123,17 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'job_execution_history_tr
 CREATE INDEX [job_execution_history_triggered_at_idx] ON [ns_workers].[job_execution_history] ([triggered_at]);
 IF OBJECT_ID(N'[ns_workers].[worker_idempotency]', N'U') IS NULL
 CREATE TABLE [ns_workers].[worker_idempotency] (
-  [key] nvarchar(450) NOT NULL PRIMARY KEY,
+  [key] nvarchar(450) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [state] nvarchar(20) NOT NULL,
-  [owner_token] nvarchar(255) NULL,
+  [owner_token] nvarchar(255) COLLATE Latin1_General_100_BIN2 NULL,
   [concept] nvarchar(16) NOT NULL,
-  [target_id] nvarchar(200) NOT NULL,
-  [execution_id] nvarchar(255) NULL,
-  [message_id] nvarchar(255) NULL,
+  [target_id] nvarchar(200) COLLATE Latin1_General_100_BIN2 NOT NULL,
+  [execution_id] nvarchar(255) COLLATE Latin1_General_100_BIN2 NULL,
+  [message_id] nvarchar(255) COLLATE Latin1_General_100_BIN2 NULL,
   [applied_metadata] nvarchar(max) NULL,
   [quarantine_record] nvarchar(max) NULL,
   [pending_completion] bit NOT NULL CONSTRAINT [DF_ns_workers_idemp_pending] DEFAULT 0,
-  [settled_message_id] nvarchar(450) NULL,
+  [settled_message_id] nvarchar(450) COLLATE Latin1_General_100_BIN2 NULL,
   [expires_at] datetime2(3) NULL,
   [created_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_workers_idemp_created] DEFAULT SYSUTCDATETIME(),
   [updated_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_workers_idemp_updated] DEFAULT SYSUTCDATETIME()

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_runtime_state\` (
   \`updated_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY \`ns_sagas__saga_runtime_state_saga_id_idx\` (\`saga_id\`),
   KEY \`ns_sagas__saga_runtime_state_updated_at_idx\` (\`updated_at\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_runtime_transition\` (
   \`instance_id\` varchar(200) NOT NULL,
   \`version\` int NOT NULL,
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_runtime_transition\` (
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (\`instance_id\`, \`version\`),
   KEY \`ns_sagas__saga_runtime_transition_inst_idx\` (\`instance_id\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_runtime_correlation\` (
   \`id\` char(36) NOT NULL PRIMARY KEY,
   \`saga_id\` varchar(100) NOT NULL,
@@ -34,13 +34,13 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_runtime_correlation\` (
   \`updated_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY \`ns_sagas__saga_runtime_corr_saga_key\` (\`saga_id\`, \`correlation_key\`),
   KEY \`ns_sagas__saga_runtime_corr_inst_idx\` (\`instance_id\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_runtime_command_applied_key\` (
   \`instance_id\` varchar(200) NOT NULL,
   \`key_hash\` varchar(64) NOT NULL,
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (\`instance_id\`, \`key_hash\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_instances\` (
   \`id\` varchar(100) NOT NULL,
   \`saga_name\` varchar(100) NOT NULL,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_instances\` (
   KEY \`ns_sagas__saga_instances_completed_idx\` (\`saga_name\`, \`is_completed\`),
   KEY \`ns_sagas__saga_instances_status_idx\` (\`saga_name\`, \`status\`),
   KEY \`ns_sagas__saga_instances_updated_idx\` (\`updated_at\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_definitions\` (
   \`name\` varchar(100) NOT NULL PRIMARY KEY,
   \`display_name\` varchar(255) NOT NULL,
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_definitions\` (
   KEY \`ns_sagas__saga_definitions_group_idx\` (\`group_name\`),
   KEY \`ns_sagas__saga_definitions_enabled_idx\` (\`enabled\`),
   KEY \`ns_sagas__saga_definitions_tags_mv_idx\` ((CAST(\`tags\` AS CHAR(128) ARRAY)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_execution_history\` (
   \`id\` char(36) NOT NULL PRIMARY KEY,
   \`saga_name\` varchar(100) NOT NULL,
@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__saga_execution_history\` (
   KEY \`ns_sagas__saga_exec_hist_corr_idx\` (\`saga_name\`, \`correlation_id\`),
   KEY \`ns_sagas__saga_exec_hist_trans_idx\` (\`transition_at\`),
   KEY \`ns_sagas__saga_exec_hist_outcome_idx\` (\`outcome\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS \`ns_sagas__netscript_command_outbox\` (
   \`id\` varchar(255) NOT NULL PRIMARY KEY,
   \`execution_id\` varchar(255) NOT NULL,
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS \`ns_sagas__netscript_command_outbox\` (
   CONSTRAINT \`ns_sagas__outbox_acceptance_chk\` CHECK ((\`acceptance_identity\` IS NULL AND \`accepted_at\` IS NULL) OR (\`acceptance_identity\` IS NOT NULL AND \`accepted_at\` IS NOT NULL)),
   CONSTRAINT \`ns_sagas__outbox_lease_chk\` CHECK ((\`claim_token\` IS NULL AND \`claim_until\` IS NULL) OR (\`claim_token\` IS NOT NULL AND \`claim_until\` IS NOT NULL)),
   KEY \`ns_sagas__command_outbox_due\` (\`published_at\`, \`terminal_at\`, \`available_at\`, \`id\`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;
 
 /** Authoritative `emitSpace` specification for `ns_sagas` on MySQL 8. */

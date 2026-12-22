@@ -10,14 +10,14 @@ const NS_TRIGGERS_MSSQL_INIT_SQL = `
 IF SCHEMA_ID(N'ns_triggers') IS NULL EXEC(N'CREATE SCHEMA [ns_triggers]');
 IF OBJECT_ID(N'[ns_triggers].[trigger_events]', N'U') IS NULL
 CREATE TABLE [ns_triggers].[trigger_events] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
-  [trigger_id] nvarchar(100) NOT NULL,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
+  [trigger_id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
   [trigger_type] nvarchar(50) NOT NULL,
   [status] nvarchar(20) NOT NULL,
   [attempt] int NOT NULL CONSTRAINT [DF_ns_triggers_ev_attempt] DEFAULT 1,
   [payload] nvarchar(max) NULL,
-  [content_hash] nvarchar(64) NULL,
-  [idempotency_key] nvarchar(256) NULL,
+  [content_hash] nvarchar(64) COLLATE Latin1_General_100_BIN2 NULL,
+  [idempotency_key] nvarchar(256) COLLATE Latin1_General_100_BIN2 NULL,
   [request_headers] nvarchar(max) NULL,
   [traceparent] nvarchar(max) NULL,
   [tracestate] nvarchar(max) NULL,
@@ -40,7 +40,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'trigger_events_trigger_s
 CREATE INDEX [trigger_events_trigger_status_idx] ON [ns_triggers].[trigger_events] ([trigger_id], [status]);
 IF OBJECT_ID(N'[ns_triggers].[trigger_definitions]', N'U') IS NULL
 CREATE TABLE [ns_triggers].[trigger_definitions] (
-  [id] nvarchar(100) NOT NULL PRIMARY KEY,
+  [id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [name] nvarchar(255) NOT NULL,
   [description] nvarchar(max) NULL,
   [type] nvarchar(50) NOT NULL,
@@ -64,8 +64,9 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'trigger_definitions_sour
 CREATE INDEX [trigger_definitions_source_idx] ON [ns_triggers].[trigger_definitions] ([source]);
 IF OBJECT_ID(N'[ns_triggers].[trigger_idempotency]', N'U') IS NULL
 CREATE TABLE [ns_triggers].[trigger_idempotency] (
-  [key] nvarchar(450) NOT NULL PRIMARY KEY,
+  [key] nvarchar(450) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [state] nvarchar(20) NOT NULL,
+  [owner_token] nvarchar(64) COLLATE Latin1_General_100_BIN2 NULL,
   [expires_at] datetime2(3) NOT NULL,
   [created_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_triggers_idemp_created] DEFAULT SYSUTCDATETIME(),
   [updated_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_triggers_idemp_updated] DEFAULT SYSUTCDATETIME()
@@ -76,8 +77,8 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'trigger_idempotency_expi
 CREATE INDEX [trigger_idempotency_expires_at_idx] ON [ns_triggers].[trigger_idempotency] ([expires_at]);
 IF OBJECT_ID(N'[ns_triggers].[trigger_dlq]', N'U') IS NULL
 CREATE TABLE [ns_triggers].[trigger_dlq] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
-  [trigger_id] nvarchar(100) NOT NULL,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
+  [trigger_id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
   [event] nvarchar(max) NOT NULL,
   [reason] nvarchar(max) NOT NULL,
   [failed_at] datetime2(3) NOT NULL,

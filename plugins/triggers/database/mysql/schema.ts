@@ -80,6 +80,7 @@ const triggerIdempotencyTable = mysqlTable(
   {
     key: varchar('key', { length: 255 }).primaryKey(),
     state: varchar('state', { length: 20 }).notNull(),
+    ownerToken: varchar('owner_token', { length: 64 }),
     expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
     createdAt: datetime('created_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
     updatedAt: datetime('updated_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
@@ -148,6 +149,7 @@ export interface TriggerDefinitionsTable extends MySqlTable {
 export interface TriggerIdempotencyTable extends MySqlTable {
   readonly key: MySqlColumn;
   readonly state: MySqlColumn;
+  readonly ownerToken: MySqlColumn;
   readonly expiresAt: MySqlColumn;
   readonly createdAt: MySqlColumn;
   readonly updatedAt: MySqlColumn;

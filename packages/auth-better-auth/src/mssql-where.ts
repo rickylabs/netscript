@@ -14,7 +14,6 @@ import {
   is,
   isNotNull,
   isNull,
-  like,
   lt,
   lte,
   ne,
@@ -148,6 +147,14 @@ export function firstMssqlColumn(table: DrizzleTableRecord): Column {
   throw new DbError('db.capability.unsupported');
 }
 
+function escapeMssqlLike(raw: string): string {
+  return raw
+    .replaceAll('\\', '\\\\')
+    .replaceAll('%', '\\%')
+    .replaceAll('_', '\\_')
+    .replaceAll('[', '\\[');
+}
+
 function singleCondition(col: Column, clause: CleanedWhere): SQL {
   const op = clause.operator ?? 'eq';
   const val = clause.value;
@@ -187,16 +194,22 @@ function singleCondition(col: Column, clause: CleanedWhere): SQL {
       return notInArray(col, list);
     }
     case 'contains': {
-      const pat = `%${String(val)}%`;
-      return insensitive ? sql`LOWER(${col}) LIKE LOWER(${pat})` : like(col, pat);
+      const pat = `%${escapeMssqlLike(String(val))}%`;
+      return insensitive
+        ? sql`LOWER(${col}) LIKE LOWER(${pat}) ESCAPE '\\'`
+        : sql`${col} LIKE ${pat} ESCAPE '\\'`;
     }
     case 'starts_with': {
-      const pat = `${String(val)}%`;
-      return insensitive ? sql`LOWER(${col}) LIKE LOWER(${pat})` : like(col, pat);
+      const pat = `${escapeMssqlLike(String(val))}%`;
+      return insensitive
+        ? sql`LOWER(${col}) LIKE LOWER(${pat}) ESCAPE '\\'`
+        : sql`${col} LIKE ${pat} ESCAPE '\\'`;
     }
     case 'ends_with': {
-      const pat = `%${String(val)}`;
-      return insensitive ? sql`LOWER(${col}) LIKE LOWER(${pat})` : like(col, pat);
+      const pat = `%${escapeMssqlLike(String(val))}`;
+      return insensitive
+        ? sql`LOWER(${col}) LIKE LOWER(${pat}) ESCAPE '\\'`
+        : sql`${col} LIKE ${pat} ESCAPE '\\'`;
     }
     default:
       return eq(col, val);

@@ -32,12 +32,20 @@ function affectedRows(result: unknown): number {
   return 0;
 }
 
+function assertMaxLen(name: string, value: string, max: number): void {
+  if (value.length > max) {
+    throw new RangeError(`MySQL ${name} exceeds maximum length of ${max} characters.`);
+  }
+}
+
 /** Insert an applied-key marker atomically; returns `false` if already applied. */
 export async function markMysqlAppliedKey(
   tx: MySql2Database,
   instanceId: string,
   keyHash: string,
 ): Promise<boolean> {
+  assertMaxLen('instanceId', instanceId, 200);
+  assertMaxLen('keyHash', keyHash, 64);
   const res = await tx
     .insert(sagaRuntimeCommandAppliedKey)
     .ignore()
@@ -75,6 +83,8 @@ export async function writeMysqlStateRow(
     return;
   }
   if (expectedVersion === 0) {
+    assertMaxLen('instanceId', envelope.metadata.instanceId, 200);
+    assertMaxLen('sagaId', sagaId, 100);
     const res = await tx
       .insert(sagaRuntimeState)
       .ignore()
@@ -114,6 +124,9 @@ export async function writeMysqlCorrelationRow(
   tx: MySql2Database,
   entry: SagaCorrelationIndexEntry,
 ): Promise<void> {
+  assertMaxLen('sagaId', entry.sagaId, 100);
+  assertMaxLen('correlationKey', entry.correlationKey, 200);
+  assertMaxLen('instanceId', entry.instanceId, 200);
   const now = new Date();
   const inserted = await tx
     .insert(sagaRuntimeCorrelation)

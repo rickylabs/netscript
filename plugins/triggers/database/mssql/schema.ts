@@ -83,6 +83,7 @@ const triggerIdempotencyTable = nsTriggers.table(
   {
     key: nvarchar('key', { length: 450 }).primaryKey(),
     state: nvarchar('state', { length: 20 }).notNull(),
+    ownerToken: nvarchar('owner_token', { length: 64 }),
     expiresAt: datetime2('expires_at', { precision: 3 }).notNull(),
     createdAt: datetime2('created_at', { precision: 3 }).notNull().default(sql`SYSUTCDATETIME()`),
     updatedAt: datetime2('updated_at', { precision: 3 }).notNull().default(sql`SYSUTCDATETIME()`),
@@ -151,6 +152,7 @@ export interface TriggerDefinitionsTable extends MsSqlTable {
 export interface TriggerIdempotencyTable extends MsSqlTable {
   readonly key: MsSqlColumn;
   readonly state: MsSqlColumn;
+  readonly ownerToken: MsSqlColumn;
   readonly expiresAt: MsSqlColumn;
   readonly createdAt: MsSqlColumn;
   readonly updatedAt: MsSqlColumn;

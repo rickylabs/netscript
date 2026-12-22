@@ -10,9 +10,9 @@ const NS_AUTH_MSSQL_INIT_SQL = `
 IF SCHEMA_ID(N'ns_auth') IS NULL EXEC(N'CREATE SCHEMA [ns_auth]');
 IF OBJECT_ID(N'[ns_auth].[auth_users]', N'U') IS NULL
 CREATE TABLE [ns_auth].[auth_users] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [name] nvarchar(255) NOT NULL,
-  [email] nvarchar(320) NOT NULL UNIQUE,
+  [email] nvarchar(320) COLLATE Latin1_General_100_BIN2 NOT NULL UNIQUE,
   [email_verified] bit NOT NULL CONSTRAINT [DF_ns_auth_users_verified] DEFAULT 0,
   [image] nvarchar(max) NULL,
   [created_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_auth_users_created] DEFAULT SYSUTCDATETIME(),
@@ -20,24 +20,24 @@ CREATE TABLE [ns_auth].[auth_users] (
 );
 IF OBJECT_ID(N'[ns_auth].[auth_sessions]', N'U') IS NULL
 CREATE TABLE [ns_auth].[auth_sessions] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
   [expires_at] datetime2(3) NOT NULL,
-  [token] nvarchar(191) NOT NULL UNIQUE,
+  [token] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL UNIQUE,
   [created_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_auth_sessions_created] DEFAULT SYSUTCDATETIME(),
   [updated_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_auth_sessions_updated] DEFAULT SYSUTCDATETIME(),
   [ip_address] nvarchar(255) NULL,
   [user_agent] nvarchar(max) NULL,
-  [user_id] nvarchar(191) NOT NULL,
+  [user_id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL,
   CONSTRAINT [FK_ns_auth_sessions_user] FOREIGN KEY ([user_id]) REFERENCES [ns_auth].[auth_users]([id]) ON DELETE CASCADE
 );
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'auth_sessions_user_id_idx' AND object_id = OBJECT_ID(N'[ns_auth].[auth_sessions]'))
 CREATE INDEX [auth_sessions_user_id_idx] ON [ns_auth].[auth_sessions] ([user_id]);
 IF OBJECT_ID(N'[ns_auth].[auth_accounts]', N'U') IS NULL
 CREATE TABLE [ns_auth].[auth_accounts] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
-  [account_id] nvarchar(191) NOT NULL,
-  [provider_id] nvarchar(191) NOT NULL,
-  [user_id] nvarchar(191) NOT NULL,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
+  [account_id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL,
+  [provider_id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL,
+  [user_id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL,
   [access_token] nvarchar(max) NULL,
   [refresh_token] nvarchar(max) NULL,
   [id_token] nvarchar(max) NULL,
@@ -55,8 +55,8 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'auth_accounts_user_id_id
 CREATE INDEX [auth_accounts_user_id_idx] ON [ns_auth].[auth_accounts] ([user_id]);
 IF OBJECT_ID(N'[ns_auth].[auth_verifications]', N'U') IS NULL
 CREATE TABLE [ns_auth].[auth_verifications] (
-  [id] nvarchar(191) NOT NULL PRIMARY KEY,
-  [identifier] nvarchar(255) NOT NULL,
+  [id] nvarchar(191) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
+  [identifier] nvarchar(255) COLLATE Latin1_General_100_BIN2 NOT NULL,
   [value] nvarchar(max) NOT NULL,
   [expires_at] datetime2(3) NOT NULL,
   [created_at] datetime2(3) NOT NULL CONSTRAINT [DF_ns_auth_verif_created] DEFAULT SYSUTCDATETIME(),
