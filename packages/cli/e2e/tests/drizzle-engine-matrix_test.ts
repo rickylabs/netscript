@@ -19,9 +19,21 @@
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { dirname, join, resolve } from '@std/path';
 import { sql } from 'drizzle-orm';
-import { int as mysqlInt, mysqlTable, varchar as mysqlVarchar } from 'drizzle-orm/mysql-core';
+import { z } from 'zod';
+import { defineView } from '@netscript/database-drizzle';
+import {
+  int as mysqlInt,
+  mysqlTable,
+  mysqlView,
+  varchar as mysqlVarchar,
+} from 'drizzle-orm/mysql-core';
 import { int as mssqlInt, mssqlSchema, nvarchar as mssqlNvarchar } from 'drizzle-orm/mssql-core';
-import { integer as sqliteInt, sqliteTable, text as sqliteText } from 'drizzle-orm/sqlite-core';
+import {
+  integer as sqliteInt,
+  sqliteTable,
+  sqliteView,
+  text as sqliteText,
+} from 'drizzle-orm/sqlite-core';
 import { DbError } from '@netscript/database/contracts';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { createNetscriptBetterAuth } from '@netscript/auth-better-auth';
@@ -71,11 +83,25 @@ import {
   nsWorkersSpace as sqliteWorkersSpace,
   nsWorkersTursoSpace as tursoWorkersSpace,
 } from '@netscript/plugin-workers/database/sqlite';
+import {
+  createDrizzleMysqlTriggerIdempotency,
+  nsTriggersSpace as mysqlTriggersSpace,
+} from '@netscript/plugin-triggers/database/mysql';
+import {
+  createDrizzleMssqlTriggerIdempotency,
+  nsTriggersSpace as mssqlTriggersSpace,
+} from '@netscript/plugin-triggers/database/mssql';
+import type {
+  TriggerEvent,
+  TriggerEventId,
+  TriggerId,
+} from '@netscript/plugin-triggers-core/domain';
 import { runDrizzleSync } from '../../src/kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import {
   verifyDrizzleMssqlRoleScopedRuntime,
   verifyDrizzleMysqlRoleScopedRuntime,
   verifyDrizzleSqliteZeroFfiRuntime,
+  verifyDrizzleTursoGeneratedMigrator,
 } from '../src/application/gates/drizzle/verify-drizzle-multi-engine.ts';
 
 const REQUIRE_ALL = Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') === '1';
@@ -215,22 +241,46 @@ Deno.test({
     const isolatedUrl = adminUrl.toString();
 
     try {
-      // 3. B7 RoleScoped DML-only runtime provisioning & verification
+      // 3. Generated MySQL migrator RoleScoped provisioning (with `\` and `'` in password), live drift, and escaped reset
       await withTempDir('ns-matrix-mysql-', async (dir) => {
-        await verifyDrizzleMysqlRoleScopedRuntime(dir, isolatedUrl, 'Mysql_Scoped_Pass!2026');
+        await verifyDrizzleMysqlRoleScopedRuntime(dir, isolatedUrl, "Mysql\\Scoped'Pass!2026");
       });
 
-      // 4. Plugin migrations, multi-valued JSON tags + SKIP LOCKED + Better Auth
+      // 4. Plugin migrations, mysqlView, multi-valued JSON tags + SKIP LOCKED + Better Auth + B7 binary collation + d.transaction rollback
+      const myOrdersTbl = mysqlTable('mv__items', {
+        id: mysqlInt('id').primaryKey(),
+        label: mysqlVarchar('label', { length: 64 }).notNull(),
+      });
+      const myActiveView = mysqlView('mv__active_items', {
+        id: mysqlInt('id').notNull(),
+        label: mysqlVarchar('label', { length: 64 }).notNull(),
+      }).as(sql`SELECT \`id\`, \`label\` FROM \`mv__items\``);
+      const myMvSql = [
+        'CREATE TABLE `mv__items` (`id` int PRIMARY KEY NOT NULL, `label` varchar(64) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;',
+        'CREATE VIEW `mv__active_items` AS SELECT `id`, `label` FROM `mv__items`;',
+      ].join('\n');
+      const myMvSpace = defineMysqlSpace('mv', {
+        schema: { myOrdersTbl, myActiveView },
+        views: [
+          defineView(myActiveView, {
+            dto: z.object({ id: z.number(), label: z.string() }),
+            sources: [{ space: 'mv', table: 'mv__items' }],
+            scope: 'public',
+          }),
+        ],
+        migrations: [{ id: '0001_mv', sql: myMvSql, digest: await migrationDigest(myMvSql) }],
+      });
+
       await using port = createMysqlMigrationPort({
         target: 'matrix_my',
         connection: isolatedUrl,
-        spaces: [mysqlAuthSpace, mysqlWorkersSpace],
+        spaces: [mysqlAuthSpace, mysqlWorkersSpace, mysqlTriggersSpace, myMvSpace],
       });
       await port.apply(await port.plan('matrix_my'));
 
       const db = await defineMysqlDatabase({
         targets: { matrix_my: mysql({ connection: isolatedUrl, max: 2 }) },
-        spaces: { matrix_my: [mysqlAuthSpace, mysqlWorkersSpace] },
+        spaces: { matrix_my: [mysqlAuthSpace, mysqlWorkersSpace, mysqlTriggersSpace, myMvSpace] },
       }).connect();
       try {
         await verifyBetterAuthSignup(db.spaces.ns_auth, 'mysql-matrix@example.com');
@@ -238,6 +288,66 @@ Deno.test({
         await jobs.saveJob(makeJobDefinition('my-job-1', 'email.send', ['billing', 'priority']));
         const tagged = await jobs.findJobsByTag('billing');
         assertEquals(tagged.length, 1);
+
+        // Verify mysqlView + execute(d => d.transaction(fn)) rollback
+        await db.spaces.mv.execute(async (d) => {
+          await d.insert(myOrdersTbl).values({ id: 1, label: 'visible-my' });
+        });
+        const myViewRows = await db.spaces.mv.execute((d) => d.select().from(myActiveView));
+        assertEquals(myViewRows, [{ id: 1, label: 'visible-my' }]);
+
+        await assertRejects(
+          () =>
+            db.spaces.mv.execute((d) =>
+              d.transaction(async (tx) => {
+                await tx.insert(myOrdersTbl).values({ id: 2, label: 'rolled-back' });
+                throw new Error('rollback mysql d.transaction');
+              })
+            ),
+          DbError,
+        );
+        assertEquals((await db.spaces.mv.execute((d) => d.select().from(myOrdersTbl))).length, 1);
+
+        // Verify B7 binary collation case-sensitivity, >255 key hashing, and renewable trigger lease
+        const trigIdemp = createDrizzleMysqlTriggerIdempotency(db.spaces.ns_triggers);
+        const nowIso = new Date().toISOString();
+        const baseEv: TriggerEvent = {
+          id: 'ev-my-1' as TriggerEventId,
+          triggerId: 'wh-my' as TriggerId,
+          kind: 'webhook',
+          status: 'pending',
+          payload: { body: {}, headers: {}, method: 'POST', path: '/hook' },
+          attempt: 1,
+          detectedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const lower = await trigIdemp.resolveKey({
+          event: { ...baseEv, idempotencyKey: 'CaseKey' },
+        });
+        const upper = await trigIdemp.resolveKey({
+          event: { ...baseEv, idempotencyKey: 'casekey' },
+        });
+        assertEquals(lower.claimed, true);
+        assertEquals(upper.claimed, true);
+        assertEquals(await trigIdemp.renew?.(lower.key), true);
+        await trigIdemp.markCompleted(lower.key, 60_000, 'dlq');
+        const replay = await trigIdemp.resolveKey({
+          event: { ...baseEv, idempotencyKey: 'CaseKey' },
+        });
+        assertEquals(replay.terminalStatus, 'dlq');
+        await trigIdemp.release(upper.key);
+
+        const longKey = 'm'.repeat(280);
+        const longA = await trigIdemp.resolveKey({
+          event: { ...baseEv, idempotencyKey: `${longKey}-A` },
+        });
+        const longB = await trigIdemp.resolveKey({
+          event: { ...baseEv, idempotencyKey: `${longKey}-B` },
+        });
+        assertEquals(longA.claimed, true);
+        assertEquals(longB.claimed, true);
+        await trigIdemp.release(longA.key);
+        await trigIdemp.release(longB.key);
 
         // Verify FOR UPDATE SKIP LOCKED executes cleanly on MySQL 8.4
         await db.spaces.ns_workers.execute(async (d) => {
@@ -369,13 +479,13 @@ CREATE VIEW [mv].[active_items] AS SELECT [id], [label] FROM [mv].[items];`;
       await using port = createMssqlMigrationPort({
         target: 'matrix_ms',
         connection: isolatedUrl,
-        spaces: [mssqlAuthSpace, mssqlWorkersSpace, mvSpace],
+        spaces: [mssqlAuthSpace, mssqlWorkersSpace, mssqlTriggersSpace, mvSpace],
       });
       await port.apply(await port.plan('matrix_ms'));
 
       const db = await defineMssqlDatabase({
         targets: { matrix_ms: mssql({ connection: isolatedUrl, max: 2 }) },
-        spaces: { matrix_ms: [mssqlAuthSpace, mssqlWorkersSpace, mvSpace] },
+        spaces: { matrix_ms: [mssqlAuthSpace, mssqlWorkersSpace, mssqlTriggersSpace, mvSpace] },
       }).connect();
       try {
         await verifyBetterAuthSignup(db.spaces.ns_auth, 'mssql-matrix@example.com');
@@ -386,7 +496,58 @@ CREATE VIEW [mv].[active_items] AS SELECT [id], [label] FROM [mv].[items];`;
         );
         assertEquals((await jobs.findJobsByTag('finance')).length, 1);
 
-        // Verify mssqlView query & RQBv2 fail-closed refusal
+        // Verify WITH (UPDLOCK, READPAST) executes cleanly on SQL Server 2022
+        await db.spaces.ns_workers.execute(async (d) => {
+          const lockedRes = await d.execute(
+            sql.raw(
+              `SELECT TOP (1) [id] FROM [ns_workers].[job_definitions] WITH (UPDLOCK, READPAST) WHERE [id] = N'ms-job-1'`,
+            ),
+          ) as { recordset?: { id: string }[] };
+          assertEquals(lockedRes.recordset?.length, 1);
+        });
+
+        // Verify MERGE trigger lease, Latin1_General_100_BIN2 case-sensitivity, and >450 key hashing
+        const msTrigIdemp = createDrizzleMssqlTriggerIdempotency(db.spaces.ns_triggers);
+        const nowIso = new Date().toISOString();
+        const msEv: TriggerEvent = {
+          id: 'ev-ms-1' as TriggerEventId,
+          triggerId: 'wh-ms' as TriggerId,
+          kind: 'webhook',
+          status: 'pending',
+          payload: { body: {}, headers: {}, method: 'POST', path: '/hook' },
+          attempt: 1,
+          detectedAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const msLower = await msTrigIdemp.resolveKey({
+          event: { ...msEv, idempotencyKey: 'CaseKey' },
+        });
+        const msUpper = await msTrigIdemp.resolveKey({
+          event: { ...msEv, idempotencyKey: 'casekey' },
+        });
+        assertEquals(msLower.claimed, true);
+        assertEquals(msUpper.claimed, true);
+        assertEquals(await msTrigIdemp.renew?.(msLower.key), true);
+        await msTrigIdemp.markCompleted(msLower.key, 60_000, 'dlq');
+        const msReplay = await msTrigIdemp.resolveKey({
+          event: { ...msEv, idempotencyKey: 'CaseKey' },
+        });
+        assertEquals(msReplay.terminalStatus, 'dlq');
+        await msTrigIdemp.release(msUpper.key);
+
+        const longMsKey = 's'.repeat(480);
+        const longMsA = await msTrigIdemp.resolveKey({
+          event: { ...msEv, idempotencyKey: `${longMsKey}-A` },
+        });
+        const longMsB = await msTrigIdemp.resolveKey({
+          event: { ...msEv, idempotencyKey: `${longMsKey}-B` },
+        });
+        assertEquals(longMsA.claimed, true);
+        assertEquals(longMsB.claimed, true);
+        await msTrigIdemp.release(longMsA.key);
+        await msTrigIdemp.release(longMsB.key);
+
+        // Verify mssqlView query, execute(d => d.transaction(fn)) rollback (B1), & RQBv2 fail-closed refusal
         await db.spaces.mv.execute(async (d) => {
           await d.insert(items).values({ id: 1, label: 'visible' });
           const viewRes = await d.execute(
@@ -403,6 +564,19 @@ CREATE VIEW [mv].[active_items] AS SELECT [id], [label] FROM [mv].[items];`;
             'db.capability.unsupported',
           );
         });
+
+        await assertRejects(
+          () =>
+            db.spaces.mv.execute((d) =>
+              d.transaction(async (tx) => {
+                await tx.insert(items).values({ id: 2, label: 'ms-rolled-back' });
+                throw new Error('rollback mssql d.transaction');
+              })
+            ),
+          DbError,
+        );
+        const afterMsRb = await db.spaces.mv.execute((d) => d.select().from(items));
+        assertEquals(afterMsRb.length, 1);
       } finally {
         await db.close();
       }
@@ -452,19 +626,43 @@ Deno.test('Lane 4A (SQLite): zero-FFI runtime, json_each tags, async rollback, B
     assertEquals(res.rowCount, 1);
     assert(res.doctorWarnings.length >= 1);
 
-    // 3. In-process plugin conformance (Better Auth + json_each tags + async rollback)
+    // 3. In-process plugin conformance (Better Auth + sqliteView + json_each tags + real async & d.transaction rollback)
     const dbFile = join(dir, 'plugins.db');
     const url = `file:${dbFile}`;
+    const sqItems = sqliteTable('sqmv__items', {
+      id: sqliteInt('id').primaryKey(),
+      label: sqliteText('label').notNull(),
+    });
+    const sqActiveView = sqliteView('sqmv__active_items', {
+      id: sqliteInt('id').notNull(),
+      label: sqliteText('label').notNull(),
+    }).as(sql`SELECT "id", "label" FROM "sqmv__items"`);
+    const sqMvSql = [
+      'CREATE TABLE "sqmv__items" ("id" integer PRIMARY KEY NOT NULL, "label" text NOT NULL);',
+      'CREATE VIEW "sqmv__active_items" AS SELECT "id", "label" FROM "sqmv__items";',
+    ].join('\n');
+    const sqMvSpace = defineSqliteSpace('sqmv', {
+      schema: { sqItems, sqActiveView },
+      views: [
+        defineView(sqActiveView, {
+          dto: z.object({ id: z.number(), label: z.string() }),
+          sources: [{ space: 'sqmv', table: 'sqmv__items' }],
+          scope: 'public',
+        }),
+      ],
+      migrations: [{ id: '0001_sqmv', sql: sqMvSql, digest: await migrationDigest(sqMvSql) }],
+    });
+
     await using port = createSqliteMigrationPort({
       target: 'matrix_sq',
       connection: url,
-      spaces: [sqliteAuthSpace, sqliteWorkersSpace],
+      spaces: [sqliteAuthSpace, sqliteWorkersSpace, sqMvSpace],
     });
     await port.apply(await port.plan('matrix_sq'));
 
     const db = await defineSqliteDatabase({
       targets: { matrix_sq: sqlite({ connection: url }) },
-      spaces: { matrix_sq: [sqliteAuthSpace, sqliteWorkersSpace] },
+      spaces: { matrix_sq: [sqliteAuthSpace, sqliteWorkersSpace, sqMvSpace] },
     }).connect();
     try {
       await verifyBetterAuthSignup(db.spaces.ns_auth, 'sqlite-matrix@example.com');
@@ -472,16 +670,35 @@ Deno.test('Lane 4A (SQLite): zero-FFI runtime, json_each tags, async rollback, B
       await jobs.saveJob(makeJobDefinition('sq-job-1', 'digest.build', ['edge', 'batch']));
       assertEquals((await jobs.findJobsByTag('edge')).length, 1);
 
-      // Async rollback verification
+      await db.spaces.sqmv.execute((d) => d.insert(sqItems).values({ id: 1, label: 'committed' }));
+      assertEquals(await db.spaces.sqmv.execute((d) => d.select().from(sqActiveView)), [
+        { id: 1, label: 'committed' },
+      ]);
+
+      // Real async rollback verification (mutates row, yields, throws, asserts 0 rolled-back rows).
       await assertRejects(async () => {
         await db.transaction(async () => {
-          await db.spaces.ns_workers.execute(async (d) => {
-            await d.run(sql.raw('SELECT 1'));
+          await db.spaces.sqmv.execute(async (d) => {
+            await d.insert(sqItems).values({ id: 2, label: 'async-rolled-back' });
           });
           await new Promise((r) => setTimeout(r, 5));
           throw new DbError('db.policy.denied');
         });
       }, DbError);
+      assertEquals((await db.spaces.sqmv.execute((d) => d.select().from(sqItems))).length, 1);
+
+      // execute(d => d.transaction(fn)) must not deadlock and must roll back writes (B2).
+      await assertRejects(
+        () =>
+          db.spaces.sqmv.execute((d) =>
+            d.transaction(async (tx) => {
+              await tx.insert(sqItems).values({ id: 3, label: 'dtx-rolled-back' });
+              throw new Error('rollback sqlite d.transaction');
+            })
+          ),
+        DbError,
+      );
+      assertEquals((await db.spaces.sqmv.execute((d) => d.select().from(sqItems))).length, 1);
     } finally {
       await db.close();
     }
@@ -587,9 +804,27 @@ Deno.test('Lane 4B (Turso Local): WASM & PG-only refusal, plugins conformance, a
       );
       const rows = await db.spaces.mp.execute((d) => d.select().from(items));
       assertEquals(rows.length, 20);
+
+      // execute(d => d.transaction(fn)) must not deadlock and must roll back writes (B2).
+      await assertRejects(
+        () =>
+          db.spaces.mp.execute((d) =>
+            d.transaction(async (tx) => {
+              await tx.insert(items).values({ writer: 'turso-dtx-rb' });
+              throw new Error('rollback turso d.transaction');
+            })
+          ),
+        DbError,
+      );
+      assertEquals((await db.spaces.mp.execute((d) => d.select().from(items))).length, 20);
     } finally {
       await db.close();
     }
+  });
+
+  // Generated Turso Local scripts/migrate.ts under AppHost --allow-ffi + absolute --allow-write (B9, B12).
+  await withTempDir('ns-matrix-turso-local-gen-', async (dir) => {
+    await verifyDrizzleTursoGeneratedMigrator({ projectRoot: dir, mode: 'Local' });
   });
 });
 
@@ -603,14 +838,16 @@ Deno.test({
   async fn() {
     assert(TURSO_SYNC_URL, 'NETSCRIPT_TEST_TURSO_SYNC_URL is required');
     await withTempDir('ns-matrix-turso-sync-', async (dir) => {
-      const tableName = `sync__items_${crypto.randomUUID().replaceAll('-', '').slice(0, 6)}`;
+      const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 6);
+      const syncSpaceId = `sync_${suffix}`;
+      const tableName = `${syncSpaceId}__items`;
       const items = sqliteTable(tableName, {
         id: sqliteInt('id').primaryKey(),
         label: sqliteText('label').notNull(),
       });
       const initSql =
         `CREATE TABLE IF NOT EXISTS "${tableName}" ("id" integer PRIMARY KEY NOT NULL, "label" text NOT NULL);`;
-      const syncSpace = defineTursoSpace('sync', {
+      const syncSpace = defineTursoSpace(syncSpaceId, {
         schema: { items },
         migrations: [{ id: '0001_sync', sql: initSql, digest: await migrationDigest(initSql) }],
       });
@@ -640,7 +877,7 @@ Deno.test({
         spaces: { matrix_sync: [syncSpace] },
       }).connect();
       try {
-        await dbA.spaces.sync.execute(async (d) => {
+        await dbA.spaces[syncSpaceId].execute(async (d) => {
           await d.insert(items).values({ id: 1, label: 'from-replica-a' });
         });
       } finally {
@@ -688,7 +925,7 @@ Deno.test({
         spaces: { matrix_sync: [syncSpace] },
       }).connect();
       try {
-        const rows = await dbB.spaces.sync.execute((d) => d.select().from(items));
+        const rows = await dbB.spaces[syncSpaceId].execute((d) => d.select().from(items));
         assertEquals(rows.length, 1);
         assertEquals(rows[0]!.label, 'from-replica-a');
       } finally {
@@ -709,6 +946,15 @@ Deno.test({
         'db.connection.unavailable',
       );
     });
+
+    // 4. Generated Turso Sync scripts/migrate.ts (--sync --status + fail-closed --reset, B10, B11).
+    await withTempDir('ns-matrix-turso-sync-gen-', async (dir) => {
+      await verifyDrizzleTursoGeneratedMigrator({
+        projectRoot: dir,
+        mode: 'Sync',
+        syncUrl: TURSO_SYNC_URL,
+      });
+    });
   },
 });
 
@@ -725,6 +971,8 @@ Deno.test({
       await Deno.writeTextFile(
         probe,
         `import { sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { defineView } from '@netscript/database-drizzle';
 import { defineDatabase, defineDbSpace, turso } from '@netscript/database-drizzle-turso';
 const sp = defineDbSpace('ext', { schema: {}, migrations: [] });
 const db = await defineDatabase({

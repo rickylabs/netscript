@@ -221,7 +221,8 @@ export function generateNonPgDrizzleMigrateScript(options: {
   const spaceDir = options.spaceDir ?? 'app';
   const envKey = drizzleTargetEnvKey(options.configKey);
   const adapter = ADAPTER_MOD[engine];
-  const needsSqlAndDb = engine === 'mysql' || engine === 'mssql' || engine === 'turso';
+  const needsSql = engine === 'mysql' || engine === 'mssql';
+  const needsDb = engine === 'mysql' || engine === 'mssql' || engine === 'turso';
 
   const tursoHelpers = engine === 'turso'
     ? `
@@ -547,7 +548,7 @@ async function provisionScopedRoles(
 
   return `import { dirname, fromFileUrl, join } from '@std/path';
 ${
-    needsSqlAndDb
+    needsSql
       ? "import { sql } from 'drizzle-orm';\n"
       : ''
   }import { DbError } from '@netscript/database/contracts';
@@ -558,7 +559,7 @@ ${
   }import { normalizePull, runKit } from '@netscript/database-drizzle/control-plane';
 import { migrationDigest } from '@netscript/database-drizzle/migrations';
 import { ${
-    needsSqlAndDb ? `defineDatabase, defineDbSpace, ${engine}, ` : ''
+    needsDb ? `defineDatabase, defineDbSpace, ${engine}, ` : ''
   }fromAspire } from '${adapter.pkg}';
 import { ${adapter.migFn} } from '${adapter.migPkg}';
 import { appSpace } from '../spaces/${spaceDir}/space.ts';

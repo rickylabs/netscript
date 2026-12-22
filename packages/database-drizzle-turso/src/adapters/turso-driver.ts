@@ -88,10 +88,24 @@ async function openLocalBackend(config: {
   const opts: Parameters<typeof mod.connect>[1] = !isMemory && config.multiprocessWal !== false
     ? { experimental: ['multiprocess_wal'] }
     : undefined;
-  const db = await mod.connect(config.location, opts);
   const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
-  await db.exec(`PRAGMA busy_timeout = ${busyMs}`);
-  await db.exec('PRAGMA foreign_keys = ON');
+  const deadline = Date.now() + Math.min(Math.max(busyMs, 250), 5000);
+  let db!: Awaited<ReturnType<typeof mod.connect>>;
+  for (let attempt = 0;; attempt++) {
+    let opened: Awaited<ReturnType<typeof mod.connect>> | undefined;
+    try {
+      opened = await mod.connect(config.location, opts);
+      await opened.exec(`PRAGMA busy_timeout = ${busyMs}`);
+      await opened.exec('PRAGMA foreign_keys = ON');
+      db = opened;
+      break;
+    } catch (error) {
+      if (opened) await opened.close().catch(() => {});
+      const msg = error instanceof Error ? error.message : String(error);
+      if (!/busy|lock/i.test(msg) || Date.now() >= deadline) throw error;
+      await new Promise((r) => setTimeout(r, Math.min(25 * (attempt + 1), 150)));
+    }
+  }
   return {
     mode: 'Local',
     async all(sqlText, params, rowMode) {

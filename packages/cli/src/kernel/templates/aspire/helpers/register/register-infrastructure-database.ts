@@ -469,6 +469,9 @@ function buildMigratorPermissionExprs(entry: DatabaseEntry, name: string): reado
   if (entry.Engine === 'Turso' && mode !== 'External') {
     exprs.push(JSON.stringify('--allow-ffi'));
   }
+  if (entry.Engine === 'Mssql') {
+    exprs.push(JSON.stringify('--allow-sys=hostname,osRelease'));
+  }
   const seenDirs = new Set<string>(['.netscript']);
   for (const dir of resolveDatabaseWritePaths(entry, name)) {
     if (seenDirs.has(dir)) continue;

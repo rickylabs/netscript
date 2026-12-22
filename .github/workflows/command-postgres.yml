@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -91,7 +91,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: NetScript_W7_Pass!2026
@@ -104,7 +104,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
       mysql:
-        image: mysql:8.4
+        image: mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
         env:
           MYSQL_ROOT_PASSWORD: NetScript_W7_Pass!2026
         ports:
@@ -115,7 +115,7 @@ jobs:
           --health-timeout=5s
           --health-retries=15
       mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+        image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
         env:
           ACCEPT_EULA: Y
           MSSQL_SA_PASSWORD: NetScript_W7_Pass!2026
@@ -172,4 +172,8 @@ jobs:
             packages/database-drizzle-mysql/tests/ \
             packages/database-drizzle-mssql/tests/ \
             packages/auth-better-auth/tests/better-auth-cross-dialect_live_test.ts \
+            plugins/auth/tests/database-dialects_test.ts \
+            plugins/sagas/tests/database-dialects_test.ts \
+            plugins/workers/tests/database-dialects_test.ts \
+            plugins/triggers/tests/database-dialects_test.ts \
             packages/cli/e2e/tests/drizzle-engine-matrix_test.ts

@@ -132,159 +132,188 @@ Deno.test('live Turso Local: migrations, RETURNING, sqliteView, json_each, rollb
     d.select({ count: sql<number>`COUNT(*)` }).from(itemsTable)
   );
   assertEquals(Number(total[0]!.count), 42);
+
+  // execute(d => d.transaction(fn)) does not deadlock and rolls back on throw (B2).
+  await assertRejects(
+    () =>
+      db.spaces.orders.execute((d) =>
+        d.transaction(async (tx) => {
+          await tx.insert(itemsTable).values({ sku: 'dtx-rb', tags: '[]', qty: 1 });
+          throw new Error('rollback turso d.transaction');
+        })
+      ),
+    DbError,
+  );
+  const afterDtx = await db.spaces.orders.execute((d) =>
+    d.select({ count: sql<number>`COUNT(*)` }).from(itemsTable)
+  );
+  assertEquals(Number(afterDtx[0]!.count), 42);
 });
 
-Deno.test('live Turso External runs under --deny-ffi when NETSCRIPT_TEST_LIBSQL_URL is configured', async () => {
-  const libsqlUrl = Deno.env.get('NETSCRIPT_TEST_LIBSQL_URL');
-  if (!libsqlUrl) return;
-  const root = fileURLToPath(new URL('../../../', import.meta.url));
-  const pkgDir = fileURLToPath(new URL('../', import.meta.url));
-  const parsed = new URL(libsqlUrl);
-  const hostPort = `${parsed.hostname}:${
-    parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
-  }`;
-  const tableSuffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
-  const spaceId = `ext_${tableSuffix}`;
-  const tableName = `${spaceId}__items`;
-  const code = [
-    `import { defineAppDatabase, defineDbSpace, turso } from './mod.ts';`,
-    `import { createTursoMigrationPort } from './src/migrations/mod.ts';`,
-    `import { migrationDigest } from '@netscript/database-drizzle/migrations';`,
-    `import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';`,
-    `const t = sqliteTable(${
-      JSON.stringify(tableName)
-    }, { id: integer('id').primaryKey(), label: text('label').notNull() });`,
-    `const sqlText = 'CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY, label TEXT NOT NULL);';`,
-    `const s = defineDbSpace(${
-      JSON.stringify(spaceId)
-    }, { schema: { t }, migrations: [{ id: '0001_init', sql: sqlText, digest: await migrationDigest(sqlText) }] });`,
-    `await using port = createTursoMigrationPort({ target: 'main', mode: 'External', connection: ${
-      JSON.stringify(libsqlUrl)
-    }, spaces: [s] });`,
-    `const plan = await port.plan('main');`,
-    `await port.apply(plan, { expectedDigest: plan.digest });`,
-    `await using db = await defineAppDatabase({ target: turso({ mode: 'External', connection: ${
-      JSON.stringify(libsqlUrl)
-    } }), space: s }).connect();`,
-    `const rows = await db.spaces[${
-      JSON.stringify(spaceId)
-    }].execute((d) => d.insert(t).values({ id: 1, label: 'external-zero-ffi' }).returning());`,
-    `console.log(JSON.stringify(rows));`,
-  ].join('\n');
+const REQUIRE_ALL = Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') === '1';
+const LIBSQL_URL = Deno.env.get('NETSCRIPT_TEST_LIBSQL_URL');
+const TURSO_SYNC_URL = Deno.env.get('NETSCRIPT_TEST_TURSO_SYNC_URL');
 
-  const out = await new Deno.Command(Deno.execPath(), {
-    cwd: pkgDir,
-    args: [
-      'eval',
-      '--no-lock',
-      '--unstable-kv',
-      '--deny-ffi',
-      `--allow-read=${root}`,
-      `--allow-net=${hostPort}`,
-      code,
-    ],
-  }).output();
-  assert(out.success, new TextDecoder().decode(out.stderr));
-  assertEquals(JSON.parse(new TextDecoder().decode(out.stdout).trim()), [
-    { id: 1, label: 'external-zero-ffi' },
-  ]);
-});
+Deno.test({
+  name: 'live Turso External runs under --deny-ffi when NETSCRIPT_TEST_LIBSQL_URL is configured',
+  ignore: !LIBSQL_URL && !REQUIRE_ALL,
+  async fn() {
+    assert(LIBSQL_URL, 'NETSCRIPT_TEST_LIBSQL_URL is required');
+    const libsqlUrl = LIBSQL_URL;
+    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const pkgDir = fileURLToPath(new URL('../', import.meta.url));
+    const parsed = new URL(libsqlUrl);
+    const hostPort = `${parsed.hostname}:${
+      parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
+    }`;
+    const tableSuffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+    const spaceId = `ext_${tableSuffix}`;
+    const tableName = `${spaceId}__items`;
+    const code = [
+      `import { defineAppDatabase, defineDbSpace, turso } from './mod.ts';`,
+      `import { createTursoMigrationPort } from './src/migrations/mod.ts';`,
+      `import { migrationDigest } from '@netscript/database-drizzle/migrations';`,
+      `import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';`,
+      `const t = sqliteTable(${
+        JSON.stringify(tableName)
+      }, { id: integer('id').primaryKey(), label: text('label').notNull() });`,
+      `const sqlText = 'CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY, label TEXT NOT NULL);';`,
+      `const s = defineDbSpace(${
+        JSON.stringify(spaceId)
+      }, { schema: { t }, migrations: [{ id: '0001_init', sql: sqlText, digest: await migrationDigest(sqlText) }] });`,
+      `await using port = createTursoMigrationPort({ target: 'main', mode: 'External', connection: ${
+        JSON.stringify(libsqlUrl)
+      }, spaces: [s] });`,
+      `const plan = await port.plan('main');`,
+      `await port.apply(plan, { expectedDigest: plan.digest });`,
+      `await using db = await defineAppDatabase({ target: turso({ mode: 'External', connection: ${
+        JSON.stringify(libsqlUrl)
+      } }), space: s }).connect();`,
+      `const rows = await db.spaces[${
+        JSON.stringify(spaceId)
+      }].execute((d) => d.insert(t).values({ id: 1, label: 'external-zero-ffi' }).returning());`,
+      `console.log(JSON.stringify(rows));`,
+    ].join('\n');
 
-Deno.test('live Turso Sync runs remote-primary DDL, pull/push across replicas, and fails closed offline when NETSCRIPT_TEST_TURSO_SYNC_URL is configured', async () => {
-  const syncUrl = Deno.env.get('NETSCRIPT_TEST_TURSO_SYNC_URL');
-  if (!syncUrl) return;
-  const tempDir = await Deno.makeTempDir({ prefix: 'ns-turso-sync-live-' });
-  try {
-    const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
-    const spaceId = `sync_${suffix}`;
-    const tableName = `${spaceId}__notes`;
-    const notesTable = sqliteTable(tableName, {
-      id: integer('id').primaryKey(),
-      body: text('body').notNull(),
-    });
-    const ddl = `CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY, body TEXT NOT NULL);`;
-    const space = defineDbSpace(spaceId, {
-      schema: { notesTable },
-      migrations: [{ id: '0001_init', sql: ddl, digest: await migrationDigest(ddl) }],
-    });
-
-    const replicaA = join(tempDir, 'replica-a.db');
-    const replicaB = join(tempDir, 'replica-b.db');
-
-    // 1. Remote-primary DDL via Sync migration port (pull -> DDL -> push).
-    await using port = createTursoMigrationPort({
-      target: 'main',
-      mode: 'Sync',
-      connection: replicaA,
-      sync: { remoteUrl: syncUrl },
-      spaces: [space],
-    });
-    const plan = await port.plan('main');
-    assertEquals(plan.migrations.length, 1);
-    await port.apply(plan, { expectedDigest: plan.digest });
-
-    // 2. Write on replica A, inspect pending status, push to remote.
-    await using dbA = await defineAppDatabase({
-      target: turso({
-        mode: 'Sync',
-        connection: replicaA,
-        sync: { remoteUrl: syncUrl, pullOnConnect: true },
-      }),
-      space,
-    }).connect();
-    await dbA.spaces[spaceId].execute((d) =>
-      d.insert(notesTable).values({ id: 1, body: 'from-replica-a' })
-    );
-    const beforePush = await dbA.sync!.status();
-    assert(beforePush.pendingOperations >= 1);
-    await dbA.sync!.push();
-
-    // 3. Pull into replica B and observe committed row.
-    await using dbB = await defineAppDatabase({
-      target: turso({
-        mode: 'Sync',
-        connection: replicaB,
-        sync: { remoteUrl: syncUrl, pullOnConnect: true },
-      }),
-      space,
-    }).connect();
-    const seenOnB = await dbB.spaces[spaceId].execute((d) => d.select().from(notesTable));
-    assertEquals(seenOnB, [{ id: 1, body: 'from-replica-a' }]);
-
-    // 4. Offline refusal: Sync migration against unreachable remote fails closed while local reads/writes continue.
-    await using offlinePort = createTursoMigrationPort({
-      target: 'main',
-      mode: 'Sync',
-      connection: replicaA,
-      sync: { remoteUrl: 'http://127.0.0.1:1' },
-      spaces: [space],
-    });
-    const offlineErr = await assertRejects(
-      () => offlinePort.apply(plan, { expectedDigest: plan.digest }),
-      DbError,
-    );
-    assertEquals(offlineErr.code, 'db.connection.unavailable');
-
-    // Local replica still serves reads and app-scoped writes offline.
-    await using offlineDb = await defineAppDatabase({
-      target: turso({
-        mode: 'Sync',
-        connection: replicaA,
-        sync: { remoteUrl: 'http://127.0.0.1:1', pullOnConnect: false },
-      }),
-      space,
-    }).connect();
-    await offlineDb.spaces[spaceId].execute((d) =>
-      d.insert(notesTable).values({ id: 2, body: 'offline-local-write' })
-    );
-    const offlineRows = await offlineDb.spaces[spaceId].execute((d) =>
-      d.select().from(notesTable).orderBy(notesTable.id)
-    );
-    assertEquals(offlineRows, [
-      { id: 1, body: 'from-replica-a' },
-      { id: 2, body: 'offline-local-write' },
+    const out = await new Deno.Command(Deno.execPath(), {
+      cwd: pkgDir,
+      args: [
+        'eval',
+        '--no-lock',
+        '--unstable-kv',
+        '--deny-ffi',
+        `--allow-read=${root}`,
+        `--allow-net=${hostPort}`,
+        code,
+      ],
+    }).output();
+    assert(out.success, new TextDecoder().decode(out.stderr));
+    assertEquals(JSON.parse(new TextDecoder().decode(out.stdout).trim()), [
+      { id: 1, label: 'external-zero-ffi' },
     ]);
-  } finally {
-    await Deno.remove(tempDir, { recursive: true });
-  }
+  },
+});
+
+Deno.test({
+  name:
+    'live Turso Sync runs remote-primary DDL, pull/push across replicas, and fails closed offline when NETSCRIPT_TEST_TURSO_SYNC_URL is configured',
+  ignore: !TURSO_SYNC_URL && !REQUIRE_ALL,
+  async fn() {
+    assert(TURSO_SYNC_URL, 'NETSCRIPT_TEST_TURSO_SYNC_URL is required');
+    const syncUrl = TURSO_SYNC_URL;
+    const tempDir = await Deno.makeTempDir({ prefix: 'ns-turso-sync-live-' });
+    try {
+      const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
+      const spaceId = `sync_${suffix}`;
+      const tableName = `${spaceId}__notes`;
+      const notesTable = sqliteTable(tableName, {
+        id: integer('id').primaryKey(),
+        body: text('body').notNull(),
+      });
+      const ddl = `CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY, body TEXT NOT NULL);`;
+      const space = defineDbSpace(spaceId, {
+        schema: { notesTable },
+        migrations: [{ id: '0001_init', sql: ddl, digest: await migrationDigest(ddl) }],
+      });
+
+      const replicaA = join(tempDir, 'replica-a.db');
+      const replicaB = join(tempDir, 'replica-b.db');
+
+      // 1. Remote-primary DDL via Sync migration port (pull -> DDL -> push).
+      await using port = createTursoMigrationPort({
+        target: 'main',
+        mode: 'Sync',
+        connection: replicaA,
+        sync: { remoteUrl: syncUrl },
+        spaces: [space],
+      });
+      const plan = await port.plan('main');
+      assertEquals(plan.migrations.length, 1);
+      await port.apply(plan, { expectedDigest: plan.digest });
+
+      // 2. Write on replica A, inspect pending status, push to remote.
+      await using dbA = await defineAppDatabase({
+        target: turso({
+          mode: 'Sync',
+          connection: replicaA,
+          sync: { remoteUrl: syncUrl, pullOnConnect: true },
+        }),
+        space,
+      }).connect();
+      await dbA.spaces[spaceId].execute((d) =>
+        d.insert(notesTable).values({ id: 1, body: 'from-replica-a' })
+      );
+      const beforePush = await dbA.sync!.status();
+      assert(beforePush.pendingOperations >= 1);
+      await dbA.sync!.push();
+
+      // 3. Pull into replica B and observe committed row.
+      await using dbB = await defineAppDatabase({
+        target: turso({
+          mode: 'Sync',
+          connection: replicaB,
+          sync: { remoteUrl: syncUrl, pullOnConnect: true },
+        }),
+        space,
+      }).connect();
+      const seenOnB = await dbB.spaces[spaceId].execute((d) => d.select().from(notesTable));
+      assertEquals(seenOnB, [{ id: 1, body: 'from-replica-a' }]);
+
+      // 4. Offline refusal: Sync migration against unreachable remote fails closed while local reads/writes continue.
+      await using offlinePort = createTursoMigrationPort({
+        target: 'main',
+        mode: 'Sync',
+        connection: replicaA,
+        sync: { remoteUrl: 'http://127.0.0.1:1' },
+        spaces: [space],
+      });
+      const offlineErr = await assertRejects(
+        () => offlinePort.apply(plan, { expectedDigest: plan.digest }),
+        DbError,
+      );
+      assertEquals(offlineErr.code, 'db.connection.unavailable');
+
+      // Local replica still serves reads and app-scoped writes offline.
+      await using offlineDb = await defineAppDatabase({
+        target: turso({
+          mode: 'Sync',
+          connection: replicaA,
+          sync: { remoteUrl: 'http://127.0.0.1:1', pullOnConnect: false },
+        }),
+        space,
+      }).connect();
+      await offlineDb.spaces[spaceId].execute((d) =>
+        d.insert(notesTable).values({ id: 2, body: 'offline-local-write' })
+      );
+      const offlineRows = await offlineDb.spaces[spaceId].execute((d) =>
+        d.select().from(notesTable).orderBy(notesTable.id)
+      );
+      assertEquals(offlineRows, [
+        { id: 1, body: 'from-replica-a' },
+        { id: 2, body: 'offline-local-write' },
+      ]);
+    } finally {
+      await Deno.remove(tempDir, { recursive: true });
+    }
+  },
 });

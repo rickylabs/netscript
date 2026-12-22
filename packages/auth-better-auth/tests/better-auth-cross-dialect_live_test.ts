@@ -111,7 +111,8 @@ Deno.test('Better Auth round-trip succeeds live on Turso Local', async () => {
 
 Deno.test({
   name: 'Better Auth round-trip succeeds live on MySQL 8.4',
-  ignore: !Deno.env.get('NETSCRIPT_TEST_MYSQL_URL'),
+  ignore: !Deno.env.get('NETSCRIPT_TEST_MYSQL_URL') &&
+    Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') !== '1',
   async fn() {
     await using testDb = await createTestMysqlDatabase({
       adminConnection: Deno.env.get('NETSCRIPT_TEST_MYSQL_URL')!,
@@ -126,7 +127,8 @@ Deno.test({
 
 Deno.test({
   name: 'Better Auth round-trip succeeds live on SQL Server 2022 (custom Drizzle QB adapter)',
-  ignore: !Deno.env.get('NETSCRIPT_TEST_MSSQL_URL'),
+  ignore: !Deno.env.get('NETSCRIPT_TEST_MSSQL_URL') &&
+    Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') !== '1',
   async fn() {
     await using testDb = await createTestMssqlDatabase({
       adminConnection: Deno.env.get('NETSCRIPT_TEST_MSSQL_URL')!,
@@ -141,7 +143,8 @@ Deno.test({
 
 Deno.test({
   name: 'Better Auth round-trip succeeds live on PostgreSQL 18',
-  ignore: !Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL'),
+  ignore: !Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL') &&
+    Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') !== '1',
   async fn() {
     await using testDb = await createTestDatabase({
       adminUrl: Deno.env.get('NETSCRIPT_TEST_POSTGRES_URL')!,

@@ -176,7 +176,8 @@ Deno.test('plugin-workers conformance passes live on Turso Local', async () => {
 
 Deno.test({
   name: 'plugin-workers conformance passes live on MySQL 8.4 (multi-valued tags + atomic lease)',
-  ignore: !Deno.env.get('NETSCRIPT_TEST_MYSQL_URL'),
+  ignore: !Deno.env.get('NETSCRIPT_TEST_MYSQL_URL') &&
+    Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') !== '1',
   async fn() {
     await using testDb = await createTestMysqlDatabase({
       adminConnection: Deno.env.get('NETSCRIPT_TEST_MYSQL_URL')!,
@@ -191,7 +192,8 @@ Deno.test({
 
 Deno.test({
   name: 'plugin-workers conformance passes live on SQL Server 2022 (OPENJSON tags + MERGE lease)',
-  ignore: !Deno.env.get('NETSCRIPT_TEST_MSSQL_URL'),
+  ignore: !Deno.env.get('NETSCRIPT_TEST_MSSQL_URL') &&
+    Deno.env.get('NETSCRIPT_MATRIX_REQUIRE_ALL') !== '1',
   async fn() {
     await using testDb = await createTestMssqlDatabase({
       adminConnection: Deno.env.get('NETSCRIPT_TEST_MSSQL_URL')!,

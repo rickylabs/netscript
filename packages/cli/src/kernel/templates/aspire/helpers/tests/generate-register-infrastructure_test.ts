@@ -944,6 +944,7 @@ describe('generateRegisterInfrastructure', () => {
       mssqlOut,
       'refExpr`Server=${db_0_tcpHost},${db_0_tcpPort};Database=shop-db;User ID=netscript_app;Password=${db_0_runtime_password};Encrypt=true;TrustServerCertificate=true`',
     );
+    assertStringIncludes(mssqlOut, '"--allow-sys=hostname,osRelease"');
     assert(!mssqlOut.includes('withPgWeb'));
   });
 
