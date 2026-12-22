@@ -5595,7 +5595,11 @@
       },
       "packages/auth-better-auth": {
         "dependencies": [
-          "jsr:@std/assert@1"
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
+          "jsr:@std/assert@1",
+          "npm:drizzle-orm@1.0.0-rc.6"
         ],
         "packageJson": {
           "dependencies": [
@@ -6197,6 +6201,9 @@
           "jsr:@netscript/auth-kv-oauth@0.0.12",
           "jsr:@netscript/auth-workos@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-auth-core@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -6205,6 +6212,7 @@
           "jsr:@netscript/service@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/async@1",
+          "npm:drizzle-orm@1.0.0-rc.6",
           "npm:zod@^4.6.7"
         ],
         "packageJson": {
@@ -6244,6 +6252,9 @@
           "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/config@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/plugin-sagas-core@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -6252,6 +6263,7 @@
           "jsr:@netscript/service@0.0.12",
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/async@1",
+          "npm:drizzle-orm@1.0.0-rc.6",
           "npm:zod@^4.6.7"
         ],
         "packageJson": {
@@ -6291,6 +6303,9 @@
           "jsr:@hono/hono@5.0.3",
           "jsr:@netscript/config@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/logger@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -6302,6 +6317,7 @@
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/assert@1",
           "jsr:@std/path@1",
+          "npm:drizzle-orm@1.0.0-rc.6",
           "npm:zod@^4.6.7"
         ],
         "packageJson": {
@@ -6318,6 +6334,9 @@
           "jsr:@netscript/config@0.0.12",
           "jsr:@netscript/contracts@0.0.12",
           "jsr:@netscript/cron@0.0.12",
+          "jsr:@netscript/database-drizzle-postgres@0.0.12",
+          "jsr:@netscript/database-drizzle@0.0.12",
+          "jsr:@netscript/database@0.0.12",
           "jsr:@netscript/kv@0.0.12",
           "jsr:@netscript/logger@0.0.12",
           "jsr:@netscript/plugin-streams-core@0.0.12",
@@ -6329,6 +6348,7 @@
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/async@1",
           "jsr:@std/path@1",
+          "npm:drizzle-orm@1.0.0-rc.6",
           "npm:zod@^4.6.7"
         ],
         "packageJson": {

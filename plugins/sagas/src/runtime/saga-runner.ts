@@ -40,6 +40,11 @@ import {
   type SagaInstanceProjectionPort,
 } from './saga-instance-projection.ts';
 import { getSagasStreamProducer, SagaStreamInstanceProjection } from '../../streams/producer.ts';
+import {
+  createDrizzlePostgresSagaProjection,
+  createDrizzlePostgresSagaTransitionStore,
+  isDrizzleSagaDatabaseHandle,
+} from '../../database/postgres/store.ts';
 
 /** Module importer boundary used by the runtime registry loader. */
 export type SagaRuntimeModuleImporter = (specifier: string) => Promise<unknown>;
@@ -271,6 +276,20 @@ async function resolveCanonicalStore(
 ): Promise<SagaStorePort | undefined> {
   const backend = resolveSagaStoreBackend({ ...input, defaultBackend: 'kv' });
   if (backend === 'kv') return undefined;
+  if (backend === 'database') {
+    if (!context) {
+      throw new Error(
+        'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+      );
+    }
+    const client = await context.db.getClient();
+    if (!isDrizzleSagaDatabaseHandle(client)) {
+      throw new Error(
+        'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+      );
+    }
+    return createDrizzlePostgresSagaTransitionStore(client);
+  }
   if (!context) {
     throw new Error('Prisma saga store backend requires a plugin service bootstrap module.');
   }
@@ -290,6 +309,24 @@ async function resolveProjection(
   const kvProjection = new KvSagaInstanceProjection(undefined, retention.completedDays);
   if (projectionBackend === 'kv' && !retention.requiresDatabaseArchive) {
     return withStreamProjection(kvProjection);
+  }
+  if (projectionBackend === 'database') {
+    if (!context) {
+      throw new Error(
+        'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+      );
+    }
+    const client = await context.db.getClient();
+    if (!isDrizzleSagaDatabaseHandle(client)) {
+      throw new Error(
+        'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+      );
+    }
+    const readModelProjection = new CompositeSagaInstanceProjection([
+      kvProjection,
+      createDrizzlePostgresSagaProjection(client.spaces.ns_sagas),
+    ]);
+    return withStreamProjection(readModelProjection);
   }
   if (!context) {
     throw new Error(

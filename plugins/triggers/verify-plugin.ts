@@ -34,6 +34,13 @@ export function verifyTriggersPlugin(): PluginVerificationResult {
       schemaPath: './runtime/triggers.schema.json',
       message: 'expected the triggers runtime config topic contribution',
     }],
+    databaseSpaces: [{
+      id: 'ns_triggers',
+      dialect: 'postgres',
+      module: '@netscript/plugin-triggers/database/postgres',
+      export: 'nsTriggersSpace',
+      message: 'expected the ns_triggers PostgreSQL database space contribution',
+    }],
     e2e: [{
       name: 'triggers-health',
       command: 'deno task triggers:e2e',

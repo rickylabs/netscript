@@ -34,6 +34,7 @@ Deno.test('workers keeps all legacy targets and adds the singular service export
     './aspire',
     './cli',
     './contracts',
+    './database/postgres',
     './doctor',
     './jobs/health-check.ts',
     './runtime',

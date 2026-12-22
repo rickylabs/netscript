@@ -34,6 +34,12 @@ const triggersManifest: PluginManifest = definePlugin(
     entrypoint: './services/src/main.ts',
   })
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
+  .withDatabaseSpaces([{
+    id: 'ns_triggers',
+    dialect: 'postgres',
+    module: '@netscript/plugin-triggers/database/postgres',
+    export: 'nsTriggersSpace',
+  }])
   .withRuntimeConfigTopics([
     { name: TRIGGERS_PLUGIN_ID, schemaPath: './runtime/triggers.schema.json' },
   ])

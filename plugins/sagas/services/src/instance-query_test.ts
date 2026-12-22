@@ -161,3 +161,45 @@ Deno.test('Prisma projection fails closed without query delegates', async () => 
     'missing required Prisma delegates',
   );
 });
+
+Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database fail closed without Drizzle handle and never fall through to Prisma', async () => {
+  await assertRejects(
+    () =>
+      resolveSagaInstanceQuery({
+        env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'none' },
+      }, {
+        loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+      }),
+    Error,
+    'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+  );
+
+  await assertRejects(
+    () =>
+      resolveSagaInstanceQuery({ env: { NETSCRIPT_SAGA_PROJECTION: 'database' } }, {
+        loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+      }),
+    Error,
+    'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+  );
+
+  const fakeDrizzleHandle = {
+    spaces: { ns_sagas: { execute: () => Promise.resolve([]) } },
+    withSpaces: () => Promise.resolve({ committed: true }),
+  };
+  const { context } = await resolveSagaInstanceQuery(
+    { env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'database' } },
+    {
+      loadPrisma: () => {
+        throw new Error('database backend must not call loadPrisma when loadDatabase is provided');
+      },
+      loadDatabase: () => Promise.resolve(fakeDrizzleHandle),
+    },
+  );
+  assertEquals(context.useKvProjection, false);
+  assertEquals(typeof context.sagaStore?.load, 'function');
+  assertEquals(
+    (context.sagaStore as { readonly id?: string } | undefined)?.id,
+    'drizzle-postgres-saga-transition-store',
+  );
+});

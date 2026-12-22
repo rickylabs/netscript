@@ -3,10 +3,10 @@
  */
 
 /** Durable saga store backend variants supported by the plugin runtime. */
-export type DurableSagaStoreBackend = 'kv' | 'prisma';
+export type DurableSagaStoreBackend = 'kv' | 'database' | 'prisma';
 
 /** Saga query projection backend, independently selected from canonical state. */
-export type SagaProjectionBackend = 'kv' | 'prisma' | 'none';
+export type SagaProjectionBackend = 'kv' | 'database' | 'prisma' | 'none';
 
 /** Environment variable used to select saga query projection and hydration. */
 export const SAGA_PROJECTION_BACKEND_ENV = 'NETSCRIPT_SAGA_PROJECTION';
@@ -14,6 +14,7 @@ export const SAGA_PROJECTION_BACKEND_ENV = 'NETSCRIPT_SAGA_PROJECTION';
 /** Supported saga query projection backend values. */
 export const SAGA_PROJECTION_BACKENDS: readonly SagaProjectionBackend[] = Object.freeze([
   'kv',
+  'database',
   'prisma',
   'none',
 ]);
@@ -24,6 +25,7 @@ export const SAGA_STORE_BACKEND_ENV = 'NETSCRIPT_SAGA_STORE';
 /** Supported durable saga state backend values. */
 export const SAGA_STORE_BACKENDS: readonly DurableSagaStoreBackend[] = Object.freeze([
   'kv',
+  'database',
   'prisma',
 ]);
 
@@ -52,7 +54,7 @@ export function resolveSagaStoreBackend(
   if (input.defaultBackend !== undefined) return input.defaultBackend;
 
   throw new Error(
-    `Saga store backend is required. Set ${SAGA_STORE_BACKEND_ENV}=kv|prisma or appsettings sagas.store.backend.`,
+    `Saga store backend is required. Set ${SAGA_STORE_BACKEND_ENV}=kv|database|prisma or appsettings sagas.store.backend.`,
   );
 }
 
@@ -65,7 +67,10 @@ export function resolveSagaProjectionBackend(
     stringAt(input.appsettings, ['Sagas', 'Projection', 'Backend']);
   if (value !== undefined) {
     const normalized = value.trim().toLowerCase();
-    if (normalized === 'kv' || normalized === 'prisma' || normalized === 'none') {
+    if (
+      normalized === 'kv' || normalized === 'database' || normalized === 'prisma' ||
+      normalized === 'none'
+    ) {
       return normalized;
     }
     throw new Error(
@@ -80,10 +85,12 @@ export function resolveSagaProjectionBackend(
 
 function parseSagaStoreBackend(value: string, source: string): DurableSagaStoreBackend {
   const normalized = value.trim().toLowerCase();
-  if (normalized === 'kv' || normalized === 'prisma') {
+  if (normalized === 'kv' || normalized === 'database' || normalized === 'prisma') {
     return normalized;
   }
-  throw new Error(`Invalid saga store backend "${value}" from ${source}; expected kv or prisma.`);
+  throw new Error(
+    `Invalid saga store backend "${value}" from ${source}; expected kv, database, or prisma.`,
+  );
 }
 
 function findAppsettingsBackend(appsettings: unknown): string | undefined {

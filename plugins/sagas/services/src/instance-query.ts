@@ -10,6 +10,10 @@ import {
 } from '@netscript/plugin-sagas-core/stores';
 import { resolveSagaServicePrismaClient, type SagaServicePrismaClient } from './database-client.ts';
 import type { SagaServiceContext, SagaServiceDatabaseClient } from './routers/v1-types.ts';
+import {
+  createDrizzlePostgresSagaTransitionStore,
+  isDrizzleSagaDatabaseHandle,
+} from '../../database/postgres/store.ts';
 
 /** Read-side wiring, independent of the optional archive/query projection backend. */
 export type SagaInstanceQuery = Readonly<{
@@ -22,6 +26,7 @@ export async function resolveSagaInstanceQuery(
   input: SagaStoreBackendResolutionInput,
   dependencies: Readonly<{
     loadPrisma: () => Promise<unknown>;
+    loadDatabase?: () => Promise<unknown>;
     openKv?: () => Promise<KvStore>;
   }>,
 ): Promise<SagaInstanceQuery> {
@@ -32,12 +37,40 @@ export async function resolveSagaInstanceQuery(
     if (!prisma) throw new Error('Sagas Prisma projection client is unavailable.');
     return { context: { db: prisma, useKvProjection: false }, prisma };
   }
+  if (projection === 'database') {
+    const dbClient = await (dependencies.loadDatabase ?? dependencies.loadPrisma)();
+    if (!isDrizzleSagaDatabaseHandle(dbClient)) {
+      throw new Error(
+        'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+      );
+    }
+    const sagaStore = backend === 'kv'
+      ? new KvSagaStore({ kv: await (dependencies.openKv ?? openSagaRuntimeKv)() })
+      : backend === 'database'
+      ? createDrizzlePostgresSagaTransitionStore(dbClient)
+      : await loadPrismaStore(dependencies.loadPrisma);
+    return {
+      context: { db: emptySagaDatabaseClient, useKvProjection: false, sagaStore },
+    };
+  }
   const sagaStore = backend === 'kv'
     ? new KvSagaStore({ kv: await (dependencies.openKv ?? openSagaRuntimeKv)() })
+    : backend === 'database'
+    ? await loadDrizzleStore(dependencies.loadDatabase ?? dependencies.loadPrisma)
     : await loadPrismaStore(dependencies.loadPrisma);
   return {
     context: { db: emptySagaDatabaseClient, useKvProjection: projection === 'kv', sagaStore },
   };
+}
+
+async function loadDrizzleStore(loadDatabase: () => Promise<unknown>) {
+  const dbClient = await loadDatabase();
+  if (!isDrizzleSagaDatabaseHandle(dbClient)) {
+    throw new Error(
+      'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+    );
+  }
+  return createDrizzlePostgresSagaTransitionStore(dbClient);
 }
 
 async function loadPrismaStore(loadPrisma: () => Promise<unknown>): Promise<PrismaSagaStore> {

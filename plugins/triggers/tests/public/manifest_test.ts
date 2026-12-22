@@ -50,5 +50,5 @@ Deno.test('triggersPlugin manifest exposes service, contract, config, and Aspire
   const verification = verifyTriggersPlugin();
   assertEquals(verification.ok, true);
   assertEquals(verification.findings, []);
-  assertEquals(verification.inspection.details.contributionGroups, 5);
+  assertEquals(verification.inspection.details.contributionGroups, 6);
 });

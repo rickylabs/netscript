@@ -29,6 +29,13 @@ export function verifySagasPlugin(): PluginVerificationResult {
       engine: 'postgres',
       message: 'expected the sagas Prisma database schema contribution',
     }],
+    databaseSpaces: [{
+      id: 'ns_sagas',
+      dialect: 'postgres',
+      module: '@netscript/plugin-sagas/database/postgres',
+      export: 'nsSagasSpace',
+      message: 'expected the ns_sagas PostgreSQL database space contribution',
+    }],
     contractVersions: [{
       version: 'v1',
       loader: './contracts/v1/mod.ts',

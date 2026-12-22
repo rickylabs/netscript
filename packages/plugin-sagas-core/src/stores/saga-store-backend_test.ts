@@ -7,6 +7,10 @@ Deno.test('resolveSagaStoreBackend reads NETSCRIPT_SAGA_STORE', () => {
     resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'prisma' } }),
     'prisma',
   );
+  assertEquals(
+    resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'database' } }),
+    'database',
+  );
 });
 
 Deno.test('resolveSagaStoreBackend reads appsettings sagas.store.backend', () => {
@@ -32,7 +36,7 @@ Deno.test('resolveSagaStoreBackend rejects invalid backend', () => {
   assertThrows(
     () => resolveSagaStoreBackend({ env: { NETSCRIPT_SAGA_STORE: 'sqlite' } }),
     Error,
-    'expected kv or prisma',
+    'expected kv, database, or prisma',
   );
 });
 

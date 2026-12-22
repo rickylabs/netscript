@@ -17,12 +17,16 @@
     "./services": "./services/src/main.ts",
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts",
-    "./worker": "./worker/mod.ts"
+    "./worker": "./worker/mod.ts",
+    "./database/postgres": "./database/postgres/mod.ts"
   },
   "imports": {
     "@netscript/config": "jsr:@netscript/config@0.0.12",
     "@netscript/contracts": "jsr:@netscript/contracts@0.0.12",
     "@netscript/cron": "jsr:@netscript/cron@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.0.12",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "@netscript/database-drizzle-postgres": "jsr:@netscript/database-drizzle-postgres@0.0.12",
     "@netscript/logger": "jsr:@netscript/logger@0.0.12",
     "@netscript/kv": "jsr:@netscript/kv@0.0.12",
     "@netscript/plugin": "jsr:@netscript/plugin@0.0.12",
@@ -34,12 +38,13 @@
     "@std/async": "jsr:@std/async@^1",
     "@std/path": "jsr:@std/path@^1",
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
+    "drizzle-orm": "catalog:",
     "hono": "jsr:@hono/hono@5.0.3",
     "hono/cors": "jsr:@hono/hono@5.0.3/cors",
     "zod": "catalog:"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts bin/runtime.ts src/adapter/plugin.ts src/adapter/resources/mod.ts src/aspire/mod.ts src/cli/composition/main.ts contracts/v1/mod.ts services/mod.ts services/src/service.ts services/src/main.ts streams/mod.ts streams/server.ts worker/mod.ts",
+    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts bin/runtime.ts src/adapter/plugin.ts src/adapter/resources/mod.ts src/aspire/mod.ts src/cli/composition/main.ts contracts/v1/mod.ts services/mod.ts services/src/service.ts services/src/main.ts streams/mod.ts streams/server.ts worker/mod.ts database/postgres/mod.ts",
     "test": "deno test --allow-all",
     "dev": "deno run --allow-net --allow-env --allow-read --watch services/src/main.ts",
     "start": "deno run --allow-net --allow-env --allow-read services/src/main.ts",
@@ -65,6 +70,7 @@
       "streams/**/*.ts",
       "worker/**/*.ts",
       "jobs/**/*.ts",
+      "database/**/*.ts",
       "database/**/*.prisma"
     ],
     "exclude": [
