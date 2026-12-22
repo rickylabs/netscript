@@ -1,6 +1,6 @@
 # Research — RFC 0019 W8: Governed `@netscript/mcp` DB Tools & Bottleneck Diagnostics (`#2798`)
 
-- **Date:** 2026-12-22
+- **Date:** 2026-12-22 (Pass 2 re-baseline after Opus 5.6 Pass 1 audit `B1`–`B9`, `N1`–`N9`)
 - **Wave / Issue:** RFC 0019 W8 — `#2798` (Part of `#2789`, Milestone `37` `"Drizzle v1 Database Architecture"`)
 - **Base:** `origin/next` at `3d987ecfe946f24c2030aa4d35ea6d7806c33670` (post-W7 PR `#3226`)
 - **Branch:** `feat/drizzle-w8-mcp-diagnostics`
@@ -10,73 +10,66 @@
 
 - **Doctrine Classification (`docs/architecture/doctrine/10-codebase-verdict-and-handoff.md:55`):**
   `| packages/mcp | @netscript/mcp | 2 | Keep | Keep MCP transports behind token-bounded tool contracts. |`
-  Archetype 2 (Integration / Port-Adapter package) with `SCOPE-docs.md` overlay for `packages/mcp/README.md`, `docs/site/reference/mcp/index.md`, and `docs/site/ai/agent-tooling.md`.
+  Archetype 2 (Integration / Port-Adapter package) with `SCOPE-docs.md` overlay (`packages/mcp/README.md`, `docs/site/reference/mcp/index.md`, `docs/site/ai/agent-tooling.md`) and a targeted `packages/cli` slice (Archetype 6 CLI DB commands & MCP host wiring).
 - **Existing Architecture Debt Entries (`.llm/harness/debt/arch-debt.md`):**
   1. `MCP-A6-V2-SHAPE` (line 2473): accepted horizontal skeleton (`src/{domain,ports,application,infrastructure}`).
   2. `mcp-tool-contracts-a8-1102` (line 2620, extended `#2269`): `packages/mcp/src/domain/tool-contracts.ts` is currently **494 lines** against the 300-line `src/domain/` F-1 cap; target explicitly states *"Before the next MCP public-tool expansion. Split docs/guidance input and output schemas into one role-named domain module consumed by the central contract registry."*
 - **Baseline Doctrine Fitness (`deno run --allow-read --allow-run .llm/tools/fitness/check-doctrine.ts --root packages/mcp`):**
   - `FAIL=0 WARN=20 INFO=1`
-  - Notable existing warnings:
-    - `src/domain/tool-contracts.ts`: `494 lines (cap 300)`
-    - `src/domain`: `15 immediate children (cap 12)`
-    - `src/infrastructure`: `14 immediate children (cap 12)`
-    - `src/application/flows`: `16 immediate children (cap 12)`
-    - `src/application`: `9 immediate children (<= 12)` (clean!)
-    - `src/ports`: `4 immediate children (<= 12)` (clean!)
-- **Baseline JSR Doc-Lint (`deno run --allow-read --allow-run .llm/tools/run-deno-doc-lint.ts --root packages/mcp --pretty`):**
+  - Existing structural warnings: `src/domain/tool-contracts.ts` (`494 lines`, cap `300`), `src/domain` (`15` children, cap `12`), `src/infrastructure` (`14` children, cap `12`), `src/application/flows` (`16` children, cap `12`). Clean directories: `src/application` (`9 <= 12`), `src/ports` (`4 <= 12`).
+- **Baseline JSR Doc-Lint (`run-deno-doc-lint.ts --root packages/mcp --pretty`):**
   - Exit `0`: `totalErrors: 0`, `totalPrivateTypeRef: 0`, `totalMissingJSDoc: 0` across all 4 entrypoints (`./mod.ts`, `./cli.ts`, `./docs.ts`, `./openapi-projection.ts`).
 - **Baseline Dependencies (`packages/mcp/deno.json`):**
-  - Imports ONLY `@netscript/fresh-ui/{theme,registry,registry-v2}`, `@netscript/plugin/health`, `@netscript/aspire`, `@netscript/telemetry/{attributes,query}`, `@standard-schema/spec`, `@std/assert`, `@std/path`.
-  - **Zero** `drizzle-orm`, **zero** `drizzle-kit`, **zero** npm MCP SDK — must preserve RFC 0019 §10.2 transitive-closure ban (`drizzle-kit` prohibited outside `@netscript/database-drizzle/control-plane`).
+  - Zero `drizzle-orm`, zero `drizzle-kit`, zero npm MCP SDK — preserves RFC 0019 §10.2 transitive-closure ban (`drizzle-kit` prohibited outside `@netscript/database-drizzle/control-plane`).
 
-## 2. Live Codebase Inventory & Gaps
+## 2. Live Codebase Inventory & Verified Gaps
 
-### 2.1 `CommandPolicy` & `execute_command` Bypass
-- `packages/mcp/src/domain/command-policy.ts:1-66`:
-  - Two-tier model only (`allow`, `deny`; no `confirm` tier).
-  - `DEFAULT_COMMAND_POLICY.allow` currently auto-allows `db init`, `db generate`, `db migrate`, `db seed`, `db status`, `db introspect` — leaving `execute_command` as an open bypass for unconfirmed database writes.
-  - `DEFAULT_COMMAND_POLICY.deny` currently denies `deploy`, `init`, `marketplace`, `db reset`, `plugin remove`, `ui:remove` — missing `db studio` and `db push`.
-  - Missing W6/W7 Drizzle verbs: `db list`, `db plan`, `db check`, `db doctor`, `db sync [status|pull|push]`, `db add`, `db remove`, `db deploy`, `db pull`, `db resolve`, `db dto-emit`, `db adopt`, and `plugin db emit [--verify]`.
-- `packages/mcp/src/application/flows/execute-command-flow.ts:1-36`:
-  - Evaluates `decideCommand(policy, [...path, ...args])` only; no cryptographic approval check on `confirm`-tier commands, and no credential/SQL sanitization on `outputTail` or error details.
-- `packages/cli/src/public/features/agent/mcp/command-policy-parity_test.ts:1-41`:
-  - Verifies every prefix in `DEFAULT_COMMAND_POLICY.allow` and `.deny` matches a real command in `PublicCliCommandCatalog`.
-  - **Critical Cliffy detail verified directly in `packages/cli/src/public/features/db/operations/drizzle-verb-commands.ts:242` and `packages/cli/src/public/features/plugins/plugins-group.ts:130`:**
-    - `db sync` registers positional `[action:string]`, so `PublicCliCommandCatalog` emits path `'db sync'` (NOT `'db sync status'`).
-    - `plugin db emit` registers nested command `'plugin' -> 'db' -> 'emit'`, so `PublicCliCommandCatalog` emits path `'plugin db emit'` (with `--verify` as a flag).
-    - Therefore `CommandPolicyRule.prefix` MUST be `['db', 'sync']` and `['plugin', 'db', 'emit']` with declarative arg/flag matching predicates so `command-policy-parity_test.ts` stays 100% green across all three tiers (`allow`, `confirm`, `deny`).
+### 2.1 `CommandPolicy`, CLI Option Grammar & `execute_command` Bypass
+- `packages/mcp/src/domain/command-policy.ts:1-66`: two-tier model (`allow`, `deny`; no `confirm` tier). `DEFAULT_COMMAND_POLICY.allow` currently auto-allows `db init|generate|migrate|seed|status|introspect`, leaving `execute_command` as an open bypass. `db studio` and `db push` are missing from `deny`.
+- **Verified Cliffy CLI Option Shapes:**
+  - `packages/cli/src/public/features/plugins/host/plugin-db-command.ts:34-43`: `plugin db emit` defines value options `--plugin <path>`, `--dialect <dialect>`, `--emission <path>`, and boolean flags `--verify`, `--json`. Passing `plugin db emit -- --verify` or `plugin db emit --plugin --verify` parses in **write mode**! Furthermore, `plugin-emit-adapter.ts:44-76` imports arbitrary `--emission` paths with no project-root confinement.
+  - `packages/cli/src/public/features/db/operations/drizzle-verb-commands.ts:242-279`: `db sync` registers positional `[action:string]` defaulting to `'pull'` when omitted, plus value options `--db`, `--target`, `--project-root`, `--url` and boolean `--json`. Passing `db sync --db status` or `db sync -- status` runs **`pull`**! Meanwhile `db sync status --db main` is valid read-only status.
+  - `packages/cli/src/public/features/db/operations/db-operation-command.ts:117-130`: `DRIZZLE_DIRECT_VERBS` currently omits `'deploy'`, so `db deploy` does not yet route as the Drizzle `migrate` alias.
+  - `packages/cli/src/public/features/agent/mcp/command-policy-parity_test.ts:1-41`: verifies every `rule.prefix` in `DEFAULT_COMMAND_POLICY` exists verbatim in `PublicCliCommandCatalog` (which emits `'db sync'` and `'plugin db emit'`).
 
-### 2.2 Named Drizzle MCP Tools & Approval / Staging Hardening
-- `packages/mcp/src/domain/tool-types.ts:5-34` currently registers **28 tools** (`TOOL_NAMES`).
-- RFC 0019 §8.3 specifies 7 governed database tools enforced through the **same single execution-boundary policy** as `execute_command`:
-  - Read-only (`allow`): `db_inspect_spaces`, `db_plan`, `db_check`, `db_export_ddl`
-  - Mutating (`confirm`): `db_generate`, `db_migrate`, `db_pull`
-- Existing tests asserting exact count `28`:
-  - `packages/mcp/tests/registry_test.ts:103-122` (also checks `packages/mcp/README.md`, `docs/site/reference/mcp/index.md`, and `docs/site/ai/agent-tooling.md` for matching tool count and every tool name in `TOOL_NAMES`)
-  - `packages/mcp/tests/guidance-contract_test.ts:37`
-  - `packages/mcp/tests/stdio_test.ts:44`
-  - All CLI/E2E tests (`packages/cli/src/public/features/agent/mcp/cli-mcp-adapters_test.ts:172`, `packages/cli/src/public/features/agent/init/init-agent_test.ts:394`, `packages/cli/e2e/tests/agent/agent-mcp-stdio_test.ts:203`) import `TOOL_NAMES` dynamically (`[...TOOL_NAMES]`).
-- Frozen benchmark corpus (`packages/mcp/benchmarks/questions/`): verified via `git grep` — **0 references** to `28`, `execute_command`, `CommandPolicy`, `db_plan`, `db_check`, `db_migrate`, `db_pull`, or `analyze_db_bottlenecks`. Frozen directory will NOT be touched.
+### 2.2 Live CLI Control-Plane & Workspace Layout Facts (Verified)
+- **Actual Drizzle workspace layout on disk** (verified in `packages/cli/src/kernel/adapters/database/drizzle/db-check-fast-path.ts` and `control-plane-adapter.ts:580-615`):
+  - `database/<engine>/spaces/<spaceId>/schema.ts`
+  - `database/<engine>/spaces/<spaceId>/migrations.generated.ts`
+  - `database/<engine>/spaces/<spaceId>/snapshot.json` (scaffolded spaces)
+  - `database/<engine>/spaces/<spaceId>/migrations/<id>/migration.sql`
+  - **No `meta/_journal.json` exists.**
+- **Existing CLI gaps that W8 must close to support governed MCP:**
+  1. `control-plane-adapter.ts:185`: `--url` overrides the configured connection string — MCP MUST refuse `--url` to uphold RFC 0019 §8.3 *"trusted target references"*, and CLI should emit a credential-free `physicalTarget` fingerprint from the resolved connection URL.
+  2. `control-plane-adapter.ts:372`: `runDrizzleMigrate` calls `port.apply(plan)` without forwarding `expectedDigest`, even though `MigrationPort.apply(plan, { expectedDigest })` (`packages/database/src/ports/operations.ts:47`) already supports it!
+  3. `control-plane-adapter.ts:565-571`: `runDrizzlePull` writes directly into `spaces/<id>/pulled/` inside the workspace; it needs `--stage-dir <path>` so MCP staging never mutates workspace files.
+  4. `drizzle-cli-runtime.ts:195`: in `--mode auto` with a running AppHost, Aspire returns only `{ via: 'aspire', exitCode }` with no plan or digest — MCP control-plane reads must force `--mode direct` (and emit `plan.digest`, `physicalTarget`, and pending SQL statements in `db plan --json`).
+  5. `readDrizzleCliContext` has no `--read-only` credential/session flag for read-only inspection (`db plan`, `db check --live`, `db pull --stage-dir`).
+  6. `packages/mcp/src/infrastructure/spawn-command-executor.ts:18`: default `outputTailBytes = 4_096` truncates larger JSON receipts (~9 KB), sets no `cwd`, and inherits parent env (including `NETSCRIPT_MCP_APPROVAL_SECRET`). Note `ProjectWiringDoctorFamily` at `packages/mcp/cli.ts:248` already uses `outputTailBytes: 1_048_576`.
+  7. `packages/cli/src/public/features/agent/mcp/run-agent-mcp.ts` is the second MCP host entrypoint (`netscript agent mcp`) and must enforce the exact same policy, approval verifier, nonce store, and `DbControlPlanePort` as standalone `packages/mcp/cli.ts`.
+  8. Default scaffolds still use Prisma (`generate-appsettings.ts:360`) until W9 switches scaffolds to Drizzle; tightening `DEFAULT_COMMAND_POLICY` removes MCP auto-allow for legacy Prisma `db init|generate|migrate|seed|introspect` (documented in breaking-change migration note).
 
-### 2.3 `analyze_db_bottlenecks` & Telemetry Aggregation
+### 2.3 Governed Tool Surface (8 Governed DB Tools; `TOOL_NAMES`: 28 → 35)
+- RFC 0019 §8.3 names **8** governed database tools:
+  - 1 existing tool upgraded in W8: `analyze_db_bottlenecks`
+  - 7 new Drizzle control-plane tools: `db_inspect_spaces`, `db_plan`, `db_check`, `db_export_ddl`, `db_generate`, `db_migrate`, `db_pull`
+- Existing tests asserting exact count `28`: `registry_test.ts:103-122` (also checks `packages/mcp/README.md`, `docs/site/reference/mcp/index.md`, `docs/site/ai/agent-tooling.md`), `guidance-contract_test.ts:37`, `stdio_test.ts:44`. CLI/E2E tests import `TOOL_NAMES` dynamically.
+- Note `docs/site/ai/agent-tooling.md:198` currently claims the server never returns project source code; `db_export_ddl` and `db_pull` return bounded, sanitized schema DDL and staged pull diffs, so that wording must be updated accurately.
+
+### 2.4 `analyze_db_bottlenecks`, Telemetry Instruments & `dbLabel`
 - `packages/mcp/src/application/telemetry-aggregation.ts:309-385`:
-  - Current `dbLabel(span)` precedence is: `netscript.kv.operation` -> `db.operation.name` -> `db.statement` -> `span.name`.
-  - **Bug:** Drizzle spans emit `db.operation.name = 'SELECT'`, `db.collection.name = 'orders'`, `netscript.db.space = 'sales'`, and `db.query.summary = 'SELECT orders'` (verified in `packages/database-drizzle/src/telemetry/sanitize.ts:100-122`). Under the current code, `db.operation.name` shadows `db.query.summary` and `db.collection.name`, collapsing all Drizzle `SELECT` queries across all tables and spaces into one generic `'SELECT'` bucket!
-  - Current `dbLabel` does NOT sanitize legacy `db.statement` strings.
-  - Current `DbBottleneckSummary` (`packages/mcp/src/domain/telemetry/telemetry-summaries.ts:103-117`) and `TELEMETRY_ANALYSIS_OUTPUT_SHAPES.analyze_db_bottlenecks` (`telemetry-analysis-schemas.ts:36-49`) lack pool-wait / CDC WAL lag metrics ingestion and Drizzle-native remediation advice.
-- Drizzle telemetry metric names verified in `packages/database-drizzle/src/telemetry/metrics.ts:35-76`:
-  - Histograms: `db.client.operation.duration`, `db.client.connection.use_time`, `netscript.db.batch.size`
-  - Gauges: `db.client.connection.count`, `db.client.connection.pending_requests`, `netscript.db.cdc.lag_ms`
-- Existing tests to preserve:
-  - `packages/mcp/tests/telemetry-aggregation_test.ts:118-145`: expects `SELECT 1` from `{ 'db.statement': ' SELECT   1 ' }` to remain `'SELECT 1'` (sanitizer must preserve trivial `SELECT 1` while redacting string/PII/bind literals and credentials).
-  - `packages/mcp/tests/telemetry-flows_test.ts:55-68`: expects empty window to return `telemetry_no_data` (missing metrics must NEVER fabricate numeric zeros).
+  - Current `dbLabel` checks `db.operation.name` before `db.query.summary`/`db.collection.name`, collapsing all Drizzle `SELECT` spans into `'SELECT'`.
+  - RFC 0019 §6.3 line 806 specifies **exact 5-branch precedence**:
+    `netscript.kv.operation` → `${space ? `[${space}] ` : ''}${db.query.summary}` → `${db.operation.name} ${db.collection.name}` → sanitized legacy `db.statement` → `span.name`.
+- **Verified Telemetry Fact (`packages/database-drizzle/src/telemetry/metrics.ts:35-76` & `sanitize.ts:100-122`):**
+  - Spans emit: `db.system.name`, `netscript.db.target`, `netscript.db.space`, `db.operation.name`, `db.namespace`, `db.collection.name`, `db.query.summary`, `netscript.db.rls_active`, `netscript.db.tx_depth`, `error.type`.
+  - Meter instruments (NOT span attributes) record: `db.client.operation.duration` (unit `'s'`), `db.client.connection.use_time` (**unit `'s'`, seconds!**), `netscript.db.batch.size` (`'{query}'`), `db.client.connection.count` (`'{connection}'`), `db.client.connection.pending_requests` (`'{request}'`), `netscript.db.cdc.lag_ms` (**unit `'ms'`**).
+  - `netscript.db.pool.wait_ms`, `netscript.db.lock_wait_ms`, and `netscript.db.query_mode` are NOT emitted on Drizzle spans today.
+  - `analyze-db-bottlenecks-flow.ts:26` currently returns `telemetryEmptyResult` before checking any metric source when `snapshot.spans.length === 0`.
+  - Aspire's dashboard read API currently reports `nativeMetrics: 'dashboard_only'` (`telemetry-snapshot.ts:43`).
 
-### 2.4 `guidance-concepts.ts` & Docs Retrieval
-- `packages/mcp/src/domain/docs/guidance-concepts.ts:135-163` hardcodes Prisma/Turso doc-retrieval rules (`aliases: ['prisma supported database', ...]`, `requiredAnyTerms: ['prisma']`, `routeHints` targeting `unsupported by netscript, supported by prisma (libsql / turso example)` and `4. decision rule: direct use vs. reusable databaseadapter wrapper`).
-- Existing Drizzle reference docs ALREADY present in `docs/site/reference/` and `packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts`:
-  - `docs/site/reference/database-drizzle/index.md` (`## Spaces`, `## Requests and pages`, `## Hooks`, `## Telemetry`, `## Migrations`, `## Generation and Kit`)
-  - `docs/site/reference/database-drizzle-{postgres,mysql,mssql,sqlite,turso}/index.md` (`## Targets and transactions`, `## Migrations`, `## Extensions`, `## Row-level security`, `## Realtime, CDC and materialized views`, `## Testing kit`)
-- `packages/mcp/tests/fixtures/guidance-evaluation.json` (Case 4, lines 30-37) tests the `application-database` concept against the embedded release docs corpus (Case 8 tests score-only retrieval with `activatedGuidanceConcepts(intent) === []`). Updating `guidance-concepts.ts` requires updating Case 4 in `packages/mcp/tests/fixtures/guidance-evaluation.json` (a unit test fixture, NOT the frozen `benchmarks/questions/` corpus) to assert Drizzle multi-engine guidance against the live embedded Drizzle reference docs.
-
-### 2.5 Existing Tests Checked on `origin/next` Baseline
-- `deno test --allow-all --unstable-kv packages/mcp/tests/command_flows_test.ts packages/mcp/tests/telemetry-aggregation_test.ts packages/mcp/tests/guidance-evaluation_test.ts packages/mcp/tests/registry_test.ts packages/mcp/tests/stdio_test.ts packages/cli/src/public/features/agent/mcp/command-policy-parity_test.ts`: **20 passed, 0 failed**.
+### 2.5 `guidance-concepts.ts` & Frozen Benchmark Corpus
+- `packages/mcp/src/domain/docs/guidance-concepts.ts:135-163` hardcodes Prisma/Turso rules (`application-database`).
+- All 6 Drizzle reference pages (`docs/site/reference/database-drizzle{,-postgres,-mysql,-mssql,-sqlite,-turso}/index.md`) exist in the live embedded docs corpus, and all 6 share a `## Migrations` heading — so route hints MUST specify `title` alongside `heading` to avoid ambiguity.
+- Frozen `packages/mcp/benchmarks/questions/extra/g09.json` includes `g09-q02` (about a reporting/second database) — `guidance-concepts.ts` must NOT use the broad `'second database'` alias that would hijack frozen `g09-q02`, and Case 8 in `packages/mcp/tests/fixtures/guidance-evaluation.json` must remain at `0` activated concepts.
+- Frozen `packages/mcp/benchmarks/questions/` will NOT be edited.
