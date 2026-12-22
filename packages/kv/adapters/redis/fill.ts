@@ -51,6 +51,51 @@ function register(namespace: string, key: KvKey): Buffer {
 const MAX_OUTSTANDING = 4096;
 const CACHE_COMMAND_MS = 1000;
 
+const encoder = new TextEncoder();
+
+async function sha1Hex(script: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-1', encoder.encode(script));
+  return new Uint8Array(digest).toHex();
+}
+
+function isNoScriptError(error: unknown): boolean {
+  return error instanceof Error && /\bNOSCRIPT\b/.test(error.message);
+}
+
+let openShaValue: string | undefined;
+let openShaPending: Promise<string> | undefined;
+let fillShaValue: string | undefined;
+let fillShaPending: Promise<string> | undefined;
+
+function getOpenSha(): Promise<string> | string {
+  if (openShaValue !== undefined) return openShaValue;
+  openShaPending ??= sha1Hex(OPEN).then((sha) => (openShaValue = sha));
+  return openShaPending;
+}
+
+function getFillSha(): Promise<string> | string {
+  if (fillShaValue !== undefined) return fillShaValue;
+  fillShaPending ??= sha1Hex(FILL).then((sha) => (fillShaValue = sha));
+  return fillShaPending;
+}
+
+// Redis guarantees NOSCRIPT is returned before script execution, so falling
+// back to EVAL strictly on NOSCRIPT preserves the no-replay transport contract.
+async function evalCachedScript(
+  client: Redis,
+  script: string,
+  sha: string,
+  numkeys: number,
+  ...args: (string | number | Buffer)[]
+): Promise<unknown> {
+  try {
+    return await client.evalsha(sha, numkeys, ...args);
+  } catch (error) {
+    if (!isNoScriptError(error)) throw error;
+    return await client.eval(script, numkeys, ...args);
+  }
+}
+
 /** Cache commands share a dedicated, lazy, non-replaying adapter connection. */
 export class RedisFills implements FillStore {
   #outstanding = 0;
@@ -72,9 +117,10 @@ export class RedisFills implements FillStore {
     }
     const id = register(this.namespace, key);
     const token = crypto.getRandomValues(new Uint8Array(16)).toHex();
+    const sha = await getOpenSha();
     const result = await this.#command(
       signal,
-      (client) => client.eval(OPEN, 1, id, token, loadMs, ttlMs),
+      (client) => evalCachedScript(client, OPEN, sha, 1, id, token, loadMs, ttlMs),
     );
     if (typeof result === 'string') {
       if (/^m[0-9a-f]{32}:\d+:\d+$/.test(result)) {
@@ -93,9 +139,10 @@ export class RedisFills implements FillStore {
     if (value == null) return false;
     const id = register(this.namespace, key);
     const payload = 'v' + encodeEnvelope({ value });
+    const sha = await getFillSha();
     const result = await this.#command(
       signal,
-      (client) => client.eval(FILL, 1, id, generation, payload),
+      (client) => evalCachedScript(client, FILL, sha, 1, id, generation, payload),
     );
     if (result !== 0 && result !== 1) throw new KvConnectionError('Unconfirmed Redis cache fill');
     return result === 1;

@@ -5,7 +5,7 @@ import type { RedisConnectionManager } from './connection.ts';
 
 // Validate everything before the only write. Lua's default number-to-string
 // conversion rounds large safe integers, so format both decimal arguments.
-const RESERVE = `
+const RESERVE_PEXPIRETIME = `
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local window = tonumber(ARGV[2])
@@ -39,6 +39,60 @@ redis.call('SET', KEYS[1], string.format('%.0f', count + 1), 'PXAT', string.form
 return {1, now, reset}
 `;
 
+// Redis 6 fallback using PTTL when PEXPIRETIME is unavailable.
+const RESERVE_PTTL = `
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local window = tonumber(ARGV[2])
+local reset = (math.floor(now / window) + 1) * window
+if now < 0 or reset <= now or reset > 9007199254740991 then
+  return redis.error_reply('Invalid quota clock')
+end
+local raw = redis.call('GET', KEYS[1])
+local pttl = redis.call('PTTL', KEYS[1])
+local count = 0
+if raw then
+  if #raw > 16 or not string.match(raw, '^[1-9]%d*$') then
+    return redis.error_reply('Invalid quota counter')
+  end
+  count = tonumber(raw)
+  if count > 9007199254740991 then
+    return redis.error_reply('Unsafe quota counter')
+  end
+  if pttl < 0 then
+    return redis.error_reply('Invalid quota expiry')
+  end
+  local expectedTtl = reset - now
+  -- Allow 1 ms slack between sequential TIME and PTTL calls inside one script.
+  if pttl > expectedTtl + 1 or pttl < expectedTtl - 1 then
+    if pttl == 0 and now == reset - window then
+      count = 0
+    else
+      return redis.error_reply('Invalid quota expiry')
+    end
+  end
+elseif pttl ~= -2 then
+  return redis.error_reply('Inconsistent quota state')
+end
+if count >= tonumber(ARGV[1]) then return {0, now, reset} end
+redis.call('SET', KEYS[1], string.format('%.0f', count + 1), 'PXAT', string.format('%.0f', reset))
+return {1, now, reset}
+`;
+
+// Probe Lua execution and expiry inspection in a single round trip so stores
+// without Lua enabled (e.g. Garnet without --lua) fail honestly at open time,
+// while Redis 6 selects PTTL and Redis 7+/Garnet (--lua) select PEXPIRETIME.
+const PROBE = `
+local ok, expiry = pcall(redis.call, 'PEXPIRETIME', KEYS[1])
+if ok then
+  if expiry ~= -2 then return redis.error_reply('Invalid expiry probe') end
+  return 1
+end
+local pttl = redis.call('PTTL', KEYS[1])
+if pttl ~= -2 then return redis.error_reply('Invalid expiry probe') end
+return 0
+`;
+
 const encoder = new TextEncoder();
 const PREFIX = '__netscript_quota_v1:';
 
@@ -66,7 +120,7 @@ export function fixedWindowKey(namespace: string, key: KvKey, windowMs: number):
   return PREFIX + windowMs + ':' + field(namespace) + Array.from(key, field).join('');
 }
 
-/** Probe expiry inspection before exposing the port. No per-command fallback or replay. */
+/** Probe Lua and expiry inspection before exposing the port. No per-command fallback or replay. */
 export async function openReservation(
   connection: RedisConnectionManager,
   namespace: string,
@@ -74,9 +128,11 @@ export async function openReservation(
 ): Promise<WindowKv['reserveFixedWindow']> {
   field(namespace);
   const client = await connection.ensureClient();
-  if (await client.call('PEXPIRETIME', PREFIX + crypto.randomUUID()) !== -2) {
-    throw new TypeError('Redis 7 expiry inspection required');
+  const mode = await client.call('EVAL', PROBE, 1, PREFIX + crypto.randomUUID());
+  if (mode !== 1 && mode !== 0) {
+    throw new TypeError('Redis Lua and expiry inspection required');
   }
+  const script = mode === 1 ? RESERVE_PEXPIRETIME : RESERVE_PTTL;
 
   return async (key, limit, windowMs, signal): Promise<Reservation> => {
     signal?.throwIfAborted();
@@ -99,7 +155,7 @@ export async function openReservation(
       const redis = await abortable(connection.ensureClient(), cutoff);
       if (performance.now() >= deadline) expire();
       cutoff.throwIfAborted();
-      reply = await abortable(redis.eval(RESERVE, 1, counter, limit, windowMs), cutoff);
+      reply = await abortable(redis.eval(script, 1, counter, limit, windowMs), cutoff);
       if (performance.now() >= deadline) expire();
       cutoff.throwIfAborted();
     } finally {
