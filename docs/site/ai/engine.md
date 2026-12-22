@@ -150,8 +150,9 @@ Pick a provider by where your models live:
   because the remote endpoint owns its model list, and it throws `AiNotConfiguredError` instead of
   guessing when `baseURL` or `apiKey` is missing.
 - **`./openrouter`** builds on the OpenAI-compatible base for OpenRouter, reads its key from
-  `OPENROUTER_API_KEY` and adds a `reasoningEffort` option (`"low" | "medium" | "high"`) normalized
-  to OpenRouter's wire format.
+  `OPENROUTER_API_KEY` and adds a `reasoningEffort` option
+  (`"off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"`) normalized to OpenRouter's
+  wire format.
 - **`./ollama`** builds on the same base for a local endpoint. It runs a reachability preflight
   against the host first, so a missing local daemon fails fast instead of at the first token.
 - **`./openai-embeddings`** registers the embedding and vision seams, not chat: `.embed()` and
@@ -159,8 +160,9 @@ Pick a provider by where your models live:
 
 ### Anthropic
 
-`./anthropic` combines the `@tanstack/ai-anthropic` catalog with Sonnet 5.5 through TanStack's model
-extension API.
+`./anthropic` uses `@tanstack/ai-anthropic`'s bundled `ANTHROPIC_MODELS` catalog (including Claude
+5.x models such as Sonnet 5.5, Opus 5.5, and Fable 5.1/5.2) and supports explicit additive IDs via
+TanStack's model extension API.
 
 - **Credentials.** An explicit request or provider `apiKey` wins. Otherwise, when a turn starts, the
   upstream adapter checks `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN`, then `ANTHROPIC_API_KEY`.
@@ -169,15 +171,19 @@ extension API.
 - **Extra model IDs.** Set `models` to additional API IDs when the provider catalog lags a release.
   Discovery and construction stay offline, unknown unconfigured IDs reject, and added IDs have no
   inferred capabilities. The registered provider factory accepts the same configuration.
-- **Thinking.** Exact Opus 5.5 and Fable 5.1 IDs keep mandatory adaptive thinking when neutral
-  effort is `off`; Sonnet 5.5 uses `between_tools`. Native option validation runs after all
-  request and call layers are merged.
-- **Streaming usage.** Input and cache counts from `message_start` are kept when cumulative
-  `message_delta` frames report only output counts. Counters reset per turn, and the observer emits
-  no provider logs.
+- **Thinking and options.** Set `options.reasoning` or `options.reasoningEffort` (and
+  `options.toolChoice`) on `GenerationOptions` instead of `modelOptions.thinking` or
+  `modelOptions.output_config`. Mandatory-thinking models (Opus 5.5, Fable 5.x, Mythos 5.x) clamp
+  `off` to `low`, Sonnet 5.5 maps `off` to `between_tools`, Opus 4.5–4.8 and Sonnet 4.6 omit
+  thinking on `off`, and budget-thinking models clamp their thinking budget below
+  `maxOutputTokens`. Merged `modelOptions` are validated against `@tanstack/ai-anthropic` 1.x's
+  supported allowlist before IO.
+- **Streaming usage.** Input and cache counts from `message_start` and interim `message_delta`
+  frames are kept when later cumulative deltas report only output counts. Counters reset per turn,
+  and the observer emits no provider logs.
 
 > [!WARNING]
-> With the TanStack AI 0.68 family, `usage.promptTokens` already includes uncached input, cache
+> With the TanStack AI 1.x family, `usage.promptTokens` already includes uncached input, cache
 > reads and cache writes exactly once. Use it directly as total input: adding
 > `promptTokensDetails.cachedTokens` or `cacheWriteTokens` again double-counts the cache. Subtract
 > those fields to get uncached input. `totalTokens` is the total input plus completion tokens.

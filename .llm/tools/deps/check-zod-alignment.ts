@@ -7,7 +7,6 @@ import { discoverWorkspaceMembers, readJsonFile } from './workspace.ts';
 const ZOD_NAME = 'zod';
 const WORKSPACE_ZOD_SPECIFIER = 'catalog:';
 const ORPC_ZOD_V4_SPECIFIER = '@orpc/zod';
-const DOCUMENTED_V3_JSR_PARENT = '@olli/kvdex@3.6.7';
 const AI_MCP_ZOD4_PACKAGES = [
   '@ag-ui/core@',
   '@anthropic-ai/sdk@',
@@ -62,9 +61,12 @@ interface DenoLock {
 }
 
 function lockZodInstances(lock: DenoLock): string[] {
-  return Object.keys(lock.npm ?? {})
-    .filter((key) => /^zod@\d/.test(key))
-    .sort();
+  const npmInstances = Object.keys(lock.npm ?? {})
+    .filter((key) => /^zod@\d/.test(key));
+  const jsrInstances = Object.keys(lock.jsr ?? {})
+    .filter((key) => /^@zod\/zod@/.test(key))
+    .map((key) => `jsr:${key}`);
+  return [...npmInstances, ...jsrInstances].sort();
 }
 
 function dependenciesOf(packages: Record<string, LockPackage>, name: string): string[] {
@@ -116,21 +118,16 @@ export function analyzeZodAlignment(input: ZodAlignmentInput): ZodAlignmentRepor
   }
 
   const resolvedInstances = lockZodInstances(lock);
-  const documentedParents = [DOCUMENTED_V3_JSR_PARENT];
-  if (
-    resolvedInstances.length !== 2 ||
-    !resolvedInstances.some((instance) => /^zod@3\./.test(instance)) ||
-    !resolvedInstances.some((instance) => /^zod@4\./.test(instance)) ||
-    JSON.stringify(v3Parents(lock)) !== JSON.stringify(documentedParents)
-  ) {
+  const residualV3Parents = v3Parents(lock);
+  const singleZod4 = resolvedInstances.length === 1 && /^zod@4\./.test(resolvedInstances[0] ?? '');
+  if (!singleZod4 || residualV3Parents.length > 0) {
     findings.push({
       code: 'LOCK_INSTANCE',
       path: 'deno.lock',
-      message: `expected npm Zod 4 plus only the documented v3 parents ${
-        documentedParents.join(', ')
-      }, got instances ${resolvedInstances.join(', ') || '<none>'} and v3 parents ${
-        v3Parents(lock).join(', ') || '<none>'
-      }`,
+      message:
+        `expected a single npm Zod 4 instance with zero v3 parents and zero jsr:@zod/zod entries, got instances ${
+          resolvedInstances.join(', ') || '<none>'
+        } and v3 parents ${residualV3Parents.join(', ') || '<none>'}`,
     });
   }
 
@@ -140,9 +137,13 @@ export function analyzeZodAlignment(input: ZodAlignmentInput): ZodAlignmentRepor
     );
     if (
       matching.length === 0 ||
-      matching.some(([name, pkg]) =>
-        !name.includes('_zod@4.') && !(pkg.dependencies ?? []).some((dep) => /^zod@4\./.test(dep))
-      )
+      matching.some(([name, pkg]) => {
+        const deps = pkg.dependencies ?? [];
+        const hasQualifiedV4 = name.includes('_zod@4.') || deps.some((dep) => /^zod@4\./.test(dep));
+        // Deno lockfile v5 compacts unambiguous edges to bare "zod" when only one Zod exists.
+        const hasCompactSingleV4 = singleZod4 && deps.includes('zod');
+        return !hasQualifiedV4 && !hasCompactSingleV4;
+      })
     ) {
       findings.push({
         code: 'PEER_CLUSTER',
@@ -216,9 +217,7 @@ async function main(): Promise<void> {
   const report = analyzeZodAlignment(await collectInput(Deno.cwd()));
   if (report.findings.length === 0) {
     console.log(
-      `zod-alignment PASS instances=${
-        report.resolvedInstances.join(',')
-      } residual-v3=${DOCUMENTED_V3_JSR_PARENT}`,
+      `zod-alignment PASS instances=${report.resolvedInstances.join(',')}`,
     );
     return;
   }

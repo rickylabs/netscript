@@ -56,10 +56,11 @@ export const handler = {
 
     // Direct model wiring: a TanStack adapter + chat(). anthropicText() reads
     // ANTHROPIC_API_KEY from the environment when no key is passed.
-    const adapter = anthropicText('claude-sonnet-4-5');
+    const adapter = anthropicText('claude-sonnet-5-5');
     const source = chat({
       adapter,
       messages,
+      threadId: sessionId,
       systemPrompts: ['You are a helpful assistant.'],
     });
 

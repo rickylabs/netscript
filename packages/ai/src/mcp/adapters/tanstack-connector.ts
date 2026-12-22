@@ -28,16 +28,25 @@ interface TanstackStdioConnectorConfig extends McpConnectorConfig {
   readonly cwd?: string;
 }
 
+interface TanstackCallOptions {
+  readonly signal?: AbortSignal;
+  readonly meta?: Readonly<Record<string, unknown>>;
+}
+
 interface TanstackClient {
-  tools: () => Promise<readonly unknown[]>;
+  tools: (options?: { readonly signal?: AbortSignal }) => Promise<readonly unknown[]>;
   callTool: (
     name: string,
     args?: Readonly<Record<string, unknown>>,
+    options?: TanstackCallOptions,
   ) => Promise<{
     readonly content?: unknown;
     readonly isError?: boolean;
   }>;
-  readResource: (uri: string) => Promise<McpReadResourceResult>;
+  readResource: (
+    uri: string,
+    options?: TanstackCallOptions,
+  ) => Promise<McpReadResourceResult>;
   close: () => Promise<void>;
 }
 
@@ -95,13 +104,24 @@ export function createTanstackStdioConnector(): McpClientConnector {
 function assertSupportedTanstackOptions(serverId: string, options: McpConnectOptions): void {
   const ctx = options.context;
   if (
-    ctx?.auth !== undefined || ctx?.principal !== undefined || ctx?.traceparent !== undefined ||
+    ctx?.auth !== undefined || ctx?.principal !== undefined ||
     ctx?.clientCapabilities !== undefined
   ) {
     throw new AiError(
-      `MCP server "${serverId}" is configured in "tanstack" mode, which cannot forward per-call delegated auth, principal, traceparent, or clientCapabilities. Configure mode: "raw" on StreamableHttpMcpTransport to prevent falling back to shared credentials.`,
+      `MCP server "${serverId}" is configured in "tanstack" mode, which cannot forward per-call delegated auth, principal, or clientCapabilities. Configure mode: "raw" on StreamableHttpMcpTransport to prevent falling back to shared credentials.`,
     );
   }
+}
+
+function toTanstackCallOptions(options: McpConnectOptions): TanstackCallOptions | undefined {
+  const meta = options.context?.traceparent !== undefined
+    ? { traceparent: options.context.traceparent }
+    : undefined;
+  if (options.signal === undefined && meta === undefined) return undefined;
+  return {
+    ...(options.signal !== undefined ? { signal: options.signal } : {}),
+    ...(meta !== undefined ? { meta } : {}),
+  };
 }
 
 function toConnection(serverId: string, client: TanstackClient): McpClientConnection {
@@ -109,7 +129,10 @@ function toConnection(serverId: string, client: TanstackClient): McpClientConnec
     async listTools(options: McpConnectOptions = {}): Promise<readonly McpToolDescriptor[]> {
       options.signal?.throwIfAborted();
       assertSupportedTanstackOptions(serverId, options);
-      const tools = await settleWithSignal(client.tools(), options.signal);
+      const tools = await settleWithSignal(
+        options.signal !== undefined ? client.tools({ signal: options.signal }) : client.tools(),
+        options.signal,
+      );
       return tools.map((tool) => toMcpToolDescriptor(serverId, tool));
     },
     async callTool(
@@ -119,7 +142,13 @@ function toConnection(serverId: string, client: TanstackClient): McpClientConnec
     ): Promise<McpToolResult> {
       options.signal?.throwIfAborted();
       assertSupportedTanstackOptions(serverId, options);
-      const result = await settleWithSignal(client.callTool(name, args), options.signal);
+      const callOptions = toTanstackCallOptions(options);
+      const result = await settleWithSignal(
+        callOptions !== undefined
+          ? client.callTool(name, args, callOptions)
+          : client.callTool(name, args),
+        options.signal,
+      );
       if (result.isError) {
         return {
           toolCallId: name,
@@ -138,8 +167,15 @@ function toConnection(serverId: string, client: TanstackClient): McpClientConnec
       uri: string,
       options: McpConnectOptions = {},
     ): Promise<McpReadResourceResult> {
+      options.signal?.throwIfAborted();
       assertSupportedTanstackOptions(serverId, options);
-      return settleWithSignal(client.readResource(uri), options.signal);
+      const callOptions = toTanstackCallOptions(options);
+      return settleWithSignal(
+        callOptions !== undefined
+          ? client.readResource(uri, callOptions)
+          : client.readResource(uri),
+        options.signal,
+      );
     },
     close(options: McpConnectOptions = {}): Promise<void> {
       return settleWithSignal(client.close(), options.signal);

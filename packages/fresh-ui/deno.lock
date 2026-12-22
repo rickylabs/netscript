@@ -1,29 +1,92 @@
 {
   "version": "5",
   "specifiers": {
+    "jsr:@cliffy/ansi@^1.3.1": "1.3.1",
+    "jsr:@cliffy/command@^1.3.1": "1.3.1",
+    "jsr:@cliffy/flags@^1.3.1": "1.3.1",
+    "jsr:@cliffy/internal@^1.3.1": "1.3.1",
+    "jsr:@cliffy/keycode@^1.3.1": "1.3.1",
+    "jsr:@cliffy/prompt@^1.3.1": "1.3.1",
+    "jsr:@cliffy/table@^1.3.1": "1.3.1",
+    "jsr:@cliffy/upgrade@^1.3.1": "1.3.1",
+    "jsr:@david/console-static-text@~0.3.4": "0.3.5",
+    "jsr:@david/dax@0.48": "0.48.6",
+    "jsr:@david/path@0.3": "0.3.4",
+    "jsr:@david/path@~0.3.2": "0.3.4",
+    "jsr:@david/shell@~0.5.4": "0.5.4",
+    "jsr:@david/which@0.7": "0.7.4",
+    "jsr:@eemeli/yaml@^2.9.1": "2.9.1",
     "jsr:@fedify/amqp@^2.2.5": "2.3.4",
+    "jsr:@fedify/amqp@^2.4.7": "2.4.7",
     "jsr:@fedify/denokv@^2.2.5": "2.3.4",
+    "jsr:@fedify/denokv@^2.4.7": "2.4.7",
     "jsr:@fedify/fedify@^2.2.5": "2.3.4",
     "jsr:@fedify/fedify@^2.3.4": "2.3.4",
+    "jsr:@fedify/fedify@^2.4.7": "2.4.7",
     "jsr:@fedify/redis@^2.2.5": "2.2.5",
     "jsr:@fedify/uri-template@^2.3.4": "2.3.4",
+    "jsr:@fedify/uri-template@^2.4.7": "2.4.7",
     "jsr:@fedify/vocab-runtime@^2.3.4": "2.3.4",
+    "jsr:@fedify/vocab-runtime@^2.4.7": "2.4.7",
     "jsr:@fedify/vocab@^2.3.4": "2.3.4",
+    "jsr:@fedify/vocab@^2.4.7": "2.4.7",
     "jsr:@fedify/webfinger@^2.3.4": "2.3.4",
+    "jsr:@fedify/webfinger@^2.4.7": "2.4.7",
     "jsr:@hono/hono@4.12.24": "4.12.24",
+    "jsr:@hono/hono@5.0.3": "5.0.3",
     "jsr:@hono/hono@^4.8.3": "4.12.24",
     "jsr:@hono/otel@^1.1.2": "1.1.2",
     "jsr:@logtape/logtape@2": "2.3.0",
     "jsr:@logtape/logtape@^2.0.5": "2.3.0",
     "jsr:@logtape/logtape@^2.2.0": "2.3.0",
+    "jsr:@olli/kvdex@4": "4.0.0",
     "jsr:@panva/oauth4webapi@^3.8.6": "3.8.6",
+    "jsr:@panva/oauth4webapi@^3.8.9": "3.8.9",
     "jsr:@standard-schema/spec@1.1.0": "1.1.0",
+    "jsr:@standard-schema/spec@^1.1.0": "1.1.0",
     "jsr:@std/assert@1": "1.0.19",
+    "jsr:@std/assert@^1.0.19": "1.0.19",
+    "jsr:@std/async@1": "1.5.1",
+    "jsr:@std/async@^1.5.1": "1.5.1",
+    "jsr:@std/bytes@^1.0.6": "1.0.6",
+    "jsr:@std/cli@1": "1.0.32",
+    "jsr:@std/cli@^1.0.32": "1.0.32",
+    "jsr:@std/collections@1": "1.4.0",
+    "jsr:@std/collections@^1.3.0": "1.4.0",
+    "jsr:@std/data-structures@1": "1.1.3",
+    "jsr:@std/data-structures@^1.1.3": "1.1.3",
+    "jsr:@std/encoding@^1.0.11": "1.0.11",
+    "jsr:@std/fmt@1": "1.0.10",
+    "jsr:@std/fmt@^1.0.10": "1.0.10",
     "jsr:@std/fs@1": "1.0.24",
+    "jsr:@std/fs@^1.0.24": "1.0.24",
+    "jsr:@std/html@^1.0.7": "1.0.7",
+    "jsr:@std/http@1": "1.1.4",
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/internal@^1.0.14": "1.0.14",
+    "jsr:@std/io@0.225": "0.225.3",
+    "jsr:@std/io@~0.225.3": "0.225.3",
+    "jsr:@std/json@1": "1.1.0",
+    "jsr:@std/json@^1.1.0": "1.1.0",
+    "jsr:@std/jsonc@1": "1.0.3",
+    "jsr:@std/media-types@^1.1.0": "1.1.0",
+    "jsr:@std/net@1": "1.0.7",
+    "jsr:@std/net@^1.0.7": "1.0.7",
     "jsr:@std/path@1": "1.1.6",
     "jsr:@std/path@^1.1.5": "1.1.6",
+    "jsr:@std/path@^1.1.6": "1.1.6",
+    "jsr:@std/regexp@^1.0.2": "1.0.2",
+    "jsr:@std/semver@1": "1.0.8",
+    "jsr:@std/semver@^1.0.8": "1.0.8",
+    "jsr:@std/streams@1": "1.2.0",
+    "jsr:@std/streams@^1.0.17": "1.2.0",
+    "jsr:@std/streams@^1.1.0": "1.2.0",
+    "jsr:@std/streams@^1.2.0": "1.2.0",
+    "jsr:@std/tar@~0.1.10": "0.1.10",
+    "jsr:@std/testing@1": "1.0.21",
+    "jsr:@std/text@1": "1.1.0",
+    "jsr:@std/text@^1.0.19": "1.1.0",
+    "jsr:@std/ulid@1": "1.0.0",
     "npm:@babel/parser@7.29.9": "7.29.9",
     "npm:@drizzle-team/minipg@0.4.4": "0.4.4_effect@4.2.0",
     "npm:@durable-streams/client@0.2.7": "0.2.7",
@@ -36,12 +99,14 @@
     "npm:@multiformats/base-x@^4.0.1": "4.0.1",
     "npm:@openapi-spec/router@0.11.0": "0.11.0",
     "npm:@opentelemetry/api@^1.10.0": "1.10.0",
+    "npm:@opentelemetry/api@~1.9.1": "1.9.1",
     "npm:@opentelemetry/core@^2.7.1": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/instrumentation@0.303.0": "0.303.0_@opentelemetry+api@1.10.0",
     "npm:@opentelemetry/sdk-metrics@2.7.1": "2.7.1_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/sdk-trace-base@^2.7.1": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/semantic-conventions@1.41.1": "1.41.1",
     "npm:@opentelemetry/semantic-conventions@1.45.0": "1.45.0",
+    "npm:@opentelemetry/semantic-conventions@^1.40.0": "1.45.0",
     "npm:@orpc/client@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/contract@2.0.0-beta.55": "2.0.0-beta.55",
     "npm:@orpc/json-schema@2.0.0-beta.55": "2.0.0-beta.55",
@@ -57,21 +122,21 @@
     "npm:@prefresh/vite@^4.0.2": "4.0.2_preact@11.3.0_vite@8.4.4_@types+node@26.6.12_preact-render-to-string@6.8.4_rolldown@1.5.1",
     "npm:@prisma/adapter-mssql@^7.10.1": "7.10.1",
     "npm:@prisma/adapter-pg@^7.10.1": "7.10.1",
-    "npm:@prisma/client@^7.10.1": "7.10.1_prisma@7.10.1__typescript@7.0.2__@types+node@26.6.12_@types+node@26.6.12",
+    "npm:@prisma/client@^7.10.1": "7.10.1_prisma@7.10.1_@types+node@26.6.12",
     "npm:@prisma/driver-adapter-utils@^7.10.1": "7.10.1",
     "npm:@prisma/instrumentation-contract@^7.10.1": "7.10.1_@opentelemetry+api@1.10.0",
     "npm:@saga-bus/core@~0.2.2": "0.2.2_typescript@7.0.2",
-    "npm:@tanstack/ai-anthropic@0.21.1": "0.21.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai-anthropic@1.4.1": "1.4.1_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
     "npm:@tanstack/ai-anthropic@~0.18.3": "0.18.3_@tanstack+ai@0.52.0_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai-client@0.39.2": "0.39.2_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai-mcp@0.8.3": "0.8.3_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai-client@1.6.0": "1.6.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+    "npm:@tanstack/ai-mcp@1.5.0": "1.5.0_@opentelemetry+api@1.10.0_zod@4.6.7",
     "npm:@tanstack/ai-mcp@~0.3.8": "0.3.8_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai-openai@0.29.1": "0.29.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai-openai@1.5.0": "1.5.0_@tanstack+ai@1.15.0_undici@7.30.5",
     "npm:@tanstack/ai-openai@~0.22.3": "0.22.3_@tanstack+ai@0.52.0_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai-preact@0.20.3": "0.20.3_@tanstack+ai@0.68.0_preact@11.3.0_preact-render-to-string@6.8.4",
+    "npm:@tanstack/ai-preact@1.3.0": "1.3.0_@tanstack+ai@1.15.0_preact@11.3.0_@opentelemetry+api@1.10.0_zod@4.6.7",
     "npm:@tanstack/ai-preact@~0.14.4": "0.14.4_@tanstack+ai@0.52.0_preact@11.3.0_preact-render-to-string@6.8.4",
     "npm:@tanstack/ai@0.52": "0.52.0_@opentelemetry+api@1.10.0",
-    "npm:@tanstack/ai@0.68.0": "0.68.0_@opentelemetry+api@1.10.0",
+    "npm:@tanstack/ai@1.15.0": "1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
     "npm:@tanstack/db@0.15.2": "0.15.2_typescript@7.0.2",
     "npm:@tanstack/preact-query@^5.108.9": "5.108.9_preact@11.3.0_preact-render-to-string@6.8.4",
     "npm:@tanstack/query-core@^5.108.9": "5.108.9",
@@ -83,13 +148,14 @@
     "npm:ajv@8.20.0": "8.20.0",
     "npm:amqplib@^2.4.4": "2.4.4",
     "npm:asn1js@^3.0.10": "3.0.10",
-    "npm:better-auth@^1.7.31": "1.7.31_@prisma+client@7.10.1__prisma@7.10.1___typescript@7.0.2___@types+node@26.6.12__@types+node@26.6.12_drizzle-kit@1.0.0-rc.6__drizzle-orm@1.0.0-rc.6___@effect+sql-pg@4.2.1___@opentelemetry+api@1.10.0___effect@4.2.1___mysql2@3.27.0___pg@8.23.1___postgres@4.3.0___typebox@1.4.10___zod@4.6.7___@types+node@26.6.12__@effect+sql-pg@4.2.1__@types+node@26.6.12__effect@4.2.1__mysql2@3.27.0__postgres@4.3.0__typebox@1.4.10_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1__typescript@7.0.2__@types+node@26.6.12_react@19.3.1_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_postgres@4.3.0_typebox@1.4.10",
+    "npm:better-auth@^1.7.31": "1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1_react@19.3.1_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_postgres@4.3.0_typebox@1.4.10",
     "npm:byte-encodings@^1.0.11": "1.0.11",
     "npm:clsx@^2.1.1": "2.1.1",
     "npm:colorjs.io@0.5.2": "0.5.2",
-    "npm:drizzle-kit@1.0.0-rc.6": "1.0.0-rc.6_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10",
+    "npm:devalue@^5.8.1": "5.9.4",
+    "npm:drizzle-kit@1.0.0-rc.6": "1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10",
     "npm:drizzle-orm@1.0.0-rc.6": "1.0.0-rc.6_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_effect@4.2.1_mysql2@3.27.0_pg@8.23.1_postgres@4.3.0_typebox@1.4.10_zod@4.6.7_@types+node@26.6.12",
-    "npm:drizzle-pulse@0.5.0": "0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_react@19.3.1_zod@4.6.7_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10",
+    "npm:drizzle-pulse@0.5.0": "0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10",
     "npm:effect@4.2.1": "4.2.1",
     "npm:elkjs@0.12.2": "0.12.2",
     "npm:es-toolkit@^1.46.1": "1.49.0",
@@ -125,14 +191,121 @@
     "npm:style-dictionary@5.7.1": "5.7.1",
     "npm:tailwind-merge@^3.7.3": "3.7.3",
     "npm:typebox@^1.4.10": "1.4.10",
+    "npm:undici@^7.30.1": "7.30.5",
     "npm:vite@8.4.4": "8.4.4_@types+node@26.6.12",
+    "npm:zod@^4.6.5": "4.6.7",
     "npm:zod@^4.6.7": "4.6.7"
   },
   "jsr": {
+    "@cliffy/ansi@1.3.1": {
+      "integrity": "b6ffd9c79a42cd68fc412d4e520c6bbbdde3c74dba182d017c46790596e003d7",
+      "dependencies": [
+        "jsr:@cliffy/internal",
+        "jsr:@std/encoding",
+        "jsr:@std/io@~0.225.3"
+      ]
+    },
+    "@cliffy/command@1.3.1": {
+      "integrity": "366ab6d5f68abe3ded22c09f65c151cfba600fa26690a4763f390c2f1e07ca4d",
+      "dependencies": [
+        "jsr:@cliffy/flags",
+        "jsr:@cliffy/internal",
+        "jsr:@cliffy/table",
+        "jsr:@cliffy/upgrade",
+        "jsr:@std/fmt@^1.0.10",
+        "jsr:@std/text@^1.0.19"
+      ]
+    },
+    "@cliffy/flags@1.3.1": {
+      "integrity": "12f38efa0c8c2531c09f1b9a70bae4c4dcfbe01793bac11ac8ac92dddedaa294",
+      "dependencies": [
+        "jsr:@cliffy/internal",
+        "jsr:@std/text@^1.0.19"
+      ]
+    },
+    "@cliffy/internal@1.3.1": {
+      "integrity": "b309718fbfb8a226e74bc06f151d4459c2bdfa7ce68482decca75106bbf28816"
+    },
+    "@cliffy/keycode@1.3.1": {
+      "integrity": "6e1b1e5f5ef2091d8228dc78dda3afd53187aa25c07a3395467ba6e1ab86cea2"
+    },
+    "@cliffy/prompt@1.3.1": {
+      "integrity": "00802daf9735808373b285c003085121053e7acd6d111c1df04812253b2d363f",
+      "dependencies": [
+        "jsr:@cliffy/ansi",
+        "jsr:@cliffy/internal",
+        "jsr:@cliffy/keycode",
+        "jsr:@std/assert@^1.0.19",
+        "jsr:@std/fmt@^1.0.10",
+        "jsr:@std/io@~0.225.3",
+        "jsr:@std/path@^1.1.6",
+        "jsr:@std/text@^1.0.19"
+      ]
+    },
+    "@cliffy/table@1.3.1": {
+      "integrity": "483c43936b9be148cbedd8bd39e5c0d098c9c87c4667fe2ad9b8acff77f79b8b",
+      "dependencies": [
+        "jsr:@std/fmt@^1.0.10"
+      ]
+    },
+    "@cliffy/upgrade@1.3.1": {
+      "integrity": "9407061b092de52533d291e2488df24ec0718e28e024ac208603c0e16ae6407a",
+      "dependencies": [
+        "jsr:@cliffy/internal",
+        "jsr:@cliffy/table",
+        "jsr:@std/fmt@^1.0.10",
+        "jsr:@std/path@^1.1.6",
+        "jsr:@std/semver@^1.0.8",
+        "jsr:@std/tar"
+      ]
+    },
+    "@david/console-static-text@0.3.5": {
+      "integrity": "7a6ab3610e6f0fa5743d56f7a05347a96afa9fae19de2d84ff964f09de441101"
+    },
+    "@david/dax@0.48.6": {
+      "integrity": "60e5264a603b7146ecca5670c3ae5c594c5b6d583c3b9098e79e103b81ff0152",
+      "dependencies": [
+        "jsr:@david/console-static-text",
+        "jsr:@david/path@~0.3.2",
+        "jsr:@david/shell",
+        "jsr:@david/which",
+        "jsr:@std/fmt@1"
+      ]
+    },
+    "@david/path@0.3.4": {
+      "integrity": "6e9c8e8914401fa7489c50cc9214d5593229bdeb96b23c494f43ed2a518cbf67",
+      "dependencies": [
+        "jsr:@std/path@^1.1.6"
+      ]
+    },
+    "@david/shell@0.5.4": {
+      "integrity": "0074cef12702824072996beed09d0abb3476f0c27cd38aff0af1172a3a66a0ca",
+      "dependencies": [
+        "jsr:@david/console-static-text",
+        "jsr:@david/path@0.3",
+        "jsr:@david/which",
+        "jsr:@std/fmt@1",
+        "jsr:@std/io@0.225",
+        "jsr:@std/path@1"
+      ]
+    },
+    "@david/which@0.7.4": {
+      "integrity": "b4ed8e7f489b3689afb4b8315944211c807f91c03229e48ab888e55336c73087"
+    },
+    "@eemeli/yaml@2.9.1": {
+      "integrity": "8987c5ee76629274c14b610d5eb0b6f71d08eafe0dd8b9d233aec69bbf9e705d"
+    },
     "@fedify/amqp@2.3.4": {
       "integrity": "5882cc2fe53058525db0cbfb3c94fff252fa8ed92cd06796c0d393d009de1f22",
       "dependencies": [
         "jsr:@fedify/fedify@^2.3.4",
+        "npm:@types/amqplib"
+      ]
+    },
+    "@fedify/amqp@2.4.7": {
+      "integrity": "e2f64c309b6cb70a58ea7953fdfb9a218a9c71898da8c3c873b224814211f438",
+      "dependencies": [
+        "jsr:@fedify/fedify@^2.4.7",
         "npm:@types/amqplib"
       ]
     },
@@ -143,19 +316,48 @@
         "npm:es-toolkit"
       ]
     },
+    "@fedify/denokv@2.4.7": {
+      "integrity": "6b315911a80c1ebdfcba8b0a57fee4d08de19a8ce81453a91a517ebeb17fa858",
+      "dependencies": [
+        "jsr:@fedify/fedify@^2.4.7",
+        "npm:es-toolkit"
+      ]
+    },
     "@fedify/fedify@2.3.4": {
       "integrity": "a9d9dadf6b189c241be0f5d9f83aeec4093d9c862c90968128e4d1462098373f",
       "dependencies": [
         "jsr:@fedify/fedify@^2.3.4",
-        "jsr:@fedify/uri-template",
-        "jsr:@fedify/vocab",
-        "jsr:@fedify/vocab-runtime",
-        "jsr:@fedify/webfinger",
+        "jsr:@fedify/uri-template@^2.3.4",
+        "jsr:@fedify/vocab-runtime@^2.3.4",
+        "jsr:@fedify/vocab@^2.3.4",
+        "jsr:@fedify/webfinger@^2.3.4",
         "jsr:@logtape/logtape@^2.2.0",
         "npm:@opentelemetry/core",
         "npm:@opentelemetry/sdk-metrics",
         "npm:@opentelemetry/sdk-trace-base",
         "npm:byte-encodings",
+        "npm:es-toolkit",
+        "npm:json-canon",
+        "npm:structured-field-values"
+      ]
+    },
+    "@fedify/fedify@2.4.7": {
+      "integrity": "27f12bb484231c3176aa9b280046e671e7b4f18294080443c8cbe3f200ed2116",
+      "dependencies": [
+        "jsr:@fedify/fedify@^2.4.7",
+        "jsr:@fedify/uri-template@^2.4.7",
+        "jsr:@fedify/vocab-runtime@^2.4.7",
+        "jsr:@fedify/vocab@^2.4.7",
+        "jsr:@fedify/webfinger@^2.4.7",
+        "jsr:@logtape/logtape@^2.2.0",
+        "jsr:@standard-schema/spec@^1.1.0",
+        "npm:@opentelemetry/api@~1.9.1",
+        "npm:@opentelemetry/core",
+        "npm:@opentelemetry/sdk-metrics",
+        "npm:@opentelemetry/sdk-trace-base",
+        "npm:@opentelemetry/semantic-conventions@^1.40.0",
+        "npm:byte-encodings",
+        "npm:devalue",
         "npm:es-toolkit",
         "npm:json-canon",
         "npm:structured-field-values"
@@ -172,12 +374,25 @@
     "@fedify/uri-template@2.3.4": {
       "integrity": "033f338e39a261b4f15efcaee749a7b452dec9f7458116ec88a26fe6eedda74b"
     },
+    "@fedify/uri-template@2.4.7": {
+      "integrity": "a184a046012c9b577dee5dd23cd838be6f087e9a9c343d9c926653cc8f7bf2ea"
+    },
     "@fedify/vocab@2.3.4": {
       "integrity": "7c76353f592ed6323c1f3f8d1430c1ae5a0c5e0c097a1bd27a54ada55521490a",
       "dependencies": [
-        "jsr:@fedify/vocab-runtime",
-        "jsr:@fedify/webfinger",
+        "jsr:@fedify/vocab-runtime@^2.3.4",
+        "jsr:@fedify/webfinger@^2.3.4",
         "jsr:@logtape/logtape@^2.2.0",
+        "npm:es-toolkit"
+      ]
+    },
+    "@fedify/vocab@2.4.7": {
+      "integrity": "0781280339b6bae65d251789049551e70a26a71c92fa5338f3b38f6d06c7c809",
+      "dependencies": [
+        "jsr:@fedify/vocab-runtime@^2.4.7",
+        "jsr:@fedify/webfinger@^2.4.7",
+        "jsr:@logtape/logtape@^2.2.0",
+        "npm:@opentelemetry/api@~1.9.1",
         "npm:es-toolkit"
       ]
     },
@@ -192,15 +407,39 @@
         "npm:pkijs"
       ]
     },
+    "@fedify/vocab-runtime@2.4.7": {
+      "integrity": "e3d6a33d04ea52c85e887f53c94c0e56f6ec5bbd4477a76ce1d0ead9da9f4679",
+      "dependencies": [
+        "jsr:@logtape/logtape@^2.2.0",
+        "npm:@multiformats/base-x",
+        "npm:@opentelemetry/api@~1.9.1",
+        "npm:asn1js",
+        "npm:byte-encodings",
+        "npm:jsonld",
+        "npm:pkijs",
+        "npm:undici"
+      ]
+    },
     "@fedify/webfinger@2.3.4": {
       "integrity": "c269e1c9bed2e9b98116a99ddba0aeba7f20531c9e0f8e026ed886b66a781f53",
       "dependencies": [
-        "jsr:@fedify/vocab-runtime",
+        "jsr:@fedify/vocab-runtime@^2.3.4",
         "jsr:@logtape/logtape@^2.2.0"
+      ]
+    },
+    "@fedify/webfinger@2.4.7": {
+      "integrity": "05ad92813f32fdd3f8ea19f0a8457a7553348eaf7e597dfd404ac07ac730c2e7",
+      "dependencies": [
+        "jsr:@fedify/vocab-runtime@^2.4.7",
+        "jsr:@logtape/logtape@^2.2.0",
+        "npm:@opentelemetry/api@~1.9.1"
       ]
     },
     "@hono/hono@4.12.24": {
       "integrity": "a74a40f06ae6704ddd0e8e576f6da9d34666c3e1e0f5412a2c1ff800ffd092f4"
+    },
+    "@hono/hono@5.0.3": {
+      "integrity": "4eb0206bf0450fec6b0801dfb9e8dc31168378ef3b06bcce696074b6614366cf"
     },
     "@hono/otel@1.1.2": {
       "integrity": "9b735a965407845ab4c67ea58693c87f2c54a825d56d1a8217c9339e593347ce",
@@ -211,8 +450,21 @@
     "@logtape/logtape@2.3.0": {
       "integrity": "e9892e428b9712ddd050d53d859fa539d9a308d7b00cfcb54213e8da513b24e0"
     },
+    "@olli/kvdex@4.0.0": {
+      "integrity": "3a8d4aa3bb7fb57e3c7aeb6899106c9e2e3d6c458759bcb10792d9165ea5e131",
+      "dependencies": [
+        "jsr:@std/bytes",
+        "jsr:@std/cli@^1.0.32",
+        "jsr:@std/collections@^1.3.0",
+        "jsr:@std/ulid",
+        "npm:zod@^4.6.5"
+      ]
+    },
     "@panva/oauth4webapi@3.8.6": {
       "integrity": "37569071868714cee36c5df8be7939efcf68811e849a80b87d4be22aff331c50"
+    },
+    "@panva/oauth4webapi@3.8.9": {
+      "integrity": "855c8937d14f97f0024b4b938876f94887c49463f84e0bfa629b195d02c4ab2f"
     },
     "@standard-schema/spec@1.1.0": {
       "integrity": "2ccd54513cd9c960bd155ab569b1a901bc99c6f9ad29559d3f38a28c91c1822d"
@@ -223,6 +475,37 @@
         "jsr:@std/internal@^1.0.12"
       ]
     },
+    "@std/async@1.5.1": {
+      "integrity": "c82455dc70cab29a0adf3ac8075db934785bffdd3902af5afcf25d21a74cfd86",
+      "dependencies": [
+        "jsr:@std/data-structures@^1.1.3"
+      ]
+    },
+    "@std/bytes@1.0.6": {
+      "integrity": "f6ac6adbd8ccd99314045f5703e23af0a68d7f7e58364b47d2c7f408aeb5820a"
+    },
+    "@std/cli@1.0.32": {
+      "integrity": "188b3a100d6202d64e3f5bd3d799c7fa4f6d77f92cc65eb7f641c1fa0aa92a66",
+      "dependencies": [
+        "jsr:@std/fmt@^1.0.10",
+        "jsr:@std/internal@^1.0.14"
+      ]
+    },
+    "@std/collections@1.4.0": {
+      "integrity": "bd7f74966e11de11b1f0420b7e8cb7bb381d8af7872b738443b92050db28c9c0"
+    },
+    "@std/data-structures@1.1.3": {
+      "integrity": "a5ec67199e79ee5b29123474d93fa9a47701ec08a4ef3bd1b623a36476306c5b",
+      "dependencies": [
+        "jsr:@std/assert@^1.0.19"
+      ]
+    },
+    "@std/encoding@1.0.11": {
+      "integrity": "e7cef2f0b3153bccc17431e7c864a1de03a4b6d9647389c43e08aaa775d37385"
+    },
+    "@std/fmt@1.0.10": {
+      "integrity": "90dfba288802ac6de82fb31d0917eb9e4450b9925b954d5e51fc29ac07419db5"
+    },
     "@std/fs@1.0.24": {
       "integrity": "f3061b45b81673a2bece689da041df32d174be064c89eb6397fb5718d3fb7877",
       "dependencies": [
@@ -230,14 +513,93 @@
         "jsr:@std/path@^1.1.5"
       ]
     },
+    "@std/html@1.0.7": {
+      "integrity": "175c818905a6e75743c69c251395e273d82698e58cfe7dd76268d70e28b8d8fe"
+    },
+    "@std/http@1.1.4": {
+      "integrity": "4f1575226ca7c0df1df38b26d50265fed30869b2a63ab867edc5b92492150c8c",
+      "dependencies": [
+        "jsr:@std/cli@^1.0.32",
+        "jsr:@std/encoding",
+        "jsr:@std/fmt@^1.0.10",
+        "jsr:@std/fs@^1.0.24",
+        "jsr:@std/html",
+        "jsr:@std/media-types",
+        "jsr:@std/net@^1.0.7",
+        "jsr:@std/path@^1.1.6",
+        "jsr:@std/streams@^1.2.0"
+      ]
+    },
     "@std/internal@1.0.14": {
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    },
+    "@std/io@0.225.3": {
+      "integrity": "27b07b591384d12d7b568f39e61dff966b8230559122df1e9fd11cc068f7ddd1",
+      "dependencies": [
+        "jsr:@std/bytes"
+      ]
+    },
+    "@std/json@1.1.0": {
+      "integrity": "93330d3ed4054d6b1ffe54b075432c80a5f671be77277b978931e018014cb1cc",
+      "dependencies": [
+        "jsr:@std/streams@^1.1.0"
+      ]
+    },
+    "@std/jsonc@1.0.3": {
+      "integrity": "9a4bb168c6b64e8e89944e45f96390a6e6e6865f59f02f0a70b24653911f2d64",
+      "dependencies": [
+        "jsr:@std/json@^1.1.0"
+      ]
+    },
+    "@std/media-types@1.1.0": {
+      "integrity": "c9d093f0c05c3512932b330e3cc1fe1d627b301db33a4c2c2185c02471d6eaa4"
+    },
+    "@std/net@1.0.7": {
+      "integrity": "e0b995738cfe2ed56f64591d400e55f143cff164efd690343f2deb4cf4d06d86"
     },
     "@std/path@1.1.6": {
       "integrity": "c68485c2a4dfbb5ae3cc74fae4e8c4e5d874cf8a8ed12927917235c758b46cbe",
       "dependencies": [
         "jsr:@std/internal@^1.0.14"
       ]
+    },
+    "@std/regexp@1.0.2": {
+      "integrity": "7493d47c077cfdb023e41a0b44fd608d87fe5b36fc3dc614261afc0f1452aabf"
+    },
+    "@std/semver@1.0.8": {
+      "integrity": "dc830e8b8b6a380c895d53fbfd1258dc253704ca57bbe1629ac65fd7830179b7"
+    },
+    "@std/streams@1.2.0": {
+      "integrity": "256b934254778f2bf45f5713b934209ff29e9b4b7fd4ec095219966813758c5f",
+      "dependencies": [
+        "jsr:@std/bytes"
+      ]
+    },
+    "@std/tar@0.1.10": {
+      "integrity": "6bf907f3a4bc8bfef42973ba132d946756a6161ef6b914a9e1c06debe664db17",
+      "dependencies": [
+        "jsr:@std/streams@^1.0.17"
+      ]
+    },
+    "@std/testing@1.0.21": {
+      "integrity": "a0d14b2519005242821565091127c7d6fa96ca1b330e84e9249afcd602ee764f",
+      "dependencies": [
+        "jsr:@std/assert@^1.0.19",
+        "jsr:@std/async@^1.5.1",
+        "jsr:@std/data-structures@^1.1.3",
+        "jsr:@std/fs@^1.0.24",
+        "jsr:@std/internal@^1.0.14",
+        "jsr:@std/path@^1.1.6"
+      ]
+    },
+    "@std/text@1.1.0": {
+      "integrity": "3db511996317f63e35b76fe18fe35249723ae0ff6f8305398c78dd64ffa809a7",
+      "dependencies": [
+        "jsr:@std/regexp"
+      ]
+    },
+    "@std/ulid@1.0.0": {
+      "integrity": "d41c3d27a907714413649fee864b7cde8d42ee68437d22b79d5de4f81d808780"
     }
   },
   "npm": {
@@ -258,6 +620,19 @@
       "optionalPeers": [
         "zod"
       ]
+    },
+    "@anthropic-ai/sdk@0.135.0_zod@4.6.7": {
+      "integrity": "sha512-WWrdL57JhU5KoynpTjt9GXK6k7ud9nPw2uw/Trn+oBXh6s0KpjhAccWZm2Qxw08ARYG1UDQj5iC+JO42j1rt/g==",
+      "dependencies": [
+        "@opentelemetry/api@1.10.0",
+        "json-schema-to-ts",
+        "standardwebhooks",
+        "zod"
+      ],
+      "optionalPeers": [
+        "zod"
+      ],
+      "bin": true
     },
     "@anthropic-ai/sdk@0.97.1_zod@4.6.7": {
       "integrity": "sha512-wOf7AUeJPitcVpvKO4UMu63mWH5SaVipkGd7OOQJt/G6VYGlV8D2Gp9dLxOrttDJh/9gqPqdaBwDGcBevumeAg==",
@@ -461,7 +836,7 @@
         "@opentelemetry/api@1.10.0"
       ]
     },
-    "@better-auth/drizzle-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_@better-fetch+fetch@1.3.3_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_better-call@1.4.6_effect@4.2.1_jose@6.3.1_kysely@0.29.10_mysql2@3.27.0_nanostores@1.5.5_postgres@4.3.0_typebox@1.4.10": {
+    "@better-auth/drizzle-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_drizzle-orm@1.0.0-rc.6_@better-fetch+fetch@1.3.3_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_better-call@1.4.6_effect@4.2.1_jose@6.3.1_kysely@0.29.10_mysql2@3.27.0_nanostores@1.5.5_postgres@4.3.0_typebox@1.4.10": {
       "integrity": "sha512-UyqcnIVP2lFqMxKsCJBjs0KWYiVhXu7pF6iYBHdVgn2r5ID9CizpOhf5IciMncph+rGkLrl/w33wNPWiLaSxwg==",
       "dependencies": [
         "@better-auth/core",
@@ -497,7 +872,7 @@
         "@better-auth/utils"
       ]
     },
-    "@better-auth/prisma-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_@prisma+client@7.10.1__prisma@7.10.1___typescript@7.0.2___@types+node@26.6.12__@types+node@26.6.12_prisma@7.10.1__typescript@7.0.2__@types+node@26.6.12_@better-fetch+fetch@1.3.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_better-call@1.4.6_jose@6.3.1_kysely@0.29.10_nanostores@1.5.5": {
+    "@better-auth/prisma-adapter@1.7.31_@better-auth+core@1.7.31_@better-auth+utils@0.5.3_@prisma+client@7.10.1_prisma@7.10.1_@better-fetch+fetch@1.3.3_@opentelemetry+api@1.10.0_@types+node@26.6.12_better-call@1.4.6_jose@6.3.1_kysely@0.29.10_nanostores@1.5.5": {
       "integrity": "sha512-1t5hg4R6ALmtk905vUSdW/L/scPONvFDpZ+Cq5TEIhNu3U/FGlhfD5TSOdD+IoYuRr9pSr7FgEKbllLbg/q3OQ==",
       "dependencies": [
         "@better-auth/core",
@@ -557,11 +932,14 @@
         "util@0.12.5"
       ]
     },
+    "@cfworker/json-schema@4.1.9": {
+      "integrity": "sha512-H7IlKgkw7PsiKYpvVEPPZgQAv7kEKuobC4LWVdOW3REgcedGVx214jIwIOWlLSIrKl7497rUlr8upIZG5YqPRQ=="
+    },
     "@digitalbazaar/http-client@4.3.0": {
       "integrity": "sha512-6lMpxpt9BOmqHKGs9Xm6DP4LlZTBFer/ZjHvP3FcW3IaUWYIWC7dw5RFZnvw4fP57kAVcm1dp3IF+Y50qhBvAw==",
       "dependencies": [
         "ky",
-        "undici"
+        "undici@6.27.0"
       ]
     },
     "@drizzle-team/minipg@0.4.4_effect@4.2.0": {
@@ -1263,7 +1641,7 @@
     "@prisma/client-runtime-utils@7.10.1": {
       "integrity": "sha512-AzoATVIgmO3lcZfM443+9SI7+cyLMW2+Psw4op8WQHpHvHCX//CKxv8fwhiL0yGWF8DjdQrFewxrZo5McBdB8g=="
     },
-    "@prisma/client@7.10.1_prisma@7.10.1__typescript@7.0.2__@types+node@26.6.12_@types+node@26.6.12": {
+    "@prisma/client@7.10.1_prisma@7.10.1_@types+node@26.6.12": {
       "integrity": "sha512-5tgAbFGh//zVOC6WPNVgziOErJHYkUE+wmqCwbIyq6IrTXUYtv9y2iBFGh/Owo99Mx0+cr0j1FOrxkYBMuyhaQ==",
       "dependencies": [
         "@prisma/client-runtime-utils",
@@ -1623,17 +2001,17 @@
     "@tanstack/ai-anthropic@0.18.3_@tanstack+ai@0.52.0_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-j9w/duqgvSkszp9s9i7Qgf4TqKMDMK4QC8wgtNnJlSqL980M7zk+p6S+GSaWBPeqcA+dZk0BQGM3zdnDNEWUWg==",
       "dependencies": [
-        "@anthropic-ai/sdk",
+        "@anthropic-ai/sdk@0.97.1_zod@4.6.7",
         "@tanstack/ai@0.52.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-utils"
+        "@tanstack/ai-utils@0.4.1"
       ]
     },
-    "@tanstack/ai-anthropic@0.21.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-Barggy99BMv2q7t6Qqhlbll5xQLULZus0estLqwCWJXHK0BIC0bgd2/gbE9Qal7I3esDqt0M5k3v86tkWkc9qQ==",
+    "@tanstack/ai-anthropic@1.4.1_@tanstack+ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-vlHCbCKN5HVNVpzy+FealYHhjQgVRioyCzcOcto/24uHWTpocGhRMOfMcyuO7/vGZ5cLAtTUMDPkNwDAv+OjvQ==",
       "dependencies": [
-        "@anthropic-ai/sdk",
-        "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-utils"
+        "@anthropic-ai/sdk@0.135.0_zod@4.6.7",
+        "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+        "@tanstack/ai-utils@1.2.0"
       ]
     },
     "@tanstack/ai-client@0.29.2_@opentelemetry+api@1.10.0": {
@@ -1641,15 +2019,16 @@
       "dependencies": [
         "@tanstack/ai@0.52.0_@opentelemetry+api@1.10.0",
         "@tanstack/ai-event-client@0.11.2",
-        "@tanstack/ai-utils"
+        "@tanstack/ai-utils@0.4.1"
       ]
     },
-    "@tanstack/ai-client@0.39.2_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-AAAqgpou//LbucooWGTmkG+c7ZZYtBNC1bwxvwPwwDxe3+7KUIZg7/LKiO7MqpzMsuII3EIC9dKmmxuVEHEU2Q==",
+    "@tanstack/ai-client@1.6.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-invej7Sxdi+sIfoWaCS/CEQ53X/ZdJeHlRKHmBbczAqMPLqDksOpPFZUhhG7qNuznA+NqQVpfVnQXDYIUIDGmg==",
       "dependencies": [
-        "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-event-client@0.13.1",
-        "@tanstack/ai-utils"
+        "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+        "@tanstack/ai-event-client@1.2.0",
+        "@tanstack/ai-utils@1.2.0",
+        "@tanstack/store"
       ]
     },
     "@tanstack/ai-event-client@0.11.2": {
@@ -1658,8 +2037,8 @@
         "@tanstack/devtools-event-client"
       ]
     },
-    "@tanstack/ai-event-client@0.13.1": {
-      "integrity": "sha512-lCPcshu6Sd4tFNeMSr+HXgdqCGupYU2cpJZVUent4GkFx41dXzrBaKkwOgkji6olDBT99OBagWCce1NZ15XeJA==",
+    "@tanstack/ai-event-client@1.2.0": {
+      "integrity": "sha512-TvGe2ph27AiDjqCbERQu7ots/Q1E747JO5oPigw/t3wG0H9BRGmobPQGVI7ti4hjx3dcHTzOKgBweeyzTxQqRg==",
       "dependencies": [
         "@tanstack/devtools-event-client"
       ]
@@ -1672,12 +2051,13 @@
       ],
       "bin": true
     },
-    "@tanstack/ai-mcp@0.8.3_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-PCAlwQs4yXU/qrcX6Mhc57Q+KWH38OXeKiA3A4vR15EQg8Lb+W5XUskntJTRXkQvED4qHxLeKlX3yi9ydFrsCQ==",
+    "@tanstack/ai-mcp@1.5.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-HCiAzBD3s9MSGMW1u54ge6MAIj22f2j2FPWAZIBqhlGCOEDlvCHySt6EiNFF10+SXwk1cIdeff83qgv5Nkq1+A==",
       "dependencies": [
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/server",
-        "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0",
+        "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+        "jiti",
         "jose"
       ],
       "bin": true
@@ -1686,18 +2066,18 @@
       "integrity": "sha512-h/pIG+O1JZdrXq2AmCLLyf4Kr3VF8K8Hycj4yN23JIwJ+6HTp8LoAG9w8CRcL8wTGhWpuzDbMgdBExRNg9ZORQ==",
       "dependencies": [
         "@tanstack/ai@0.52.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-utils",
+        "@tanstack/ai-utils@0.4.1",
         "@tanstack/openai-base@0.10.8_@tanstack+ai@0.52.0_@opentelemetry+api@1.10.0",
         "openai@6.49.0_zod@4.6.7"
       ]
     },
-    "@tanstack/ai-openai@0.29.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-K9pSPL22ML6VhXoGFjKRLzp2k5EZwIpLZTz+HYloEEqlBOf1ybb5SkA9iHgtUMOWwHhw8cRZT9L2jHBP41DxEw==",
+    "@tanstack/ai-openai@1.5.0_@tanstack+ai@1.15.0_undici@7.30.5": {
+      "integrity": "sha512-JWieJupc9fxrbORfsr/lMfURo4YWk94iD/xZ751QElF6Fqm6CMERW0QocnPumGowuOS50DDxf9QTfO8riHUqlw==",
       "dependencies": [
-        "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-utils",
-        "@tanstack/openai-base@0.13.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0",
-        "openai@7.32.0_zod@4.6.7"
+        "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+        "@tanstack/ai-utils@1.2.0",
+        "@tanstack/openai-base@1.4.0_@tanstack+ai@1.15.0_undici@7.30.5",
+        "openai@7.80.0_undici@7.30.5_zod@4.6.7"
       ]
     },
     "@tanstack/ai-preact@0.14.4_@tanstack+ai@0.52.0_preact@11.3.0_preact-render-to-string@6.8.4": {
@@ -1708,16 +2088,19 @@
         "preact"
       ]
     },
-    "@tanstack/ai-preact@0.20.3_@tanstack+ai@0.68.0_preact@11.3.0_preact-render-to-string@6.8.4": {
-      "integrity": "sha512-8PD6bKfnwEigpW18tqZoP0zONMrihM7DKdGqVbanTDUNardMNH7ix0Mlq9voadwwB4YcFqPBysEh83Mbuss/LQ==",
+    "@tanstack/ai-preact@1.3.0_@tanstack+ai@1.15.0_preact@11.3.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-NC5s1oCaTMpgk3RxOI35SH5Oi3AUBT3e7fm/e03Q4rJmMa49HwGzsz9OU9MVq1w1R77IKx1+hvPendg6F1LCHg==",
       "dependencies": [
-        "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-client@0.39.2_@opentelemetry+api@1.10.0",
+        "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+        "@tanstack/ai-client@1.6.0_@opentelemetry+api@1.10.0_zod@4.6.7",
         "preact"
       ]
     },
     "@tanstack/ai-utils@0.4.1": {
       "integrity": "sha512-B3PGn2WYiRtivZCt7MUN2iXeoK9fwZhgdbrPIz5hPqVR8r8sNDZMmMqtiOkp7sxzPvVlCBItFVHw7QpZ9g6e9w=="
+    },
+    "@tanstack/ai-utils@1.2.0": {
+      "integrity": "sha512-qIq7PMGwo9G6KBxh0XwJeT/LI88exq0ixbq+seMrEW6Mpz3rAOaxcqf6lT5gBndaWG9Ede8QdCzVcmL2dldQDg=="
     },
     "@tanstack/ai@0.52.0_@opentelemetry+api@1.10.0": {
       "integrity": "sha512-a2a+A+QguzZ3b8D7dqaA94A+CT42WUgxGYfscLrKJ+e2gHuEI8VNFGLq17KFuJI60A481bGpoGZ17fKpJF7q1A==",
@@ -1726,21 +2109,22 @@
         "@opentelemetry/api@1.10.0",
         "@standard-schema/spec",
         "@tanstack/ai-event-client@0.11.2",
-        "@tanstack/ai-utils",
+        "@tanstack/ai-utils@0.4.1",
         "partial-json"
       ],
       "optionalPeers": [
         "@opentelemetry/api@1.10.0"
       ]
     },
-    "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-l++ORsrL5dAC/nNJ2ZyQiTkDmxNo2Xh0lsS4m0QbWzUVyvmSmFriDemqQmAiko+zMvVeeQ8QlTXUMOLLPfZyEQ==",
+    "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7": {
+      "integrity": "sha512-Rf0vtWvErq8GbB4pCgiOjSilw0HnkviFetRfObRWA+pgVxZB0ct6fbqX0+xSeZ7iR9z8kN2oqhDKYxQnj9GW0w==",
       "dependencies": [
         "@ag-ui/core@1.0.0_zod@4.6.7",
+        "@cfworker/json-schema",
         "@opentelemetry/api@1.10.0",
         "@standard-schema/spec",
-        "@tanstack/ai-event-client@0.13.1",
-        "@tanstack/ai-utils",
+        "@tanstack/ai-event-client@1.2.0",
+        "@tanstack/ai-utils@1.2.0",
         "fast-json-patch",
         "partial-json"
       ],
@@ -1772,16 +2156,16 @@
       "integrity": "sha512-fNEKKuve6IJmAEzaGwRNwa8ypXSvjgbyezUZG0VRs8HUXfrdfSwoCVDpDeIEVIfP+a3UiiMUTa7uNyKUkgkVzw==",
       "dependencies": [
         "@tanstack/ai@0.52.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-utils",
+        "@tanstack/ai-utils@0.4.1",
         "openai@6.49.0_zod@4.6.7"
       ]
     },
-    "@tanstack/openai-base@0.13.1_@tanstack+ai@0.68.0_@opentelemetry+api@1.10.0": {
-      "integrity": "sha512-TDqq3uR+jYKDqZ+VBLHUBitn88R/MgrvnqR3ID8G47pe816AjzrEzfvWxd/8Wjkl7XgHaRaidYlCYZ1q2Cw4yg==",
+    "@tanstack/openai-base@1.4.0_@tanstack+ai@1.15.0_undici@7.30.5": {
+      "integrity": "sha512-H7UuXumjAFC4jWEKgzhR5Syk8Ml1CeKKJO2cNQJOeQ3KjZeuECgwz32ZguIUSxCTVYrJ9uOPnU5GPTwyM+21Jw==",
       "dependencies": [
-        "@tanstack/ai@0.68.0_@opentelemetry+api@1.10.0",
-        "@tanstack/ai-utils",
-        "openai@7.32.0_zod@4.6.7"
+        "@tanstack/ai@1.15.0_@opentelemetry+api@1.10.0_zod@4.6.7",
+        "@tanstack/ai-utils@1.2.0",
+        "openai@7.80.0_undici@7.30.5_zod@4.6.7"
       ]
     },
     "@tanstack/pacer-lite@0.2.2": {
@@ -1812,6 +2196,9 @@
         "@tanstack/db",
         "react"
       ]
+    },
+    "@tanstack/store@0.11.3": {
+      "integrity": "sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w=="
     },
     "@tediousjs/connection-string@1.1.3": {
       "integrity": "sha512-9ZCb//U/Ua1XCDRPyeGPUXG5HGHpoq/6QxPv79q17ntBD5YeEGBQ0q2WlAfr9YvYOkcMRAXFUNY/qfJ6dheWDg=="
@@ -2201,7 +2588,7 @@
     "base64-js@1.5.1": {
       "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="
     },
-    "better-auth@1.7.31_@prisma+client@7.10.1__prisma@7.10.1___typescript@7.0.2___@types+node@26.6.12__@types+node@26.6.12_drizzle-kit@1.0.0-rc.6__drizzle-orm@1.0.0-rc.6___@effect+sql-pg@4.2.1___@opentelemetry+api@1.10.0___effect@4.2.1___mysql2@3.27.0___pg@8.23.1___postgres@4.3.0___typebox@1.4.10___zod@4.6.7___@types+node@26.6.12__@effect+sql-pg@4.2.1__@types+node@26.6.12__effect@4.2.1__mysql2@3.27.0__postgres@4.3.0__typebox@1.4.10_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1__typescript@7.0.2__@types+node@26.6.12_react@19.3.1_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_postgres@4.3.0_typebox@1.4.10": {
+    "better-auth@1.7.31_@prisma+client@7.10.1_drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_mysql2@3.27.0_pg@8.23.1_prisma@7.10.1_react@19.3.1_@effect+sql-pg@4.2.1_@opentelemetry+api@1.10.0_@types+node@26.6.12_effect@4.2.1_postgres@4.3.0_typebox@1.4.10": {
       "integrity": "sha512-TfrkmNSNjK+EqOr3yyul66CpYbuNo9mjQdjcZLkbwKugdgWQTX8v39QOpSrL/awmMGgFJ5K8P+qPZumqv8qR6g==",
       "dependencies": [
         "@better-auth/core",
@@ -2587,6 +2974,9 @@
     "detect-libc@2.1.2": {
       "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="
     },
+    "devalue@5.9.4": {
+      "integrity": "sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg=="
+    },
     "devlop@1.1.0": {
       "integrity": "sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==",
       "dependencies": [
@@ -2596,7 +2986,7 @@
     "dotenv@17.4.2": {
       "integrity": "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="
     },
-    "drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10": {
+    "drizzle-kit@1.0.0-rc.6_drizzle-orm@1.0.0-rc.6_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10": {
       "integrity": "sha512-UNwJcuwG8Iw/5M/aKmmzaX61OQgX+gj87MIEZE4J/2pSDCnQJHjhFhmPq8YNHAHnY81bbGsqiWxlyiybDD1E/g==",
       "dependencies": [
         "drizzle-orm"
@@ -2629,7 +3019,7 @@
         "zod"
       ]
     },
-    "drizzle-pulse@0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6__@effect+sql-pg@4.2.1__@opentelemetry+api@1.10.0__effect@4.2.1__mysql2@3.27.0__pg@8.23.1__postgres@4.3.0__typebox@1.4.10__zod@4.6.7__@types+node@26.6.12_react@19.3.1_zod@4.6.7_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10": {
+    "drizzle-pulse@0.5.0_@drizzle-team+minipg@0.4.4_drizzle-orm@1.0.0-rc.6_react@19.3.1_zod@4.6.7_@effect+sql-pg@4.2.1_@types+node@26.6.12_effect@4.2.1_mysql2@3.27.0_postgres@4.3.0_typebox@1.4.10": {
       "integrity": "sha512-PxgT9RFWK1Ao9ZiWp8yXamhaA6v/UAWHAQtJoL+ejBWBU/RtyAcz5MVbwtQ6NNtjn9RHJEmxzZCXgmT2mVnXzQ==",
       "dependencies": [
         "@drizzle-team/minipg",
@@ -2796,8 +3186,8 @@
     "fast-deep-equal@3.1.3": {
       "integrity": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q=="
     },
-    "fast-json-patch@3.1.1": {
-      "integrity": "sha512-vf6IHUX2SBcA+5/+4883dsIjpBTqmfBjmYiWK1savxQmFk4JfBMLa7ynTYOs1Rolp/T1betJxHiGD3g1Mn8lUQ=="
+    "fast-json-patch@3.2.0": {
+      "integrity": "sha512-JQ78E0/weVAUtOee0I+slR2iSdCVy6X88YHHYe5iBQB/QBD61mjYa9DZ0JZexBPoBrf0saegEDmvb26me4FksQ=="
     },
     "fast-querystring@1.1.2": {
       "integrity": "sha512-g6KuKWmFXc0fID8WWH0jit4g0AGBoJhCkJMb1RmbsSEUNvQ+ZC8D6CUZ+GtF8nMzSPXnhiePyyqqipzNNEnHjg==",
@@ -2934,7 +3324,7 @@
     "graphmatch@1.1.1": {
       "integrity": "sha512-5ykVn/EXM1hF0XCaWh05VbYvEiOL2lY1kBxZtaYsyvjp7cmWOU1XsAdfQBwClraEofXDT197lFbXOEVMHpvQOg=="
     },
-    "h3@2.1.1_crossws@0.4.17__srvx@1.0.11_ocache@0.3.2": {
+    "h3@2.1.1_crossws@0.4.17_ocache@0.3.2": {
       "integrity": "sha512-yRUnPlR5YTaEjF7QMv1EupeJK8AiWot2VVyIJzMM/7dgdEvWGYCD1bDlTfm0o0tglpagRBlQKmnDliLS+0nFmA==",
       "dependencies": [
         "crossws",
@@ -3940,12 +4330,14 @@
         "zod"
       ]
     },
-    "openai@7.32.0_zod@4.6.7": {
-      "integrity": "sha512-avqxu/jl1gsVBCBgFNPr9sTh+wZppQphuhhFy1zEvAJxEaJ4t0ery6hZdOT9kws/EcNTARoQcZs2IT3bliE1SA==",
+    "openai@7.80.0_undici@7.30.5_zod@4.6.7": {
+      "integrity": "sha512-rC8hHxlGzmoMkXXA9W+2yGTvUev4tc4BxdFJA5y7Lv0PSP3r/4Smdok/acY2qD9W4kGMjteNaQzBIDHxLBkuUg==",
       "dependencies": [
+        "undici@7.30.5",
         "zod"
       ],
       "optionalPeers": [
+        "undici@7.30.5",
         "zod"
       ]
     },
@@ -4632,6 +5024,9 @@
     "undici@6.27.0": {
       "integrity": "sha512-YmfV3YnEDzXRC5lZ2jWtWWHKGUm1zIt8AhesR1tens+HTNv+YZlN/dp6G727LOvMJ8xjP9Be7Y2Sdr96LDm+pg=="
     },
+    "undici@7.30.5": {
+      "integrity": "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA=="
+    },
     "unist-util-is@6.0.1": {
       "integrity": "sha512-LsiILbtBETkDz8I9p1dQ0uyRUWuaQzd/cuEeS1hoRSyW5E5XGmTzlwY1OrNzzakGowI9Dr/I8HVaw4hTtnxy8g==",
       "dependencies": [
@@ -4810,10 +5205,10 @@
         "dependencies": [
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
-          "npm:@tanstack/ai-anthropic@0.21.1",
-          "npm:@tanstack/ai-mcp@0.8.3",
-          "npm:@tanstack/ai-openai@0.29.1",
-          "npm:@tanstack/ai@0.68.0"
+          "npm:@tanstack/ai-anthropic@1.4.1",
+          "npm:@tanstack/ai-mcp@1.5.0",
+          "npm:@tanstack/ai-openai@1.5.0",
+          "npm:@tanstack/ai@1.15.0"
         ]
       },
       "packages/aspire": {
@@ -5046,9 +5441,9 @@
           "npm:@orpc/client@2.0.0-beta.55",
           "npm:@orpc/tanstack-query@2.0.0-beta.55",
           "npm:@preact/signals@2.12.0",
-          "npm:@tanstack/ai-client@0.39.2",
-          "npm:@tanstack/ai-preact@0.20.3",
-          "npm:@tanstack/ai@0.68.0",
+          "npm:@tanstack/ai-client@1.6.0",
+          "npm:@tanstack/ai-preact@1.3.0",
+          "npm:@tanstack/ai@1.15.0",
           "npm:@tanstack/preact-query@^5.108.9",
           "npm:@tanstack/query-core@^5.108.9",
           "npm:@tanstack/react-db@0.5.12",
@@ -5110,7 +5505,7 @@
       },
       "packages/kv": {
         "dependencies": [
-          "jsr:@olli/kvdex@^3.6.7",
+          "jsr:@olli/kvdex@4",
           "jsr:@std/assert@1",
           "jsr:@std/async@1",
           "jsr:@std/collections@1",

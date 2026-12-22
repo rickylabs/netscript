@@ -15,8 +15,9 @@ import {
   keyHasPrefix,
   keyToString,
 } from '../application/keys.ts';
+import { decodeKvdexBridgeKey, encodeKvdexBridgeKey } from './_kvdex-key-codec.ts';
 import type { WatchableKv } from '../types/watchable-kv.ts';
-import type { AtomicCheck, KvEntry, KvKey, KvListOptions, WatchEvent } from '../types/common.ts';
+import type { AtomicCheck, KvEntry, KvListOptions, WatchEvent } from '../types/common.ts';
 import type { AtomicMutation } from '../types/kv-store.ts';
 
 // ---------------------------------------------------------------------------
@@ -221,22 +222,23 @@ class RedisAtomicOperation implements DenoAtomicOperation {
     }
 
     const checks: AtomicCheck[] = this.#checks.map((c) => ({
-      key: c.key as KvKey,
+      key: encodeKvdexBridgeKey(c.key),
       versionstamp: c.versionstamp,
     }));
 
     const mutations: AtomicMutation[] = this.#ops.map((op): AtomicMutation => {
+      const key = encodeKvdexBridgeKey(op.key);
       switch (op.type) {
         case 'set':
-          return { type: 'set', key: op.key as KvKey, value: op.value, expireIn: op.expireIn };
+          return { type: 'set', key, value: op.value, expireIn: op.expireIn };
         case 'delete':
-          return { type: 'delete', key: op.key as KvKey };
+          return { type: 'delete', key };
         case 'sum':
-          return { type: 'sum', key: op.key as KvKey, value: op.value };
+          return { type: 'sum', key, value: op.value };
         case 'min':
-          return { type: 'min', key: op.key as KvKey, value: op.value };
+          return { type: 'min', key, value: op.value };
         case 'max':
-          return { type: 'max', key: op.key as KvKey, value: op.value };
+          return { type: 'max', key, value: op.value };
       }
     });
 
@@ -261,7 +263,7 @@ class RedisAtomicOperation implements DenoAtomicOperation {
 
     // Check versionstamps first
     for (const check of this.#checks) {
-      const entry = await kv.get(check.key as KvKey);
+      const entry = await kv.get(encodeKvdexBridgeKey(check.key));
       const currentVs = entry?.versionstamp ?? null;
       if (currentVs !== check.versionstamp) {
         return { ok: false };
@@ -271,18 +273,19 @@ class RedisAtomicOperation implements DenoAtomicOperation {
     // Apply mutations
     const versionstamp = generateVersionstamp();
     for (const op of this.#ops) {
+      const key = encodeKvdexBridgeKey(op.key);
       switch (op.type) {
         case 'set':
-          await kv.set(op.key as KvKey, op.value, { expireIn: op.expireIn });
+          await kv.set(key, op.value, { expireIn: op.expireIn });
           break;
         case 'delete':
-          await kv.delete(op.key as KvKey);
+          await kv.delete(key);
           break;
         case 'sum':
         case 'min':
         case 'max':
           // Fall through to set — same as Redis adapter behavior
-          await kv.set(op.key as KvKey, op.value);
+          await kv.set(key, op.value);
           break;
       }
     }
@@ -326,7 +329,7 @@ class RedisAtomicOperation implements DenoAtomicOperation {
  * const db = kvdex({
  *   kv: bridge,
  *   schema: {
- *     items: collection(model<{ name: string }>()),
+ *     items: collection({ model: model<{ name: string }>() }),
  *   },
  * });
  * ```
@@ -355,12 +358,12 @@ export class WatchableKvBridge {
     key: DenoKvStrictKey,
     _options?: DenoKvGetOptions,
   ): Promise<DenoKvEntryMaybe<T>> {
-    const entry = await this.#kv.get<T>(key as KvKey);
+    const entry = await this.#kv.get<T>(encodeKvdexBridgeKey(key));
     if (!entry) {
       return { key, value: null, versionstamp: null };
     }
     return {
-      key: entry.key as DenoKvStrictKey,
+      key: decodeKvdexBridgeKey(entry.key),
       value: entry.value,
       versionstamp: entry.versionstamp ?? generateVersionstamp(),
     };
@@ -391,7 +394,7 @@ export class WatchableKvBridge {
     value: unknown,
     options?: DenoKvSetOptions,
   ): Promise<DenoKvCommitResult> {
-    await this.#kv.set(key as KvKey, value, { expireIn: options?.expireIn });
+    await this.#kv.set(encodeKvdexBridgeKey(key), value, { expireIn: options?.expireIn });
     return { ok: true as const, versionstamp: generateVersionstamp() };
   }
 
@@ -399,7 +402,7 @@ export class WatchableKvBridge {
    * Delete a key.
    */
   async delete(key: DenoKvStrictKey): Promise<void> {
-    await this.#kv.delete(key as KvKey);
+    await this.#kv.delete(encodeKvdexBridgeKey(key));
   }
 
   // -------------------------------------------------------------------------
@@ -427,19 +430,20 @@ export class WatchableKvBridge {
     const limit = options?.limit;
     const cursor = options?.cursor;
 
-    // Extract selector components
-    const prefix = 'prefix' in selector ? selector.prefix : undefined;
-    const start = 'start' in selector ? selector.start : undefined;
-    const end = 'end' in selector ? selector.end : undefined;
+    // Extract and encode selector components so kvdex index keys are colon-free
+    // and sort in exact Deno KV order across Redis/Garnet and memory backends.
+    const prefix = 'prefix' in selector ? encodeKvdexBridgeKey(selector.prefix) : undefined;
+    const start = 'start' in selector ? encodeKvdexBridgeKey(selector.start) : undefined;
+    const end = 'end' in selector ? encodeKvdexBridgeKey(selector.end) : undefined;
 
     // Build KvListOptions for WatchableKv.list()
     const kvListOpts: KvListOptions = {
-      prefix: (prefix ?? start ?? end)! as KvKey,
+      prefix: (prefix ?? start ?? end)!,
       reverse,
     };
 
-    if (start) kvListOpts.start = start as KvKey;
-    if (end) kvListOpts.end = end as KvKey;
+    if (start) kvListOpts.start = start;
+    if (end) kvListOpts.end = end;
 
     // The adapter orders both directions. Omit its limit for cursor resumption,
     // since the cursor filter may skip entries before yielding a result.
@@ -453,15 +457,15 @@ export class WatchableKvBridge {
     /** Native selectors include start; KvStore excludes it. Merge that one entry in key order. */
     async function* entries(): AsyncGenerator<KvEntry<T>> {
       const withinPrefix = start && (!prefix ||
-        (start.length > prefix.length && keyHasPrefix(start as KvKey, prefix as KvKey)));
-      const withinEnd = start && (!end || compareKeys(start as KvKey, end as KvKey) < 0);
+        (start.length > prefix.length && keyHasPrefix(start, prefix)));
+      const withinEnd = start && (!end || compareKeys(start, end) < 0);
       if (!reverse && withinPrefix && withinEnd) {
-        const first = await bridge.#kv.get<T>(start as KvKey);
+        const first = await bridge.#kv.get<T>(start);
         if (first) yield first;
       }
       yield* bridge.#kv.list<T>(kvListOpts);
       if (reverse && withinPrefix && withinEnd) {
-        const last = await bridge.#kv.get<T>(start as KvKey);
+        const last = await bridge.#kv.get<T>(start);
         if (last) yield last;
       }
     }
@@ -475,20 +479,18 @@ export class WatchableKvBridge {
         for await (const entry of entries()) {
           if (limit && count >= limit) break;
 
+          const keyStr = JSON.stringify(entry.key);
+
+          // Apply cursor filter if resuming
+          if (cursor && keyStr >= cursor) continue;
+
           const mapped: DenoKvEntryMaybe<T> = {
-            key: entry.key as DenoKvStrictKey,
+            key: decodeKvdexBridgeKey(entry.key),
             value: entry.value,
             versionstamp: entry.versionstamp ?? generateVersionstamp(),
           };
 
-          // Apply cursor filter if resuming
-          if (cursor) {
-            const keyStr = JSON.stringify(entry.key);
-            // In reverse mode, cursor means "entries before this cursor"
-            if (keyStr >= cursor) continue;
-          }
-
-          currentCursor = JSON.stringify(entry.key);
+          currentCursor = keyStr;
           yield mapped;
           count++;
           if (limit && count >= limit) return;
@@ -504,7 +506,7 @@ export class WatchableKvBridge {
           if (cursor && keyStr <= cursor) continue;
 
           const mapped: DenoKvEntryMaybe<T> = {
-            key: entry.key as DenoKvStrictKey,
+            key: decodeKvdexBridgeKey(entry.key),
             value: entry.value,
             versionstamp: entry.versionstamp ?? generateVersionstamp(),
           };
@@ -584,7 +586,9 @@ export class WatchableKvBridge {
   ): ReadableStream<DenoKvEntryMaybe<T>[]> {
     const abortController = new AbortController();
     const kv = this.#kv;
-    const iterator = kv.watch<T>(keys, {
+    const storageKeys = keys.map((key) => encodeKvdexBridgeKey(key));
+    const storageKeyStrings = storageKeys.map((key) => keyToString(key));
+    const iterator = kv.watch<T>(storageKeys, {
       initial: true,
       signal: abortController.signal,
     })[Symbol.asyncIterator]();
@@ -612,13 +616,13 @@ export class WatchableKvBridge {
               initialized = true;
               if (!events.some((event) => event.initial)) {
                 const entries = kv.getMany
-                  ? await kv.getMany<T>(keys)
-                  : await Promise.all(keys.map((key) => kv.get<T>(key)));
+                  ? await kv.getMany<T>(storageKeys)
+                  : await Promise.all(storageKeys.map((key) => kv.get<T>(key)));
                 if (ended) return;
                 for (let index = 0; index < keys.length; index++) {
                   const key = keys[index];
                   const entry = entries[index];
-                  const keyString = keyToString(key);
+                  const keyString = storageKeyStrings[index];
                   state.set(keyString, {
                     key,
                     value: entry ? entry.value : null,
@@ -637,7 +641,7 @@ export class WatchableKvBridge {
                 // Subscription has already been acknowledged. Apply the
                 // snapshot itself; reading again would move its boundary.
                 state.set(key, {
-                  key: event.key as DenoKvStrictKey,
+                  key: decodeKvdexBridgeKey(event.key),
                   value: event.value,
                   versionstamp: event.type === 'delete' ? null : event.versionstamp,
                 } as DenoKvEntryMaybe<T>);
@@ -670,7 +674,7 @@ export class WatchableKvBridge {
                 const current = state.get(key);
                 if (current && current.versionstamp === versionstamp) continue;
                 state.set(key, {
-                  key: event.key as DenoKvStrictKey,
+                  key: decodeKvdexBridgeKey(event.key),
                   value: entry ? entry.value : null,
                   versionstamp,
                 } as DenoKvEntryMaybe<T>);
@@ -679,8 +683,8 @@ export class WatchableKvBridge {
             }
             if (!changed) continue;
             controller.enqueue(
-              keys.map((key) =>
-                state.get(keyToString(key)) ?? { key, value: null, versionstamp: null }
+              keys.map((key, index) =>
+                state.get(storageKeyStrings[index]) ?? { key, value: null, versionstamp: null }
               ),
             );
             return;

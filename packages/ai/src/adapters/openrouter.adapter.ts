@@ -20,7 +20,11 @@
 
 import { openaiCompatible } from '@tanstack/ai-openai/compatible';
 
-import type { GenerationOptions, ReasoningEffort } from '../contracts/generation.ts';
+import {
+  type GenerationOptions,
+  type ReasoningEffort,
+  resolveGenerationReasoning,
+} from '../contracts/generation.ts';
 import type { ModelDescriptor, ModelHandle, ModelId } from '../contracts/model.ts';
 import { AiError, AiNotConfiguredError } from '../contracts/errors.ts';
 import type { ModelProviderPort } from '../ports/model-provider.ts';
@@ -107,7 +111,8 @@ export function openRouterGenerationModelOptions(
   options: GenerationOptions,
 ): Readonly<Record<string, unknown>> | undefined {
   const modelOptions: Record<string, unknown> = {};
-  const reasoning = openRouterReasoningModelOptions(options.reasoningEffort);
+  const resolved = resolveGenerationReasoning(options);
+  const reasoning = openRouterReasoningModelOptions(resolved?.level);
   if (reasoning !== undefined) {
     Object.assign(modelOptions, reasoning);
   }

@@ -2,47 +2,100 @@ import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import { analyzeZodAlignment, type ZodAlignmentInput } from './check-zod-alignment.ts';
 
 const aligned: ZodAlignmentInput = {
-  catalogZod: '^4.4.3',
+  catalogZod: '^4.6.7',
   memberImports: [{ path: 'packages/example/deno.json', specifier: 'catalog:' }],
   lockText: JSON.stringify({
     jsr: {
-      '@olli/kvdex@3.6.7': { dependencies: ['npm:zod@^3.24.0'] },
+      '@olli/kvdex@4.0.0': { dependencies: ['npm:zod@^4.6.5'] },
     },
     npm: {
-      '@ag-ui/core@1.0.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
-      '@anthropic-ai/sdk@0.97.1_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
-      '@modelcontextprotocol/client@2.6.0': { dependencies: ['zod@4.4.3'] },
-      '@modelcontextprotocol/core@2.6.0': { dependencies: ['zod@4.4.3'] },
-      '@modelcontextprotocol/ext-apps@2.2.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
-      '@modelcontextprotocol/server@2.6.0': { dependencies: ['zod@4.4.3'] },
-      'openai@6.45.0_zod@4.4.3': { dependencies: ['zod@4.4.3'] },
-      'zod@3.25.76': {},
-      'zod@4.4.3': {},
+      '@ag-ui/core@1.0.0_zod@4.6.7': { dependencies: ['zod'] },
+      '@anthropic-ai/sdk@0.97.1_zod@4.6.7': { dependencies: ['zod'] },
+      '@modelcontextprotocol/client@2.6.0': { dependencies: ['zod'] },
+      '@modelcontextprotocol/core@2.6.0': { dependencies: ['zod'] },
+      '@modelcontextprotocol/ext-apps@2.2.0_zod@4.6.7': { dependencies: ['zod'] },
+      '@modelcontextprotocol/server@2.6.0': { dependencies: ['zod'] },
+      'openai@6.45.0_zod@4.6.7': { dependencies: ['zod'] },
+      'zod@4.6.7': {},
     },
   }),
   orpcImports: [{ path: 'packages/example/mod.ts', specifier: '@orpc/zod' }],
 };
 
-Deno.test('zod alignment accepts npm v4 plus the documented residual v3 boundary', () => {
+Deno.test('zod alignment accepts a single npm Zod 4 instance with zero v3 parents', () => {
   assertEquals(analyzeZodAlignment(aligned), {
     findings: [],
-    resolvedInstances: ['zod@3.25.76', 'zod@4.4.3'],
+    resolvedInstances: ['zod@4.6.7'],
   });
 });
 
-Deno.test('zod alignment rejects a second or v3 lock instance', () => {
+Deno.test('zod alignment rejects any v3 lock instance', () => {
   const report = analyzeZodAlignment({
     ...aligned,
     lockText: JSON.stringify({
+      jsr: {
+        '@olli/kvdex@3.6.7': { dependencies: ['npm:zod@^3.24.0'] },
+      },
       npm: {
-        '@anthropic-ai/sdk@0.97.1_zod@3.25.76': { dependencies: ['zod@3.25.76'] },
+        '@ag-ui/core@1.0.0_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        '@anthropic-ai/sdk@0.97.1_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/client@2.6.0': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/core@2.6.0': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/ext-apps@2.2.0_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/server@2.6.0': { dependencies: ['zod@4.6.7'] },
+        'openai@6.45.0_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
         'zod@3.25.76': {},
-        'zod@4.4.3': {},
+        'zod@4.6.7': {},
       },
     }),
   });
   assertEquals(report.findings[0]?.code, 'LOCK_INSTANCE');
-  assertStringIncludes(report.findings[0]?.message ?? '', 'v3 parents');
+  assertStringIncludes(report.findings[0]?.message ?? '', '@olli/kvdex@3.6.7');
+});
+
+Deno.test('zod alignment rejects a second Zod 4 lock instance', () => {
+  const report = analyzeZodAlignment({
+    ...aligned,
+    lockText: JSON.stringify({
+      npm: {
+        '@ag-ui/core@1.0.0_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        '@anthropic-ai/sdk@0.97.1_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/client@2.6.0': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/core@2.6.0': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/ext-apps@2.2.0_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        '@modelcontextprotocol/server@2.6.0': { dependencies: ['zod@4.6.7'] },
+        'openai@6.45.0_zod@4.6.7': { dependencies: ['zod@4.6.7'] },
+        'zod@4.4.3': {},
+        'zod@4.6.7': {},
+      },
+    }),
+  });
+  assertEquals(report.findings.map((finding) => finding.code), ['LOCK_INSTANCE']);
+  assertStringIncludes(report.findings[0]?.message ?? '', 'zod@4.4.3, zod@4.6.7');
+});
+
+Deno.test('zod alignment rejects a transitive jsr:@zod/zod lock instance', () => {
+  const report = analyzeZodAlignment({
+    ...aligned,
+    lockText: JSON.stringify({
+      jsr: {
+        '@olli/kvdex@4.0.0': { dependencies: ['npm:zod@^4.6.5'] },
+        '@zod/zod@4.1.0': {},
+      },
+      npm: {
+        '@ag-ui/core@1.0.0_zod@4.6.7': { dependencies: ['zod'] },
+        '@anthropic-ai/sdk@0.97.1_zod@4.6.7': { dependencies: ['zod'] },
+        '@modelcontextprotocol/client@2.6.0': { dependencies: ['zod'] },
+        '@modelcontextprotocol/core@2.6.0': { dependencies: ['zod'] },
+        '@modelcontextprotocol/ext-apps@2.2.0_zod@4.6.7': { dependencies: ['zod'] },
+        '@modelcontextprotocol/server@2.6.0': { dependencies: ['zod'] },
+        'openai@6.45.0_zod@4.6.7': { dependencies: ['zod'] },
+        'zod@4.6.7': {},
+      },
+    }),
+  });
+  assertEquals(report.findings.some((finding) => finding.code === 'LOCK_INSTANCE'), true);
+  assertStringIncludes(report.findings[0]?.message ?? '', 'jsr:@zod/zod@4.1.0');
 });
 
 Deno.test('zod alignment rejects JSR and inline member specifiers', () => {
@@ -68,10 +121,19 @@ Deno.test('zod alignment rejects an AI or MCP package resolving through v3', () 
   const report = analyzeZodAlignment({
     ...aligned,
     lockText: aligned.lockText.replace(
-      '"@modelcontextprotocol/server@2.6.0":{"dependencies":["zod@4.4.3"]}',
+      '"@modelcontextprotocol/server@2.6.0":{"dependencies":["zod"]}',
       '"@modelcontextprotocol/server@2.6.0":{"dependencies":["zod@3.25.76"]}',
     ),
   });
+  assertEquals(report.findings.some((finding) => finding.code === 'PEER_CLUSTER'), true);
+});
+
+Deno.test('zod alignment does not accept bare zod edges when multiple Zod instances exist', () => {
+  const report = analyzeZodAlignment({
+    ...aligned,
+    lockText: aligned.lockText.replace('"zod@4.6.7":{}', '"zod@3.25.76":{},"zod@4.6.7":{}'),
+  });
+  assertEquals(report.findings.some((finding) => finding.code === 'LOCK_INSTANCE'), true);
   assertEquals(report.findings.some((finding) => finding.code === 'PEER_CLUSTER'), true);
 });
 
