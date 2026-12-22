@@ -89,6 +89,11 @@ export { defineStreamTopic, PLUGIN_TYPES, type StreamPayloadSchema, type StreamT
 export type {
   BackgroundProcessorContribution,
   ContractVersionContribution,
+  DatabaseSpaceCondition,
+  DatabaseSpaceContribution,
+  DatabaseSpaceDialect,
+  DatabaseSpaceModuleRef,
+  DatabaseSpaceRequirement,
   DbSchemaContribution,
   E2eContribution,
   FrontendContributionPointer,
@@ -105,6 +110,7 @@ export type {
   PluginType,
   RuntimeConfigTopicContribution,
   ServiceContribution,
+  SpaceRoleGrant,
   StreamTopicContribution,
   TelemetryContribution,
 } from '@netscript/plugin';

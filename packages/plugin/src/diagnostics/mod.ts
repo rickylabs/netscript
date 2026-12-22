@@ -18,6 +18,7 @@ export { runPluginVerificationCli, verifyPlugin } from './verify-plugin.ts';
 export type {
   ExpectedAspire,
   ExpectedContractVersion,
+  ExpectedDatabaseSpace,
   ExpectedDbSchema,
   ExpectedDependency,
   ExpectedE2eGate,
@@ -29,6 +30,7 @@ export type {
   PluginVerificationResult,
   VerifiableContractContribution,
   VerifiableContributions,
+  VerifiableDatabaseSpaceContribution,
   VerifiableDbSchemaContribution,
   VerifiableE2eContribution,
   VerifiableNamedContribution,

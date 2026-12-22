@@ -133,16 +133,17 @@ export const sagasV1: SagasHandlers<SagasV1RouteKey> = {
   /** Get a specific saga instance by name and correlation ID. */
   getInstance: router.getInstance.handler(async ({ input, errors, path, context }) => {
     const { sagaName, correlationId } = input;
-    if (
-      context.sagaStore || context.useKvProjection === true ||
-      !hasPrismaSagaInstanceClient(context.db)
-    ) {
+    const hasDatabaseProjection = context.useKvProjection !== true &&
+      hasPrismaSagaInstanceClient(context.db);
+    if (context.sagaStore || context.useKvProjection === true || !hasDatabaseProjection) {
       const instance = await findSagaInstanceKv(sagaName, correlationId, context.sagaStore);
-      if (!instance) {
+      if (instance) {
+        return instance;
+      }
+      if (!hasDatabaseProjection) {
         notFound({ errors, path, resourceId: `${sagaName}/${correlationId}` });
         throw new Error('Not found');
       }
-      return instance;
     }
     const record = await context.db.sagaInstance.findFirst({
       where: { sagaName, correlationId },

@@ -9,6 +9,11 @@ export { workersPlugin } from './src/public/mod.ts';
 export type {
   BackgroundProcessorContribution,
   ContractVersionContribution,
+  DatabaseSpaceCondition,
+  DatabaseSpaceContribution,
+  DatabaseSpaceDialect,
+  DatabaseSpaceModuleRef,
+  DatabaseSpaceRequirement,
   DbSchemaContribution,
   E2eContribution,
   FrontendContributionPointer,
@@ -26,6 +31,7 @@ export type {
   RuntimeConfigTopicContribution,
   SdkClientContributionReference,
   ServiceContribution,
+  SpaceRoleGrant,
   StreamTopicContribution,
   TelemetryContribution,
 } from '@netscript/plugin';

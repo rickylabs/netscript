@@ -27,6 +27,7 @@ under [Auth packages](#auth-packages).
 | `@netscript/plugin-auth/streams` | `./streams/mod.ts` | Auth stream contribution entrypoint. |
 | `@netscript/plugin-auth/streams/server` | `./streams/server.ts` | Server-side auth stream helpers. |
 | `@netscript/plugin-auth/authenticator` | `./src/public/authenticator.ts` | [Remote session verification](#remote-session-verification) through the native SDK. |
+| `@netscript/plugin-auth/database/postgres` | `./database/postgres/mod.ts` | [PostgreSQL 18 Drizzle database space](#postgresql-database-space) (`ns_auth`), Zod wire DTOs, and compiled migrations. |
 
 ## Plugin manifest
 
@@ -54,6 +55,14 @@ Inspect the manifest with `inspectPlugin` from [`@netscript/plugin`](/reference/
 `Principal` types. See
 [remote session verification](/reference/plugin-auth-core/#remote-session-verification) for the
 symbols and their behavior.
+
+## PostgreSQL database space
+
+`@netscript/plugin-auth/database/postgres` exports the compiled PostgreSQL 18 Drizzle space
+(`nsAuthSpace`, `nsAuthSchema`, `nsAuthMigrations`), pure Zod wire DTO schemas (`AuthUserSchema`,
+`AuthSessionSchema`, `AuthAccountSchema`, `AuthVerificationSchema`), and corresponding DTO/row
+types. The plugin manifest contributes `ns_auth` conditionally when
+`NETSCRIPT_AUTH_BACKEND=better-auth`.
 
 ## Auth packages
 

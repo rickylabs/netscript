@@ -23,7 +23,7 @@ import {
 } from './src/domain/aspire-resource-name.ts';
 
 /** Saga query projection backend accepted by hosting configuration. */
-export type SagaProjectionBackend = 'kv' | 'prisma' | 'none';
+export type SagaProjectionBackend = 'kv' | 'database' | 'prisma' | 'none';
 
 /** Public parser contract exposed by Aspire schema constants. */
 export interface AspireSchema<Output> {
@@ -153,7 +153,7 @@ export interface HostPortEntry {
 }
 
 /** Saga durable store backend variants used by generated saga resources. */
-export type SagaStoreBackend = 'kv' | 'prisma';
+export type SagaStoreBackend = 'kv' | 'database' | 'prisma';
 
 /** Saga-specific resource metadata preserved for generated executable env. */
 export interface SagaResourceConfig {
@@ -517,10 +517,10 @@ const EnvironmentFields = {
 
 const SagaResourceConfigZod = z.object({
   Projection: z.object({
-    Backend: z.enum(['kv', 'prisma', 'none']).optional(),
+    Backend: z.enum(['kv', 'database', 'prisma', 'none']).optional(),
   }).optional(),
   Store: z.object({
-    Backend: z.enum(['kv', 'prisma']).optional(),
+    Backend: z.enum(['kv', 'database', 'prisma']).optional(),
   }).optional(),
 }).meta({
   title: 'SagaResourceConfig',

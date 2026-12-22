@@ -45,6 +45,8 @@ export const DEFAULT_AUTH_BACKEND = 'kv-oauth';
 export const AUTH_DATABASE_BACKEND = 'better-auth';
 /** Package-relative schema contributed by the SQL backend. */
 export const AUTH_PRISMA_CONTRACT = 'database/auth.prisma';
+/** Compiled Drizzle database space ID contributed when Better Auth is active. */
+export const AUTH_DATABASE_SPACE_ID = 'ns_auth';
 
 /** Thin connector object consumed by `@netscript/plugin/adapter`. */
 export const authAdapterPlugin: NetScriptPlugin = {
@@ -86,7 +88,9 @@ export function createAuthAdapterPlugin(backend: string = DEFAULT_AUTH_BACKEND):
     ...authAdapterPlugin,
     install: {
       ...authAdapterPlugin.install,
-      ...(backend === AUTH_DATABASE_BACKEND ? { prismaContract: AUTH_PRISMA_CONTRACT } : {}),
+      ...(backend === AUTH_DATABASE_BACKEND
+        ? { prismaContract: AUTH_PRISMA_CONTRACT, databaseSpaceId: AUTH_DATABASE_SPACE_ID }
+        : {}),
     },
   };
 }

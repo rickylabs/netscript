@@ -80,9 +80,11 @@ export async function emitSpace(input: SpaceEmission): Promise<GeneratedSpace> {
       quote(await migrationDigest(sql)) + ' },'
     ),
   );
+  const fmtIgnore = '// deno-fmt-ignore-file\n';
   return Object.freeze({
-    'dto.ts': dto.join(''),
+    'dto.ts': fmtIgnore + dto.join(''),
     'migrations.generated.ts': [
+      '// deno-fmt-ignore-file',
       "import type { SpaceMigration } from '@netscript/database-drizzle';",
       'export const migrations: readonly SpaceMigration[] = [',
       ...bundle,
@@ -90,6 +92,7 @@ export async function emitSpace(input: SpaceEmission): Promise<GeneratedSpace> {
       '',
     ].join('\n'),
     'space.generated.ts': [
+      '// deno-fmt-ignore-file',
       "import { defineDbSpace, type DbSpaceDescriptor } from '@netscript/database-drizzle';",
       "import * as schema from './schema.ts';",
       "import { migrations } from './migrations.generated.ts';",

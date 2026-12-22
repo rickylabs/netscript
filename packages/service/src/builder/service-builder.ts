@@ -43,12 +43,13 @@ import type { HealthCheck, HealthCheckAdapterOptions } from '../primitives/healt
 import type {
   ContextFactory,
   CorsOptions,
-  Database,
   DbContext,
+  DbExecutionContextResolver,
   RunningService,
   ServeOptions,
   ServiceApp,
   ServiceHandler,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceRouteMethod,
   ServiceRouter,
@@ -89,8 +90,13 @@ export interface ServiceBuilder<
   /** Adds database context, health, and readiness wiring. */
   withDatabase(
     db: DbContext,
-    healthCheckDb?: Database,
+    healthCheckDb?: ServiceHealthDatabase,
     healthCheckOptions?: HealthCheckAdapterOptions,
+  ): ServiceBuilder<TRouter, TCustom>;
+
+  /** Binds trusted per-request `DbExecutionContext` from the verified oRPC principal. */
+  withDbExecutionContext(
+    resolver: DbExecutionContextResolver,
   ): ServiceBuilder<TRouter, TCustom>;
 
   /** Adds a custom health check. */

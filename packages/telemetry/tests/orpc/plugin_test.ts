@@ -566,3 +566,85 @@ Deno.test('verbose exception recording retains the original ORPCError and its ca
   assertStrictEquals(span.exceptions[0], error);
   assertStrictEquals(error.cause, cause);
 });
+
+Deno.test('ErrorHandlingPlugin maps all 15 closed DbError codes with sanitized client bodies and stripped cause', async () => {
+  const cases: readonly (readonly [string, string, number, boolean, 'warn' | 'error'])[] = [
+    ['db.query.not_found', 'NOT_FOUND', 404, false, 'warn'],
+    ['db.constraint.unique', 'CONFLICT', 409, false, 'warn'],
+    ['db.constraint.foreign_key', 'BAD_REQUEST', 400, false, 'warn'],
+    ['db.constraint.check', 'BAD_REQUEST', 400, false, 'warn'],
+    ['db.tx.serialization_failure', 'SERVICE_UNAVAILABLE', 503, true, 'error'],
+    ['db.tx.deadlock_detected', 'SERVICE_UNAVAILABLE', 503, true, 'error'],
+    ['db.tx.context_mismatch', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],
+    ['db.tx.unknown_commit_outcome', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],
+    ['db.connection.unavailable', 'SERVICE_UNAVAILABLE', 503, true, 'error'],
+    ['db.connection.timeout', 'GATEWAY_TIMEOUT', 504, true, 'error'],
+    ['db.rls.denied', 'FORBIDDEN', 403, false, 'warn'],
+    ['db.capability.unsupported', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],
+    ['db.policy.denied', 'FORBIDDEN', 403, false, 'warn'],
+    ['db.migration.stale_plan', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],
+    ['db.migration.digest_mismatch', 'INTERNAL_SERVER_ERROR', 500, false, 'error'],
+  ];
+
+  const secretSentinel =
+    'postgresql://admin:s3cr3t@db.internal:5432/prod DETAIL: Key (email)=(alice@example.com)';
+
+  for (const [dbCode, expectedRpc, expectedStatus, expectedRetryable, expectedLevel] of cases) {
+    const warnings: ErrorContext[] = [];
+    const errors: ErrorContext[] = [];
+    const router = {
+      v1: {
+        fail: os.handler(() => {
+          const err = Object.assign(new Error(secretSentinel), {
+            name: 'DbError',
+            code: dbCode,
+            status: expectedStatus,
+            retryable: expectedRetryable,
+            data: { leaked: secretSentinel },
+            cause: new Error(secretSentinel),
+          });
+          throw err;
+        }),
+      },
+    };
+    const handler = new RPCHandler(router, {
+      plugins: [
+        new ErrorHandlingPlugin({
+          serviceName: 'orders',
+          exposeInternalErrors: false,
+          logger: {
+            warn: (ctx) => warnings.push(ctx),
+            error: (ctx) => errors.push(ctx),
+          },
+        }),
+      ],
+    });
+    const res = await handler.handle(
+      new Request('http://localhost/rpc/v1/fail', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ json: {} }),
+      }),
+      { prefix: '/rpc', context: {} },
+    );
+    assertEquals(res.matched, true);
+    assertEquals(res.response?.status, expectedStatus, `${dbCode} HTTP status`);
+    const bodyText = await res.response!.text();
+    assertEquals(bodyText.includes('s3cr3t'), false, `${dbCode} must never leak connection URI`);
+    assertEquals(bodyText.includes('alice@example.com'), false, `${dbCode} must never leak DETAIL`);
+    const parsed = JSON.parse(bodyText) as {
+      json: { code: string; status: number; data: { code: string; retryable: boolean } };
+    };
+    assertEquals(parsed.json.code, expectedRpc, `${dbCode} RPC code`);
+    assertEquals(parsed.json.data, { code: dbCode, retryable: expectedRetryable });
+    if (expectedLevel === 'warn') {
+      assertEquals(warnings.length, 1, `${dbCode} logged as warn`);
+      assertEquals(errors.length, 0);
+      assertEquals(String(warnings[0]!.message).includes('s3cr3t'), false);
+    } else {
+      assertEquals(errors.length, 1, `${dbCode} logged as error`);
+      assertEquals(warnings.length, 0);
+      assertEquals(String(errors[0]!.message).includes('s3cr3t'), false);
+    }
+  }
+});

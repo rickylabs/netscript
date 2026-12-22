@@ -1,6 +1,9 @@
 import type { BackgroundProcessorContribution } from '../domain/background-processor-contribution.ts';
 import type { ContractVersionContribution } from '../domain/contract-version-contribution.ts';
-import type { DbSchemaContribution } from '../domain/db-schema-contribution.ts';
+import type {
+  DatabaseSpaceContribution,
+  DbSchemaContribution,
+} from '../domain/db-schema-contribution.ts';
 import type { E2eContribution } from '../domain/e2e-contribution.ts';
 import {
   type FrontendContributionPointer,
@@ -216,6 +219,18 @@ export class PluginBuilder<
     TDependencies
   > {
     return this.#withArrayContributions('databaseSchemas', schemas);
+  }
+
+  /** Add compiled Drizzle database space contributions. */
+  withDatabaseSpaces(
+    databaseSpaces: ContributionInput<readonly DatabaseSpaceContribution[], TDependencies>,
+  ): PluginBuilder<
+    TName,
+    TVersion,
+    TContributions & { readonly databaseSpaces: readonly DatabaseSpaceContribution[] },
+    TDependencies
+  > {
+    return this.#withArrayContributions('databaseSpaces', databaseSpaces);
   }
 
   /** Add runtime config topic contributions. */

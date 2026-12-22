@@ -11,7 +11,16 @@ export { CONTRIBUTION_AXES } from './domain/contribution-axes.ts';
 export { PLUGIN_TYPES } from '../domain/mod.ts';
 export type { BackgroundProcessorContribution } from './domain/background-processor-contribution.ts';
 export type { ContractVersionContribution } from './domain/contract-version-contribution.ts';
-export type { DbSchemaContribution } from './domain/db-schema-contribution.ts';
+export { evaluateDatabaseSpaceCondition } from './domain/db-schema-contribution.ts';
+export type {
+  DatabaseSpaceCondition,
+  DatabaseSpaceContribution,
+  DatabaseSpaceDialect,
+  DatabaseSpaceModuleRef,
+  DatabaseSpaceRequirement,
+  DbSchemaContribution,
+  SpaceRoleGrant,
+} from './domain/db-schema-contribution.ts';
 export type { E2eContribution } from './domain/e2e-contribution.ts';
 export type { MigrationContribution } from './domain/migration-contribution.ts';
 export type { PluginContributions } from './domain/plugin-contributions.ts';

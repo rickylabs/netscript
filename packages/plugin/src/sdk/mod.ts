@@ -40,6 +40,11 @@ export { createPluginServiceContext } from './runtime/plugin-service-context-fac
 export type {
   BackgroundProcessorContribution,
   ContractVersionContribution,
+  DatabaseSpaceCondition,
+  DatabaseSpaceContribution,
+  DatabaseSpaceDialect,
+  DatabaseSpaceModuleRef,
+  DatabaseSpaceRequirement,
   DbSchemaContribution,
   E2eContribution,
   FrontendContributionPointer,
@@ -55,6 +60,7 @@ export type {
   RuntimeConfigTopicContribution,
   SdkClientContributionReference,
   ServiceContribution,
+  SpaceRoleGrant,
   StreamTopicContribution,
   TelemetryContribution,
 } from '../config/mod.ts';

@@ -165,6 +165,7 @@ export type {
   CorsOptions,
   Database,
   DbContext,
+  DbExecutionContextResolver,
   FetchHandler,
   FetchHandlerResult,
   RunningService,
@@ -177,6 +178,7 @@ export type {
   ServiceHandler,
   ServiceHandlerContext,
   ServiceHandlerPlugin,
+  ServiceHealthDatabase,
   ServiceMiddleware,
   ServiceNotFoundHandler,
   ServiceRequest,
@@ -233,6 +235,8 @@ export type {
   StreamEndpointProtocol,
 } from '@netscript/contracts/streams';
 export type { LoggerMiddlewareOptions } from '@netscript/logger/middleware';
+export type { DbHealthPort, DbOperations } from '@netscript/database/ports';
+export type { DbExecutionContext } from '@netscript/database/runtime';
 
 // Layer 3: Presets
 export {

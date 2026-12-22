@@ -12,7 +12,7 @@ import type { PreparedProcedureRateLimitStage } from '../rate-limit/middleware/p
 import { isVerifiedPrincipalTrusted } from '../runtime/verified-principal.ts';
 import { isHttpAuthnExemptForService } from '../runtime/http-auth-edge-state.ts';
 import type { ServiceLifecycleTracker } from '../runtime/started-service.ts';
-import type { ServiceEnvironment } from '../types.ts';
+import type { DbExecutionContextResolver, ServiceEnvironment } from '../types.ts';
 import type { ProcedureAuthConfig } from './procedure-auth.ts';
 
 /** Machine-readable configuration error codes emitted by NetScript's oRPC procedure pipeline. */
@@ -93,6 +93,8 @@ export interface ProcedurePipelineConfig {
   readonly rateLimitStages?: readonly PreparedProcedureRateLimitStage[];
   /** Optional started-service lifecycle tracker for in-flight draining and stream detachment. */
   readonly lifecycle?: ServiceLifecycleTracker;
+  /** Optional resolver binding trusted `DbExecutionContext` per authenticated invocation. */
+  readonly dbExecutionContext?: DbExecutionContextResolver;
   /**
    * `'canonical'` (default) wraps each distinct mount path with its own path-scoped
    * policy binding; `'rpc-alias'` reuses an unambiguous canonical wrapper for flat

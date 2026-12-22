@@ -161,3 +161,93 @@ Deno.test('Prisma projection fails closed without query delegates', async () => 
     'missing required Prisma delegates',
   );
 });
+
+Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database fail closed without Drizzle handle and never fall through to Prisma', async () => {
+  await assertRejects(
+    () =>
+      resolveSagaInstanceQuery({
+        env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'none' },
+      }, {
+        loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+      }),
+    Error,
+    'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+  );
+
+  await assertRejects(
+    () =>
+      resolveSagaInstanceQuery({ env: { NETSCRIPT_SAGA_PROJECTION: 'database' } }, {
+        loadPrisma: () => Promise.resolve(new RunnerPrismaClient()),
+      }),
+    Error,
+    'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+  );
+
+  const fakeDrizzleHandle = {
+    spaces: { ns_sagas: { execute: () => Promise.resolve([]) } },
+    withSpaces: () => Promise.resolve({ committed: true }),
+  };
+  const { context } = await resolveSagaInstanceQuery(
+    { env: { NETSCRIPT_SAGA_STORE: 'database', NETSCRIPT_SAGA_PROJECTION: 'database' } },
+    {
+      loadPrisma: () => {
+        throw new Error('database backend must not call loadPrisma when loadDatabase is provided');
+      },
+      loadDatabase: () => Promise.resolve(fakeDrizzleHandle),
+    },
+  );
+  assertEquals(context.useKvProjection, false);
+  assertEquals(typeof context.sagaStore?.load, 'function');
+  assertEquals(
+    (context.sagaStore as { readonly id?: string } | undefined)?.id,
+    'drizzle-postgres-saga-transition-store',
+  );
+  // Prove projection=database binds a real Drizzle query client (not emptySagaDatabaseClient)
+  // in both store=database and store=kv modes.
+  let executeCalls = 0;
+  const trackingHandle = {
+    spaces: {
+      ns_sagas: {
+        execute: () => {
+          executeCalls += 1;
+          return Promise.resolve([]);
+        },
+      },
+    },
+    withSpaces: () => Promise.resolve({ committed: true }),
+  };
+  await using kv = new MemoryKvAdapter();
+  for (const storeBackend of ['database', 'kv'] as const) {
+    executeCalls = 0;
+    const wired = await resolveSagaInstanceQuery(
+      { env: { NETSCRIPT_SAGA_STORE: storeBackend, NETSCRIPT_SAGA_PROJECTION: 'database' } },
+      {
+        openKv: () => Promise.resolve(kv),
+        loadPrisma: () => {
+          throw new Error('database projection must never call loadPrisma');
+        },
+        loadDatabase: () => Promise.resolve(trackingHandle),
+      },
+    );
+    assertEquals(wired.context.useKvProjection, false);
+    const listed = await call(sagasV1.listInstances, { limit: 10, offset: 0 }, {
+      context: wired.context,
+    });
+    assertEquals(listed.total, 0);
+    assert(
+      executeCalls >= 2,
+      `Expected listInstances to query ns_sagas (findMany + count) in store=${storeBackend} mode, got ${executeCalls}`,
+    );
+    const history = await call(sagasV1.getInstanceHistory, {
+      sagaName: 'checkout',
+      correlationId: 'order-1',
+      limit: 10,
+      offset: 0,
+    }, { context: wired.context });
+    assertEquals(history.total, 0);
+    assert(
+      executeCalls >= 4,
+      `Expected getInstanceHistory to query ns_sagas in store=${storeBackend} mode, got ${executeCalls}`,
+    );
+  }
+});

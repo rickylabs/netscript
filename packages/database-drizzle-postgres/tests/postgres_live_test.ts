@@ -1370,3 +1370,67 @@ Deno.test({
     assertEquals(clonedRows.map((r) => r.id), ['ok-1']);
   },
 });
+
+Deno.test({
+  name:
+    'PG 18 live: space.execute(d => d.transaction(...)) commits, rolls back, and supports savepoints on max: 1 pool without deadlock',
+  ignore: !enabled,
+  async fn() {
+    await using testDb = await createTestDatabase({ adminUrl, prefix: 'w5_nested_tx' });
+    await adminExec(testDb.url, [
+      `CREATE SCHEMA nested_tx`,
+      `CREATE TABLE nested_tx.items (id text PRIMARY KEY, label text NOT NULL)`,
+    ]);
+    const ns = pgSchema('nested_tx');
+    const items = ns.table('items', {
+      id: text('id').primaryKey(),
+      label: text('label').notNull(),
+    });
+    const space = defineDbSpace('nested_tx', { schema: { items } });
+    const db = await defineDatabase({
+      targets: { main: postgres({ connection: testDb.url, max: 1 }) },
+      spaces: { main: [space] },
+    }).connect();
+
+    try {
+      // Rollback inside space.execute(d => d.transaction(...)) on a max: 1 pool
+      await assertRejects(
+        () =>
+          db.spaces.nested_tx.execute((d) =>
+            d.transaction(async (tx) => {
+              await tx.insert(items).values({ id: 'rb-1', label: 'must-rollback' });
+              throw new Error('force-rollback');
+            })
+          ),
+        DbError,
+      );
+      assertEquals(
+        (await adminQuery(testDb.url, `SELECT id FROM nested_tx.items WHERE id = 'rb-1'`)).length,
+        0,
+        'Rolled-back row must not persist after d.transaction throws inside space.execute',
+      );
+
+      // Commit + inner savepoint rollback inside space.execute(d => d.transaction(...)) on max: 1
+      await db.spaces.nested_tx.execute((d) =>
+        d.transaction(async (tx) => {
+          await tx.insert(items).values({ id: 'ok-1', label: 'outer-committed' });
+          await assertRejects(
+            () =>
+              tx.transaction(async (sp) => {
+                await sp.insert(items).values({ id: 'sp-rb', label: 'inner-rolled-back' });
+                throw new Error('inner-savepoint-rollback');
+              }),
+            DbError,
+          );
+        })
+      );
+      const rows = await adminQuery<{ id: string }>(
+        testDb.url,
+        `SELECT id FROM nested_tx.items ORDER BY id`,
+      );
+      assertEquals(rows.map((r) => r.id), ['ok-1']);
+    } finally {
+      await db.close();
+    }
+  },
+});

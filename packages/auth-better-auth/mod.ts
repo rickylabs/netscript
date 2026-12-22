@@ -27,16 +27,21 @@
 
 export {
   type BetterAuthAuthenticatorOptions,
+  type BetterAuthDrizzleConfig,
   type BetterAuthGetSessionInput,
   type BetterAuthInstance,
   type BetterAuthPrismaClient,
   type BetterAuthPrismaProvider,
+  betterAuthProvider,
   type BetterAuthRevokeSessionsInput,
   type BetterAuthSessionLookupResponse,
   type BetterAuthSessionPayload,
+  type BetterAuthSupportedProvider,
   createBetterAuthAuthenticator,
   createNetscriptBetterAuth,
+  type NetscriptBetterAuthDrizzleOptions,
   type NetscriptBetterAuthOptions,
+  toBetterAuthDrizzleConfig,
 } from './src/better-auth.ts';
 
 export {
@@ -69,3 +74,4 @@ export type {
   InteractiveFlowPort,
   Principal,
 } from '@netscript/plugin-auth-core';
+export type { DbDialect } from '@netscript/database/ports';

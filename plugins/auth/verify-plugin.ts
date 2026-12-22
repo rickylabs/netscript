@@ -29,6 +29,13 @@ export function verifyAuthPlugin(): PluginVerificationResult {
       name: 'auth',
       message: 'expected the auth runtime config topic contribution',
     }],
+    databaseSpaces: [{
+      id: 'ns_auth',
+      dialect: 'postgres',
+      module: '@netscript/plugin-auth/database/postgres',
+      export: 'nsAuthSpace',
+      message: 'expected the ns_auth PostgreSQL database space contribution',
+    }],
   });
 }
 

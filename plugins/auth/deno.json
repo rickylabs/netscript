@@ -13,7 +13,8 @@
     "./services": "./services/src/main.ts",
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts",
-    "./authenticator": "./src/public/authenticator.ts"
+    "./authenticator": "./src/public/authenticator.ts",
+    "./database/postgres": "./database/postgres/mod.ts"
   },
   "imports": {
     "@std/async": "jsr:@std/async@^1",
@@ -21,21 +22,25 @@
     "@netscript/auth-better-auth": "jsr:@netscript/auth-better-auth@0.0.12",
     "@netscript/auth-kv-oauth": "jsr:@netscript/auth-kv-oauth@0.0.12",
     "@netscript/auth-workos": "jsr:@netscript/auth-workos@0.0.12",
+    "@netscript/database": "jsr:@netscript/database@0.0.12",
+    "@netscript/database-drizzle": "jsr:@netscript/database-drizzle@0.0.12",
+    "@netscript/database-drizzle-postgres": "jsr:@netscript/database-drizzle-postgres@0.0.12",
     "@netscript/kv": "jsr:@netscript/kv@0.0.12",
     "@netscript/plugin": "jsr:@netscript/plugin@0.0.12",
     "@netscript/plugin-auth-core": "jsr:@netscript/plugin-auth-core@0.0.12",
     "@netscript/plugin-streams-core": "jsr:@netscript/plugin-streams-core@0.0.12",
     "@netscript/service": "jsr:@netscript/service@0.0.12",
     "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12",
+    "drizzle-orm": "catalog:",
     "zod": "catalog:",
     "@netscript/plugin-workers-core": "jsr:@netscript/plugin-workers-core@0.0.12"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts",
+    "check": "deno check --unstable-kv mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts database/postgres/mod.ts",
     "test": "deno test --unstable-kv --allow-all",
     "dev": "deno run --allow-net --allow-env --allow-read --watch services/src/main.ts",
     "start": "deno run --allow-net --allow-env --allow-read services/src/main.ts",
-    "doc-lint": "deno doc --lint mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts",
+    "doc-lint": "deno doc --lint mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts database/postgres/mod.ts",
     "publish:dry-run": "deno publish --dry-run --allow-dirty",
     "verify": "deno run --allow-read verify-plugin.ts"
   },
@@ -54,6 +59,7 @@
       "src/**/*.ts",
       "services/**/*.ts",
       "streams/**/*.ts",
+      "database/**/*.ts",
       "database/**/*.prisma"
     ],
     "exclude": [

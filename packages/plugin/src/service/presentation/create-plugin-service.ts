@@ -15,11 +15,13 @@ import {
   type CorsOptions,
   createService,
   type DbContext,
+  type DbExecutionContextResolver,
   type HealthCheck,
   type ServiceAuthPolicy,
   type ServiceBuilder,
   type ServiceConfig,
   type ServiceHandler,
+  type ServiceHealthDatabase,
   type ServiceMiddleware,
   type ServiceRouteMethod,
   type ServiceRouter,
@@ -35,8 +37,10 @@ import { resolvePluginRpcRouter } from './plugin-contract-binder.ts';
 export interface PluginDatabaseConfig {
   /** Per-request database context merged into the oRPC handler context. */
   readonly context: DbContext;
-  /** Optional client used for the database health/readiness check. */
-  readonly healthClient?: { $queryRaw(query: TemplateStringsArray): Promise<unknown> };
+  /** Optional handle used for the database health/readiness check (`DbHealthPort` or legacy `$queryRaw`). */
+  readonly healthClient?: ServiceHealthDatabase;
+  /** Optional resolver binding trusted per-request `DbExecutionContext`. */
+  readonly dbExecutionContext?: DbExecutionContextResolver;
 }
 
 /**
@@ -177,6 +181,9 @@ export function createPluginService<
 
   if (config.database !== undefined) {
     builder = builder.withDatabase(config.database.context, config.database.healthClient);
+    if (config.database.dbExecutionContext !== undefined) {
+      builder = builder.withDbExecutionContext(config.database.dbExecutionContext);
+    }
   }
 
   for (const middleware of config.middleware ?? []) {

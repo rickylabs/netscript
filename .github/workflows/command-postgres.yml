@@ -3,17 +3,24 @@ on:
   pull_request:
     paths:
       - 'packages/database/**'
+      - 'packages/database-drizzle/**'
+      - 'packages/database-drizzle-postgres/**'
+      - 'packages/auth-better-auth/**'
+      - 'packages/plugin/**'
+      - 'packages/service/**'
+      - 'packages/telemetry/**'
       - 'packages/cli/src/kernel/adapters/plugin/**'
       - 'packages/cli/src/kernel/templates/database/**'
       - 'deno.lock'
       - 'packages/cli/src/public/infra/jsr/**'
       - 'packages/cli/tests/fixtures/install-saga-command-schema.ts'
       - 'packages/plugin-sagas-core/**'
-      - 'plugins/sagas/database/**'
-      - 'plugins/sagas/services/**'
-      - 'plugins/sagas/src/runtime/**'
-      - 'plugins/workers/worker/**'
-      - 'plugins/sagas/tests/runtime/**'
+      - 'packages/plugin-workers-core/**'
+      - 'packages/plugin-triggers-core/**'
+      - 'plugins/auth/**'
+      - 'plugins/sagas/**'
+      - 'plugins/workers/**'
+      - 'plugins/triggers/**'
       - '.llm/tools/command-postgres-conformance.sh'
       - '.github/workflows/command-postgres.yml'
   workflow_dispatch:
@@ -34,3 +41,32 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y postgresql
       - name: Real generated-client PostgreSQL conformance
         run: bash .llm/tools/command-postgres-conformance.sh
+  drizzle-postgres-18:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - name: Concurrent SQL span attribution (#3057) & W5 PostgreSQL 18 plugin acceptance
+        env:
+          DRIZZLE_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+        run: |
+          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+            --allow-all --unstable-kv \
+            packages/database-drizzle-postgres/tests/attribution_live_test.ts \
+            packages/service/tests/drizzle-postgres-plugins_test.ts

@@ -45,6 +45,8 @@ export interface VerifiableContributions {
   readonly runtimeConfigTopics?: readonly VerifiableRuntimeConfigContribution[];
   /** Database schema contributions. */
   readonly databaseSchemas?: readonly VerifiableDbSchemaContribution[];
+  /** Compiled Drizzle database space contributions. */
+  readonly databaseSpaces?: readonly VerifiableDatabaseSpaceContribution[];
   /** Contract version contributions. */
   readonly contractVersions?: readonly VerifiableContractContribution[];
   /** End-to-end gate contributions. */
@@ -83,6 +85,18 @@ export interface VerifiableDbSchemaContribution {
   readonly path?: string;
   /** Database engine identifier. */
   readonly engine?: string;
+}
+
+/** Database space contribution (fields optional for structural assignability). */
+export interface VerifiableDatabaseSpaceContribution {
+  /** Unique space identifier. */
+  readonly id?: string;
+  /** Target dialect identifier. */
+  readonly dialect?: string;
+  /** Package subpath exporting the compiled space descriptor. */
+  readonly module?: string;
+  /** Exported symbol name inside `module`. */
+  readonly export?: string;
 }
 
 /** Contract version contribution (fields optional for structural assignability). */
@@ -128,6 +142,20 @@ export interface ExpectedDbSchema {
   /** Expected database engine identifier. */
   readonly engine: string;
   /** Finding emitted when no matching schema contribution is found. */
+  readonly message: string;
+}
+
+/** Expected compiled Drizzle database space contribution. */
+export interface ExpectedDatabaseSpace {
+  /** Expected space identifier. */
+  readonly id: string;
+  /** Expected database dialect. */
+  readonly dialect?: string;
+  /** Expected package subpath module specifier. */
+  readonly module?: string;
+  /** Expected exported symbol name. */
+  readonly export?: string;
+  /** Finding emitted when no matching space contribution is found. */
   readonly message: string;
 }
 
@@ -213,6 +241,8 @@ export interface PluginExpectations {
   readonly runtimeConfigTopics?: readonly ExpectedRuntimeConfigTopic[];
   /** Expected database schema contributions. */
   readonly databaseSchemas?: readonly ExpectedDbSchema[];
+  /** Expected database space contributions. */
+  readonly databaseSpaces?: readonly ExpectedDatabaseSpace[];
   /** Expected contract version contributions. */
   readonly contractVersions?: readonly ExpectedContractVersion[];
   /** Expected end-to-end gate contributions. */
@@ -336,6 +366,18 @@ export function verifyPlugin(
     const matched = schemas.some(
       (schema) => schema.path === expected.path && schema.engine === expected.engine,
     );
+    if (!matched) findings.push(expected.message);
+  }
+
+  for (const expected of expectations.databaseSpaces ?? []) {
+    const spaces = contributions.databaseSpaces ?? [];
+    const matched = spaces.some((space) => {
+      if (space.id !== expected.id) return false;
+      if (expected.dialect !== undefined && space.dialect !== expected.dialect) return false;
+      if (expected.module !== undefined && space.module !== expected.module) return false;
+      if (expected.export !== undefined && space.export !== expected.export) return false;
+      return true;
+    });
     if (!matched) findings.push(expected.message);
   }
 

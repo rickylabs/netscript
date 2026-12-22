@@ -17,6 +17,7 @@ Deno.test('plugin domain constants expose finite vocabularies', () => {
     'background-processor',
     'stream-topic',
     'database-schema',
+    'database-space',
     'runtime-config-topic',
     'contract-version',
     'e2e',

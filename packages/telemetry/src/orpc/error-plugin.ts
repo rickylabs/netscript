@@ -17,6 +17,7 @@
 import { readRuntimeEnv } from '../config/runtime-env.ts';
 import { ORPCError, TimeoutError } from '@orpc/client';
 import type { ValidationError } from '@orpc/contract';
+import { dbFailure, toSanitizedDbOrpcError } from './_db-error.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
   DEFAULT_ORPC_ERROR_STATUS_MAP,
@@ -180,6 +181,8 @@ function classifyErrorWithStatus(
   const err = error as Error & { code?: string; status?: number };
 
   if (error instanceof TimeoutError) return 'transient';
+  const db = dbFailure(err);
+  if (db) return db.retryable ? 'transient' : db.status < 500 ? 'client' : 'server';
   const provider = prismaFailure(err);
   if (provider) return provider.status < 500 ? 'client' : 'server';
 
@@ -256,7 +259,7 @@ function resolveFailure(
   if (error instanceof TimeoutError) {
     return { code: 'GATEWAY_TIMEOUT', status: 504, message: 'Request timed out' };
   }
-  return prismaFailure(error) ?? {
+  return dbFailure(error) ?? prismaFailure(error) ?? {
     code: error.code || 'INTERNAL_SERVER_ERROR',
     status: resolveErrorHttpStatus(error, errorStatusMap) ?? 500,
     message: undefined,
@@ -266,8 +269,10 @@ function resolveFailure(
 function toORPCError(
   error: Error & { data?: unknown },
   exposeInternal: boolean,
-  { code, status, message }: ReturnType<typeof resolveFailure>,
+  resolved: ReturnType<typeof resolveFailure>,
 ): ORPCError<string, unknown> {
+  if ('dbCode' in resolved) return toSanitizedDbOrpcError(resolved, exposeInternal);
+  const { code, status, message } = resolved;
   if (error instanceof ORPCError && (error.defined || exposeInternal || status < 500)) return error;
   return new ORPCError(code, {
     message: !exposeInternal && status >= 500 ? 'Internal server error' : message ?? error.message,
@@ -415,9 +420,9 @@ export class ErrorHandlingPlugin {
           service: serviceName,
           inputKeys: extractInputKeys(options.input, 20),
           code: resolved.code,
-          cause: err.cause as string ?? 'UNKNOWN',
+          cause: 'dbCode' in resolved ? resolved.dbCode : (err.cause as string ?? 'UNKNOWN'),
           status: resolved.status,
-          message: err.message,
+          message: 'dbCode' in resolved ? resolved.message : err.message,
           timestamp: new Date().toISOString(),
           ...(includeStack && err.stack ? { stack: err.stack } : {}),
           ...(err.meta ? { meta: err.meta as Record<string, unknown> } : {}),
