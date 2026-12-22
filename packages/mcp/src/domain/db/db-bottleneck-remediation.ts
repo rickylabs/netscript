@@ -157,6 +157,19 @@ export function detectDbBottleneckRecommendations(input: {
       : poolErrorSpans.length > 0
       ? 'spans'
       : 'metrics';
+    const details: string[] = [];
+    if (input.metrics?.poolPendingMax !== undefined) {
+      details.push(`pending max=${input.metrics.poolPendingMax}`);
+    }
+    if (input.metrics?.poolWaitMsP95 !== undefined) {
+      details.push(`wait_time p95=${Math.round(input.metrics.poolWaitMsP95)} ms`);
+    }
+    if (input.metrics?.poolUseTimeMsP95 !== undefined) {
+      details.push(`use_time p95=${Math.round(input.metrics.poolUseTimeMsP95)} ms`);
+    }
+    if (poolErrorSpans.length > 0) {
+      details.push(`pool errors=${poolErrorSpans.length}`);
+    }
     recommendations.push({
       kind: 'pool_exhaustion',
       severity: poolErrorSpans.length > 0 || (input.metrics?.poolPendingMax ?? 0) > 0
@@ -164,11 +177,7 @@ export function detectDbBottleneckRecommendations(input: {
         : 'warn',
       signalSource,
       summary: poolMetricTrigger
-        ? `Connection pool contention detected (pending max=${
-          input.metrics?.poolPendingMax ?? 0
-        }, use_time p95=${
-          Math.round(input.metrics?.poolUseTimeMsP95 ?? 0)
-        } ms, pool errors=${poolErrorSpans.length}).`
+        ? `Connection pool contention detected (${details.join(', ')}).`
         : `Observed ${poolErrorSpans.length} database connection pool timeout/unavailable error span(s).`,
       advice:
         'Keep db.transaction() blocks short, move HTTP/queue/external I/O outside database transactions, and review target PoolSize configuration.',

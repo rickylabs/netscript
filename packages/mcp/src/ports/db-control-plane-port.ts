@@ -190,6 +190,7 @@ export interface DbControlPlanePort {
   /** Compute server-derived `commandArgsHash` and target fingerprint for `db generate`. */
   prepareGenerate(input: {
     readonly target?: string;
+    readonly space?: string;
     readonly name?: string;
     readonly argsDigest: string;
   }): Promise<DbCommandArtifactContext>;

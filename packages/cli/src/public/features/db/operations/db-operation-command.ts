@@ -14,14 +14,16 @@ import {
   selectDbOperationExecutor,
 } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import { DbWorkspaceResolver } from '../../../../kernel/adapters/database/workspace-resolver.ts';
+import { DbError } from '@netscript/database/contracts';
 import {
+  assertNoConflictingTargetFlags,
   readProcessEnv,
 } from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import type { DrizzleDbVerb } from '../../../../kernel/application/database/run-drizzle-db-operation.ts';
 import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { DbOperation } from '../../../../kernel/domain/db-engine.ts';
 import { executeDrizzleCliVerb } from './drizzle-cli-runtime.ts';
-import { assertGovernedDbPolicy } from './governed-db-policy.ts';
+import { assertGovernedDbPolicy, isGovernedDbPolicyActive } from './governed-db-policy.ts';
 
 /** Common options for database operation commands. */
 export interface DbOperationCommandOptions {
@@ -60,6 +62,12 @@ export interface DbOperationCommandOptions {
 
   /** Fail closed if no dedicated read-only connection URL is configured (`status`). */
   readonly requireReadOnly?: boolean;
+
+  /** Migration name (`generate`). */
+  readonly name?: string;
+
+  /** Target Drizzle space id (`generate`). */
+  readonly space?: string;
 }
 
 /** Host hooks required by DB operation presentation commands. */
@@ -107,6 +115,17 @@ export class DbOperationCommand extends CliCommand<CliffyCommand> {
         'Run directly in the database workspace without starting or contacting Aspire',
         { default: false },
       );
+    }
+    if (this.operation === 'generate') {
+      command
+        .option(
+          '--name <name:string>',
+          'Migration name for generated Drizzle artifacts',
+        )
+        .option(
+          '--space <space:string>',
+          'Target Drizzle space id (defaults to "app")',
+        );
     }
     if (this.operation === 'deploy' || this.operation === 'migrate') {
       command
@@ -193,9 +212,10 @@ export async function runDbOperation(
   options: DbOperationCommandOptions & { readonly migrationName?: string },
   dependencies: DbOperationCommandDependencies,
 ): Promise<number> {
+  const env = readProcessEnv();
   assertGovernedDbPolicy({
     path: ['db', mapPolicyVerb(operation)],
-    env: readProcessEnv(),
+    env,
     url: options.url,
     expectedDigest: options.expectedDigest,
     expectedTarget: options.expectedTarget,
@@ -203,7 +223,7 @@ export async function runDbOperation(
 
   const projectRoot = resolve(options.projectRoot ?? dependencies.cwd());
   const mode = parseMode(options.mode);
-  const targetArg = options.target ?? options.db;
+  const targetArg = assertNoConflictingTargetFlags(options.db, options.target);
   const fs = new DenoFileSystem();
   const resolver = new DbWorkspaceResolver(fs);
   const databases = await resolver.discoverDatabases(projectRoot);
@@ -222,7 +242,8 @@ export async function runDbOperation(
       policyVerb: operation,
       projectRoot,
       target: selected.configKey,
-      migrationName: options.migrationName,
+      spaceId: options.space,
+      migrationName: options.migrationName ?? options.name,
       mode,
       tool: options.tool,
       url: options.url,
@@ -233,6 +254,15 @@ export async function runDbOperation(
       requireReadOnly: options.requireReadOnly,
     });
     return res.exitCode;
+  }
+
+  if (
+    options.expectedDigest !== undefined ||
+    options.expectedTarget !== undefined ||
+    (isGovernedDbPolicyActive(env) &&
+      (operation === 'migrate' || operation === 'deploy' || operation === 'seed'))
+  ) {
+    throw new DbError('db.policy.denied', { target: selected?.configKey ?? operation });
   }
 
   const executor = await selectDbOperationExecutor(projectRoot, fs, {

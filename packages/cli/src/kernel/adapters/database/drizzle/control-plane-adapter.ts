@@ -28,6 +28,7 @@ import {
   loadWorkspaceSpaces,
 } from './catalog-matcher.ts';
 import {
+  applyReadOnlyConnectionPosture,
   createMigrationPortForEngine,
   normalizeConnectionForEngine,
 } from './dialect-port-loader.ts';
@@ -41,7 +42,10 @@ export {
   parseExpectedCatalogFromDdl,
   parseExpectedCatalogFromSnapshot,
 } from './catalog-matcher.ts';
-export { runDrizzleTursoSync as runDrizzleSync } from './dialect-port-loader.ts';
+export {
+  applyReadOnlyConnectionPosture,
+  runDrizzleTursoSync as runDrizzleSync,
+} from './dialect-port-loader.ts';
 
 /** Read the current process environment via kernel adapter boundary. */
 export function readProcessEnv(): Readonly<Record<string, string | undefined>> {
@@ -55,18 +59,76 @@ export async function confinePathInsideRoot(
 ): Promise<string> {
   const realRoot = await Deno.realPath(resolve(rootDir));
   const resolvedCandidate = resolve(realRoot, candidatePath);
-  let realCandidate: string;
-  try {
-    realCandidate = await Deno.realPath(resolvedCandidate);
-  } catch {
-    const parent = await Deno.realPath(dirname(resolvedCandidate));
-    realCandidate = join(parent, basename(resolvedCandidate));
-  }
+  const realCandidate = await resolveRealPathRefusingSymlinks(resolvedCandidate);
   const normalizedRoot = realRoot.endsWith('/') ? realRoot : `${realRoot}/`;
   if (realCandidate !== realRoot && !realCandidate.startsWith(normalizedRoot)) {
     throw new DbError('db.policy.denied', { target: candidatePath });
   }
   return realCandidate;
+}
+
+async function resolveRealPathRefusingSymlinks(absPath: string): Promise<string> {
+  try {
+    const info = await Deno.lstat(absPath);
+    if (info.isSymlink) {
+      throw new DbError('db.policy.denied', { target: absPath });
+    }
+    return await Deno.realPath(absPath);
+  } catch (error) {
+    if (error instanceof DbError) throw error;
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+    let cursor = dirname(absPath);
+    const tail = [basename(absPath)];
+    while (true) {
+      try {
+        const st = await Deno.lstat(cursor);
+        if (st.isSymlink) {
+          throw new DbError('db.policy.denied', { target: absPath });
+        }
+        const realBase = await Deno.realPath(cursor);
+        return resolve(realBase, ...tail.reverse());
+      } catch (inner) {
+        if (inner instanceof DbError) throw inner;
+        if (!(inner instanceof Deno.errors.NotFound)) throw inner;
+        const parent = dirname(cursor);
+        if (parent === cursor) {
+          throw new DbError('db.policy.denied', { target: absPath });
+        }
+        tail.push(basename(cursor));
+        cursor = parent;
+      }
+    }
+  }
+}
+
+/**
+ * Confine a `db pull --stage-dir` path strictly inside `<realProjectRoot>/.netscript/scratch/db-pull/<stageId>`.
+ * Rejects symlinks, parent escapes, workspace source paths, and the bare scratch root itself.
+ */
+export async function confineStageDirInsideScratch(
+  projectRoot: string,
+  stageDir: string,
+): Promise<string> {
+  const realRoot = await Deno.realPath(resolve(projectRoot));
+  const scratchRoot = join(realRoot, '.netscript', 'scratch', 'db-pull');
+  const resolvedStage = resolve(realRoot, stageDir);
+  const realStage = await resolveRealPathRefusingSymlinks(resolvedStage);
+  const normalizedScratch = scratchRoot.endsWith('/') ? scratchRoot : `${scratchRoot}/`;
+  if (realStage === scratchRoot || !realStage.startsWith(normalizedScratch)) {
+    throw new DbError('db.policy.denied', { target: stageDir });
+  }
+  return realStage;
+}
+
+/** Fail closed when both `--db` and `--target` are supplied with conflicting values. */
+export function assertNoConflictingTargetFlags(
+  db?: string,
+  target?: string,
+): string | undefined {
+  if (db !== undefined && target !== undefined && db !== target) {
+    throw new DbError('db.policy.denied', { target: `${db}!=${target}` });
+  }
+  return target ?? db;
 }
 
 /** Derive a deterministic, credential-free physical target fingerprint for approval binding. */
@@ -108,27 +170,6 @@ export function computePhysicalTargetFingerprint(
   }
   const stripped = trimmed.replace(/^file:/, '');
   return `${engine}://${stripped}`;
-}
-
-/** Apply database-level read-only session posture where supported by the connection URL. */
-export function applyReadOnlyConnectionPosture(
-  engine: DbEngine,
-  normalizedUrl: string,
-): string {
-  if (engine !== 'postgres') return normalizedUrl;
-  try {
-    const parsed = new URL(normalizedUrl);
-    const existing = parsed.searchParams.get('options') ?? '';
-    if (!existing.includes('default_transaction_read_only')) {
-      const next = existing.trim().length > 0
-        ? `${existing.trim()} -c default_transaction_read_only=on`
-        : '-c default_transaction_read_only=on';
-      parsed.searchParams.set('options', next);
-    }
-    return parsed.toString();
-  } catch {
-    return normalizedUrl;
-  }
 }
 
 function assertStageRelativePath(relPath: string): void {
@@ -437,6 +478,7 @@ export async function runDrizzleCheck(options: {
     target: options.target,
     connectionUrl: effectiveUrl,
     spaces: loaded.map((l) => l.space),
+    readOnly: options.readOnly,
     matchesCatalog: buildMatchesCatalogCallback(expectedBySpace, engine),
     ...(engine === 'turso'
       ? {
@@ -486,6 +528,7 @@ export async function runDrizzlePlan(options: {
     target: options.target,
     connectionUrl: effectiveUrl,
     spaces: loaded.map((l) => l.space),
+    readOnly: options.readOnly,
     ...(engine === 'turso'
       ? {
         tursoMode: options.mode === 'Sync' || options.mode === 'External' ? options.mode : 'Local',
@@ -726,6 +769,7 @@ export async function runDrizzlePush(options: {
 
 /** Pull live schema via Drizzle Kit + `normalizePull`, writing pulled files on `ok`. */
 export async function runDrizzlePull(options: {
+  readonly projectRoot?: string;
   readonly target: string;
   readonly workspaceDir: string;
   readonly engine?: DbEngine;
@@ -742,6 +786,18 @@ export async function runDrizzlePull(options: {
   }
 > {
   const engine = inferEngine(options.workspaceDir, options.engine);
+  const env = Deno.env.toObject();
+  const governed = env.NETSCRIPT_DB_GOVERNED_POLICY === '1' ||
+    env.NETSCRIPT_DB_GOVERNED_POLICY === 'true';
+  let confinedStageDir: string | undefined;
+  if (options.stageDir !== undefined) {
+    if (governed) {
+      const rootForConfinement = options.projectRoot ?? resolve(options.workspaceDir, '..', '..');
+      confinedStageDir = await confineStageDirInsideScratch(rootForConfinement, options.stageDir);
+    } else {
+      confinedStageDir = resolve(options.stageDir);
+    }
+  }
   const normalizedUrl = await normalizeConnectionForEngine(engine, options.connectionUrl);
   const effectiveUrl = options.readOnly
     ? applyReadOnlyConnectionPosture(engine, normalizedUrl)
@@ -761,8 +817,8 @@ export async function runDrizzlePull(options: {
   });
   if (result.status !== 'ok') return { ...result, physicalTarget };
   const normalized = normalizePull(result.files);
-  const outRoot = options.stageDir !== undefined
-    ? resolve(options.stageDir)
+  const outRoot = confinedStageDir !== undefined
+    ? confinedStageDir
     : join(resolve(options.workspaceDir), 'spaces', options.spaceId, 'pulled');
   await Deno.mkdir(outRoot, { recursive: true });
   const realOutRoot = await Deno.realPath(outRoot);

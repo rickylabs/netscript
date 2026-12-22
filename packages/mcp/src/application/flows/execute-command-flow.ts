@@ -7,7 +7,22 @@ import {
   DbPolicyBoundary,
   type DbPolicyBoundaryOptions,
   parseSignedApprovalInput,
+  type PolicyAuthorizationResult,
 } from '../db/db-policy-boundary.ts';
+
+const DB_CONFIRM_COMMANDS_WITH_MODE = new Set([
+  'db migrate',
+  'db deploy',
+  'db generate',
+  'db seed',
+  'db pull',
+  'db reset',
+  'db push',
+]);
+
+function hasOptionFlag(args: readonly string[], optionName: string): boolean {
+  return args.some((token) => token === optionName || token.startsWith(`${optionName}=`));
+}
 
 /** Optional boundary configuration accepted by `createExecuteCommandFlow`. */
 export interface ExecuteCommandFlowOptions extends DbPolicyBoundaryOptions {
@@ -32,15 +47,36 @@ export function createExecuteCommandFlow(
       : [];
     const approval = isRecord(input) ? parseSignedApprovalInput(input.approval) : undefined;
 
-    const auth = await boundary.authorize({ path, args, approval });
+    let auth: PolicyAuthorizationResult;
+    try {
+      auth = await boundary.authorize({ path, args, approval });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        ok: false,
+        error: {
+          code: 'db_control_plane_error',
+          message: sanitizeDbDiagnostics(message),
+        },
+      };
+    }
     if (!auth.ok) return auth;
 
     const allTokens = [...path, ...args];
     const isDbLike = allTokens[0] === 'db' ||
       (allTokens[0] === 'plugin' && allTokens[1] === 'db');
-    const finalArgs = auth.tier === 'confirm' && auth.enforcedArgs.length > 0
-      ? [...args, ...auth.enforcedArgs]
-      : args;
+    const finalArgs = [...args];
+    if (auth.tier === 'confirm') {
+      if (auth.enforcedArgs.length > 0) {
+        finalArgs.push(...auth.enforcedArgs);
+      }
+      if (
+        DB_CONFIRM_COMMANDS_WITH_MODE.has(auth.canonicalCommand) &&
+        !hasOptionFlag(finalArgs, '--mode')
+      ) {
+        finalArgs.push('--mode', 'direct');
+      }
+    }
     const env: Record<string, string> | undefined = isDbLike
       ? {
         NETSCRIPT_DB_GOVERNED_POLICY: '1',

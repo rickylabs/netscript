@@ -24,6 +24,7 @@ import {
   preflightAdoptDatabase,
 } from '../../../../kernel/adapters/database/drizzle/adopt-reconciler.ts';
 import {
+  confineStageDirInsideScratch,
   readDrizzleCliContext,
   readProcessEnv,
   runDrizzleCheck,
@@ -37,7 +38,7 @@ import {
   runDrizzleSync,
   startPgWebResource,
 } from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
-import { assertGovernedDbPolicy } from './governed-db-policy.ts';
+import { assertGovernedDbPolicy, isGovernedDbPolicyActive } from './governed-db-policy.ts';
 import {
   diagnoseDrizzleTarget,
   provisionScopedRoles,
@@ -109,10 +110,26 @@ export async function shouldRouteDrizzleToAspire(options: {
   readonly mode?: DbExecutionMode;
   readonly url?: string;
   readonly live?: boolean;
+  readonly expectedDigest?: string;
+  readonly expectedTarget?: string;
+  readonly stageDir?: string;
+  readonly readOnly?: boolean;
+  readonly governed?: boolean;
   readonly apphostExists?: (apphostPath: string) => Promise<boolean>;
   readonly probeRunningAppHost?: (apphostPath: string) => Promise<boolean>;
 }): Promise<boolean> {
   const mode = options.mode ?? 'auto';
+  const requiresDirect = options.governed === true ||
+    options.expectedDigest !== undefined ||
+    options.expectedTarget !== undefined ||
+    options.stageDir !== undefined ||
+    options.readOnly === true;
+  if (requiresDirect) {
+    if (mode === 'aspire') {
+      throw new DbError('db.policy.denied', { target: options.verb });
+    }
+    return false;
+  }
   if (mode === 'direct' || options.url !== undefined) return false;
   if (
     options.verb === 'dto-emit' || options.verb === 'studio' ||
@@ -171,15 +188,27 @@ export async function executeDrizzleCliVerb(options: {
   readonly autoSeed?: 'on-empty' | 'manual';
   readonly includePluginSpaces?: readonly string[];
 }): Promise<RunDrizzleDbOperationResult> {
+  const env = readProcessEnv();
+  let confinedStageDir = options.stageDir;
+  if (
+    options.verb === 'pull' &&
+    options.stageDir !== undefined &&
+    isGovernedDbPolicyActive(env)
+  ) {
+    confinedStageDir = await confineStageDirInsideScratch(
+      options.projectRoot,
+      options.stageDir,
+    );
+  }
   assertGovernedDbPolicy({
     path: ['db', options.policyVerb ?? options.verb],
     args: options.verb === 'sync' && options.syncAction ? [options.syncAction] : undefined,
-    env: readProcessEnv(),
+    env,
     url: options.url,
     expectedDigest: options.expectedDigest,
     expectedTarget: options.expectedTarget,
     stagedReadOnlyPull: options.verb === 'pull' &&
-      options.stageDir !== undefined &&
+      confinedStageDir !== undefined &&
       options.readOnly === true,
   });
 
@@ -189,6 +218,11 @@ export async function executeDrizzleCliVerb(options: {
     mode: options.mode,
     url: options.url,
     live: options.live,
+    expectedDigest: options.expectedDigest,
+    expectedTarget: options.expectedTarget,
+    stageDir: confinedStageDir,
+    readOnly: options.readOnly,
+    governed: isGovernedDbPolicyActive(env),
   });
 
   if (routeViaAspire) {
@@ -253,7 +287,7 @@ export async function executeDrizzleCliVerb(options: {
       expectedDigest: options.expectedDigest,
       expectedTarget: options.expectedTarget,
       physicalTarget: ctx.physicalTarget,
-      stageDir: options.stageDir,
+      stageDir: confinedStageDir,
       tool: options.tool,
       autoSeed: effectiveAutoSeed,
       roleScoped: ctx.roleScoped,

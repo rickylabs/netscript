@@ -7,6 +7,7 @@ import {
 import { isRecord } from '../../domain/schema.ts';
 import type { ToolExecutionResult, ToolFailure, ToolFlow } from '../../domain/tool-types.ts';
 import type { DbControlPlanePort } from '../../ports/db-control-plane-port.ts';
+import { ConfinedPullError } from '../../infrastructure/db/confined-pull-stager.ts';
 import type { DbPolicyBoundary } from './db-policy-boundary.ts';
 
 /** Per-page UTF-8 byte ceiling for reviewable SQL, DDL, and staged pull diffs (12 KiB). */
@@ -83,6 +84,12 @@ function readOptionalString(input: unknown, key: string): string | undefined {
 }
 
 function dbToolError(code: string, error: unknown): ToolFailure {
+  if (error instanceof ConfinedPullError) {
+    return {
+      ok: false,
+      error: { code: error.code, message: sanitizeDbDiagnostics(error.message) },
+    };
+  }
   const message = error instanceof Error ? error.message : String(error);
   return {
     ok: false,

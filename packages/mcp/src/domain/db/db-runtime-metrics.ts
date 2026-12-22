@@ -22,6 +22,15 @@ export interface DbRuntimeMetricsSummary {
   readonly batchSizeMax?: number;
 }
 
+function maxOf(values: readonly number[]): number {
+  let max = -Infinity;
+  for (let i = 0; i < values.length; i += 1) {
+    const value = values[i]!;
+    if (value > max) max = value;
+  }
+  return max;
+}
+
 function nearestRank(values: readonly number[], percentile: number): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -78,17 +87,17 @@ export function summarizeDbRuntimeMetrics(
 
   return {
     sampleCount: samples.length,
-    ...(connCounts.length > 0 ? { poolConnectionsMax: Math.max(...connCounts) } : {}),
-    ...(pendingCounts.length > 0 ? { poolPendingMax: Math.max(...pendingCounts) } : {}),
+    ...(connCounts.length > 0 ? { poolConnectionsMax: maxOf(connCounts) } : {}),
+    ...(pendingCounts.length > 0 ? { poolPendingMax: maxOf(pendingCounts) } : {}),
     ...(useTimeMs.length > 0 ? { poolUseTimeMsP95: nearestRank(useTimeMs, 0.95) } : {}),
     ...(waitTimeMs.length > 0 ? { poolWaitMsP95: nearestRank(waitTimeMs, 0.95) } : {}),
     ...(cdcLagMs.length > 0
       ? {
         cdcWalLagMsP95: nearestRank(cdcLagMs, 0.95),
-        cdcWalLagMsMax: Math.max(...cdcLagMs),
+        cdcWalLagMsMax: maxOf(cdcLagMs),
       }
       : {}),
-    ...(lockWaitMs.length > 0 ? { lockWaitMsMax: Math.max(...lockWaitMs) } : {}),
-    ...(batchSizes.length > 0 ? { batchSizeMax: Math.max(...batchSizes) } : {}),
+    ...(lockWaitMs.length > 0 ? { lockWaitMsMax: maxOf(lockWaitMs) } : {}),
+    ...(batchSizes.length > 0 ? { batchSizeMax: maxOf(batchSizes) } : {}),
   };
 }

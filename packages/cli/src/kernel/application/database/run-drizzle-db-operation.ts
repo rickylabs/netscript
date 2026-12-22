@@ -133,6 +133,7 @@ export interface DrizzleDbOperationPorts {
     readonly includePluginSpaces?: readonly string[];
   }) => Promise<{ readonly ok: boolean; readonly exitCode: 0 | 4 }>;
   readonly pull: (input: {
+    readonly projectRoot?: string;
     readonly target: string;
     readonly engine?: DbEngine;
     readonly authToken?: string;
@@ -181,6 +182,7 @@ export interface DrizzleDbOperationPorts {
     readonly ownerUrl: string;
     readonly syncUrl?: string;
     readonly authToken?: string;
+    readonly readOnly?: boolean;
     readonly roleScopedExpected: boolean;
     readonly cdcRoleExpected: boolean;
   }) => Promise<{ readonly ok: boolean }>;
@@ -350,7 +352,9 @@ export async function runDrizzleDbOperation(
           cdcPassword: request.cdcPassword,
         });
       }
-      const seed = request.autoSeed === 'on-empty' && request.defaultTableName
+      const governed = request.env.NETSCRIPT_DB_GOVERNED_POLICY === '1' ||
+        request.env.NETSCRIPT_DB_GOVERNED_POLICY === 'true';
+      const seed = !governed && request.autoSeed === 'on-empty' && request.defaultTableName
         ? await ports.seed({
           target,
           engine,
@@ -387,6 +391,7 @@ export async function runDrizzleDbOperation(
     }
     case 'pull': {
       const outcome = await ports.pull({
+        projectRoot,
         target,
         engine,
         authToken: request.authToken,
@@ -449,6 +454,7 @@ export async function runDrizzleDbOperation(
         ownerUrl: requireUrl(request),
         syncUrl: request.syncUrl,
         authToken: request.authToken,
+        readOnly: request.readOnly,
         roleScopedExpected: request.roleScoped === true,
         cdcRoleExpected: request.cdcEnabled === true,
       });

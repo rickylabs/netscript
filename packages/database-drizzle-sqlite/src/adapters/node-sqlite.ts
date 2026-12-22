@@ -79,16 +79,26 @@ export function openNodeSqliteConnection(config: {
   readonly target: string;
   readonly location: string;
   readonly busyTimeoutMs?: number;
+  readonly readOnly?: boolean;
 }): SqliteConnectionPort {
   let db: DatabaseSync;
   try {
-    ensureParentDirSync(config.location);
-    db = new DatabaseSync(config.location);
-    const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
-    db.exec(`PRAGMA busy_timeout = ${busyMs}`);
-    db.exec('PRAGMA foreign_keys = ON');
-    if (config.location !== ':memory:') {
-      db.exec('PRAGMA journal_mode = WAL');
+    if (config.readOnly) {
+      db = config.location === ':memory:'
+        ? new DatabaseSync(':memory:')
+        : new DatabaseSync(config.location, { readOnly: true });
+      const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
+      db.exec(`PRAGMA busy_timeout = ${busyMs}`);
+      db.exec('PRAGMA query_only = ON');
+    } else {
+      ensureParentDirSync(config.location);
+      db = new DatabaseSync(config.location);
+      const busyMs = Math.max(0, Math.floor(config.busyTimeoutMs ?? 5000));
+      db.exec(`PRAGMA busy_timeout = ${busyMs}`);
+      db.exec('PRAGMA foreign_keys = ON');
+      if (config.location !== ':memory:') {
+        db.exec('PRAGMA journal_mode = WAL');
+      }
     }
   } catch (error) {
     throw mapSqliteError(error, { target: config.target });

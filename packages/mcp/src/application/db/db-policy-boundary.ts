@@ -211,6 +211,31 @@ export class DbPolicyBoundary {
           },
         };
       }
+      const dbOpt = extractAllOptionValues(tokens, '--db');
+      const targetOpt = extractAllOptionValues(tokens, '--target');
+      if (
+        (dbOpt.present && dbOpt.values.length === 0) ||
+        (targetOpt.present && targetOpt.values.length === 0)
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: 'untrusted_target_override',
+            message: '--db and --target require a non-empty database target value.',
+          },
+        };
+      }
+      const distinctTargets = new Set([...dbOpt.values, ...targetOpt.values]);
+      if (distinctTargets.size > 1) {
+        return {
+          ok: false,
+          error: {
+            code: 'untrusted_target_override',
+            message:
+              'Conflicting --db / --target flags are forbidden; specify one consistent database target.',
+          },
+        };
+      }
     }
 
     if (!this.#projectRoot) return undefined;
@@ -228,8 +253,7 @@ export class DbPolicyBoundary {
         };
       }
       for (const value of projectRootOpt.values) {
-        const realCandidate = await resolveCanonicalPath(realRoot, value);
-        if (realCandidate !== realRoot) {
+        if ((await resolveCanonicalPath(realRoot, value)) !== realRoot) {
           return {
             ok: false,
             error: {
@@ -243,10 +267,8 @@ export class DbPolicyBoundary {
 
     if (isPluginDbEmit) {
       for (const optName of ['--plugin', '--emission']) {
-        const opt = extractAllOptionValues(tokens, optName);
-        for (const value of opt.values) {
-          const realCandidate = await resolveCanonicalPath(realRoot, value);
-          if (!isContainedWithin(realRoot, realCandidate)) {
+        for (const value of extractAllOptionValues(tokens, optName).values) {
+          if (!isContainedWithin(realRoot, await resolveCanonicalPath(realRoot, value))) {
             return {
               ok: false,
               error: {
@@ -260,21 +282,17 @@ export class DbPolicyBoundary {
     }
 
     if (isDbCommand && tokens[1] === 'pull') {
-      const stageOpt = extractAllOptionValues(tokens, '--stage-dir');
-      if (stageOpt.present) {
-        const scratchRoot = join(realRoot, '.netscript', 'scratch', 'db-pull');
-        for (const value of stageOpt.values) {
-          const realCandidate = await resolveCanonicalPath(realRoot, value);
-          if (!isContainedWithin(scratchRoot, realCandidate) || realCandidate === scratchRoot) {
-            return {
-              ok: false,
-              error: {
-                code: 'untrusted_path_override',
-                message:
-                  '--stage-dir must stay confined under .netscript/scratch/db-pull/<stageId>.',
-              },
-            };
-          }
+      const scratchRoot = join(realRoot, '.netscript', 'scratch', 'db-pull');
+      for (const value of extractAllOptionValues(tokens, '--stage-dir').values) {
+        const realCandidate = await resolveCanonicalPath(realRoot, value);
+        if (!isContainedWithin(scratchRoot, realCandidate) || realCandidate === scratchRoot) {
+          return {
+            ok: false,
+            error: {
+              code: 'untrusted_path_override',
+              message: '--stage-dir must stay confined under .netscript/scratch/db-pull/<stageId>.',
+            },
+          };
         }
       }
     }
@@ -325,6 +343,26 @@ export class DbPolicyBoundary {
         canonicalCommand,
         argsDigest,
       };
+    }
+
+    // Refuse --mode aspire on confirm-tier db commands so approved executions cannot
+    // route through Aspire and bypass direct digest/target enforcement.
+    if (canonicalPath[0] === 'db') {
+      const modeOpt = extractAllOptionValues(normalizedArgs, '--mode');
+      if (
+        (modeOpt.present && modeOpt.values.length === 0) ||
+        modeOpt.values.some((v) => v.toLowerCase() === 'aspire')
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: 'untrusted_target_override',
+            message:
+              'Passing --mode aspire on confirm-tier database commands is forbidden; approved commands execute directly.',
+            status: decision.rule,
+          },
+        };
+      }
     }
 
     // Refuse raw `db pull` via execute_command without confined staging (must use staged db_pull).

@@ -22,17 +22,42 @@ export interface SanitizedTailResult {
   readonly truncated: boolean;
 }
 
-const URI_CREDENTIALS_RE = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'`<>]+(?::[^\s/@"'`<>]*)?)@/gi;
+const URI_CREDENTIALS_RE =
+  /\b([a-z][a-z0-9+.-]*:\/\/)([^\s"'`<>?#]+)@(?=(?:[a-zA-Z0-9._-]+|\[[0-9a-fA-F:]+\])(?::\d+)?(?:[/?#\s"'`<>]|$))/gi;
 const QUERY_SECRET_RE =
   /([?&](?:authToken|auth_token|password|pwd|pass|token|secret|api_key|apikey|access_token|sas|sig|key)=)([^&\s"'`<>]+)/gi;
-const KV_SECRET_RE =
-  /\b(Password|Pwd|AccessToken|AccountKey|SharedAccessKey|AuthToken|Secret|ApiKey|NETSCRIPT_MCP_APPROVAL_SECRET)\s*=\s*([^;\s"'`<>]+)/gi;
+
+const SECRET_KEY_SUFFIX =
+  '(?:password|passwd|pwd|secret|token|api_?key|access_?key|shared_?access_?key|account_?key|auth_?token|access_?token|private_?key|signing_?key)';
+const SECRET_KEY_IDENT = `[A-Za-z0-9_.-]*${SECRET_KEY_SUFFIX}`;
+const KV_SECRET_QUOTED_RE = new RegExp(
+  `\\b(${SECRET_KEY_IDENT})\\s*=\\s*(['"])(?:\\\\.|(?!\\2)[^\\r\\n])*\\2`,
+  'gi',
+);
+const KV_SECRET_UNQUOTED_RE = new RegExp(
+  `\\b(${SECRET_KEY_IDENT})\\s*=\\s*([^;&\\s"'` + '`' + `<>\\r\\n]+)`,
+  'gi',
+);
+const JSON_SECRET_RE = new RegExp(
+  `("${SECRET_KEY_IDENT}"\\s*:\\s*)"(?:\\\\.|[^"\\r\\n])*"`,
+  'gi',
+);
+const COLON_SECRET_QUOTED_RE = new RegExp(
+  `\\b(${SECRET_KEY_IDENT})\\s*:\\s*(['"])(?:\\\\.|(?!\\2)[^\\r\\n])*\\2`,
+  'gi',
+);
+const COLON_SECRET_UNQUOTED_RE = new RegExp(
+  `(^|[\\r\\n,;\\s])(${SECRET_KEY_IDENT})\\s*:\\s*(?!(?:string|number|boolean|null|undefined|true|false|unknown|any|never|void)(?=$|[\\s,;)\\]}]))([^\\s"'` +
+    '`' + `<>()[\\]{},;\\r\\n]+)(?=$|[\\s,;\\r\\n])`,
+  'gi',
+);
+
 const BEARER_TOKEN_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi;
 const JWT_TOKEN_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const API_KEY_PREFIX_RE =
   /\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/g;
-const PG_DETAIL_KEY_RE = /\bDETAIL:\s+Key\s+\([^)]+\)=\([^)]*\)/gi;
-const PG_DETAIL_ROW_RE = /\bDETAIL:\s+Failing row contains\s+\([^)]*\)/gi;
+const PG_DETAIL_KEY_RE = /\bDETAIL:\s+Key\s+\([^\r\n]*/gi;
+const PG_DETAIL_ROW_RE = /\bDETAIL:\s+Failing row contains\s+\([^\r\n]*/gi;
 
 const ESC = String.fromCharCode(0x1b);
 const BEL = String.fromCharCode(0x07);
@@ -59,19 +84,23 @@ function stripDisallowedControls(text: string): string {
 
 const TRIVIAL_SELECT_ONE_RE = /^SELECT\s+1\s*;?$/i;
 const DOLLAR_QUOTED_RE = /\$[a-zA-Z0-9_]*\$[\s\S]*?\$[a-zA-Z0-9_]*\$/g;
-const SINGLE_QUOTED_RE = /'(?:''|[^'])*'/g;
+const HEX_QUOTED_RE = /\b[xX]'[0-9a-fA-F]*'/g;
+const HEX_NUMBER_RE = /\b0[xX][0-9a-fA-F]+\b/g;
+const SINGLE_QUOTED_RE = /'(?:\\.|''|[^'\\])*'/g;
 const DOUBLE_QUOTED_VALUE_RE =
-  /((?:=|!=|<>|<=|>=|<|>|\bLIKE|\bILIKE|\bBETWEEN|\bVALUES\s*\(|\bIN\s*\(|,)\s*)"(?:""|\\"|[^"])*"/gi;
+  /((?:=|!=|<>|<=|>=|<|>|\bLIKE|\bILIKE|\bBETWEEN|\bVALUES\s*\(|\bIN\s*\(|,)\s*)"(?:\\.|""|[^"\\])*"/gi;
 const BETWEEN_NUMBERS_RE = /\b(BETWEEN)\s+-?\d+(?:\.\d+)?\s+(AND)\s+-?\d+(?:\.\d+)?/gi;
 const COMPARE_NUMBER_RE = /(=|!=|<>|<=|>=|<|>)\s*-?\d+(?:\.\d+)?/g;
+const MYSQL_LIMIT_PAIR_RE = /\b(LIMIT)\s+\d+\s*,\s*\d+/gi;
 const LIMIT_OFFSET_RE = /\b(LIMIT|OFFSET)\s+\d+/gi;
-const LIST_NUMBERS_RE = /\b(IN|VALUES)\s*\(([^)]+)\)/gi;
+const IN_LIST_NUMBERS_RE = /\b(IN)\s*\(([^)]+)\)/gi;
+const VALUES_TUPLES_RE = /\bVALUES\s*(\([^)]*\)(?:\s*,\s*\([^)]*\))*)/gi;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /**
- * Scrub connection URI credentials, query-parameter secrets, key-value secrets,
+ * Scrub connection URI credentials, query-parameter secrets, key-value/env/JSON/YAML secrets,
  * bearer/JWT/API tokens, and PostgreSQL `DETAIL:` row-data payloads from diagnostic
  * output without altering quoted identifiers or schema syntax.
  */
@@ -79,7 +108,11 @@ export function sanitizeDbDiagnostics(raw: string): string {
   return raw
     .replace(URI_CREDENTIALS_RE, '$1[redacted]@')
     .replace(QUERY_SECRET_RE, '$1[redacted]')
-    .replace(KV_SECRET_RE, '$1=[redacted]')
+    .replace(KV_SECRET_QUOTED_RE, '$1=$2[redacted]$2')
+    .replace(KV_SECRET_UNQUOTED_RE, '$1=[redacted]')
+    .replace(JSON_SECRET_RE, '$1"[redacted]"')
+    .replace(COLON_SECRET_QUOTED_RE, '$1: $2[redacted]$2')
+    .replace(COLON_SECRET_UNQUOTED_RE, '$1$2: [redacted]')
     .replace(BEARER_TOKEN_RE, '$1[redacted]')
     .replace(JWT_TOKEN_RE, '[redacted-jwt]')
     .replace(API_KEY_PREFIX_RE, '[redacted-token]')
@@ -90,10 +123,12 @@ export function sanitizeDbDiagnostics(raw: string): string {
 /**
  * Sanitize reviewable DDL, migration SQL, and staged Drizzle TypeScript diffs:
  * removes credentials/tokens, ANSI escape sequences, Unicode BiDi overrides, and
- * control bytes while preserving valid TypeScript/SQL string literals for review.
+ * control bytes while making standalone CR visible and preserving valid TypeScript/SQL literals.
  */
 export function sanitizeReviewableArtifact(raw: string): string {
-  const scrubbed = sanitizeDbDiagnostics(raw).replace(/\r\n/g, '\n');
+  const scrubbed = sanitizeDbDiagnostics(raw)
+    .replace(/\r\n/g, '\n')
+    .replaceAll('\r', '\\r');
   return stripDisallowedControls(
     scrubbed
       .replace(ANSI_ESCAPE_RE, '')
@@ -103,8 +138,8 @@ export function sanitizeReviewableArtifact(raw: string): string {
 
 /**
  * Sanitize legacy SQL `db.statement` text for telemetry grouping labels:
- * redacts secrets, dollar/single/value-position double-quoted strings, and numeric
- * bind literals while preserving trivial health queries such as `SELECT 1`.
+ * redacts secrets, hex literals, dollar/single/value-position double-quoted strings,
+ * multi-tuple `VALUES`, and numeric bind literals while preserving trivial `SELECT 1`.
  */
 export function sanitizeSqlForLabel(statement: string): string {
   const collapsed = sanitizeDbDiagnostics(statement).replace(/\s+/g, ' ').trim();
@@ -113,14 +148,24 @@ export function sanitizeSqlForLabel(statement: string): string {
 
   return collapsed
     .replace(DOLLAR_QUOTED_RE, '?')
+    .replace(HEX_QUOTED_RE, '?')
     .replace(SINGLE_QUOTED_RE, '?')
     .replace(DOUBLE_QUOTED_VALUE_RE, '$1?')
+    .replace(HEX_NUMBER_RE, '?')
     .replace(BETWEEN_NUMBERS_RE, '$1 ? $2 ?')
     .replace(COMPARE_NUMBER_RE, '$1 ?')
+    .replace(MYSQL_LIMIT_PAIR_RE, '$1 ?, ?')
     .replace(LIMIT_OFFSET_RE, '$1 ?')
-    .replace(LIST_NUMBERS_RE, (_match, keyword: string, inner: string) => {
+    .replace(IN_LIST_NUMBERS_RE, (_match, keyword: string, inner: string) => {
       const scrubbedInner = inner.replace(/(^|,\s*)-?\d+(?:\.\d+)?(?=\s*(?:,|$))/g, '$1?');
       return `${keyword} (${scrubbedInner})`;
+    })
+    .replace(VALUES_TUPLES_RE, (_match, tuples: string) => {
+      const scrubbedTuples = tuples.replace(/\(([^)]*)\)/g, (_t, inner: string) => {
+        const scrubbedInner = inner.replace(/(^|,\s*)-?\d+(?:\.\d+)?(?=\s*(?:,|$))/g, '$1?');
+        return `(${scrubbedInner})`;
+      });
+      return `VALUES ${scrubbedTuples}`;
     });
 }
 

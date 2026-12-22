@@ -6,6 +6,9 @@
  */
 
 import { Command } from '@cliffy/command';
+import {
+  assertNoConflictingTargetFlags,
+} from '../../../../kernel/adapters/database/drizzle/control-plane-adapter.ts';
 import type { DbExecutionMode } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import type { DbOperationCommandDependencies } from './db-operation-command.ts';
@@ -27,7 +30,7 @@ interface CommonVerbOptions {
 }
 
 function resolveTargetArg(options: CommonVerbOptions): string | undefined {
-  return options.target ?? options.db;
+  return assertNoConflictingTargetFlags(options.db, options.target);
 }
 
 function parseModeOption(raw: string | undefined): DbExecutionMode | undefined {

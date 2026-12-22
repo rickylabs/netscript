@@ -335,6 +335,8 @@ Deno.test('execute_command closes bypasses, enforces --url/path confinement, and
       'a'.repeat(64),
       '--expected-target',
       'postgres://db.internal:5432/app',
+      '--mode',
+      'direct',
     ]);
     assertEquals(calls[0]?.env?.NETSCRIPT_DB_GOVERNED_POLICY, '1');
     assertEquals(calls[0]?.env?.NETSCRIPT_DB_GOVERNED_APPROVED, '1');
@@ -710,6 +712,267 @@ Deno.test('WorkspaceDbControlPlane statically inspects spaces and exports DDL wi
     assertEquals(ddl.spaceIds, ['app']);
     assertStringIncludes(ddl.ddlText, 'CREATE TABLE "app"."orders"');
   } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('Pass 1 regression: B1/B3/B4/B5/B6 policy, target parity, hashing, symlink confinement, and sanitizers', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-w8-pass1-reg-' });
+  const prevProdConn = Deno.env.get('ConnectionStrings__prod');
+  const prevDevConn = Deno.env.get('ConnectionStrings__dev');
+  Deno.env.set('ConnectionStrings__prod', 'postgres://ops:TopSecret@prod.internal:5432/billing');
+  Deno.env.set('ConnectionStrings__dev', 'postgres://dev:DevSecret@dev.internal:5432/sandbox');
+  try {
+    await Deno.writeTextFile(
+      join(root, 'appsettings.json'),
+      JSON.stringify({
+        NetScript: {
+          PrimaryDatabase: 'prod',
+          Databases: {
+            dev: { Name: 'dev', Engine: 'Postgres' },
+            prod: { Name: 'prod', Engine: 'Postgres', RoleScoped: true },
+          },
+        },
+      }),
+    );
+    await Deno.mkdir(join(root, 'database', 'postgres', 'spaces', 'alpha'), { recursive: true });
+    await Deno.mkdir(join(root, 'database', 'postgres', 'spaces', 'app', 'migrations', '0001'), {
+      recursive: true,
+    });
+    await Deno.mkdir(join(root, 'database', 'postgres', 'scripts'), { recursive: true });
+    await Deno.mkdir(join(root, 'database', 'postgres', 'schema'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'drizzle.config.ts'),
+      'export default {};\n',
+    );
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'spaces', 'alpha', 'schema.ts'),
+      'export const alpha = 1;\n',
+    );
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'spaces', 'app', 'schema.ts'),
+      'export const app = 1;\n',
+    );
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'scripts', 'seed.ts'),
+      'console.log("seed-v1");\n',
+    );
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'schema', 'app.prisma'),
+      'model User { id String @id }\n',
+    );
+
+    const cp = new WorkspaceDbControlPlane({ projectRoot: root });
+    const inspected = await cp.inspectSpaces();
+    // PrimaryDatabase ('prod') comes first, driver detected via drizzle.config.ts, physicalTarget uses real URL fingerprint.
+    assertEquals(inspected[0]?.configKey, 'prod');
+    assertEquals(inspected[0]?.driver, 'drizzle');
+    assertEquals(inspected[0]?.physicalTarget, 'postgres://prod.internal:5432/billing');
+    assertEquals(inspected[1]?.configKey, 'dev');
+    assertEquals(inspected[1]?.physicalTarget, 'postgres://dev.internal:5432/sandbox');
+
+    // B5: `db remove dev` binds to positional target `dev`, NOT PrimaryDatabase `prod`.
+    const removeDevArtifact = await cp.deriveCommandArtifact({
+      path: ['db', 'remove'],
+      args: ['dev'],
+      argsDigest: await computeCanonicalArgsDigest(['dev']),
+    });
+    assertEquals(removeDevArtifact.physicalTarget, 'postgres://dev.internal:5432/sandbox');
+
+    // B3 + B4: `db seed` enforces real URL fingerprint and hashes scripts/seed.ts (not seed.ts).
+    const seedArgsDigest = await computeCanonicalArgsDigest(['--db', 'prod']);
+    const seedArt1 = await cp.deriveCommandArtifact({
+      path: ['db', 'seed'],
+      args: ['--db', 'prod'],
+      argsDigest: seedArgsDigest,
+    });
+    assertEquals(seedArt1.physicalTarget, 'postgres://prod.internal:5432/billing');
+    assertEquals(seedArt1.enforcedArgs, [
+      '--expected-target',
+      'postgres://prod.internal:5432/billing',
+    ]);
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'scripts', 'seed.ts'),
+      'console.log("seed-v2");\n',
+    );
+    const seedArt2 = await cp.deriveCommandArtifact({
+      path: ['db', 'seed'],
+      args: ['--db', 'prod'],
+      argsDigest: seedArgsDigest,
+    });
+    assert(seedArt1.artifactHash !== seedArt2.artifactHash);
+
+    // B4: `db generate` defaults to space `app` (NOT alphabetically first `alpha`) and respects `--space`.
+    const genDefault1 = await cp.deriveCommandArtifact({
+      path: ['db', 'generate'],
+      args: [],
+      argsDigest: await computeCanonicalArgsDigest([]),
+    });
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'spaces', 'alpha', 'schema.ts'),
+      'export const alpha = 2;\n',
+    );
+    const genDefault2 = await cp.deriveCommandArtifact({
+      path: ['db', 'generate'],
+      args: [],
+      argsDigest: await computeCanonicalArgsDigest([]),
+    });
+    assertEquals(genDefault1.artifactHash, genDefault2.artifactHash);
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'spaces', 'app', 'schema.ts'),
+      'export const app = 2;\n',
+    );
+    const genDefault3 = await cp.deriveCommandArtifact({
+      path: ['db', 'generate'],
+      args: [],
+      argsDigest: await computeCanonicalArgsDigest([]),
+    });
+    assert(genDefault1.artifactHash !== genDefault3.artifactHash);
+
+    // B4: `db adopt` hashes legacy *.prisma files under database/<engine>/schema/.
+    const adoptArgsDigest = await computeCanonicalArgsDigest([]);
+    const adopt1 = await cp.deriveCommandArtifact({
+      path: ['db', 'adopt'],
+      args: [],
+      argsDigest: adoptArgsDigest,
+    });
+    await Deno.writeTextFile(
+      join(root, 'database', 'postgres', 'schema', 'app.prisma'),
+      'model User { id String @id\n email String }\n',
+    );
+    const adopt2 = await cp.deriveCommandArtifact({
+      path: ['db', 'adopt'],
+      args: [],
+      argsDigest: adoptArgsDigest,
+    });
+    assert(adopt1.artifactHash !== adopt2.artifactHash);
+
+    // Symlink inside migrations/.../migration.sql MUST be rejected by exportDdl.
+    const outsideSecret = join(root, 'outside.sql');
+    await Deno.writeTextFile(outsideSecret, 'SECRET_DATA');
+    await Deno.symlink(
+      outsideSecret,
+      join(root, 'database', 'postgres', 'spaces', 'app', 'migrations', '0001', 'migration.sql'),
+    );
+    const boundary = new DbPolicyBoundary({
+      approvalSecret: TEST_SECRET,
+      approvalEnvironment: 'staging',
+      projectRoot: root,
+      controlPlane: cp,
+    });
+    const flows = createDbFlows({ controlPlane: cp, boundary });
+    const symlinkExport = await flows.db_export_ddl({ target: 'prod', space: 'app' });
+    assertFalse(symlinkExport.ok);
+    assertEquals(symlinkExport.error.code, 'untrusted_path_override');
+
+    // B1 + B5 + error wrapping on execute_command.
+    const execFlow = createExecuteCommandFlow(
+      {
+        identity: { mode: 'host', version: '0.0.12', command: ['netscript'] },
+        execute: () => Promise.reject(new Error('should not execute')),
+      },
+      DEFAULT_COMMAND_POLICY,
+      {
+        boundary: new DbPolicyBoundary({
+          approvalSecret: TEST_SECRET,
+          approvalEnvironment: 'staging',
+          projectRoot: root,
+          controlPlane: makeFakeControlPlane(root, {
+            deriveCommandArtifact: () =>
+              Promise.reject(new Error('boom postgres://u:LEAKED_ERR@db.internal/app')),
+          }),
+        }),
+      },
+    );
+    const conflictTarget = await execFlow({
+      command: 'db plan',
+      args: ['--db', 'dev', '--target', 'prod'],
+    });
+    assertFalse(conflictTarget.ok);
+    assertEquals(conflictTarget.error.code, 'untrusted_target_override');
+
+    const aspireModeDenied = await execFlow({
+      command: 'db migrate',
+      args: ['--mode', 'aspire'],
+    });
+    assertFalse(aspireModeDenied.ok);
+    assertEquals(aspireModeDenied.error.code, 'untrusted_target_override');
+
+    const dummyApproval = await signCommandApproval({
+      principal: 'ops@example.com',
+      physicalTarget: 'postgres://db.internal:5432/app',
+      environment: 'staging',
+      command: 'db migrate',
+      argsDigest: await computeCanonicalArgsDigest([]),
+      artifactKind: 'planHash',
+      artifactHash: 'a'.repeat(64),
+      expiresAt: futureIso(),
+      nonce: 'nonce_err_wrap_01',
+    }, TEST_SECRET);
+    const wrappedErr = await execFlow({ command: 'db migrate', args: [], approval: dummyApproval });
+    assertFalse(wrappedErr.ok);
+    assertEquals(wrappedErr.error.code, 'db_control_plane_error');
+    assertFalse(wrappedErr.error.message.includes('LEAKED_ERR'));
+
+    // B6: Complete diagnostic secret scrubbing + SQL label hardening + bare CR visibility.
+    const b6 = sanitizeDbDiagnostics(
+      [
+        'DETAIL: Key (lower(email))=(alice@example.com) already exists.',
+        'DETAIL: Key (note)=(foo)bar_tail) already exists.',
+        'DETAIL: Failing row contains (1, a)b, secret_row_val).',
+        'postgres://app:pa/ss@db:5432/mydb',
+        'postgres://alice:P@ssw0rd@host:5432/db',
+        'PGPASSWORD=sec1 DB_PASSWORD=sec2 TURSO_AUTH_TOKEN=sec3',
+        "ConnectionStrings__main__Password=sec4 Password='my sec5'",
+        '{"password":"sec6","authToken":"sec7"}',
+        'password: sec8',
+      ].join('\n'),
+    );
+    for (
+      const leak of [
+        'alice@example.com',
+        'bar_tail',
+        'secret_row_val',
+        'pa/ss',
+        'P@ssw0rd',
+        'ssw0rd',
+        'sec1',
+        'sec2',
+        'sec3',
+        'sec4',
+        'sec5',
+        'sec6',
+        'sec7',
+        'sec8',
+      ]
+    ) {
+      assertFalse(b6.includes(leak), `Sanitizer leaked "${leak}" in:\n${b6}`);
+    }
+
+    // Reviewable artifact preserves Drizzle password column definitions and exposes bare CR visibly.
+    const schemaReview = sanitizeReviewableArtifact(
+      "export const u = pgTable('u', { password: text('password').notNull() });\r\n// ok\rDROP TABLE u;",
+    );
+    assertStringIncludes(schemaReview, "password: text('password').notNull()");
+    assertStringIncludes(schemaReview, '// ok\\rDROP TABLE u;');
+    assertFalse(schemaReview.includes('\r'));
+
+    // SQL label hardening: backslash quotes, multi-tuple VALUES, MySQL LIMIT offset,count, hex literals.
+    const hardSql = sanitizeSqlForLabel(
+      `INSERT INTO "t" ("a", "b") VALUES ('O\\'Reilly', 10), ('Bob', 20)`,
+    );
+    assertFalse(hardSql.includes('Reilly'));
+    assertFalse(hardSql.includes('10'));
+    assertFalse(hardSql.includes('20'));
+    assertEquals(
+      sanitizeSqlForLabel(`SELECT * FROM "t" WHERE h = 0xDEADBEEF AND b = X'4142' LIMIT 10, 25`),
+      `SELECT * FROM "t" WHERE h = ? AND b = ? LIMIT ?, ?`,
+    );
+  } finally {
+    if (prevProdConn === undefined) Deno.env.delete('ConnectionStrings__prod');
+    else Deno.env.set('ConnectionStrings__prod', prevProdConn);
+    if (prevDevConn === undefined) Deno.env.delete('ConnectionStrings__dev');
+    else Deno.env.set('ConnectionStrings__dev', prevDevConn);
     await Deno.remove(root, { recursive: true });
   }
 });

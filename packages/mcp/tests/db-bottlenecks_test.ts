@@ -234,3 +234,33 @@ Deno.test('analyze_db_bottlenecks ingests OTel meter samples (converting s -> ms
 
   validateSchema(TOOL_OUTPUT_SCHEMAS.analyze_db_bottlenecks, val);
 });
+
+Deno.test('summarizeDbRuntimeMetrics handles 200k samples stack-safely and pool exhaustion omits absent metrics', async () => {
+  const emptySpans = new FakeTelemetryQuery();
+  const largeSamples = Array.from({ length: 200_000 }, (_, i) => ({
+    name: 'db.client.connection.count',
+    value: i + 1,
+    unit: '1' as const,
+    service: 'api',
+  }));
+  const waitOnlySamples = [
+    ...largeSamples,
+    { name: 'db.client.connection.wait_time', value: 0.08, unit: 's' as const, service: 'api' },
+  ];
+  const flow = createAnalyzeDbBottlenecksFlow(emptySpans, () => 10_000, {
+    getDbMetrics: () => Promise.resolve(waitOnlySamples),
+  });
+  const res = await flow({ service: 'api', sinceUnixMs: 0 });
+  assert(res.ok);
+  const val = res.value as {
+    metrics: { poolConnectionsMax: number; poolWaitMsP95: number };
+    recommendations: Array<{ kind: string; summary: string }>;
+  };
+  assertEquals(val.metrics.poolConnectionsMax, 200_000);
+  assertEquals(val.metrics.poolWaitMsP95, 80);
+  const poolRec = val.recommendations.find((r) => r.kind === 'pool_exhaustion');
+  assert(poolRec !== undefined);
+  assertStringIncludes(poolRec.summary, 'wait_time p95=80 ms');
+  assertFalse(poolRec.summary.includes('pending max=0'));
+  assertFalse(poolRec.summary.includes('use_time p95=0'));
+});

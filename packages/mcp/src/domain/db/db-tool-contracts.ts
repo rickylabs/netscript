@@ -164,7 +164,7 @@ export const DB_TOOL_OUTPUT_SHAPES: Readonly<Record<GovernedDbToolName, JsonSche
     spaceIds: { type: 'array', maxItems: 64, items: stringProperty },
     migrations: {
       type: 'array',
-      maxItems: 100,
+      maxItems: 500,
       items: objectSchema({
         spaceId: stringProperty,
         id: stringProperty,
@@ -241,7 +241,7 @@ export const DB_TOOL_OUTPUT_SHAPES: Readonly<Record<GovernedDbToolName, JsonSche
     destinationDir: stringProperty,
     stagedDiffHash: hex64Property,
     fileCount: { type: 'integer', minimum: 0 },
-    files: { type: 'array', maxItems: 100, items: stringProperty },
+    files: { type: 'array', maxItems: 500, items: stringProperty },
     diff: UNTRUSTED_DB_TEXT_SCHEMA,
     totalBytes: { type: 'integer', minimum: 0 },
     nextCursor: cursorProperty,

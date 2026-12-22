@@ -7,7 +7,7 @@ import type {
   DbSpaceSummary,
   DbTargetSummary,
 } from '../../ports/db-control-plane-port.ts';
-import { assertValidSpaceId } from './confined-pull-stager.ts';
+import { assertValidSpaceId, ConfinedPullError } from './confined-pull-stager.ts';
 
 interface RawAppsettings {
   readonly NetScript?: {
@@ -41,6 +41,95 @@ async function pathExists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function readConfinedFileText(
+  realRoot: string,
+  filePath: string,
+): Promise<string | undefined> {
+  const normalizedRoot = realRoot.endsWith('/') ? realRoot : `${realRoot}/`;
+  let stat: Deno.FileInfo;
+  try {
+    stat = await Deno.lstat(filePath);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return undefined;
+    throw error;
+  }
+  if (stat.isSymlink) {
+    throw new ConfinedPullError(
+      'untrusted_path_override',
+      `Refused symlink file during database DDL export: "${filePath}".`,
+    );
+  }
+  const realFile = await Deno.realPath(filePath);
+  if (!realFile.startsWith(normalizedRoot)) {
+    throw new ConfinedPullError(
+      'untrusted_path_override',
+      'Database DDL file escapes confined project root.',
+    );
+  }
+  return await Deno.readTextFile(realFile);
+}
+
+/** Normalize a target key to its Drizzle environment variable name (`<KEY>_URI`). */
+export function drizzleTargetEnvKey(configKey: string): string {
+  const normalized = configKey
+    .replace(/[^a-z0-9]+/gi, '_')
+    .replace(/^_+|_+$/g, '')
+    .toUpperCase();
+  return `${normalized || 'MAIN'}_URI`;
+}
+
+/** Resolve the connecting database URL from environment variables without echoing secrets. */
+export function resolveTargetConnectionUrlFromEnv(
+  configKey: string,
+  env: Readonly<Record<string, string | undefined>> = Deno.env.toObject(),
+): string | undefined {
+  return env[`ConnectionStrings__${configKey}`] ??
+    env[drizzleTargetEnvKey(configKey)] ??
+    env.DATABASE_URL;
+}
+
+/** Derive the exact credential-free physical target fingerprint enforced by CLI control-plane checks. */
+export function computePhysicalTargetFingerprint(
+  engine: string,
+  connectionUrl?: string,
+  fallbackTarget = 'main',
+): string {
+  const normEngine = engine.toLowerCase();
+  const trimmed = connectionUrl?.trim();
+  if (!trimmed) return `${normEngine}://${fallbackTarget}`;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const scheme = parsed.protocol.replace(/:$/, '').toLowerCase();
+      const host = parsed.hostname.toLowerCase();
+      const port = parsed.port ? `:${parsed.port}` : '';
+      const path = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : '';
+      return `${scheme}://${host}${port}${path}`;
+    } catch {
+      return `${normEngine}://${fallbackTarget}`;
+    }
+  }
+  if (trimmed.includes('=') && trimmed.includes(';')) {
+    const fields = new Map<string, string>();
+    for (const part of trimmed.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim().toLowerCase();
+      const value = part.slice(eq + 1).trim();
+      if (key && value) fields.set(key, value);
+    }
+    const rawHost = fields.get('host') ?? fields.get('server') ?? fields.get('data source') ??
+      fallbackTarget;
+    const hostParts = rawHost.split(',');
+    const host = (hostParts[0] ?? fallbackTarget).toLowerCase();
+    const port = fields.get('port') ?? hostParts[1]?.trim();
+    const database = fields.get('database') ?? fields.get('initial catalog') ?? fallbackTarget;
+    return `${normEngine}://${host}${port ? `:${port}` : ''}/${database}`;
+  }
+  const stripped = trimmed.replace(/^file:/, '');
+  return `${normEngine}://${stripped}`;
 }
 
 /** Extract the final JSON object from CLI stdout/stderr output. */
@@ -85,6 +174,76 @@ export function extractOptionValue(
   return undefined;
 }
 
+const VALUE_TAKING_DB_FLAGS = new Set([
+  '--db',
+  '--target',
+  '--project-root',
+  '--mode',
+  '--space',
+  '--name',
+  '--database-driver',
+  '--stage-dir',
+  '--stage-id',
+  '--tool',
+  '--plugin',
+  '--dialect',
+  '--emission',
+  '--include-plugin-space',
+  '--expected-digest',
+  '--expected-target',
+]);
+
+function extractFirstPositionalArg(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === '--') return args[i + 1];
+    if (token.startsWith('-')) {
+      if (!token.includes('=') && VALUE_TAKING_DB_FLAGS.has(token)) {
+        i += 1;
+      }
+      continue;
+    }
+    return token;
+  }
+  return undefined;
+}
+
+/**
+ * Extract a consistent target argument from CLI flags (refusing conflicting `--db`/`--target`)
+ * or positional arguments for `db remove <configKey>` and `db add <engine> [--name <key>]`.
+ */
+export function extractCommandTargetArg(
+  cmd: string,
+  args: readonly string[],
+): string | undefined {
+  const seen = new Set<string>();
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === '--db' || token === '--target') {
+      const next = args[i + 1];
+      if (next !== undefined) seen.add(next);
+      i += 1;
+    } else if (token.startsWith('--db=')) {
+      seen.add(token.slice('--db='.length));
+    } else if (token.startsWith('--target=')) {
+      seen.add(token.slice('--target='.length));
+    }
+  }
+  if (seen.size > 1) {
+    throw new ConfinedPullError(
+      'untrusted_target_override',
+      'Conflicting --db / --target flags are forbidden.',
+    );
+  }
+  const flagTarget = [...seen][0];
+  if (flagTarget) return flagTarget;
+  if (cmd === 'db remove') return extractFirstPositionalArg(args);
+  if (cmd === 'db add') {
+    return extractOptionValue(args, ['--name']) ?? extractFirstPositionalArg(args);
+  }
+  return undefined;
+}
+
 async function readSpaceInventory(spacesRoot: string): Promise<readonly DbSpaceSummary[]> {
   if (!(await pathExists(spacesRoot))) return [];
   const names: string[] = [];
@@ -120,27 +279,37 @@ async function readSpaceInventory(spacesRoot: string): Promise<readonly DbSpaceS
 export async function inspectWorkspaceSpaces(
   root: string,
   target?: string,
+  env: Readonly<Record<string, string | undefined>> = Deno.env.toObject(),
 ): Promise<readonly DbTargetSummary[]> {
   const rawSettings = await readTextIfExists(join(root, 'appsettings.json'));
   const parsed = rawSettings ? (JSON.parse(rawSettings) as RawAppsettings) : {};
   const databases = parsed.NetScript?.Databases ?? {};
+  const primaryKey = parsed.NetScript?.PrimaryDatabase;
   const entries = Object.entries(databases);
   const filtered = target
     ? entries.filter(([key, value]) => key === target || value?.Name === target)
-    : entries;
+    : entries.sort(([a], [b]) => {
+      if (a === primaryKey && b !== primaryKey) return -1;
+      if (b === primaryKey && a !== primaryKey) return 1;
+      return 0;
+    });
 
   const results: DbTargetSummary[] = [];
   for (const [configKey, cfg] of filtered) {
     const engine = (cfg?.Engine ?? 'postgres').toLowerCase();
-    const driver = (cfg?.Driver ?? 'prisma').toLowerCase();
+    const hasDrizzleConfig = await pathExists(join(root, 'database', engine, 'drizzle.config.ts'));
+    const driver = cfg?.Driver
+      ? cfg.Driver.toLowerCase()
+      : (hasDrizzleConfig ? 'drizzle' : 'prisma');
     const spacesRoot = join(root, 'database', engine, 'spaces');
     const spaces = await readSpaceInventory(spacesRoot);
+    const connectionUrl = resolveTargetConnectionUrlFromEnv(configKey, env);
     results.push({
       configKey,
       name: cfg?.Name ?? configKey,
       driver,
       engine,
-      physicalTarget: `${engine}://${configKey}`,
+      physicalTarget: computePhysicalTargetFingerprint(engine, connectionUrl, configKey),
       roleScoped: cfg?.RoleScoped === true,
       spaces,
     });
@@ -148,18 +317,22 @@ export async function inspectWorkspaceSpaces(
   return results;
 }
 
-/** Resolve one target summary, falling back to default Drizzle metadata when absent. */
+/** Resolve one target summary honoring `PrimaryDatabase` and live env target fingerprints. */
 export async function resolveWorkspaceTargetSummary(
   root: string,
   requestedTarget?: string,
+  env: Readonly<Record<string, string | undefined>> = Deno.env.toObject(),
 ): Promise<DbTargetSummary> {
-  const targets = await inspectWorkspaceSpaces(root, requestedTarget);
-  return targets[0] ?? {
-    configKey: requestedTarget ?? 'main',
-    name: requestedTarget ?? 'main',
+  const targets = await inspectWorkspaceSpaces(root, requestedTarget, env);
+  if (targets[0]) return targets[0];
+  const fallbackKey = requestedTarget ?? 'main';
+  const connectionUrl = resolveTargetConnectionUrlFromEnv(fallbackKey, env);
+  return {
+    configKey: fallbackKey,
+    name: fallbackKey,
     driver: 'drizzle',
     engine: 'postgres',
-    physicalTarget: `postgres://${requestedTarget ?? 'main'}`,
+    physicalTarget: computePhysicalTargetFingerprint('postgres', connectionUrl, fallbackKey),
     roleScoped: false,
     spaces: [],
   };
@@ -170,8 +343,9 @@ export async function exportWorkspaceDdl(
   root: string,
   input?: { readonly target?: string; readonly space?: string },
 ): Promise<DbExportDdlSnapshot> {
-  const summary = await resolveWorkspaceTargetSummary(root, input?.target);
-  const spacesRoot = join(root, 'database', summary.engine, 'spaces');
+  const realRoot = await Deno.realPath(resolve(root));
+  const summary = await resolveWorkspaceTargetSummary(realRoot, input?.target);
+  const spacesRoot = join(realRoot, 'database', summary.engine, 'spaces');
   const selectedSpaces = input?.space
     ? [assertValidSpaceId(input.space)]
     : summary.spaces.map((s) => s.id);
@@ -180,14 +354,25 @@ export async function exportWorkspaceDdl(
   for (const spaceId of selectedSpaces) {
     const migDir = join(spacesRoot, spaceId, 'migrations');
     if (!(await pathExists(migDir))) continue;
+    const migDirInfo = await Deno.lstat(migDir);
+    if (migDirInfo.isSymlink) {
+      throw new ConfinedPullError(
+        'untrusted_path_override',
+        'Refused symlink migrations directory.',
+      );
+    }
     const migNames: string[] = [];
     for await (const entry of Deno.readDir(migDir)) {
-      if (entry.isDirectory) migNames.push(entry.name);
+      const entryInfo = await Deno.lstat(join(migDir, entry.name));
+      if (entryInfo.isSymlink) {
+        throw new ConfinedPullError('untrusted_path_override', 'Refused symlink migration entry.');
+      }
+      if (entryInfo.isDirectory) migNames.push(entry.name);
     }
     migNames.sort((a, b) => a.localeCompare(b));
     let hadSql = false;
     for (const migId of migNames) {
-      const sql = await readTextIfExists(join(migDir, migId, 'migration.sql'));
+      const sql = await readConfinedFileText(realRoot, join(migDir, migId, 'migration.sql'));
       if (sql === undefined) continue;
       hadSql = true;
       blocks.push(`-- space: ${spaceId} | migration: ${migId}\n${sql.trim()}`);
@@ -202,6 +387,20 @@ export async function exportWorkspaceDdl(
     ddlHash: await sha256Hex(ddlText),
     ddlText,
   };
+}
+
+async function hashPrismaSchemaFiles(schemaDir: string): Promise<string> {
+  if (!(await pathExists(schemaDir))) return await sha256Hex('[]');
+  const names: string[] = [];
+  for await (const entry of Deno.readDir(schemaDir)) {
+    if (entry.isFile && entry.name.endsWith('.prisma')) names.push(entry.name);
+  }
+  names.sort((a, b) => a.localeCompare(b));
+  const pairs: Array<readonly [string, string]> = [];
+  for (const name of names) {
+    pairs.push([name, (await readTextIfExists(join(schemaDir, name))) ?? '']);
+  }
+  return await sha256Hex(JSON.stringify(pairs));
 }
 
 /** Compute server-derived `commandArgsHash` context for non-plan, non-pull `confirm` verbs. */
@@ -219,16 +418,27 @@ export async function deriveWorkspaceCommandArgsArtifact(
     );
   } else if (cmd === 'db seed') {
     extraDigests.push(
+      await sha256Hex((await readTextIfExists(join(root, 'appsettings.json'))) ?? ''),
       await sha256Hex(
-        (await readTextIfExists(join(root, 'database', summary.engine, 'seed.ts'))) ?? '',
+        (await readTextIfExists(join(root, 'database', summary.engine, 'scripts', 'seed.ts'))) ??
+          '',
       ),
     );
+  } else if (cmd === 'db adopt') {
+    extraDigests.push(
+      await sha256Hex((await readTextIfExists(join(root, 'appsettings.json'))) ?? ''),
+      await hashPrismaSchemaFiles(join(root, 'database', summary.engine, 'schema')),
+    );
   } else if (cmd === 'db dto-emit') {
-    for (const space of summary.spaces) {
+    const requestedSpace = extractOptionValue(args, ['--space']);
+    const spaceIds = requestedSpace
+      ? [assertValidSpaceId(requestedSpace)]
+      : summary.spaces.map((s) => s.id);
+    for (const spaceId of spaceIds) {
       extraDigests.push(
         await sha256Hex(
           (await readTextIfExists(
-            join(root, 'database', summary.engine, 'spaces', space.id, 'schema.ts'),
+            join(root, 'database', summary.engine, 'spaces', spaceId, 'schema.ts'),
           )) ?? '',
         ),
       );

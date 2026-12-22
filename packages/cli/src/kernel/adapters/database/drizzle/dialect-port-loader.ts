@@ -22,6 +22,7 @@ export interface OpenDialectMigrationPortOptions {
   readonly tursoMode?: 'Local' | 'Sync' | 'External';
   readonly syncUrl?: string;
   readonly authToken?: string;
+  readonly readOnly?: boolean;
 }
 
 /** Normalize a connection string through the target engine's canonical normalizer. */
@@ -62,6 +63,27 @@ export async function normalizeConnectionForEngine(
   }
 }
 
+/** Apply database-level read-only session posture where supported by the connection URL. */
+export function applyReadOnlyConnectionPosture(
+  engine: DbEngine,
+  normalizedUrl: string,
+): string {
+  if (engine !== 'postgres') return normalizedUrl;
+  try {
+    const parsed = new URL(normalizedUrl);
+    const existing = parsed.searchParams.get('options') ?? '';
+    if (!existing.includes('default_transaction_read_only')) {
+      const next = existing.trim().length > 0
+        ? `${existing.trim()} -c default_transaction_read_only=on`
+        : '-c default_transaction_read_only=on';
+      parsed.searchParams.set('options', next);
+    }
+    return parsed.toString();
+  } catch {
+    return normalizedUrl;
+  }
+}
+
 /** Lazily construct an `AsyncDisposable` `MigrationPort` for the requested engine. */
 export async function createMigrationPortForEngine(
   options: OpenDialectMigrationPortOptions,
@@ -87,6 +109,7 @@ export async function createMigrationPortForEngine(
         target: options.target,
         connection,
         spaces: options.spaces,
+        ...(options.readOnly ? { readOnly: true } : {}),
         ...(options.matchesCatalog ? { matchesCatalog: options.matchesCatalog } : {}),
       });
     }
@@ -109,6 +132,7 @@ export async function createMigrationPortForEngine(
         target: options.target,
         connection,
         spaces: options.spaces,
+        ...(options.readOnly ? { readOnly: true } : {}),
         ...(options.matchesCatalog ? { matchesCatalog: options.matchesCatalog } : {}),
       });
     }

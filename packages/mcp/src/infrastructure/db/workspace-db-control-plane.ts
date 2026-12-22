@@ -23,6 +23,7 @@ import { assertValidSpaceId, ConfinedPullStager } from './confined-pull-stager.t
 import {
   deriveWorkspaceCommandArgsArtifact,
   exportWorkspaceDdl,
+  extractCommandTargetArg,
   extractOptionValue,
   inspectWorkspaceSpaces,
   parseJsonObjectFromOutput,
@@ -201,12 +202,13 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
 
   async prepareGenerate(input: {
     readonly target?: string;
+    readonly space?: string;
     readonly name?: string;
     readonly argsDigest: string;
   }): Promise<DbCommandArtifactContext> {
     const root = await this.#realRoot();
     const summary = await resolveWorkspaceTargetSummary(root, input.target);
-    const spaceId = summary.spaces[0]?.id ?? 'app';
+    const spaceId = assertValidSpaceId(input.space ?? 'app');
     const spaceDir = join(root, 'database', summary.engine, 'spaces', spaceId);
     const schemaSrc = (await readTextIfExists(join(spaceDir, 'schema.ts'))) ?? '';
     const migSrc = (await readTextIfExists(join(spaceDir, 'migrations.generated.ts'))) ?? '';
@@ -379,7 +381,7 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
   }): Promise<DbCommandArtifactContext> {
     const root = await this.#realRoot();
     const cmd = input.path.join(' ');
-    const targetArg = extractOptionValue(input.args, ['--db', '--target']);
+    const targetArg = extractCommandTargetArg(cmd, input.args);
     const summary = await resolveWorkspaceTargetSummary(root, targetArg);
 
     if (cmd === 'db migrate' || cmd === 'db deploy') {
@@ -419,6 +421,7 @@ export class WorkspaceDbControlPlane implements DbControlPlanePort {
     if (cmd === 'db generate') {
       return await this.prepareGenerate({
         target: targetArg,
+        space: extractOptionValue(input.args, ['--space']),
         name: extractOptionValue(input.args, ['--name']),
         argsDigest: input.argsDigest,
       });
