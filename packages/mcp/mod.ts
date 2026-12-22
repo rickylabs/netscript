@@ -74,12 +74,94 @@ export type {
 export { decideCommand, DEFAULT_COMMAND_POLICY } from './src/domain/command-policy.ts';
 export type {
   CommandPolicy,
+  CommandPolicyArgMatcher,
   CommandPolicyDecision,
   CommandPolicyRule,
+  CommandPolicyTier,
 } from './src/domain/command-policy.ts';
 export { createDoctorFlow } from './src/application/flows/doctor-flow.ts';
 export { createListCommandsFlow } from './src/application/flows/list-commands-flow.ts';
 export { createExecuteCommandFlow } from './src/application/flows/execute-command-flow.ts';
+export type { ExecuteCommandFlowOptions } from './src/application/flows/execute-command-flow.ts';
+export {
+  canonicalizeApprovalBinding,
+  computeCanonicalArgsDigest,
+  MemoryApprovalNonceStore,
+  sha256Hex,
+  signCommandApproval,
+  verifyCommandApproval,
+} from './src/domain/db/command-approval.ts';
+export type {
+  ApprovalFailureCode,
+  ApprovalVerificationResult,
+  CommandApprovalArtifactKind,
+  CommandApprovalBinding,
+  CommandApprovalNonceStore,
+  SignedCommandApproval,
+  VerifyCommandApprovalInput,
+} from './src/domain/db/command-approval.ts';
+export {
+  sanitizeDbDiagnostics,
+  sanitizeReviewableArtifact,
+  sanitizeSqlForLabel,
+  truncateSanitizedTail,
+  UNTRUSTED_DB_DATA_END,
+  UNTRUSTED_DB_DATA_START,
+  wrapUntrustedDbData,
+} from './src/domain/db/db-sanitization.ts';
+export type { SanitizedTailResult, UntrustedDbText } from './src/domain/db/db-sanitization.ts';
+export {
+  SIGNED_COMMAND_APPROVAL_SCHEMA,
+  UNTRUSTED_DB_TEXT_SCHEMA,
+} from './src/domain/db/db-tool-contracts.ts';
+export type { GovernedDbToolName } from './src/domain/db/db-tool-contracts.ts';
+export type {
+  DbCheckSnapshot,
+  DbCommandArtifactContext,
+  DbControlPlanePort,
+  DbExportDdlSnapshot,
+  DbGenerateResult,
+  DbMigrateResult,
+  DbPlannedMigrationSummary,
+  DbPlanSnapshot,
+  DbPullInstallResult,
+  DbPullStageSnapshot,
+  DbSpaceSummary,
+  DbTargetSummary,
+} from './src/ports/db-control-plane-port.ts';
+export type {
+  DbMetricInstrumentName,
+  DbMetricsQuery,
+  DbMetricsSnapshotPort,
+  DbRuntimeMetricSample,
+} from './src/ports/db-metrics-snapshot-port.ts';
+export {
+  DbPolicyBoundary,
+  parseSignedApprovalInput,
+} from './src/application/db/db-policy-boundary.ts';
+export type {
+  DbPolicyBoundaryOptions,
+  PolicyAuthorizationResult,
+  VerifiedApprovalAudit,
+} from './src/application/db/db-policy-boundary.ts';
+export {
+  DB_REVIEW_PAGE_BYTES,
+  paginateUntrustedDbText,
+} from './src/application/db/db-read-flows.ts';
+export type { PagedUntrustedDbText } from './src/application/db/db-read-flows.ts';
+export { createDbFlows } from './src/application/db/db-flows.ts';
+export type { DbFlowsOptions } from './src/application/db/db-flows.ts';
+export {
+  assertSafeRelativeFilePath,
+  assertValidSpaceId,
+  assertValidStageId,
+  ConfinedPullError,
+  ConfinedPullStager,
+  SPACE_ID_PATTERN,
+  STAGE_ID_PATTERN,
+} from './src/infrastructure/db/confined-pull-stager.ts';
+export { WorkspaceDbControlPlane } from './src/infrastructure/db/workspace-db-control-plane.ts';
+export type { WorkspaceDbControlPlaneOptions } from './src/infrastructure/db/workspace-db-control-plane.ts';
 export {
   StaticCommandCatalog,
   UNWIRED_COMMAND_DESCRIPTOR,
@@ -87,7 +169,9 @@ export {
 export {
   DEFAULT_CLI_COMMAND,
   DEFAULT_COMMAND_TIMEOUT_MS,
+  DEFAULT_MAX_CAPTURE_BYTES,
   DEFAULT_OUTPUT_TAIL_BYTES,
+  DEFAULT_STRIPPED_ENV_KEYS,
   SpawnCommandExecutor,
 } from './src/infrastructure/spawn-command-executor.ts';
 export type { SpawnCommandExecutorOptions } from './src/infrastructure/spawn-command-executor.ts';

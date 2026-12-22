@@ -118,14 +118,15 @@ export function truncateSanitizedTail(raw: string, maxBytes: number): SanitizedT
 
   const prefix = '[truncated] ';
   const prefixBytes = encoder.encode(prefix).length;
-  const sliceBudget = Math.max(16, budget - prefixBytes);
-  let start = bytes.length - sliceBudget;
+  const sliceBudget = Math.max(1, budget - prefixBytes);
+  let start = Math.max(0, bytes.length - sliceBudget);
   while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) {
     start += 1;
   }
   const tail = decoder.decode(bytes.subarray(start));
   const boundaryMatch = tail.match(/^[^\s]+[\s]+/);
-  const cleanTail = boundaryMatch ? tail.slice(boundaryMatch[0].length) : tail;
+  const afterBoundary = boundaryMatch ? tail.slice(boundaryMatch[0].length) : '';
+  const cleanTail = afterBoundary.trim().length > 0 ? afterBoundary : tail;
   return {
     text: `${prefix}${cleanTail}`,
     truncated: true,

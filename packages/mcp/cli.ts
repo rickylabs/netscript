@@ -61,6 +61,15 @@ import type { AspirePsDashboardPort } from './src/domain/telemetry-endpoint.ts';
 import { FreshUiRegistryCatalog } from './src/infrastructure/fresh-ui-registry-catalog.ts';
 import { createUiRegistryFlows } from './src/application/registry/ui-registry-flows.ts';
 import type { UiRegistryCatalogPort } from './src/ports/ui-registry-catalog-port.ts';
+import {
+  type CommandApprovalNonceStore,
+  MemoryApprovalNonceStore,
+} from './src/domain/db/command-approval.ts';
+import type { DbControlPlanePort } from './src/ports/db-control-plane-port.ts';
+import type { DbMetricsSnapshotPort } from './src/ports/db-metrics-snapshot-port.ts';
+import { DbPolicyBoundary } from './src/application/db/db-policy-boundary.ts';
+import { createDbFlows } from './src/application/db/db-flows.ts';
+import { WorkspaceDbControlPlane } from './src/infrastructure/db/workspace-db-control-plane.ts';
 
 export * from './mod.ts';
 
@@ -90,6 +99,18 @@ export interface McpCliOptions {
     ServiceEndpointDirectoryPort;
   /** Override the generated first-party export corpus for embedders and fixtures. */ readonly exportSurfaceCorpus?:
     ExportSurfaceCorpusPort;
+  /** Out-of-band HMAC-SHA256 secret used to verify signed human approvals (`confirm` tier). */
+  readonly approvalSecret?: string;
+  /** Deployment environment bound into approval verification (defaults to `NETSCRIPT_ENV` or `'development'`). */
+  readonly approvalEnvironment?: string;
+  /** Optional principal allowlist; when non-empty, only listed principals may sign approvals. */
+  readonly allowedPrincipals?: readonly string[];
+  /** Optional shared single-use nonce store for replay protection. */
+  readonly nonceStore?: CommandApprovalNonceStore;
+  /** Optional override for the Drizzle database control plane. */
+  readonly dbControlPlane?: DbControlPlanePort;
+  /** Optional runtime database metrics snapshot source for `analyze_db_bottlenecks`. */
+  readonly dbMetrics?: DbMetricsSnapshotPort;
 }
 
 /** Resolve public docs by explicit flag, environment, then an indexable project bundle. */
@@ -155,7 +176,33 @@ export function createMcpCliServer(options: McpCliOptions = {}): McpServer {
   const exportSurfaceFlows = createExportSurfaceFlows(
     options.exportSurfaceCorpus ?? new EmbeddedExportSurfaceCorpus(),
   );
-  const commandExecutor = options.commandExecutor ?? new SpawnCommandExecutor();
+  const commandExecutor = options.commandExecutor ?? new SpawnCommandExecutor({ cwd: projectRoot });
+  const dbControlPlane = options.dbControlPlane ?? new WorkspaceDbControlPlane({
+    projectRoot,
+    cliIdentity: commandExecutor.identity,
+  });
+  const approvalSecret = options.approvalSecret ?? Deno.env.get('NETSCRIPT_MCP_APPROVAL_SECRET');
+  const approvalEnvironment = options.approvalEnvironment ??
+    Deno.env.get('NETSCRIPT_ENV') ?? 'development';
+  const envPrincipals = Deno.env.get('NETSCRIPT_MCP_ALLOWED_PRINCIPALS');
+  const allowedPrincipals = options.allowedPrincipals ??
+    (envPrincipals
+      ? envPrincipals.split(',').map((entry) => entry.trim()).filter(Boolean)
+      : undefined);
+  const nonceStore = options.nonceStore ?? new MemoryApprovalNonceStore();
+  const dbBoundary = new DbPolicyBoundary({
+    policy: options.commandPolicy ?? DEFAULT_COMMAND_POLICY,
+    approvalSecret,
+    approvalEnvironment,
+    allowedPrincipals,
+    nonceStore,
+    projectRoot,
+    controlPlane: dbControlPlane,
+  });
+  const dbFlows = createDbFlows({
+    controlPlane: dbControlPlane,
+    boundary: dbBoundary,
+  });
   return createMcpServer({
     probe,
     environment,
@@ -163,6 +210,23 @@ export function createMcpCliServer(options: McpCliOptions = {}): McpServer {
     flows: {
       ...createUiRegistryFlows(options.uiRegistryCatalog ?? new FreshUiRegistryCatalog()),
       ...createDocsFlows(docsCorpus, docsSelection),
+      db_inspect_spaces: withReceipt(
+        dbFlows.db_inspect_spaces,
+        evidence,
+        'mcp db_inspect_spaces',
+        warnEvidence,
+      ),
+      db_plan: withReceipt(dbFlows.db_plan, evidence, 'mcp db_plan', warnEvidence),
+      db_check: withReceipt(dbFlows.db_check, evidence, 'mcp db_check', warnEvidence),
+      db_export_ddl: withReceipt(
+        dbFlows.db_export_ddl,
+        evidence,
+        'mcp db_export_ddl',
+        warnEvidence,
+      ),
+      db_generate: withReceipt(dbFlows.db_generate, evidence, 'mcp db_generate', warnEvidence),
+      db_migrate: withReceipt(dbFlows.db_migrate, evidence, 'mcp db_migrate', warnEvidence),
+      db_pull: withReceipt(dbFlows.db_pull, evidence, 'mcp db_pull', warnEvidence),
       find_export: withReceipt(
         exportSurfaceFlows.find_export,
         evidence,
@@ -233,6 +297,7 @@ export function createMcpCliServer(options: McpCliOptions = {}): McpServer {
         createExecuteCommandFlow(
           commandExecutor,
           options.commandPolicy ?? DEFAULT_COMMAND_POLICY,
+          { boundary: dbBoundary },
         ),
         evidence,
         'mcp execute_command',
