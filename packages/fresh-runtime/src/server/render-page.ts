@@ -28,8 +28,10 @@ let twoPassSeq = 0;
 function opening(html: string, head: string, direct: boolean): string {
   // Inspect the rendered shell once. A component passed to ctx.render can
   // return either a complete document or just the content for the body.
+  // preact-render-to-string >=6.8.4 already prepends `<!DOCTYPE html>` when
+  // streaming an `<html>` root; preserve it without double-wrapping.
   if (/^<html(?:\s|>)/i.test(html)) html = '<!DOCTYPE html>' + html;
-  else if (direct) {
+  else if (direct && !/^<!DOCTYPE\s+html>\s*<html(?:\s|>)/i.test(html)) {
     return '<!DOCTYPE html><html><head>' + head + '</head><body>' + html + '</body></html>';
   }
   const end = html.indexOf('</head>');

@@ -154,6 +154,15 @@ export async function installJsrConsumer(
   dir: string,
   format: 'source' | 'pack',
 ): Promise<() => Promise<void>> {
+  const rootLock = JSON.parse(await Deno.readTextFile(new URL('../../deno.lock', root)));
+  const lockedNpm = (pkg: string): string => {
+    const id = Object.keys(rootLock.npm ?? {}).find((key) => key.startsWith(pkg + '@'))
+      ?.split('_')[0];
+    if (!id) throw new Error(`Expected ${pkg} in root deno.lock for offline JSR fixture`);
+    return id;
+  };
+  const challenge = lockedNpm('pkce-challenge');
+  const preact = lockedNpm('preact');
   const { name, version, exports, npm, prefix, requests, host, env, registry } =
     await startJsrRegistry(dir, format);
   try {
@@ -165,7 +174,7 @@ export async function installJsrConsumer(
         imports: {
           vite: npm.vite,
           [name + '/vite']: 'jsr:' + name + '@' + version + '/vite',
-          challenge: 'npm:pkce-challenge@5.0.1',
+          challenge: 'npm:' + challenge,
           '@app/': './lib/',
         },
       }),
@@ -184,7 +193,7 @@ export async function installJsrConsumer(
     // The graph must be valid before Vite can reject a server module.
     await Deno.writeTextFile(
       join(dir, 'server-peer.ts'),
-      "import 'npm:preact@11.3.0/compat/server';",
+      `import 'npm:${preact}/compat/server';`,
     );
     await command(dir, [
       'install',
