@@ -22,7 +22,7 @@ Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and cano
   const surface = await resolveWorkspaceSurface(repositoryRoot);
   assertEquals(surface.memberCount, 57);
   assertEquals(Object.keys(surface.catalog).length, expectedCatalogCount);
-  assertEquals(surface.imports['@babel/parser'], 'npm:@babel/parser@7.29.9');
+  assertEquals(surface.imports['@babel/parser'], 'npm:@babel/parser@8.1.9');
   assertEquals(surface.imports['@effect/sql-pg'], 'npm:@effect/sql-pg@4.2.1');
   assertEquals(surface.imports['drizzle-kit'], 'npm:drizzle-kit@1.0.0-rc.6');
   assertEquals(surface.imports['drizzle-orm'], 'npm:drizzle-orm@1.0.0-rc.6');

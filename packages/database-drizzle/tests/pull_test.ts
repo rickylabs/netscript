@@ -13,7 +13,12 @@ Deno.test('pull changes only literal relative module ranges and preserves commen
     "export type { X } from './schema.ts';",
     "export * as nested from './lib/bar';",
     "const x = import( /* ignore './fake' */ './schema');",
+    "const y = import('./schema', { with: {} });",
     "type Ref = import('./lib/bar').X;",
+    "type OptRef = import('./lib/bar', { with: { 'resolution-mode': 'import' } }).X;",
+    "type Mod = typeof import('./schema');",
+    "import { escaped } from './sche\\u006da';",
+    "import ext = require('./schema');",
     'export { text };',
   ].join('\n');
   const files = normalizePull({
@@ -24,7 +29,10 @@ Deno.test('pull changes only literal relative module ranges and preserves commen
   });
   assertEquals(
     files['relations.ts'],
-    source.replaceAll("'./schema'", "'./schema.ts'").replaceAll('./lib/bar', './lib/bar.ts'),
+    source
+      .replaceAll("'./schema'", "'./schema.ts'")
+      .replaceAll("'./sche\\u006da'", "'./sche\\u006da.ts'")
+      .replaceAll('./lib/bar', './lib/bar.ts'),
   );
   assertEquals(files['lib/bar.ts'], "export * from '../schema.ts'");
   assertEquals(files['migration.sql'], '-- ./schema');
@@ -46,10 +54,23 @@ Deno.test('unresolved, escaped and computed imports stop staging', () => {
       "import '.\\\\schema'",
       'import(name)',
       "import('./'+name)",
+      'import(`./schema`)',
+      "type Bad = import('./absent').X;",
+      "type Abs = import('/outside.ts').X;",
       'export +',
     ]
   ) assertThrows(() => normalizePull({ 'schema.ts': '', 'relations.ts': statement }));
   assertThrows(() => normalizePull({ '../escape.ts': '' }));
+  assertThrows(
+    () => normalizePull({ 'schema.ts': '', 'relations.ts': "export * from './absent';" }),
+    TypeError,
+    'Unresolved staged import "./absent" in relations.ts.',
+  );
+  assertThrows(
+    () => normalizePull({ 'schema.ts': '', 'relations.ts': "import '/outside.ts';" }),
+    TypeError,
+    'Absolute module reference "/outside.ts" in relations.ts.',
+  );
 });
 
 Deno.test('a separate consumer checks normalized pull output without network or an import map', async () => {

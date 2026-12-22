@@ -1,5 +1,5 @@
 /** R8 checks declarations, named imports and shell invocations against the two public surfaces. */
-import { parse } from 'npm:@babel/parser@7.29.9';
+import { parse } from 'npm:@babel/parser@8.1.9';
 import { join } from '@std/path';
 import { isNode, LineCounter, parseDocument } from 'jsr:@eemeli/yaml@^2.9.1';
 import { frontMatterLength, readFrontMatter } from '../../../../apps/docs/content/front-matter.ts';
@@ -186,18 +186,31 @@ export async function checkR8Names(
       });
       for (const statement of ast.program.body) {
         if (
-          statement.type !== 'ImportDeclaration' ||
-          !statement.source.value.startsWith('@netscript/')
-        ) continue;
-        for (const spec of statement.specifiers) {
-          if (spec.type !== 'ImportSpecifier') continue;
-          const symbol = spec.imported.type === 'Identifier'
-            ? spec.imported.name
-            : spec.imported.value;
-          const name = statement.source.value + '#' + symbol;
-          const at = line + (spec.loc?.start.line ?? 1);
-          if (!index.has(name)) fail(at, `Unknown export "${name}".`);
-          if (!matter.symbols.includes(name)) fail(at, `Add "${name}" to symbols.`);
+          statement.type === 'ImportDeclaration' &&
+          statement.source.value.startsWith('@netscript/')
+        ) {
+          for (const spec of statement.specifiers) {
+            if (spec.type !== 'ImportSpecifier') continue;
+            const symbol = spec.imported.type === 'Identifier'
+              ? spec.imported.name
+              : spec.imported.value;
+            const name = statement.source.value + '#' + symbol;
+            const at = line + (spec.loc?.start.line ?? 1);
+            if (!index.has(name)) fail(at, `Unknown export "${name}".`);
+            if (!matter.symbols.includes(name)) fail(at, `Add "${name}" to symbols.`);
+          }
+        } else if (
+          statement.type === 'ExportNamedDeclaration' &&
+          statement.source?.value.startsWith('@netscript/')
+        ) {
+          for (const spec of statement.specifiers) {
+            if (spec.type !== 'ExportSpecifier') continue;
+            const symbol = spec.local.type === 'Identifier' ? spec.local.name : spec.local.value;
+            const name = statement.source.value + '#' + symbol;
+            const at = line + (spec.loc?.start.line ?? 1);
+            if (!index.has(name)) fail(at, `Unknown export "${name}".`);
+            if (!matter.symbols.includes(name)) fail(at, `Add "${name}" to symbols.`);
+          }
         }
       }
     } catch (e) {

@@ -240,8 +240,20 @@ Deno.test('refusals redact SDK details, withhold partial files and remove privat
 Deno.test('a schema module cannot request another package or local workspace input', async () => {
   const { runner, calls } = record();
   for (const path of ['../schema', 'node:fs', 'drizzle-orm/other', 'another-package']) {
-    const result = await stage({ ...generate, schema: 'import ' + JSON.stringify(path) }, runner);
-    assertEquals(result, { status: 'error', code: 'staging_failed' });
+    const literal = JSON.stringify(path);
+    for (
+      const schemaSource of [
+        `import ${literal};`,
+        `export * from ${literal};`,
+        `import type { A } from ${literal};`,
+        `type T = import(${literal}).X;`,
+        `const load = () => import(${literal});`,
+        `import ext = require(${literal});`,
+      ]
+    ) {
+      const result = await stage({ ...generate, schema: schemaSource }, runner);
+      assertEquals(result, { status: 'error', code: 'staging_failed' });
+    }
   }
   assertEquals(calls, []);
 });

@@ -134,7 +134,7 @@ try {
   for (const binary of binaries) {
     const args = binary === deno
       ? ['run', '--unstable-kv', '--cached-only', '--frozen', '--allow-all']
-      : ['--experimental-strip-types'];
+      : [];
     const dir = await Deno.makeTempDir({ dir: cwd, prefix: 'w2-consumer-' });
     const consumer = join(dir, 'consumer.ts');
     await Deno.copyFile(join(pkg, 'tests/consumer.ts'), consumer);

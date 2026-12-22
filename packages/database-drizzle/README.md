@@ -47,9 +47,9 @@ const ordered = orderSpaces([billing, accounts]);
 ## Choose an import
 
 Use [the workspace Deno version](https://github.com/rickylabs/netscript/blob/next/.github/toolchain.env)
-or Node 22 or 24 with ESM and TypeScript support. The examples use
-the workspace import map. For Node, resolve the same package exports and enable
-TypeScript stripping when running source files.
+or Node 22.18+ or 24.11+ with ESM support. The examples use the workspace
+import map. Node 22.18+ runs TypeScript source files natively without extra flags;
+resolve the same package exports when running under Node.
 
 | To | Import from | Call |
 | --- | --- | --- |
