@@ -318,6 +318,15 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     },
     {
       workflow: 'e2e-cli.yml',
+      scope: 'jobs.scaffold-runtime-drizzle',
+      group:
+        'e2e-scaffold-runtime-drizzle-v3-${{ github.event.pull_request.number || github.ref }}',
+      classification: 'entity-keyed',
+      cancelInProgress: false,
+      queue: 'max',
+    },
+    {
+      workflow: 'e2e-cli.yml',
       scope: 'jobs.scaffold-runtime-sqlite',
       group: 'e2e-scaffold-runtime-sqlite-v3-${{ github.event.pull_request.number || github.ref }}',
       classification: 'entity-keyed',

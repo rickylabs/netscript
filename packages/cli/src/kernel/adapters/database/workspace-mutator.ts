@@ -20,7 +20,7 @@ import {
 } from '../aspire/apphost-package-dependencies.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { ScaffolderPort, TemplatePort } from '../../ports/template-port.ts';
-import type { DbEngine } from '../../domain/db-engine.ts';
+import type { DatabaseDriver, DbEngine } from '../../domain/db-engine.ts';
 
 /** Appsettings database entry data written after a DB workspace is scaffolded. */
 export interface DatabaseAppsettingsMutation {
@@ -28,6 +28,8 @@ export interface DatabaseAppsettingsMutation {
   readonly configKey: string;
   /** Database engine identifier. */
   readonly engine: DbEngine;
+  /** Database driver family (`prisma` default; `drizzle` for PostgreSQL 18). */
+  readonly driver?: DatabaseDriver;
   /** Aspire resource or SQLite file name for the database. */
   readonly databaseName: string;
 }
@@ -62,6 +64,7 @@ export class DatabaseWorkspaceMutator {
       });
     }
 
+    const isDrizzlePostgres = database.driver === 'drizzle' && database.engine === 'postgres';
     databases[database.configKey] = {
       Enabled: true,
       Engine: toConfigEngine(database.engine),
@@ -69,6 +72,13 @@ export class DatabaseWorkspaceMutator {
       DatabaseName: database.databaseName,
       ...(database.engine === 'sqlite' ? {} : { Persistent: true }),
       ...(database.engine === 'sqlite' ? {} : { DataPath: `.data/${database.configKey}` }),
+      ...(isDrizzlePostgres
+        ? {
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
+          RoleScoped: true,
+        }
+        : {}),
     };
     if (typeof netScript.PrimaryDatabase !== 'string') {
       netScript.PrimaryDatabase = database.configKey;
@@ -77,27 +87,29 @@ export class DatabaseWorkspaceMutator {
       ? netScript.PrimaryDatabase
       : database.configKey;
     const tools = ensureRecord(netScript, 'Tools');
-    const prismaStudio = tools['prisma-studio'];
-    if (prismaStudio === undefined) {
-      tools['prisma-studio'] = {
-        Enabled: true,
-        TaskName: 'db:studio',
-        Database: primaryDatabase,
-        Description: 'Prisma Studio for database management',
-      };
-    } else if (typeof prismaStudio === 'object' && prismaStudio !== null) {
-      const studioRecord = prismaStudio as Record<string, unknown>;
-      if (typeof studioRecord.Database !== 'string') {
-        studioRecord.Database = primaryDatabase;
-      }
-      if (typeof studioRecord.TaskName !== 'string') {
-        studioRecord.TaskName = 'db:studio';
-      }
-      if (typeof studioRecord.Description !== 'string') {
-        studioRecord.Description = 'Prisma Studio for database management';
-      }
-      if (typeof studioRecord.Enabled !== 'boolean') {
-        studioRecord.Enabled = true;
+    if (!isDrizzlePostgres) {
+      const prismaStudio = tools['prisma-studio'];
+      if (prismaStudio === undefined) {
+        tools['prisma-studio'] = {
+          Enabled: true,
+          TaskName: 'db:studio',
+          Database: primaryDatabase,
+          Description: 'Prisma Studio for database management',
+        };
+      } else if (typeof prismaStudio === 'object' && prismaStudio !== null) {
+        const studioRecord = prismaStudio as Record<string, unknown>;
+        if (typeof studioRecord.Database !== 'string') {
+          studioRecord.Database = primaryDatabase;
+        }
+        if (typeof studioRecord.TaskName !== 'string') {
+          studioRecord.TaskName = 'db:studio';
+        }
+        if (typeof studioRecord.Description !== 'string') {
+          studioRecord.Description = 'Prisma Studio for database management';
+        }
+        if (typeof studioRecord.Enabled !== 'boolean') {
+          studioRecord.Enabled = true;
+        }
       }
     }
 

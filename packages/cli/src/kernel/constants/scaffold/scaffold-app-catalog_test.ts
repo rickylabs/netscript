@@ -63,9 +63,10 @@ Deno.test('scaffold runtime npm imports match workspace, Fresh, and SDK catalogs
   }
 });
 
-Deno.test('standalone workspace Zod catalog matches the repository authority', async () => {
+Deno.test('standalone workspace Zod and Drizzle catalog pins match the repository authority', async () => {
   const root = await readConfig(new URL('../../../../../../deno.json', import.meta.url));
 
   assertEquals(root.catalog?.zod, SCAFFOLD_APP_CATALOG.ZOD);
   assertEquals(SCAFFOLD_WORKSPACE_CATALOG.zod, root.catalog?.zod);
+  assertEquals(root.catalog?.['drizzle-orm'], SCAFFOLD_APP_CATALOG.DRIZZLE_ORM);
 });

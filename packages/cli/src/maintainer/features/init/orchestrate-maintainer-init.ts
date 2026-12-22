@@ -2,7 +2,7 @@ import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries
 import type { PreparedInitPreset } from '../../../kernel/application/ui/v2/presets/apply-init-preset.ts';
 import { resolve } from '@std/path';
 
-import type { DbEngineChoice } from '../../../kernel/domain/db-engine.ts';
+import type { DatabaseDriver, DbEngineChoice } from '../../../kernel/domain/db-engine.ts';
 import type { EditorChoice, InitResult } from '../../../kernel/domain/scaffold/workspace-config.ts';
 import type { CopyLocalPackagesResult } from '../../ports/package-copier-port.ts';
 import { syncPackages, type SyncPackagesRequest } from '../sync/packages/sync-packages.ts';
@@ -37,6 +37,8 @@ export interface MaintainerInitRequest {
   readonly noAspire: boolean;
   /** Optional database engine selection. */
   readonly dbEngine?: DbEngineChoice;
+  /** Optional database driver family (`prisma` default; `drizzle` for PostgreSQL 18). */
+  readonly databaseDriver?: DatabaseDriver;
   /** Whether to scaffold a shared cache resource. */
   readonly cache?: boolean;
   /** Whether to include an example oRPC service. */

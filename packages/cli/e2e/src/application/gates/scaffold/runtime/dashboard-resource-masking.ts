@@ -8,7 +8,16 @@ export const PRISMA_STUDIO_READ_SQL =
   'SELECT current_database() AS database_name, name FROM "User" WHERE name = \'Seed User\' LIMIT 1';
 const STUDIO_RETRY_TIMEOUT_MS = 20_000;
 const STUDIO_RETRY_DELAY_MS = 500;
-const CONNECTION_ENV_NAMES = ['DATABASE_URL', 'POSTGRES_URI'] as const;
+
+/** Options parameterizing Dashboard masking verification by logical database target. */
+export interface DashboardMaskingOptions {
+  /** Logical database config key (defaults to `'postgres'`, resolving `POSTGRES_URI` / `MAIN_URI`). */
+  readonly target?: string;
+}
+
+function targetUriEnvKey(target: string): string {
+  return `${target.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').toUpperCase()}_URI`;
+}
 
 export interface PrismaStudioReadReceipt {
   readonly url: string;
@@ -143,7 +152,10 @@ export function verifyDashboardResourceDetailObservation(
   observation: DashboardResourceDetailObservation,
   expectedResourceName: string,
   secrets: readonly string[],
+  options: DashboardMaskingOptions = {},
 ): readonly string[] {
+  const uriEnvKey = targetUriEnvKey(options.target ?? 'postgres');
+  const requiredEnvNames = ['DATABASE_URL', uriEnvKey] as const;
   assertNoSecretBytes(
     `aspire dashboard resource (${expectedResourceName}) html`,
     observation.html,
@@ -170,7 +182,7 @@ export function verifyDashboardResourceDetailObservation(
     if (row.name) byName.set(row.name, row);
   }
 
-  for (const required of CONNECTION_ENV_NAMES) {
+  for (const required of requiredEnvNames) {
     if (!byName.has(required)) {
       throw new Error(
         `aspire dashboard detail for ${expectedResourceName} omitted ${required} (saw ${
@@ -194,7 +206,7 @@ export function verifyDashboardResourceDetailObservation(
   for (
     const row of [
       byName.get('DATABASE_URL')!,
-      byName.get('POSTGRES_URI')!,
+      byName.get(uriEnvKey)!,
       ...connectionStrings,
     ]
   ) {
@@ -223,8 +235,10 @@ export async function assertDashboardResourceDetailsMasked(
   dashboardUrl: string,
   targets: readonly DashboardMaskingTarget[],
   secrets: readonly string[],
+  options: DashboardMaskingOptions = {},
 ): Promise<readonly string[]> {
   if (targets.length === 0) throw new Error('at least one dashboard masking target is required');
+  const uriEnvKey = targetUriEnvKey(options.target ?? 'postgres');
   const parsed = new URL(dashboardUrl);
   const loginToken = parsed.searchParams.get('t');
 
@@ -288,7 +302,7 @@ export async function assertDashboardResourceDetailsMasked(
             (el.textContent ?? '').trim()
           );
           const hasAll = names.includes('DATABASE_URL') &&
-            names.includes('POSTGRES_URI') &&
+            names.includes(${JSON.stringify(uriEnvKey)}) &&
             names.some((name) => name.startsWith('ConnectionStrings__'));
           if (hasAll) return { complete: true };
           const showMore = envSection.querySelector(':scope > button.overview-show-more');
@@ -331,7 +345,7 @@ export async function assertDashboardResourceDetailsMasked(
           `aspire dashboard DOM evaluation returned empty for ${target.resourceName}`,
         );
       }
-      verifyDashboardResourceDetailObservation(observation, target.resourceName, secrets);
+      verifyDashboardResourceDetailObservation(observation, target.resourceName, secrets, options);
       verifiedResources.push(target.resourceName);
     }
     return verifiedResources;

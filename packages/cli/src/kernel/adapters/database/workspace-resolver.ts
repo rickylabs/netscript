@@ -42,12 +42,15 @@ export class DbWorkspaceResolver {
       const entry = asRecord(value);
       const engine = mapEngine(entry.Engine);
       const provider = this.registry.get(engine);
+      const workspaceDir = join('database', provider.dirName);
+      const isDrizzle = await this.fs.exists(join(projectRoot, workspaceDir, 'drizzle.config.ts'));
       discovered.push({
         configKey,
         engine,
         mode: mapDatabaseMode(entry.Mode, engine),
+        driver: isDrizzle ? 'drizzle' : 'prisma',
         databaseName: typeof entry.DatabaseName === 'string' ? entry.DatabaseName : configKey,
-        workspaceDir: join('database', provider.dirName),
+        workspaceDir,
         enabled: entry.Enabled !== false,
       });
     }
@@ -114,8 +117,13 @@ export function mapEngine(engine: unknown): DbEngine {
   }
 }
 
-function mapDatabaseMode(mode: unknown, engine: DbEngine): 'Container' | 'External' | 'File' {
+function mapDatabaseMode(
+  mode: unknown,
+  engine: DbEngine,
+): 'Container' | 'External' | 'File' | 'Local' | 'Sync' {
   if (mode === 'External' || mode === 'external') return 'External';
+  if (mode === 'Local' || mode === 'local') return 'Local';
+  if (mode === 'Sync' || mode === 'sync') return 'Sync';
   if (mode === 'File' || mode === 'file' || engine === 'sqlite') return 'File';
   return 'Container';
 }

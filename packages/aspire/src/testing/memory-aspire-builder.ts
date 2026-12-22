@@ -16,6 +16,8 @@ export interface MemoryAspireReference {
   readonly to: string;
   /** Whether the source waits for the target before starting. */
   readonly waitFor: boolean;
+  /** Whether the source waits for the target to run to completion before starting. */
+  readonly waitForCompletion?: boolean;
 }
 
 /** In-memory Aspire builder used by tests and examples. */
@@ -73,6 +75,11 @@ export class MemoryAspireBuilder implements AspireBuilder {
   /** Record a blocking resource reference. */
   waitFor(from: string, to: string): void {
     this.references.push({ from, to, waitFor: true });
+  }
+
+  /** Record a startup dependency waiting for a one-shot resource to complete. */
+  waitForCompletion(from: string, to: string): void {
+    this.references.push({ from, to, waitFor: true, waitForCompletion: true });
   }
 
   /** Add a resource record to the in-memory graph. */

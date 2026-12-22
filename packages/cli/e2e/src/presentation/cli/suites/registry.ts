@@ -9,6 +9,7 @@ import {
 import { createDeployTargetsSuite } from '../../../../suites/deploy/deploy-targets-suite.ts';
 import { createDesktopNativeDeploySuite } from '../../../../suites/deploy/desktop-native-suite.ts';
 import { createTrueUserlandInstallSuite } from '../../../../suites/scaffold/true-userland-install-suite.ts';
+import { createDrizzleRuntimeSuite } from '../../../../suites/scaffold/drizzle-runtime-suite.ts';
 import { createQuickstartWalkSuite } from '../../../../suites/quickstart/quickstart-walk-suite.ts';
 import { createReadmeQuickstartSuite } from '../../../../suites/quickstart/readme-quickstart-suite.ts';
 import { QUICKSTART, QUICKSTART_TITLE } from '../../../domain/cli-surface.ts';
@@ -39,6 +40,11 @@ export const builtInSuites: readonly BuiltInSuite[] = [
   { id: SCAFFOLD.ASSISTANT, title: SCAFFOLD_TITLE.ASSISTANT, create: createAssistantSuite },
   { id: SCAFFOLD.ANALYTICS, title: SCAFFOLD_TITLE.ANALYTICS, create: createAnalyticsSuite },
   ...scaffoldBuiltInSuites,
+  {
+    id: SCAFFOLD.RUNTIME_DRIZZLE,
+    title: SCAFFOLD_TITLE.RUNTIME_DRIZZLE,
+    create: createDrizzleRuntimeSuite,
+  },
   {
     id: SCAFFOLD.USERLAND_INSTALL,
     title: SCAFFOLD_TITLE.USERLAND_INSTALL,

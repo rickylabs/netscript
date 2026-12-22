@@ -1,0 +1,170 @@
+/**
+ * @module kernel/application/database/adopt-prisma-database
+ *
+ * Application use case for `netscript db adopt`:
+ * Phase 0 read-only preflight + CHECK constraint verification ->
+ * presentation confirmation callback (exit 3 on decline) ->
+ * Phase 1 per-space atomic adoption with idempotent resume ->
+ * Phase 2 workspace file cutover (strictly after all DB spaces commit).
+ */
+
+import { DB_CLI_EXIT_CODES, type DbCliExitCode } from '../../domain/errors/db-cli-exit-codes.ts';
+
+/** Single CHECK constraint violation detected during Phase 0 read-only preflight. */
+export interface AdoptCheckViolation {
+  readonly space: string;
+  readonly table: string;
+  readonly constraint: string;
+  readonly offendingRows: number;
+}
+
+/** Unknown column detected on a plugin table during Phase 0 preflight. */
+export interface AdoptUnknownColumn {
+  readonly space: string;
+  readonly table: string;
+  readonly column: string;
+}
+
+/** Incompatible column type detected during Phase 0 preflight. */
+export interface AdoptIncompatibleColumn {
+  readonly space: string;
+  readonly table: string;
+  readonly column: string;
+  readonly actualType: string;
+  readonly expectedType: string;
+}
+
+/** Per-space plan computed during Phase 0 preflight. */
+export interface AdoptSpacePlan {
+  readonly spaceId: 'ns_auth' | 'ns_sagas' | 'ns_workers' | 'ns_triggers';
+  readonly status: 'ready' | 'already_adopted' | 'not_present';
+  readonly tablesInPublic: readonly string[];
+  readonly tablesInTargetSchema: readonly string[];
+  readonly w5OnlyTablesToCreate: readonly string[];
+  readonly canonicalDigest: string;
+  readonly plannedSql: readonly string[];
+}
+
+/** Complete Phase 0 read-only preflight report. */
+export interface AdoptPreflightReport {
+  readonly ok: boolean;
+  readonly target: string;
+  readonly spaces: readonly AdoptSpacePlan[];
+  readonly unknownColumns: readonly AdoptUnknownColumn[];
+  readonly incompatibleColumns: readonly AdoptIncompatibleColumn[];
+  readonly checkViolations: readonly AdoptCheckViolation[];
+  readonly lockNotice: string;
+}
+
+/** Summary emitted after Phase 1 commits all ready plugin spaces. */
+export interface AdoptExecutionResult {
+  readonly target: string;
+  readonly adoptedSpaces: readonly string[];
+  readonly skippedSpaces: readonly string[];
+}
+
+/** Request for `adoptPrismaDatabase`. */
+export interface AdoptPrismaDatabaseRequest {
+  readonly projectRoot: string;
+  readonly target: string;
+  readonly ownerUrl: string;
+  readonly dryRun?: boolean;
+  readonly yes?: boolean;
+  readonly skipWorkspaceCutover?: boolean;
+}
+
+/** Ports injected into `adoptPrismaDatabase` (zero direct `Deno.*`, `@cliffy/*`, or adapters). */
+export interface AdoptPrismaDatabasePorts {
+  readonly preflight: (input: {
+    readonly target: string;
+    readonly ownerUrl: string;
+  }) => Promise<AdoptPreflightReport>;
+  readonly confirm: (preflight: AdoptPreflightReport) => Promise<boolean>;
+  readonly executeSpaces: (input: {
+    readonly target: string;
+    readonly ownerUrl: string;
+    readonly preflight: AdoptPreflightReport;
+  }) => Promise<AdoptExecutionResult>;
+  readonly cutoverWorkspace: (input: {
+    readonly projectRoot: string;
+    readonly target: string;
+    readonly preflight: AdoptPreflightReport;
+  }) => Promise<{ readonly filesWritten: readonly string[] }>;
+}
+
+/** Structured outcome of `adoptPrismaDatabase`. */
+export interface AdoptPrismaDatabaseResult {
+  readonly ok: boolean;
+  readonly exitCode: DbCliExitCode;
+  readonly stage: 'preflight_failed' | 'dry_run' | 'aborted' | 'completed';
+  readonly target: string;
+  readonly preflight: AdoptPreflightReport;
+  readonly execution?: AdoptExecutionResult;
+  readonly workspaceCutover?: { readonly filesWritten: readonly string[] };
+}
+
+/** Execute the 3-phase Prisma -> Drizzle PG 18 adoption pipeline. */
+export async function adoptPrismaDatabase(
+  request: AdoptPrismaDatabaseRequest,
+  ports: AdoptPrismaDatabasePorts,
+): Promise<AdoptPrismaDatabaseResult> {
+  const preflight = await ports.preflight({
+    target: request.target,
+    ownerUrl: request.ownerUrl,
+  });
+
+  if (!preflight.ok) {
+    return {
+      ok: false,
+      exitCode: DB_CLI_EXIT_CODES.POLICY_OR_USAGE_ERROR,
+      stage: 'preflight_failed',
+      target: request.target,
+      preflight,
+    };
+  }
+
+  if (request.dryRun) {
+    return {
+      ok: true,
+      exitCode: DB_CLI_EXIT_CODES.OK,
+      stage: 'dry_run',
+      target: request.target,
+      preflight,
+    };
+  }
+
+  const confirmed = request.yes ? true : await ports.confirm(preflight);
+  if (!confirmed) {
+    return {
+      ok: false,
+      exitCode: DB_CLI_EXIT_CODES.CONFIRMATION_ABORTED,
+      stage: 'aborted',
+      target: request.target,
+      preflight,
+    };
+  }
+
+  const execution = await ports.executeSpaces({
+    target: request.target,
+    ownerUrl: request.ownerUrl,
+    preflight,
+  });
+
+  const workspaceCutover = request.skipWorkspaceCutover
+    ? { filesWritten: [] }
+    : await ports.cutoverWorkspace({
+      projectRoot: request.projectRoot,
+      target: request.target,
+      preflight,
+    });
+
+  return {
+    ok: true,
+    exitCode: DB_CLI_EXIT_CODES.OK,
+    stage: 'completed',
+    target: request.target,
+    preflight,
+    execution,
+    workspaceCutover,
+  };
+}

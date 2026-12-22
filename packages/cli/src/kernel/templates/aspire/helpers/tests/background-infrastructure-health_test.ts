@@ -56,11 +56,20 @@ class RecordingResource {
     return this;
   }
 
+  waitForCompletion(resource: RecordingResource): this {
+    this.waits.push(resource);
+    return this;
+  }
+
   addDatabase(name: string): RecordingResource {
     return new RecordingResource(name);
   }
 
   withRepl(): this {
+    return this;
+  }
+
+  withPgWeb(_options?: unknown): this {
     return this;
   }
 }

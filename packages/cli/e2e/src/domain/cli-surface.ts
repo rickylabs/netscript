@@ -10,6 +10,7 @@ export const SCAFFOLD = {
   INFRASTRUCTURE: 'scaffold.infrastructure',
   PLUGIN: 'scaffold.plugins',
   RUNTIME: 'scaffold.runtime',
+  RUNTIME_DRIZZLE: 'scaffold.runtime.drizzle',
   RUNTIME_SQLITE: 'scaffold.runtime.sqlite',
   USERLAND_INSTALL: 'scaffold.userland-install',
 } as const;
@@ -32,6 +33,7 @@ export const EXPENSIVE_RUNTIME_SUITE_IDS = [
   SCAFFOLD.ASSISTANT,
   SCAFFOLD.ANALYTICS,
   SCAFFOLD.RUNTIME,
+  SCAFFOLD.RUNTIME_DRIZZLE,
   SCAFFOLD.RUNTIME_SQLITE,
   QUICKSTART.WALK,
   QUICKSTART.README,
@@ -47,6 +49,7 @@ export const SCAFFOLD_TITLE = {
   INFRASTRUCTURE: 'Infrastructure scaffold capability smoke',
   PLUGIN: 'Official plugin scaffold smoke',
   RUNTIME: 'Runtime scaffold capability smoke',
+  RUNTIME_DRIZZLE: 'Runtime scaffold capability smoke (Drizzle PostgreSQL 18)',
   RUNTIME_SQLITE: 'Runtime scaffold capability smoke (sqlite, reduced containers)',
   USERLAND_INSTALL: 'True userland plugin install smoke',
 } as const;
@@ -177,6 +180,8 @@ export const GATE = {
   RUNTIME_HEALTH_LISTENER_UNREACHABLE: 'runtime.health.listener-unreachable',
   RUNTIME_HEALTH_CREDENTIAL_ACCEPTED: 'runtime.health.credential-accepted',
   RUNTIME_HEALTH_CREDENTIAL_REJECTED: 'runtime.health.credential-rejected',
+  DRIZZLE_RUNTIME_FIXTURE: 'drizzle.runtime.fixture',
+  DRIZZLE_RUNTIME_VERIFY: 'drizzle.runtime.verify',
   BEHAVIOR_APP_HOME: 'behavior.app-home',
   BEHAVIOR_RECORD_ACTIVITY: 'behavior.record-activity',
   BEHAVIOR_DOCUMENTED_SCAFFOLD: 'behavior.documented-scaffold',

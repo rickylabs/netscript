@@ -4,7 +4,7 @@
  * Shared scaffold option vocabulary.
  */
 
-import type { DbEngineChoice } from '../db-engine.ts';
+import type { DatabaseDriver, DbEngineChoice } from '../db-engine.ts';
 import type { CacheBackendChoice } from '../cache-backend.ts';
 import type { EditorChoice } from './workspace-config.ts';
 
@@ -60,6 +60,9 @@ export interface InitOptions {
 
   /** Database engine to scaffold. */
   readonly dbEngine?: DbEngineChoice;
+
+  /** Database driver family (`prisma` default; `drizzle` supported for PostgreSQL). */
+  readonly databaseDriver?: DatabaseDriver;
 
   /** Scaffold an example oRPC service. */
   readonly includeExampleService?: boolean;
@@ -117,6 +120,9 @@ export interface ValidatedInitOptions extends
   /** Resolved database engine. */
   readonly dbEngine: DbEngineChoice;
 
+  /** Resolved database driver family (`prisma` default; `drizzle` for PostgreSQL). */
+  readonly databaseDriver?: DatabaseDriver;
+
   /** Whether to scaffold a shared cache resource. */
   readonly cache: boolean;
 
@@ -171,6 +177,9 @@ export interface WorkspaceDenoJsonOptions {
 
   /** Database engines selected for this scaffold. */
   readonly dbEngines?: readonly string[];
+
+  /** Database driver family for workspace import aliases (`prisma` default; `drizzle` for PostgreSQL). */
+  readonly databaseDriver?: DatabaseDriver;
 
   /** Whether the workspace omits Aspire orchestration. */
   readonly noAspire?: boolean;

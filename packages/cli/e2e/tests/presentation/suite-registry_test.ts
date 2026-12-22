@@ -35,6 +35,7 @@ Deno.test('registry exposes scaffold capability suites from constants', () => {
     SCAFFOLD.PLUGIN,
     SCAFFOLD.RUNTIME,
     SCAFFOLD.RUNTIME_SQLITE,
+    SCAFFOLD.RUNTIME_DRIZZLE,
     SCAFFOLD.USERLAND_INSTALL,
     DEPLOY.TARGETS,
     DEPLOY.DESKTOP_NATIVE,
@@ -312,6 +313,7 @@ Deno.test('every registered suite pins its exact deferred-gate set and owning is
     [SCAFFOLD.PLUGIN]: [],
     [SCAFFOLD.RUNTIME]: SCAFFOLD_RUNTIME_DEFERRED_GATES,
     [SCAFFOLD.RUNTIME_SQLITE]: SCAFFOLD_RUNTIME_DEFERRED_GATES,
+    [SCAFFOLD.RUNTIME_DRIZZLE]: [],
     [SCAFFOLD.USERLAND_INSTALL]: [],
     [DEPLOY.TARGETS]: [],
     [DEPLOY.DESKTOP_NATIVE]: [],
@@ -742,6 +744,16 @@ Deno.test('existing built-in suites preserve their exact resolved options', () =
       {
         ...common,
         database: DATABASE.SQLITE,
+        cache: false,
+      },
+    ],
+    [
+      SCAFFOLD.RUNTIME_DRIZZLE,
+      {
+        ...common,
+        database: DATABASE.POSTGRES,
+        plugins: [],
+        samples: false,
         cache: false,
       },
     ],

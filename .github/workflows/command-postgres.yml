@@ -10,7 +10,14 @@ on:
       - 'packages/service/**'
       - 'packages/telemetry/**'
       - 'packages/cli/src/kernel/adapters/plugin/**'
+      - 'packages/cli/src/kernel/adapters/database/drizzle/**'
+      - 'packages/cli/src/kernel/application/database/**'
       - 'packages/cli/src/kernel/templates/database/**'
+      - 'packages/cli/src/kernel/templates/drizzle/**'
+      - 'packages/cli/src/public/features/db/**'
+      - 'packages/cli/src/public/features/plugins/host/plugin-db-command.ts'
+      - 'packages/cli/bin/netscript.ts'
+      - 'packages/cli/tests/drizzle-w6-postgres_live_test.ts'
       - 'deno.lock'
       - 'packages/cli/src/public/infra/jsr/**'
       - 'packages/cli/tests/fixtures/install-saga-command-schema.ts'
@@ -62,11 +69,12 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-      - name: Concurrent SQL span attribution (#3057) & W5 PostgreSQL 18 plugin acceptance
+      - name: Concurrent SQL span attribution (#3057), W5 plugin acceptance, & W6 Drizzle PG 18 CLI acceptance
         env:
           DRIZZLE_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
             --allow-all --unstable-kv \
             packages/database-drizzle-postgres/tests/attribution_live_test.ts \
-            packages/service/tests/drizzle-postgres-plugins_test.ts
+            packages/service/tests/drizzle-postgres-plugins_test.ts \
+            packages/cli/tests/drizzle-w6-postgres_live_test.ts

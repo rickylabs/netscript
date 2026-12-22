@@ -10,6 +10,7 @@
 import { resolveNetScriptImports } from '../../adapters/scaffold/import-resolver.ts';
 import { SCAFFOLD_APP_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
+import type { DatabaseDriver } from '../../domain/db-engine.ts';
 import type { PackageSourceMode } from '../../domain/scaffold/scaffold-options.ts';
 
 /** Options for generating a service's `deno.json`. */
@@ -24,6 +25,8 @@ export interface ServiceDenoJsonOptions {
   readonly localBase?: string;
   /** Whether this service imports the scaffolded database facade. */
   readonly hasDatabase?: boolean;
+  /** Database driver family (`prisma` default; `drizzle` for PostgreSQL 18). */
+  readonly databaseDriver?: DatabaseDriver;
   /** Enabled auth plugin discovery name, when the generated service is guarded. */
   readonly authServiceName?: string;
   /**
@@ -77,6 +80,13 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
         resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE],
       zod: `npm:zod@${SCAFFOLD_APP_CATALOG.ZOD}`,
       ...(options.hasDatabase ? { '@database': '../../database/mod.ts' } : {}),
+      ...(options.hasDatabase && options.databaseDriver === 'drizzle'
+        ? {
+          'drizzle-orm': `npm:drizzle-orm@${SCAFFOLD_APP_CATALOG.DRIZZLE_ORM}`,
+          [SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES]:
+            resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_DATABASE_DRIZZLE_POSTGRES],
+        }
+        : {}),
       [SCAFFOLD_PACKAGES.NETSCRIPT_SERVICE]: resolvedImports[SCAFFOLD_PACKAGES.NETSCRIPT_SERVICE],
       ...(options.authServiceName !== undefined
         ? {

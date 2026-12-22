@@ -9,7 +9,7 @@ import {
   CREDENTIAL_FAULT_PROBE_RESOURCE,
   CREDENTIAL_FAULT_STATE_FILE,
   type CredentialFaultState,
-  POSTGRES_AUTH_HEALTH_KEY,
+  postgresAuthHealthKey,
   TEST_ONLY_POSTGRES_AUTH_REJECTED_KEY,
 } from './credential-fault-fixture.ts';
 import { RESOURCE_TRANSITION_FAILURE_CEILING_MS } from './listener-unreachable-fixture.ts';
@@ -36,8 +36,7 @@ import {
 
 export { assertNoSecretBytes } from './credential-secret-surfaces.ts';
 
-const POSTGRES_RESOURCE = 'postgres';
-const POSTGRES_LISTENER_HEALTH_KEY = 'postgres_listener';
+const DEFAULT_POSTGRES_RESOURCE = 'postgres';
 /** Aspire 17.0.0 WaitTimeout: an Unhealthy resource remains Running, not Failed (exit 18). */
 export const ASPIRE_WAIT_TIMEOUT_EXIT_CODE = 17;
 /** Bounded `aspire wait` budget; the probe can never become Healthy, so this is the whole wait. */
@@ -61,6 +60,16 @@ export interface BoundedWaitResult {
   readonly output: string;
 }
 
+/** Parameterization options for verifying #1726 credential rejection & #2259 secret masking. */
+export interface VerifyCredentialRejectionOptions {
+  /** Database config key / Aspire resource name (defaults to `'postgres'`). */
+  readonly target?: string;
+  /** Whether consumer services connect via scoped `netscript_tenant_runtime` credentials. */
+  readonly roleScoped?: boolean;
+  /** Whether legacy `prisma-studio` is present in the scaffold (defaults to `true`). */
+  readonly hasPrismaStudio?: boolean;
+}
+
 /**
  * Require the wrong-credential report to be auth-classified, the real listener and credential
  * checks to stay Healthy, and the complete raw `aspire describe` snapshot to carry no credential
@@ -69,6 +78,7 @@ export interface BoundedWaitResult {
 export function assertCredentialRejectionEvidence(
   rawSnapshot: string,
   secrets: readonly string[],
+  target: string = DEFAULT_POSTGRES_RESOURCE,
 ): CredentialRejectionEvidence {
   assertNoSecretBytes('aspire describe', rawSnapshot, secrets);
   const topology: unknown = JSON.parse(rawSnapshot);
@@ -90,12 +100,8 @@ export function assertCredentialRejectionEvidence(
   if (reportedClass !== undefined && reportedClass !== 'auth') {
     throw new Error(`wrong-credential check data.class is ${JSON.stringify(reportedClass)}`);
   }
-  const listener = readListenerHealthReport(
-    topology,
-    POSTGRES_RESOURCE,
-    POSTGRES_LISTENER_HEALTH_KEY,
-  );
-  const accepted = readListenerHealthReport(topology, POSTGRES_RESOURCE, POSTGRES_AUTH_HEALTH_KEY);
+  const listener = readListenerHealthReport(topology, target, `${target}_listener`);
+  const accepted = readListenerHealthReport(topology, target, postgresAuthHealthKey(target));
   for (const report of [listener, accepted]) {
     if (report.status !== 'Healthy') {
       throw new Error(
@@ -142,8 +148,16 @@ export function assertCredentialResourceNotHealthy(
 export async function verifyCredentialRejection(
   appHost: string,
   projectRoot: string,
+  options: VerifyCredentialRejectionOptions = {},
 ): Promise<void> {
-  const secrets = await readFixtureSecrets(projectRoot);
+  const target = options.target ?? DEFAULT_POSTGRES_RESOURCE;
+  const roleScoped = options.roleScoped === true;
+  const hasPrismaStudio = options.hasPrismaStudio ?? !roleScoped;
+  const { allSecrets: secrets, ownerPassword, runtimePassword } = await readFixtureSecrets(
+    projectRoot,
+    target,
+    roleScoped,
+  );
   let observationFailure: unknown;
   const observedUpdates: Record<string, number> = {};
   const observe = (name: string) => (update: ResourceUpdate): void => {
@@ -179,9 +193,9 @@ export async function verifyCredentialRejection(
     );
     // Prove the blocked dependant exists; an empty stream cannot satisfy the observation.
     await dependent.waitFor(() => true, RESOURCE_TRANSITION_FAILURE_CEILING_MS);
-    ({ evidence } = await describeRejectionEvidence(appHost, secrets));
+    ({ evidence } = await describeRejectionEvidence(appHost, secrets, target));
     await assertGeneratedHelpersHaveNoSecrets(projectRoot, secrets);
-    await assertMcpResourcesHaveNoSecrets(projectRoot, appHost, secrets);
+    await assertMcpResourcesHaveNoSecrets(projectRoot, appHost, secrets, target);
     wait = await runAspire([
       'wait',
       CREDENTIAL_FAULT_PROBE_RESOURCE,
@@ -194,7 +208,7 @@ export async function verifyCredentialRejection(
     ], BOUNDED_WAIT_CEILING_MS);
     assertBoundedWaitRejected(wait, secrets);
     // Recheck classification and correct-password readiness after the complete wait.
-    ({ evidence, rawSnapshot } = await describeRejectionEvidence(appHost, secrets));
+    ({ evidence, rawSnapshot } = await describeRejectionEvidence(appHost, secrets, target));
   } finally {
     await Promise.all(subscriptions.map((subscription) => subscription.close(true)));
   }
@@ -204,57 +218,86 @@ export async function verifyCredentialRejection(
   const topology: unknown = JSON.parse(rawSnapshot);
   const {
     postgresPort,
+    usersPid,
     prismaStudioPid,
     usersResourceName,
     prismaStudioResourceName,
     prismaStudioUrl,
-  } = assertConsumerConnectionStringsRedacted(topology);
-  const studioErrorFile = `${projectRoot}/database/postgres/.netscript-prisma-studio.error`;
-  const studioErrorText = await Deno.readTextFile(studioErrorFile).then(
-    (text) => text.trim(),
-    (error) => {
-      if (error instanceof Deno.errors.NotFound) return '';
-      throw error;
-    },
-  );
-  if (studioErrorText) {
-    assertNoSecretBytes('prisma-studio error file', studioErrorText, secrets);
-    throw new Error(
-      `prisma-studio reported an error file diagnostic (${studioErrorText.length} bytes; raw content withheld)`,
-    );
-  }
-  if (Deno.build.os !== 'linux') {
-    throw new Error('prisma-studio live /proc/<pid>/environ proof requires Linux');
-  }
-  if (prismaStudioPid === undefined) {
-    throw new Error('aspire describe omitted prisma-studio executable.pid');
-  }
-  const studioEnv = await readProcessEnvironmentByPid(prismaStudioPid);
-  const { databaseName: expectedStudioDb } = assertProcessDatabaseConnection(
-    studioEnv,
-    postgresPort,
-    secrets[0],
-    'prisma-studio',
-  );
-  const studioReadReceipt = await assertPrismaStudioDatabaseRead(
-    prismaStudioUrl ?? PRISMA_STUDIO_DEFAULT_URL,
-    secrets,
-    { expectedDatabaseName: expectedStudioDb },
-  );
+  } = assertConsumerConnectionStringsRedacted(topology, { target, hasPrismaStudio });
 
-  const studioLogs = await runAspire([
-    'logs',
-    'prisma-studio',
-    '--tail',
-    '200',
-    '--apphost',
-    appHost,
-  ]);
-  if (studioLogs.code !== 0) {
+  let studioReadDatabaseName: string | undefined;
+  let usersRoleVerified: string | undefined;
+  if (hasPrismaStudio) {
+    const studioErrorFile = `${projectRoot}/database/postgres/.netscript-prisma-studio.error`;
+    const studioErrorText = await Deno.readTextFile(studioErrorFile).then(
+      (text) => text.trim(),
+      (error) => {
+        if (error instanceof Deno.errors.NotFound) return '';
+        throw error;
+      },
+    );
+    if (studioErrorText) {
+      assertNoSecretBytes('prisma-studio error file', studioErrorText, secrets);
+      throw new Error(
+        `prisma-studio reported an error file diagnostic (${studioErrorText.length} bytes; raw content withheld)`,
+      );
+    }
+    if (Deno.build.os !== 'linux') {
+      throw new Error('prisma-studio live /proc/<pid>/environ proof requires Linux');
+    }
+    if (prismaStudioPid === undefined) {
+      throw new Error('aspire describe omitted prisma-studio executable.pid');
+    }
+    const studioEnv = await readProcessEnvironmentByPid(prismaStudioPid);
+    const { databaseName: expectedStudioDb } = assertProcessDatabaseConnection(
+      studioEnv,
+      postgresPort,
+      ownerPassword,
+      'prisma-studio',
+      { target },
+    );
+    const studioReadReceipt = await assertPrismaStudioDatabaseRead(
+      prismaStudioUrl ?? PRISMA_STUDIO_DEFAULT_URL,
+      secrets,
+      { expectedDatabaseName: expectedStudioDb },
+    );
+    studioReadDatabaseName = studioReadReceipt.databaseName;
+
+    const studioLogs = await runAspire([
+      'logs',
+      'prisma-studio',
+      '--tail',
+      '200',
+      '--apphost',
+      appHost,
+    ]);
+    if (studioLogs.code !== 0) {
+      assertNoSecretBytes('prisma-studio logs', studioLogs.output, secrets);
+      throw new Error(
+        `aspire logs prisma-studio failed (${studioLogs.code}): ${studioLogs.output}`,
+      );
+    }
     assertNoSecretBytes('prisma-studio logs', studioLogs.output, secrets);
-    throw new Error(`aspire logs prisma-studio failed (${studioLogs.code}): ${studioLogs.output}`);
+  } else if (roleScoped) {
+    if (Deno.build.os !== 'linux') {
+      throw new Error('role-scoped consumer /proc/<pid>/environ proof requires Linux');
+    }
+    if (usersPid === undefined) {
+      throw new Error('aspire describe omitted users executable.pid');
+    }
+    if (!runtimePassword) {
+      throw new Error(`missing runtime secret file for role-scoped target ${target}`);
+    }
+    const usersEnv = await readProcessEnvironmentByPid(usersPid);
+    const verified = assertProcessDatabaseConnection(
+      usersEnv,
+      postgresPort,
+      runtimePassword,
+      'users',
+      { target, expectedRole: 'netscript_tenant_runtime', forbiddenRole: 'postgres' },
+    );
+    usersRoleVerified = verified.username;
   }
-  assertNoSecretBytes('prisma-studio logs', studioLogs.output, secrets);
 
   const startMetadata = JSON.parse(
     await Deno.readTextFile(`${projectRoot}/.netscript/e2e/aspire-start.json`),
@@ -266,20 +309,31 @@ export async function verifyCredentialRejection(
     startMetadata.dashboardUrl,
     secrets,
   );
-  const dashboardDetailMasked = await assertDashboardResourceDetailsMasked(
-    startMetadata.dashboardUrl,
-    [
+  const dashboardTargets: readonly {
+    readonly label: 'users' | 'prisma-studio';
+    readonly resourceName: string;
+  }[] = hasPrismaStudio
+    ? [
       { label: 'users', resourceName: usersResourceName },
       { label: 'prisma-studio', resourceName: prismaStudioResourceName },
-    ],
+    ]
+    : [{ label: 'users', resourceName: usersResourceName }];
+  const dashboardDetailMasked = await assertDashboardResourceDetailsMasked(
+    startMetadata.dashboardUrl,
+    dashboardTargets,
     secrets,
+    { target },
   );
   console.info(
-    `#2259 proof: consumers=[users, prisma-studio] describe=redacted ` +
-      `prismaStudioPid=${prismaStudioPid} postgresPort=${postgresPort} ` +
-      `studioDb=${studioReadReceipt.databaseName} dashboardDetailsMasked=${
-        dashboardDetailMasked.join(',')
-      } dashboardApi=${dashboardApiScanned.join(',')}`,
+    `#2259 proof: target=${target} consumers=[${
+      dashboardTargets.map((t) => t.label).join(', ')
+    }] ` +
+      `describe=redacted postgresPort=${postgresPort} ` +
+      `${usersRoleVerified ? `usersRole=${usersRoleVerified} ` : ''}` +
+      `${studioReadDatabaseName ? `studioDb=${studioReadDatabaseName} ` : ''}` +
+      `dashboardDetailsMasked=${dashboardDetailMasked.join(',')} dashboardApi=${
+        dashboardApiScanned.join(',')
+      }`,
   );
 
   const receiptDir = `${projectRoot}/.netscript/e2e`;
@@ -290,6 +344,8 @@ export async function verifyCredentialRejection(
     `${
       JSON.stringify(
         {
+          target,
+          roleScoped,
           ...evidence,
           boundedWait: { code: wait.code, durationMs: wait.durationMs },
           observedUpdates,
@@ -302,16 +358,23 @@ export async function verifyCredentialRejection(
             'MCP list_resources',
             'aspire dashboard api',
             'aspire dashboard resource details ui',
-            'prisma-studio /bff query',
-            'prisma-studio logs',
+            ...(hasPrismaStudio
+              ? ['prisma-studio /bff query', 'prisma-studio logs']
+              : ['users /proc/<pid>/environ role-scoped connection']),
           ],
           consumerMasking: {
-            consumers: ['users', 'prisma-studio'],
+            consumers: dashboardTargets.map((t) => t.label),
             describeRedacted: true,
             postgresPort,
-            prismaStudioPid,
-            prismaStudioErrorFileEmpty: true,
-            prismaStudioDatabaseRead: studioReadReceipt.databaseName,
+            ...(usersPid !== undefined ? { usersPid } : {}),
+            ...(usersRoleVerified ? { usersRoleVerified } : {}),
+            ...(hasPrismaStudio
+              ? {
+                prismaStudioPid,
+                prismaStudioErrorFileEmpty: true,
+                prismaStudioDatabaseRead: studioReadDatabaseName,
+              }
+              : {}),
             dashboardDetailMasked,
             dashboardApiScanned,
           },
@@ -327,6 +390,7 @@ export async function verifyCredentialRejection(
 async function describeRejectionEvidence(
   appHost: string,
   secrets: readonly string[],
+  target: string,
 ): Promise<{ readonly evidence: CredentialRejectionEvidence; readonly rawSnapshot: string }> {
   const snapshot = await runAspire(['describe', '--apphost', appHost, '--format', 'Json']);
   if (snapshot.code !== 0) {
@@ -334,19 +398,43 @@ async function describeRejectionEvidence(
     throw new Error(`aspire describe failed (${snapshot.code}): ${snapshot.output}`);
   }
   return {
-    evidence: assertCredentialRejectionEvidence(snapshot.stdout, secrets),
+    evidence: assertCredentialRejectionEvidence(snapshot.stdout, secrets, target),
     rawSnapshot: snapshot.stdout,
   };
 }
 
-async function readFixtureSecrets(projectRoot: string): Promise<readonly string[]> {
+async function readFixtureSecrets(
+  projectRoot: string,
+  target: string,
+  roleScoped: boolean,
+): Promise<{
+  readonly allSecrets: readonly string[];
+  readonly ownerPassword: string;
+  readonly runtimePassword?: string;
+}> {
   const state = JSON.parse(
     await Deno.readTextFile(`${projectRoot}/${CREDENTIAL_FAULT_STATE_FILE}`),
   ) as CredentialFaultState;
-  const realPassword = (
-    await Deno.readTextFile(`${projectRoot}/.data/aspire-secrets/${POSTGRES_RESOURCE}.password`)
+  const ownerPassword = (
+    await Deno.readTextFile(`${projectRoot}/.data/aspire-secrets/${target}.password`)
   ).trim();
-  return [realPassword, state.wrongPassword];
+  const secrets = [ownerPassword, state.wrongPassword];
+  let runtimePassword: string | undefined;
+  if (roleScoped) {
+    runtimePassword = (
+      await Deno.readTextFile(`${projectRoot}/.data/aspire-secrets/${target}-runtime.password`)
+    ).trim();
+    secrets.push(runtimePassword);
+    try {
+      const cdcPassword = (
+        await Deno.readTextFile(`${projectRoot}/.data/aspire-secrets/${target}-cdc.password`)
+      ).trim();
+      if (cdcPassword) secrets.push(cdcPassword);
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+  return { allSecrets: secrets, ownerPassword, runtimePassword };
 }
 
 function healthStatusOf(update: ResourceUpdate): string | undefined {
@@ -379,8 +467,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 if (import.meta.main) {
-  const [appHost, projectRoot] = Deno.args;
+  const [appHost, projectRoot, targetArg, roleModeArg, studioModeArg] = Deno.args;
   if (!appHost) throw new Error('AppHost path argument is required');
   if (!projectRoot) throw new Error('project root argument is required');
-  await verifyCredentialRejection(appHost, projectRoot);
+  await verifyCredentialRejection(appHost, projectRoot, {
+    target: targetArg || DEFAULT_POSTGRES_RESOURCE,
+    roleScoped: roleModeArg === 'role-scoped',
+    hasPrismaStudio: studioModeArg
+      ? studioModeArg !== 'no-prisma-studio'
+      : roleModeArg !== 'role-scoped',
+  });
 }

@@ -101,15 +101,30 @@ export async function scaffoldTsAppHost(
   const sqliteDbFile = deriveSqliteDbFileName(options.name);
   switch (options.dbEngine) {
     case 'postgres':
-      databases.postgres = {
-        Enabled: true,
-        Engine: 'Postgres',
-        Mode: 'Container',
-        DatabaseName: containerDbName,
-        Persistent: true,
-        DataPath: '.data/postgres',
-      };
-      primaryDatabase = 'postgres';
+      if (options.databaseDriver === 'drizzle') {
+        databases.main = {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          DatabaseName: containerDbName,
+          Persistent: true,
+          DataPath: '.data/main',
+          AutoMigrate: 'on-start',
+          AutoSeed: 'on-empty',
+          RoleScoped: true,
+        };
+        primaryDatabase = 'main';
+      } else {
+        databases.postgres = {
+          Enabled: true,
+          Engine: 'Postgres',
+          Mode: 'Container',
+          DatabaseName: containerDbName,
+          Persistent: true,
+          DataPath: '.data/postgres',
+        };
+        primaryDatabase = 'postgres';
+      }
       break;
     case 'mysql':
       databases.mysql = {
@@ -190,7 +205,7 @@ export async function scaffoldTsAppHost(
     BackgroundProcessors: {},
     Databases: databases,
     Cache: caches,
-    Tools: buildDefaultTools(primaryDatabase),
+    Tools: buildDefaultTools(primaryDatabase, options.databaseDriver ?? 'prisma'),
   };
 
   // 6. Run helpers generator pipeline → apphost.mts + .helpers/*.mts

@@ -29,4 +29,6 @@ export interface AspireBuilder {
   reference(from: string, to: string): void;
   /** Record a blocking startup dependency from one resource to another. */
   waitFor(from: string, to: string): void;
+  /** Record a startup dependency waiting for a one-shot resource to finish. */
+  waitForCompletion(from: string, to: string): void;
 }

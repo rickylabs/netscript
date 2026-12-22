@@ -1,7 +1,11 @@
 import type { CliffyCommand } from '../../../kernel/presentation/command-types.ts';
 import { outputText } from '../../../kernel/presentation/output/default-output.ts';
 import { Command } from '@cliffy/command';
-import type { DbEngineChoice } from '../../../kernel/domain/db-engine.ts';
+import {
+  type DatabaseDriver,
+  DB_DRIVERS,
+  type DbEngineChoice,
+} from '../../../kernel/domain/db-engine.ts';
 import type { EditorChoice } from '../../../kernel/domain/scaffold/workspace-config.ts';
 import {
   type MaintainerInitDependencies,
@@ -36,6 +40,15 @@ function parseDbEngine(raw: string | undefined): DbEngineChoice | undefined {
   return normalized;
 }
 
+function parseDatabaseDriver(raw: string | undefined): DatabaseDriver | undefined {
+  if (raw === undefined) return undefined;
+  const normalized = raw.toLowerCase() as DatabaseDriver;
+  if (!DB_DRIVERS.includes(normalized)) {
+    throw new Error(`--database-driver must be one of: ${DB_DRIVERS.join(', ')}`);
+  }
+  return normalized;
+}
+
 function parseEditor(raw: string | undefined): EditorChoice | undefined {
   if (raw === undefined) return undefined;
   const normalized = raw.toLowerCase() as EditorChoice;
@@ -56,6 +69,10 @@ export function createMaintainerInitCommand(
     .arguments('<name:string>')
     .option('--app-name <name:string>', 'Frontend application name (kebab-case)')
     .option('--db <engine:string>', `Database engine (${DB_ENGINE_CHOICES.join(' | ')})`)
+    .option(
+      '--database-driver <driver:string>',
+      `Database driver (${DB_DRIVERS.join(' | ')}; drizzle supports postgres)`,
+    )
     .option('--service [enabled:boolean]', 'Scaffold an example oRPC service', { default: false })
     .option('--service-name <name:string>', 'Example service name')
     .option('--model-name <name:string>', 'Prisma model name for the scaffolded CRUD surface')
@@ -96,6 +113,7 @@ export function createMaintainerInitCommand(
         noGit: options.git === false,
         noAspire: options.aspire === false,
         dbEngine: parseDbEngine(options.db),
+        databaseDriver: parseDatabaseDriver(options.databaseDriver),
         cache: options.cache,
         includeExampleService: includeService,
         serviceName: options.serviceName,
