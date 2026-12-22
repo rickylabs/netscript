@@ -12,6 +12,7 @@ import {
   type ActiveTargetRuntime,
   runTargetTransaction,
   RUNTIME_SYMBOL,
+  runTransactionOnClient,
   unwrapPostgresDrizzle,
 } from './transaction.ts';
 import type {
@@ -315,8 +316,23 @@ export function buildPostgresDatabaseDefinition<
                       });
                     }
                   },
-                  runNested: <R>(nested: () => Promise<R>): Promise<R> =>
-                    runTargetTransaction(rt, [descriptor.id], () => nested(), { signal }),
+                  runNested: <R>(nested: () => Promise<R>): Promise<R> => {
+                    if (rt.scope.current()) {
+                      return runTargetTransaction(rt, [descriptor.id], () => nested(), { signal });
+                    }
+                    return runTransactionOnClient(rt, client, [descriptor.id], () => nested(), {
+                      signal,
+                    }).then(
+                      (res) => {
+                        if (res.retire) retire = true;
+                        return res.value;
+                      },
+                      (err) => {
+                        if (client.closed || client.inTransaction) retire = true;
+                        throw err;
+                      },
+                    );
+                  },
                 });
                 try {
                   return await work(guarded);

@@ -91,6 +91,7 @@ export type {
   SagaStoreBackendResolutionInput,
 } from './saga-store-backend.ts';
 
+export { snapshotTransitionCommit } from '../application/validate-transition-commit.ts';
 export {
   createPrismaSagaTransitionStore,
   type PrismaSagaTransitionStore,

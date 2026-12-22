@@ -202,4 +202,52 @@ Deno.test('NETSCRIPT_SAGA_STORE=database and NETSCRIPT_SAGA_PROJECTION=database 
     (context.sagaStore as { readonly id?: string } | undefined)?.id,
     'drizzle-postgres-saga-transition-store',
   );
+  // Prove projection=database binds a real Drizzle query client (not emptySagaDatabaseClient)
+  // in both store=database and store=kv modes.
+  let executeCalls = 0;
+  const trackingHandle = {
+    spaces: {
+      ns_sagas: {
+        execute: () => {
+          executeCalls += 1;
+          return Promise.resolve([]);
+        },
+      },
+    },
+    withSpaces: () => Promise.resolve({ committed: true }),
+  };
+  await using kv = new MemoryKvAdapter();
+  for (const storeBackend of ['database', 'kv'] as const) {
+    executeCalls = 0;
+    const wired = await resolveSagaInstanceQuery(
+      { env: { NETSCRIPT_SAGA_STORE: storeBackend, NETSCRIPT_SAGA_PROJECTION: 'database' } },
+      {
+        openKv: () => Promise.resolve(kv),
+        loadPrisma: () => {
+          throw new Error('database projection must never call loadPrisma');
+        },
+        loadDatabase: () => Promise.resolve(trackingHandle),
+      },
+    );
+    assertEquals(wired.context.useKvProjection, false);
+    const listed = await call(sagasV1.listInstances, { limit: 10, offset: 0 }, {
+      context: wired.context,
+    });
+    assertEquals(listed.total, 0);
+    assert(
+      executeCalls >= 2,
+      `Expected listInstances to query ns_sagas (findMany + count) in store=${storeBackend} mode, got ${executeCalls}`,
+    );
+    const history = await call(sagasV1.getInstanceHistory, {
+      sagaName: 'checkout',
+      correlationId: 'order-1',
+      limit: 10,
+      offset: 0,
+    }, { context: wired.context });
+    assertEquals(history.total, 0);
+    assert(
+      executeCalls >= 4,
+      `Expected getInstanceHistory to query ns_sagas in store=${storeBackend} mode, got ${executeCalls}`,
+    );
+  }
 });

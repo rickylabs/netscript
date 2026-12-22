@@ -10,9 +10,68 @@
  * @module
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DbError } from '@netscript/database/contracts';
 import type { DbDialect } from '@netscript/database/ports';
+import type { BetterAuthOptions } from 'better-auth';
 import { createPool, drizzle } from 'drizzle-orm/postgres';
+
+/** Options for constructing a better-auth instance backed by a NetScript Drizzle database space. */
+export interface NetscriptBetterAuthDrizzleOptions {
+  /** Compiled NetScript auth space handle (for example, `db.spaces.ns_auth`). */
+  readonly space: {
+    readonly descriptor: {
+      readonly id: string;
+      readonly dialect: DbDialect;
+      readonly schema: object;
+    };
+    execute<T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T>;
+  };
+  /** Optional sibling space descriptors contributing plugin tables (for example, organization or two-factor). */
+  readonly extensionSpaces?: readonly {
+    readonly descriptor: {
+      readonly id: string;
+      readonly dialect: DbDialect;
+      readonly schema: object;
+    };
+  }[];
+  /** Optional explicit dialect override validated via {@link betterAuthProvider}. */
+  readonly dialect?: DbDialect;
+  /** Enable better-auth Drizzle adapter debug logs. */
+  readonly debugLogs?: boolean;
+  /** Use plural better-auth table names. */
+  readonly usePlural?: boolean;
+  /** Enable better-auth adapter transactions when supported by the provider. */
+  readonly transaction?: boolean;
+  /** better-auth application name. */
+  readonly appName?: string;
+  /** better-auth base URL. */
+  readonly baseURL?: string;
+  /** better-auth base path. */
+  readonly basePath?: string;
+  /** better-auth secret. */
+  readonly secret?: string;
+  /** Origins trusted by better-auth. */
+  readonly trustedOrigins?: string[];
+  /** better-auth advanced runtime options used by NetScript tests and local adapters. */
+  readonly advanced?: {
+    readonly disableCSRFCheck?: boolean;
+  };
+  /** better-auth telemetry options. */
+  readonly telemetry?: {
+    readonly enabled?: boolean;
+    readonly debug?: boolean;
+  };
+  /** better-auth server plugins. */
+  readonly plugins?: BetterAuthOptions['plugins'];
+  /**
+   * Additional better-auth options not surfaced directly by NetScript.
+   *
+   * NetScript owns `database` through the Drizzle space adapter, and `plugins`
+   * should use the dedicated top-level field.
+   */
+  readonly betterAuthOptions?: Omit<BetterAuthOptions, 'database' | 'plugins'>;
+}
 
 /** Better Auth Drizzle adapter provider names supported by NetScript. */
 export type BetterAuthSupportedProvider = 'pg' | 'mysql' | 'sqlite';
@@ -170,15 +229,20 @@ export function toBetterAuthDrizzleConfig(
     throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
   }
   const schema = mergeAuthSchemas(space, extensionSpaces);
+  const activeTxClient = new AsyncLocalStorage<BridgedQueryClient>();
+
+  function runWithClient<T>(work: (client: BridgedQueryClient) => Promise<T>): Promise<T> {
+    const active = activeTxClient.getStore();
+    if (active) return work(active);
+    return space.execute((drizzleDb) => work(readUnderlyingClient(drizzleDb)));
+  }
+
   const bridgedClient: BridgedQueryClient = {
     query(sqlText, params, opts) {
-      return space.execute((drizzleDb) =>
-        readUnderlyingClient(drizzleDb).query(sqlText, params ?? [], opts)
-      );
+      return runWithClient((client) => client.query(sqlText, params ?? [], opts));
     },
     bulkInsert(table, columns, rows, opts) {
-      return space.execute((drizzleDb) => {
-        const client = readUnderlyingClient(drizzleDb);
+      return runWithClient((client) => {
         if (!client.bulkInsert) {
           throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
         }
@@ -186,26 +250,48 @@ export function toBetterAuthDrizzleConfig(
       });
     },
     bulkUpdate(table, columns, rows, opts) {
-      return space.execute((drizzleDb) => {
-        const client = readUnderlyingClient(drizzleDb);
+      return runWithClient((client) => {
         if (!client.bulkUpdate) {
           throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
         }
         return client.bulkUpdate(table, columns, rows, opts);
       });
     },
-    transaction(arg1, arg2) {
+    async transaction(arg1, arg2) {
       const fn = typeof arg1 === 'function' ? arg1 : arg2;
       if (!isTxCallback(fn)) {
         throw new DbError('db.tx.context_mismatch', { space: space.descriptor.id });
       }
-      return space.execute((drizzleDb) => {
-        const client = readUnderlyingClient(drizzleDb);
+      const txOpts = typeof arg1 === 'function' ? undefined : arg1;
+      let callbackError: unknown;
+      let hasCallbackError = false;
+      const invokeOnTx = (txConn: unknown): Promise<unknown> => {
+        const scopedClient = isBridgedQueryClient(txConn) ? txConn : undefined;
+        const runBody = async (): Promise<unknown> => {
+          try {
+            return await fn(scopedClient ?? bridgedClient);
+          } catch (error) {
+            callbackError = error;
+            hasCallbackError = true;
+            throw error;
+          }
+        };
+        return scopedClient ? activeTxClient.run(scopedClient, runBody) : runBody();
+      };
+      const runTx = (client: BridgedQueryClient): Promise<unknown> => {
         if (typeof client.transaction === 'function') {
-          return client.transaction(arg1, arg2);
+          return txOpts !== undefined
+            ? client.transaction(txOpts, invokeOnTx)
+            : client.transaction(invokeOnTx);
         }
-        return fn(client);
-      });
+        return invokeOnTx(client);
+      };
+      try {
+        return await runWithClient(runTx);
+      } catch (error) {
+        if (hasCallbackError) throw callbackError;
+        throw error;
+      }
     },
     begin(arg1, arg2) {
       return bridgedClient.transaction!(arg1, arg2);

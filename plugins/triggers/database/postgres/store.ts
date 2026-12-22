@@ -8,7 +8,7 @@
  * @module
  */
 
-import { and, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import type { PostgresDatabase } from 'drizzle-orm/postgres';
 import type {
   TriggerEvent,
@@ -31,7 +31,14 @@ import type {
 import { triggerDlq, triggerEvents, triggerIdempotency } from './schema.ts';
 
 const DEFAULT_ACTIVE_CLAIM_TTL_MS = 15 * 60_000;
-const DEFAULT_COMPLETED_TTL_MS = 24 * 60 * 60_000;
+
+export {
+  createRealtimeTriggerHandler,
+  type RealtimeTriggerHandler,
+  type RealtimeTriggerHandlerOptions,
+  type RealtimeTriggerHandlerResult,
+  type RealtimeTriggerRowEvent,
+} from './realtime-handler.ts';
 
 /** Minimal Drizzle PostgreSQL space handle consumed by `ns_triggers` stores. */
 export interface TriggersPostgresSpaceHandle {
@@ -41,6 +48,20 @@ export interface TriggersPostgresSpaceHandle {
     options?: { readonly signal?: AbortSignal; readonly operationName?: string },
   ): Promise<T>;
 }
+
+/** Typed Drizzle PostgreSQL 18 trigger event store implementing {@link TriggerEventStorePort}. */
+export interface DrizzlePostgresTriggerEventStore extends TriggerEventStorePort {}
+
+/** Typed Drizzle PostgreSQL 18 trigger idempotency store implementing {@link TriggerIdempotencyPort}. */
+export interface DrizzlePostgresTriggerIdempotency extends TriggerIdempotencyPort {
+  /** Resolve and claim an idempotency key, distinguishing completed replays from active claims. */
+  resolveKey(
+    input: TriggerIdempotencyKeyInput,
+  ): Promise<TriggerIdempotencyClaim & Readonly<{ alreadyCompleted?: boolean }>>;
+}
+
+/** Typed Drizzle PostgreSQL 18 trigger DLQ store implementing {@link TriggerDlqPort}. */
+export interface DrizzlePostgresTriggerDlq extends TriggerDlqPort {}
 
 /** Options configuring the PostgreSQL trigger idempotency store. */
 export interface DrizzlePostgresTriggerIdempotencyOptions {
@@ -57,57 +78,6 @@ export interface DrizzlePostgresTriggerDlqOptions {
   /** Clock provider for replay timestamps. */
   readonly now?: () => Date;
 }
-
-/** Minimal Drizzle Realtime row event shape consumed by {@link createRealtimeTriggerHandler}. */
-export interface RealtimeTriggerRowEvent {
-  /** Row operation kind (`'insert' | 'update' | 'delete'`). */
-  readonly op: 'insert' | 'update' | 'delete';
-  /** Deterministic primary-key identity emitted by W4 Realtime. */
-  readonly pk: string;
-  /** Optional post-change row projection. */
-  readonly row?: Readonly<Record<string, unknown>>;
-  /** Optional pre-change row projection. */
-  readonly oldRow?: Readonly<Record<string, unknown>>;
-}
-
-/** Options wiring a W4 Drizzle Realtime query event stream into idempotent trigger dispatch. */
-export interface RealtimeTriggerHandlerOptions<TEvent extends RealtimeTriggerRowEvent> {
-  /** Durable PostgreSQL trigger idempotency port. */
-  readonly idempotency: TriggerIdempotencyPort;
-  /** Optional durable PostgreSQL trigger event store for audit persistence. */
-  readonly eventStore?: TriggerEventStorePort;
-  /** Trigger identifier associated with this DB-change subscription. */
-  readonly triggerId: string;
-  /** Completed deduplication TTL in milliseconds (default: 24 hours). */
-  readonly ttlMs?: number;
-  /** Side-effect callback executed at most once per `(event.pk, lsn)`. */
-  readonly dispatch: (
-    event: TEvent,
-    lsn: string,
-    triggerEvent: Readonly<{
-      readonly id: string;
-      readonly triggerId: string;
-      readonly kind: string;
-      readonly status: string;
-      readonly idempotencyKey?: string;
-    }>,
-  ) => Promise<void>;
-}
-
-/** Result returned by one invocation of a Realtime trigger dispatch handler. */
-export interface RealtimeTriggerHandlerResult {
-  /** Whether the downstream `dispatch` callback executed for this delivery. */
-  readonly dispatched: boolean;
-  /** Whether this `(event.pk, lsn)` delivery was deduplicated. */
-  readonly deduplicated: boolean;
-  /** Namespaced idempotency key checked in `ns_triggers.trigger_idempotency`. */
-  readonly key: string;
-}
-
-/** Handler function directly attachable to W4 `defineRealtimeQueries` event subscriptions. */
-export type RealtimeTriggerHandler<
-  TEvent extends RealtimeTriggerRowEvent = RealtimeTriggerRowEvent,
-> = (event: TEvent, lsn: string) => Promise<RealtimeTriggerHandlerResult>;
 
 function serializeJson<T>(value: T): unknown {
   return JSON.parse(JSON.stringify(value));
@@ -159,7 +129,7 @@ function mapTriggerEventRow(row: Record<string, unknown>): TriggerEvent {
 export function createDrizzlePostgresTriggerEventStore(
   space: TriggersPostgresSpaceHandle,
   now: () => Date = () => new Date(),
-): TriggerEventStorePort {
+): DrizzlePostgresTriggerEventStore {
   return {
     async save(event: TriggerEvent): Promise<void> {
       const detectedAt = new Date(event.detectedAt);
@@ -246,12 +216,14 @@ export function createDrizzlePostgresTriggerEventStore(
 export function createDrizzlePostgresTriggerIdempotency(
   space: TriggersPostgresSpaceHandle,
   options: DrizzlePostgresTriggerIdempotencyOptions = {},
-): TriggerIdempotencyPort {
+): DrizzlePostgresTriggerIdempotency {
   const activeClaimTtlMs = options.activeClaimTtlMs ?? DEFAULT_ACTIVE_CLAIM_TTL_MS;
   const nowFn = options.now ?? (() => new Date());
 
   return {
-    async resolveKey(input: TriggerIdempotencyKeyInput): Promise<TriggerIdempotencyClaim> {
+    async resolveKey(
+      input: TriggerIdempotencyKeyInput,
+    ): Promise<TriggerIdempotencyClaim & Readonly<{ alreadyCompleted?: boolean }>> {
       let rawKey: string;
       let source: TriggerIdempotencyClaim['source'];
       const callerKey = input.event.idempotencyKey?.trim();
@@ -297,7 +269,21 @@ export function createDrizzlePostgresTriggerIdempotency(
           .returning({ key: triggerIdempotency.key })
       );
 
-      return { claimed: inserted.length === 1, key, source };
+      if (inserted.length === 1) {
+        return { claimed: true, key, source };
+      }
+
+      const existingRows = await space.execute((drizzleDb) =>
+        drizzleDb
+          .select({ state: triggerIdempotency.state, expiresAt: triggerIdempotency.expiresAt })
+          .from(triggerIdempotency)
+          .where(eq(triggerIdempotency.key, key))
+          .limit(1)
+      );
+      const existing = existingRows[0];
+      const alreadyCompleted = existing?.state === 'completed' &&
+        (!(existing.expiresAt instanceof Date) || existing.expiresAt.getTime() > now.getTime());
+      return { claimed: false, key, source, alreadyCompleted };
     },
 
     async markCompleted(key: string, ttlMs: number): Promise<void> {
@@ -325,7 +311,7 @@ export function createDrizzlePostgresTriggerIdempotency(
 export function createDrizzlePostgresTriggerDlq(
   space: TriggersPostgresSpaceHandle,
   options: DrizzlePostgresTriggerDlqOptions = {},
-): TriggerDlqPort {
+): DrizzlePostgresTriggerDlq {
   const nowFn = options.now ?? (() => new Date());
 
   return {
@@ -349,6 +335,7 @@ export function createDrizzlePostgresTriggerDlq(
               reason: entry.reason,
               failedAt: new Date(entry.failedAt),
               attempts: entry.attempts,
+              replayedAt: null,
             },
           });
       });
@@ -356,7 +343,7 @@ export function createDrizzlePostgresTriggerDlq(
 
     async list(listOptions: TriggerDlqListOptions = {}): Promise<readonly TriggerDlqEntry[]> {
       const rows = await space.execute((drizzleDb) => {
-        const filters = [];
+        const filters = [isNull(triggerDlq.replayedAt)];
         if (listOptions.triggerId !== undefined) {
           filters.push(eq(triggerDlq.triggerId, listOptions.triggerId));
         }
@@ -366,7 +353,7 @@ export function createDrizzlePostgresTriggerDlq(
         return drizzleDb
           .select()
           .from(triggerDlq)
-          .where(filters.length > 0 ? and(...filters) : undefined)
+          .where(and(...filters))
           .orderBy(desc(triggerDlq.failedAt));
       });
       return Object.freeze(rows.map((row) => ({
@@ -381,7 +368,11 @@ export function createDrizzlePostgresTriggerDlq(
 
     async replay(eventId: TriggerEventId): Promise<void> {
       const rows = await space.execute((drizzleDb) =>
-        drizzleDb.select().from(triggerDlq).where(eq(triggerDlq.id, eventId)).limit(1)
+        drizzleDb
+          .select()
+          .from(triggerDlq)
+          .where(and(eq(triggerDlq.id, eventId), isNull(triggerDlq.replayedAt)))
+          .limit(1)
       );
       const row = rows[0];
       if (!row) return;
@@ -403,55 +394,5 @@ export function createDrizzlePostgresTriggerDlq(
           .where(eq(triggerDlq.id, eventId));
       });
     },
-  };
-}
-
-/**
- * Create a W4 Drizzle Realtime trigger handler keyed idempotently on `(event.pk, lsn)`.
- *
- * Reconnect replays sharing `(event.pk, lsn)` are deduplicated via
- * `ns_triggers.trigger_idempotency` without re-running `dispatch`.
- */
-export function createRealtimeTriggerHandler<
-  TEvent extends RealtimeTriggerRowEvent = RealtimeTriggerRowEvent,
->(
-  options: RealtimeTriggerHandlerOptions<TEvent>,
-): RealtimeTriggerHandler<TEvent> {
-  const ttlMs = options.ttlMs ?? DEFAULT_COMPLETED_TTL_MS;
-  return async (event: TEvent, lsn: string): Promise<RealtimeTriggerHandlerResult> => {
-    const nowIso = new Date().toISOString();
-    const idempotencyKey = `${event.pk}:${lsn}`;
-    const triggerEvent: TriggerEvent = {
-      id: `rt:${options.triggerId}:${idempotencyKey}` as TriggerEventId,
-      triggerId: options.triggerId as TriggerId,
-      kind: 'manual',
-      status: 'pending',
-      payload: {
-        payload: { op: event.op, pk: event.pk, lsn, row: event.row, oldRow: event.oldRow },
-        firedBy: 'drizzle-realtime',
-        reason: `wal:${lsn}`,
-        firedAt: nowIso,
-      },
-      attempt: 1,
-      detectedAt: nowIso,
-      updatedAt: nowIso,
-      idempotencyKey,
-    };
-
-    const claim = await options.idempotency.resolveKey({ event: triggerEvent });
-    if (!claim.claimed) {
-      return { dispatched: false, deduplicated: true, key: claim.key };
-    }
-    try {
-      await options.eventStore?.save({ ...triggerEvent, status: 'in-flight' });
-      await options.dispatch(event, lsn, triggerEvent);
-      await options.eventStore?.updateStatus(triggerEvent.id, 'completed');
-      await options.idempotency.markCompleted(claim.key, ttlMs);
-      return { dispatched: true, deduplicated: false, key: claim.key };
-    } catch (error) {
-      await options.eventStore?.updateStatus(triggerEvent.id, 'failed');
-      await options.idempotency.release(claim.key);
-      throw error;
-    }
   };
 }

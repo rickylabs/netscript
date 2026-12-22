@@ -4,7 +4,6 @@ import type {
   AuthnResult,
   Principal,
 } from '@netscript/service/auth';
-import type { DbDialect } from '@netscript/database/ports';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
@@ -13,6 +12,7 @@ import {
   betterAuthProvider,
   type BetterAuthSupportedProvider,
   isBetterAuthSpaceHandle,
+  type NetscriptBetterAuthDrizzleOptions,
   toBetterAuthDrizzleConfig,
 } from './drizzle-bridge.ts';
 
@@ -21,6 +21,7 @@ export {
   betterAuthProvider,
   type BetterAuthSupportedProvider,
   isBetterAuthSpaceHandle,
+  type NetscriptBetterAuthDrizzleOptions,
   toBetterAuthDrizzleConfig,
 };
 
@@ -42,63 +43,6 @@ export type BetterAuthPrismaProvider =
 
 /** Structural Prisma client accepted by better-auth's first-party Prisma adapter. */
 export type BetterAuthPrismaClient = object;
-
-/** Options for constructing a better-auth instance backed by a NetScript Drizzle database space. */
-export interface NetscriptBetterAuthDrizzleOptions {
-  /** Compiled NetScript auth space handle (for example, `db.spaces.ns_auth`). */
-  readonly space: {
-    readonly descriptor: {
-      readonly id: string;
-      readonly dialect: DbDialect;
-      readonly schema: object;
-    };
-    execute<T>(work: (drizzleDb: unknown) => Promise<T>): Promise<T>;
-  };
-  /** Optional sibling space descriptors contributing plugin tables (for example, organization or two-factor). */
-  readonly extensionSpaces?: readonly {
-    readonly descriptor: {
-      readonly id: string;
-      readonly dialect: DbDialect;
-      readonly schema: object;
-    };
-  }[];
-  /** Optional explicit dialect override validated via {@link betterAuthProvider}. */
-  readonly dialect?: DbDialect;
-  /** Enable better-auth Drizzle adapter debug logs. */
-  readonly debugLogs?: boolean;
-  /** Use plural better-auth table names. */
-  readonly usePlural?: boolean;
-  /** Enable better-auth adapter transactions when supported by the provider. */
-  readonly transaction?: boolean;
-  /** better-auth application name. */
-  readonly appName?: string;
-  /** better-auth base URL. */
-  readonly baseURL?: string;
-  /** better-auth base path. */
-  readonly basePath?: string;
-  /** better-auth secret. */
-  readonly secret?: string;
-  /** Origins trusted by better-auth. */
-  readonly trustedOrigins?: string[];
-  /** better-auth advanced runtime options used by NetScript tests and local adapters. */
-  readonly advanced?: {
-    readonly disableCSRFCheck?: boolean;
-  };
-  /** better-auth telemetry options. */
-  readonly telemetry?: {
-    readonly enabled?: boolean;
-    readonly debug?: boolean;
-  };
-  /** better-auth server plugins. */
-  readonly plugins?: BetterAuthOptions['plugins'];
-  /**
-   * Additional better-auth options not surfaced directly by NetScript.
-   *
-   * NetScript owns `database` through the Drizzle space adapter, and `plugins`
-   * should use the dedicated top-level field.
-   */
-  readonly betterAuthOptions?: Omit<BetterAuthOptions, 'database' | 'plugins'>;
-}
 
 /**
  * Options for constructing a better-auth instance backed by either a canonical

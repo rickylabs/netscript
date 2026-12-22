@@ -26,7 +26,7 @@
 
 import { assert, assertEquals, assertExists, assertFalse, assertRejects } from '@std/assert';
 import { dirname, fromFileUrl, join } from '@std/path';
-import { createRouterClient, os } from '@orpc/server';
+import { call, createRouterClient, os } from '@orpc/server';
 import { z } from 'zod';
 import { sql } from 'npm:drizzle-orm@1.0.0-rc.6';
 import { pgSchema, primaryKey, text, uuid } from 'npm:drizzle-orm@1.0.0-rc.6/pg-core';
@@ -46,19 +46,26 @@ import {
   createTestDatabase,
   provisionTestPrincipals,
 } from '@netscript/database-drizzle-postgres/testing';
-import { createBetterAuthBackend, createNetscriptBetterAuth } from '@netscript/auth-better-auth';
+import {
+  createBetterAuthBackend,
+  createNetscriptBetterAuth,
+  toBetterAuthDrizzleConfig,
+} from '@netscript/auth-better-auth';
+import { MemoryKvAdapter } from '@netscript/kv';
 import { evaluateDatabaseSpaceCondition } from '@netscript/plugin';
 import { createService, createServicePreset } from '../mod.ts';
 import type { AuthenticatorPort, Principal } from '../src/auth/types.ts';
 import { getStartedServiceInternals } from '../src/runtime/started-service.ts';
 import { authPlugin } from '../../../plugins/auth/src/public/mod.ts';
-import { nsAuthSpace } from '../../../plugins/auth/database/postgres/mod.ts';
+import { nsAuthSchema, nsAuthSpace } from '../../../plugins/auth/database/postgres/mod.ts';
 import { sagasPlugin } from '../../../plugins/sagas/src/public/mod.ts';
 import {
   createDrizzlePostgresSagaProjection,
   createDrizzlePostgresSagaTransitionStore,
   nsSagasSpace,
 } from '../../../plugins/sagas/database/postgres/mod.ts';
+import { resolveSagaInstanceQuery } from '../../../plugins/sagas/services/src/instance-query.ts';
+import { sagasV1 } from '../../../plugins/sagas/services/src/routers/v1-handlers.ts';
 import { workersPlugin } from '../../../plugins/workers/src/public/mod.ts';
 import {
   createDrizzlePostgresJobStorage,
@@ -66,6 +73,8 @@ import {
   createRealtimeWorkerEnqueueHandler,
   nsWorkersSpace,
 } from '../../../plugins/workers/database/postgres/mod.ts';
+import { KvWorkerIdempotencyStore } from '../../plugin-workers-core/src/stores/kv-worker-idempotency-store.ts';
+import type { WorkerIdempotencyPort } from '@netscript/plugin-workers-core/runtime';
 import { triggersPlugin } from '../../../plugins/triggers/src/public/mod.ts';
 import {
   createDrizzlePostgresTriggerDlq,
@@ -380,6 +389,25 @@ Deno.test('cold external consumer imports all four staged W5 plugin PostgreSQL s
     );
   } finally {
     await Deno.remove(tempDir, { recursive: true });
+  }
+});
+
+Deno.test('W5 standalone deno doc --lint passes with 0 errors on all 4 plugin database/postgres entrypoints', async () => {
+  for (const plugin of ['auth', 'sagas', 'workers', 'triggers'] as const) {
+    const entrypoint = join(REPO_ROOT, 'plugins', plugin, 'database', 'postgres', 'mod.ts');
+    const out = await new Deno.Command(Deno.execPath(), {
+      cwd: REPO_ROOT,
+      args: ['doc', '--lint', entrypoint],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      out.code,
+      0,
+      `standalone deno doc --lint failed for plugins/${plugin}/database/postgres/mod.ts:\n${
+        new TextDecoder().decode(out.stderr)
+      }`,
+    );
   }
 });
 
@@ -698,12 +726,13 @@ Deno.test({
             occurredAt: t0,
           },
         };
+        const firstAppliedHash = 'a'.repeat(64);
         const firstCommit = await sagaStore.commitTransition({
           envelope: baseEnvelope,
           correlation: { sagaId, correlationKey, instanceId },
           record: firstTransition,
           expectedVersion: 0,
-          appliedKeyHash: 'apply-hash-evt-w5-1',
+          appliedKeyHash: firstAppliedHash,
           commands: [
             {
               id: 'cmd-w5-1',
@@ -723,6 +752,37 @@ Deno.test({
         assertEquals((await sagaStore.load(instanceId))?.metadata.version, 1);
         assertEquals(await sagaStore.findByCorrelation(sagaId, correlationKey), instanceId);
 
+        // N1: snapshotTransitionCommit rejects invalid commit requests before touching PostgreSQL
+        await assertRejects(
+          () =>
+            sagaStore.commitTransition({
+              envelope: {
+                ...baseEnvelope,
+                metadata: { ...baseEnvelope.metadata, version: 7 },
+              },
+              correlation: { sagaId, correlationKey, instanceId },
+              record: { ...firstTransition, version: 7 },
+              expectedVersion: 0,
+              commands: [],
+            }),
+          TypeError,
+        );
+        await assertRejects(
+          () =>
+            sagaStore.commitTransition({
+              envelope: {
+                ...baseEnvelope,
+                metadata: { ...baseEnvelope.metadata, version: 2 },
+              },
+              correlation: { sagaId, correlationKey, instanceId },
+              record: { ...firstTransition, version: 2 },
+              expectedVersion: 1,
+              appliedKeyHash: 'not-a-sha256-digest',
+              commands: [],
+            }),
+          TypeError,
+        );
+
         // Replay with same appliedKeyHash deduplicates cleanly
         const replayCommit = await sagaStore.commitTransition({
           envelope: {
@@ -732,7 +792,7 @@ Deno.test({
           correlation: { sagaId, correlationKey, instanceId },
           record: { ...firstTransition, version: 2 },
           expectedVersion: 1,
-          appliedKeyHash: 'apply-hash-evt-w5-1',
+          appliedKeyHash: firstAppliedHash,
           commands: [],
         });
         assertEquals(replayCommit.committed, false);
@@ -744,12 +804,12 @@ Deno.test({
             sagaStore.commitTransition({
               envelope: {
                 ...baseEnvelope,
-                metadata: { ...baseEnvelope.metadata, version: 2 },
+                metadata: { ...baseEnvelope.metadata, version: 1 },
                 state: { amount: 9999 },
               },
               correlation: { sagaId, correlationKey, instanceId },
               record: {
-                version: 2,
+                version: 1,
                 transition: {
                   ...firstTransition.transition,
                   to: { amount: 9999 },
@@ -767,7 +827,7 @@ Deno.test({
         );
         assertEquals((await sagaStore.load(instanceId))?.state, { amount: 4200 });
 
-        // Projection write + read
+        // Projection write + read + C1 real sagasV1 HTTP/oRPC handlers over PG 18
         await sagaProjection.upsert({
           sagaId: 'checkout',
           instanceId: 'checkout:w5-1',
@@ -778,6 +838,51 @@ Deno.test({
         const projected = await sagaProjection.findById('checkout', 'checkout:w5-1');
         assertEquals(projected?.status, 'running');
         assertEquals((await sagaProjection.list({ sagaName: 'checkout' })).length, 1);
+
+        // C1: Exercise real sagasV1 handlers in both store=database+projection=database
+        // and store=kv+projection=database modes against live PG 18.
+        await using sagaKv = new MemoryKvAdapter();
+        for (const storeBackend of ['database', 'kv'] as const) {
+          const { context: sagaCtx } = await resolveSagaInstanceQuery(
+            {
+              env: {
+                NETSCRIPT_SAGA_STORE: storeBackend,
+                NETSCRIPT_SAGA_PROJECTION: 'database',
+              },
+            },
+            {
+              openKv: () => Promise.resolve(sagaKv),
+              loadPrisma: () => {
+                throw new Error('database projection must not invoke loadPrisma');
+              },
+              loadDatabase: () => Promise.resolve(pluginDb),
+            },
+          );
+          const listed = await call(sagasV1.listInstances, {
+            sagaName: 'checkout',
+            limit: 10,
+            offset: 0,
+          }, { context: sagaCtx });
+          assertEquals(listed.total, 1, `listInstances failed in store=${storeBackend} mode`);
+          assertEquals(listed.instances[0]?.correlationId, 'order:w5-1');
+          assertEquals(listed.instances[0]?.state, { amount: 4200 });
+
+          const fetched = await call(sagasV1.getInstance, {
+            sagaName: 'checkout',
+            correlationId: 'order:w5-1',
+          }, { context: sagaCtx });
+          assertEquals(fetched.status, 'running');
+          assertEquals(fetched.state, { amount: 4200 });
+
+          const history = await call(sagasV1.getInstanceHistory, {
+            sagaName: 'checkout',
+            correlationId: 'order:w5-1',
+            limit: 10,
+            offset: 0,
+          }, { context: sagaCtx });
+          assertEquals(history.total, 1, `getInstanceHistory failed in store=${storeBackend} mode`);
+          assertEquals(history.history[0]?.messageType, 'order.created');
+        }
 
         // Native PG 18 CHECK constraint rejects negative attempt_count as DbError('db.constraint.check')
         const checkErr = await assertRejects(
@@ -836,10 +941,16 @@ Deno.test({
         assertEquals(wReplay.deduplicated, true);
         assertEquals(enqueuedCount, 1);
 
-        // 1D. Triggers event store + idempotency + DLQ + W4 Realtime (pk, lsn) deduplication
+        // 1D. Triggers event store + idempotency + DLQ + W4 Realtime (pk, lsn) deduplication & crash safety
         const triggerEvents = createDrizzlePostgresTriggerEventStore(pluginDb.spaces.ns_triggers);
         const triggerIdem = createDrizzlePostgresTriggerIdempotency(pluginDb.spaces.ns_triggers);
-        const triggerDlq = createDrizzlePostgresTriggerDlq(pluginDb.spaces.ns_triggers);
+        let dlqReplayedCount = 0;
+        const triggerDlq = createDrizzlePostgresTriggerDlq(pluginDb.spaces.ns_triggers, {
+          onReplay: () => {
+            dlqReplayedCount += 1;
+            return Promise.resolve();
+          },
+        });
 
         let dispatchedCount = 0;
         const triggerRealtime = createRealtimeTriggerHandler({
@@ -858,6 +969,74 @@ Deno.test({
         assertEquals(tReplay.deduplicated, true);
         assertEquals(dispatchedCount, 1);
 
+        // C3 live PG 18: active/crashed claims MUST reject (never deduplicate) in both workers & triggers
+        const crashedWorkerClaim = await workerIdem.claim({
+          concept: 'job',
+          targetId: 'job-invoice',
+          idempotencyKey: 'order:crashed:0/999',
+        });
+        assertEquals(crashedWorkerClaim.claimed, true);
+        await assertRejects(
+          () => workerRealtime({ op: 'insert', pk: 'order:crashed' }, '0/999'),
+          Error,
+          'Worker idempotency claim is still active or quarantined',
+        );
+
+        const crashedTriggerClaim = await triggerIdem.resolveKey({
+          event: {
+            id: 'rt:trg-order-insert:order:crashed:0/999' as TriggerEventId,
+            triggerId: 'trg-order-insert' as TriggerId,
+            kind: 'manual',
+            status: 'pending',
+            payload: { payload: {}, firedAt: '2026-12-22T00:00:00.000Z' },
+            attempt: 1,
+            detectedAt: '2026-12-22T00:00:00.000Z',
+            updatedAt: '2026-12-22T00:00:00.000Z',
+            idempotencyKey: 'order:crashed:0/999',
+          },
+        });
+        assertEquals(crashedTriggerClaim.claimed, true);
+        await assertRejects(
+          () => triggerRealtime({ op: 'insert', pk: 'order:crashed' }, '0/999'),
+          Error,
+          'Trigger idempotency claim is still active',
+        );
+
+        // C3 live PG 18: failing updateStatus('failed') must preserve dispatch error and release claim
+        let failOnce = true;
+        const flakyTriggerRealtime = createRealtimeTriggerHandler({
+          idempotency: triggerIdem,
+          eventStore: {
+            ...triggerEvents,
+            updateStatus: (id, status, meta) => {
+              if (status === 'failed') {
+                return Promise.reject(new Error('audit-status-write-failed'));
+              }
+              return triggerEvents.updateStatus(id, status, meta);
+            },
+          },
+          triggerId: 'trg-order-insert',
+          dispatch: () => {
+            if (failOnce) {
+              failOnce = false;
+              return Promise.reject(new Error('live-dispatch-failure'));
+            }
+            return Promise.resolve();
+          },
+        });
+        await assertRejects(
+          () => flakyTriggerRealtime({ op: 'insert', pk: 'order:flaky' }, '0/ABC'),
+          Error,
+          'live-dispatch-failure',
+        );
+        const flakyRetry = await flakyTriggerRealtime(
+          { op: 'insert', pk: 'order:flaky' },
+          '0/ABC',
+        );
+        assertEquals(flakyRetry.dispatched, true);
+        assertEquals(flakyRetry.deduplicated, false);
+
+        // N2: TriggerDlqPort.replay invokes onReplay, excludes replayed entries from list(), and is idempotent
         const dlqEvent: TriggerEvent = {
           id: 'evt-dlq-1' as TriggerEventId,
           triggerId: 'trg-order-insert' as TriggerId,
@@ -877,8 +1056,90 @@ Deno.test({
           attempts: 3,
         });
         assertEquals((await triggerDlq.list()).length, 1);
+        await triggerDlq.replay(dlqEvent.id);
+        assertEquals(dlqReplayedCount, 1);
+        assertEquals((await triggerDlq.list()).length, 0);
+        await triggerDlq.replay(dlqEvent.id);
+        assertEquals(dlqReplayedCount, 1);
       } finally {
         await pluginDb.close();
+      }
+
+      // ── 1E. C4 live PG 18: Better Auth transaction: true & rollback on a max: 1 pool (zero deadlock) ──
+      const max1Db = await defineDatabase({
+        targets: {
+          main: postgres({ connection: testDb.url, max: 1 }),
+        },
+        spaces: {
+          main: [nsAuthSpace],
+        },
+      }).connect();
+      try {
+        const bridged = toBetterAuthDrizzleConfig(max1Db.spaces.ns_auth);
+        const bridgedDb = bridged.db as {
+          transaction<T>(
+            fn: (tx: {
+              insert(table: unknown): { values(row: Record<string, unknown>): Promise<unknown> };
+            }) => Promise<T>,
+          ): Promise<T>;
+        };
+        const rollbackUserId = 'tx-rollback-user-1';
+        await assertRejects(
+          () =>
+            bridgedDb.transaction(async (tx) => {
+              const now = new Date();
+              await tx.insert(nsAuthSchema.authUsers).values({
+                id: rollbackUserId,
+                name: 'Should Rollback',
+                email: 'rollback@netscript.dev',
+                emailVerified: false,
+                createdAt: now,
+                updatedAt: now,
+              });
+              throw new Error('intentional-better-auth-tx-rollback');
+            }),
+          Error,
+          'intentional-better-auth-tx-rollback',
+        );
+        const remaining = await max1Db.spaces.ns_auth.execute((d) =>
+          d.execute(
+            sql`SELECT id FROM "ns_auth"."auth_users" WHERE id = ${rollbackUserId}`,
+          )
+        );
+        assertEquals(
+          remaining.rows.length,
+          0,
+          'Rolled-back Better Auth transaction must leave 0 rows in ns_auth.auth_users',
+        );
+
+        const txAuth = createNetscriptBetterAuth({
+          space: max1Db.spaces.ns_auth,
+          transaction: true,
+          secret: 'w5-better-auth-max1-tx-secret-0123456789',
+          baseURL: 'http://127.0.0.1:3000',
+          betterAuthOptions: {
+            emailAndPassword: { enabled: true },
+          },
+        });
+        const txSignUp = await txAuth.handler(
+          new Request('http://127.0.0.1:3000/api/auth/sign-up/email', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              email: 'grace@netscript.dev',
+              password: 'StrongPassword!2026',
+              name: 'Grace Hopper',
+            }),
+          }),
+        );
+        assertEquals(
+          txSignUp.status,
+          200,
+          `Better Auth transaction: true sign-up on max: 1 failed: ${await txSignUp.clone()
+            .text()}`,
+        );
+      } finally {
+        await max1Db.close();
       }
 
       // ── 2. @netscript/service + @netscript/telemetry vertical slice with live PG 18 RLS ──
@@ -1089,6 +1350,210 @@ Deno.test({
       assertEquals(dbClosed, true, 'StartedService.stop() must invoke db.close()');
     } finally {
       if (principals) await principals.cleanup();
+      await testDb.drop();
+    }
+  },
+});
+
+async function runWorkerIdempotencyContractSuite(
+  label: string,
+  createStore: (options: {
+    readonly activeTtlMs: number;
+    readonly appliedTtlMs: number;
+    readonly receiptTtlMs: number;
+    readonly now: () => Date;
+  }) => WorkerIdempotencyPort,
+  waitMs: (ms: number) => Promise<void>,
+): Promise<void> {
+  let clockMs = Date.now();
+  const now = () => new Date(clockMs);
+  const advance = async (ms: number) => {
+    clockMs += ms;
+    await waitMs(ms);
+  };
+
+  // 1. Stale token refusal after active-claim expiry takeover
+  {
+    const store = createStore({
+      activeTtlMs: 30,
+      appliedTtlMs: 5_000,
+      receiptTtlMs: 60_000,
+      now,
+    });
+    const c1 = await store.claim({
+      concept: 'job',
+      targetId: `${label}-stale`,
+      idempotencyKey: 'k-stale',
+      messageId: 'm-1',
+    });
+    assertEquals(c1.claimed, true);
+    const dupActive = await store.claim({
+      concept: 'job',
+      targetId: `${label}-stale`,
+      idempotencyKey: 'k-stale',
+      messageId: 'm-2',
+    });
+    assertEquals(dupActive.claimed, false);
+    assertEquals(dupActive.alreadyApplied, false);
+    assertEquals(
+      await store.inspect!({
+        concept: 'job',
+        targetId: `${label}-stale`,
+        idempotencyKey: 'k-stale',
+        messageId: 'm-1',
+      }),
+      null,
+    );
+
+    await advance(50);
+    const c2 = await store.claim({
+      concept: 'job',
+      targetId: `${label}-stale`,
+      idempotencyKey: 'k-stale',
+      messageId: 'm-2',
+    });
+    assertEquals(c2.claimed, true);
+
+    await assertRejects(
+      () => store.markApplied(c1.key, 5_000, c1.token, { executionId: 'exec-stale' }),
+      Error,
+      'Worker idempotency claim lost',
+    );
+    await store.markApplied(c2.key, 5_000, c2.token, { executionId: 'exec-winner' });
+    const afterWinner = await store.inspect!({
+      concept: 'job',
+      targetId: `${label}-stale`,
+      idempotencyKey: 'k-stale',
+      messageId: 'm-2',
+    });
+    assertEquals(afterWinner?.alreadyApplied, true);
+    assertEquals(afterWinner?.appliedExecutionId, 'exec-winner');
+  }
+
+  // 2. Pending-completion guard ownership + settled receipt survival after applied TTL=0
+  {
+    const store = createStore({
+      activeTtlMs: 5_000,
+      appliedTtlMs: 0,
+      receiptTtlMs: 60_000,
+      now,
+    });
+    const baseInput = (messageId: string) => ({
+      concept: 'job' as const,
+      targetId: `${label}-receipt`,
+      idempotencyKey: 'k-receipt',
+      messageId,
+      deliveryCount: 1,
+    });
+    const c1 = await store.claim(baseInput('msg-owner'));
+    assertEquals(c1.claimed, true);
+    await store.markApplied(c1.key, 0, c1.token, { executionId: 'exec-owner' });
+
+    const pendingInspect = await store.inspect!(baseInput('msg-owner'));
+    assertEquals(pendingInspect?.alreadyApplied, true);
+    assertEquals(pendingInspect?.pendingCompletionOnly, true);
+
+    // Wrong executionId must NOT clear the pending guard or write a receipt.
+    await store.clearPendingCompletion!(c1.key, 'exec-other', { recordSettledReceipt: true });
+    const stillPending = await store.inspect!(baseInput('msg-owner'));
+    assertEquals(stillPending?.pendingCompletionOnly, true);
+
+    // Matching executionId clears guard and records settled receipt from guard's own messageId
+    // WITHOUT needing settledMessageId passed in clearOptions.
+    await store.clearPendingCompletion!(c1.key, 'exec-owner', { recordSettledReceipt: true });
+
+    const ownerRedelivery = await store.claim(baseInput('msg-owner'));
+    assertEquals(ownerRedelivery.claimed, false);
+    assertEquals(ownerRedelivery.alreadyApplied, true);
+    assertEquals(ownerRedelivery.receiptSettled, true);
+    assertEquals(ownerRedelivery.appliedMessageId, 'msg-owner');
+    assertEquals(ownerRedelivery.appliedExecutionId, 'exec-owner');
+
+    // Distinct messageId is NOT blocked by msg-owner's settled receipt at appliedTtlMs=0.
+    const distinct = await store.claim(baseInput('msg-distinct'));
+    assertEquals(distinct.claimed, true);
+    assertEquals(distinct.receiptSettled, undefined);
+  }
+
+  // 3. Quarantine blocks higher deliveryCount takeover and survives activeTtlMs expiry
+  {
+    const store = createStore({
+      activeTtlMs: 25,
+      appliedTtlMs: 5_000,
+      receiptTtlMs: 60_000,
+      now,
+    });
+    const qInput = {
+      concept: 'job' as const,
+      targetId: `${label}-quarantine`,
+      idempotencyKey: 'k-q',
+      messageId: 'msg-q',
+      deliveryCount: 1,
+    };
+    const claimed = await store.claim(qInput);
+    assertEquals(claimed.claimed, true);
+    const qRes = await store.quarantine!({
+      key: claimed.key,
+      concept: 'job',
+      targetId: qInput.targetId,
+      executionId: 'exec-q',
+      reason: 'post_effect_mark_applied_unconfirmed',
+      failureClass: 'unknown_commit_outcome',
+      errorMessage: 'simulated fault',
+      quarantinedAt: now().toISOString(),
+      token: claimed.token,
+      messageId: 'msg-q',
+    });
+    assertEquals(qRes.status, 'quarantined');
+    await advance(40);
+    const blocked = await store.claim({ ...qInput, deliveryCount: 3 });
+    assertEquals(blocked.claimed, false);
+    assertEquals(blocked.alreadyApplied, false);
+    assertEquals(blocked.quarantined, true);
+    assertEquals(blocked.quarantine?.executionId, 'exec-q');
+  }
+}
+
+Deno.test({
+  name:
+    'W5 C2 parity: KvWorkerIdempotencyStore and Drizzle PostgreSQL 18 WorkerIdempotencyPort pass the same contract suite',
+  ignore: !livePgEnabled,
+  async fn() {
+    // 1. Reference KV store
+    await using kv = new MemoryKvAdapter();
+    await runWorkerIdempotencyContractSuite(
+      'kv',
+      (opts) => new KvWorkerIdempotencyStore({ kv, ...opts }),
+      (ms) => new Promise((r) => setTimeout(r, ms)),
+    );
+
+    // 2. Live PostgreSQL 18 store
+    const testDb = await createTestDatabase({ adminUrl });
+    try {
+      const migrator = createPostgresMigrationPort({
+        target: 'main',
+        connection: testDb.url,
+        spaces: [nsWorkersSpace],
+      });
+      try {
+        await migrator.apply(await migrator.plan('main'));
+      } finally {
+        await migrator[Symbol.asyncDispose]();
+      }
+      const db = await defineDatabase({
+        targets: { main: postgres({ connection: testDb.url, max: 2 }) },
+        spaces: { main: [nsWorkersSpace] },
+      }).connect();
+      try {
+        await runWorkerIdempotencyContractSuite(
+          'pg18',
+          (opts) => createDrizzlePostgresWorkerIdempotency(db.spaces.ns_workers, opts),
+          () => Promise.resolve(),
+        );
+      } finally {
+        await db.close();
+      }
+    } finally {
       await testDb.drop();
     }
   },

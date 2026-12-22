@@ -12,16 +12,6 @@
  * ```
  */
 
-import type {
-  TriggerDlqPort,
-  TriggerEventStorePort,
-  TriggerIdempotencyPort,
-} from '@netscript/plugin-triggers-core/ports';
-export type {
-  TriggerDlqPort,
-  TriggerEventStorePort,
-  TriggerIdempotencyPort,
-} from '@netscript/plugin-triggers-core/ports';
 import { migrations as emittedMigrations } from './migrations.generated.ts';
 import * as schemaTables from './schema.ts';
 import {
@@ -35,7 +25,10 @@ import {
   createDrizzlePostgresTriggerEventStore as createEventStoreImpl,
   createDrizzlePostgresTriggerIdempotency as createIdempotencyImpl,
   createRealtimeTriggerHandler as createRealtimeHandlerImpl,
+  type DrizzlePostgresTriggerDlq as TriggerDlqImpl,
   type DrizzlePostgresTriggerDlqOptions as DlqOptionsImpl,
+  type DrizzlePostgresTriggerEventStore as TriggerEventStoreImpl,
+  type DrizzlePostgresTriggerIdempotency as TriggerIdempotencyImpl,
   type DrizzlePostgresTriggerIdempotencyOptions as IdempotencyOptionsImpl,
   type RealtimeTriggerHandlerResult as RealtimeResultImpl,
   type RealtimeTriggerRowEvent as RealtimeRowEventImpl,
@@ -97,6 +90,15 @@ export type TriggerDefinitionRow = EmittedTriggerDefinitionRow;
 /** Server storage row type for `ns_triggers.trigger_dlq`. */
 export type TriggerDlqRow = EmittedTriggerDlqRow;
 
+/** Typed Drizzle PostgreSQL 18 trigger event store contract. */
+export type DrizzlePostgresTriggerEventStore = TriggerEventStoreImpl;
+
+/** Typed Drizzle PostgreSQL 18 trigger idempotency store contract. */
+export type DrizzlePostgresTriggerIdempotency = TriggerIdempotencyImpl;
+
+/** Typed Drizzle PostgreSQL 18 trigger DLQ store contract. */
+export type DrizzlePostgresTriggerDlq = TriggerDlqImpl;
+
 /** Options configuring the Drizzle PostgreSQL 18 trigger idempotency store. */
 export type DrizzlePostgresTriggerIdempotencyOptions = IdempotencyOptionsImpl;
 
@@ -106,14 +108,14 @@ export type DrizzlePostgresTriggerDlqOptions = DlqOptionsImpl;
 /** Minimal Drizzle Realtime row event shape consumed by trigger dispatch handlers. */
 export type RealtimeTriggerRowEvent = RealtimeRowEventImpl;
 
-/** Options wiring a W4 Drizzle Realtime query stream into idempotent trigger dispatch. */
+/** Options wiring a Drizzle Realtime query stream into idempotent trigger dispatch. */
 export interface RealtimeTriggerHandlerOptions<
   TEvent extends RealtimeTriggerRowEvent = RealtimeTriggerRowEvent,
 > {
   /** Durable PostgreSQL trigger idempotency port. */
-  readonly idempotency: TriggerIdempotencyPort;
+  readonly idempotency: DrizzlePostgresTriggerIdempotency;
   /** Optional trigger event store for persisting dispatched Realtime events. */
-  readonly eventStore?: TriggerEventStorePort;
+  readonly eventStore?: DrizzlePostgresTriggerEventStore;
   /** Registered trigger identifier. */
   readonly triggerId: string;
   /** Completed deduplication TTL in milliseconds. */
@@ -135,7 +137,7 @@ export interface RealtimeTriggerHandlerOptions<
 /** Result returned by one invocation of a Realtime trigger dispatch handler. */
 export type RealtimeTriggerHandlerResult = RealtimeResultImpl;
 
-/** Handler function directly attachable to W4 `defineRealtimeQueries` subscriptions. */
+/** Handler function directly attachable to `defineRealtimeQueries` subscriptions. */
 export type RealtimeTriggerHandler<
   TEvent extends RealtimeTriggerRowEvent = RealtimeTriggerRowEvent,
 > = (event: TEvent, lsn: string) => Promise<RealtimeTriggerHandlerResult>;
@@ -149,7 +151,7 @@ export function createDrizzlePostgresTriggerEventStore(
     ): Promise<T>;
   },
   now?: () => Date,
-): TriggerEventStorePort {
+): DrizzlePostgresTriggerEventStore {
   return createEventStoreImpl(space as TriggersPostgresSpaceHandle, now);
 }
 
@@ -162,7 +164,7 @@ export function createDrizzlePostgresTriggerIdempotency(
     ): Promise<T>;
   },
   options?: DrizzlePostgresTriggerIdempotencyOptions,
-): TriggerIdempotencyPort {
+): DrizzlePostgresTriggerIdempotency {
   return createIdempotencyImpl(space as TriggersPostgresSpaceHandle, options);
 }
 
@@ -175,7 +177,7 @@ export function createDrizzlePostgresTriggerDlq(
     ): Promise<T>;
   },
   options?: DrizzlePostgresTriggerDlqOptions,
-): TriggerDlqPort {
+): DrizzlePostgresTriggerDlq {
   return createDlqImpl(space as TriggersPostgresSpaceHandle, options);
 }
 

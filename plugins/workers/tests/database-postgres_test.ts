@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertRejects } from '@std/assert';
 import { verifyEmission } from '@netscript/database-drizzle/control-plane';
 import { workersPlugin } from '../mod.ts';
 import {
@@ -89,4 +89,38 @@ Deno.test('createRealtimeWorkerEnqueueHandler deduplicates replays by (event.pk,
   assertEquals(replay.deduplicated, true);
   assertEquals(nextLsn.enqueued, true);
   assertEquals(enqueuedCount, 2);
+
+  // Active/crashed uncompleted claim must reject so upstream CDC does not ack WAL.
+  active.add('job:send-receipt:ord_crashed:0/300');
+  await assertRejects(
+    () => handler({ op: 'insert', pk: 'ord_crashed', row: { id: 'ord_crashed' } }, '0/300'),
+    Error,
+    'Worker idempotency claim is still active or quarantined',
+  );
+  assertEquals(enqueuedCount, 2);
+});
+
+Deno.test('createRealtimeWorkerEnqueueHandler preserves enqueue error if release fails', async () => {
+  const idempotency: WorkerIdempotencyPort = {
+    claim: (input) =>
+      Promise.resolve({
+        claimed: true,
+        key: `${input.concept}:${input.targetId}:${input.idempotencyKey}`,
+        source: 'caller',
+        alreadyApplied: false,
+        token: 'tok-fail',
+      }),
+    markApplied: () => Promise.resolve(),
+    release: () => Promise.reject(new Error('release-transient-error')),
+  };
+  const handler = createRealtimeWorkerEnqueueHandler({
+    idempotency,
+    jobId: 'send-receipt',
+    enqueue: () => Promise.reject(new Error('enqueue-primary-boom')),
+  });
+  await assertRejects(
+    () => handler({ op: 'insert', pk: 'ord_err', row: { id: 'ord_err' } }, '0/400'),
+    Error,
+    'enqueue-primary-boom',
+  );
 });

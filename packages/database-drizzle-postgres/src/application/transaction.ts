@@ -85,15 +85,17 @@ export function unwrapPostgresDrizzle<TDriverDb = unknown>(
 }
 
 /**
- * Execute an explicit or nested savepoint transaction on one checked-out connection
- * with fail-closed RLS binding, hook observation, and physical retirement on fault/abort.
+ * Execute a PostgreSQL transaction (`BEGIN` .. `COMMIT` / `ROLLBACK`) directly on an
+ * already-acquired `PostgresClientPort` (without acquiring a second pool connection).
+ * Used both by `runTargetTransaction` and by `d.transaction(...)` inside `space.execute(...)`.
  */
-export async function runTargetTransaction<T>(
+export async function runTransactionOnClient<T>(
   rt: ActiveTargetRuntime,
+  client: PostgresClientPort,
   spaceIds: readonly string[],
   work: (tx: DbTransactionHandle) => Promise<T>,
   options: { readonly signal?: AbortSignal; readonly operationName?: string } = {},
-): Promise<T> {
+): Promise<{ readonly value: T; readonly retire: boolean }> {
   assertNoActiveProbe(EFFECT_TX_PROBE_NAME, rt.target);
 
   if (!spaceIds.length) {
@@ -111,54 +113,6 @@ export async function runTargetTransaction<T>(
     tenantId = requireNonEmptyToken(ctx?.tenantId, 'db.rls.denied', rt.target);
   }
 
-  const existing = rt.scope.current();
-  if (existing) {
-    const parentActive = rt.activeByTx.get(existing);
-    if (!parentActive) throw new DbError('db.tx.context_mismatch', { target: rt.target });
-    const spName = `ns_sp_${existing.depth + 1}`;
-    return await rt.scope.run(
-      parentActive.client.rawConnection,
-      spaceIds,
-      async (nestedTx) => {
-        rt.activeByTx.set(nestedTx, {
-          client: parentActive.client,
-          rlsActive: parentActive.rlsActive || requiresRls,
-          operationName: options.operationName ?? parentActive.operationName,
-        });
-        await parentActive.client.query(`SAVEPOINT ${spName}`, [], { signal: nestedTx.signal });
-        try {
-          if (requiresRls && !parentActive.rlsActive && tenantId) {
-            await parentActive.client.query(
-              `SET LOCAL ROLE ${quoteIdent(rt.tenantRole, 'tenantRole')}`,
-              [],
-              { signal: nestedTx.signal },
-            );
-            await parentActive.client.query(
-              'SELECT pg_catalog.set_config($1, $2, true)',
-              [TENANT_SETTING_KEY, tenantId],
-              { signal: nestedTx.signal },
-            );
-          }
-          const result = await work(nestedTx);
-          await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`, [], {
-            signal: nestedTx.signal,
-          });
-          return result;
-        } catch (error) {
-          try {
-            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
-          } catch {
-            await parentActive.client.destroy();
-          }
-          throw mapPostgresError(error, { target: rt.target, rlsContext: requiresRls });
-        }
-      },
-      options.signal,
-    );
-  }
-
-  const checkoutStart = performance.now();
-  const client = await rt.pool.acquire(options.signal);
   let retire = false;
   let committed = false;
   let rolledBack = false;
@@ -239,7 +193,7 @@ export async function runTargetTransaction<T>(
     if (committed && rt.hooks) {
       await rt.hooks.observe('afterCommit', { target: rt.target, space: spaceIds[0]! });
     }
-    return result;
+    return { value: result, retire };
   } catch (error) {
     if (!committed && !rolledBack && client.inTransaction && !retire) {
       try {
@@ -251,6 +205,94 @@ export async function runTargetTransaction<T>(
     }
     if (rolledBack && rt.hooks) {
       await rt.hooks.observe('afterRollback', { target: rt.target, space: spaceIds[0]! });
+    }
+    throw error;
+  }
+}
+
+/**
+ * Execute an explicit or nested savepoint transaction on one checked-out connection
+ * with fail-closed RLS binding, hook observation, and physical retirement on fault/abort.
+ */
+export async function runTargetTransaction<T>(
+  rt: ActiveTargetRuntime,
+  spaceIds: readonly string[],
+  work: (tx: DbTransactionHandle) => Promise<T>,
+  options: { readonly signal?: AbortSignal; readonly operationName?: string } = {},
+): Promise<T> {
+  assertNoActiveProbe(EFFECT_TX_PROBE_NAME, rt.target);
+
+  if (!spaceIds.length) {
+    throw new DbError('db.tx.context_mismatch', { target: rt.target });
+  }
+  const requiresRls = spaceIds.some((id) => {
+    const desc = rt.spacesById.get(id);
+    if (!desc) throw new DbError('db.tx.context_mismatch', { target: rt.target, space: id });
+    return desc.rls?.enabled === true;
+  });
+
+  let tenantId: string | undefined;
+  if (requiresRls) {
+    const ctx = currentDbExecutionContext();
+    tenantId = requireNonEmptyToken(ctx?.tenantId, 'db.rls.denied', rt.target);
+  }
+
+  const existing = rt.scope.current();
+  if (existing) {
+    const parentActive = rt.activeByTx.get(existing);
+    if (!parentActive) throw new DbError('db.tx.context_mismatch', { target: rt.target });
+    const spName = `ns_sp_${existing.depth + 1}`;
+    return await rt.scope.run(
+      parentActive.client.rawConnection,
+      spaceIds,
+      async (nestedTx) => {
+        rt.activeByTx.set(nestedTx, {
+          client: parentActive.client,
+          rlsActive: parentActive.rlsActive || requiresRls,
+          operationName: options.operationName ?? parentActive.operationName,
+        });
+        await parentActive.client.query(`SAVEPOINT ${spName}`, [], { signal: nestedTx.signal });
+        try {
+          if (requiresRls && !parentActive.rlsActive && tenantId) {
+            await parentActive.client.query(
+              `SET LOCAL ROLE ${quoteIdent(rt.tenantRole, 'tenantRole')}`,
+              [],
+              { signal: nestedTx.signal },
+            );
+            await parentActive.client.query(
+              'SELECT pg_catalog.set_config($1, $2, true)',
+              [TENANT_SETTING_KEY, tenantId],
+              { signal: nestedTx.signal },
+            );
+          }
+          const result = await work(nestedTx);
+          await parentActive.client.query(`RELEASE SAVEPOINT ${spName}`, [], {
+            signal: nestedTx.signal,
+          });
+          return result;
+        } catch (error) {
+          try {
+            await parentActive.client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
+          } catch {
+            await parentActive.client.destroy();
+          }
+          throw mapPostgresError(error, { target: rt.target, rlsContext: requiresRls });
+        }
+      },
+      options.signal,
+    );
+  }
+
+  const checkoutStart = performance.now();
+  const client = await rt.pool.acquire(options.signal);
+  let retire = false;
+  try {
+    const outcome = await runTransactionOnClient(rt, client, spaceIds, work, options);
+    retire = outcome.retire;
+    return outcome.value;
+  } catch (error) {
+    if (options.signal?.aborted || client.closed || client.inTransaction) {
+      retire = true;
     }
     throw error;
   } finally {

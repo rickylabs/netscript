@@ -11,18 +11,26 @@
    - `@netscript/plugin`: `DatabaseSpaceContribution` (`databaseSpaces`) and `InstallSpec.databaseSpaceId` are added alongside legacy `databaseSchemas`, `migrations`, and `prismaContract`; legacy Prisma manifest properties leave the shipped surface in W9 per RFC 0019 §5.
 2. **Evaluator Routing:**
    - PLAN-EVAL Pass 1 and Pass 2 ran on independent read-only `antigravity` / `gemini-helium` (`thought_level: "high"`) sessions while non-Google quotas were exhausted.
-   - For W5 final PR `IMPL-EVAL` (and W6–W10 onward), Claude access was restored: final PR `IMPL-EVAL` Pass 1 runs on **Claude Fable 5.3 (`xhigh`)**, with **Gemini Helium (`high`)** for any subsequent re-check pass if needed.
+   - Final PR `IMPL-EVAL` Pass 1 ran on `claudeAgent` default (`claude-opus-5-6`, `effort: "xhigh"`; `claude-fable-5-3` returned `model_unavailable` at dispatch time, so omitting `model` tracked the provider default as directed). Pass 2 re-audit runs on independent read-only `antigravity` / `gemini-helium` (`thought_level: "high"`).
 3. **W2 `emitSpace` Formatting Header (`packages/database-drizzle/src/control-plane/emit.ts`):**
    - `emitSpace(...)` generates deterministic compact single-line TypeScript files (`dto.ts`, `migrations.generated.ts`, `space.generated.ts`) whose double-quoted single-line layout conflicted with repo-wide `deno fmt --check` when committed into plugin packages.
    - Rather than adding brittle `fmt.exclude` globs across every plugin `deno.json`, `emitSpace(...)` now prepends `// deno-fmt-ignore-file\n` to its three emitted files, keeping both `verifyEmission(...)` byte-identity and `deno fmt --check` 100% green (`packages/database-drizzle/tests/{emit_test,declarations_test}.ts` verified).
 4. **Emit-Space Wrapper Documentation Seam, Internal `emission.ts`, & File Splits (`< 500` LOC):**
    - W2's `emit-dto.ts` models structured wire field kinds (`string | boolean | integer | uuid | timestamp | date | decimal | enum | object | array`) without an untyped `json`/`unknown` kind. Each plugin's `schema.ts` stores native PG 18 `jsonb` columns while `emitSpace` models the structured wire DTO projection.
-   - Each plugin's `database/postgres/emission.ts` stays internal (verified by `database-postgres_test.ts` via `verifyEmission`) rather than being re-exported as `ns*SpaceEmission` from `database/postgres/mod.ts`, avoiding leaking `@netscript/database-drizzle/control-plane` into runtime plugin barrels while keeping every barrel strictly `<= 20` named exports with `0` `deno doc --lint` errors (`ns_auth`: 17, `ns_sagas`: 19, `ns_workers`: 18, `ns_triggers`: 20).
-   - `plugins/sagas/database/postgres/` splits hydration codecs (`codec.ts`, 93 LOC) and read-model projection (`projection.ts`, 168 LOC) beside `store.ts` (430 LOC), and `plugins/workers/database/postgres/` splits idempotency + Realtime enqueue (`idempotency-store.ts`, 397 LOC) beside `store.ts` (231 LOC), keeping every newly introduced source file strictly `< 500` LOC (Doctrine F-1).
-5. **Doctrine Checker False Positive Fix (`.llm/tools/fitness/check-doctrine.ts:665`):**
+   - Each plugin's `database/postgres/emission.ts` stays internal (verified by `database-postgres_test.ts` via `verifyEmission`) rather than being re-exported as `ns*SpaceEmission` from `database/postgres/mod.ts`, avoiding leaking `@netscript/database-drizzle/control-plane` into runtime plugin barrels while keeping every barrel strictly `<= 20` named exports with `0` standalone `deno doc --lint` errors (`ns_auth`: 18, `ns_sagas`: 20, `ns_workers`: 18, `ns_triggers`: 20).
+   - Every newly introduced or touched source file stays strictly `< 500` LOC (Doctrine F-1):
+     - `packages/auth-better-auth/src/`: `better-auth.ts` (447 LOC), `drizzle-bridge.ts` (337 LOC).
+     - `packages/database-drizzle-postgres/src/application/`: `database.ts` (403 LOC), `transaction.ts` (305 LOC).
+     - `packages/service/src/diagnostics/`: `database-connectivity.ts` (486 LOC).
+     - `plugins/sagas/database/postgres/`: `codec.ts` (99 LOC), `projection.ts` (208 LOC), `store.ts` (462 LOC); `plugins/sagas/services/src/`: `drizzle-database-client.ts` (182 LOC), `instance-query.ts` (96 LOC), `routers/v1-handlers.ts` (319 LOC).
+     - `plugins/workers/database/postgres/`: `mod.ts` (158 LOC), `store.ts` (235 LOC), `idempotency-store.ts` (411 LOC), `idempotency-settlement.ts` (270 LOC), `realtime-handler.ts` (89 LOC).
+     - `plugins/triggers/database/postgres/`: `mod.ts` (191 LOC), `store.ts` (398 LOC), `realtime-handler.ts` (132 LOC).
+5. **Single-Dialect `DatabaseSpaceContribution` Shape in W5 (Multi-Dialect Deferred to W7 `#2797`):**
+   - RFC 0019 §5 sketches a future multi-dialect plugin contribution shape (`engines` / `dialectModules`). In W5, PostgreSQL 18 is the only shipped Drizzle engine (`@netscript/database-drizzle-postgres`), so `DatabaseSpaceContribution` exposes `{ id, dialect, module, export, requires?, when? }` for PostgreSQL 18 first-party spaces (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`). Multi-dialect `engines` / `dialectModules` expansion and cross-dialect plugin promotion are explicitly deferred to W7 (`#2797`).
+6. **Doctrine Checker False Positive Fix (`.llm/tools/fitness/check-doctrine.ts:665`):**
    - `AS7/F-AUTH-CAST` exempted `export { Foo as Bar }` re-export renames but missed TypeScript's `export type { Foo as Bar }` re-export syntax emitted by `emitSpace` in `plugins/auth/database/postgres/space.generated.ts`. Updated line 665 to `export\s+(?:type\s+)?\{` without weakening any runtime type-assertion checks (`packages/auth-better-auth/src/drizzle-bridge.ts` was also refactored to zero `as` casts).
-6. **Plan-Gate Pass 2 Errata Honored:**
+7. **Plan-Gate Pass 2 Errata Honored:**
    - Auth reference doc updated at `docs/site/reference/plugin-auth/index.md` (not `docs/site/reference/auth/index.md`).
    - `withDatabase(db, healthCheckDb?, healthCheckOptions?)` preserved its 3-argument signature.
    - Async-iterator `dbExecutionContext` detachment enforced unconditionally even when `lifecycle`/`ownedScope` is absent.
-   - `deno doc --lint` verified directly on all four `plugins/{auth,sagas,workers,triggers}/database/postgres/mod.ts` entrypoints (`0` errors).
+   - Standalone `deno doc --lint` verified directly on all four individual `plugins/{auth,sagas,workers,triggers}/database/postgres/mod.ts` entrypoints (`0` errors, guarded by an automated test in `packages/service/tests/drizzle-postgres-plugins_test.ts`).

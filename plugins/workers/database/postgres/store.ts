@@ -19,12 +19,16 @@ import { jobDefinitions, jobExecutionHistory } from './schema.ts';
 export {
   createDrizzlePostgresWorkerIdempotency,
   createRealtimeWorkerEnqueueHandler,
+  type DrizzlePostgresWorkerIdempotency,
   type DrizzlePostgresWorkerIdempotencyOptions,
   type RealtimeWorkerEnqueueHandler,
   type RealtimeWorkerEnqueueOptions,
   type RealtimeWorkerEnqueueResult,
   type RealtimeWorkerRowEvent,
 } from './idempotency-store.ts';
+
+/** Typed Drizzle PostgreSQL 18 job storage adapter implementing {@link RuntimeJobStoragePort}. */
+export interface DrizzlePostgresJobStorage extends RuntimeJobStoragePort {}
 
 /** Minimal Drizzle PostgreSQL space handle consumed by `ns_workers` stores. */
 export interface WorkersPostgresSpaceHandle {
@@ -86,7 +90,7 @@ function mapJobRow(row: Record<string, unknown>): RuntimeRegistryJobDefinition {
 /** Create a typed Drizzle PostgreSQL 18 `RuntimeJobStoragePort` over `ns_workers`. */
 export function createDrizzlePostgresJobStorage(
   space: WorkersPostgresSpaceHandle,
-): RuntimeJobStoragePort {
+): DrizzlePostgresJobStorage {
   return {
     id: 'drizzle-postgres-job-storage',
 

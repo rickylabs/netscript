@@ -9,6 +9,7 @@ import {
   type SagaStoreBackendResolutionInput,
 } from '@netscript/plugin-sagas-core/stores';
 import { resolveSagaServicePrismaClient, type SagaServicePrismaClient } from './database-client.ts';
+import { createDrizzleSagaServiceDatabaseClient } from './drizzle-database-client.ts';
 import type { SagaServiceContext, SagaServiceDatabaseClient } from './routers/v1-types.ts';
 import {
   createDrizzlePostgresSagaTransitionStore,
@@ -49,8 +50,9 @@ export async function resolveSagaInstanceQuery(
       : backend === 'database'
       ? createDrizzlePostgresSagaTransitionStore(dbClient)
       : await loadPrismaStore(dependencies.loadPrisma);
+    const db = createDrizzleSagaServiceDatabaseClient(dbClient.spaces.ns_sagas);
     return {
-      context: { db: emptySagaDatabaseClient, useKvProjection: false, sagaStore },
+      context: { db, useKvProjection: false, sagaStore },
     };
   }
   const sagaStore = backend === 'kv'

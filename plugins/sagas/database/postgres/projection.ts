@@ -10,8 +10,9 @@ import {
   SAGA_INSTANCE_PROJECTION_VERSION,
   type SagaInstanceProjection,
   type SagaInstanceProjectionPort,
+  sagaInstanceReadModel,
 } from '../../src/runtime/saga-instance-projection.ts';
-import { sagaInstances } from './schema.ts';
+import { sagaExecutionHistory, sagaInstances } from './schema.ts';
 import type { SagasPostgresSpaceHandle } from './store.ts';
 
 /** Projected row stored in `ns_sagas.saga_instances`. */
@@ -58,6 +59,24 @@ function serializeJson<T>(value: T): unknown {
   return JSON.parse(JSON.stringify(value));
 }
 
+async function deterministicHistoryId(
+  sagaId: string,
+  instanceId: string,
+  version: number,
+): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`ns_sagas:history:${sagaId}:${instanceId}:${version}`),
+  );
+  const bytes = new Uint8Array(digest.slice(0, 16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${
+    hex.slice(20, 32)
+  }`;
+}
+
 function mapProjectedRow(row: Record<string, unknown>): ProjectedSagaInstanceRecord {
   return {
     id: String(row.id),
@@ -89,19 +108,23 @@ export function createDrizzlePostgresSagaProjection(
         ? metadata.updatedAt
         : new Date(metadata.updatedAt);
       const doc = {
+        ...sagaInstanceReadModel(projection, projection.transition.transition.message.type),
         projectionVersion: SAGA_INSTANCE_PROJECTION_VERSION,
-        sagaName: projection.sagaId,
-        sagaId: projection.sagaId,
-        instanceId: projection.instanceId,
-        correlationId: projection.correlationKey,
-        correlationKey: projection.correlationKey,
-        state: projection.envelope.state,
-        status: metadata.status,
-        version: metadata.version,
-        lastMessageType: projection.transition.transition.message.type,
-        createdAt: createdAt.toISOString(),
-        updatedAt: updatedAt.toISOString(),
       };
+      const transition = projection.transition.transition;
+      const transitionAt = transition.occurredAt instanceof Date
+        ? transition.occurredAt
+        : new Date(transition.occurredAt);
+      const outcome = metadata.status === 'failed'
+        ? 'error'
+        : metadata.status === 'compensated'
+        ? 'compensated'
+        : 'success';
+      const historyId = await deterministicHistoryId(
+        projection.sagaId,
+        projection.instanceId,
+        projection.transition.version,
+      );
       await space.execute(async (drizzleDb) => {
         await drizzleDb
           .insert(sagaInstances)
@@ -127,6 +150,23 @@ export function createDrizzlePostgresSagaProjection(
               updatedAt,
             },
           });
+        await drizzleDb
+          .insert(sagaExecutionHistory)
+          .values({
+            id: historyId,
+            sagaName: projection.sagaId,
+            sagaId: projection.instanceId,
+            correlationId: projection.correlationKey,
+            messageType: transition.message.type,
+            messageId: transition.message.id,
+            previousState: serializeJson(transition.from),
+            newState: serializeJson(transition.to),
+            outcome,
+            error: null,
+            duration: null,
+            transitionAt,
+          })
+          .onConflictDoNothing({ target: sagaExecutionHistory.id });
       });
     },
 

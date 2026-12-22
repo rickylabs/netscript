@@ -25,6 +25,7 @@ import type {
   SagaTransitionCommitResult,
   SagaTransitionStore,
 } from '@netscript/plugin-sagas-core/ports';
+import { snapshotTransitionCommit } from '@netscript/plugin-sagas-core/stores';
 import { hydrateEnvelope, hydrateHistory, serializeJson } from './codec.ts';
 import {
   netscriptCommandOutbox,
@@ -239,9 +240,10 @@ export function createDrizzlePostgresSagaTransitionStore(
       signal?: AbortSignal,
     ): Promise<SagaTransitionCommitResult> {
       signal?.throwIfAborted();
+      const snapshot = snapshotTransitionCommit(request);
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const effectiveSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-      const { envelope, correlation, record, commands, expectedVersion, appliedKeyHash } = request;
+      const { envelope, correlation, record, commands, expectedVersion, appliedKeyHash } = snapshot;
 
       let domainConflict: Error | undefined;
       try {
@@ -349,9 +351,22 @@ export function createDrizzlePostgresSagaTransitionStore(
       writeOptions: SagaStoreWriteOptions = {},
     ): Promise<void> {
       const sagaId = String(envelope.metadata.instanceId).split(':')[0] ?? 'unknown';
-      await space.execute((drizzleDb) =>
-        writeStateRow(drizzleDb, envelope, sagaId, writeOptions.expectedVersion)
-      );
+      let conflict: Error | undefined;
+      try {
+        await space.execute(async (drizzleDb) => {
+          try {
+            await writeStateRow(drizzleDb, envelope, sagaId, writeOptions.expectedVersion);
+          } catch (error) {
+            if (error instanceof Error && error.message.startsWith('Atomic saga ')) {
+              conflict = error;
+            }
+            throw error;
+          }
+        });
+      } catch (error) {
+        if (conflict) throw conflict;
+        throw error;
+      }
     },
 
     async appendTransition<TState extends SagaState>(
@@ -386,7 +401,22 @@ export function createDrizzlePostgresSagaTransitionStore(
     },
 
     async saveCorrelation(entry: SagaCorrelationIndexEntry): Promise<void> {
-      await space.execute((drizzleDb) => writeCorrelationRow(drizzleDb, entry));
+      let conflict: Error | undefined;
+      try {
+        await space.execute(async (drizzleDb) => {
+          try {
+            await writeCorrelationRow(drizzleDb, entry);
+          } catch (error) {
+            if (error instanceof Error && error.message.startsWith('Atomic saga ')) {
+              conflict = error;
+            }
+            throw error;
+          }
+        });
+      } catch (error) {
+        if (conflict) throw conflict;
+        throw error;
+      }
     },
 
     async delete(instanceId: SagaInstanceId): Promise<void> {

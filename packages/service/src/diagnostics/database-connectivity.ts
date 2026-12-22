@@ -449,60 +449,32 @@ function formatEnvLine(name: string, value: string): string {
 
 function extractRootCause(error: unknown): string | undefined {
   if (!(error instanceof Error)) return undefined;
-
   let current: unknown = error;
-  let deepestCause: string | undefined;
-
+  let deepest: string | undefined;
   while (current instanceof Error) {
-    const metadata = readErrorMetadata(current);
-    deepestCause = metadata ?? deepestCause;
-
+    deepest = readErrorMetadata(current) ?? deepest;
     const cause = current.cause;
     if (cause instanceof Error) {
       current = cause;
       if (cause.message && !cause.message.includes('invocation:')) {
-        deepestCause = cause.message;
-        const code = readErrorCode(cause);
-        if (code) {
-          deepestCause = `${code}: ${deepestCause}`;
-        }
+        const code = 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined;
+        deepest = code ? `${code}: ${cause.message}` : cause.message;
       }
-    } else if (typeof current.cause === 'string' && current.cause) {
-      deepestCause = current.cause;
-      break;
+    } else if (typeof cause === 'string' && cause) {
+      return cause;
     } else {
       break;
     }
   }
-
-  return deepestCause;
+  return deepest;
 }
 
 function readErrorMetadata(error: Error): string | undefined {
-  const meta = hasMeta(error) ? error.meta : undefined;
-  if (!isRecord(meta)) return undefined;
-
-  return typeof meta.cause === 'string' && meta.cause
-    ? meta.cause
-    : typeof meta.message === 'string' && meta.message
-    ? meta.message
-    : undefined;
-}
-
-function readErrorCode(error: Error): string | undefined {
-  return hasCode(error) && typeof error.code === 'string' ? error.code : undefined;
-}
-
-function hasMeta(error: Error): error is Error & { readonly meta?: unknown } {
-  return 'meta' in error;
-}
-
-function hasCode(error: Error): error is Error & { readonly code?: unknown } {
-  return 'code' in error;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+  const meta = 'meta' in error ? error.meta : undefined;
+  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) return undefined;
+  const rec = meta as Readonly<Record<string, unknown>>;
+  if (typeof rec.cause === 'string' && rec.cause) return rec.cause;
+  return typeof rec.message === 'string' && rec.message ? rec.message : undefined;
 }
 
 function errorToMessage(error: unknown): string {

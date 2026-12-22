@@ -1,6 +1,5 @@
 /**
- * Typed Drizzle PostgreSQL 18 worker idempotency store and Realtime enqueue bridge
- * backed by `ns_workers.worker_idempotency`.
+ * Typed Drizzle PostgreSQL 18 worker idempotency store backed by `ns_workers.worker_idempotency`.
  *
  * @module
  */
@@ -15,11 +14,32 @@ import {
   type WorkerIdempotencyQuarantineRecord,
   type WorkerIdempotencyQuarantineResult,
 } from '@netscript/plugin-workers-core/runtime';
+import {
+  clearWorkerPendingCompletion,
+  findLiveReceipt,
+  inspectWorkerIdempotency,
+  isLiveAt,
+  quarantineWorkerDelivery,
+  serializeJson,
+} from './idempotency-settlement.ts';
 import { workerIdempotency } from './schema.ts';
 import type { WorkersPostgresSpaceHandle } from './store.ts';
 
+export {
+  createRealtimeWorkerEnqueueHandler,
+  type RealtimeWorkerEnqueueHandler,
+  type RealtimeWorkerEnqueueOptions,
+  type RealtimeWorkerEnqueueResult,
+  type RealtimeWorkerRowEvent,
+} from './realtime-handler.ts';
+
 const DEFAULT_ACTIVE_TTL_MS = 15 * 60_000;
 const DEFAULT_APPLIED_TTL_MS = 24 * 60 * 60_000;
+const DEFAULT_RECEIPT_TTL_MS = 7 * 24 * 60 * 60_000;
+const MAX_EXPIRY_MS = Number.MAX_SAFE_INTEGER;
+
+/** Typed Drizzle PostgreSQL 18 worker idempotency store implementing {@link WorkerIdempotencyPort}. */
+export interface DrizzlePostgresWorkerIdempotency extends WorkerIdempotencyPort {}
 
 /** Options configuring the PostgreSQL worker idempotency store. */
 export interface DrizzlePostgresWorkerIdempotencyOptions {
@@ -27,60 +47,43 @@ export interface DrizzlePostgresWorkerIdempotencyOptions {
   readonly activeTtlMs?: number;
   /** Applied deduplication window in milliseconds (default: 24 hours). */
   readonly appliedTtlMs?: number;
+  /** Settled-receipt retention in milliseconds (default: 7 days, >= max(active, applied)). */
+  readonly receiptTtlMs?: number;
   /** Clock provider for expiry timestamps. */
   readonly now?: () => Date;
 }
 
-/** Minimal Drizzle Realtime row event shape consumed by {@link createRealtimeWorkerEnqueueHandler}. */
-export interface RealtimeWorkerRowEvent {
-  /** Row operation kind (`'insert' | 'update' | 'delete'`). */
-  readonly op: 'insert' | 'update' | 'delete';
-  /** Deterministic primary-key identity emitted by W4 Realtime. */
-  readonly pk: string;
-  /** Optional post-change row projection. */
-  readonly row?: Readonly<Record<string, unknown>>;
-  /** Optional pre-change row projection. */
-  readonly oldRow?: Readonly<Record<string, unknown>>;
+function expiryMs(name: string, value: number): number {
+  const whole = Math.ceil(value);
+  if (!Number.isFinite(value) || value < 0 || whole > MAX_EXPIRY_MS) {
+    throw new TypeError(
+      `${name} must be a finite millisecond value between 0 and ${MAX_EXPIRY_MS}.`,
+    );
+  }
+  return whole;
 }
 
-/** Options wiring a Drizzle Realtime query event stream into idempotent worker job enqueuing. */
-export interface RealtimeWorkerEnqueueOptions<TEvent extends RealtimeWorkerRowEvent> {
-  /** Durable PostgreSQL worker idempotency port. */
-  readonly idempotency: WorkerIdempotencyPort;
-  /** Target worker job identifier. */
-  readonly jobId: string;
-  /** Applied deduplication TTL in milliseconds. */
-  readonly ttlMs?: number;
-  /** Side-effect callback that enqueues the worker job once per `(event.pk, lsn)`. */
-  readonly enqueue: (event: TEvent, lsn: string, idempotencyKey: string) => Promise<void>;
-}
-
-/** Result returned by one invocation of a Realtime worker enqueue handler. */
-export interface RealtimeWorkerEnqueueResult {
-  /** Whether the downstream `enqueue` callback executed for this delivery. */
-  readonly enqueued: boolean;
-  /** Whether this `(event.pk, lsn)` delivery was deduplicated as already applied/claimed. */
-  readonly deduplicated: boolean;
-  /** Namespaced idempotency key checked in `ns_workers.worker_idempotency`. */
-  readonly key: string;
-}
-
-/** Handler function directly attachable to `defineRealtimeQueries` event subscriptions. */
-export type RealtimeWorkerEnqueueHandler<
-  TEvent extends RealtimeWorkerRowEvent = RealtimeWorkerRowEvent,
-> = (event: TEvent, lsn: string) => Promise<RealtimeWorkerEnqueueResult>;
-
-function serializeJson<T>(value: T): unknown {
-  return JSON.parse(JSON.stringify(value));
+function readDeliveryCount(meta: unknown): number {
+  if (meta && typeof meta === 'object' && 'deliveryCount' in meta) {
+    const val = (meta as { deliveryCount?: unknown }).deliveryCount;
+    if (typeof val === 'number' && Number.isSafeInteger(val) && val > 0) return val;
+  }
+  return 1;
 }
 
 /** Create a typed Drizzle PostgreSQL 18 `WorkerIdempotencyPort` backed by `ns_workers.worker_idempotency`. */
 export function createDrizzlePostgresWorkerIdempotency(
   space: WorkersPostgresSpaceHandle,
   options: DrizzlePostgresWorkerIdempotencyOptions = {},
-): WorkerIdempotencyPort {
-  const activeTtlMs = options.activeTtlMs ?? DEFAULT_ACTIVE_TTL_MS;
-  const appliedTtlMs = options.appliedTtlMs ?? DEFAULT_APPLIED_TTL_MS;
+): DrizzlePostgresWorkerIdempotency {
+  const activeTtlMs = expiryMs('activeTtlMs', options.activeTtlMs ?? DEFAULT_ACTIVE_TTL_MS);
+  const appliedTtlMs = expiryMs('appliedTtlMs', options.appliedTtlMs ?? DEFAULT_APPLIED_TTL_MS);
+  const rawReceiptTtlMs = expiryMs('receiptTtlMs', options.receiptTtlMs ?? 0);
+  const receiptTtlMs = Math.max(
+    rawReceiptTtlMs > 0 ? rawReceiptTtlMs : DEFAULT_RECEIPT_TTL_MS,
+    appliedTtlMs,
+    activeTtlMs,
+  );
   const nowFn = options.now ?? (() => new Date());
   const recoveryScope = {};
 
@@ -92,27 +95,96 @@ export function createDrizzlePostgresWorkerIdempotency(
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + activeTtlMs);
       const token = crypto.randomUUID();
+      const deliveryCount = input.deliveryCount ?? 1;
 
       return await space.execute(async (drizzleDb) => {
         if (input.messageId) {
-          const settled = await drizzleDb
-            .select()
-            .from(workerIdempotency)
-            .where(eq(workerIdempotency.settledMessageId, input.messageId))
-            .limit(1);
-          if (settled[0]) {
+          const receipt = await findLiveReceipt(drizzleDb, resolved.key, input.messageId, now);
+          if (receipt) {
             return {
               claimed: false,
               key: resolved.key,
               source: resolved.source,
               alreadyApplied: true,
               receiptSettled: true,
-              ...(settled[0].executionId
-                ? { appliedExecutionId: String(settled[0].executionId) }
-                : {}),
+              ...(receipt.messageId ? { appliedMessageId: String(receipt.messageId) } : {}),
+              ...(receipt.executionId ? { appliedExecutionId: String(receipt.executionId) } : {}),
             };
           }
         }
+
+        const existingRows = await drizzleDb
+          .select()
+          .from(workerIdempotency)
+          .where(eq(workerIdempotency.key, resolved.key))
+          .limit(1);
+        const existing = existingRows[0];
+
+        if (existing) {
+          if (existing.state === 'quarantined') {
+            return {
+              claimed: false,
+              key: resolved.key,
+              source: resolved.source,
+              alreadyApplied: false,
+              quarantined: true,
+              quarantine: existing.quarantineRecord as WorkerIdempotencyQuarantineRecord,
+            };
+          }
+          const live = isLiveAt(existing.expiresAt, now);
+          if (existing.state === 'applied' && live) {
+            return {
+              claimed: false,
+              key: resolved.key,
+              source: resolved.source,
+              alreadyApplied: true,
+              ...(existing.executionId ? { appliedExecutionId: String(existing.executionId) } : {}),
+              ...(existing.appliedMetadata
+                ? { appliedMetadata: existing.appliedMetadata as WorkerIdempotencyAppliedMetadata }
+                : {}),
+              ...(existing.messageId ? { appliedMessageId: String(existing.messageId) } : {}),
+            };
+          }
+          if (existing.pendingCompletion) {
+            return {
+              claimed: false,
+              key: resolved.key,
+              source: resolved.source,
+              alreadyApplied: true,
+              pendingCompletionOnly: true,
+              ...(existing.executionId ? { appliedExecutionId: String(existing.executionId) } : {}),
+              ...(existing.appliedMetadata
+                ? { appliedMetadata: existing.appliedMetadata as WorkerIdempotencyAppliedMetadata }
+                : {}),
+              ...(existing.messageId ? { appliedMessageId: String(existing.messageId) } : {}),
+            };
+          }
+          const canLeaseTakeover = existing.state === 'claimed' &&
+            Boolean(input.messageId) &&
+            existing.messageId === input.messageId &&
+            Number.isSafeInteger(input.deliveryCount) &&
+            input.deliveryCount! > 1 &&
+            input.deliveryCount! > readDeliveryCount(existing.appliedMetadata);
+          if (existing.state === 'claimed' && live && !canLeaseTakeover) {
+            return {
+              claimed: false,
+              key: resolved.key,
+              source: resolved.source,
+              alreadyApplied: false,
+            };
+          }
+        }
+
+        const allowTakeover = Boolean(input.messageId) &&
+          Number.isSafeInteger(input.deliveryCount) &&
+          input.deliveryCount! > 1;
+        const takeoverCond = allowTakeover
+          ? and(
+            eq(workerIdempotency.state, 'claimed'),
+            eq(workerIdempotency.messageId, input.messageId!),
+            sql`COALESCE((${workerIdempotency.appliedMetadata}->>'deliveryCount')::int, 1) < ${deliveryCount}`,
+          )
+          : undefined;
 
         const inserted = await drizzleDb
           .insert(workerIdempotency)
@@ -122,7 +194,9 @@ export function createDrizzlePostgresWorkerIdempotency(
             ownerToken: token,
             concept: input.concept,
             targetId: input.targetId,
+            executionId: null,
             messageId: input.messageId ?? null,
+            appliedMetadata: { deliveryCount },
             pendingCompletion: false,
             expiresAt,
             createdAt: now,
@@ -135,14 +209,19 @@ export function createDrizzlePostgresWorkerIdempotency(
               ownerToken: token,
               concept: input.concept,
               targetId: input.targetId,
+              executionId: null,
               messageId: input.messageId ?? null,
+              appliedMetadata: { deliveryCount },
+              pendingCompletion: false,
               expiresAt,
               updatedAt: now,
             },
             setWhere: and(
               sql`${workerIdempotency.state} <> 'quarantined'`,
               eq(workerIdempotency.pendingCompletion, false),
-              lte(workerIdempotency.expiresAt, now),
+              takeoverCond
+                ? or(lte(workerIdempotency.expiresAt, now), takeoverCond)
+                : lte(workerIdempotency.expiresAt, now),
             ),
           })
           .returning({ key: workerIdempotency.key });
@@ -157,72 +236,125 @@ export function createDrizzlePostgresWorkerIdempotency(
           };
         }
 
-        const existingRows = await drizzleDb
-          .select()
-          .from(workerIdempotency)
-          .where(eq(workerIdempotency.key, resolved.key))
-          .limit(1);
-        const existing = existingRows[0];
-        if (!existing) {
-          return {
-            claimed: false,
-            key: resolved.key,
-            source: resolved.source,
-            alreadyApplied: false,
-          };
-        }
-        if (existing.state === 'quarantined') {
-          return {
-            claimed: false,
-            key: resolved.key,
-            source: resolved.source,
-            alreadyApplied: false,
-            quarantined: true,
-            quarantine: existing.quarantineRecord as WorkerIdempotencyQuarantineRecord,
-          };
-        }
-        const alreadyApplied = existing.state === 'applied' || Boolean(existing.pendingCompletion);
         return {
           claimed: false,
           key: resolved.key,
           source: resolved.source,
-          alreadyApplied,
-          ...(existing.executionId ? { appliedExecutionId: String(existing.executionId) } : {}),
-          ...(existing.appliedMetadata
-            ? { appliedMetadata: existing.appliedMetadata as WorkerIdempotencyAppliedMetadata }
-            : {}),
-          ...(existing.messageId ? { appliedMessageId: String(existing.messageId) } : {}),
-          ...(existing.pendingCompletion && existing.state !== 'applied'
-            ? { pendingCompletionOnly: true }
-            : {}),
+          alreadyApplied: false,
         };
       });
     },
 
     async markApplied(
       key: string,
-      ttlMs: number = appliedTtlMs,
+      ttl: number = appliedTtlMs,
       token?: string,
       metadata?: WorkerIdempotencyAppliedMetadata,
     ): Promise<void> {
+      const ttlMs = expiryMs('markApplied ttlMs', ttl);
       const now = nowFn();
       const expiresAt = new Date(now.getTime() + ttlMs);
-      await space.execute(async (drizzleDb) => {
-        const whereClause = token !== undefined
-          ? and(eq(workerIdempotency.key, key), eq(workerIdempotency.ownerToken, token))
-          : eq(workerIdempotency.key, key);
-        await drizzleDb
+      const trackPending = Boolean(metadata?.executionId);
+
+      const applied = await space.execute(async (drizzleDb) => {
+        if (token !== undefined) {
+          let updated: readonly { key: unknown }[];
+          try {
+            updated = await drizzleDb
+              .update(workerIdempotency)
+              .set({
+                state: 'applied',
+                executionId: metadata?.executionId ?? null,
+                appliedMetadata: metadata ? serializeJson(metadata) : null,
+                pendingCompletion: trackPending,
+                expiresAt,
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(workerIdempotency.key, key),
+                  eq(workerIdempotency.state, 'claimed'),
+                  eq(workerIdempotency.ownerToken, token),
+                ),
+              )
+              .returning({ key: workerIdempotency.key });
+          } catch (error) {
+            if (ttlMs > 0 || trackPending) {
+              try {
+                const existing = await drizzleDb
+                  .select({
+                    state: workerIdempotency.state,
+                    pendingCompletion: workerIdempotency.pendingCompletion,
+                    ownerToken: workerIdempotency.ownerToken,
+                    executionId: workerIdempotency.executionId,
+                  })
+                  .from(workerIdempotency)
+                  .where(eq(workerIdempotency.key, key))
+                  .limit(1);
+                const row = existing[0];
+                if (
+                  row &&
+                  (row.state === 'applied' || row.pendingCompletion) &&
+                  row.ownerToken === token &&
+                  (metadata?.executionId === undefined || row.executionId === metadata.executionId)
+                ) {
+                  return true;
+                }
+              } catch {
+                // Preserve the original write failure on read fault.
+              }
+            }
+            throw error;
+          }
+          return updated.length === 1;
+        }
+
+        const updated = await drizzleDb
           .update(workerIdempotency)
           .set({
             state: 'applied',
             executionId: metadata?.executionId ?? null,
             appliedMetadata: metadata ? serializeJson(metadata) : null,
-            pendingCompletion: metadata?.executionId !== undefined,
+            pendingCompletion: trackPending,
             expiresAt,
             updatedAt: now,
           })
-          .where(whereClause);
+          .where(eq(workerIdempotency.key, key))
+          .returning({ key: workerIdempotency.key });
+
+        if (updated.length === 0 && (ttlMs > 0 || trackPending)) {
+          await drizzleDb
+            .insert(workerIdempotency)
+            .values({
+              key,
+              state: 'applied',
+              ownerToken: null,
+              concept: 'job',
+              targetId: 'unknown',
+              executionId: metadata?.executionId ?? null,
+              appliedMetadata: metadata ? serializeJson(metadata) : null,
+              pendingCompletion: trackPending,
+              expiresAt,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: workerIdempotency.key,
+              set: {
+                state: 'applied',
+                executionId: metadata?.executionId ?? null,
+                appliedMetadata: metadata ? serializeJson(metadata) : null,
+                pendingCompletion: trackPending,
+                expiresAt,
+                updatedAt: now,
+              },
+            });
+        }
+        return true;
       });
+      if (!applied) {
+        throw new Error('Worker idempotency claim lost');
+      }
     },
 
     async release(key: string, token?: string): Promise<void> {
@@ -238,54 +370,10 @@ export function createDrizzlePostgresWorkerIdempotency(
       });
     },
 
-    async quarantine(
+    quarantine(
       record: WorkerIdempotencyQuarantineRecord,
     ): Promise<WorkerIdempotencyQuarantineResult> {
-      const now = nowFn();
-      return await space.execute(async (drizzleDb) => {
-        const existing = await drizzleDb
-          .select()
-          .from(workerIdempotency)
-          .where(eq(workerIdempotency.key, record.key))
-          .limit(1);
-        if (existing[0]?.state === 'applied') {
-          return {
-            status: 'already_applied' as const,
-            ...(existing[0].executionId
-              ? { appliedExecutionId: String(existing[0].executionId) }
-              : {}),
-            ...(existing[0].appliedMetadata
-              ? { appliedMetadata: existing[0].appliedMetadata as WorkerIdempotencyAppliedMetadata }
-              : {}),
-          };
-        }
-        await drizzleDb
-          .insert(workerIdempotency)
-          .values({
-            key: record.key,
-            state: 'quarantined',
-            ownerToken: record.token ?? null,
-            concept: record.concept,
-            targetId: record.targetId,
-            executionId: record.executionId ?? null,
-            messageId: record.messageId ?? null,
-            quarantineRecord: serializeJson(record),
-            pendingCompletion: false,
-            expiresAt: null,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: workerIdempotency.key,
-            set: {
-              state: 'quarantined',
-              quarantineRecord: serializeJson(record),
-              expiresAt: null,
-              updatedAt: now,
-            },
-          });
-        return { status: 'quarantined' as const, record };
-      });
+      return quarantineWorkerDelivery(space, record, nowFn());
     },
 
     async getQuarantined(key: string): Promise<WorkerIdempotencyQuarantineRecord | null> {
@@ -301,97 +389,23 @@ export function createDrizzlePostgresWorkerIdempotency(
         : null;
     },
 
-    async inspect(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null> {
-      const resolved = await resolveWorkerIdempotencyKey(input);
-      const now = nowFn();
-      const rows = await space.execute((drizzleDb) =>
-        drizzleDb
-          .select()
-          .from(workerIdempotency)
-          .where(
-            or(
-              eq(workerIdempotency.key, resolved.key),
-              ...(input.messageId ? [eq(workerIdempotency.settledMessageId, input.messageId)] : []),
-            ),
-          )
-          .limit(1)
-      );
-      const row = rows[0];
-      if (!row) return null;
-      if (row.state === 'quarantined') {
-        return {
-          claimed: false,
-          key: resolved.key,
-          source: resolved.source,
-          alreadyApplied: false,
-          quarantined: true,
-          quarantine: row.quarantineRecord as WorkerIdempotencyQuarantineRecord,
-        };
-      }
-      const expired = row.expiresAt instanceof Date && row.expiresAt.getTime() <= now.getTime();
-      if (expired && !row.pendingCompletion && !row.settledMessageId) return null;
-      return {
-        claimed: false,
-        key: resolved.key,
-        source: resolved.source,
-        alreadyApplied: row.state === 'applied' || Boolean(row.pendingCompletion) ||
-          Boolean(row.settledMessageId),
-        ...(row.settledMessageId ? { receiptSettled: true } : {}),
-        ...(row.executionId ? { appliedExecutionId: String(row.executionId) } : {}),
-      };
+    inspect(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null> {
+      return inspectWorkerIdempotency(space, input, nowFn());
     },
 
-    async clearPendingCompletion(
+    clearPendingCompletion(
       key: string,
-      _executionId?: string,
+      executionId?: string,
       clearOptions?: Readonly<{ recordSettledReceipt?: boolean; settledMessageId?: string }>,
     ): Promise<void> {
-      const now = nowFn();
-      await space.execute(async (drizzleDb) => {
-        await drizzleDb
-          .update(workerIdempotency)
-          .set({
-            pendingCompletion: false,
-            ...(clearOptions?.recordSettledReceipt && clearOptions.settledMessageId
-              ? { settledMessageId: clearOptions.settledMessageId }
-              : {}),
-            updatedAt: now,
-          })
-          .where(eq(workerIdempotency.key, key));
-      });
+      return clearWorkerPendingCompletion(
+        space,
+        key,
+        receiptTtlMs,
+        nowFn(),
+        executionId,
+        clearOptions,
+      );
     },
-  };
-}
-
-/**
- * Create a Drizzle Realtime worker enqueue handler keyed idempotently on `(event.pk, lsn)`.
- *
- * Reconnect replays sharing the same `(event.pk, lsn)` are deduplicated via
- * `ns_workers.worker_idempotency` without re-invoking `enqueue`.
- */
-export function createRealtimeWorkerEnqueueHandler<
-  TEvent extends RealtimeWorkerRowEvent = RealtimeWorkerRowEvent,
->(
-  options: RealtimeWorkerEnqueueOptions<TEvent>,
-): RealtimeWorkerEnqueueHandler<TEvent> {
-  return async (event: TEvent, lsn: string): Promise<RealtimeWorkerEnqueueResult> => {
-    const idempotencyKey = `${event.pk}:${lsn}`;
-    const claim = await options.idempotency.claim({
-      concept: 'job',
-      targetId: options.jobId,
-      idempotencyKey,
-      payload: { op: event.op, pk: event.pk, lsn },
-    });
-    if (!claim.claimed) {
-      return { enqueued: false, deduplicated: true, key: claim.key };
-    }
-    try {
-      await options.enqueue(event, lsn, claim.key);
-      await options.idempotency.markApplied(claim.key, options.ttlMs, claim.token);
-      return { enqueued: true, deduplicated: false, key: claim.key };
-    } catch (error) {
-      await options.idempotency.release(claim.key, claim.token);
-      throw error;
-    }
   };
 }
