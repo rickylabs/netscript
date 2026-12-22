@@ -1,12 +1,10 @@
 /** Single-register Redis implementation of the optional store-clock fill port. @module */
 import { Buffer } from 'node:buffer';
-import type { Redis } from 'ioredis';
 import { KvConnectionError } from '../../application/errors.ts';
 import { ReadCacheUnavailable } from '../../src/read-cache/contract.ts';
 import type { KvKey } from '../../types/common.ts';
 import type { FillLimits, FillStore, OpenFill } from '../../types/fill.ts';
 import { decodeEnvelope, encodeEnvelope } from './codec.ts';
-import type { RedisConnectionManager } from './connection.ts';
 
 // GET observes Redis expiry. PXAT ties both writes to the clock sampled at
 // creation, even when a second reader has a different TTL or a delayed fill.
@@ -59,7 +57,7 @@ async function sha1Hex(script: string): Promise<string> {
 }
 
 function isNoScriptError(error: unknown): boolean {
-  return error instanceof Error && /\bNOSCRIPT\b/.test(error.message);
+  return error instanceof Error && /^NOSCRIPT\b/.test(error.message);
 }
 
 let openShaValue: string | undefined;
@@ -69,20 +67,55 @@ let fillShaPending: Promise<string> | undefined;
 
 function getOpenSha(): Promise<string> | string {
   if (openShaValue !== undefined) return openShaValue;
-  openShaPending ??= sha1Hex(OPEN).then((sha) => (openShaValue = sha));
+  openShaPending ??= sha1Hex(OPEN).then(
+    (sha) => (openShaValue = sha),
+    (error) => {
+      openShaPending = undefined;
+      throw error;
+    },
+  );
   return openShaPending;
 }
 
 function getFillSha(): Promise<string> | string {
   if (fillShaValue !== undefined) return fillShaValue;
-  fillShaPending ??= sha1Hex(FILL).then((sha) => (fillShaValue = sha));
+  fillShaPending ??= sha1Hex(FILL).then(
+    (sha) => (fillShaValue = sha),
+    (error) => {
+      fillShaPending = undefined;
+      throw error;
+    },
+  );
   return fillShaPending;
+}
+
+/** Minimal Redis client subset required by `RedisFills`. */
+export interface RedisFillClient {
+  readonly status: string;
+  readonly stream: { destroy(): void };
+  evalsha(
+    sha: string,
+    numkeys: number,
+    ...args: (string | number | Buffer)[]
+  ): Promise<unknown>;
+  eval(
+    script: string,
+    numkeys: number,
+    ...args: (string | number | Buffer)[]
+  ): Promise<unknown>;
+  del(key: Buffer): Promise<unknown>;
+}
+
+/** Minimal connection provider accepted by `RedisFills`. */
+export interface RedisFillConnection {
+  ensureClient(): Promise<RedisFillClient>;
 }
 
 // Redis guarantees NOSCRIPT is returned before script execution, so falling
 // back to EVAL strictly on NOSCRIPT preserves the no-replay transport contract.
 async function evalCachedScript(
-  client: Redis,
+  client: RedisFillClient,
+  signal: AbortSignal,
   script: string,
   sha: string,
   numkeys: number,
@@ -92,6 +125,7 @@ async function evalCachedScript(
     return await client.evalsha(sha, numkeys, ...args);
   } catch (error) {
     if (!isNoScriptError(error)) throw error;
+    signal.throwIfAborted();
     return await client.eval(script, numkeys, ...args);
   }
 }
@@ -99,10 +133,10 @@ async function evalCachedScript(
 /** Cache commands share a dedicated, lazy, non-replaying adapter connection. */
 export class RedisFills implements FillStore {
   #outstanding = 0;
-  readonly #waiting = new Set<PromiseWithResolvers<Redis>>();
+  readonly #waiting = new Set<PromiseWithResolvers<RedisFillClient>>();
 
   constructor(
-    private readonly connection: RedisConnectionManager,
+    private readonly connection: RedisFillConnection,
     private readonly namespace: string,
   ) {}
 
@@ -120,7 +154,7 @@ export class RedisFills implements FillStore {
     const sha = await getOpenSha();
     const result = await this.#command(
       signal,
-      (client) => evalCachedScript(client, OPEN, sha, 1, id, token, loadMs, ttlMs),
+      (client) => evalCachedScript(client, signal, OPEN, sha, 1, id, token, loadMs, ttlMs),
     );
     if (typeof result === 'string') {
       if (/^m[0-9a-f]{32}:\d+:\d+$/.test(result)) {
@@ -142,7 +176,7 @@ export class RedisFills implements FillStore {
     const sha = await getFillSha();
     const result = await this.#command(
       signal,
-      (client) => evalCachedScript(client, FILL, sha, 1, id, generation, payload),
+      (client) => evalCachedScript(client, signal, FILL, sha, 1, id, generation, payload),
     );
     if (result !== 0 && result !== 1) throw new KvConnectionError('Unconfirmed Redis cache fill');
     return result === 1;
@@ -159,7 +193,7 @@ export class RedisFills implements FillStore {
 
   async #command(
     signal: AbortSignal,
-    dispatch: (client: Redis) => Promise<unknown>,
+    dispatch: (client: RedisFillClient) => Promise<unknown>,
   ): Promise<unknown> {
     signal.throwIfAborted();
     if (this.#outstanding >= MAX_OUTSTANDING) {
@@ -187,10 +221,10 @@ export class RedisFills implements FillStore {
 
   #connecting = false;
 
-  async #acquire(signal: AbortSignal): Promise<Redis> {
+  async #acquire(signal: AbortSignal): Promise<RedisFillClient> {
     // One reaction per connection attempt, not one retained promise reaction
     // for every aborted caller during a prolonged disconnect.
-    const waiter = Promise.withResolvers<Redis>();
+    const waiter = Promise.withResolvers<RedisFillClient>();
     const abort = () => waiter.reject(signal.reason);
     this.#waiting.add(waiter);
     signal.addEventListener('abort', abort, { once: true });

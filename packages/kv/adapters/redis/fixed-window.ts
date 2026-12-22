@@ -1,7 +1,17 @@
 /** Private Redis fixed-window counters, disjoint from watchable KV entries. @module */
 import { abortable } from '@std/async';
 import type { KvKey, Reservation, WindowKv } from '../../quota.ts';
-import type { RedisConnectionManager } from './connection.ts';
+
+/** Minimal Redis client subset required by fixed-window quota reservations. */
+export interface RedisQuotaClient {
+  call(command: string, ...args: (string | number)[]): Promise<unknown>;
+  eval(script: string, numkeys: number, ...args: (string | number)[]): Promise<unknown>;
+}
+
+/** Minimal connection provider accepted by `openReservation`. */
+export interface RedisQuotaConnection {
+  ensureClient(): Promise<RedisQuotaClient>;
+}
 
 // Validate everything before the only write. Lua's default number-to-string
 // conversion rounds large safe integers, so format both decimal arguments.
@@ -25,11 +35,27 @@ if raw then
     return redis.error_reply('Unsafe quota counter')
   end
   if expiry ~= reset then
+    if expiry == -2 then
+      local later = redis.call('TIME')
+      local after = tonumber(later[1]) * 1000 + math.floor(tonumber(later[2]) / 1000)
+      if after >= reset then
+        now = after
+        reset = (math.floor(now / window) + 1) * window
+        if reset <= now or reset > 9007199254740991 then
+          return redis.error_reply('Invalid quota clock')
+        end
+        count = 0
+      elseif now == reset - window then
+        count = 0
+      else
+        return redis.error_reply('Invalid quota expiry')
+      end
     -- Redis can still expose the previous key in the exact millisecond of expiry.
-    if expiry ~= now or expiry ~= reset - window then
+    elseif expiry == now and expiry == reset - window then
+      count = 0
+    else
       return redis.error_reply('Invalid quota expiry')
     end
-    count = 0
   end
 elseif expiry ~= -2 then
   return redis.error_reply('Inconsistent quota state')
@@ -39,7 +65,7 @@ redis.call('SET', KEYS[1], string.format('%.0f', count + 1), 'PXAT', string.form
 return {1, now, reset}
 `;
 
-// Redis 6 fallback using PTTL when PEXPIRETIME is unavailable.
+// Redis 6.2 fallback using PTTL bracketed by two TIME reads when PEXPIRETIME is unavailable.
 const RESERVE_PTTL = `
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
@@ -50,6 +76,8 @@ if now < 0 or reset <= now or reset > 9007199254740991 then
 end
 local raw = redis.call('GET', KEYS[1])
 local pttl = redis.call('PTTL', KEYS[1])
+local later = redis.call('TIME')
+local after = tonumber(later[1]) * 1000 + math.floor(tonumber(later[2]) / 1000)
 local count = 0
 if raw then
   if #raw > 16 or not string.match(raw, '^[1-9]%d*$') then
@@ -59,17 +87,27 @@ if raw then
   if count > 9007199254740991 then
     return redis.error_reply('Unsafe quota counter')
   end
-  if pttl < 0 then
-    return redis.error_reply('Invalid quota expiry')
-  end
-  local expectedTtl = reset - now
-  -- Allow 1 ms slack between sequential TIME and PTTL calls inside one script.
-  if pttl > expectedTtl + 1 or pttl < expectedTtl - 1 then
-    if pttl == 0 and now == reset - window then
+  if pttl == -2 then
+    if after >= reset then
+      now = after
+      reset = (math.floor(now / window) + 1) * window
+      if reset <= now or reset > 9007199254740991 then
+        return redis.error_reply('Invalid quota clock')
+      end
+      count = 0
+    elseif now == reset - window then
       count = 0
     else
       return redis.error_reply('Invalid quota expiry')
     end
+  elseif pttl < 0 then
+    return redis.error_reply('Invalid quota expiry')
+  elseif pttl > reset - now or pttl < reset - after then
+    -- Redis can still expose the previous key in the exact millisecond of expiry (PTTL == 0).
+    if pttl ~= 0 or now ~= reset - window then
+      return redis.error_reply('Invalid quota expiry')
+    end
+    count = 0
   end
 elseif pttl ~= -2 then
   return redis.error_reply('Inconsistent quota state')
@@ -79,17 +117,22 @@ redis.call('SET', KEYS[1], string.format('%.0f', count + 1), 'PXAT', string.form
 return {1, now, reset}
 `;
 
-// Probe Lua execution and expiry inspection in a single round trip so stores
-// without Lua enabled (e.g. Garnet without --lua) fail honestly at open time,
-// while Redis 6 selects PTTL and Redis 7+/Garnet (--lua) select PEXPIRETIME.
+// Probe Lua execution, expiry inspection, and SET ... PXAT in a single round trip so
+// stores without Lua (e.g. Garnet without --lua), servers without PXAT (Redis < 6.2),
+// or ACL-restricted PEXPIRETIME fail honestly at open time.
 const PROBE = `
 local ok, expiry = pcall(redis.call, 'PEXPIRETIME', KEYS[1])
 if ok then
   if expiry ~= -2 then return redis.error_reply('Invalid expiry probe') end
   return 1
 end
+local msg = type(expiry) == 'table' and expiry.err or tostring(expiry)
+if not string.find(string.lower(msg), 'unknown', 1, true) then
+  return redis.error_reply(msg)
+end
 local pttl = redis.call('PTTL', KEYS[1])
 if pttl ~= -2 then return redis.error_reply('Invalid expiry probe') end
+redis.call('SET', KEYS[1], '1', 'XX', 'PXAT', 1)
 return 0
 `;
 
@@ -122,7 +165,7 @@ export function fixedWindowKey(namespace: string, key: KvKey, windowMs: number):
 
 /** Probe Lua and expiry inspection before exposing the port. No per-command fallback or replay. */
 export async function openReservation(
-  connection: RedisConnectionManager,
+  connection: RedisQuotaConnection,
   namespace: string,
   commandTimeout: number,
 ): Promise<WindowKv['reserveFixedWindow']> {

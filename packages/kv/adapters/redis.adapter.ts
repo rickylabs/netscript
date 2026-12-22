@@ -126,8 +126,10 @@ export class RedisKvAdapter implements WatchableKv {
   readonly supportsWatch: boolean;
 
   /**
-   * Open a Redis 7 adapter with store-clock quota reservations. Probe expiry
-   * inspection once and disable command replay even when the caller opts into
+   * Open a Redis adapter (Redis 6.2+ or Garnet with `--lua`) with store-clock
+   * quota reservations. Probe Lua execution and expiry inspection once
+   * (`PEXPIRETIME` on Redis 7+/Garnet, or bracketed `PTTL` + `SET ... PXAT` on
+   * Redis 6.2) and disable command replay even when the caller opts into
    * reconnection. The caller owns the returned adapter and must close it.
    */
   static async openFixedWindow(
