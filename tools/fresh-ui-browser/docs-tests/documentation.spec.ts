@@ -355,9 +355,14 @@ test('desktop top bar stays aligned, marks active sections, and switches channel
   );
   await expect(summary).toBeFocused();
 
-  // Non-stable preview banner links back to the matching stable page.
+  // Official `next` banner identifies the `next` channel (not a preview) and links to stable.
+  await expect(page.locator('.docs-banner strong')).toHaveText('next');
   await expect(page.locator('.docs-banner a[data-channel-link=stable]'))
     .toHaveAttribute('href', '/netscript/web-layer/builders/');
+  await expect(page.locator('meta[name="robots"][content="noindex"]'))
+    .toHaveCount(0);
+  await expect(page.locator('meta[name="netscript-version"]'))
+    .toHaveAttribute('content', /\d+\.\d+\.\d+/);
 });
 test('search filters the mounted index and loads Pagefind for body text', async ({ page }) => {
   await page.goto('web-layer/partials/');

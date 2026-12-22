@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const port = Number(process.env.DOCS_BROWSER_PORT || 4179) + 1;
 const baseURL = process.env.DOCUMENTATION_BASE_URL ||
-  `http://127.0.0.1:${port}/netscript/next/preview/`;
+  `http://127.0.0.1:${port}/netscript/next/`;
 test.use({ baseURL, hasTouch: true });
 
 async function fits(page: Page, width: number) {

@@ -5,6 +5,27 @@ import { minifyCss } from '../tasks/styles.ts';
 Deno.test('rewriteChannelUrl preserves paths, queries, hashes, and handles root-only routes', () => {
   assertEquals(
     rewriteChannelUrl(
+      '/netscript/next/web-layer/builders/',
+      '?tab=ts',
+      '#chain',
+      '/netscript/next/',
+      '/netscript/',
+    ),
+    '/netscript/web-layer/builders/?tab=ts#chain',
+  );
+  assertEquals(
+    rewriteChannelUrl(
+      '/netscript/next/explore/',
+      '?node=sdk',
+      '',
+      '/netscript/next/',
+      '/netscript/',
+      true,
+    ),
+    '/netscript/',
+  );
+  assertEquals(
+    rewriteChannelUrl(
       '/netscript/next/preview/web-layer/builders/',
       '?tab=ts',
       '#chain',
@@ -15,21 +36,10 @@ Deno.test('rewriteChannelUrl preserves paths, queries, hashes, and handles root-
   );
   assertEquals(
     rewriteChannelUrl(
-      '/netscript/next/preview/explore/',
-      '?node=sdk',
-      '',
-      '/netscript/next/preview/',
-      '/netscript/',
-      true,
-    ),
-    '/netscript/',
-  );
-  assertEquals(
-    rewriteChannelUrl(
       '/other-site/page/',
       '',
       '',
-      '/netscript/next/preview/',
+      '/netscript/next/',
       '/netscript/',
     ),
     null,
@@ -108,6 +118,12 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
     href: 'https://rickylabs.github.io/netscript/',
   });
   rootOnlyLink.rootOnly = true;
+  const rootOnlyCurrentLink = new FakeEl({
+    'data-channel-link': 'canary',
+    'data-channel-mount': '/netscript/canary/',
+    href: 'https://rickylabs.github.io/netscript/canary/',
+  });
+  rootOnlyCurrentLink.rootOnly = true;
 
   const stableBadge = new FakeEl({ 'data-channel-version': 'stable' });
   const canaryBadge = new FakeEl({ 'data-channel-version': 'canary' });
@@ -123,7 +139,7 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
         : null,
     querySelectorAll: (sel: string) => {
       if (sel.includes('data-channel-mount')) {
-        return [stableLink, canaryLink, nextLink, rootOnlyLink];
+        return [stableLink, canaryLink, nextLink, rootOnlyLink, rootOnlyCurrentLink];
       }
       if (sel === 'a[data-channel-link]') return [stableLink, canaryLink, nextLink];
       if (sel === '[data-channel-version]') return [stableBadge, canaryBadge];
@@ -162,6 +178,10 @@ Deno.test('enhanceChannels rewrites hrefs, lazily hydrates versions, hides missi
   assertEquals(stableLink.getAttribute('href'), '/netscript/web-layer/builders/?x=1#api');
   assertEquals(canaryLink.getAttribute('href'), '/netscript/canary/web-layer/builders/?x=1#api');
   assertEquals(rootOnlyLink.getAttribute('href'), '/netscript/');
+  assertEquals(
+    rootOnlyCurrentLink.getAttribute('href'),
+    '/netscript/canary/web-layer/builders/?x=1#api',
+  );
   assertEquals(fetchedUrls, []);
 
   // Opening the switcher refreshes post-load #hash changes, fetches versions.json once, hides missing `next`, and updates badges.

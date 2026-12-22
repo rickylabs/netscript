@@ -88,14 +88,14 @@ Deno.test('assertSafeOutputDir permits nested repo or temp directories and rejec
 
 const VERSIONS = { stable: '1.2.3', canary: '1.2.4-canary.2', next: '2.0.0-alpha.1' };
 
-/** A build that writes one page with its environment and the content of the version file. */
-const channelBuild = (outputDir: string, link: string) =>
+/** A build that writes one page with its engine, environment, and version file content. */
+const channelBuild = (engine: string, outputDir: string, link: string) =>
   `const env = Deno.env.toObject();
   const versions = env.DOCS_VERSIONS_FILE ? Deno.readTextFileSync(env.DOCS_VERSIONS_FILE) : '';
   Deno.mkdirSync('${outputDir}', { recursive: true });
   Deno.writeTextFileSync('${outputDir}/index.html', [
-    env.DOCS_CHANNEL, env.DOCS_CHANNEL_LABEL, env.DOCS_SITE_BASE_URL, env.DOCS_PREVIEW ?? '-',
-    JSON.parse(versions).next, '<a href="${link}">link</a>',
+    '${engine}', env.DOCS_CHANNEL, env.DOCS_CHANNEL_LABEL, env.DOCS_SITE_BASE_URL,
+    env.DOCS_PREVIEW ?? '-', JSON.parse(versions).next, '<a href="${link}">link</a>',
   ].join(' '));`;
 
 /** A repository with the branches `main` and `next`, where `next` can have a documentation app. */
@@ -127,7 +127,7 @@ async function withRepository(
     await commit({
       'docs/site/_includes/layouts/base.vto': '<details data-version-switcher></details>',
       'docs/site/deno.json': task('build.ts'),
-      'docs/site/build.ts': channelBuild('_site', '#'),
+      'docs/site/build.ts': channelBuild('lume', '_site', '#'),
       'tools/docs-site/channels.ts': '',
     }, 'main');
     await commit({ 'README.md': 'next', ...app }, 'next');
@@ -144,64 +144,74 @@ const documentationApp = (build: string) => ({
   'apps/docs/build.ts': build,
 });
 
-Deno.test('assembleChannels puts the documentation app of next behind the three channels', async () => {
+Deno.test('assembleChannels builds official next with Fresh and redirects /next/preview/', async () => {
   await withRepository(
-    documentationApp(channelBuild('dist', '/netscript/next/preview/')),
+    documentationApp(channelBuild('fresh', 'dist', '/netscript/next/')),
     async (repoRoot, outputDir) => {
-      const { preview, plan } = await assembleChannels({
+      const { engines, plan } = await assembleChannels({
         repoRoot,
         outputDir,
         versions: VERSIONS,
-        requirePreview: true,
       });
       const page = (path: string) => Deno.readTextFile(join(outputDir, path, 'index.html'));
-      assertEquals(preview, 'built');
+      assertEquals(engines, { stable: 'lume', canary: 'lume', next: 'fresh' });
       assertEquals(plan.manifest.channels.map((channel) => channel.version), [
         'main',
         'v1.2.4-canary.2',
         'v2.0.0-alpha.1',
       ]);
       const site = 'https://rickylabs.github.io/netscript/';
-      assertStringIncludes(await page('.'), `stable main ${site} - 2.0.0-alpha.1`);
-      assertStringIncludes(await page('canary'), `canary v1.2.4-canary.2 ${site}canary/ -`);
-      assertStringIncludes(await page('next'), `next v2.0.0-alpha.1 ${site}next/ -`);
-      assertStringIncludes(await page('next/preview'), `${site}next/preview/ 1 2.0.0-alpha.1`);
+      assertStringIncludes(await page('.'), `lume stable main ${site} - 2.0.0-alpha.1`);
+      assertStringIncludes(await page('canary'), `lume canary v1.2.4-canary.2 ${site}canary/ -`);
+      assertStringIncludes(
+        await page('next'),
+        `fresh next v2.0.0-alpha.1 ${site}next/ - 2.0.0-alpha.1`,
+      );
+      const previewRedirect = await page('next/preview');
+      assertStringIncludes(previewRedirect, 'content="0;url=/netscript/next/"');
+      assertStringIncludes(previewRedirect, `href="${site}next/"`);
+      const receipt = JSON.parse(
+        await Deno.readTextFile(join(outputDir, 'next', 'docs-provenance.json')),
+      );
+      assertEquals(receipt.channel, 'next');
+      assertEquals(receipt.mount, '/netscript/next/');
+      assertEquals('index.html' in receipt.files, true);
+      assertEquals('preview/index.html' in receipt.files, true);
+      assertEquals('versions.json' in receipt.files, false);
     },
   );
 });
 
 for (
-  const [problem, app] of [
-    ['does not build', documentationApp('throw new Error("broken page");')],
-    ['has a dead link', documentationApp(channelBuild('dist', '/netscript/next/preview/gone/'))],
+  const [problem, app, expectedError] of [
+    ['does not build', documentationApp('throw new Error("broken page");'), 'broken page'],
+    [
+      'has a dead link',
+      documentationApp(channelBuild('fresh', 'dist', '/netscript/next/gone/')),
+      'unresolved internal links',
+    ],
   ] as const
 ) {
-  Deno.test(`assembleChannels deploys three channels when the preview ${problem}`, async () => {
+  Deno.test(`assembleChannels fails when the official next Fresh app ${problem}`, async () => {
     await withRepository(app, async (repoRoot, outputDir) => {
-      const { preview, plan } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
-      assertEquals(preview, 'failed');
       await assertRejects(
-        () => assembleChannels({ repoRoot, outputDir, versions: VERSIONS, requirePreview: true }),
+        () => assembleChannels({ repoRoot, outputDir, versions: VERSIONS }),
         Error,
-        'Required preview was failed',
+        expectedError,
       );
-      assertEquals(plan.builds.map((build) => build.channel), ['stable', 'canary', 'next']);
-      for (const path of ['index.html', 'canary/index.html', 'next/index.html', 'versions.json']) {
-        assertEquals((await Deno.stat(join(outputDir, path))).isFile, true);
-      }
-      await assertRejects(() => Deno.stat(join(outputDir, 'next/preview')), Deno.errors.NotFound);
     });
   });
 }
 
-Deno.test('assembleChannels works while next has no documentation app', async () => {
+Deno.test('assembleChannels falls back to Lume when next has no documentation app', async () => {
   await withRepository({}, async (repoRoot, outputDir) => {
-    const { preview } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
-    assertEquals(preview, 'absent');
-    await assertRejects(
-      () => assembleChannels({ repoRoot, outputDir, versions: VERSIONS, requirePreview: true }),
-      Error,
-      'Required preview was absent',
+    const { engines } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
+    assertEquals(engines, { stable: 'lume', canary: 'lume', next: 'lume' });
+    const nextHtml = await Deno.readTextFile(join(outputDir, 'next', 'index.html'));
+    assertStringIncludes(
+      nextHtml,
+      'lume next v2.0.0-alpha.1 https://rickylabs.github.io/netscript/next/ -',
     );
+    await assertRejects(() => Deno.stat(join(outputDir, 'next/preview')), Deno.errors.NotFound);
   });
 });

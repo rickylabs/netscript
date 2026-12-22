@@ -1,10 +1,10 @@
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildSnapshot, channelSnapshot, requireBuilt } from '../assemble-channels.ts';
+import { buildSnapshot, channelSnapshot } from '../assemble-channels.ts';
 import { channelTags, requestDocsVersions } from '../resolve-versions.ts';
 import { serveDocs } from '../serve.ts';
 import { compare, readPages } from './compare.ts';
-import { digest, gitCommit, NEXT, PREVIEW, PROVENANCE, provenance } from './files.ts';
+import { digest, gitCommit, NEXT, PROVENANCE, provenance } from './files.ts';
 import { controls } from './negative.ts';
 import { addFixture, checkFixture } from './maintenance.ts';
 import { publish, type Report } from './report.ts';
@@ -15,7 +15,7 @@ const out = resolve('.llm/tmp', negativeOnly ? 'docs-parity-negative' : 'docs-pa
 await Deno.mkdir(out, { recursive: true });
 const temp = await Deno.makeTempDir({ prefix: 'docs-parity-' });
 const commit = await gitCommit('.');
-const report: Report = { outcome: 'FAIL', commit, mounts: [NEXT, PREVIEW] };
+const report: Report = { outcome: 'FAIL', commit, mounts: [NEXT] };
 try {
   await using snapshot = await channelSnapshot('.', 'next', commit);
   const { root } = snapshot;
@@ -31,37 +31,51 @@ try {
     relativeDest: 'next',
     label: channelTags(Object.values(versions)).nextVersion,
   } as const;
+  const baselineAssembly = join(temp, 'baseline-pages');
   const assembly = join(temp, 'pages');
-  const baseline = join(root, 'docs/site/_site');
-  const preview = join(root, 'apps/docs/dist');
+  const baseline = join(baselineAssembly, 'next');
+  const fresh = join(assembly, 'next');
   const payload = join(temp, 'payload.json');
+  await buildSnapshot(root, spec, baselineAssembly, input, { engine: 'lume' });
   Deno.env.set('DOCS_PAYLOAD_REPORT', payload);
-  report.assembly = await buildSnapshot(root, spec, assembly, input);
+  report.assembly = await buildSnapshot(root, spec, assembly, input, { engine: 'fresh' });
   Deno.env.delete('DOCS_PAYLOAD_REPORT');
-  requireBuilt(report.assembly);
+  if (report.assembly !== 'fresh') {
+    throw new Error('Expected official next assembly to use Fresh, got ' + report.assembly);
+  }
+  await Deno.writeTextFile(
+    join(assembly, 'index.html'),
+    '<!doctype html><html lang="en"><meta charset="utf-8"><title>NetScript</title></html>\n',
+  );
   if (
     report.registrySha256 !== await registry() ||
     await Deno.readTextFile(input) !== JSON.stringify(versions)
   ) throw new Error('Build inputs changed');
   const weights = report.payload = JSON.parse(await Deno.readTextFile(payload));
-  const comparison = report.comparison = await compare(baseline, preview);
+  const comparison = report.comparison = await compare(baseline, fresh);
   if (comparison.differences.length) throw new Error('Output comparison failed');
   if (Object.keys(weights.weights).length !== comparison.baseline.articles.length + 2) {
     throw new Error('Missing payload measurements');
   }
-  const receipt = report.provenance = await provenance(preview, commit, 'next', PREVIEW);
-  verifyIdentity(receipt, JSON.parse(await Deno.readTextFile(join(preview, PROVENANCE))));
+  const receipt = report.provenance = await provenance(fresh, commit, 'next', NEXT);
+  verifyIdentity(receipt, JSON.parse(await Deno.readTextFile(join(fresh, PROVENANCE))));
   const server = serveDocs(pathToFileURL(assembly + '/'), '/netscript/');
   try {
-    const url = 'http://127.0.0.1:' + server.addr.port + PREVIEW;
-    report.negative = await controls(root, preview, url, comparison);
+    const url = 'http://127.0.0.1:' + server.addr.port + NEXT;
+    report.negative = await controls(root, fresh, url, comparison);
     if (report.negative.length !== 5) throw new Error('Incomplete control diagnostics');
     if (!negativeOnly) {
       report.browser = await verifyLive(url, receipt, out);
       await addFixture(root);
-      requireBuilt(await buildSnapshot(root, spec, join(temp, 'fixture'), input));
+      const fixtureLume = join(temp, 'fixture-lume');
+      const fixtureFresh = join(temp, 'fixture-fresh');
+      await buildSnapshot(root, spec, fixtureLume, input, { engine: 'lume' });
+      const rebuilt = await buildSnapshot(root, spec, fixtureFresh, input, {
+        engine: 'fresh',
+      });
+      if (rebuilt !== 'fresh') throw new Error('Expected Fresh rebuild, got ' + rebuilt);
       report.maintenance = [];
-      for (const dir of [baseline, preview]) {
+      for (const dir of [join(fixtureLume, 'next'), join(fixtureFresh, 'next')]) {
         report.maintenance.push(await checkFixture(dir, await readPages(dir)));
       }
     }
