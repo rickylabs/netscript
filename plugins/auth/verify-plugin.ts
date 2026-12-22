@@ -34,7 +34,8 @@ export function verifyAuthPlugin(): PluginVerificationResult {
       dialect: 'postgres',
       module: '@netscript/plugin-auth/database/postgres',
       export: 'nsAuthSpace',
-      message: 'expected the ns_auth PostgreSQL database space contribution',
+      dialects: ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'],
+      message: 'expected the ns_auth multi-dialect database space contribution',
     }],
   });
 }

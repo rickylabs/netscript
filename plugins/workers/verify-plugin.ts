@@ -49,6 +49,14 @@ export function verifyWorkersPlugin(): PluginVerificationResult {
       engine: 'postgres',
       message: 'expected the workers Prisma database schema contribution',
     }],
+    databaseSpaces: [{
+      id: 'ns_workers',
+      dialect: 'postgres',
+      module: '@netscript/plugin-workers/database/postgres',
+      export: 'nsWorkersSpace',
+      dialects: ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'],
+      message: 'expected the ns_workers multi-dialect database space contribution',
+    }],
     contractVersions: [{
       version: 'v1',
       loader: './contracts/v1/mod.ts',

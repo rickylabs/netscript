@@ -41,10 +41,10 @@ import {
 } from './saga-instance-projection.ts';
 import { getSagasStreamProducer, SagaStreamInstanceProjection } from '../../streams/producer.ts';
 import {
-  createDrizzlePostgresSagaProjection,
-  createDrizzlePostgresSagaTransitionStore,
-  isDrizzleSagaDatabaseHandle,
-} from '../../database/postgres/store.ts';
+  createMultiDialectDrizzleSagaProjection,
+  createMultiDialectDrizzleSagaTransitionStore,
+  isMultiDialectDrizzleSagaDatabaseHandle,
+} from './drizzle-dialect-dispatch.ts';
 
 /** Module importer boundary used by the runtime registry loader. */
 export type SagaRuntimeModuleImporter = (specifier: string) => Promise<unknown>;
@@ -279,16 +279,16 @@ async function resolveCanonicalStore(
   if (backend === 'database') {
     if (!context) {
       throw new Error(
-        'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+        'Drizzle saga store backend requires a database handle with the ns_sagas space.',
       );
     }
     const client = await context.db.getClient();
-    if (!isDrizzleSagaDatabaseHandle(client)) {
+    if (!isMultiDialectDrizzleSagaDatabaseHandle(client)) {
       throw new Error(
-        'Drizzle saga store backend requires a PostgreSQL database handle with the ns_sagas space.',
+        'Drizzle saga store backend requires a database handle with the ns_sagas space.',
       );
     }
-    return createDrizzlePostgresSagaTransitionStore(client);
+    return await createMultiDialectDrizzleSagaTransitionStore(client);
   }
   if (!context) {
     throw new Error('Prisma saga store backend requires a plugin service bootstrap module.');
@@ -313,18 +313,18 @@ async function resolveProjection(
   if (projectionBackend === 'database') {
     if (!context) {
       throw new Error(
-        'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+        'Drizzle saga projection requires a database handle with the ns_sagas space.',
       );
     }
     const client = await context.db.getClient();
-    if (!isDrizzleSagaDatabaseHandle(client)) {
+    if (!isMultiDialectDrizzleSagaDatabaseHandle(client)) {
       throw new Error(
-        'Drizzle saga projection requires a PostgreSQL database handle with the ns_sagas space.',
+        'Drizzle saga projection requires a database handle with the ns_sagas space.',
       );
     }
     const readModelProjection = new CompositeSagaInstanceProjection([
       kvProjection,
-      createDrizzlePostgresSagaProjection(client.spaces.ns_sagas),
+      await createMultiDialectDrizzleSagaProjection(client.spaces.ns_sagas),
     ]);
     return withStreamProjection(readModelProjection);
   }

@@ -38,16 +38,36 @@ export interface SpaceRoleGrant {
   readonly privileges: readonly ('SELECT' | 'INSERT' | 'UPDATE' | 'DELETE')[];
 }
 
+/** Per-dialect compiled space binding declared inside `DatabaseSpaceContribution.dialectModules`. */
+export interface DatabaseSpaceDialectBinding {
+  /** Package subpath exporting the compiled space descriptor for this dialect. */
+  readonly module: string;
+  /** Exported symbol name inside `module`. */
+  readonly export: string;
+  /** Optional dialect-specific engine capability requirements overriding the base `requires`. */
+  readonly requires?: readonly DatabaseSpaceRequirement[];
+}
+
 /** Compiled Drizzle database space contributed by a plugin manifest. */
 export interface DatabaseSpaceContribution {
   /** Unique space identifier (for example, `'ns_auth'` or `'ns_sagas'`). */
   readonly id: string;
-  /** Target database dialect for this space binding. */
+  /** Default target database dialect for this space binding. */
   readonly dialect: DatabaseSpaceDialect;
-  /** Package subpath exporting the compiled space descriptor. */
+  /** Package subpath exporting the default compiled space descriptor. */
   readonly module: string;
   /** Exported symbol name inside `module`. */
   readonly export: string;
+  /**
+   * Optional per-dialect compiled space bindings for multi-engine plugins.
+   *
+   * Keys map each supported {@link DatabaseSpaceDialect} to its compiled module/export
+   * pair (and optional dialect-specific `requires` override) while preserving a single
+   * globally unique `id` per logical space across plugin composition.
+   */
+  readonly dialectModules?: Readonly<
+    Partial<Record<DatabaseSpaceDialect, DatabaseSpaceDialectBinding>>
+  >;
   /** Optional configuration guard; omitted means the space is always active. */
   readonly when?: DatabaseSpaceCondition;
   /** Other space IDs that must migrate before this space. */
@@ -58,6 +78,34 @@ export interface DatabaseSpaceContribution {
   readonly grants?: readonly SpaceRoleGrant[];
   /** Optional idempotent seed entrypoint for this space. */
   readonly seed?: DatabaseSpaceModuleRef;
+}
+
+/**
+ * Resolve the compiled module binding for a specific target {@link DatabaseSpaceDialect}.
+ *
+ * Checks `dialectModules[dialect]` first and falls back to the top-level `(module, export, requires)`
+ * when `contribution.dialect === dialect`. Returns `undefined` when the plugin does not ship
+ * a compiled space for `dialect`.
+ */
+export function resolveDatabaseSpaceDialectBinding(
+  contribution: Pick<
+    DatabaseSpaceContribution,
+    'dialect' | 'module' | 'export' | 'requires' | 'dialectModules'
+  >,
+  dialect: DatabaseSpaceDialect,
+): DatabaseSpaceDialectBinding | undefined {
+  const override = contribution.dialectModules?.[dialect];
+  if (override) {
+    return override;
+  }
+  if (contribution.dialect === dialect) {
+    return {
+      module: contribution.module,
+      export: contribution.export,
+      ...(contribution.requires !== undefined ? { requires: contribution.requires } : {}),
+    };
+  }
+  return undefined;
 }
 
 /**

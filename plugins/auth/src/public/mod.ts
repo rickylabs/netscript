@@ -44,6 +44,28 @@ const builtAuthManifest: PluginManifest = definePlugin(
     dialect: 'postgres',
     module: '@netscript/plugin-auth/database/postgres',
     export: 'nsAuthSpace',
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-auth/database/postgres',
+        export: 'nsAuthSpace',
+      },
+      mysql: {
+        module: '@netscript/plugin-auth/database/mysql',
+        export: 'nsAuthSpace',
+      },
+      mssql: {
+        module: '@netscript/plugin-auth/database/mssql',
+        export: 'nsAuthSpace',
+      },
+      sqlite: {
+        module: '@netscript/plugin-auth/database/sqlite',
+        export: 'nsAuthSpace',
+      },
+      turso: {
+        module: '@netscript/plugin-auth/database/sqlite',
+        export: 'nsAuthTursoSpace',
+      },
+    },
     when: { configKey: 'NETSCRIPT_AUTH_BACKEND', equals: 'better-auth' },
   }])
   .withRuntimeConfigTopics([{ name: AUTH_PLUGIN_ID }])

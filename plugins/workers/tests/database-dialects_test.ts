@@ -1,0 +1,158 @@
+import { assertEquals } from '@std/assert';
+import { verifyEmission } from '@netscript/database-drizzle/control-plane';
+import { createTestMssqlDatabase } from '@netscript/database-drizzle-mssql/testing';
+import { createTestMysqlDatabase } from '@netscript/database-drizzle-mysql/testing';
+import { createTestSqliteDatabase } from '@netscript/database-drizzle-sqlite/testing';
+import { createTestTursoDatabase } from '@netscript/database-drizzle-turso/testing';
+import type { WorkerIdempotencyPort } from '@netscript/plugin-workers-core/runtime';
+import { nsWorkersSpaceEmission as pgEmission } from '../database/postgres/emission.ts';
+import { nsWorkersMysqlSpaceEmission as mysqlEmission } from '../database/mysql/emission.ts';
+import { nsWorkersMssqlSpaceEmission as mssqlEmission } from '../database/mssql/emission.ts';
+import { nsWorkersSqliteSpaceEmission as sqliteEmission } from '../database/sqlite/emission.ts';
+import {
+  createDrizzleMysqlJobStorage,
+  createDrizzleMysqlWorkerIdempotency,
+  type DrizzleMysqlJobStorage,
+  nsWorkersSpace as mysqlSpace,
+} from '../database/mysql/mod.ts';
+import {
+  createDrizzleMssqlJobStorage,
+  createDrizzleMssqlWorkerIdempotency,
+  type DrizzleMssqlJobStorage,
+  nsWorkersSpace as mssqlSpace,
+} from '../database/mssql/mod.ts';
+import {
+  createDrizzleSqliteJobStorage,
+  createDrizzleSqliteWorkerIdempotency,
+  type DrizzleSqliteJobStorage,
+  nsWorkersSpace as sqliteSpace,
+  nsWorkersTursoSpace as tursoSpace,
+} from '../database/sqlite/mod.ts';
+import { verifyWorkersPlugin } from '../verify-plugin.ts';
+
+async function readGenerated(dir: string) {
+  const base = new URL(`../database/${dir}/`, import.meta.url);
+  return {
+    'dto.ts': await Deno.readTextFile(new URL('dto.ts', base)),
+    'migrations.generated.ts': await Deno.readTextFile(new URL('migrations.generated.ts', base)),
+    'space.generated.ts': await Deno.readTextFile(new URL('space.generated.ts', base)),
+  };
+}
+
+async function exerciseWorkersConformance(
+  storage: DrizzleMysqlJobStorage | DrizzleMssqlJobStorage | DrizzleSqliteJobStorage,
+  idemp: WorkerIdempotencyPort,
+): Promise<void> {
+  await storage.saveJob({
+    id: 'send-digest',
+    name: 'Send Digest',
+    topic: 'mail',
+    source: 'database',
+    executionType: 'deno',
+    timezone: 'UTC',
+    timeout: 60_000,
+    maxRetries: 3,
+    retryDelay: 1000,
+    priority: 50,
+    maxConcurrency: 1,
+    persist: true,
+    enabled: true,
+    tags: ['billing', 'nightly'],
+  });
+
+  const found = await storage.findJob('send-digest');
+  assertEquals(found?.tags, ['billing', 'nightly']);
+  const byTag = await storage.findJobsByTag('nightly');
+  assertEquals(byTag.map((j) => j.id), ['send-digest']);
+  assertEquals((await storage.findJobsByTag('missing')).length, 0);
+
+  // Atomic idempotency claim -> duplicate refused -> markApplied -> clearPendingCompletion -> settled receipt
+  const first = await idemp.claim({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: 'k-1',
+    messageId: 'm-1',
+    deliveryCount: 1,
+  });
+  assertEquals(first.claimed, true);
+
+  const dup = await idemp.claim({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: 'k-1',
+    messageId: 'm-1',
+    deliveryCount: 1,
+  });
+  assertEquals(dup.claimed, false);
+
+  await idemp.markApplied(first.key, 60_000, first.token, { executionId: 'exec-1' });
+  await idemp.clearPendingCompletion?.(first.key, 'exec-1', {
+    recordSettledReceipt: true,
+    settledMessageId: 'm-1',
+  });
+  const settled = await idemp.inspect?.({
+    concept: 'job',
+    targetId: 'send-digest',
+    idempotencyKey: 'k-1',
+    messageId: 'm-1',
+  });
+  assertEquals(settled?.alreadyApplied, true);
+  assertEquals(settled?.receiptSettled, true);
+}
+
+Deno.test('plugin-workers verifyEmission & manifest verification pass across all dialects', async () => {
+  await verifyEmission(pgEmission, await readGenerated('postgres'));
+  await verifyEmission(mysqlEmission, await readGenerated('mysql'));
+  await verifyEmission(mssqlEmission, await readGenerated('mssql'));
+  await verifyEmission(sqliteEmission, await readGenerated('sqlite'));
+  assertEquals(sqliteSpace.dialect, 'sqlite');
+  assertEquals(tursoSpace.dialect, 'turso');
+  const verified = verifyWorkersPlugin();
+  assertEquals(verified.ok, true, JSON.stringify(verified.findings));
+});
+
+Deno.test('plugin-workers conformance passes live on SQLite (node:sqlite)', async () => {
+  await using testDb = await createTestSqliteDatabase({ spaces: [sqliteSpace] });
+  await exerciseWorkersConformance(
+    createDrizzleSqliteJobStorage(testDb.db.spaces.ns_workers as never),
+    createDrizzleSqliteWorkerIdempotency(testDb.db.spaces.ns_workers as never),
+  );
+});
+
+Deno.test('plugin-workers conformance passes live on Turso Local', async () => {
+  await using testDb = await createTestTursoDatabase({ spaces: [tursoSpace] });
+  await exerciseWorkersConformance(
+    createDrizzleSqliteJobStorage(testDb.db.spaces.ns_workers as never),
+    createDrizzleSqliteWorkerIdempotency(testDb.db.spaces.ns_workers as never),
+  );
+});
+
+Deno.test({
+  name: 'plugin-workers conformance passes live on MySQL 8.4 (multi-valued tags + atomic lease)',
+  ignore: !Deno.env.get('NETSCRIPT_TEST_MYSQL_URL'),
+  async fn() {
+    await using testDb = await createTestMysqlDatabase({
+      adminConnection: Deno.env.get('NETSCRIPT_TEST_MYSQL_URL')!,
+      spaces: [mysqlSpace],
+    });
+    await exerciseWorkersConformance(
+      createDrizzleMysqlJobStorage(testDb.db.spaces.ns_workers as never),
+      createDrizzleMysqlWorkerIdempotency(testDb.db.spaces.ns_workers as never),
+    );
+  },
+});
+
+Deno.test({
+  name: 'plugin-workers conformance passes live on SQL Server 2022 (OPENJSON tags + MERGE lease)',
+  ignore: !Deno.env.get('NETSCRIPT_TEST_MSSQL_URL'),
+  async fn() {
+    await using testDb = await createTestMssqlDatabase({
+      adminConnection: Deno.env.get('NETSCRIPT_TEST_MSSQL_URL')!,
+      spaces: [mssqlSpace],
+    });
+    await exerciseWorkersConformance(
+      createDrizzleMssqlJobStorage(testDb.db.spaces.ns_workers as never),
+      createDrizzleMssqlWorkerIdempotency(testDb.db.spaces.ns_workers as never),
+    );
+  },
+});

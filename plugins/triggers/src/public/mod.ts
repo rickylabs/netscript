@@ -39,6 +39,28 @@ const triggersManifest: PluginManifest = definePlugin(
     dialect: 'postgres',
     module: '@netscript/plugin-triggers/database/postgres',
     export: 'nsTriggersSpace',
+    dialectModules: {
+      postgres: {
+        module: '@netscript/plugin-triggers/database/postgres',
+        export: 'nsTriggersSpace',
+      },
+      mysql: {
+        module: '@netscript/plugin-triggers/database/mysql',
+        export: 'nsTriggersSpace',
+      },
+      mssql: {
+        module: '@netscript/plugin-triggers/database/mssql',
+        export: 'nsTriggersSpace',
+      },
+      sqlite: {
+        module: '@netscript/plugin-triggers/database/sqlite',
+        export: 'nsTriggersSpace',
+      },
+      turso: {
+        module: '@netscript/plugin-triggers/database/sqlite',
+        export: 'nsTriggersTursoSpace',
+      },
+    },
   }])
   .withRuntimeConfigTopics([
     { name: TRIGGERS_PLUGIN_ID, schemaPath: './runtime/triggers.schema.json' },

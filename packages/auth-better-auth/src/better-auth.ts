@@ -1,3 +1,4 @@
+import { DbError } from '@netscript/database/contracts';
 import type {
   AuthenticatorPort,
   AuthnRequest,
@@ -15,6 +16,7 @@ import {
   type NetscriptBetterAuthDrizzleOptions,
   toBetterAuthDrizzleConfig,
 } from './drizzle-bridge.ts';
+import { createMssqlDrizzleBetterAuthAdapter } from './mssql-drizzle-adapter.ts';
 
 export {
   type BetterAuthDrizzleConfig,
@@ -225,8 +227,23 @@ export function configureNetscriptBetterAuthOptions(
       betterAuthOptions,
       ...explicitBetterAuthOptions
     } = options;
-    if (dialect !== undefined) {
-      betterAuthProvider(dialect);
+    if (dialect !== undefined && dialect !== space.descriptor.dialect) {
+      throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
+    }
+    if (space.descriptor.dialect === 'pglite') {
+      throw new DbError('db.capability.unsupported', { space: space.descriptor.id });
+    }
+    if (space.descriptor.dialect === 'mssql') {
+      return {
+        ...betterAuthOptions,
+        ...explicitBetterAuthOptions,
+        ...(plugins === undefined ? {} : { plugins }),
+        database: createMssqlDrizzleBetterAuthAdapter(space, extensionSpaces, {
+          debugLogs,
+          usePlural,
+          transaction,
+        }),
+      };
     }
     const drizzleConfig = toBetterAuthDrizzleConfig(space, extensionSpaces);
     return {

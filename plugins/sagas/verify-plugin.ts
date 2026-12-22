@@ -34,7 +34,8 @@ export function verifySagasPlugin(): PluginVerificationResult {
       dialect: 'postgres',
       module: '@netscript/plugin-sagas/database/postgres',
       export: 'nsSagasSpace',
-      message: 'expected the ns_sagas PostgreSQL database space contribution',
+      dialects: ['postgres', 'mysql', 'mssql', 'sqlite', 'turso'],
+      message: 'expected the ns_sagas multi-dialect database space contribution',
     }],
     contractVersions: [{
       version: 'v1',

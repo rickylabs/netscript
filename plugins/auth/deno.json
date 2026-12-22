@@ -14,7 +14,10 @@
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts",
     "./authenticator": "./src/public/authenticator.ts",
-    "./database/postgres": "./database/postgres/mod.ts"
+    "./database/postgres": "./database/postgres/mod.ts",
+    "./database/mysql": "./database/mysql/mod.ts",
+    "./database/mssql": "./database/mssql/mod.ts",
+    "./database/sqlite": "./database/sqlite/mod.ts"
   },
   "imports": {
     "@std/async": "jsr:@std/async@^1",
@@ -36,11 +39,11 @@
     "@netscript/plugin-workers-core": "jsr:@netscript/plugin-workers-core@0.0.12"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts database/postgres/mod.ts",
+    "check": "deno check --unstable-kv mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts database/postgres/mod.ts database/mysql/mod.ts database/mssql/mod.ts database/sqlite/mod.ts",
     "test": "deno test --unstable-kv --allow-all",
     "dev": "deno run --allow-net --allow-env --allow-read --watch services/src/main.ts",
     "start": "deno run --allow-net --allow-env --allow-read services/src/main.ts",
-    "doc-lint": "deno doc --lint mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts database/postgres/mod.ts",
+    "doc-lint": "deno doc --lint mod.ts scaffold.ts cli.ts src/public/mod.ts src/adapter/plugin.ts src/adapter/resources/mod.ts contracts/v1/mod.ts services/src/main.ts streams/mod.ts streams/server.ts src/public/authenticator.ts database/postgres/mod.ts database/mysql/mod.ts database/mssql/mod.ts database/sqlite/mod.ts",
     "publish:dry-run": "deno publish --dry-run --allow-dirty",
     "verify": "deno run --allow-read verify-plugin.ts"
   },
