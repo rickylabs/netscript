@@ -27,3 +27,6 @@ Tracked divergences from the RFC 0019 W7 specification, recorded explicitly per 
 
 6. **`drizzle-seed` omitted from new adapter runtime dependencies:**
    - On npm, `drizzle-seed` has no `1.0.0-rc.6` release (`rc` tag is `1.0.0-rc.5` vs pinned `drizzle-orm@1.0.0-rc.6`). Consistent with W3 and W6, the 4 new dialect packages avoid pulling a mismatched `drizzle-seed` RC into runtime closures and use deterministic transactional `__ns_seeds` seeding.
+
+7. **`drizzle-kit/cli` SDK `tablesFilter` is a single glob string (`'<space>__*'`), not `string[]`:**
+   - Verified in `drizzle-kit@1.0.0-rc.6/cli.d.ts` (`PullOptions`/`PushOptions` lines 122 & 155): the programmatic SDK `pull`/`push` boundary accepts `tablesFilter?: string` (matching `schemaFilter?: string`) and rejects array inputs. `stage.ts` passes `tablesFilter: `${input.space}__*`` for prefixed dialects (`mysql`, `sqlite`, `turso`) and `schemaFilter: input.space` for schema-scoped dialects (`postgresql`, `mssql`). Also, offline Turso Kit operations return `dialect: 'sqlite'` from Kit's shared SQLite engine, which `stage.ts` accepts specifically when `expected === 'turso'`.

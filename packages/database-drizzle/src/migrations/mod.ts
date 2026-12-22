@@ -1,5 +1,5 @@
 /**
- * Review PostgreSQL changes before applying them under a target lock.
+ * Review migration changes before applying them under a target lock.
  *
  * @example
  * ```ts
@@ -10,7 +10,7 @@
  */
 export { createMigrationPort } from '../application/create-migration-port.ts';
 export { migrationDigest } from '../domain/digest.ts';
-export { splitPostgresSql } from '../domain/split.ts';
+export { splitPostgresSql, splitSqlForDialect } from '../domain/split.ts';
 export type { DbOperations, MigrationPort } from '@netscript/database/ports';
 export type {
   ApprovedExtension,

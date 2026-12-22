@@ -27,6 +27,7 @@ interface Graph {
 
 const pkg = new URL('../', import.meta.url);
 const src = new URL('src/', pkg).href;
+const databaseContracts = new URL('../database/src/contracts/', pkg).href;
 const root = fileURLToPath(new URL('../../', pkg));
 const manifest = JSON.parse(await Deno.readTextFile(new URL('deno.json', pkg)));
 const optionalPeersCache = new Map<string, Set<string>>();
@@ -112,7 +113,8 @@ Deno.test('all six entries resolve with lazy Kit and Node confined to the contro
     if (name === '.') {
       assert(
         mods.every((m) =>
-          m.specifier.startsWith(pkg.href) || m.npmPackage?.startsWith('drizzle-orm@')
+          m.specifier.startsWith(pkg.href) || m.specifier.startsWith(databaseContracts) ||
+          m.npmPackage?.startsWith('drizzle-orm@')
         ),
       );
     }

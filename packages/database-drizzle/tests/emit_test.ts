@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
+import { DbError } from '@netscript/database/contracts';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitSpace, type SpaceEmission, verifyEmission } from '../src/control-plane/mod.ts';
@@ -126,5 +127,51 @@ Deno.test('isolated consumer imports structural types, schema and digests withou
     });
   } finally {
     await Deno.remove(cwd, { recursive: true });
+  }
+});
+
+Deno.test('non-PG emission emits dialect, supports dialect SQL, and refuses rls: true', async () => {
+  const triggerSql = 'CREATE TABLE orders__items (id INTEGER PRIMARY KEY);\n' +
+    'CREATE TRIGGER orders__items_trg AFTER INSERT ON orders__items BEGIN SELECT 1; END;';
+  for (const dialect of ['mysql', 'mssql', 'sqlite', 'turso'] as const) {
+    const emitted = await emitSpace({
+      id: 'orders',
+      dialect,
+      bindings: true,
+      entities: { Item: { id: { kind: 'integer' } } },
+      migrations: [{
+        id: '0001_init',
+        sql: dialect === 'sqlite' || dialect === 'turso' ? triggerSql : 'SELECT 1;',
+      }],
+    });
+    assert(emitted['space.generated.ts'].includes(`dialect: "${dialect}"`));
+    assert(emitted['space.generated.ts'].includes("import { views } from './bindings.ts';"));
+    assert(!emitted['space.generated.ts'].includes('extensions'));
+    assert(!emitted['space.generated.ts'].includes('rls:'));
+    await verifyEmission(
+      {
+        id: 'orders',
+        dialect,
+        bindings: true,
+        entities: { Item: { id: { kind: 'integer' } } },
+        migrations: [{
+          id: '0001_init',
+          sql: dialect === 'sqlite' || dialect === 'turso' ? triggerSql : 'SELECT 1;',
+        }],
+      },
+      emitted,
+    );
+    const err = await assertRejects(
+      () =>
+        emitSpace({
+          id: 'orders',
+          dialect,
+          rls: true,
+          entities: { Item: { id: { kind: 'integer' } } },
+          migrations: [],
+        }),
+      DbError,
+    );
+    assertEquals(err.code, 'db.capability.unsupported');
   }
 });

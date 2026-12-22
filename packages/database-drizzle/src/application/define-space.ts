@@ -1,3 +1,4 @@
+import { DbError } from '@netscript/database/contracts';
 import type { DbSpaceDescriptor, SpaceOptions } from '../domain/space.ts';
 import { dependencyOrder, distinct, identifier, physicalName } from '../domain/order.ts';
 import { pgExtension } from '../domain/extension.ts';
@@ -34,7 +35,7 @@ function describeSpace<S extends object>(
   if (
     dialect !== 'postgres' &&
     (adoptPublic || extensions.length || enabled)
-  ) throw new TypeError('PostgreSQL policy requires PostgreSQL.');
+  ) throw new DbError('db.capability.unsupported', { space: id });
   if (
     dialect === 'postgres' &&
     ((id === 'public' && !adoptPublic) || id.startsWith('pg_') || id === 'information_schema')

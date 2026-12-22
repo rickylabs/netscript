@@ -1,13 +1,39 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { SpaceDialect } from '../domain/space.ts';
 import type { KitRequest, KitResult, KitRunner } from '../ports/kit-runner.ts';
 import { collectOutput, prepareOutput, writeSchema } from './files.ts';
 import { normalizePull, resolveSchema } from './pull.ts';
 import { snapshotRequest } from './request.ts';
 
+type KitDialect = 'postgresql' | 'mysql' | 'mssql' | 'sqlite' | 'turso';
+
+function toKitDialect(dialect: SpaceDialect): KitDialect {
+  return dialect === 'postgres' ? 'postgresql' : dialect;
+}
+
+function matchesKitDialect(expected: KitDialect, observed: string | undefined): boolean {
+  if (observed === expected) return true;
+  // Drizzle Kit routes offline Turso operations through its SQLite engine and tags output 'sqlite'.
+  return expected === 'turso' && observed === 'sqlite';
+}
+
+function liveFilter(dialect: KitDialect, space: string): {
+  schemaFilter: string;
+  tablesFilter?: never;
+} | {
+  tablesFilter: string;
+  schemaFilter?: never;
+} {
+  if (dialect === 'postgresql' || dialect === 'mssql') {
+    return { schemaFilter: space };
+  }
+  return { tablesFilter: `${space}__*` };
+}
+
 async function execute(runner: KitRunner, input: KitRequest, root: string): Promise<KitResult> {
-  const dialect = 'postgresql';
+  const dialect = toKitDialect(input.dialect ?? 'postgres');
   const out = join(root, 'migrations');
   await prepareOutput(out, 'migrations' in input ? input.migrations : {});
   const schema = 'schema' in input ? await writeSchema(root, resolveSchema(input.schema)) : '';
@@ -29,13 +55,20 @@ async function execute(runner: KitRunner, input: KitRequest, root: string): Prom
           hints: [...input.hints ?? []],
         });
       case 'pull':
-        return runner.pull({ dialect, out, url: input.url, schemaFilter: input.space });
+        return runner.pull({
+          dialect,
+          out,
+          url: input.url,
+          ...(input.authToken !== undefined ? { authToken: input.authToken } : {}),
+          ...liveFilter(dialect, input.space),
+        });
       case 'push':
         return runner.push({
           dialect,
           schema,
           url: input.url,
-          schemaFilter: input.space,
+          ...(input.authToken !== undefined ? { authToken: input.authToken } : {}),
+          ...liveFilter(dialect, input.space),
         });
     }
   };
@@ -53,7 +86,7 @@ async function execute(runner: KitRunner, input: KitRequest, root: string): Prom
   }
   if (
     (response.status !== 'ok' && response.status !== 'no_changes') ||
-    response.dialect !== dialect ||
+    !matchesKitDialect(dialect, response.dialect) ||
     (response.status === 'no_changes' && input.operation !== 'generate' &&
       input.operation !== 'push')
   ) return failure;

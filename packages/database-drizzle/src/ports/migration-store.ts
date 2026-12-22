@@ -84,7 +84,12 @@ export interface MigrationReader {
 export interface MigrationSession extends MigrationReader {
   /** Quote identifiers, restrict search_path and provision exactly the approved version. */
   install(extension: ExtensionInstall, signal?: AbortSignal): Promise<void>;
-  /** Execute the statements and append ID, digest and timestamp in one atomic commit.
+  /** Execute the statements and append ID, digest and timestamp in one atomic commit
+   * on transactional-DDL engines (PostgreSQL, SQL Server, SQLite, Turso).
+   * On non-transactional-DDL engines (MySQL, where DDL commits implicitly), adapters
+   * persist a `pending` journal row before DDL, mark it `applied` on completion, and
+   * leave the `pending` row + throw `db.tx.unknown_commit_outcome` on mid-step failure
+   * so subsequent `inspect` calls refuse further applies until explicit recovery.
    * Resolve only after acknowledgment. Reject uncertain outcomes with db.tx.unknown_commit_outcome.
    */
   commit(step: MigrationStep, signal?: AbortSignal): Promise<void>;

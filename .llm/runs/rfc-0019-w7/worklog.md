@@ -13,3 +13,10 @@
     - `b10-turso-multiprocess.json`: default mode fails with `File is locked by another process`; `{ experimental: ['multiprocess_wal'] }` + `PRAGMA busy_timeout = 5000` passed 2-process contention (`40 + 40 = 80` rows, `0` errors, `0` retries, `B10`).
   - Updated `research.md`, `plan.md`, and `drift.md` resolving `B1`–`B10` and `N1`–`N14` in full (including `packages/plugin` `dialectModules` + `ns<Plugin>TursoSpace`, `B3` core files + `tablesFilter`, `B4` MySQL `pending`/`applied` DDL protocol, `B6` engine+mode+driver FFI & scoped write paths, `B7` `packages/aspire` `RoleScoped` on MySQL/MSSQL, `B8` all remaining PG-only CLI & Sagas gates, `N2` W3 companion checklist, `N5`–`N14`).
   - Ready for Pass-2 Plan-Gate on Gemini Helium (`thought_level: "high"`).
+
+## 2026-12-22 — Plan-Gate Pass 2 Approved & Slice 1 Completed
+- **Pass-2 Plan-Gate (Gemini Helium `high`):** `[PHASE: PLAN-EVAL] [VERDICT: APPROVED]` on `3c7272f91`.
+- **Slice 1 (`@netscript/database-drizzle` cross-dialect support & root catalog pins):**
+  - Added `mssql`, `@tursodatabase/database`, `@tursodatabase/sync`, `@tursodatabase/serverless` to root `deno.json` catalog.
+  - Updated `define-space.ts`, `split.ts` (`splitSqlForDialect`), `migration-plan.ts`, `migration-baseline.ts`, `create-migration-port.ts`, `migration-store.ts`, `emit.ts`, `pull.ts`, `kit-runner.ts`, `request.ts`, `stage.ts`, and `migrations/mod.ts`.
+  - Gate passed: `deno task --cwd packages/database-drizzle check` (exit 0), `deno test --allow-all --unstable-kv packages/database-drizzle/tests/` (83 passed, 0 failed), `doc:lint` (0 errors across all 6 entrypoints), `run-deno-lint` (0 findings), `run-deno-fmt` (0 findings).

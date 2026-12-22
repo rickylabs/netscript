@@ -55,6 +55,7 @@ export function adapterCommand(sql: string): boolean {
   const [verb, noun] = tokens;
   return ['BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'ABORT', 'SAVEPOINT', 'RELEASE'].includes(verb) ||
     (['START', 'PREPARE'].includes(verb) && noun === 'TRANSACTION') ||
+    (verb === 'SAVE' && (noun === 'TRAN' || noun === 'TRANSACTION')) ||
     (['CREATE', 'ALTER', 'DROP'].includes(verb) && noun === 'EXTENSION');
 }
 
@@ -112,6 +113,156 @@ export function splitPostgresSql(source: string): readonly string[] {
         i = end + delimiter.length;
       } else i++;
     }
+  }
+  flush(sql.length, sql.length);
+  return Object.freeze(result);
+}
+
+function bracketIdent(sql: string, start: number): number {
+  for (let i = start + 1; i < sql.length; i++) {
+    if (sql[i] === ']') {
+      if (sql[i + 1] === ']') i++;
+      else return i + 1;
+    }
+  }
+  throw new SyntaxError('Unterminated bracketed SQL identifier.');
+}
+
+function nextWord(sql: string, index: number): { readonly word: string; readonly next: number } {
+  let i = index;
+  while (i < sql.length && continuation.test(sql[i])) i++;
+  return { word: sql.slice(index, i).toUpperCase(), next: i };
+}
+
+function isGoBatchLine(sql: string, index: number): number {
+  // Matches standalone T-SQL GO separator on its own line (optional count or line comment).
+  const prevChar = index === 0 ? '\n' : sql[index - 1];
+  if (prevChar !== '\n' && prevChar !== '\r') return -1;
+  let i = index;
+  while (i < sql.length && (sql[i] === ' ' || sql[i] === '\t')) i++;
+  if (!/^go(?=$|[\s;-])/i.test(sql.slice(i))) return -1;
+  let j = i + 2;
+  while (j < sql.length && (sql[j] === ' ' || sql[j] === '\t')) j++;
+  while (j < sql.length && sql[j] >= '0' && sql[j] <= '9') j++;
+  while (j < sql.length && (sql[j] === ' ' || sql[j] === '\t')) j++;
+  if (j < sql.length && sql.startsWith('--', j)) {
+    j = lineEnd(sql, j);
+    return j;
+  }
+  if (j === sql.length) return j;
+  if (sql[j] === '\n') return j + 1;
+  if (sql[j] === '\r') return sql[j + 1] === '\n' ? j + 2 : j + 1;
+  return -1;
+}
+
+/**
+ * Split bundled SQL statements according to dialect lexing rules.
+ *
+ * - `'postgres'`: delegates to {@link splitPostgresSql}.
+ * - `'mysql'`: preserves backtick identifiers, backslash-escaped strings, `#` and `--` comments.
+ * - `'mssql'`: preserves `[...]` bracket identifiers, `N'...'` literals, and `GO` batch lines.
+ * - `'sqlite'` / `'turso'`: preserves compound `CREATE TRIGGER ... BEGIN ... END` blocks.
+ *
+ * @param dialect Target SQL dialect.
+ * @param source Bundled SQL text.
+ * @returns Complete statements without terminating top-level semicolons or batch separators.
+ * @example
+ * ```ts
+ * import { splitSqlForDialect } from '@netscript/database-drizzle/migrations';
+ * const stmts = splitSqlForDialect('sqlite', 'CREATE TABLE t (id TEXT); SELECT 1;');
+ * ```
+ */
+export function splitSqlForDialect(
+  dialect: 'postgres' | 'mysql' | 'mssql' | 'sqlite' | 'turso',
+  source: string,
+): readonly string[] {
+  if (dialect === 'postgres') return splitPostgresSql(source);
+  const sql = normalizeSql(source);
+  const result: string[] = [];
+  let start = 0;
+  let i = 0;
+  let code = false;
+  let inTriggerCreate = false;
+  let triggerBlockDepth = 0;
+  const statementWords: string[] = [];
+
+  const flush = (end: number, next: number) => {
+    if (code) result.push(sql.slice(start, end).trim());
+    start = next;
+    code = false;
+    inTriggerCreate = false;
+    triggerBlockDepth = 0;
+    statementWords.length = 0;
+  };
+
+  while (i < sql.length) {
+    if (dialect === 'mssql') {
+      const goEnd = isGoBatchLine(sql, i);
+      if (goEnd >= 0) {
+        flush(i, goEnd);
+        i = goEnd;
+        continue;
+      }
+    }
+    const c = sql[i];
+    if (c === ';' && triggerBlockDepth === 0) {
+      flush(i, i + 1);
+      i++;
+    } else if (sql.startsWith('--', i)) {
+      const next = lineEnd(sql, i);
+      if (
+        triggerBlockDepth === 0 &&
+        sql.startsWith(breakpoint, i) &&
+        sql.slice(i, next).trimEnd() === breakpoint
+      ) {
+        flush(i, next);
+      }
+      i = next;
+    } else if (dialect === 'mysql' && c === '#') {
+      let next = i + 1;
+      while (next < sql.length && sql[next] !== '\r' && sql[next] !== '\n') next++;
+      i = Math.min(next + 1, sql.length);
+    } else if (sql.startsWith('/*', i)) {
+      i = comment(sql, i);
+    } else if (/\s/.test(c)) {
+      i++;
+    } else {
+      code = true;
+      if (c === "'") {
+        i = quoted(sql, i, dialect === 'mysql');
+      } else if (c === '"') {
+        i = quoted(sql, i, dialect === 'mysql');
+      } else if (c === '`' && dialect !== 'mssql') {
+        i = quoted(sql, i, false);
+      } else if (
+        c === '[' && (dialect === 'mssql' || dialect === 'sqlite' || dialect === 'turso')
+      ) {
+        i = bracketIdent(sql, i);
+      } else if ((dialect === 'sqlite' || dialect === 'turso') && continuation.test(c)) {
+        const { word, next } = nextWord(sql, i);
+        if (statementWords.length < 4) {
+          statementWords.push(word);
+          if (
+            statementWords[0] === 'CREATE' &&
+            (statementWords[1] === 'TRIGGER' ||
+              ((statementWords[1] === 'TEMP' || statementWords[1] === 'TEMPORARY') &&
+                statementWords[2] === 'TRIGGER'))
+          ) {
+            inTriggerCreate = true;
+          }
+        }
+        if (inTriggerCreate) {
+          if (word === 'BEGIN' || word === 'CASE') triggerBlockDepth++;
+          else if (word === 'END' && triggerBlockDepth > 0) triggerBlockDepth--;
+        }
+        i = next;
+      } else {
+        i++;
+      }
+    }
+  }
+  if (triggerBlockDepth > 0) {
+    throw new SyntaxError('Unterminated SQLite trigger BEGIN...END block.');
   }
   flush(sql.length, sql.length);
   return Object.freeze(result);

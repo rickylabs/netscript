@@ -11,7 +11,7 @@ function cancelled(signal?: AbortSignal) {
 }
 
 /**
- * Bind a migration port to one registered PostgreSQL target.
+ * Bind a migration port to one registered target.
  * The adapter must provide durable commits and an exclusive target lock.
  * @param registration Operator policy, space metadata and a storage adapter.
  * @returns The kernel migration interface.
@@ -28,6 +28,9 @@ export function createMigrationPort(registration: MigrationRegistration): Migrat
   const select = selection(spaces);
   const allowed = approvals(approvedExtensions);
   identifier(target);
+  if (select()[0].dialect !== 'postgres' && allowed.size > 0) {
+    throw new DbError('db.capability.unsupported', { target });
+  }
   function checkTarget(value: string) {
     if (value !== target || store.target !== target) stale();
   }

@@ -1,7 +1,8 @@
 import { assertEquals, assertThrows } from '@std/assert';
+import { DbError } from '@netscript/database/contracts';
 import { integer, pgSchema, pgTable } from 'drizzle-orm/pg-core';
 import { index, integer as int, sqliteTable, unique } from 'drizzle-orm/sqlite-core';
-import { defineDbSpace, orderSpaces } from '../mod.ts';
+import { defineDbSpace, orderSpaces, pgExtension } from '../mod.ts';
 
 Deno.test('forward references require an explicit dependency and a bound target', () => {
   const parent = pgSchema('people').table('users', { id: integer().primaryKey() });
@@ -161,4 +162,28 @@ Deno.test('space flags and nested options come from one snapshot', () => {
   assertEquals(space.rls, { enabled: true });
   assertEquals(Object.hasOwn(space.migrations[0], 'extra'), false);
   assertEquals([adoptionReads, rlsReads], [1, 1]);
+});
+
+Deno.test('PG-only space policies throw DbError(db.capability.unsupported) on non-PG dialects', () => {
+  const ext = pgExtension('citext', {
+    schema: 'extensions',
+    version: '1.6',
+    columns: {},
+    helpers: {},
+    dto: {},
+    kitFilter: ['citext'],
+  });
+  for (const dialect of ['mysql', 'mssql', 'sqlite', 'turso'] as const) {
+    for (
+      const options of [
+        { schema: {}, dialect, rls: { enabled: true } },
+        { schema: {}, dialect, adoptPublic: true },
+        { schema: {}, dialect, extensions: [ext] },
+      ]
+    ) {
+      const err = assertThrows(() => defineDbSpace('orders', options), DbError);
+      assertEquals(err.code, 'db.capability.unsupported');
+      assertEquals(err.space, 'orders');
+    }
+  }
 });
